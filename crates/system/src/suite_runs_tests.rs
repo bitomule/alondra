@@ -1,305 +1,146 @@
 // implements: merge-queue
 use super::*;
-use crate::branch_refresh::GitBranchRefresher;
-use crate::test_support::Directory;
-use alondra_engine_ports::branch_refresh::{BranchRefresher as _, Refresh, RefreshRequest, BRANCH_MOVED};
-use std::path::PathBuf;
-use std::time::Instant;
+use crate::probata_reading::tests::{commit, git, record, write, Project};
+use alondra_engine_ports::probata_reading::ProbataState;
 
-const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\n";
+const CHECK: &str = "billing/refund-what-is-left [unit]";
+const LEDGER: &str = "refs/probata/ledger";
 
-fn in_repo(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git").current_dir(dir).args(args)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
-        .output().expect("git runs");
-    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
-    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+/// A runner of the methods protocol that writes down, outside the worktree, the checks it is asked
+/// to run, and ends each run as `RUN` says.
+const RUNNER: &str = r#"#!/usr/bin/python3
+import json, sys, time
+request = json.loads(sys.stdin.readline())
+ids = [check["id"] for check in request["checks"]]
+if request["request"] != "run":
+    print(json.dumps({"protocol": "probata.methods/1", "tasks": [{"id": "all", "satisfies": ids, "inputs": ["src/refund.rs"], "payload": {}}]}))
+    sys.exit()
+with open("../ran.log", "a") as log:
+    log.write(",".join(ids) + "\n")
+RUN
+print(json.dumps({"protocol": "probata.methods/1", "results": [{"id": i, "passed": passed, "detail": detail} for i in ids]}))
+"#;
+
+fn project(run: &str) -> Project {
+    Project::with_runner(&RUNNER.replace("RUN", run))
 }
 
-/// A task's worktree whose specs have the components given, each with its suites and the script
-/// every suite runs, which appends to a log outside the worktree.
-struct Worktree {
-    _dir: Directory,
-    root: PathBuf,
-    log: PathBuf,
+fn passing() -> Project {
+    project("passed, detail = True, 'passed'")
 }
 
-fn files(id: &str, suites: &[(&str, &str)]) -> Vec<(String, String)> {
-    let runs: Vec<String> = suites.iter()
-        .map(|(suite, script)| format!("\n[[suite]]\nid = \"{suite}\"\nrun = [\"sh\", \"-c\", '{script}']\ntests = [\"crates/{id}/tests/*.rs\"]\n"))
-        .collect();
-    vec![
-        (format!("specs/{id}/boundary.toml"), format!("id = \"{id}\"\nowns = [\"crates/{id}/**\"]\n{}", runs.concat())),
-        (format!("specs/{id}/partial.feature"), format!("@spec:{id}.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: The component uses no other\n    Given the crate\n    When its dependencies are listed\n    Then none is another component\n")),
-        (format!("crates/{id}/tests/refunds.rs"), format!("// spec: {id}.partial/part\n#[test]\nfn part() {{}}\n\n// spec: {id}.partial/alone\n#[test]\nfn alone() {{}}\n")),
-    ]
+fn run(project: &Project) -> Ran {
+    ProbataRuns.run(&RunRequest { worktree: project.root.clone(), head: project.head() })
 }
 
-impl Worktree {
-    fn new(components: &[(&str, &[(&str, &str)])]) -> Self {
-        let dir = Directory::new();
-        std::fs::create_dir_all(&*dir).unwrap();
-        let (root, log) = (dir.join("task"), dir.join("ran.log"));
-        std::fs::create_dir_all(&root).unwrap();
-        in_repo(&root, &["init", "--quiet", "-b", "main"]);
-        in_repo(&root, &["config", "user.name", "Ana"]);
-        in_repo(&root, &["config", "user.email", "ana@example.com"]);
-        std::fs::write(root.join("alondra.toml"), SETTINGS).unwrap();
-        let worktree = Self { _dir: dir, root, log };
-        for (id, suites) in components {
-            for (path, text) in files(id, suites) {
-                worktree.write(&path, &text.replace("{log}", &worktree.log.display().to_string()));
-            }
-        }
-        worktree.commit("Specs");
-        worktree
-    }
-
-    fn write(&self, path: &str, text: &str) {
-        let file = self.root.join(path);
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, text).unwrap();
-    }
-
-    fn commit(&self, message: &str) -> String {
-        in_repo(&self.root, &["add", "-A"]);
-        in_repo(&self.root, &["commit", "--quiet", "-m", message]);
-        self.head()
-    }
-
-    fn head(&self) -> String {
-        in_repo(&self.root, &["rev-parse", "HEAD"])
-    }
-
-    fn logged(&self) -> Vec<String> {
-        std::fs::read_to_string(&self.log).map(|text| text.lines().map(str::to_owned).collect()).unwrap_or_default()
-    }
-
-    fn run(&self, head: &str) -> Ran {
-        GitSuiteRuns.run(&RunRequest { worktree: self.root.clone(), head: head.to_owned() })
-    }
-
-    /// Runs the suites at `head` with every minute of a suite's limit lasting `minute`.
-    fn run_in_minutes_of(&self, head: &str, minute: Duration) -> Ran {
-        run(&RunRequest { worktree: self.root.clone(), head: head.to_owned() }, minute).expect("the run is read")
-    }
-
-    fn changed_by(&self, from: &str, to: &str) -> Vec<String> {
-        in_repo(&self.root, &["diff-tree", "--no-commit-id", "--name-only", "-r", from, to]).lines().map(str::to_owned).collect()
-    }
+fn asked(project: &Project) -> Vec<String> {
+    std::fs::read_to_string(project.dir.join("ran.log")).map(|text| text.lines().map(str::to_owned).collect()).unwrap_or_default()
 }
 
-fn built(ran: Ran) -> (String, Vec<String>) {
+fn failed(ran: Ran) -> FailedTest {
     match ran {
-        Ran::Built { new_head, suites } => (new_head, suites.into_iter().map(|item| item.subject).collect()),
-        other => panic!("every suite passed, yet {other:?}"),
+        Ran::Tested(failed) if failed.len() == 1 => failed[0].clone(),
+        other => panic!("one test did not pass, yet {other:?}"),
     }
 }
 
-// spec: merge-queue/expired-suites/expired-suite-runs-without-the-node [unit]
-#[test]
-fn an_expired_suite_that_passes_is_run_once_and_recorded_in_a_commit_that_changes_only_its_ledger_entry() {
-    let worktree = Worktree::new(&[("billing", &[("unit", "echo billing >> {log}")])]);
-    let head = worktree.head();
+fn state(project: &Project) -> (ProbataState, Option<bool>) {
+    let reading = crate::probata_reading::read(&project.root, &project.head(), None).expect("the commit is read");
+    let check = reading.checks.into_iter().find(|check| check.subject == CHECK).expect("the check is listed");
+    (check.state, check.shared)
+}
 
-    let (new_head, suites) = built(worktree.run(&head));
-
-    assert_eq!(suites, ["billing/unit"]);
-    assert_eq!(worktree.logged(), ["billing"]);
-    assert_eq!(in_repo(&worktree.root, &["rev-parse", &format!("{new_head}^")]), head);
-    assert_eq!(worktree.changed_by(&head, &new_head), ["specs/ledger/billing/suites/unit.toml"]);
-    assert_eq!(worktree.head(), head, "no reference moved");
-    in_repo(&worktree.root, &["checkout", "--quiet", &new_head]);
-    assert_eq!(worktree.run(&new_head), Ran::NothingToRun, "the entry holds the suite's fingerprint at the head it ran at");
-    assert_eq!(worktree.logged(), ["billing"], "nothing ran again");
+fn origin(project: &Project, pattern: &str) -> String {
+    git(&project.root, &["ls-remote", "origin", pattern])
 }
 
 // spec: merge-queue/expired-suites/expired-suite-runs-without-the-node [unit]
+// spec: merge-queue/boundary/runs-only-in-the-task-worktree [unit]
 #[test]
-fn the_entry_the_queue_records_holds_the_new_fingerprint_before_the_older_versions() {
-    let worktree = Worktree::new(&[("billing", &[("unit", "echo billing >> {log}")])]);
-    let entry = "specs/ledger/billing/suites/unit.toml";
-    let (older, _) = built(worktree.run(&worktree.head()));
-    in_repo(&worktree.root, &["checkout", "--quiet", &older]);
-    let before = fingerprints(&in_repo(&worktree.root, &["show", &format!("{older}:{entry}")]));
-    worktree.write("crates/billing/tests/refunds.rs", "// spec: billing.partial/part\n#[test]\nfn part() { assert!(true); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n");
-    let head = worktree.commit("Billing changes");
+fn a_pending_test_runs_in_the_worktree_and_its_pass_reaches_origin_with_nothing_to_commit() {
+    let project = passing();
+    let (head, branches) = (project.head(), origin(&project, "refs/heads/*"));
 
-    let (new_head, _) = built(worktree.run(&head));
+    assert_eq!(run(&project), Ran::Tested(vec![]));
 
-    let after = fingerprints(&in_repo(&worktree.root, &["show", &format!("{new_head}:{entry}")]));
-    assert_eq!(before.len(), 1);
-    assert_eq!(after.len(), 2, "{after:?}");
-    assert_ne!(after[0], before[0], "the fingerprint at the new head comes first");
-    assert_eq!(after[1], before[0], "the older version follows it");
-}
-
-fn fingerprints(entry: &str) -> Vec<String> {
-    entry.split('"').filter(|part| part.starts_with("sha256:")).map(str::to_owned).collect()
+    assert_eq!(asked(&project).len(), 1, "the runner ran in the task's worktree, beside which it wrote");
+    assert_eq!(state(&project), (ProbataState::Valid, Some(true)));
+    assert!(origin(&project, LEDGER).contains(LEDGER));
+    assert_eq!(origin(&project, "refs/heads/*"), branches, "no branch is pushed");
+    assert_eq!(project.head(), head);
+    assert_eq!(git(&project.root, &["status", "--porcelain"]), "");
 }
 
 // spec: merge-queue/expired-suites/only-expired-suites-run [unit]
 #[test]
-fn only_the_suite_whose_inputs_changed_is_run_again() {
-    let worktree = Worktree::new(&[("billing", &[("unit", "echo billing >> {log}")]), ("shipping", &[("unit", "echo shipping >> {log}")])]);
-    let (recorded, suites) = built(worktree.run(&worktree.head()));
-    assert_eq!(suites, ["billing/unit", "shipping/unit"]);
-    in_repo(&worktree.root, &["checkout", "--quiet", &recorded]);
-    std::fs::remove_file(&worktree.log).unwrap();
-    worktree.write("crates/billing/tests/refunds.rs", "// spec: billing.partial/part\n#[test]\nfn part() { assert!(true); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n");
-    let head = worktree.commit("Billing changes");
+fn a_check_that_already_holds_a_pass_is_not_run_again() {
+    let project = passing();
+    let mark = format!("// {}billing/refund-twice [unit]\nfn twice() {{}}\n", "spec: ");
+    record(&project.root, "met");
+    git(&project.root, &["push", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
+    let feature = std::fs::read_to_string(project.root.join("specs/billing/billing.feature")).unwrap();
+    write(&project.root, "specs/billing/billing.feature", &format!("{feature}\n  @unit\n  Scenario: Refund twice\n    When the rest is refunded\n    Then nothing is left\n"));
+    write(&project.root, "tests/twice_test.rs", &mark);
+    commit(&project.root, "Another rule");
 
-    let (_, suites) = built(worktree.run(&head));
+    assert_eq!(run(&project), Ran::Tested(vec![]));
 
-    assert_eq!(suites, ["billing/unit"]);
-    assert_eq!(worktree.logged(), ["billing"]);
-}
-
-// spec: merge-queue/expired-suites/shared-command-runs-once [unit]
-#[test]
-fn two_expired_suites_with_the_same_command_run_it_once_and_both_entries_are_recorded() {
-    let worktree = Worktree::new(&[("billing", &[("unit", "echo billing >> {log}"), ("api", "echo billing >> {log}")])]);
-    let head = worktree.head();
-
-    let (new_head, suites) = built(worktree.run(&head));
-
-    assert_eq!(worktree.logged(), ["billing"]);
-    let mut recorded = suites;
-    recorded.sort();
-    assert_eq!(recorded, ["billing/api", "billing/unit"]);
-    assert_eq!(worktree.changed_by(&head, &new_head), ["specs/ledger/billing/suites/api.toml", "specs/ledger/billing/suites/unit.toml"]);
+    assert_eq!(asked(&project), ["billing/refund-twice[unit]"]);
 }
 
 // spec: merge-queue/expired-suites/failed-suite-goes-back [unit]
 #[test]
-fn a_failing_suite_ends_the_run_with_the_end_of_its_output_and_records_nothing() {
-    let worktree = Worktree::new(&[("billing", &[("unit", "echo test refunds::partial failed; exit 1")])]);
-    let head = worktree.head();
-
-    let ran = worktree.run(&head);
-
-    assert_eq!(ran, Ran::Failed { suite: "billing/unit".into(), output: "test refunds::partial failed".into() });
-    assert_eq!(worktree.head(), head);
-    assert!(in_repo(&worktree.root, &["status", "--porcelain"]).is_empty());
-}
-
-// spec: merge-queue/expired-suites/failed-suite-goes-back [unit]
-#[test]
-fn a_failing_command_that_printed_more_than_a_node_is_told_keeps_the_end_of_its_output_and_drops_the_start() {
-    let worktree = Worktree::new(&[]);
-    let script = "i=0; while [ $i -lt 2000 ]; do echo \"early line $i of the output\"; i=$((i+1)); done; echo test refunds::partial failed; exit 1";
-    let arguments = ["sh", "-c", script].map(String::from);
-
-    let Executed::Failed(output) = execute(&worktree.root, &arguments, Duration::from_secs(60)) else { panic!("the command failed") };
-
-    assert!(output.ends_with("test refunds::partial failed"), "the end of the output is kept: {output:?}");
-    assert!(!output.contains("early line 0 "), "the start of the output is dropped");
-    assert!(output.len() <= OUTPUT_TAIL_BYTES, "no more than {OUTPUT_TAIL_BYTES} bytes: {}", output.len());
-    assert!(output.len() > OUTPUT_TAIL_BYTES / 2, "the tail fills what a node is told: {}", output.len());
-    assert!(output.lines().next().is_some_and(|first| first.starts_with("early line ")), "it starts at a whole line: {:?}", output.lines().next());
-}
-
-// spec: merge-queue/expired-suites/failed-suite-goes-back [unit]
-#[test]
-fn the_tail_of_what_a_command_printed_is_its_end_in_whole_lines() {
-    assert_eq!(tail(b"one\ntwo\n"), "one\ntwo");
-    let long = format!("{}\nlast line\n", "x".repeat(OUTPUT_TAIL_BYTES * 2));
-    assert_eq!(tail(long.as_bytes()), "last line");
-    let accented = format!("{}\nend\n", "é".repeat(OUTPUT_TAIL_BYTES));
-    assert_eq!(tail(accented.as_bytes()), "end");
+fn a_test_that_fails_is_named_with_what_its_runner_said() {
+    let project = project("passed, detail = False, 'refunds::partial failed'");
+    assert_eq!(failed(run(&project)), FailedTest { check: CHECK.into(), detail: "refunds::partial failed".into() });
 }
 
 // spec: merge-queue/expired-suites/timed-out-suite-goes-back [unit]
 #[test]
-fn a_suite_that_outlives_the_limit_of_its_own_boundary_is_stopped_and_ends_the_run_naming_that_limit() {
-    let worktree = Worktree::new(&[]);
-    worktree.write("specs/billing/boundary.toml", "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"sh\", \"-c\", \"while :; do :; done\"]\ntests = [\"crates/billing/tests/*.rs\"]\ntimeout_minutes = 30\n");
-    for (path, text) in files("billing", &[]).into_iter().skip(1) {
-        worktree.write(&path, &text);
-    }
-    let head = worktree.commit("Billing");
-    let started = Instant::now();
+fn a_runner_still_running_after_its_time_limit_is_stopped() {
+    let project = project("time.sleep(60)");
+    let methods = std::fs::read_to_string(project.root.join("specs/probata.toml")).unwrap();
+    write(&project.root, "specs/probata.toml", &format!("{methods}timeout = \"2s\"\n"));
+    commit(&project.root, "A time limit");
 
-    let ran = worktree.run_in_minutes_of(&head, Duration::from_millis(10));
+    let failed = failed(run(&project));
 
-    assert_eq!(ran, Ran::TimedOut { suite: "billing/unit".into(), minutes: 30 });
-    let stopped_after = started.elapsed();
-    assert!(stopped_after >= Duration::from_millis(300), "not stopped before the 30 minutes of its boundary: {stopped_after:?}");
-    assert!(stopped_after < Duration::from_secs(20), "stopped at the 30 minutes of its boundary, not when it would have ended");
-    assert_eq!(worktree.head(), head);
-}
-
-// spec: merge-queue/expired-suites/timed-out-suite-goes-back [unit]
-#[test]
-fn a_command_that_outlives_its_limit_is_stopped_with_everything_it_started() {
-    let worktree = Worktree::new(&[]);
-    let started = Instant::now();
-    let arguments = ["sh", "-c", "(while :; do :; done) & while :; do :; done"].map(String::from);
-
-    let executed = execute(&worktree.root, &arguments, Duration::from_millis(300));
-
-    let stopped_after = started.elapsed();
-    assert!(matches!(executed, Executed::TimedOut));
-    assert!(stopped_after >= Duration::from_millis(300), "not stopped before its limit: {stopped_after:?}");
-    assert!(stopped_after < Duration::from_secs(20), "stopped at its limit, not when it would have ended");
+    assert!(failed.check.starts_with("unit") && failed.detail.starts_with("no answer within 2s"), "{failed:?}");
 }
 
 // spec: merge-queue/expired-suites/unstartable-suite-goes-back [unit]
 #[test]
-fn a_command_whose_program_is_missing_ends_the_run_naming_it() {
-    let worktree = Worktree::new(&[]);
-    worktree.write("specs/billing/boundary.toml", "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"bazelisk-that-is-not-installed\", \"test\"]\ntests = [\"crates/billing/tests/*.rs\"]\n");
-    for (path, text) in files("billing", &[]).into_iter().skip(1) {
-        worktree.write(&path, &text);
-    }
-    let head = worktree.commit("Billing");
+fn a_runner_whose_program_is_not_there_is_named() {
+    let project = passing();
+    std::fs::remove_file(project.root.join("tools/runner.sh")).unwrap();
+    commit(&project.root, "No runner");
 
-    let ran = worktree.run(&head);
+    let ran = run(&project);
 
-    assert_eq!(ran, Ran::NotStartable { suite: "billing/unit".into(), program: "bazelisk-that-is-not-installed".into() });
+    let said = match ran {
+        Ran::Tested(ref failed) => format!("{failed:?}"),
+        Ran::Unavailable(ref why) => why.clone(),
+        Ran::Shared(_) => panic!("{ran:?}"),
+    };
+    assert!(said.contains("runner.sh"), "{said}");
 }
 
-// spec: merge-queue/expired-suites/moved-branch-is-not-overwritten [unit]
+// spec: merge-queue/expired-suites/results-reach-origin-later [unit]
 #[test]
-fn a_branch_that_moved_while_the_suite_ran_keeps_the_commit_someone_else_pushed() {
-    let worktree = Worktree::new(&[("billing", &[("unit", "true")])]);
-    let (remote, other) = (worktree._dir.join("remote.git"), worktree._dir.join("other"));
-    std::fs::create_dir_all(&remote).unwrap();
-    in_repo(&remote, &["init", "--quiet", "--bare", "-b", "main"]);
-    in_repo(&worktree.root, &["remote", "add", "origin", remote.to_str().unwrap()]);
-    in_repo(&worktree.root, &["checkout", "--quiet", "-b", "refunds"]);
-    in_repo(&worktree.root, &["push", "--quiet", "origin", "refunds"]);
-    let head = worktree.head();
-    let (new_head, _) = built(worktree.run(&head));
-    in_repo(&worktree._dir, &["clone", "--quiet", "-b", "refunds", remote.to_str().unwrap(), other.to_str().unwrap()]);
-    in_repo(&other, &["config", "user.name", "Other"]);
-    in_repo(&other, &["config", "user.email", "other@example.com"]);
-    std::fs::write(other.join("README.md"), "pushed while the suite ran\n").unwrap();
-    in_repo(&other, &["add", "-A"]);
-    in_repo(&other, &["commit", "--quiet", "-m", "Pushed meanwhile"]);
-    in_repo(&other, &["push", "--quiet", "origin", "refunds"]);
-    let meanwhile = in_repo(&other, &["rev-parse", "HEAD"]);
-    let request = RefreshRequest { worktree: worktree.root.clone(), base: "main".into(), head_ref: "refunds".into(), head, method: alondra_domain_model::BranchUpdate::Merge, merged_below: vec![] };
-    let refresh = Refresh { new_head, base_tip: "f".repeat(40), taken: vec![] };
+fn results_origin_refused_are_shared_later_without_running_anything() {
+    let project = passing();
+    let remote = git(&project.root, &["remote", "get-url", "origin"]);
+    let hook = std::path::Path::new(&remote).join("hooks/pre-receive");
+    write(std::path::Path::new(&remote), "hooks/pre-receive", "#!/bin/sh\necho 'permission denied' >&2\nexit 1\n");
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    assert_eq!(run(&project), Ran::Tested(vec![]));
+    assert_eq!(state(&project), (ProbataState::Valid, Some(false)));
+    let request = RunRequest { worktree: project.root.clone(), head: project.head() };
+    assert!(matches!(ProbataRuns.share(&request), Ran::Shared(Some(why)) if !why.is_empty()));
 
-    let published = GitBranchRefresher.publish(&request, &refresh);
+    std::fs::remove_file(hook).unwrap();
+    ProbataRuns.share(&request);
 
-    assert_eq!(published, Err(BRANCH_MOVED.to_owned()));
-    assert_eq!(in_repo(&remote, &["rev-parse", "refs/heads/refunds"]), meanwhile);
-    assert_eq!(worktree.head(), request.head);
-}
-
-// spec: merge-queue/boundary/runs-only-in-the-task-worktree [unit]
-#[test]
-fn a_suite_runs_with_the_task_worktree_as_its_directory_and_no_reference_moves() {
-    let worktree = Worktree::new(&[("billing", &[("unit", "pwd >> {log}")])]);
-    let head = worktree.head();
-    let references = in_repo(&worktree.root, &["for-each-ref"]);
-
-    built(worktree.run(&head));
-
-    let printed = worktree.logged();
-    assert_eq!(printed.len(), 1);
-    assert_eq!(std::fs::canonicalize(&printed[0]).unwrap(), std::fs::canonicalize(&worktree.root).unwrap());
-    assert_eq!(in_repo(&worktree.root, &["for-each-ref"]), references);
+    assert_eq!(state(&project), (ProbataState::Valid, Some(true)));
+    assert_eq!(asked(&project).len(), 1);
 }

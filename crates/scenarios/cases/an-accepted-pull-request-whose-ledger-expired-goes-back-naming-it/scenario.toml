@@ -1,5 +1,5 @@
 # spec: branch-update/delivered-pr/accepted-with-expired-goes-back-listing-them [unit]
-name = "a task without stages delivered a pull request the user then accepted, and main moved on changing the tests that judge its scenarios: Alondra brings the branch up to date, runs the suite itself and, since those judgments no longer hold, hands the pull request back to the node to judge only them, without merging"
+name = "a task without stages delivered a pull request the user then accepted, and main moved on changing the inputs and the ledger entry of a suite: Alondra brings the branch up to date and, since that suite no longer holds, hands the pull request back to the node to validate only it, without merging"
 max_virtual = "3h"
 
 [[step]]
@@ -171,8 +171,8 @@ message = "Round amounts to cents"
 ledger = "owed"
 
 [[step.files]]
-path = "crates/billing/tests/refunds.rs"
-text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10); assert_eq!(refund(30, 40), 30); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
+path = "crates/billing/src/money.rs"
+text = "pub fn cents(amount: u32) -> u32 { amount * 100 }\n"
 
 [[step]]
 do = "press"
@@ -203,8 +203,3 @@ state = "open"
 check = "task_state"
 task = "t1"
 state = "running"
-
-[[step.expect]]
-check = "node_told"
-text = "need validating again: billing.partial/part. Validate"
-times = 1

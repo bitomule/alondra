@@ -10,17 +10,17 @@
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
-use crate::branch_refresh_flow::{Restack, bring_up_to_date, hand_back_expired, hand_back_suite, observe_status, publish_recorded, recorded, restack_onto};
+use crate::branch_refresh_flow::{Restack, bring_up_to_date, hand_back_expired, hand_back_tests, observe_status, read_new_head, recorded, restack_onto};
 use crate::merge_queue::{Runs, Touched, touched};
-use alondra_engine_ports::branch_refresh::{BRANCH_MOVED, Outcome, Owed, Refresh, RefreshRequest};
-use alondra_engine_ports::suite_runs::{Ran, RunRequest};
+use alondra_engine_ports::branch_refresh::{Outcome, Owed};
+use alondra_engine_ports::suite_runs::{FailedTest, Ran, RunRequest, SuiteRuns};
 use crate::domain_github::{GhFailure, execute_system, pr_url};
 use crate::pr_identity::{identify, read_start};
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::github_limit::{Origin, counted_as};
 use alondra_domain_model::{MergeNote, 
     AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
-    MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Revision, Scope, ValidationItem, clip,
+    MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Revision, Scope, clip,
 };
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
@@ -217,8 +217,12 @@ pub struct Merger {
     pressed: BTreeMap<PrId, AuthorizationId>,
     /// PRs whose merge past their required checks GitHub refused: they wait for the checks.
     bypass_refused: BTreeSet<PrId>,
-    /// The suites Alondra is running for the PRs whose update expired them.
+    /// The tests Alondra is running, or results it is sharing, for the PRs it brought up to date.
     runs: Runs,
+    /// The heads whose pending tests already ran and passed.
+    tested: BTreeSet<(PrId, String)>,
+    /// How often the results of a head were found missing on the remote, and why sharing failed.
+    unshared: BTreeMap<(PrId, String), (u32, Option<String>)>,
     /// The components each PR changes, by the head it was read at.
     touched: BTreeMap<(PrId, String), Touched>,
     /// The head of each undecided pull request that needs no replay.
@@ -235,7 +239,7 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), touched: BTreeMap::new(), replayed_at: BTreeMap::new() }
+            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), tested: BTreeSet::new(), unshared: BTreeMap::new(), touched: BTreeMap::new(), replayed_at: BTreeMap::new() }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
@@ -244,16 +248,17 @@ impl Merger {
         let mut waiting = self.replay_undecided(domain, github, &due).await?;
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
         self.forget_all_but(domain, &open);
-        let mut ahead: Vec<(PrId, Touched)> = vec![];
+        let mut ahead: Vec<(PrId, String, Touched)> = vec![];
         for item in due {
             let now = clock::instant();
             let changes = self.touched_by(domain, &item).await;
-            if ahead.iter().any(|(_, earlier)| earlier.overlaps(&changes)) {
+            let repository = format!("{}/{}", item.pr.host, item.pr.repository);
+            let blocked = ahead.iter().any(|(_, other, earlier)| *other == repository && earlier.overlaps(&changes));
+            ahead.push((item.pr.id.clone(), repository, changes));
+            if blocked {
                 waiting = true;
-                ahead.push((item.pr.id.clone(), changes));
                 continue;
             }
-            ahead.push((item.pr.id.clone(), changes));
             // A new authorization is the user pressing Merge again: it is looked at now, not after
             // the wait the one before left behind.
             if let Some(authorization) = &item.authorization
@@ -281,7 +286,7 @@ impl Merger {
                 }
             }
             if domain.state().pull_requests.get(&item.pr.id).is_none_or(|pr| pr.state != PrState::Open) {
-                ahead.retain(|(id, _)| *id != item.pr.id);
+                ahead.retain(|(id, ..)| *id != item.pr.id);
             }
         }
         Ok(waiting)
@@ -751,19 +756,23 @@ impl Merger {
         }
     }
 
-    /// `gh pr merge` failed: what GitHub says of the PR now decides, never what gh wrote.
     /// A pull request that conflicts only in derived files is brought up to date by Alondra itself,
     /// and one it already updated is settled: `None` when nothing was done and the step goes on.
-    /// An accepted PR is brought up to date with its base before it merges, also when nothing
-    /// conflicts, so the commit that enters the base is the one its ledger certifies. What the update
-    /// expired is settled here: suites run in the background by Alondra, judgments go back to the node.
+    /// An accepted pull request of a project the queue serves is brought up to date before it
+    /// merges also when nothing conflicts, so the commit that enters the base is the one its ledger
+    /// certifies. What the ledger lacks then is settled here: Alondra runs the tests in the
+    /// background, and what someone has to judge goes back to the node.
     async fn brought_up_to_date(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status) -> Result<Option<Step>> {
-        if let Some(step) = self.suites_running(domain, github, item, status).await? {
+        if let Some(step) = self.job_running(domain, item, status).await? {
             return Ok(Some(step));
+        }
+        let queued = self.touched.get(&(item.pr.id.clone(), item.head.clone())).is_some_and(|changes| changes.queued);
+        if !queued && domain.state().live_refresh(&item.pr.id).is_none() && status.merge_state != MergeState::Conflicting {
+            return Ok(None);
         }
         match bring_up_to_date(domain, github, &item.pr, status).await? {
             Outcome::Declined(reason) => {
-                log!("{} is not brought up to date with {}: {reason}", item.pr.id, status.base);
+                log!("{} was not brought up to date: {reason}", item.pr.id);
                 Ok(None)
             }
             Outcome::Pending => Ok(Some(Step::Wait)),
@@ -772,105 +781,96 @@ impl Merger {
                 hand_back_expired(domain, &item.pr.id, &head, &what)?;
                 Ok(Some(Step::Settled))
             }
-            Outcome::Settled { head, updated, owed } => self.owed_at(domain, item, status, head, updated, owed),
+            Outcome::Settled { head, updated, owed } => {
+                let step = self.owed_at(domain, item, status, head, updated, owed)?;
+                if step.is_none() {
+                    read_new_head(domain, &item.pr.id).await;
+                }
+                Ok(step)
+            }
         }
     }
 
-    /// What the ledger lacks at `head`, where the PR now is: nothing lets the merge go on, a judgment
-    /// goes back to the node, and a suite is run by Alondra, whose result is looked at on a later round.
+    /// What the ledger lacks at `head`, where the PR now is: nothing lets the merge go on; tests are
+    /// run by Alondra, results the remote lacks are shared again, and the rest goes back to the node.
     fn owed_at(&mut self, domain: &dyn Runtime, item: &Due, status: &Status, head: String, updated: bool, owed: Owed) -> Result<Option<Step>> {
         let pr = &item.pr;
         if owed.is_empty() {
             if updated {
-                log!("{} was brought up to date with {} at {head} and nothing expired there", pr.id, status.base);
+                log!("{} was brought up to date with {} at {head} and nothing is left to validate there", pr.id, status.base);
                 return Ok(Some(Step::Retry));
             }
             return Ok(None);
         }
-        if owed.suites.is_empty() {
+        let key = (pr.id.clone(), head.clone());
+        if !owed.tests.is_empty() {
+            if self.tested.contains(&key) {
+                self.clear_action(domain, pr);
+                let what = format!("The tests {} still hold no result after running them on its branch, brought up to date with {}.", owed.tests.join(", "), status.base);
+                hand_back_tests(domain, &pr.id, &head, &what)?;
+                return Ok(Some(Step::Settled));
+            }
+            log!("running the tests {} lacks at {head}: {}", pr.id, owed.tests.join(", "));
+            return Ok(self.start_job(domain, item, head, |runner, request| runner.run(request)));
+        }
+        if !owed.unshared.is_empty() {
+            let (tries, why) = self.unshared.entry(key).or_default();
+            *tries += 1;
+            if *tries < SHARE_TRIES {
+                return Ok(self.start_job(domain, item, head, |runner, request| runner.share(request)));
+            }
+            let why = why.clone().unwrap_or_else(|| "the remote's ledger does not hold them".into());
             self.clear_action(domain, pr);
-            hand_back_expired(domain, &pr.id, &head, &alondra_domain_model::expired_entries(&owed.judgments))?;
+            let what = format!("The results of {} did not reach origin after {SHARE_TRIES} tries: {why}.", owed.unshared.join(", "));
+            hand_back_expired(domain, &pr.id, &head, &what)?;
             return Ok(Some(Step::Settled));
         }
-        let (Some(runner), Some(worktrees)) = (domain.ports().suite_runs(), domain.ports().spec_worktrees()) else {
-            log!("{} has expired suites at {head}, and Alondra has no way to run them", pr.id);
-            return Ok(None);
-        };
-        let Some(worktree) = worktrees.own(&domain.state(), &pr.task_id) else {
-            log!("{} has expired suites at {head}, and its task has no worktree of its own", pr.id);
-            return Ok(None);
-        };
-        log!("running the suites of {} that expired at {head}: {}", pr.id, owed.suites.join(", "));
-        self.runs.start(&pr.id, runner, RunRequest { worktree, head });
-        Ok(Some(Step::Wait))
+        self.clear_action(domain, pr);
+        hand_back_expired(domain, &pr.id, &head, &alondra_domain_model::expired_entries(&owed.judgments))?;
+        Ok(Some(Step::Settled))
     }
 
-    /// The run of the suites a PR's update expired: it waits while it runs, and once it ended its
-    /// ledger entries are pushed in a commit of their own, or the node is told how it failed.
-    async fn suites_running(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status) -> Result<Option<Step>> {
+    /// Runs `job` in the task's own worktree in the background; `None` when Alondra cannot.
+    fn start_job(&mut self, domain: &dyn Runtime, item: &Due, head: String, job: fn(&dyn SuiteRuns, &RunRequest) -> Ran) -> Option<Step> {
+        let pr = &item.pr;
+        let runner = domain.ports().suite_runs();
+        let worktree = domain.ports().spec_worktrees().and_then(|port| port.own(&domain.state(), &pr.task_id));
+        let (Some(runner), Some(worktree)) = (runner, worktree) else {
+            log!("{} lacks results at {head}, and Alondra cannot run them in a worktree of its own", pr.id);
+            return None;
+        };
+        self.runs.start(&pr.id, runner, RunRequest { worktree, head }, job);
+        Some(Step::Wait)
+    }
+
+    /// The job of a PR: it waits while it runs; a test that did not pass goes back to the node, and
+    /// otherwise the PR is looked at again.
+    async fn job_running(&mut self, domain: &dyn Runtime, item: &Due, status: &Status) -> Result<Option<Step>> {
         let pr = &item.pr;
         if self.runs.running_at(&pr.id).is_some_and(|head| head == item.head) {
             return Ok(Some(Step::Wait));
         }
         let Some((head, ran)) = self.runs.ended(&pr.id).await else { return Ok(None) };
-        if head != item.head {
-            log!("the suites of {} ran at {head}, and the PR is at {} now", pr.id, item.head);
-            return Ok(None);
+        if status.head != head {
+            log!("the job of {} ran at {head}, and the PR is at {} now", pr.id, status.head);
+            return Ok(Some(Step::Settled));
         }
-        self.clear_action(domain, pr);
         let base = &status.base;
-        let told = |what: String| hand_back_suite(domain, &pr.id, &head, &what);
-        match ran {
-            Ran::NothingToRun => Ok(None),
-            Ran::Failed { suite, output } => {
-                told(format!("The suite {suite} failed after its branch was brought up to date with {base}. The end of its output:\n{output}"))?;
-                Ok(Some(Step::Settled))
+        let what = match ran {
+            Ran::Tested(failed) if failed.is_empty() => {
+                self.tested.insert((pr.id.clone(), head));
+                return Ok(None);
             }
-            Ran::TimedOut { suite, minutes } => {
-                told(format!("The suite {suite} ran out of its {minutes} minutes after its branch was brought up to date with {base}."))?;
-                Ok(Some(Step::Settled))
+            Ran::Shared(why) => {
+                self.unshared.entry((pr.id.clone(), head)).or_default().1 = why;
+                return Ok(None);
             }
-            Ran::NotStartable { suite, program } => {
-                told(format!("The suite {suite} could not be started after its branch was brought up to date with {base}: the program {program} was not found in your worktree."))?;
-                Ok(Some(Step::Settled))
-            }
-            Ran::Unavailable(reason) => {
-                told(format!("Alondra could not run the suites that expired after its branch was brought up to date with {base}: {reason}."))?;
-                Ok(Some(Step::Settled))
-            }
-            Ran::Built { new_head, suites } => self.record_suites(domain, github, item, status, new_head, &suites).await,
-        }
-    }
-
-    /// Records and pushes the commit with the ledger entries of the suites that passed, and goes on at it.
-    async fn record_suites(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status, new_head: String, suites: &[ValidationItem]) -> Result<Option<Step>> {
-        let pr = &item.pr;
-        let state = domain.state();
-        let (Some(refresher), Some(worktree)) = (domain.ports().branch_refresher(), domain.ports().spec_worktrees().and_then(|port| port.own(&state, &pr.task_id))) else {
-            log!("the suites of {} passed, and Alondra has no way to push their ledger entries", pr.id);
-            return Ok(None);
+            Ran::Tested(failed) => failed.iter().map(|test| not_passed(test, base)).collect::<Vec<_>>().join("\n"),
+            Ran::Unavailable(reason) => format!("Alondra could not run the tests left after its branch was brought up to date with {base}: {reason}."),
         };
-        let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref: status.head_ref.clone(), head: item.head.clone(), method: state.branch_update, merged_below: vec![] };
-        let refresh = Refresh { new_head, base_tip: String::new(), taken: vec![] };
-        let names = suites.iter().map(|suite| suite.subject.as_str()).collect::<Vec<_>>().join(", ");
-        log!("recording the suites {names} of {} in the ledger at {}", pr.id, refresh.new_head);
-        recorded(execute_system(domain, Command::RecordSuiteRuns { task_id: pr.task_id.clone(), suites: suites.to_vec() }))?;
-        match publish_recorded(domain, github, pr, &refresher, request, refresh).await? {
-            Outcome::Declined(reason) if reason == BRANCH_MOVED => {
-                log!("{} moved while its suites ran: nothing is overwritten", pr.id);
-                Ok(Some(Step::Settled))
-            }
-            Outcome::Declined(reason) => {
-                hand_back_suite(domain, &pr.id, &item.head, &format!("The suites {} passed, but Alondra could not push their ledger entries: {reason}.", names))?;
-                Ok(Some(Step::Settled))
-            }
-            Outcome::Pending => Ok(Some(Step::Wait)),
-            Outcome::Unreadable { head, what } => {
-                hand_back_expired(domain, &pr.id, &head, &what)?;
-                Ok(Some(Step::Settled))
-            }
-            Outcome::Settled { head, updated, owed } => self.owed_at(domain, item, status, head, updated, owed),
-        }
+        self.clear_action(domain, pr);
+        hand_back_tests(domain, &pr.id, &head, &what)?;
+        Ok(Some(Step::Settled))
     }
 
     async fn merge_failed(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, failure: &GhFailure) -> Result<Step> {
@@ -1022,6 +1022,8 @@ impl Merger {
         self.queued.remove(pr);
         self.bypass_refused.remove(pr);
         self.runs.forget(pr);
+        self.tested.retain(|(id, _)| id != pr);
+        self.unshared.retain(|(id, _), _| id != pr);
         self.touched.retain(|(id, _), _| id != pr);
         let cards = [self.trouble.remove(pr).and_then(|t| t.card), self.merge_trouble.remove(pr).and_then(|t| t.card),
             self.action.remove(pr), self.review.remove(pr)];
@@ -1033,7 +1035,8 @@ impl Merger {
     fn forget_all_but(&mut self, domain: &dyn Runtime, due: &BTreeSet<PrId>) {
         let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.transient.keys()).chain(self.queued.iter())
             .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
-            .chain(self.action.keys()).chain(self.review.keys()).chain(self.touched.keys().map(|(id, _)| id)).chain(self.runs.pr_ids()).cloned().collect();
+            .chain(self.action.keys()).chain(self.review.keys()).chain(self.touched.keys().map(|(id, _)| id)).chain(self.tested.iter().map(|(id, _)| id))
+            .chain(self.unshared.keys().map(|(id, _)| id)).chain(self.runs.pr_ids()).cloned().collect();
         for pr in known.difference(due) {
             self.forget(domain, pr);
         }
@@ -1047,34 +1050,31 @@ impl Merger {
 
     pub fn tracked(&self) -> usize {
         self.waited.len() + self.pressed.len() + self.transient.len() + self.queued.len() + self.bypass_refused.len() + self.trouble.len()
-            + self.merge_trouble.len() + self.action.len() + self.review.len() + self.runs.len() + self.touched.len()
+            + self.merge_trouble.len() + self.action.len() + self.review.len() + self.runs.len() + self.touched.len() + self.tested.len() + self.unshared.len()
     }
 }
 
 /// The components the pull request of `item` changes against its base, read where the task's
-/// worktree holds it. Where nothing reads specs there is nothing to order; where they cannot be read
-/// the pull request overlaps every other.
+/// worktree holds it. A project the queue does not serve has nothing to order; one that cannot be
+/// read overlaps every other.
 async fn read_touched(domain: &dyn Runtime, item: &Due) -> Touched {
-    use alondra_domain_model::specs::{self, SpecMode};
+    use alondra_engine_ports::spec_reading::uses_probata;
     let Some(port) = domain.ports().spec_worktrees() else { return Touched::default() };
     let Some(worktree) = port.own(&domain.state(), &item.pr.task_id) else { return Touched::unknown() };
     let (head, base) = (item.head.clone(), format!("origin/{}", item.pr.base));
-    let read = clock::spawn_blocking(move || -> Result<Touched, String> {
-        let files = port.commit(&worktree, &head)?;
-        match specs::mode(&*files) {
-            Ok((SpecMode::Off, _)) => return Ok(Touched::default()),
-            Ok(_) => {}
-            Err(problem) => return Err(problem.located()),
+    let read = clock::spawn_blocking(move || -> Result<Touched, (bool, String)> {
+        let files = port.commit(&worktree, &head).map_err(|why| (false, why))?;
+        if !uses_probata(&*files) {
+            return Ok(Touched::default());
         }
-        let project = specs::engine::load(&*files).map_err(|problems| problems.iter().take(3).map(|p| format!("{}: {}", p.path, p.message)).collect::<Vec<_>>().join("; "))?;
-        let fork = port.merge_base(&worktree, &head, &base)?;
-        Ok(touched(&project, &port.changed(&worktree, &fork, &head)?))
+        let found = port.probata_changes(&worktree, &head, &base).map_err(|unread| (true, unread.to_string()))?;
+        Ok(touched(found))
     });
     match clock::timeout(crate::branch_refresh_flow::LIMIT, read).await {
         Ok(Ok(Ok(touched))) => touched,
-        Ok(Ok(Err(reason))) => {
+        Ok(Ok(Err((queued, reason)))) => {
             log!("what {} changes could not be read: {reason}", item.pr.id);
-            Touched::unknown()
+            Touched { queued, ..Touched::unknown() }
         }
         Ok(Err(_)) | Err(_) => Touched::unknown(),
     }
@@ -1157,9 +1157,26 @@ impl Merger {
     }
 }
 
-/// Every entry a replay left expired, suites too: a replayed stack goes back to its node as a whole.
+/// Everything a replay left to validate, tests too: a replayed stack goes back to its node as a whole.
 fn every_owed(owed: &Owed) -> String {
-    alondra_domain_model::expired_entries(&[owed.suites.as_slice(), owed.judgments.as_slice()].concat())
+    alondra_domain_model::expired_entries(&[owed.tests.as_slice(), owed.judgments.as_slice(), owed.unshared.as_slice()].concat())
+}
+
+/// How often results are looked for on the remote before the pull request goes back to its node.
+const SHARE_TRIES: u32 = 6;
+
+/// What the node is told of a test that did not pass, from what its runner said.
+fn not_passed(test: &FailedTest, base: &str) -> String {
+    let after = format!("after its branch was brought up to date with {base}");
+    let method = test.check.split('/').next().unwrap_or(&test.check);
+    let detail = test.detail.trim_end();
+    if detail.starts_with("no answer within") {
+        format!("The tests of the method {method} ran out of their time limit {after} ({detail}).")
+    } else if test.check.contains(" [") {
+        format!("{} failed {after}: {detail}", test.check)
+    } else {
+        format!("The tests of the method {method} could not be run {after}: {detail}")
+    }
 }
 
 fn review_blocks(blocker: &MergeBlocker) -> bool {

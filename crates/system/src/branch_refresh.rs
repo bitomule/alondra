@@ -5,6 +5,7 @@
 use alondra_domain_model::specs::engine::Format;
 use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
 use alondra_domain_model::BranchUpdate;
+use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::branch_refresh::{
     BranchRefresher, Owed, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
@@ -69,22 +70,16 @@ impl BranchRefresher for GitBranchRefresher {
             if !read.problems.is_empty() {
                 return Err(read.problems_text());
             }
-            return Ok(Owed { suites: vec![], judgments: read.owed().into_iter().map(|item| item.subject).collect() });
+            let (tests, judgments): (Vec<_>, Vec<_>) = read.checks.iter().filter(|check| check.owed()).partition(|check| check.kind == ProbataKind::Test);
+            let subjects = |checks: Vec<&ProbataCheck>| checks.into_iter().map(|check| check.subject.clone()).collect();
+            return Ok(Owed { tests: subjects(tests), judgments: subjects(judgments), unshared: read.shared_ledger().unshared });
         }
         let project = specs::engine::load(&*files).map_err(|problems| {
             problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect::<Vec<_>>().join("; ")
         })?;
-        let mut owed = Owed::default();
-        for item in project.report(None).items.iter().filter(|item| item.state != specs::engine::State::Valid) {
-            let named = match item.kind {
-                specs::engine::Kind::Suite => &mut owed.suites,
-                _ => &mut owed.judgments,
-            };
-            if named.last() != Some(&item.subject) {
-                named.push(item.subject.clone());
-            }
-        }
-        Ok(owed)
+        let mut judgments: Vec<String> = project.report(None).items.iter().filter(|item| item.state != specs::engine::State::Valid).map(|item| item.subject.clone()).collect();
+        judgments.dedup();
+        Ok(Owed { judgments, ..Owed::default() })
     }
 }
 

@@ -3,7 +3,7 @@
 //! before it merges, and a stacked one whose lower pull request merged, whose own commits are replayed
 //! onto the default branch. The update is recorded before it is pushed, the reading of GitHub that
 //! reports the pushed head carries the delivery and the authorization to merge to it, and what the new
-//! head left expired is reported: suites the merge queue runs itself, judgments that go back to the
+//! head left expired is reported: tests the merge queue runs itself, judgments that go back to the
 //! node. Whatever cannot be done leaves the pull request as it was, for the caller to hand back as it
 //! always did.
 use crate::domain_github::execute_system;
@@ -122,7 +122,7 @@ async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &Pul
 
 /// Records the update `from` the head `pr` is at `to` `refresh.new_head`, pushes it and, once GitHub
 /// reports the pushed head, settles it.
-pub(crate) async fn publish_recorded<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, refresher: &Arc<dyn BranchRefresher>, request: RefreshRequest, refresh: Refresh) -> Result<Outcome> {
+async fn publish_recorded<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, refresher: &Arc<dyn BranchRefresher>, request: RefreshRequest, refresh: Refresh) -> Result<Outcome> {
     if !recorded(execute_system(domain, Command::RecordBranchRefresh { pr_id: pr.id.clone(), from_head: pr.head.clone(), to_head: refresh.new_head.clone() }))? {
         return Ok(Outcome::Declined("the update could not be recorded".into()));
     }
@@ -160,10 +160,11 @@ async fn settle(domain: &dyn Runtime, pr_id: &PrId) -> Result<Outcome> {
 
 /// The delivery goes on at the new head only once Alondra has read it with the spec engine, as it
 /// reads the head a node delivers.
-async fn read_new_head(domain: &dyn Runtime, pr_id: &PrId) {
+pub(crate) async fn read_new_head(domain: &dyn Runtime, pr_id: &PrId) {
     let (Some(github), Some(port)) = (domain.ports().port::<alondra_engine_ports::github::GitHub>(), domain.ports().spec_worktrees()) else { return };
     let state = domain.state();
     let Some(pr) = state.pull_requests.get(pr_id) else { return };
+    if state.tasks.get(&pr.task_id).is_none_or(|task| !task.validation.awaits_reading(&pr.head)) { return }
     let Ok(facts) = github.observer.observe(&pr.host, &pr.repository, pr.number).await else { return };
     let (Some(tip), Ok(default_branch)) = (facts.base_head, github.observer.default_branch_of(&pr.host, &pr.repository).await) else { return };
     let tips = std::collections::BTreeMap::from([(pr.id.clone(), alondra_engine_ports::spec_reading::GitHubBase { branch: facts.base, tip, default_branch })]);
@@ -201,10 +202,10 @@ pub fn hand_back_expired(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &
     hand_back_at(domain, pr_id, head, what, alondra_domain_model::refreshed_but_expired_text)
 }
 
-/// The delivery of `pr_id` goes back to its node because a suite Alondra ran after the update did
-/// not pass: `what` says how it ended.
-pub fn hand_back_suite(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str) -> Result<()> {
-    hand_back_at(domain, pr_id, head, what, |number, url, base, head, what, _| alondra_domain_model::refreshed_but_suite_text(number, url, base, head, what))
+/// The delivery of `pr_id` goes back to its node because the tests Alondra ran after the update did
+/// not pass: `what` says how they ended.
+pub fn hand_back_tests(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str) -> Result<()> {
+    hand_back_at(domain, pr_id, head, what, |number, url, base, head, what, _| alondra_domain_model::refreshed_but_tests_failed_text(number, url, base, head, what))
 }
 
 fn hand_back_at(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str, text: fn(u64, &str, &str, &str, &str, bool) -> String) -> Result<()> {

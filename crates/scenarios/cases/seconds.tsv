@@ -8,8 +8,6 @@ a-full-build-disk-holds-its-project-and-says-which	2.50
 a-message-for-a-task-waiting-for-the-disk-reaches-it-once-there-is-room	3.60
 a-node-waiting-on-a-cancelled-task-is-told-and-goes-on	3.28
 a-permission-answer-goes-on-with-no-slot-free-and-is-not-given-again-after-a-restart	1.76
-a-presented-pull-request-whose-joined-ledger-still-holds-is-delivered	4.20
-a-presented-pull-request-whose-ledger-expired-lists-it-again	3.87
 a-presented-pull-request-with-a-real-conflict-is-refused-as-before	4.06
 a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user	5.60
 a-pull-request-of-another-repository-whose-worktree-the-node-made-is-delivered	5.60
@@ -102,9 +100,6 @@ work-ended-nobody-woke	0.30
 a-delivered-pull-request-awaiting-review-stays-as-is	5.00
 a-presented-pull-request-that-is-only-behind-is-delivered-as-is	4.00
 a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is	4.00
-merge-queue-an-accepted-pull-request-that-is-only-behind-is-merged-at-its-new-head	5.00
-a-presented-pull-request-after-the-queue-updated-it-is-delivered-once-its-judgments-hold	8.00
-a-presented-pull-request-recorded-after-a-hand-back-with-another-suite-listed-is-refused	11.66
 bounded-api-recovery	1.22
 a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short	1.17
 a-validator-takes-what-it-could-not-run-to-the-implementer	3.0

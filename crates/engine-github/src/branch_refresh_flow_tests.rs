@@ -104,7 +104,7 @@ async fn an_accepted_pull_request_whose_only_conflicts_are_derived_is_merged_at_
 async fn an_accepted_pull_request_with_an_expired_judgment_goes_back_naming_only_that_judgment() {
     let world = conflicting("expired");
     world.git.plans(builds_pushed());
-    world.git.expires(Ok(Owed { suites: vec![], judgments: vec!["billing.refunds/receipt-capture".into()] }));
+    world.git.expires(Ok(Owed { judgments: vec!["billing.refunds/receipt-capture".into()], ..Default::default() }));
     let mut merger = now();
     rounds(&world, &mut merger, 3).await;
     assert!(world.github.merged.lock().unwrap().is_empty());
@@ -124,13 +124,13 @@ async fn a_probata_task_whose_update_reopened_a_check_goes_back_naming_it_with_n
         repository: None, shared_ledger: Some(alondra_domain_model::delivery_validation::SharedLedger::default()) };
     command(&world.domain, Actor::System, "probata-reading", Command::RecordCommitReading { task_id: "t".into(), reading });
     world.git.plans(builds_pushed());
-    world.git.expires(Ok(Owed { judgments: vec!["billing/refund-what-is-left [unit]".into()], ..Default::default() }));
+    world.git.expires(Ok(Owed { judgments: vec!["billing/refund-what-is-left [review]".into()], ..Default::default() }));
     let mut merger = now();
     rounds(&world, &mut merger, 3).await;
     assert!(world.github.merged.lock().unwrap().is_empty());
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
-    assert!(handed_back[0].contains("billing/refund-what-is-left [unit]") && handed_back[0].contains(PUSHED), "{}", handed_back[0]);
+    assert!(handed_back[0].contains("billing/refund-what-is-left [review]") && handed_back[0].contains(PUSHED), "{}", handed_back[0]);
     assert!(handed_back[0].contains("`alondra spec run`") && handed_back[0].contains("there is nothing to commit"), "{}", handed_back[0]);
     assert!(!handed_back[0].contains("commit the ledger"), "{}", handed_back[0]);
 }
@@ -326,7 +326,7 @@ fn feedback_of(domain: &DomainRuntime, delivery: &str) -> Vec<String> {
 #[tokio::test]
 async fn an_entry_that_expired_on_the_replayed_branch_goes_back_naming_only_it() {
     let (_home, domain, github, git) = restackable(builds_pushed());
-    git.expires(Ok(Owed { suites: vec!["lib/unit".into()], judgments: vec![] }));
+    git.expires(Ok(Owed { judgments: vec!["lib/unit".into()], ..Default::default() }));
     let mut merger = now();
     for _ in 0..3 {
         merger.merge_due(&*domain, &*github).await.unwrap();

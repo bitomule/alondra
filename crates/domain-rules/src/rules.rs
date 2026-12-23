@@ -4423,9 +4423,6 @@ pub(crate) fn apply(
         Command::RecordCommitReading { task_id, reading } => {
             record_commit_reading(domain, actor, task_id, reading)?;
         }
-        Command::RecordSuiteRuns { task_id, suites } => {
-            record_suite_runs(domain, actor, task_id, suites)?;
-        }
         Command::RecordDeliveredValidation { task_id, validation } => {
             record_delivered_validation(domain, actor, task_id, validation)?;
         }

@@ -405,7 +405,7 @@ fn what_the_spec_engine_lists_at_a_commit_is_what_expired_there() {
     let fixture = Fixture::new(&[("specs/billing/boundary.toml", Some(BOUNDARY_TOML)), ("specs/billing/partial.feature", Some(FEATURE)), ("crates/billing/tests/refunds.rs", Some(TESTS))]);
     let head = fixture.worktree_head();
     let listed = GitBranchRefresher.expired(&fixture.task, &head).expect("the commit is read");
-    assert!(listed.suites.contains(&"billing/unit".to_owned()), "{listed:?}");
+    assert!(listed.judgments.contains(&"billing/unit".to_owned()), "{listed:?}");
     let off = Fixture::new(&[]);
     change(&off.task, &[("alondra.toml", Some("format = 1\n"))]);
     let head = off.on_task("Specs off", &[]);
@@ -614,5 +614,5 @@ fn bringing_in_a_base_that_changed_what_a_probata_test_reads_gives_back_that_che
 
     let new = ready(&planned).new_head.clone();
     assert_eq!(fixture.worktree_head(), new);
-    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), Ok(Owed { suites: vec![], judgments: vec![PROBATA_CHECK.to_owned()] }));
+    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), Ok(Owed { tests: vec![PROBATA_CHECK.to_owned()], ..Default::default() }));
 }

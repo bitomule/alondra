@@ -1,16 +1,16 @@
 // implements: merge-queue
-//! The order in which the pull requests the user accepted enter the default branch, and the suites
-//! that bringing one of them up to date expired.
+//! The order in which the pull requests the user accepted enter the default branch, and the tests
+//! that bringing one of them up to date left to run.
 //!
 //! Two pull requests overlap when a component one of them changes is the same as, or depends on, a
 //! component the other changes. Pull requests that do not overlap are merged without waiting for each
 //! other; those that overlap enter one after the other in the order the user accepted them, which the
-//! revision of each merge authorization holds, so a restart of the daemon keeps it. A suite that
-//! expired runs in the background, one command at a time on the whole machine, and its result is
-//! looked at on a later round.
+//! revision of each merge authorization holds, so a restart of the daemon keeps it. Tests run in the
+//! background, those of one pull request at a time on the whole machine, and their result is looked
+//! at on a later round.
 use alondra_core::clock;
-use alondra_domain_model::specs::engine::{Component, Coverage, Project};
 use alondra_domain_model::PrId;
+use alondra_engine_ports::probata_reading::ProbataChanges;
 use alondra_engine_ports::suite_runs::{Ran, RunRequest, SuiteRuns};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,10 +19,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// The components a pull request changes, and every component those depend on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Touched {
+    /// Its project is one the queue brings up to date: Probata reads its specs.
+    pub queued: bool,
     pub changed: BTreeSet<String>,
     /// The changed components and, transitively, what they depend on.
     pub reach: BTreeSet<String>,
-    /// What the pull request changes could not be told, so it overlaps every other one.
+    /// What the pull request changes could not be told, or a file of it belongs nowhere, so it
+    /// overlaps every other one.
     pub unknown: bool,
 }
 
@@ -36,35 +39,20 @@ impl Touched {
     }
 }
 
-/// The components the files a pull request changed belong to, as the project's boundaries say. A
-/// file that no boundary covers and no ignore pattern matches leaves the pull request unknown.
-pub fn touched(project: &Project, files: &[String]) -> Touched {
-    let mut touched = Touched::default();
-    for file in files {
-        match project.classify(file) {
-            Coverage::Covered { component: Some(component) } => {
-                touched.changed.insert(component);
-            }
-            Coverage::Covered { component: None } | Coverage::Ignored => {}
-            Coverage::Uncovered => touched.unknown = true,
-        }
-    }
-    let components = project.components();
-    let mut pending: Vec<String> = touched.changed.iter().cloned().collect();
+/// What a pull request of a Probata project touches, from the components of its changed files.
+pub fn touched(found: ProbataChanges) -> Touched {
+    let ProbataChanges { changed, depends, unplaced } = found;
+    let mut reach = BTreeSet::new();
+    let mut pending: Vec<String> = changed.iter().cloned().collect();
     while let Some(id) = pending.pop() {
-        if !touched.reach.insert(id.clone()) {
-            continue;
+        if reach.insert(id.clone()) {
+            pending.extend(depends.get(&id).into_iter().flatten().cloned());
         }
-        pending.extend(depends_on(components, &id));
     }
-    touched
+    Touched { queued: true, changed, reach, unknown: unplaced }
 }
 
-fn depends_on(components: &[Component], id: &str) -> Vec<String> {
-    components.iter().find(|component| component.id == id).map(|component| component.depends_on.clone()).unwrap_or_default()
-}
-
-/// What the machine runs for the queue: one suite command at a time, whichever pull request it is for.
+/// What the machine runs for the queue: one job at a time, whichever pull request it is for.
 #[derive(Default)]
 pub struct Runs {
     gate: Arc<Mutex<()>>,
@@ -85,20 +73,20 @@ impl Running {
 }
 
 impl Runs {
-    /// Starts running what expired at `request.head`; the command starts when no other one runs.
-    pub fn start(&mut self, pr: &PrId, runner: Arc<dyn SuiteRuns>, request: RunRequest) {
+    /// Starts `job` for the head of `request`; it begins when no other one runs.
+    pub fn start(&mut self, pr: &PrId, runner: Arc<dyn SuiteRuns>, request: RunRequest, job: fn(&dyn SuiteRuns, &RunRequest) -> Ran) {
         let gate = self.gate.clone();
         let head = request.head.clone();
         let abandoned = Arc::new(AtomicBool::new(false));
         let wanted = abandoned.clone();
-        let job = clock::spawn_blocking(move || {
+        let running = clock::spawn_blocking(move || {
             let _one_at_a_time = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if wanted.load(Ordering::SeqCst) {
-                return Ran::NothingToRun;
+                return Ran::Tested(vec![]);
             }
-            runner.run(&request)
+            job(&*runner, &request)
         });
-        let handle = tokio::spawn(async move { job.await.unwrap_or_else(|error| Ran::Unavailable(format!("the run did not finish: {error}"))) });
+        let handle = tokio::spawn(async move { running.await.unwrap_or_else(|error| Ran::Unavailable(format!("the run did not finish: {error}"))) });
         if let Some(replaced) = self.running.insert(pr.clone(), Running { head, handle, abandoned }) {
             replaced.abandon();
         }

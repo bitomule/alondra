@@ -81,15 +81,17 @@ pub enum Outcome {
 /// What the spec engine lists as not validated at a commit, split by what Alondra can do about it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Owed {
-    /// Suites whose command Alondra runs itself, as `component/suite`.
-    pub suites: Vec<String>,
-    /// Judgments and documents that only the node can settle, as the engine names them.
+    /// Tests of a Probata project, which Alondra runs itself.
+    pub tests: Vec<String>,
+    /// What only the node can settle, as the engine names it.
     pub judgments: Vec<String>,
+    /// Checks with a result here that the remote's ledger does not hold.
+    pub unshared: Vec<String>,
 }
 
 impl Owed {
     pub fn is_empty(&self) -> bool {
-        self.suites.is_empty() && self.judgments.is_empty()
+        self.tests.is_empty() && self.judgments.is_empty() && self.unshared.is_empty()
     }
 }
 

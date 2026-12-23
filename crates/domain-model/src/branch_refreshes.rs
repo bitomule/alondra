@@ -131,12 +131,11 @@ pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str
 }
 
 /// What a node is told when Alondra brought its pull request up to date with `base` at `head`, ran the
-/// suite that update expired, and it did not pass: `what` says how it ended.
-pub fn refreshed_but_suite_text(number: u64, url: &str, base: &str, head: &str, what: &str) -> String {
+/// tests that update left without a result, and they did not pass: `what` says how they ended.
+pub fn refreshed_but_tests_failed_text(number: u64, url: &str, base: &str, head: &str, what: &str) -> String {
     format!(
         "Alondra brought pull request #{number} ({url}) up to date with {base} itself: its branch and your worktree are now at {head}, and there is \
-         nothing to resolve. {what} Fix what the suite found, run it with alondra spec run, commit the ledger, and present the result again with \
-         present_result."
+         nothing to resolve.\n{what}\nFix what the tests found, commit, run them with alondra spec run, and present the result again with present_result."
     )
 }
 
