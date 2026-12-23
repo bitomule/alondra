@@ -462,12 +462,12 @@ fn a_task_whose_command_runs_while_alondra_holds_a_message_for_its_node_is_worki
 // spec: task-screens/waiting-group/alondra-step-is-working [unit]
 #[test]
 fn a_task_whose_node_alondra_is_starting_is_working() {
-    use alondra_domain_model::{Actor, AlondraStep, Command, Situation, WaitsFor};
+    use alondra_domain_model::{Actor, AlondraStep, Command, Doing, Situation};
     let mut state = created_task();
     execute(&mut state, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t".into(), agent_id: "a".into(), conversation: "conversation-t".into(),
         instance: "instance-t".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
     let index = alondra_domain_model::ReadIndex::build(&state);
-    assert_eq!(index.task(&"t".into()).unwrap().situation, Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)));
+    assert_eq!(index.task(&"t".into()).unwrap().situation, Situation::Working(Doing::Step(AlondraStep::Starting)));
     let live = pacing_live(vec![], vec![], Some(3));
     assert_eq!(blocks_of(&state, &live, Lang::Es), [("Trabajando".to_owned(), vec!["t".to_owned()])]);
 }
