@@ -268,29 +268,59 @@ fn a_result_or_a_plan_that_waits_for_the_users_review_is_in_the_inbox() {
     assert_eq!(blocks, [("Bandeja".to_owned(), vec!["t-1".to_owned(), "t-plan".to_owned()])]);
 }
 
+/// The card a node leaves for the user as it ends its turn.
+#[derive(Clone, Copy, Debug)]
+enum LeftForTheUser {
+    Question,
+    Result,
+    Plan,
+}
+
+impl LeftForTheUser {
+    fn command(self) -> alondra_domain_model::Command {
+        use alondra_domain_model::{CardKind, CardSpec, Command, ContentKind, DeliveryTarget, QuestionOption};
+        let options = vec![QuestionOption { id: "yes".into(), label: "Yes".into(), description: None }];
+        let report = CardSpec::new(CardKind::Review, "Review the scan").why("The report is beside it").content(ContentKind::Report, "The scan reads every page.");
+        let card = if let Self::Plan = self { report.plan("- [ ] Scan every page") } else { report };
+        match self {
+            Self::Question => Command::AskQuestion { attachments: vec![], interaction_id: "card".into(), scope: Scope::Task { task_id: "t".into() },
+                recipient: Recipient::User, body: "Ship it?".into(), blocking: true, card: CardSpec::question("Ship it?", &options), options },
+            Self::Result | Self::Plan => Command::PresentResult { checklist: vec![], attachments: vec![], task_id: "t".into(), interaction_id: "card".into(),
+                body: "The scan is ready".into(), targets: vec![DeliveryTarget::Text { text: "The scan is ready".into() }], is_final: true, nothing_to_review: false, card },
+        }
+    }
+}
+
 // spec: task-screens/waiting-group/question-while-commands-run [unit]
 #[test]
-fn a_task_that_asks_the_user_while_its_command_runs_is_in_the_inbox() {
-    use alondra_domain_model::command_runs::CommandToRun;
-    use alondra_domain_model::{Actor, CardSpec, Command, QuestionOption};
-    let mut state = created_task();
-    admit_sdk(&mut state, "t", "a");
-    let node = || Actor::Agent { agent_id: "a".into() };
-    execute(&mut state, node(), Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(),
-        commands: vec![CommandToRun { arguments: vec!["make".into(), "scan-device".into()], time_limit_minutes: None }] });
-    execute(&mut state, Actor::System, Command::RecordCommandStarted { task_id: "t".into(), run: "t-run-1".into(), index: 0, boot: "boot-1".into(), at_ms: NOW });
-    let live = pacing_live(vec![], vec![], Some(2));
-    assert_eq!(blocks_of(&state, &live, Lang::Es), [("Trabajando".to_owned(), vec!["t".to_owned()])]);
+fn a_task_that_waits_for_the_user_while_its_command_runs_is_working_until_the_command_ends() {
+    use alondra_domain_model::command_runs::{CommandEnd, CommandToRun};
+    use alondra_domain_model::{Actor, Command};
+    for left in [LeftForTheUser::Question, LeftForTheUser::Result, LeftForTheUser::Plan] {
+        let mut state = created_task();
+        admit_sdk(&mut state, "t", "a");
+        let node = || Actor::Agent { agent_id: "a".into() };
+        execute(&mut state, node(), Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(),
+            commands: vec![CommandToRun { arguments: vec!["make".into(), "scan-device".into()], time_limit_minutes: None }] });
+        execute(&mut state, Actor::System, Command::RecordCommandStarted { task_id: "t".into(), run: "t-run-1".into(), index: 0, boot: "boot-1".into(), at_ms: NOW });
+        execute(&mut state, node(), left.command());
+        sdk_turn_ends(&mut state, "t");
+        let live = pacing_live(vec![], vec![], Some(2));
+        let counts = |state: &DomainState| task_counts(&render(state, &live, Client::Tui, Lang::Es, "tasks", "").status);
 
-    let options = vec![QuestionOption { id: "yes".into(), label: "Yes".into(), description: None }];
-    execute(&mut state, node(), Command::AskQuestion { attachments: vec![], interaction_id: "q".into(), scope: Scope::Task { task_id: "t".into() },
-        recipient: Recipient::User, body: "Ship it?".into(), blocking: true, card: CardSpec::question("Ship it?", &options), options });
-    sdk_turn_ends(&mut state, "t");
+        assert_eq!(blocks_of(&state, &live, Lang::Es), [("Trabajando".to_owned(), vec!["t".to_owned()])], "{left:?}");
+        assert_eq!(counts(&state), ["1 trabajando", "0 en bandeja", "0 en cola"], "{left:?}");
+        assert_eq!(render(&state, &live, Client::Ios, Lang::Es, "home", "").sections[0].card_ids, ["card"], "{left:?}: its card is in the inbox from the start");
 
-    assert!(alondra_domain_model::runs_commands(&state.tasks[&"t".into()]));
-    assert_eq!(blocks_of(&state, &live, Lang::Es), [("Bandeja".to_owned(), vec!["t".to_owned()])]);
-    let status = render(&state, &live, Client::Tui, Lang::Es, "tasks", "").status;
-    assert_eq!(task_counts(&status), ["0 trabajando", "1 en bandeja", "0 en cola"]);
+        execute(&mut state, Actor::System, Command::RecordCommandEnded { task_id: "t".into(), run: "t-run-1".into(), index: 0,
+            end: CommandEnd::Exited { code: 0, millis: 60_000, tail: "ok".into(), output: String::new() } });
+        sdk_told(&mut state, "t", "The commands you handed Alondra with run_command ended".into());
+        sdk_turn_ends(&mut state, "t");
+
+        assert_eq!(blocks_of(&state, &live, Lang::Es), [("Bandeja".to_owned(), vec!["t".to_owned()])], "{left:?}");
+        assert_eq!(counts(&state), ["0 trabajando", "1 en bandeja", "0 en cola"], "{left:?}");
+        assert_eq!(render(&state, &live, Client::Ios, Lang::Es, "home", "").sections[0].card_ids, ["card"], "{left:?}");
+    }
 }
 
 // spec: task-screens/waiting-group/resumed-task-that-waits-for-room [unit]
@@ -432,12 +462,12 @@ fn a_task_whose_command_runs_while_alondra_holds_a_message_for_its_node_is_worki
 // spec: task-screens/waiting-group/alondra-step-is-working [unit]
 #[test]
 fn a_task_whose_node_alondra_is_starting_is_working() {
-    use alondra_domain_model::{Actor, AlondraStep, Command, Situation, WaitsFor};
+    use alondra_domain_model::{Actor, AlondraStep, Command, Doing, Situation};
     let mut state = created_task();
     execute(&mut state, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t".into(), agent_id: "a".into(), conversation: "conversation-t".into(),
         instance: "instance-t".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
     let index = alondra_domain_model::ReadIndex::build(&state);
-    assert_eq!(index.task(&"t".into()).unwrap().situation, Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)));
+    assert_eq!(index.task(&"t".into()).unwrap().situation, Situation::Working(Doing::Step(AlondraStep::Starting)));
     let live = pacing_live(vec![], vec![], Some(3));
     assert_eq!(blocks_of(&state, &live, Lang::Es), [("Trabajando".to_owned(), vec!["t".to_owned()])]);
 }
