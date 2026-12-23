@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "49740693948b1d3549a595e0759e5b96",
-      "verdict": "unmet",
+      "fingerprint": "d9810ddef7f6da131b028b018c5207b0",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -33,6 +33,16 @@
         },
         {
           "role": "child",
+          "id": "merge-queue/queue/not-updatable-merges-as-pushed",
+          "digest": "27e50a3348249b004df2aedbbf16bc1255f4696706b9c666ae8dae0caad7b584"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/not-updatable-with-conflict-goes-back",
+          "digest": "2f50d2ed1496ff27f17d430bfe2dea9451afe7708364e54e2429792b7bc8f746"
+        },
+        {
+          "role": "child",
           "id": "merge-queue/queue/order-survives-a-restart",
           "digest": "c71cbda17d151f4ef0e8f9ee8e52bac43c9dcd86c0d31d6d12209c10e1581161"
         },
@@ -57,6 +67,11 @@
           "digest": "24519a57a10f7fee44aec018df3a8865a3410f9347fa4d1aa3ba8619fdcfcea7"
         }
       ]
+    },
+    {
+      "fingerprint": "49740693948b1d3549a595e0759e5b96",
+      "verdict": "unmet",
+      "evidence": []
     }
   ]
 }
