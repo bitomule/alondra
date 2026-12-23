@@ -89,7 +89,7 @@ fn tools(role: Role, user: &str) -> Value {
     if role == Role::Node {
         list.push(domain_tool("request_plan_mode","Request read-only native planning for your own task. Stop or join existing work first, call this, then end the current turn. Alondra applies the mode before the next turn; produce the full checklist plan there and wait for its approval. This does not approve a plan. The task title supplies the card heading: write the plan content without an opening heading repeating that title. Correct: task title=Release design, plan=- [ ] Implement Atlas. Incorrect: plan=# Release design followed by the checklist.",json!({"task_id":{"type":"string"}}),&["task_id"]));
     }
-    list.push(domain_tool("read_skill", "Read the installed instructions for your Alondra role. Follow next_line when the skill has another page.", json!({"name":{"type":"string","enum":if role == Role::Node { vec!["alondra", "spec-design"] } else { vec!["alondra-orchestrator"] }},"start_line":{"type":"integer","minimum":1,"maximum":1000000}}), &["name"]));
+    list.push(domain_tool("read_skill", "Read the installed instructions for your Alondra role. Follow next_line when the skill has another page.", json!({"name":{"type":"string","enum":if role == Role::Node { vec!["alondra", "spec-design", "spec-validation"] } else { vec!["alondra-orchestrator"] }},"start_line":{"type":"integer","minimum":1,"maximum":1000000}}), &["name"]));
     if role == Role::Node {
         list.push(domain_tool("task_context", "Read a page of your task's retained public conversation. When next is non-null, pass the last entry reference as after. Missing older content and omitted bytes are explicit; private reasoning is never returned.", json!({"task_id":{"type":"string"},"after":{"type":"object","properties":{"task":{"type":"string"},"sequence":{"type":"integer","minimum":1},"generation":{"type":"integer","minimum":1},"cursor":{"type":"integer","minimum":0}},"required":["task","sequence","generation","cursor"],"additionalProperties":false},"limit":{"type":"integer","minimum":1,"maximum":128}}), &["task_id"]));
         list.push(domain_tool("spec_view", SPEC_VIEW_DESCRIPTION, json!({"task_id":{"type":"string"},"files":spec_view_files(),"ref":{"type":"string","description":"A component, spec or scenario to narrow the views to, e.g. github-reads"}}), &["task_id"]));
@@ -2472,6 +2472,37 @@ mod tests {
         assert!(instructions(Role::Node, "Ana").contains("run_command"));
     }
 
+    // spec: node-calls/agent-texts/every-guide-can-be-read [unit]
+    #[test]
+    fn a_node_can_read_every_guide_its_texts_send_it_to() {
+        let tools = tools(Role::Node, "Ana");
+        let read_skill = tools.as_array().unwrap().iter().find(|tool| tool["name"] == "read_skill").unwrap();
+        assert_eq!(read_skill["inputSchema"]["properties"]["name"]["enum"], json!(["alondra", "spec-design", "spec-validation"]));
+    }
+
+    // spec: node-calls/agent-texts/guides-name-no-orchestrator-tool [unit]
+    #[test]
+    fn the_guides_of_a_node_name_no_tool_only_the_orchestrator_has() {
+        fn names(role: Role) -> HashSet<String> { tools(role, "Ana").as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap().to_owned()).collect() }
+        let only_orchestrator: HashSet<String> = names(Role::Orchestrator).difference(&names(Role::Node)).cloned().collect();
+        assert!(only_orchestrator.contains("publish_information"), "{only_orchestrator:?}");
+        for (guide, text) in [
+            ("alondra", include_str!("../../../plugin/skills/alondra/SKILL.md")),
+            ("spec-design", include_str!("../../../plugin/skills/spec-design/SKILL.md")),
+            ("spec-validation", include_str!("../../../plugin/skills/spec-validation/SKILL.md")),
+        ] {
+            let words: HashSet<&str> = text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).collect();
+            let mut named: Vec<&String> = only_orchestrator.iter().filter(|tool| if tool.contains('_') { words.contains(tool.as_str()) } else { text.contains(&format!("`{tool}`")) }).collect();
+            named.sort();
+            assert!(named.is_empty(), "{guide} names {named:?}");
+        }
+    }
+
+    #[test]
+    fn the_section_the_effort_note_sends_the_orchestrator_to_exists() {
+        assert!(skill_text(Role::Orchestrator).contains(" ## Choose the model and effort for each task "));
+    }
+
     #[test]
     fn only_the_node_waits_for_an_mcp_server_and_its_wait_is_a_typed_command() {
         fn names(role: Role) -> HashSet<String> { tools(role, "Ana").as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_owned()).collect() }
@@ -2788,7 +2819,7 @@ mod tests {
         assert!(find("present_result")["description"].as_str().unwrap().contains("omitted points remain pending"));
         assert!(find("post_merge_work")["description"].as_str().unwrap().contains("every point and its evidence"));
         assert!(find("present_result")["inputSchema"]["properties"]["checklist"]["description"].as_str().unwrap().contains("After the merge"));
-        assert!(skill_text(Role::Node).contains("with no extra fields"));
+        assert!(skill_text(Role::Node).contains("omitted points stay pending"));
     }
 
     #[test]
