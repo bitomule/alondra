@@ -162,6 +162,16 @@ impl ClaudeEdge {
 struct Bootstrap {
     socket_path: PathBuf,
     execution: alondra_agent_protocol::Execution,
+    #[serde(default)]
+    native: Native,
+}
+
+/// The native session a host runs, as far as the edge reads it.
+#[derive(Deserialize, Default)]
+struct Native {
+    /// `true` for a host that resumes its session; a host that starts a new one has none or `false`.
+    #[serde(default)]
+    resume: Option<serde_json::Value>,
 }
 
 /// The relay process of a host: it ends with its whole group, and its socket stops listening.
@@ -257,8 +267,14 @@ impl HostLauncher for ClaudeEdge {
         let alondra_agent_protocol::Execution::Task(execution) = &bootstrap.execution else {
             return Err(invalid("the scenario runs no orchestrator host".into()));
         };
-        if self.unstartable(&execution.task_id.to_string()) {
+        let task = execution.task_id.to_string();
+        if self.unstartable(&task) || (bootstrap.native.resume != Some(serde_json::Value::Bool(true)) && self.new_session_unstartable(&task)) {
             return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "the host's executable cannot start"));
+        }
+        if self.launch_refused(&task) {
+            // The refusal a launch meets when its startup data is over the host's limit, which the
+            // owned host makes before it starts anything, with the type the daemon decides on.
+            return Err(alondra_engine_ports::agent_host::LaunchRefusal::StartupDataTooLarge.error());
         }
         let back = bootstrap.socket_path.with_file_name("b");
         let listener = UnixListener::bind(&back)?;

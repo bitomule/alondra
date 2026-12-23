@@ -1045,7 +1045,7 @@ fn diagnostic_json(found: &probata::diag::Diagnostic) -> serde_json::Value {
 /// The migration computed and read by Probata in memory: nothing is written and nothing waits for
 /// a clean validation, so a repository can be rehearsed as it is.
 /// What `analyze` gives with the extensions the migration would install beside the project's own,
-/// in a folder removed afterwards.
+/// in a folder of its own, removed afterwards: dry runs of one process never share it.
 #[expect(clippy::disallowed_methods, reason = "The dry run removes this private directory before it returns.")]
 fn with_extensions<T>(checkout: &Checkout, migration: &migrate::Migration, analyze: impl FnOnce(&Path) -> T) -> Result<T> {
     static NEXT: AtomicU64 = AtomicU64::new(0);

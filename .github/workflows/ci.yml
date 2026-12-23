@@ -29,10 +29,6 @@
           }
         },
         {
-          "name": "Fetch the results Probata shares outside every branch",
-          "run": "git fetch --no-tags origin +refs/probata/ledger:refs/probata/ledger +refs/probata/ledger:refs/probata/remotes/origin/ledger"
-        },
-        {
           "name": "Build the spec validator from this pull request",
           "run": "bazelisk build --config=ci //crates/alondra:alondra-spec"
         },
