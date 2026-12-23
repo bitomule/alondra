@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "eb3d2ff3ed0b8a72daab79d0a7429712",
+      "fingerprint": "64db6385ad0621bad2cce64e5cb25600",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,7 +49,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/command.rs",
-          "digest": "cd2965e19632a2c491d88c561d6d6f94"
+          "digest": "8a799834fb5e6921a069f95eeecfc5ba"
         },
         {
           "role": "code",
@@ -94,7 +94,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "7ae0f3bd9475234fc1ed0ebec067c3d0"
+          "digest": "54739dafa52b35db6c2b9d19f6bac78f"
         },
         {
           "role": "code",
@@ -159,7 +159,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/stage_rules.rs",
-          "digest": "e7fb2f19d60996b6ea1440400a4d5035"
+          "digest": "613925682caeecc7a0c1c8e43163cefc"
         },
         {
           "role": "code",
@@ -174,7 +174,7 @@
         {
           "role": "code",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "3e530aa8f288c89780a3b2d1c3c06c43"
+          "digest": "704f54d6de20ff3a79c88b5dc30b1056"
         },
         {
           "role": "code",
@@ -302,6 +302,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "eb3d2ff3ed0b8a72daab79d0a7429712",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6b019a979c92dc0a5b50843413aee4e3",
