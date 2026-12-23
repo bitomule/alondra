@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "713af22abe814beedf5835d8e404df81",
+      "fingerprint": "2999e9f89bc1c3344f8711531f1951ab",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -69,7 +69,7 @@
         {
           "role": "child",
           "id": "task-flow/kept-slot/same-count-everywhere",
-          "digest": "11e0ff70c46e2c58481958eb717609c0655c77c53d5a5c6eb4d4a45736a6a118"
+          "digest": "b18388729a1d36589969635b94175b9659e1477546f67208a49292ba1934cb0d"
         },
         {
           "role": "child",
@@ -96,7 +96,13 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ]
+      ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "713af22abe814beedf5835d8e404df81",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4687d9795cfc4fe62f959af8f9b183d4",
