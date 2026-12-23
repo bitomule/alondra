@@ -32,6 +32,16 @@ pub trait TaskWorktrees: Send + Sync {
     }
     /// Releases what ended tasks still have on disk.
     fn sweep_ended<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
+    /// Deletes the subagent folders no task holds and asks about the ones with unsaved work.
+    fn sweep_orphans<'a>(&'a self, _runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+    /// Notes that a turn of the orchestrator ended: the next pass looks for orphan folders.
+    fn orchestrator_turn_ended(&self) {}
+    /// Sweeps the orphan folders when a turn of the orchestrator ended since the last time.
+    fn sweep_orphans_after_turn<'a>(&'a self, _runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
     /// Deletes what ended tasks left of their worktrees once git removed the contents; how many went.
     fn sweep_shells<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<usize>>;
     /// Deletes what the user chose to delete and releases what archived tasks still have.

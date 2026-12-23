@@ -51,7 +51,13 @@ Claude Code keeps of each isolated subagent
 adapter answers with none: Codex makes worktrees only through `--worktree`, its terminal UI's
 worktree tools and its desktop app, and Alondra runs it as `codex app-server`, which offers none of
 them ([Codex worktree crate](https://github.com/openai/codex/tree/main/codex-rs/worktree)).
-Worktrees of sessions that are not Alondra tasks are never recorded or touched.
+Worktrees of sessions that are not Alondra tasks are never recorded.
+
+A subagent folder (`.claude/worktrees/agent-<id>`) of a project Alondra knows that no task holds is
+cleaned whoever made it, at each start of the daemon and after each turn of the orchestrator: one
+with nothing unsaved is deleted and its branch stays, one with unsaved work goes to the card that
+asks whether to delete it. A folder git has locked, as Claude Code does while its subagent runs, is
+left alone. No other worktree without a task is touched.
 
 ## Availability and admission
 

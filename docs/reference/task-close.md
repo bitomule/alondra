@@ -82,6 +82,17 @@ At each start of the daemon and when a task ends, a worktree under `.claude/work
 known project that no open task holds is removed when it is unlocked, clean and every commit is
 in the default branch or on a remote. Its branch stays.
 
+## Subagent worktrees nobody owns
+<!-- section: task-close.orphan-subagent-worktrees-overview explains: task-close.orphan-subagent-worktrees, decision:an-ownerless-subagent-worktree-is-alondras-to-clean -->
+
+A subagent with an isolated worktree leaves a folder named `agent-` and an identifier under
+`.claude/worktrees`. When no task holds it, Alondra cleans it: at each start of the daemon and
+each time the orchestrator ends a turn it lists the worktrees of every project it knows. A
+folder with nothing unsaved is deleted and its branch stays. One with uncommitted files or
+commits on no remote goes to the unsaved work card, asked once, and only the user's answer
+deletes it. A folder that a live task's session made or works in, one git has locked while its
+subagent runs, and a folder with another name are left alone.
+
 ## What the rules may reach
 <!-- section: task-close.boundary-overview explains: task-close.boundary, boundary:task-close -->
 

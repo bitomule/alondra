@@ -3,6 +3,7 @@
 use super::*;
 use alondra_domain_model::discard_worktrees::{DISCARD_WORK_LABEL, KEEP_WORKTREES_LABEL};
 use alondra_domain_model::close_problem::MERGED_CLOSE;
+use alondra_core::text::Lang;
 use alondra_domain_model::{CardKind, ContentKind, Hold, LifecycleRecord, MergeMethod, NodeEvent, Pause, PauseCleanup, PauseReason, PrId, PrState, Relaunch, WorktreeEnd, WorktreeOrigin};
 use alondra_engine_doubles::worktrees as git;
 use alondra_engine_ports::worktrees::Worktrees as _;
@@ -1316,4 +1317,156 @@ async fn a_worktree_the_user_keeps_with_unsaved_work_is_unlocked() {
     world.close().await;
     assert!(world.own.exists());
     assert!(!git::is_locked(&world.own), "it is the user's from then on");
+}
+
+/// A subagent folder of `repo` that Alondra never heard of, everything in it committed and pushed.
+fn orphan(world: &World, name: &str) -> PathBuf {
+    world.unrecorded("repo", &format!(".claude/worktrees/{name}"))
+}
+
+fn unsaved_orphan(world: &World, name: &str, files: usize) -> PathBuf {
+    let dir = orphan(world, name);
+    for file in 0..files {
+        std::fs::write(dir.join(format!("{file}.txt")), "x").unwrap();
+    }
+    dir
+}
+
+async fn turn_ends(world: &World, minute: i64) {
+    alondra_engine_ports::task_worktrees::of(world.rig.domain.ports()).orchestrator_turn_ended();
+    world.rig.pass(T0 + minute * MINUTE).await;
+}
+
+// spec: task-close/orphan-subagent-worktrees/clean-orphan-removed [unit]
+#[tokio::test]
+async fn a_clean_subagent_folder_nobody_owns_is_deleted_without_a_card() {
+    let world = World::undelivered();
+    let dir = orphan(&world, "agent-a1");
+    world.start().await;
+    assert!(!dir.exists());
+    assert!(git::branch_exists(&world.root.join("repo"), "worktree-agent-a1"), "its branch stays");
+    assert!(world.rig.discard_cards().is_empty());
+}
+
+// spec: task-close/orphan-subagent-worktrees/unsaved-orphan-asks-once [unit]
+#[tokio::test]
+async fn unsaved_work_in_an_orphan_folder_raises_one_card_across_starts() {
+    let mut world = World::undelivered();
+    let dir = unsaved_orphan(&world, "agent-a1", 8);
+    world.start().await;
+    world.reopen_domain();
+    world.start().await;
+    assert!(dir.exists());
+    let card = world.card();
+    assert_eq!(card.text(Lang::Es).0, "Sin tarea y con trabajo sin guardar: ¿borro «agent-a1»?");
+    let detail = card.detail(Lang::Es);
+    assert!(detail.contains("repo/.claude/worktrees/agent-a1`: 8 ficheros sin guardar en un commit"), "{detail}");
+    let (options, recommended) = card.options();
+    let shown: Vec<_> = options.iter().map(|option| alondra_domain_model::discard_worktrees::option_text(&option.id, &option.label, Lang::Es).unwrap().0).collect();
+    assert_eq!(shown, ["Borrar", "Conservar"]);
+    assert_eq!(recommended, "keep");
+}
+
+// spec: task-close/orphan-subagent-worktrees/several-orphans-one-card [unit]
+#[tokio::test]
+async fn several_orphan_folders_share_one_card_with_a_tick_each() {
+    let world = World::undelivered();
+    unsaved_orphan(&world, "agent-a1", 2);
+    git::local_commit(&orphan(&world, "agent-a2"));
+    world.start().await;
+    let card = world.card();
+    assert_eq!(card.text(Lang::Es).0, "2 carpetas de subagente sin tarea tienen trabajo sin guardar: ¿las borro?");
+    let form = card.form(Lang::Es).expect("a tick per folder");
+    let alondra_core::requested_form::RequestedFieldKind::Choices { options, .. } = &form.fields[0].kind else { panic!("choices") };
+    let mut titles: Vec<_> = options.iter().filter_map(|option| option.title.clone()).collect();
+    titles.sort();
+    assert_eq!(titles, ["agent-a1 · 2 ficheros sin guardar en un commit", "agent-a2 · 1 commit sin subir"]);
+}
+
+// spec: task-close/orphan-subagent-worktrees/delete-answer-deletes [unit]
+#[tokio::test]
+async fn answering_delete_removes_the_orphan_folder() {
+    let world = World::undelivered();
+    let dir = unsaved_orphan(&world, "agent-a1", 1);
+    world.start().await;
+    world.rig.answer_discard("discard");
+    world.rig.pass(T0).await;
+    assert!(!dir.exists());
+    let again = unsaved_orphan(&world, "agent-a1", 1);
+    world.rig.pass(T0 + MINUTE).await;
+    assert!(again.exists(), "an answer about a folder never deletes a later one at its path");
+}
+
+// spec: task-close/orphan-subagent-worktrees/keep-answer-stays [unit]
+#[tokio::test]
+async fn a_kept_orphan_folder_is_never_asked_about_again() {
+    let mut world = World::undelivered();
+    let dir = unsaved_orphan(&world, "agent-a1", 1);
+    world.start().await;
+    world.rig.answer_discard("keep");
+    world.reopen_domain();
+    world.start().await;
+    assert!(dir.exists());
+    assert_eq!(world.rig.discard_cards().len(), 1);
+}
+
+// spec: task-close/orphan-subagent-worktrees/owned-folders-untouched [unit]
+#[tokio::test]
+async fn a_folder_somebody_owns_or_no_subagents_is_left_alone() {
+    let world = World::undelivered();
+    let noted = alondra_engine_doubles::session_worktrees::Noted::default();
+    world.rig.domain.ports().provide::<dyn alondra_engine_ports::worktrees::SessionWorktrees>(std::sync::Arc::new(noted.clone()));
+    let noted_dir = orphan(&world, "agent-a1");
+    noted.note(SESSION, &noted_dir, None);
+    let recorded = orphan(&world, "agent-a2");
+    world.record(&recorded);
+    let locked = orphan(&world, "agent-a3");
+    git::lock_by_other(&locked);
+    let launched = orphan(&world, "agent-a4");
+    world.rig.domain.store.lock().unwrap()
+        .change_launch_plan(&"t".into(), &alondra_domain_model::LaunchPlan::new("node", launched.to_str().unwrap()), None, T0).unwrap();
+    let elsewhere = world.unrecorded("repo", "scratch/agent-a5");
+    let nobodys = orphan(&world, "agent-a6");
+    world.start().await;
+    for dir in [&noted_dir, &recorded, &locked, &launched, &elsewhere] {
+        assert!(dir.exists(), "{} is gone", dir.display());
+    }
+    assert!(!nobodys.exists(), "the sweep did run");
+    assert!(world.rig.discard_cards().is_empty());
+}
+
+// spec: task-close/orphan-subagent-worktrees/orchestrator-turn-end [unit]
+#[tokio::test]
+async fn an_orphan_that_appears_later_goes_when_the_orchestrator_ends_a_turn() {
+    let world = World::undelivered();
+    world.start().await;
+    let dir = orphan(&world, "agent-a1");
+    world.rig.pass(T0).await;
+    assert!(dir.exists(), "a pass with no turn ended looks for nothing");
+    turn_ends(&world, 1).await;
+    assert!(!dir.exists());
+}
+
+// spec: task-close/orphan-subagent-worktrees/one-listing-per-sweep [unit]
+#[tokio::test]
+async fn a_sweep_lists_each_repository_once() {
+    let world = World::undelivered();
+    let repositories = [world.root.join("repo"), world.project("other"), world.project("third")];
+    let before: Vec<_> = repositories.iter().map(|repo| git::listings(repo)).collect();
+    turn_ends(&world, 0).await;
+    let after: Vec<_> = repositories.iter().map(|repo| git::listings(repo)).collect();
+    assert_eq!(after, before.iter().map(|count| count + 1).collect::<Vec<_>>());
+}
+
+// spec: task-close/orphan-subagent-worktrees/two-sweeps-one-card [unit]
+#[tokio::test]
+async fn two_sweeps_at_once_ask_once() {
+    let world = World::undelivered();
+    let dir = unsaved_orphan(&world, "agent-a1", 1);
+    git::slow(&dir, Duration::from_millis(50));
+    let worktrees = alondra_engine_ports::task_worktrees::of(world.rig.domain.ports());
+    let (first, second) = tokio::join!(worktrees.sweep_orphans(&*world.rig.domain), worktrees.sweep_orphans(&*world.rig.domain));
+    first.unwrap();
+    second.unwrap();
+    assert_eq!(world.rig.discard_cards().len(), 1);
 }
