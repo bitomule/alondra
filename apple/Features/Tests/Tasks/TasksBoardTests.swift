@@ -51,8 +51,9 @@ final class TasksBoardTests: XCTestCase {
     func testAFinishedRequestOpensItsLastTaskAndOneWithoutTasksOpensNothing() throws {
         let board = TasksBoard(document: try Samples.document("tasks-populated"))
 
-        XCTAssertEqual(board.finished.requests.map(\.link), [.view(key: "task:t-5"), nil])
-        XCTAssertEqual(board.finished.requests.map(\.tasks.isEmpty), [false, true])
+        XCTAssertEqual(board.finished.requests.map(\.link), [.view(key: "task:t-5"), .view(key: "task:t-6")])
+        XCTAssertEqual(board.finished.requests.map(\.tasks.isEmpty), [false, false])
+        XCTAssertEqual(board.cancelled.requests.map(\.link), [nil])
     }
 
     func testCompletedWorkIsFoldedUnderItsCountWithTheNextPageKey() throws {
@@ -63,7 +64,6 @@ final class TasksBoardTests: XCTestCase {
         XCTAssertEqual(board.finished.more?.key, "tasks?section=finished&after=20")
         XCTAssertEqual(board.finished.more?.remaining, 7)
         XCTAssertEqual(board.finished.title, "Delivered")
-        XCTAssertTrue(try XCTUnwrap(board.finished.requests.last).tasks.isEmpty, "a withdrawn request has no tasks")
     }
 
     func testCancelledWorkIsAFoldOfItsOwnWithItsPages() throws {
@@ -71,6 +71,7 @@ final class TasksBoardTests: XCTestCase {
 
         XCTAssertEqual(board.cancelled.title, "Cancelled")
         XCTAssertEqual(board.cancelled.count, 3)
+        XCTAssertTrue(try XCTUnwrap(board.cancelled.requests.first).tasks.isEmpty, "a withdrawn request has no tasks")
         XCTAssertEqual(board.cancelled.more?.key, "tasks?section=cancelled&after=0")
         XCTAssertEqual(board.folds.map(\.id), ["active", "finished", "cancelled"])
     }
