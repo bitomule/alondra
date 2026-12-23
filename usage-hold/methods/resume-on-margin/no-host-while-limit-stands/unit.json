@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "84866a08840c84cd0c0a40017bb6f9c9",
+      "fingerprint": "26d8e739138c99fa4e8c2c0818fe6d86",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/provider_access.rs",
-          "digest": "b22ff65832a2dd1ece46417c1b2ae6ef"
+          "digest": "96576cb5b1df93c1a96655776d22047c"
         },
         {
           "role": "implementation",
@@ -59,9 +59,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
-          "digest": "90c3626568982de8525b63ae670afb2a"
+          "digest": "9541f918136e149c6e905b6078a5572f"
         }
       ]
+    },
+    {
+      "fingerprint": "84866a08840c84cd0c0a40017bb6f9c9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "734b619661d32717fae355bc387968d8",
