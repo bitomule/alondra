@@ -2,49 +2,49 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "52b21124ac69e00edf4c0922ba022fb7",
+      "fingerprint": "929bde1686e867f5c85f4bd990f0d563",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-close/worktree-removal/archive-removes-a-leftover",
-          "digest": "3bc7a90d03201536aa54bbf93d6ef5ac336aa941f7a916bb7ee6386d3df7e9a8"
+          "digest": "9eef824f309adc8697c6daaaa1b59467d74cb1adc68f65efde13e81cf3f7b9ec"
         },
         {
           "role": "child",
           "id": "task-close/worktree-removal/ended-task-never-done-with-open-records",
-          "digest": "0f622b90fc17d6a304193d5d7a4e3c47fe974b12026423fce5a5002a3ced2a4f"
+          "digest": "22f12b36c622de0d8906cb1e98582bb04522bd540c82754509e4bb4a5f59ae17"
         },
         {
           "role": "child",
           "id": "task-close/worktree-removal/every-end-removes",
-          "digest": "fcf7ce8e72b73a2e2d3d076ff699e7433078326f61ccee5c52b513d761d0d828"
+          "digest": "d6558012a67a6fa13d7d107e361537238383ff0de8408b3bfec5d71f709a0603"
         },
         {
           "role": "child",
           "id": "task-close/worktree-removal/leave-option-says-what-it-keeps",
-          "digest": "b166da28f5db32f48845227e29e3a3bfe9448b251a82d868a3ff48556d4e1441"
+          "digest": "afc45fc9339b0956656beaa8961a10578feb128485a895c4798f8167e604b9b8"
         },
         {
           "role": "child",
           "id": "task-close/worktree-removal/leave-session-open-still-removes",
-          "digest": "9282be4e5f34765c6d228e7b4c70591d7f0646ab3eceda4e9b935a7afe1f4daf"
+          "digest": "47c4e256d8a4b51f94a207556ac017e009dc412acbfb72a2318e0ba687e6f386"
         },
         {
           "role": "child",
           "id": "task-close/worktree-removal/squash-merged-branch-is-saved",
-          "digest": "a5cb9a2c991a765e9c4a033a481826f0378291e1c90613a6b859c9c24d917c4f"
+          "digest": "2812bd5daa8814670d7fd9eb4c2a4b7f1eacd148ec984635087858541d86f623"
         },
         {
           "role": "child",
           "id": "task-close/worktree-removal/unsaved-answers",
-          "digest": "afb663eb093c004285c75350733e8691e1d7ca6602d80459328382dd6ea365e5"
+          "digest": "20b41e6089b6038a26a777b53f149a29936813d233729d014bb53412c1f762ae"
         },
         {
           "role": "child",
           "id": "task-close/worktree-removal/unsaved-work-asks-once",
-          "digest": "6e358f9863430c3aa16aca96aeb5cd66dadb570cd33d55ebb8b2ce1f0be57484"
+          "digest": "b84f957dcbf1176a1926774593d6ab8fd66495507abef79c89e2e92f831c7315"
         },
         {
           "role": "parent",
@@ -52,6 +52,12 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "52b21124ac69e00edf4c0922ba022fb7",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
