@@ -86,7 +86,8 @@ pub struct Process;
 impl Runner for Process {
     fn run(&self, command: &Command) -> Result<Output, String> {
         use std::io::Write;
-        use std::process::{Command as Spawn, Stdio};
+        use alondra_foundation::outside::Command as Spawn;
+        use std::process::Stdio;
         let output = Spawn::new(command.program).args(&command.args).stdin(Stdio::null()).output().map_err(|why| why.to_string())?;
         let mut success = output.status.success();
         let mut bytes = output.stdout;
