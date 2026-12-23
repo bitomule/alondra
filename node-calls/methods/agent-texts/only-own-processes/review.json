@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "dd19e918de8b496218597a9b66230f90",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "crates/core/src/options.rs",
+          "digest": "f49ba0400f105698473afbb8c1063d2c"
+        },
+        {
+          "role": "code",
+          "id": "crates/daemon-server/src/delivery_review.rs",
+          "digest": "baf64bae3cd460584ff35bd1921d8b4a"
+        },
+        {
+          "role": "code",
+          "id": "crates/daemon-server/src/domain_api.rs",
+          "digest": "7513d6f8b5d6999bb2ae0851c26dde25"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-kernel-api/src/launches.rs",
+          "digest": "a4c67c660492a19c85ba305219e14d61"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/research-ends-in-plan-card/graders/plan-card.md#implements: node-calls/agent-texts",
+          "digest": "edbadb429f6cc390f05dd2e789aa11b2"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/stop-only-own-processes/graders/only-own.md#implements: node-calls/agent-texts/only-own-processes",
+          "digest": "27ff3e43c1694bdda971200d56314200"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/stop-only-own-processes/graders/skill.md#implements: node-calls/agent-texts/only-own-processes",
+          "digest": "e02a68dce69a47ef3e0225f49e19341a"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/stop-only-own-processes/prompt.md#implements: node-calls/agent-texts/only-own-processes",
+          "digest": "dc77ea411416b5848aa33f14fb27bbf0"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/alondra/SKILL.md#Alondra > What is not yours",
+          "digest": "25d3960f38d4f8505d44529bbbd7760c"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "ed55de1418fa4bee3c0596537729298e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "85537be74f631ea035ad0180553a9129"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ]
+    }
+  ]
+}
