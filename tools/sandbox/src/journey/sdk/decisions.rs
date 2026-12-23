@@ -108,8 +108,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
         wait(report, "the slow command runs", || Ok((running(SLOW)?.then_some(()), "not running".into())))?;
         wait(report, "Claude Code tracks the running command as its work", || Ok((tracked(sandbox, "t-s8", "toolu_s8_bash")?.then_some(()), "not tracked yet".into())))?;
         report.snapshot("task-working", &user.view("task:t-s8")?)?;
-        let interrupt = interrupt_of(user, "t-s8")?.context("the task offers no «Interrupt» on its working node")?;
-        report.step("the user presses «Interrupt» on the task", || user.press(interrupt["id"].as_str().unwrap_or_default(), None, None))?;
+        interrupt(report, user, "t-s8")?;
         state(report, user, "t-s8", "Paused")?;
         report.step("no card of the task is left and the node no longer offers «Interrupt»", || {
             let inbox = user.inbox()?;
@@ -164,6 +163,17 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
             Ok(())
         })
     });
+}
+
+/// The user interrupts the node of `task`. A press on a screen that changed meanwhile is refused with
+/// «try again», and the user presses again on the screen as it now reads.
+pub(super) fn interrupt(report: &mut Report, user: &User, task: &str) -> Result<()> {
+    wait(report, "the user presses «Interrupt» on the task", || {
+        let Some(offered) = interrupt_of(user, task)? else { return Ok((None, "no «Interrupt»".into())) };
+        let (status, body) = user.try_press(offered["id"].as_str().unwrap_or_default(), None)?;
+        ensure!((200..300).contains(&status) && (body["outcome"] == "applied" || body["outcome"] == "no_longer_available"), "{status} {body}");
+        Ok(((body["outcome"] == "applied").then_some(()), body.to_string()))
+    })
 }
 
 /// A user-only subcommand of Alondra's CLI, which a node must never run.
