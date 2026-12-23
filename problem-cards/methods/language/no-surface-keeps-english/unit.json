@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5d4e6fb8179d45eb84e65280b24e4cc9",
+      "fingerprint": "feb86e745e4c74326105e4a537c98d9b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "ba45ca088d8a2135c62a6265681120a8"
+          "digest": "4f20fc8369992255617fe685a117a992"
         },
         {
           "role": "runner",
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "crates/views/src/problem_card_language_tests.rs",
-          "digest": "dfe1df8a74402c7b28b0abcbd3a6a7e6"
+          "digest": "4c539383423319786eee06d12088df2b"
         }
       ]
+    },
+    {
+      "fingerprint": "5d4e6fb8179d45eb84e65280b24e4cc9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f62223b7cd70dd11b6fb8131cd3d4bec",

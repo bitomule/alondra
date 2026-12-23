@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "89249db285355136ca0b002af3be8766",
+      "fingerprint": "14b0c40d28370194b11430a405310e79",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "f07d221268bf35553cf9d283ec64fd65"
+          "digest": "030cbd1fbbb380621376de55821c714a"
         },
         {
           "role": "implementation",
@@ -19,22 +19,22 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/branch_refresh.rs",
-          "digest": "05bb2c17c62fc0b2d5081baad1117744"
+          "digest": "76b1bde4628388b65362711cd8a27766"
         },
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "7f82fc4d7e8f7f2b36ed19fe604cb32a"
+          "digest": "c148ed191a800121c234e8784999d498"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "3e1a0001bfeb0c7694640208b6b30f6d"
+          "digest": "f18bcdeed5a35fd12cd50a0ce84ad919"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "32cede0c03d124f85d705550660517b4"
+          "digest": "990aab5f445b55a5e3000d9d33822ce4"
         },
         {
           "role": "implementation",
@@ -44,12 +44,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "1b9e3f29c28f0c6e56c1b4b570c5072e"
+          "digest": "e11749549b1eea2b60dd38c145e17420"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "ba45ca088d8a2135c62a6265681120a8"
+          "digest": "4f20fc8369992255617fe685a117a992"
         },
         {
           "role": "runner",
@@ -58,10 +58,15 @@
         },
         {
           "role": "test",
-          "id": "crates/daemon-server/src/validation_checks.rs",
-          "digest": "6da3345a0e1ed68bb89279a408fcca9f"
+          "id": "crates/scenarios/cases/a-presented-pull-request-whose-ledger-expired-lists-it-again/scenario.toml",
+          "digest": "03c4ad059de4a7b2ee0ca9c8ba2c789d"
         }
       ]
+    },
+    {
+      "fingerprint": "89249db285355136ca0b002af3be8766",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "40d2d095faca73b11fdd5dc298a67e66",

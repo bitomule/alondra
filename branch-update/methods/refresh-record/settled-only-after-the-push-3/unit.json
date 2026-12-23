@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "506f8c32a2ba30e05f3853fc7f48e321",
+      "fingerprint": "7f855755d3a4b516fe0e7617a2328364",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "f07d221268bf35553cf9d283ec64fd65"
+          "digest": "030cbd1fbbb380621376de55821c714a"
         },
         {
           "role": "implementation",
@@ -19,22 +19,22 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/branch_refresh.rs",
-          "digest": "05bb2c17c62fc0b2d5081baad1117744"
+          "digest": "76b1bde4628388b65362711cd8a27766"
         },
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "7f82fc4d7e8f7f2b36ed19fe604cb32a"
+          "digest": "c148ed191a800121c234e8784999d498"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "3e1a0001bfeb0c7694640208b6b30f6d"
+          "digest": "f18bcdeed5a35fd12cd50a0ce84ad919"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "32cede0c03d124f85d705550660517b4"
+          "digest": "990aab5f445b55a5e3000d9d33822ce4"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "ba45ca088d8a2135c62a6265681120a8"
+          "digest": "4f20fc8369992255617fe685a117a992"
         },
         {
           "role": "runner",
@@ -62,6 +62,11 @@
           "digest": "a373a5119e84426095f40ea3f3761ffc"
         }
       ]
+    },
+    {
+      "fingerprint": "506f8c32a2ba30e05f3853fc7f48e321",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c9b0d6dc6e2caccd4ced50ad74c5dba9",

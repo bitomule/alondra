@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9a0d401fb1bc27fbec02ec718b8dc87d",
+      "fingerprint": "9126323a2a79e86cdf9e3ae21e2e60cc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "f07d221268bf35553cf9d283ec64fd65"
+          "digest": "030cbd1fbbb380621376de55821c714a"
         },
         {
           "role": "implementation",
@@ -19,22 +19,22 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/branch_refresh.rs",
-          "digest": "05bb2c17c62fc0b2d5081baad1117744"
+          "digest": "76b1bde4628388b65362711cd8a27766"
         },
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "7f82fc4d7e8f7f2b36ed19fe604cb32a"
+          "digest": "c148ed191a800121c234e8784999d498"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "3e1a0001bfeb0c7694640208b6b30f6d"
+          "digest": "f18bcdeed5a35fd12cd50a0ce84ad919"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "32cede0c03d124f85d705550660517b4"
+          "digest": "990aab5f445b55a5e3000d9d33822ce4"
         },
         {
           "role": "implementation",
@@ -44,12 +44,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "ff130e3a793acfbdd28f74a623c6dc6c"
+          "digest": "6a737b76d054808b31c34563534ae22d"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "ba45ca088d8a2135c62a6265681120a8"
+          "digest": "4f20fc8369992255617fe685a117a992"
         },
         {
           "role": "runner",
@@ -58,15 +58,15 @@
         },
         {
           "role": "test",
-          "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "dca8a1b358d36162f0803cd6a50c3093"
-        },
-        {
-          "role": "test",
-          "id": "crates/scenarios/cases/a-delivered-pull-request-awaiting-review-stays-as-is/scenario.toml",
-          "digest": "7655c29619147c15a4edf51ede514d1d"
+          "id": "crates/scenarios/cases/a-delivered-pull-request-awaiting-review-is-brought-up-to-date/scenario.toml",
+          "digest": "42e775ec3201f888b554df536313f4dd"
         }
       ]
+    },
+    {
+      "fingerprint": "9a0d401fb1bc27fbec02ec718b8dc87d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bbb61acebc90b86788297e8fbd289298",
