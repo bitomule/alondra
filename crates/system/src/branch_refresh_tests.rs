@@ -341,6 +341,7 @@ fn a_conflict_outside_derived_files_leaves_the_branch_as_it_was() {
 }
 
 // spec: branch-update/derived-files/dirty-worktree-changes-nothing [unit]
+// spec: merge-queue/queue/not-updatable-merges-as-pushed [unit]
 #[test]
 fn a_worktree_with_uncommitted_changes_is_left_alone() {
     let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
@@ -356,6 +357,7 @@ fn a_worktree_with_uncommitted_changes_is_left_alone() {
 }
 
 // spec: branch-update/derived-files/worktree-elsewhere-changes-nothing [unit]
+// spec: merge-queue/queue/not-updatable-merges-as-pushed [unit]
 #[test]
 fn a_worktree_at_another_commit_than_the_pull_requests_head_is_left_alone() {
     let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
@@ -371,6 +373,27 @@ fn a_worktree_at_another_commit_than_the_pull_requests_head_is_left_alone() {
     assert_eq!(planned, Planned::Unavailable("the worktree is not at the pull request's head".to_owned()));
     assert_eq!(fixture.remote_head("task"), old);
     assert_eq!(fixture.worktree_head(), local);
+}
+
+// spec: merge-queue/queue/not-updatable-merges-as-pushed [unit]
+#[test]
+fn a_push_the_remote_refuses_leaves_the_branch_and_the_worktree_as_they_were() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
+    let old = fixture.on_task("Record validations", &[(UNIT, Some("unit task\n"))]);
+    fixture.on_main(&[(UNIT, Some("unit main\n"))]);
+    let hook = fixture.remote.join("hooks/pre-receive");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let request = fixture.request(BranchUpdate::Merge);
+    let planned = GitBranchRefresher.plan(&request);
+
+    let published = GitBranchRefresher.publish(&request, ready(&planned));
+
+    assert!(published.is_err(), "{published:?}");
+    fixture.untouched(&old);
+    assert!(fixture.worktree_clean());
 }
 
 // spec: branch-update/derived-files/moved-branch-is-never-overwritten [unit]

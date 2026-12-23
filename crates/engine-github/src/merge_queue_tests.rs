@@ -5,7 +5,7 @@ use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::delivery_validation::SharedLedger;
 use alondra_domain_model::specs::Files;
 use alondra_domain_model::*;
-use alondra_engine_ports::branch_refresh::{BranchRefresher, Owed, Planned, Refresh, RefreshRequest};
+use alondra_engine_ports::branch_refresh::{BranchRefresher, DIRTY_WORKTREE, Owed, Planned, Refresh, RefreshRequest, WORKTREE_ELSEWHERE};
 use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataReading, ProbataUnread};
 use alondra_engine_ports::github::{GhFailure, GitHub, Observed, Pending, PrFacts, PrObserver};
 use alondra_engine_ports::spec_worktrees::{FileBytes, SpecSource, SpecWorktrees};
@@ -47,6 +47,7 @@ impl Files for Project {
 struct Worktrees {
     changes: Mutex<BTreeMap<PathBuf, Vec<String>>>,
     other_engine: AtomicBool,
+    missing: AtomicBool,
 }
 
 fn worktree_of(task: &str) -> PathBuf {
@@ -54,7 +55,7 @@ fn worktree_of(task: &str) -> PathBuf {
 }
 
 impl SpecWorktrees for Worktrees {
-    fn own(&self, _: &DomainState, task: &TaskId) -> Option<PathBuf> { Some(worktree_of(&task.to_string())) }
+    fn own(&self, _: &DomainState, task: &TaskId) -> Option<PathBuf> { (!self.missing.load(Ordering::SeqCst)).then(|| worktree_of(&task.to_string())) }
     fn repository(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> { unimplemented!() }
     fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { vec![] }
     fn head(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
@@ -88,6 +89,7 @@ struct GitState {
     pull_requests: BTreeMap<PathBuf, u64>,
     requests: Vec<RefreshRequest>,
     publications: Vec<(RefreshRequest, Refresh)>,
+    refused_push: Option<String>,
 }
 
 /// What git says of each task's branch, scripted by worktree: the update it can build, what the
@@ -127,6 +129,9 @@ impl BranchRefresher for Git {
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String> {
         let mut state = lock(&self.state);
         state.publications.push((request.clone(), refresh.clone()));
+        if let Some(refusal) = state.refused_push.clone() {
+            return Err(refusal);
+        }
         let number = state.pull_requests[&request.worktree];
         drop(state);
         lock(&self.events).push(format!("publish {}", task_of(&request.worktree)));
@@ -250,7 +255,7 @@ fn world(gate: Option<Arc<Gate>>, hold: Duration) -> World {
     let events: Events = Arc::default();
     let git = Arc::new(Git { github: github.clone(), events: events.clone(), state: Mutex::default() });
     let suites = Arc::new(Suites::new(git.clone(), events.clone(), gate, hold));
-    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), other_engine: AtomicBool::new(false) });
+    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), other_engine: AtomicBool::new(false), missing: AtomicBool::new(false) });
     domain.ports().provide::<dyn SpecWorktrees>(worktrees.clone());
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     domain.ports().provide::<dyn SuiteRuns>(suites.clone());
@@ -431,6 +436,76 @@ async fn an_accepted_pull_request_that_already_holds_the_default_branch_is_merge
     assert_eq!(world.merged(), [(7, HEAD.to_owned())]);
     assert!(world.git.publications().is_empty());
     assert!(world.domain.state().unwrap().branch_refreshes.is_empty(), "no branch update is recorded");
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Obstacle {
+    DirtyWorktree,
+    WorktreeElsewhere,
+    NoWorktree,
+    PushRefused,
+}
+
+/// Pull request 7 accepted at the head the node pushed, which GitHub reports as `merge_state`,
+/// while `obstacle` keeps Alondra from bringing it up to date.
+fn not_updatable(obstacle: Obstacle, merge_state: MergeState) -> World {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    world.accept_first();
+    if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
+        status.merge_state = merge_state;
+    }
+    match obstacle {
+        Obstacle::DirtyWorktree => world.git.plans("t", Planned::Unavailable(DIRTY_WORKTREE.into())),
+        Obstacle::WorktreeElsewhere => world.git.plans("t", Planned::Unavailable(WORKTREE_ELSEWHERE.into())),
+        Obstacle::NoWorktree => world.worktrees.missing.store(true, Ordering::SeqCst),
+        Obstacle::PushRefused => {
+            world.update_to("t", UPDATED);
+            lock(&world.git.state).refused_push = Some("the remote refused the push".into());
+        }
+    }
+    world
+}
+
+fn assert_no_update_left(world: &World, obstacle: Obstacle) {
+    let pushes = world.git.publications().len();
+    assert_eq!(pushes, usize::from(matches!(obstacle, Obstacle::PushRefused)), "{obstacle:?}");
+    assert!(world.domain.state().unwrap().live_refresh(&PrId::from("pr")).is_none(), "{obstacle:?}");
+}
+
+// spec: merge-queue/queue/not-updatable-merges-as-pushed [unit]
+#[tokio::test]
+async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_with_nothing_is_merged_as_the_node_pushed_it() {
+    for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree, Obstacle::PushRefused] {
+        let world = not_updatable(obstacle, MergeState::Other);
+        let mut merger = now();
+
+        rounds(&world, &mut merger, 3).await;
+
+        assert_eq!(world.merged(), [(7, HEAD.to_owned())], "{obstacle:?}");
+        assert_no_update_left(&world, obstacle);
+        assert_only_told_to_clean_up(&world);
+        assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty(), "{obstacle:?}");
+    }
+}
+
+// spec: merge-queue/queue/not-updatable-with-conflict-goes-back [unit]
+#[tokio::test]
+async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_goes_back_to_the_node() {
+    for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree] {
+        let world = not_updatable(obstacle, MergeState::Conflicting);
+        let mut merger = now();
+
+        rounds(&world, &mut merger, 1).await;
+
+        let handed_back = feedback(&world.domain);
+        assert_eq!(handed_back.len(), 1, "{obstacle:?}: {handed_back:?}");
+        assert!(handed_back[0].contains(": it has conflicts with main: rebase its branch on main and resolve them."), "{}", handed_back[0]);
+        assert!(world.merged().is_empty(), "{obstacle:?}");
+        let status = lock(&world.github.statuses)[&7].clone().unwrap();
+        assert_eq!((status.state, status.head.as_str()), (PrState::Open, HEAD), "{obstacle:?}");
+        assert_no_update_left(&world, obstacle);
+    }
 }
 
 // spec: merge-queue/queue/merged-only-at-the-head-it-checked [unit]
