@@ -2,14 +2,39 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "49e1370c28c6c6c46d29a1d55f351cbc",
+      "fingerprint": "5181ce47db22017753df90f75a01e972",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "crates/cli-tui/BUILD.bazel",
+          "digest": "6201b28c84738f31d6772f463116f0a6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui.rs",
+          "digest": "c0e8ca869be82ae3366bb48d2d2d3462"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/agents.rs",
+          "digest": "d18589b4b06669af4439a56fc349f081"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/bindings.rs",
+          "digest": "0e056f99a24414fd87d5bc64131c0d30"
+        },
+        {
+          "role": "implementation",
           "id": "crates/cli-tui/src/tui/failed_views.rs",
           "digest": "d0d9c7f1d70f6906e302cdb03bec8ae0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/inbox.rs",
+          "digest": "2d0b2abbec8581efb7896d756c919a18"
         },
         {
           "role": "implementation",
@@ -20,6 +45,21 @@
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/section_pages.rs",
           "digest": "6e44b0d89c08e35b4b4032eb2379b0d9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/tests/parity.rs",
+          "digest": "22071a6cacb70f10025a207ab4512a18"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/view_render.rs",
+          "digest": "44fee6ada479202d30f4a00e69dacd1d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/views_tests.rs",
+          "digest": "03d96ba6f2cfe1574a81ee7436d8d227"
         },
         {
           "role": "meaning",
@@ -39,9 +79,14 @@
         {
           "role": "test",
           "id": "crates/cli-tui/src/tui/tests/task_lists.rs",
-          "digest": "2587215d4aa96bdfb7a78ea344f61510"
+          "digest": "72919066ac9d023719e55e41267fb3b3"
         }
       ]
+    },
+    {
+      "fingerprint": "49e1370c28c6c6c46d29a1d55f351cbc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e6ac720bac92388ae81eb5fcfb7f699b",

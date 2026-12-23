@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6377de5148fc31a2b2d16b49d6e22617",
-      "verdict": "met",
+      "fingerprint": "fe3d88ffe76a3c25014b5d84d5f62d5c",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -79,9 +79,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/tasks-running-commands-fill-the-working-slots/scenario.toml",
-          "digest": "64a42d3137ae56dd596460b71efd1844"
+          "digest": "7d215be73c0c95b54244aa5ca1609e7d"
         }
       ]
+    },
+    {
+      "fingerprint": "6377de5148fc31a2b2d16b49d6e22617",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "df106cb9e701ed952a15bdfa9e911b40",

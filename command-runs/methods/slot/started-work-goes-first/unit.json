@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "68d35e0ec5b82fbadad7e86bf81c2838",
+      "fingerprint": "be7a0d11043ed704e9dc711760b7dc74",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -79,9 +79,14 @@
         {
           "role": "test",
           "id": "crates/engine-admission/src/command_slot_tests.rs",
-          "digest": "0f1f0ecddb8427814d88b862cff9ffdc"
+          "digest": "eae2162ddc039581c9ec343358fcfed4"
         }
       ]
+    },
+    {
+      "fingerprint": "68d35e0ec5b82fbadad7e86bf81c2838",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "476dae2dd12b6a3c6af36d016dc6acc5",
