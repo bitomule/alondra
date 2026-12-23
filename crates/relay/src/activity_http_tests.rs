@@ -1,3 +1,4 @@
+// implements: relay
 // The Live Activity routes end to end: real signatures and envelopes, a fake APNs.
 mod activity_http_tests {
     use super::*;
@@ -175,6 +176,7 @@ mod activity_http_tests {
         push.body["aps"]["content-state"]["macs"].as_array().unwrap().iter().map(|e| e["sender"].as_str().unwrap().to_owned()).collect()
     }
 
+    // spec: relay/account-limits/change-budget [unit]
     #[tokio::test]
     async fn an_accounts_reports_are_accepted_at_a_bounded_rate() {
         let f = Fixture::new().await;
@@ -186,6 +188,7 @@ mod activity_http_tests {
         assert_eq!(f.report("mac-1", "client-a", true, true, false).await, StatusCode::ACCEPTED);
     }
 
+    // spec: relay/account-limits/push-budget [unit]
     #[tokio::test]
     async fn an_accounts_pushes_to_apns_share_one_budget() {
         let f = Fixture::new().await;

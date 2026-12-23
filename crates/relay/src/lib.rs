@@ -1,3 +1,4 @@
+// implements: relay
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
@@ -1273,6 +1274,7 @@ mod http_tests {
         task.abort();
     }
 
+    // spec: relay/account-limits/devices-macs-and-ids [unit]
     #[tokio::test]
     async fn an_account_holds_a_bounded_number_of_devices_macs_and_ids() {
         let key = SigningKey::from_slice(&[41u8; 32]).unwrap();
@@ -1317,6 +1319,7 @@ mod http_tests {
         relay.abort();
     }
 
+    // spec: relay/account-limits/writes-keep-serving [unit]
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
     async fn a_state_write_and_those_waiting_for_it_leave_the_runtime_worker_free() {
         let key = SigningKey::from_slice(&[42u8; 32]).unwrap();
@@ -1358,6 +1361,7 @@ mod http_tests {
         relay.abort();
     }
 
+    // spec: relay/account-limits/writes-keep-serving [unit]
     #[tokio::test]
     async fn registering_the_same_push_again_writes_nothing() {
         let key = SigningKey::from_slice(&[43u8; 32]).unwrap();

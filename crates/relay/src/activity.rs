@@ -1,3 +1,4 @@
+// implements: relay
 //! The phone's Live Activity: three counts, added up across every Mac of the account, on the Lock
 //! Screen and in the Dynamic Island while something waits or works.
 //!
@@ -1248,6 +1249,7 @@ mod tests {
         assert_eq!(written["phones"], json!({}));
     }
 
+    // spec: relay/account-limits/unpaired-phones [unit]
     #[test]
     fn an_account_keeps_a_bounded_number_of_phones_no_pairing_reaches() {
         let directory = crate::test_support::Directory::new();
