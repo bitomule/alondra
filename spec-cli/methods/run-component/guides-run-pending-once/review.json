@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fc6189532bea18ba01a71c79d479322f",
+      "fingerprint": "328938658251040372b7fedecea91995",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -84,12 +84,12 @@
         {
           "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > One task at a time",
-          "digest": "cda9fb9bacd77c45cd19a68212254f15"
+          "digest": "9749378ee86975900fd44e511085b1dc"
         },
         {
           "role": "code",
           "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 1. Run every suite it lists",
-          "digest": "561e2f27107b500971c40c745b1b3b04"
+          "digest": "597520860af0baed1d0f05a5359e1ca4"
         },
         {
           "role": "criteria",
@@ -107,6 +107,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "fc6189532bea18ba01a71c79d479322f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3c04b934d7d3a323ced2ff8969629306",
