@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "233c7b2c63b7034b98353d57f3195481",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "worktree-volume/placement/doctor-names-worktrees-outside-the-folder",
+          "digest": "8e15c7f3446275370dbad3830ad93b94bd6083c8636300de7b8db3cdfc72238b"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/placement/every-worktree-stays-in-the-folder",
+          "digest": "3cd56b1eedf6e836d2c51d792549e72e66f9754c664e5ede0cb96daa71a1b84e"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/placement/no-volume-keeps-the-repository",
+          "digest": "8391bd8af5da85e853d79a12860fe4b1331667734b39fdb346c81d9ea712dde4"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/placement/unusable-volume-makes-the-task-wait",
+          "digest": "9009accf81a582d0aabcfe3d15bf79e8095dc5168077fcd1ba664f489c32a5c2"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/placement/volume-is-used-without-a-setting",
+          "digest": "f652d1bdb986981ee380cc19ab12bcac71502de96319d8062f3228575b115a7b"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
