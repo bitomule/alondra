@@ -52,11 +52,6 @@ the flag. `make install` and the measurements (`make load-bench`, `soak`, `views
 too. A test that counts the instructions or memory of optimized Rust goes through `opt_test_of`
 (`bazel/rules/opt_test.bzl`), which builds it without the flag.
 
-`bazel build` and `bazel test` run no clippy. The forbidden methods of `clippy.toml` are a check of
-their own (`lint` in `specs/probata.toml`): `bazelisk build --config=lint //crates/... //tools/...
-//bazel/...`, which `alondra spec run` runs once per round and which CI and a release also include.
-`bazelisk build --config=clippy <targets>` reports the full lint; nothing requires it.
-
 `bazel run //tools:test_catalog -- list` prints every Rust test of `//crates/...` with its target and
 whether it runs (`run`, `ignored`, or `manual` for a target no wildcard runs), and a line per
 conversation scenario. A change that moves tests between targets shows in its pull request

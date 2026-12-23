@@ -19,7 +19,6 @@ sh_test(
         "//:version.bzl",
         "//.github/workflows:ci.yml",
         "//crates:workspace_manifests",
-        "//extensions/clippy:probata-clippy",
     ],
 )
 
