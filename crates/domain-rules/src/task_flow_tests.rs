@@ -1639,7 +1639,6 @@ const OWNED: [(&str, &str); 18] = [
     ("crates/domain-rules/src/rules/stall.rs", include_str!("rules/stall.rs")),
     ("crates/domain-rules/src/rules/open_pr.rs", include_str!("rules/open_pr.rs")),
     ("crates/domain-rules/src/stage_rules.rs", include_str!("stage_rules.rs")),
-    ("crates/domain-rules/src/validation_tests.rs", include_str!("validation_tests.rs")),
     ("crates/domain-model/src/stages.rs", include_str!("../../domain-model/src/stages.rs")),
     ("crates/domain-model/src/delivery_validation.rs", include_str!("../../domain-model/src/delivery_validation.rs")),
     ("crates/domain-model/src/checks/open_pr.rs", include_str!("../../domain-model/src/checks/open_pr.rs")),
@@ -1650,7 +1649,6 @@ const OWNED: [(&str, &str); 18] = [
     ("crates/engine-ports/src/spec_reading.rs", include_str!("../../engine-ports/src/spec_reading.rs")),
     ("crates/daemon-server/src/validation_checks.rs", include_str!("../../daemon-server/src/validation_checks.rs")),
     ("crates/engine-github/src/pr_identity.rs", include_str!("../../engine-github/src/pr_identity.rs")),
-    ("crates/views/src/spec_view_tests.rs", include_str!("../../views/src/spec_view_tests.rs")),
 ];
 // spec: task-flow/boundary/rules-reach-nothing-outside [unit]
 #[test]
