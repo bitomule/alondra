@@ -2,41 +2,77 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "84bf1d99ee65a4165c747b19a1e5255c",
+      "fingerprint": "609571af6fa13feb3bfcf2683aa5ac48",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
+          "id": "task-close/orphan-worktrees/discard-waits-for-the-lock",
+          "digest": "75e8c50a6f5a183f6040971bad9e171ce437eacd1cea35b189c9829cce13a48e"
+        },
+        {
+          "role": "child",
           "id": "task-close/orphan-worktrees/ended-task-worktree-removed",
-          "digest": "78c73cb2c7b34dbf755a6f76fbf8a9d885b73774d238bafce31617791b5ebbca"
+          "digest": "6e9af12c2a7d2fadfc1bb8426b6534f4c822cb32542b88eefc3bab6648d3830c"
         },
         {
           "role": "child",
           "id": "task-close/orphan-worktrees/held-by-open-task-kept",
-          "digest": "a04d483cc9d78d84297fb3888ebc24120abc7b7071b745be377eb12d0c49e7ce"
+          "digest": "587bcfc9c4da5228be5cc513897995ae5fe208bdadc565310574eb1f47108c3c"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-worktrees/lock-gone-clean-removed",
+          "digest": "0719805c04c8e38f1f33484d751e444f1b137b6dfea404ccc047bd1ea10f0821"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-worktrees/lock-gone-unsaved-asks",
+          "digest": "516d66c2145b76a90e36b03ea6fe50021426ecf63e75944a1af4d9931b927324"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-worktrees/locked-and-handed-over",
+          "digest": "2f077d2433665e5baf25b00d562d8b55ead214785506f2a0c9b742485a2f47ea"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-worktrees/locked-by-another-lets-the-task-end",
+          "digest": "72b6a9002f6e61175f11e7d7065cfe3180d7120844747aff803e6d9f5a461d40"
         },
         {
           "role": "child",
           "id": "task-close/orphan-worktrees/outside-worktrees-folder-untouched",
-          "digest": "215c9e22058bff25e7f309094a1d70bade2ba8afc6fef21fb69ebf14b6717a18"
+          "digest": "757b3d501f7d36dc0804425c902b8401b105b5128d47e309288cab376819e6a3"
+        },
+        {
+          "role": "child",
+          "id": "task-close/orphan-worktrees/still-locked-stays",
+          "digest": "223d4d39501d29e2faa16306f83d150415569bb73f53bdc0967be3600a03a4a4"
         },
         {
           "role": "child",
           "id": "task-close/orphan-worktrees/unrecorded-worktree-kept-and-listed",
-          "digest": "9428a6eb6d16196ac8afe6711f76998e76f34b1ce672644c6a6534331ead8285"
+          "digest": "4f618f57567b709164b4d71db9ceed3cb65c588d05e437945748473dee5c3568"
         },
         {
           "role": "child",
           "id": "task-close/orphan-worktrees/unsafe-worktree-kept",
-          "digest": "383bffcb10a71b7dcd6426e6b7f01e6464372455acaf8aa08a162fa8b8ec7a60"
+          "digest": "5f3bb5d038351ae6e919548e85472fb2fb9c1338ed4790c924d60dad149db267"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ]
+      ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "84bf1d99ee65a4165c747b19a1e5255c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "84ccf0168f3733887692613c65497e30",
