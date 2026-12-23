@@ -1124,7 +1124,8 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     let mark = std::fs::read(&stopped_by_alondra).ok();
     let by_alondra = mark.is_some();
     if journal.is_none() {
-        remove_stop_mark(&stopped_by_alondra);
+        remove_mark(&stopped_by_alondra);
+        remove_mark(&worker.state_directory().join(END_COUNTED));
     }
     let Some(journal) = journal else {
         if !relaunch {
@@ -1564,11 +1565,16 @@ fn record_lost(domain: &dyn Runtime, task: &TaskId, why: &str, signed_out: bool,
         return false;
     }
     let state = domain.state();
+    let counted = failures_of(&state, task) > failed_before;
+    if counted && let Some((backend, _)) = domain.sdk() && host_started(backend, domain, task)
+        && let Some(directory) = host_directory(domain, backend, task) {
+        mark_end_counted(&directory);
+    }
     if state.cannot_start(task) {
         give_up_new_session(domain, task, why);
         return false;
     }
-    failures_of(&state, task) > failed_before && takeable(&state, task) && !state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.held_by_pause())
+    counted && takeable(&state, task) && !state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.held_by_pause())
 }
 
 /// The hosts of a new session of `task` failed too: the change that started it ends, so nothing
@@ -3117,7 +3123,7 @@ const HALT_GRACE: Duration = Duration::from_secs(10);
 const STOPPED_AS_FAILED: &[u8] = b"failed";
 /// What the host last wrote among its errors, kept in its folder for the one that takes it over.
 const LAST_ERRORS: &str = "last-errors";
-/// In the folder of a host whose end the domain recorded. The folder is archived when a new host
+/// In the folder of a host whose end the domain recorded, or whose start it counted as failed. The folder is archived when a new host
 /// takes its place, so each host counts once however many takeovers read it.
 const END_COUNTED: &str = "end-counted";
 fn mark_end_counted(state_directory: &std::path::Path) {
@@ -3145,12 +3151,13 @@ fn end_launched(domain: &dyn Runtime, directory: &std::path::Path, failed: Faile
         Err(error) => Failed { why: format!("{}; its new host did not stop: {error}", failed.why), ..failed },
     }
 }
-/// A live host goes on: a mark left by a stop that did not end it no longer applies.
-fn remove_stop_mark(mark: &std::path::Path) {
+/// A live host goes on: a mark left by a stop that did not end it, or by a takeover that could not
+/// reach it, no longer applies.
+fn remove_mark(mark: &std::path::Path) {
     if let Err(error) = std::fs::remove_file(mark)
         && error.kind() != std::io::ErrorKind::NotFound
     {
-        log!("could not remove the mark of an SDK host stop that did not end it ({}): {error}", mark.display());
+        log!("could not remove a mark of an SDK host that goes on ({}): {error}", mark.display());
     }
 }
 

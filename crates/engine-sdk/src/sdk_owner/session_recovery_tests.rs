@@ -775,6 +775,30 @@ async fn a_new_session_whose_launch_is_refused_too_stops_on_one_card_and_its_oth
     assert!(handover.starts_with("Alondra task context") && input.ends_with(TOLD), "the handover comes first: {first_input}");
 }
 
+// spec: session-recovery/refused-launch/unreachable-host-counts-as-a-failure [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_starts_and_never_answers_counts_once_and_another_takes_the_task_without_a_card() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.hosts.hosts.mute_next_host();
+    let mut changed = slice.domain.subscribe();
+    tell(&slice, TASK, "consume-and-hold").await;
+    while !slice.prompts().last().is_some_and(|prompt| prompt.ends_with("consume-and-hold")) {
+        assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "no card stops the task");
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+    slice.domain.stop_sdk_owners();
+    let state = slice.domain.state().unwrap();
+    let own = &state.tasks[&TaskId::from(TASK)];
+    assert_eq!(own.host_failures.in_row, 1, "the host that never answered is one failure, and its proved death is the same one: {:?}", own.host_failures);
+    assert!(own.owns_slot(), "{:?}", own.slot);
+    assert_eq!(fresh_session(&slice), None, "no refused launch is recorded and no new session is asked for");
+    assert_eq!(slice.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()), "the next host resumes the session: {:?}", slice.starts());
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none() && cannot_start(&slice.domain).is_none());
+}
+
 // spec: session-recovery/refused-launch/two-launches-one-new-session [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
