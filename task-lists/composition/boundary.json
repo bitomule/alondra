@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "10894e10aac2fc6400837396a718ece6",
+      "fingerprint": "929c2f1d028cd36e1ea15f773db8e3c2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-lists/boundary/builders-reach-nothing-outside",
-          "digest": "90297092ba91d056229f2d2c0b184889b3a0d4421fb96b050906c22a9884e0db"
+          "digest": "dedf329b573e7b2900b9df7b2ca651fc500e9a8059f47f9374b181e6d0c5e2cb"
         },
         {
           "role": "parent",
@@ -17,6 +17,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "10894e10aac2fc6400837396a718ece6",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
