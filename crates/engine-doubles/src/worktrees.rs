@@ -179,10 +179,10 @@ impl Worktrees {
         })
     }
 
-    /// The task's worktree `original` was in, now gone or broken, named `slug`: in its repository's
-    /// `.claude/worktrees`, or in a worktrees folder beside the record of its repository.
-    fn lost(&self, original: &Path, slug: &str) -> Option<(PathBuf, PathBuf, Option<Repository>)> {
-        let worktree = original.ancestors().find(|path| path.file_name().is_some_and(|name| name == slug))?;
+    /// The worktree `original` was in, now gone or broken: in its repository's `.claude/worktrees`, or
+    /// in a worktrees folder beside the record of its repository.
+    fn lost(&self, original: &Path) -> Option<(PathBuf, PathBuf, Option<Repository>)> {
+        let worktree = original.ancestors().find(|path| path.parent().is_some_and(|parent| parent.ends_with(".claude/worktrees")) || self.stored(path).is_some())?;
         if worktree.exists() && !self.is_broken(worktree) {
             return None;
         }
@@ -410,6 +410,13 @@ pub mod testing {
         let remote = repository.join(".git/refs/remotes/origin");
         std::fs::create_dir_all(&remote).unwrap();
         std::fs::write(remote.join(format!("worktree-{slug}")), "c2\n").unwrap();
+    }
+
+    /// The branch of the worktree at `worktree` is gone from its repository and from the remote.
+    pub fn branch_is_gone(worktree: &Path) {
+        let repository = super::repository_of(&super::linked_top(worktree).expect("a linked worktree")).expect("its repository");
+        let name = worktree.file_name().unwrap().to_string_lossy().into_owned();
+        super::state().branches.remove(&(super::canonical(&repository), name));
     }
 
     /// The next deletion of the worktree at `worktree` cannot delete every file of it.
@@ -838,7 +845,7 @@ impl Port for Worktrees {
                     return Ok((workplace, true));
                 }
             }
-            if let Some((repository, worktree, record)) = self.lost(original, slug) {
+            if let Some((repository, worktree, record)) = self.lost(original).filter(|(_, worktree, _)| worktree.file_name().is_some_and(|name| name == slug)) {
                 let name = worktree.file_name().unwrap_or_default().to_string_lossy().into_owned();
                 if self.state().branches.contains(&(canonical(&repository), name)) {
                     if let Some(record) = &record {
@@ -881,9 +888,28 @@ impl Port for Worktrees {
             && (!top.join(".git").exists() || leftover(top).exists()))
     }
 
+    fn replace<'a>(&'a self, lost: &'a Path, slug: &'a str, branch: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<(PathBuf, Recreated), LaunchError>> {
+        answer(async move {
+            let Some((repository, worktree, record)) = self.lost(lost) else {
+                return Err(LaunchError::Workspace(format!("the repository of {} is not known", lost.display())));
+            };
+            let name = worktree.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let branch = branch.map_or_else(|| format!("worktree-{name}"), str::to_owned);
+            let has_branch = self.state().branches.contains(&(canonical(&repository), name)) || repository.join(".git/refs/heads").join(&branch).is_file()
+                || repository.join(".git/refs/remotes/origin").join(&branch).is_file();
+            let root = root.cloned().or(record.map(|record| record.root));
+            let workplace = self.isolate(&repository, &format!("{slug}-reopened-{}", alondra_foundation::random_hex(4)), None, None, root.as_ref()).await?;
+            let new = workplace.dir().to_path_buf();
+            let mut state = self.state();
+            state.locked.insert(key(&new), Lock::Task(slug.to_owned()));
+            state.checked_out.insert(canonical(&new), branch);
+            Ok((new, if has_branch { Recreated::FromBranch } else { Recreated::FromBase("main".to_owned()) }))
+        })
+    }
+
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<Recreated, LaunchError>> {
         answer(async move {
-            let Some((repository, worktree, record)) = self.lost(original, slug) else {
+            let Some((repository, worktree, record)) = self.lost(original) else {
                 return Err(LaunchError::Workspace(format!("{} is not a work folder of {slug} that can be made again", original.display())));
             };
             if let Some(record) = &record {
