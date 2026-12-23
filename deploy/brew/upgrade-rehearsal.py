@@ -961,9 +961,10 @@ class HandoverWorld:
         has no provider connected, and no request runs until one is."""
         listing = self.settings('GET', '/settings/accounts')
         config = listing['config']
-        connected = config.get('connected') or []
-        config['connected'] = connected if 'claude' in connected else [*connected, 'claude']
-        self.settings('PUT', '/settings/accounts', {'version': listing['version'], 'accounts': config})
+        connected = config.get('connected', ['claude'])
+        if 'claude' not in connected:
+            config['connected'] = [*connected, 'claude']
+            self.settings('PUT', '/settings/accounts', {'version': listing['version'], 'accounts': config})
         self.settings('POST', '/settings/accounts/check')
 
     def connect_claude_where_asked(self):
