@@ -976,7 +976,7 @@ truth = ["memory"]
 ```
 
 - Models, with the real domain: deliveries, questions to the user and to the orchestrator, permissions, background work, PR, empty turns, host death and stop, late and repeated facts (deduplicated by the model's own cursor, `crates/agent-application/src/lib.rs::facts`), restarts, slots, memory, disk, usage, account move, priority, cleanup.
-- **Does not model** (0 occurrences in `lib.rs`): interrupt and `ForceStop`, `ReopenTask`, `HostReleased/Retaken`, `InputDropped`, `InputHeld`, `Unprompted` turns, compaction (since #507 only the replay of an older `Compacted` record can produce it, see M-LIFE-1), held plan review (`SettlePlanReview`), Codex, `RecordClaudeHold`, `DecisionAborted`, work after the merge (`DeclarePostMergeWork`), merge authorization. Nor tasks created with unstarted dependencies except `history_with_a_dependency`, which checks neither block nor counter (see F-LIFE-1). Only `world::history_with_commands_and_waits` drives `RunCommands` and `WaitForTasks`, and only the reasons property judges it. `KNOWN_GAPS` is empty (`crates/machine-model/src/tests.rs::KNOWN_GAPS`), and the doc says "no known gaps" while admitting that it reimplements the gate and the host owner.
+- **Does not model** (0 occurrences in `lib.rs`): interrupt and `ForceStop`, `ReopenTask`, `HostReleased/Retaken`, `InputDropped`, `InputHeld`, `Unprompted` turns, compaction (since #507 only the replay of an older `Compacted` record can produce it, see M-LIFE-1), held plan review (`SettlePlanReview`), Codex, `RecordClaudeHold`, `DecisionAborted`, work after the merge (`DeclarePostMergeWork`), merge authorization. Nor tasks created with unstarted dependencies except `history_with_a_dependency`, which checks neither block nor counter (see F-LIFE-1). Only `world::history_with_commands_and_waits`, `world::history_with_slot_changes` and `world::history_with_checks_and_roles` drive `RunCommands` and `WaitForTasks`; only the last finishes the checks of pull requests, writes approved specs and changes the agent of a task in stages, and its property is that no task stands still with nobody on it. `KNOWN_GAPS` is empty (`crates/machine-model/src/tests.rs::KNOWN_GAPS`), and the doc says "no known gaps" while admitting that it reimplements the gate and the host owner.
 - **Since #516** (at `68770a298`): the model's orchestrator ends a handled turn every ten minutes of its clock unless the usage limit holds it, and reads every reminder (`orchestrator_inbox::owed(&state, &|_| true)`, `machine-model/src/lib.rs` `turn_ended`). It never models an orchestrator that cannot end a turn handled (failing launches, an ambiguous batch), so the gap of F-ORCH-3 is outside what it checks.
 - **At G12** (`b479c4f7c`): the model now drives merge authorization (`merge_authorized`: claim, confirm, observe
   merged) and calls the pure decisions of the gate, the owners and the move (`admission::turns_to_grant`,
@@ -1156,7 +1156,7 @@ truth = ["sqlite:task_stages"]
 
 ```toml state-machine
 id = "M-LIFE-16"
-code = ["crates/domain-model/src/specs.rs::TaskSpecs", "crates/domain-rules/src/rules/spec_rules.rs::propose_specs", "crates/domain-rules/src/rules/spec_rules.rs::approve_plan_specs", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_written", "crates/domain-rules/src/rules/spec_rules.rs::request_spec_change", "crates/domain-rules/src/rules/spec_rules.rs::propose_amendment", "crates/domain-rules/src/rules/spec_rules.rs::settle_spec_card", "crates/engine-sdk/src/spec_writes.rs::write_due"]
+code = ["crates/domain-model/src/specs.rs::TaskSpecs", "crates/domain-rules/src/rules/spec_rules.rs::propose_specs", "crates/domain-rules/src/rules/spec_rules.rs::approve_plan_specs", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_written", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_unwritten", "crates/domain-rules/src/rules/spec_rules.rs::request_spec_change", "crates/domain-rules/src/rules/spec_rules.rs::propose_amendment", "crates/domain-rules/src/rules/spec_rules.rs::settle_spec_card", "crates/engine-sdk/src/spec_writes.rs::write_due"]
 truth = ["sqlite:task_specs"]
 states = "crates/domain-model/src/specs.rs::AmendmentState"
 variants = ["Requested", "Proposed", "Approved", "Rejected"]
@@ -1174,7 +1174,8 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   revision, level, mode, files, before, dirs, parts, unwritten}>` × `amendments` (each with its
   `AmendmentState` and Alondra's reading of it, `check`) × `proposed_decisions` (lasting decisions waiting on their own card) ×
   `decisions` (the user's answer on each decision, with their words) × `settings: Option<SpecProblem>`
-  (why the worktree's `alondra.toml` cannot be read, when Alondra last found it could not). Each
+  (why the worktree's `alondra.toml` cannot be read, when Alondra last found it could not) ×
+  `write_failure: Option<String>` (why the last write of `unwritten` failed). Each
   reading (`draft.check`, an amendment's `check`) also holds `kept`: per component the changed specs
   touch, its boundary and up to `MAX_KEPT_SPECS` of its other specs; approving copies it to
   `approved.kept`, a later reading replacing a component's entry, so no screen reads the worktree
@@ -1188,6 +1189,7 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
 | any | `RecordSpecSettings` [system] | `settings` set or cleared |
 | `draft` | the user approves the plan [`settings` none, the draft reads clean] | `approved` = the draft with its decisions accepted, `unwritten` = its paths in a committed project; each decision answered `Accepted` with the user's words; `draft` none |
 | `unwritten` not empty | `RecordSpecsWritten` [system] | each path whose written fingerprint is that of the approved content leaves `unwritten`; the working execution is told once what the user approved (the last approved change of each path and each decision accepted on its own card, with the user's words) and to commit the files, unless a change of role is owed and not started (its packet says it); once it started, the message waits for the new execution after its packet |
+| `unwritten` not empty | `RecordSpecsUnwritten` [system, a reason not recorded yet] | `write_failure` = the reason; the files are no longer a step under way (`TaskSpecs::being_written`), and the working execution is told once which files are missing and why, unless a change of role is owed and not started, whose packet says it. Cleared once every file is written or something else is approved |
 | `approved`, role `Implementer`, no amendment `Requested`, no handover, `unwritten` empty | `RequestSpecChange` | amendment `Requested`; handover to `Author` (`SpecChangeRequested`). With `unwritten` not empty it is refused `specs_unwritten`, as `ReadyForValidation` is (also when the daemon stamps it): the agent ends its turn and the write tells it |
 | amendment `Requested`, role `Author` | `ProposeAmendment` [clean reading] | `Proposed`, its `system:spec_change` card raised; handover to `Implementer` (`AmendmentProposed`) |
 | amendment `Proposed` | the user answers its card `approve` / `reject` | `Approved` (merged into `approved`, its paths `unwritten` in a committed project; told by `RecordSpecsWritten` once they are written, or at once when nothing is owed to the worktree, as in a project that keeps its specs in Alondra; either way not while a change of role is owed and not started, whose packet says it) / `Rejected` (the working execution told once, with the user's words, unless a change of role is owed and not started) |
@@ -1200,10 +1202,10 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   decision it waits on and no input already handed to its host, `source_inputs_unoffered`). While
   files are owed and the agent rests between turns, its SDK owner hands it nothing
   (`spec_writes::holds_inputs`), so a message queued at the turn's end (the reminder that it ended
-  empty) never overtakes the write; a write that failed releases the hold until one succeeds (an
-  in-memory set by home and task, empty again after a restart, when the next pass writes or fails
-  again). A change of role never starts while files are owed (`specs_unwritten`), so a new
-  implementer always starts from the approved files, and its packet says where every change of
+  empty) never overtakes the write; a write that failed records why (`write_failure`) and releases
+  the hold, and each pass tries again. A change of role does not start while files are being
+  written; after a failed write it does, so the task never stands still, and its packet says which
+  files are missing and why, and where every change of
   the specs stands (`stage_packet::spec_packet`).
 - **Mockups**: a file of a proposal holds text or a kept mockup (`SpecContent`). Alondra keeps the
   bytes in `files/images/<sha256>` before the command that records them (`spec_checks::keep_mockups`,
@@ -5975,6 +5977,53 @@ truth = ["memory"]
   that budget until the same `t`. One call per budget, at most, is the cost.
 - **Concurrency**: one mutex; each holder changes the pause in one assignment, so a panic leaves it consistent
   (`lock_or_recover`).
+
+### M-GH-16 · News of a pull request's checks (`ObservedChecks`, table `pr_checks`)
+
+```toml state-machine
+id = "M-GH-16"
+code = ["crates/domain-model/src/finished_checks.rs::observe_checks", "crates/domain-model/src/finished_checks.rs::tell_finished_checks", "crates/domain-model/src/finished_checks.rs::tell_checks_as_the_turn_ends", "crates/engine-github/src/domain_github.rs::note_checks"]
+truth = ["sqlite:pr_checks"]
+states = "crates/domain-model/src/finished_checks.rs::ChecksNews"
+variants = ["Nothing", "Owed", "Told", "Dropped"]
+initial = ["Nothing", "Owed"]
+terminals = ["Told", "Dropped"]
+transitions = ["Nothing -> Owed", "Owed -> Told", "Owed -> Dropped", "Owed -> Nothing", "Told -> Nothing", "Told -> Owed", "Dropped -> Nothing", "Dropped -> Owed"]
+```
+
+- **Kind**: explicit, product. The node of a task hears once that the checks of its open pull
+  request finished, so nobody has to ask GitHub in a loop and the task never rests with its checks
+  finished and its pull request not presented.
+- **Components**: per pull request, the `head` read, the `run` of its checks (`Running`, which also
+  covers a commit no check has reported on, or `Finished{failed, optional}`) and the `news`.
+- **Moves**:
+
+| From | Event [guard] | Result |
+|---|---|---|
+| any | `ObservePrChecks` `Running` [the pull request is open at that head] | `Nothing` |
+| any | `ObservePrChecks` `Finished` [another head, `Running` before, or another set of failed checks] | `Owed` |
+| any | `ObservePrChecks` `Finished` with the same failed checks at the same head | unchanged: the same end is told once, also when which of them are required changed |
+| `Owed` | any command [the pull request left that head, is no longer open, is presented, or its task ended] | `Dropped` |
+| `Owed` | any command [the task has nothing in hand and its node rests] | `Told`: the node gets one input with every end it is owed |
+| `Owed` | any command that tells the node something [nothing in hand] | `Told`: that same input says it |
+| `Owed` | the turn ends and leaves nothing in hand | `Told`: the node goes on with it, and the turn is not counted as empty |
+| `Owed` | a change of role to the implementer is owed and has not started | `Told`: its packet says it (`stage_packet::stage_packet`) |
+| `Owed` | a turn, a command, a validation, a card, a wait or a pause of the task | stays `Owed` until the step that ends it |
+
+- **Engine**: the watcher of pull requests reads the checks with everything else of each round
+  (`PrFacts.checks_run`) and records only what changed. When some failed it asks GitHub which ones the
+  base requires (`PrObserver::verdict_of`), by the rule the merge uses: a rate limit leaves the end for
+  the next round, and any other refusal counts every failure. A check that was cancelled, went stale
+  or asks for someone's approval did not fail.
+- **Steps nobody takes**: a task whose step of Alondra ended without being done, or that Alondra finds
+  at its start with nothing on its way to it, is told once what it lacks
+  (`DomainState::wake_tasks_left_alone`). While the checks of its pull request at its last commit are
+  unread, reading them is the step under way.
+- **Row**: while a told failure still holds, the row of the task says «CI failing on #7» and who fixes
+  it (`crates/views/src/task_state.rs::failing_checks_line`).
+- **Persistence and restart**: one row of `pr_checks` per pull request, written by the commit that
+  changes it. What finished while Alondra was stopped is recorded on its first read; what was told is
+  never told again.
 
 ### M-GH-5 · PRs seen opening and not yet read (`Task.opened_prs`)
 

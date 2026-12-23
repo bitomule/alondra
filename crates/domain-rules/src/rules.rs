@@ -1463,6 +1463,12 @@ pub(crate) fn touched_tasks(domain: &DomainState, next: &DomainState) -> BTreeSe
     for id in next.merge_authorizations.changes_from(&domain.merge_authorizations).changed {
         touched.insert(next.merge_authorizations[id].task_id.clone());
     }
+    for (id, _) in next.pr_checks.iter().filter(|(id, checks)| domain.pr_checks.get(*id) != Some(*checks)) {
+        let Some(task) = next.pull_requests.get(id).and_then(|pr| next.tasks.get(&pr.task_id)) else { continue };
+        if domain.tasks.get(&task.id).is_some_and(|before| domain.failing_checks(before) != next.failing_checks(task)) {
+            touched.insert(task.id.clone());
+        }
+    }
     for (id, readiness) in &next.stack_readiness {
         if domain.stack_readiness.get(id) != Some(readiness) {
             touched.insert(id.clone());
@@ -1635,6 +1641,13 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     );
     resume_waiting_nodes(&mut next, domain, told.as_ref(), &mut effects);
     wrap_up_step(&mut next, &mut effects);
+    next.tell_finished_checks(domain, &mut lifecycles)?;
+    let hears: BTreeSet<TaskId> = effects.iter().filter_map(|effect| match effect {
+        DomainEffect::NotifyAgent { task_id: Some(task), .. } => Some(task.clone()),
+        _ => None,
+    }).collect();
+    let before = (!matches!(envelope.command, Command::RecoverStoppedTasks { .. })).then_some(domain);
+    next.wake_tasks_left_alone(before, &hears, &mut lifecycles)?;
     next.settle_slots(domain.revision + 1);
     next.record_running_reasons();
     // Compacting an ended task changes nothing a screen shows of it, so the buttons it already
@@ -4026,6 +4039,15 @@ pub(crate) fn apply(
             }
             domain.merge_verdicts.insert(pr_id.clone(), ObservedVerdict { head: sha.clone(), verdict: verdict.clone() });
         }
+        Command::ObservePrChecks { pr_id, head: sha, run } => {
+            system(actor)?;
+            head(sha)?;
+            let p = domain.pull_requests.get(pr_id).ok_or_else(|| DomainError::new("not_found", "PR missing"))?;
+            if p.state != PrState::Open || &p.head != sha {
+                return fail("stale_head", "The checks are about another head");
+            }
+            domain.observe_checks(pr_id, sha, run);
+        }
         Command::RecordBranchRefresh { pr_id, from_head, to_head } => {
             system(actor)?;
             branch_refresh_rules::record(domain, pr_id, from_head, to_head)?;
@@ -4487,6 +4509,7 @@ pub(crate) fn apply(
         Command::RecordSpecSettings { task_id, problem } => {
             record_spec_settings(domain, actor, task_id, problem.as_ref())?;
         }
+        Command::RecordSpecsUnwritten { task_id, reason } => record_specs_unwritten(domain, actor, task_id, reason, lifecycles)?,
         Command::RecordSpecsWritten { task_id, written } => {
             record_specs_written(domain, actor, task_id, written, lifecycles)?;
         }
@@ -4632,7 +4655,7 @@ pub(crate) fn apply(
             if (!*from_user || answers.is_some()) && domain.lifecycle(lifecycles, task_id)?.execution().is_some_and(|stamp| stamp.host().as_str() == alondra_domain::CLAUDE_BG_HOST) {
                 return fail("conflict", &format!("Task {task_id} has a node that does not run through the Agent SDK"));
             }
-            let held: Vec<InteractionId> = domain.lifecycle(lifecycles, task_id)?.cards().into_iter().map(|(card, _)| card.clone()).collect();
+            let held = domain.held_cards(task_id, lifecycles)?;
             // The user writing to a task whose host was lost is their «Try again», with what they wrote.
             let lost = held.iter().find(|card| *from_user && answers.is_none() && domain.interactions.get(*card).is_some_and(retakes)).cloned();
             let user_input = domain.next_input(task_id);
@@ -4647,13 +4670,7 @@ pub(crate) fn apply(
             if *from_user && answers.is_none() {
                 awaits_answer_to_user(domain, task_id, user_input);
             }
-            let answered: Vec<InteractionId> = {
-                let still = domain.lifecycle(lifecycles, task_id)?.cards();
-                held.into_iter().filter(|card| !still.iter().any(|(held, _)| *held == card)).collect()
-            };
-            for card in &answered {
-                domain.retire(card);
-            }
+            domain.retire_let_go(task_id, held, lifecycles)?;
         }
         Command::RecordDecisionRequest { task_id, generation, epoch, hold, tool, input, mcp_server, prompt } => {
             record_decision_request(domain, actor, task_id, *generation, *epoch, *hold, tool.as_deref(), input,
