@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2ceac9c9f78e4b5fb34028533f0f0c1f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-task-lists/boundary/depends-only-on-task-lists",
+          "digest": "c0b9deddfd40296b3060dc058f9b299687847133a35701db3df80afce261356c"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/boundary/reaches-only-views",
+          "digest": "5ac71e77fa04971bc381e4ab97543019030b154aec042aa6d32155f023201a86"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
