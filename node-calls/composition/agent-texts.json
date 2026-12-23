@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "82a4ca79bf2264d05afca4830f9270ce",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "node-calls/agent-texts/auto-effort-follows-the-skill",
+          "digest": "07dff37c1a4f408eba78fe5101547f9076f73f4975bcc9c678eee1113fc7336f"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/agent-texts/every-guide-can-be-read",
+          "digest": "6d05182ff811b7bd4d4d07ab8797d758840dbe579bc2cdbc6bc38d042db9848b"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/agent-texts/only-own-processes",
+          "digest": "3fdf1a948d30c36f7c5566e7ccc5f68d988681550ec48b8634efdb5d837e5a3b"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/agent-texts/start-text-names-usable-tools",
+          "digest": "e40db9b02a4676a1f4a4917d2f276affe73c505ea0c4ed999d0f41db59e85f53"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
