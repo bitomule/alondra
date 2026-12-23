@@ -2,24 +2,49 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3389f3618e6a933f36dbe593ea82a680",
+      "fingerprint": "c5a9b33553aa23676d371a4c67481ba1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "crates/domain-model/src/host_outcome.rs",
+          "digest": "8a44d33851019471f48474112b9a9b3c"
+        },
+        {
+          "role": "implementation",
           "id": "crates/domain-model/src/session_recovery.rs",
-          "digest": "e2b90b250806a6fec545bccb2a06b6cb"
+          "digest": "75d76e0905e4e56ab99abcabb13194e5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel-api/src/launches.rs",
+          "digest": "3d801e9f7576855ed654cd25b041faaa"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/orchestrator_inbox.rs",
+          "digest": "3de77466708765eb95f0ea58a04de09f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/account_move/tests.rs",
+          "digest": "72820f40d4e7e4410ac23b2ffcfa9fee"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "02161196cd5f6a1ab8e79deb90549d53"
+          "digest": "5c0dd048f0d6ac5af32cf8a128f31a9b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/journal_damage_tests.rs",
+          "digest": "a76a15e15a6ff30cd250f27b2de39423"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "77dc4dd70c737d7ace8380c221dc7cf0"
+          "digest": "2115bf83bdf5bd784f8c91f9f1a50fe8"
         },
         {
           "role": "implementation",
@@ -27,14 +52,49 @@
           "digest": "7f22abee9d9ba3fa7a27437383de4aaf"
         },
         {
+          "role": "implementation",
+          "id": "crates/provider-claude/model/fake_claude_host.rs",
+          "digest": "2b902bfb4165d3208722c3d4916dfa54"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-host/src/adapter.rs",
+          "digest": "562905c77afea8a8f5f32eaf7078f597"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-host/src/agent.rs",
+          "digest": "e03151468e6367ae36bac617e9d666fc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/host-exits-cleanly-without-its-session/scenario.toml",
+          "digest": "26e2b06a2fc1c54edb88ce274563979e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/restart-loses-a-host-and-a-retake-brings-it-back/scenario.toml",
+          "digest": "08a1bdaedb5278a7842c04bafd28a233"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/journal.rs",
+          "digest": "df76af5e040333805145aec72c688013"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/provider_transition.rs",
+          "digest": "a368dc9d5db19462ea35b6b415945f6f"
+        },
+        {
           "role": "meaning",
           "id": "rule",
-          "digest": "321162c5a8c10ce95a4f819c1e811dae"
+          "digest": "7776d0163c0ad55e885814919daefec9"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
+          "digest": "72d1f6f90a00df556e3f31532f7705da"
         },
         {
           "role": "runner",
@@ -44,9 +104,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
-          "digest": "59d9fe6c22389d3050cd5726e4371f1e"
+          "digest": "80e9f6734d0a54d7731446989687afcb"
         }
       ]
+    },
+    {
+      "fingerprint": "3389f3618e6a933f36dbe593ea82a680",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c42e46f7deeb7e6dec094062cbbe8dd8",

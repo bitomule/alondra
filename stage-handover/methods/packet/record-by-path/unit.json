@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6c2fdcf3a54abb743b8900e4d957e6fb",
+      "fingerprint": "2364b910965c3c1a40d386c35e613d6b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
+          "digest": "72d1f6f90a00df556e3f31532f7705da"
         },
         {
           "role": "runner",
@@ -29,7 +29,7 @@
         {
           "role": "test",
           "id": "crates/engine-kernel-api/src/stage_packet_tests.rs",
-          "digest": "12b271ea0445c32b13104810d1758adc"
+          "digest": "4f520422ea646e1cc783a8b9235cc58a"
         },
         {
           "role": "test",
@@ -37,6 +37,11 @@
           "digest": "6aeb0ce71ca47367f1a310815df97c6f"
         }
       ]
+    },
+    {
+      "fingerprint": "6c2fdcf3a54abb743b8900e4d957e6fb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3cc97acaa71cbef8fd40ed72b3cab93e",
