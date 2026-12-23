@@ -407,6 +407,9 @@ pub enum WorktreeEnd {
     /// Its folder was removed while the task waited with no node, with no work of its own in it;
     /// its branch stays and the folder comes back at the same path when the task gets a node.
     ReleasedWhileIdle,
+    /// Its task ended while another program had it locked, so it stays as it is until that lock is
+    /// gone: not final, each start of the daemon tries to release it again.
+    LeftLocked,
 }
 impl Task {
     /// The ids of every PR of the task, the first one first.

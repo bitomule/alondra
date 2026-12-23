@@ -1277,6 +1277,7 @@ impl Context<'_> {
             Step::LaunchRefused { task, refused } => self.edge(index)?.set_launch_refused(task, *refused),
             Step::NewSessionUnstartable { task, unstartable } => self.edge(index)?.set_new_session_unstartable(task, *unstartable),
             Step::UnrecordedWorktree { task, name } => self.unrecorded_worktree(index, task, name)?,
+            Step::LockWorktree { task, locked } => self.lock_worktree(index, task, *locked)?,
             Step::DeleteWorktree { task, branch, leaves } => {
                 self.delete_worktree(index, task, *branch)?;
                 if let Some(file) = leaves {
@@ -1654,6 +1655,14 @@ impl Context<'_> {
         })?;
         self.worktrees.insert(task.to_owned(), top);
         Ok(())
+    }
+
+    fn lock_worktree(&self, index: usize, task: &str, locked: bool) -> Result<(), ScenarioError> {
+        let unlocked = self.git_output(index, task, &["worktree", "unlock", "."]);
+        if !locked {
+            return unlocked.map(|_| ());
+        }
+        self.git_output(index, task, &["worktree", "lock", "--reason", "release running", "."]).map(|_| ())
     }
 
     /// The worktree `name` another program adds to the repository of `task`, as
