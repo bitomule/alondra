@@ -415,6 +415,17 @@ class HandoverWorldTests(Fixture):
                          'the sandbox\'s claude says signed out without it, and a signed-out account starts nothing')
 
 
+    def test_a_home_with_claude_already_connected_is_not_saved_again_and_is_still_checked(self):
+        world = u.HandoverWorld(self.rehearsal, self.work / 'case', None)
+        self.addCleanup(world.supervisor.close)
+        for config, saved in (({'connected': []}, 1), ({'connected': ['claude']}, 0), ({}, 0)):
+            listing = {'version': 'v1', 'config': dict(config)}
+            with patch.object(world, 'settings', return_value=listing) as settings:
+                world.connect_claude()
+            methods = [call.args[0] for call in settings.call_args_list]
+            self.assertEqual((methods.count('PUT'), methods.count('POST')), (saved, 1), config)
+
+
 class HandoverCaseTests(unittest.TestCase):
     def test_only_a_release_before_the_agent_sdk_leaves_claude_bg_nodes_to_move(self):
         self.assertFalse(u.has_sdk_backend('0.2.91'))
