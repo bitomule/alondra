@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b54e04ae09261b7a7ba78e45ac06e6e1",
+      "fingerprint": "c5127aa95b98065043990e08f60d3d04",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -94,7 +94,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "5a0b4ca25ab7855300dc63543013e3b6"
+          "digest": "95bc184090496fc06a0aa3faa319b797"
         },
         {
           "role": "code",
@@ -179,7 +179,7 @@
         {
           "role": "code",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "3ed50a7ff9b42ea4cf35e760ea07b7ae"
+          "digest": "b493bbab53a2062fe56282b30edc1cec"
         },
         {
           "role": "code",
@@ -199,7 +199,7 @@
         {
           "role": "code",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "1b45a541743fb8525e049ac3c3037499"
+          "digest": "176e49b422ac371bcc460d20e1bbd225"
         },
         {
           "role": "code",
@@ -298,16 +298,6 @@
         },
         {
           "role": "code",
-          "id": "plugin/evals/wait-ends-silently/graders/silent.md#implements: task-flow/task-wait/rules-name-the-domain-wait",
-          "digest": "2c2b71489e0599c75e1ceb16ee1db7cc"
-        },
-        {
-          "role": "code",
-          "id": "plugin/evals/wait-ends-silently/prompt.md#implements: task-flow/task-wait/rules-name-the-domain-wait",
-          "digest": "8d0cad24e0213f7bd130a6701b22e4df"
-        },
-        {
-          "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > Waiting for another task",
           "digest": "07c366bc7f7b6cc90a1c94db81937082"
         },
@@ -327,6 +317,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "b54e04ae09261b7a7ba78e45ac06e6e1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "02c03a3fe55e585718bcc8c76ed3b3d4",
