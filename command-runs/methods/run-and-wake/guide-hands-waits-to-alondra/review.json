@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9d9c9071b0f99ed2a89a703e4f9cf4ef",
+      "fingerprint": "ae13ede736fceadcf7c7405c98511247",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "code",
           "id": "crates/engine-admission/src/admission/tests.rs",
-          "digest": "e75924c6d8f59ee2d77d0c228080f1b0"
+          "digest": "2b113c18ae8c71ab2e67fdc859ac003f"
         },
         {
           "role": "code",
@@ -64,7 +64,7 @@
         {
           "role": "code",
           "id": "docs/architecture/admission.md",
-          "digest": "23fdd5c1f6c1687b687e634a6fe07442"
+          "digest": "58ef2f3432cb2c2bc7d0069b2f929f56"
         },
         {
           "role": "code",
@@ -79,7 +79,7 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 1. Run every suite it lists",
-          "digest": "561e2f27107b500971c40c745b1b3b04"
+          "digest": "597520860af0baed1d0f05a5359e1ca4"
         },
         {
           "role": "criteria",
@@ -97,6 +97,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "9d9c9071b0f99ed2a89a703e4f9cf4ef",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9921efd2d6ad54c91155c061743d034a",
