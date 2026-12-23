@@ -748,8 +748,8 @@
         "bzlTransitiveDigest": "ZTuTMGHXcKATrDSE7hB0CKevHjt7HCvOfBKUDlZAgoo=",
         "usagesDigest": "lGxGW4vqyn1XM9VSXuhvfOtbBX5iB5fiioRfiXxAj24=",
         "recordedFileInputs": {
-          "@@//Cargo.lock": "33ea3362c50be6070ffd3207f46906dc7371822b629c3b5704ac436fb18bfb45",
-          "@@//Cargo.toml": "14808fa8d46d735bad331813baf2a69783254ecf081bfb430d1b1c3dea8123da",
+          "@@//Cargo.lock": "a514114b8395d3bcbb1cc0a8179f497efbd95975eb401a9ac5a06f8e857b1e8f",
+          "@@//Cargo.toml": "363275ea386a4661baa9158f914fcff5e403cd2f07aefedd8d6319531d0cc64b",
           "@@//crates/agent-application/Cargo.toml": "f5d4d38abc0b845ebca7e35604e97bfd27c649f978cc15f471434084376391b6",
           "@@//crates/agent-protocol/Cargo.toml": "125620e279bdef7b2ce0d2b3c57edcfd5296897a2ea47d3d4331f290adc3408b",
           "@@//crates/agent-runtime/Cargo.toml": "1a738fa9446cb8dd9f3be4fe19741a3ac04629759498108c72d319240e6c923c",
