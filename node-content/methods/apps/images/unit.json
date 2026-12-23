@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4c7c1d9e79b72947888cf750b8d20add",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/Markdown/MarkdownImage.swift",
+          "digest": "7fc2546ec060939ac682acfa3c850b2e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/BUILD.bazel",
+          "digest": "0e1f978e5c9ed117fec66a6ae54783eb"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "8a0ee1ff404e939df8d24921e27ca5ee"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "apple/Design/Tests/MarkdownRulesTests.swift",
+          "digest": "85d3dcc836c7d2f1755f168848812bfb"
+        },
+        {
+          "role": "test",
+          "id": "apple/Testing/Snapshots/Tests/DesignSnapshotTests.swift",
+          "digest": "9db43bddcb336044b0214717b2b8600c"
+        }
+      ]
+    }
+  ]
+}

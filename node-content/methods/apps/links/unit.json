@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "768667ea958b75bb5a964f3aa0d1ddc1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/MarkdownBlocks.swift",
+          "digest": "f73c03497ea12367e183a52553e5fcbf"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "00b9d36d61582f6058cef5a568e38df6"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "apple/Design/Tests/MarkdownRulesTests.swift",
+          "digest": "85d3dcc836c7d2f1755f168848812bfb"
+        }
+      ]
+    }
+  ]
+}

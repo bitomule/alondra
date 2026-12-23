@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b16c3ad86bb7b589679e75c6713179d6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/cli.rs",
+          "digest": "b826ea2f1a2cea624b6cfd8f0a288af4"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "a8aa8bd5d1bafe7c427e2721f29e7f5d"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli/src/cli.rs",
+          "digest": "b826ea2f1a2cea624b6cfd8f0a288af4"
+        }
+      ]
+    }
+  ]
+}
