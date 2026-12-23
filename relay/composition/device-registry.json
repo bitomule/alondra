@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6ef280a6b4bf3882b274e0521829f89f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "relay/device-registry/mac-revocation-reads-the-source",
+          "digest": "445f5f9355ad828c8ca49a5b7c4eebd0b5aea879db50700079b3ed0e4a7581ea"
+        },
+        {
+          "role": "child",
+          "id": "relay/device-registry/one-relay-per-registry",
+          "digest": "1850346c81a81ce3990d24192d42d6d242e0fb902a70f6a584f22d6f3e285bff"
+        },
+        {
+          "role": "child",
+          "id": "relay/device-registry/previous-schema-kept",
+          "digest": "bf61eea1dda2a1d88591cf653541bc3c049b0238783461c664a03d9da48f3eb0"
+        },
+        {
+          "role": "child",
+          "id": "relay/device-registry/restored-registry-held",
+          "digest": "761c15b98891fd3ef325fdc4b7ab73ec2f78e3673e044dcb3e9bdf3799127393"
+        },
+        {
+          "role": "child",
+          "id": "relay/device-registry/write-that-replaced-nothing",
+          "digest": "57aeefce68830a555a075fed127bf3e979c6574ff451c78a74ddea02946a3463"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
