@@ -2,39 +2,39 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5df2be1869463c4deb495d335aec3a8c",
+      "fingerprint": "3dee3accf8f2fe0313e75b8377c7bdea",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-close/unrecorded-worktrees/found-by-folder-name",
-          "digest": "849fb24e53e0aca9e8a461699f9d73defc98e9a4ce0ac920d4b024e4d4ac23bb"
+          "digest": "417934dafc66dacde0f4695dcfaaf72d4090a40f3dec630a68b3b73b546bd397"
         },
         {
           "role": "child",
           "id": "task-close/unrecorded-worktrees/found-by-pull-request-branch",
-          "digest": "bb11b5e7e2d38189a6451c17d6192ce3d73785e722ca46c48f05df43ba20205e"
+          "digest": "ecc61c8c294a9eaceb42cad659b95e0ebe11609372d6571b0ea8625ec8fe484d"
         },
         {
           "role": "child",
           "id": "task-close/unrecorded-worktrees/missing-checkout-is-skipped",
-          "digest": "6bc8f52e6067cb1ea348aef52e714ee4a4458895c6f1101d4100be4a375e31ee"
+          "digest": "e702abee30f4eab9e5a313a2549588b42e84372d8f905d0a5634c6b7cfeefe32"
         },
         {
           "role": "child",
           "id": "task-close/unrecorded-worktrees/never-another-tasks",
-          "digest": "2a9b6127e85f114395812059edc4f798141fb1e8fd6d23af3e139cc00753b200"
+          "digest": "3176d4ce0411b46334807e577c901bf495a11893d1436cf997529796cd68e1ce"
         },
         {
           "role": "child",
           "id": "task-close/unrecorded-worktrees/one-listing-per-repository",
-          "digest": "c4ee6ce6635f2eeec903ce15118a0f8831ddff6ea3a4d281bcd52438069b0f46"
+          "digest": "4ce203fb06907ba620f619edb77900812461e1e5cb43f0ee890614f5fba7f55a"
         },
         {
           "role": "child",
           "id": "task-close/unrecorded-worktrees/unsaved-found-joins-the-card",
-          "digest": "a377147e468a7febd1972a997a096a0de0381650e3f296196e101624c10baae2"
+          "digest": "a37c6da64fe245c991f7bbdbd2ca1a5b30ba3236b1732651b866d12a9515b6bc"
         },
         {
           "role": "parent",
@@ -42,6 +42,12 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "5df2be1869463c4deb495d335aec3a8c",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
