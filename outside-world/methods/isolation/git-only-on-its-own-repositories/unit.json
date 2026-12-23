@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ec8f7c27cfcffe4cb03bb94c8dba54c1",
+      "fingerprint": "7ae71fdd473d614f19829fc39c970f4b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/claude_host.rs",
-          "digest": "760ae8e021c2bec553e861e54aaa45fe"
+          "digest": "c9facc704973ba546a9812cd17e87488"
         },
         {
           "role": "implementation",
@@ -43,38 +43,8 @@
         },
         {
           "role": "implementation",
-          "id": "tests/sandbox/sdk_journey.sh",
-          "digest": "275f1a1d814d7842fae3ac781c5dadab"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/e2e-sandbox.sh",
-          "digest": "7a6d2c36e32b24f824376fce4a67887c"
-        },
-        {
-          "role": "implementation",
           "id": "tools/outside_guard.py",
           "digest": "d2a0eabf2f4929558299af31c7003d67"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/reap-test-hosts.py",
-          "digest": "fe00126bfcd92468b871ca9cac5b5d93"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/test-tmpdir.sh",
-          "digest": "5dfe1e483d55c842edc9dc609fd8aefa"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/test_bazel_test_tmpdir.py",
-          "digest": "79ccb5c238e27ff65ff979400877bb09"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/test_reap_test_hosts.py",
-          "digest": "3c6cfce3c57d9da3fd1b7cbe684f74e2"
         },
         {
           "role": "meaning",
@@ -84,7 +54,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "72d1f6f90a00df556e3f31532f7705da"
+          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
         },
         {
           "role": "runner",
@@ -97,6 +67,11 @@
           "digest": "6e17400895e7e16b10e5203acb22d1ac"
         }
       ]
+    },
+    {
+      "fingerprint": "ec8f7c27cfcffe4cb03bb94c8dba54c1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ba1e4d0c0ec5118848b984a4b437f3d5",

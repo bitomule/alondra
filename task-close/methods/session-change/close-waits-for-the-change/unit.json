@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3ac627bc5ae08521645bcf21df094a33",
+      "fingerprint": "c102f513a2dd7d6956a141e0f89c5de1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -180,8 +180,18 @@
           "role": "test",
           "id": "crates/engine-sdk/src/task_closer/task_close_tests.rs",
           "digest": "b1227d03c9c300403022bffdc0aa05d5"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
+          "digest": "9541f918136e149c6e905b6078a5572f"
         }
       ]
+    },
+    {
+      "fingerprint": "3ac627bc5ae08521645bcf21df094a33",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bca70dfc6c2f765cb22a6b114fdd2ac8",
