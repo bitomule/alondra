@@ -7,9 +7,11 @@ use alondra_domain_model::{CardKind, ContentKind, Hold, LifecycleRecord, MergeMe
 use alondra_engine_doubles::worktrees as git;
 use alondra_engine_ports::worktrees::Worktrees as _;
 use proptest::prelude::*;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+const OTHERS_REASON: &str = "release running";
 
 /// A projects root holding `repo`, where Alondra made and recorded the worktree of `t`.
 struct World {
@@ -276,12 +278,24 @@ enum Step {
     Pass,
     Start,
     Answer(&'static str),
+    Lock,
+    LockOther,
+    Unlock,
+    UnlockOther,
 }
 
-/// The paths named by cards about unsaved work that nobody has answered yet.
+/// The cards about unsaved work that nobody has answered yet.
+fn open_cards(world: &World) -> Vec<alondra_domain_model::Interaction> {
+    world.rig.discard_cards().into_iter()
+        .filter(|card| !card.withdrawn && matches!(card.payload, InteractionPayload::Question { answer: None, .. })).collect()
+}
+
+fn answer_open_card(world: &World, option: &str) {
+    world.send(user(), Command::AnswerQuestion { attachments: vec![], interaction_id: open_cards(world)[0].id.clone(), option_id: option.into(), inputs: Default::default() });
+}
+
 fn open_paths(world: &World) -> Vec<String> {
-    world.rig.discard_cards().iter()
-        .filter(|card| !card.withdrawn && matches!(card.payload, InteractionPayload::Question { answer: None, .. }))
+    open_cards(world).iter()
         .flat_map(|card| DiscardWorktrees::from_body(&card.body).unwrap().tasks.into_iter().flat_map(|entry| entry.paths))
         .collect()
 }
@@ -290,15 +304,21 @@ proptest! {
     #![proptest_config(ProptestConfig { cases: 32, failure_persistence: None, ..ProptestConfig::default() })]
     // spec: task-close/worktree-removal/ended-task-never-done-with-open-records [unit]
     #[test]
-    fn an_ended_task_has_no_worktree_that_is_neither_removed_kept_nor_asked_about(steps in proptest::collection::vec(
+    fn an_ended_task_has_no_worktree_that_is_neither_removed_kept_asked_about_nor_left_locked(steps in proptest::collection::vec(
         prop_oneof![Just(Step::Cancel), Just(Step::Merge), Just(Step::Dirty), Just(Step::DirtyOther), Just(Step::Pass), Just(Step::Start),
-            Just(Step::Answer("keep")), Just(Step::Answer("discard"))], 1..12)) {
+            Just(Step::Answer("keep")), Just(Step::Answer("discard")),
+            Just(Step::Lock), Just(Step::LockOther), Just(Step::Unlock), Just(Step::UnlockOther)], 1..16)) {
         tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
             let world = World::undelivered();
             let other = world.unrecorded("other", ".claude/worktrees/t");
             world.record(&other);
             let mut ended = false;
+            let mut locked = BTreeSet::new();
+            let mut locked_when_tried = BTreeMap::new();
             for step in steps {
+                if matches!(step, Step::Start) || matches!(step, Step::Pass) && !world.rig.task().state.terminal() {
+                    locked_when_tried = [&world.own, &other].map(|dir| (dir.display().to_string(), locked.contains(dir))).into();
+                }
                 match step {
                     Step::Cancel if !ended => {
                         world.cancel(user());
@@ -314,15 +334,31 @@ proptest! {
                     Step::DirtyOther if other.exists() => std::fs::write(other.join("b.txt"), "b").unwrap(),
                     Step::Pass => world.close().await,
                     Step::Start => world.start().await,
-                    Step::Answer(answer) if !open_paths(&world).is_empty() => world.rig.answer_discard(answer),
+                    Step::Answer(answer) if !open_paths(&world).is_empty() => answer_open_card(&world, answer),
+                    Step::Lock | Step::LockOther => {
+                        let dir = if matches!(step, Step::Lock) { &world.own } else { &other };
+                        if dir.exists() {
+                            git::lock_by_other(dir, OTHERS_REASON);
+                            locked.insert(dir.clone());
+                        }
+                    }
+                    Step::Unlock | Step::UnlockOther => {
+                        let dir = if matches!(step, Step::Unlock) { &world.own } else { &other };
+                        git::unlock_by_other(dir);
+                        locked.remove(dir);
+                    }
                     _ => {}
                 }
                 let task = world.rig.task();
                 if task.state.terminal() {
                     let asked = open_paths(&world);
                     for (path, worktree) in &task.worktrees {
-                        assert!(matches!(worktree.end, Some(WorktreeEnd::Removed | WorktreeEnd::KeptByUser)) || asked.contains(path), "{path}: {:?}", worktree.end);
+                        let left_locked = worktree.end == Some(WorktreeEnd::LeftLocked) && locked_when_tried[path];
+                        assert!(matches!(worktree.end, Some(WorktreeEnd::Removed | WorktreeEnd::KeptByUser)) || asked.contains(path) || left_locked, "{path}: {:?}", worktree.end);
                         assert!(worktree.end != Some(WorktreeEnd::Removed) || !Path::new(path).exists(), "{path} is on disk");
+                    }
+                    for dir in &locked {
+                        assert!(dir.exists(), "{} is locked by another program and gone", dir.display());
                     }
                 }
             }
@@ -618,13 +654,190 @@ async fn a_worktree_of_an_ended_task_with_anything_to_lose_stays() {
             _ => {
                 git::commit(&own);
                 git::forget_own_commits(&own);
-                git::lock_by_other(&own);
+                git::lock_by_other(&own, OTHERS_REASON);
             }
         }
         world.rig.confirm();
         world.start().await;
         assert!(own.join("src/a.rs").exists(), "{state}: every file stays");
     }
+}
+
+impl World {
+    /// The task ends because its work was merged, with no agent running for it.
+    async fn end_merged(&self) {
+        self.register_pr("pr", "example/repo", 7, HEAD);
+        self.release_node();
+        self.merge("pr", HEAD);
+        self.close().await;
+    }
+
+    fn assert_no_card(&self, case: &str) {
+        assert!(self.rig.cards().is_empty() && self.rig.discard_cards().is_empty(), "{case}: {:?} {:?}", self.rig.cards(), self.rig.discard_cards());
+    }
+
+    /// Task `t` done while another program had its worktree, with nothing unsaved, locked.
+    async fn done_left_locked() -> Self {
+        let world = Self::undelivered();
+        git::lock_by_other(&world.own, OTHERS_REASON);
+        world.end_merged().await;
+        world.assert_left_locked();
+        world
+    }
+
+    fn assert_left_locked(&self) {
+        assert_eq!(self.rig.task().state, TaskState::Done);
+        assert_eq!(self.record_of(&self.own), Some(WorktreeEnd::LeftLocked));
+    }
+}
+
+// spec: task-close/orphan-worktrees/locked-by-another-lets-the-task-end [unit]
+#[tokio::test]
+async fn a_task_ends_although_another_program_locked_its_worktree() {
+    for (end, unsaved, state) in [("accepted", false, TaskState::Done), ("cancelled", false, TaskState::Cancelled), ("merged", false, TaskState::Done), ("cancelled", true, TaskState::Cancelled)] {
+        let case = format!("{end}, unsaved work: {unsaved}");
+        let world = World::undelivered();
+        std::fs::write(world.own.join("a.rs"), "fn a() {}\n").unwrap();
+        git::commit(&world.own);
+        git::forget_own_commits(&world.own);
+        if unsaved {
+            std::fs::write(world.own.join("notes.md"), "draft").unwrap();
+        }
+        git::lock_by_other(&world.own, OTHERS_REASON);
+        let before = files_of(&world.own);
+        match end {
+            "accepted" => {
+                world.rig.accept_a_pr_and_merge_it(None);
+                world.rig.confirm();
+                world.close().await;
+            }
+            "merged" => world.end_merged().await,
+            _ => {
+                world.cancel(user());
+                world.close().await;
+            }
+        }
+        assert_eq!(world.rig.task().state, state, "{case}");
+        world.assert_no_card(&case);
+        assert_eq!(files_of(&world.own), before, "{case}: every file stays");
+        assert_eq!(git::reason_of_other(&world.own).as_deref(), Some(OTHERS_REASON), "{case}");
+        assert_eq!(world.record_of(&world.own), Some(WorktreeEnd::LeftLocked), "{case}");
+    }
+}
+
+// spec: task-close/orphan-worktrees/still-locked-stays [unit]
+#[tokio::test]
+async fn a_worktree_still_locked_at_the_next_start_stays_without_a_card() {
+    let world = World::done_left_locked().await;
+    std::fs::write(world.own.join("notes.md"), "draft").unwrap();
+    let before = files_of(&world.own);
+    world.start().await;
+    assert_eq!(files_of(&world.own), before);
+    world.assert_left_locked();
+    world.assert_no_card("still locked");
+}
+
+// spec: task-close/orphan-worktrees/lock-gone-clean-removed [unit]
+#[tokio::test]
+async fn a_clean_worktree_is_removed_once_the_other_programs_lock_is_gone() {
+    for event in ["the daemon starts", "another task ends"] {
+        let world = World::done_left_locked().await;
+        git::unlock_by_other(&world.own);
+        world.close().await;
+        assert!(world.own.exists(), "no timer watches the lock");
+        if event == "the daemon starts" {
+            world.start().await;
+        } else {
+            let elsewhere = crate::test_support::Directory::new();
+            world.never_started("t-b", &elsewhere);
+            world.send(user(), Command::CancelTask { task_id: "t-b".into(), reason: None });
+            world.close().await;
+            assert_eq!(world.rig.domain.state().unwrap().tasks[&TaskId::from("t-b")].state, TaskState::Cancelled);
+        }
+        assert_removed(&world, &world.own).await;
+        assert!(git::branch_exists(&world.root.join("repo"), "worktree-t"), "{event}: its branch stays");
+        world.assert_no_card(event);
+    }
+}
+
+// spec: task-close/orphan-worktrees/lock-gone-unsaved-asks [unit]
+#[tokio::test]
+async fn a_worktree_with_unsaved_work_goes_to_the_card_once_the_lock_is_gone() {
+    for earlier in [None, Some("discard"), Some("keep")] {
+        let world = match earlier {
+            None => World::done_left_locked().await,
+            Some(answer) => {
+                let world = World::undelivered();
+                std::fs::write(world.own.join("a.txt"), "a").unwrap();
+                world.cancel(user());
+                world.close().await;
+                world.rig.answer_discard(answer);
+                world.close().await;
+                assert_eq!(world.own.exists(), answer == "keep");
+                world.send(user(), Command::ReopenTask { task_id: "t".into() });
+                world.send(user(), Command::AssignTask { task_id: "t".into(), agent_id: SESSION.into(), model: None });
+                if !world.own.exists() {
+                    git::make_worktree(&world.root.join("repo"), &world.own).unwrap();
+                }
+                world.record(&world.own);
+                git::commit(&world.own);
+                git::forget_own_commits(&world.own);
+                git::lock_by_other(&world.own, OTHERS_REASON);
+                world.rig.deliver_and_accept();
+                world.rig.confirm();
+                world.close().await;
+                world.assert_left_locked();
+                world
+            }
+        };
+        git::unlock_by_other(&world.own);
+        std::fs::write(world.own.join("notes.md"), "draft").unwrap();
+        let before = files_of(&world.own);
+        world.start().await;
+        world.start().await;
+        assert_eq!(files_of(&world.own), before, "{earlier:?}: every file stays");
+        assert_eq!(world.rig.discard_cards().len(), 1 + usize::from(earlier.is_some()), "{earlier:?}: one new card");
+        let open = open_cards(&world);
+        assert_eq!(open.len(), 1, "{earlier:?}");
+        let card = DiscardWorktrees::from_body(&open[0].body).unwrap();
+        let detail = card.detail(Lang::En);
+        assert!(detail.contains("repo/.claude/worktrees/t`: 1 uncommitted file"), "{earlier:?}: {detail}");
+        assert_eq!(card.options().0.iter().map(|option| option.label.as_str()).collect::<Vec<_>>(), [DISCARD_WORK_LABEL, KEEP_WORKTREES_LABEL]);
+    }
+}
+
+// spec: task-close/orphan-worktrees/discard-waits-for-the-lock [unit]
+#[tokio::test]
+async fn discarding_the_work_of_a_worktree_another_program_locked_waits_for_the_lock() {
+    let world = World::undelivered();
+    std::fs::write(world.own.join("notes.md"), "draft").unwrap();
+    world.end_merged().await;
+    assert_eq!(world.rig.task().state, TaskState::Done);
+    git::lock_by_other(&world.own, OTHERS_REASON);
+    let before = files_of(&world.own);
+    world.rig.answer_discard("discard");
+    world.close().await;
+    world.start().await;
+    assert_eq!(files_of(&world.own), before, "locked, every file stays");
+    git::unlock_by_other(&world.own);
+    world.start().await;
+    assert_removed(&world, &world.own).await;
+}
+
+// spec: task-close/orphan-worktrees/locked-and-handed-over [unit]
+#[tokio::test]
+async fn a_locked_worktree_another_open_task_works_in_is_handed_over() {
+    let world = World::undelivered();
+    let elsewhere = crate::test_support::Directory::new();
+    world.never_started("tb", &elsewhere);
+    world.send(Actor::System, Command::RecordTaskWorktree { task_id: "tb".into(), path: world.own.display().to_string(), origin: WorktreeOrigin::Inherited, branch: None });
+    git::lock_by_other(&world.own, OTHERS_REASON);
+    let before = files_of(&world.own);
+    world.cancel(user());
+    world.close().await;
+    assert_eq!(world.rig.task().state, TaskState::Cancelled);
+    assert_eq!(world.record_of(&world.own), Some(WorktreeEnd::HandedOver));
+    assert_eq!(files_of(&world.own), before);
 }
 
 // spec: task-close/orphan-worktrees/outside-worktrees-folder-untouched [unit]

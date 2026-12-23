@@ -5969,7 +5969,7 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
 ```
 
 - **Kind**: explicit per worktree. **Defined in**: `crates/domain-model/src/model.rs::TaskWorktree` (`TaskWorktree {origin: Task|Inherited|Subagent|Entered,
-  branch, discard, end: None|Removed|KeptByUser|UsersOwn|HandedOver|ReleasedWhileIdle}`), CHECK in `crates/store-sqlite/src/lib.rs::TASK_WORKTREE_RECORDS`.
+  branch, discard, end: None|Removed|KeptByUser|UsersOwn|HandedOver|ReleasedWhileIdle|LeftLocked}`), CHECK in `crates/store-sqlite/src/lib.rs::TASK_WORKTREE_RECORDS`.
   Commands `RecordTaskWorktree`, `ReleaseTaskWorktree`, `MoveTaskWorktree`, `ConfirmCleanup{discard}`.
 - **Moved**: while no agent process has the task (no node, or a released host) and no command of it runs, a worktree
   outside the configured folder moves into it (`crates/engine-sdk/src/worktree_moves.rs::pass`,
@@ -6015,6 +6015,10 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
 - **Events**: launch (`set_task_worktree` + `RecordTaskWorktree Task`, `crates/engine-kernel-api/src/domain_runtime.rs::set_task_worktree` and
   `store-sqlite/owner.rs`), `PostToolUse` hook of EnterWorktree/isolated subagent (`crates/engine-worktrees/src/task_worktrees.rs::made_by_tool`),
   recovery of the provider's notes on close (`recover_noted`, `recover_noted`), inheritance (`heir`, `heir`).
+- **Left locked**: a recorded worktree another program locked (`git worktree lock`) when its task ended. The rules take
+  `LeftLocked` only for a task that is over or ending; it is not an open record, so it never holds the end of the node.
+  It is the one end of an ended task that is not final: a later release moves it to any other end but `ReleasedWhileIdle`
+  (M-GH-10).
 - **Terminals**: `end` does not go back to None except through a new `RecordTaskWorktree`.
 - **Invariants**: assumed: "a worktree with `end=None` exists and belongs to a task". `release_all` / the close
   enforces it, and the store's load reads an open record of an ended task whose folder no longer exists as `Removed`
@@ -6065,13 +6069,21 @@ truth = ["derived", "sqlite:pr_branches", "file:unrecorded-worktrees.json"]
   Never a main checkout, one locked by anything but Alondra's own open-task lock (`list()` takes those as candidates), nor
   another live task's. Nothing unsaved (`held`: uncommitted files, commits no remote has, saved if at or before a merged PR's
   head) -> unlocked, then removed. Otherwise the worktree is unlocked (it is the user's now), `KeptByUser` and one card per task.
+- **Locked by another program**: a recorded worktree another open task works in is `HandedOver`, locked or not. Otherwise,
+  while the lock is there, the folder is not touched, its record ends `LeftLocked` with no card, and the task ends. The way
+  out is the lock being gone, seen by the next `sweep` (never by a timer): nothing unsaved -> removed with its branch kept,
+  `Removed`; unsaved work, whatever the node gave up before -> `KeptByUser` and a new card, even when an earlier card about
+  the folder was answered, since that answer was about an earlier end; still locked -> no change. `remove_orphans` at the end of
+  another task removes it too when it is unlocked and has no own work, and moves the record to `Removed`. A folder the user
+  kept for a later task stays.
 - `settle` (every closer pass) applies each «discard» once, only while the task is over and the record is `KeptByUser`
-  or missing, and releases what an archived task still holds. A recorded end stops every later pass.
+  or missing, and releases what an archived task still holds. A recorded end stops every later pass. A folder another program
+  has locked waits, its record as it is, for the first pass that finds it unlocked; a `LeftLocked` record takes no answer.
 - `remove_orphans` (from `release_all` and `sweep`) removes a worktree under `.claude/worktrees/` or the worktrees
   storage that an ended task recorded (`recorded_by_ended`) and no task holds (`held_folders`: no open task's record,
   launch folder or name, no card about it, not kept by the user, no ended task yet to release it), when it is not the
-  main checkout, not locked by anyone and has no own work (M-GH-9). Its branch stays; no record or card is written, so a
-  removal cut short is finished by the next start.
+  main checkout, not locked by anyone and has no own work (M-GH-9). Its branch stays; no card is written, and only a
+  `LeftLocked` record changes, to `Removed`. A removal cut short is finished by the next start.
 - A worktree there that no task ever recorded is never removed. Each pass writes those down in
   `unrecorded-worktrees.json` (`crates/core/src/unrecorded_worktrees.rs`), which `alondra doctor` lists; one written down
   earlier in a repository the pass did not list stays while it is on disk and unrecorded. A lost file is rebuilt by the
