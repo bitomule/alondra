@@ -446,8 +446,10 @@ enum Obstacle {
     PushRefused,
 }
 
+const ROUNDS: usize = 3;
+
 /// Pull request 7 accepted at the head the node pushed, which GitHub reports as `merge_state`,
-/// while `obstacle` keeps Alondra from bringing it up to date.
+/// while `obstacle` keeps Alondra from bringing it up to date every time it looks.
 fn not_updatable(obstacle: Obstacle, merge_state: MergeState) -> World {
     let world = world(None, Duration::ZERO);
     world.first(&[BILLING]);
@@ -455,14 +457,16 @@ fn not_updatable(obstacle: Obstacle, merge_state: MergeState) -> World {
     if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
         status.merge_state = merge_state;
     }
-    match obstacle {
-        Obstacle::DirtyWorktree => world.git.plans("t", Planned::Unavailable(DIRTY_WORKTREE.into())),
-        Obstacle::WorktreeElsewhere => world.git.plans("t", Planned::Unavailable(WORKTREE_ELSEWHERE.into())),
-        Obstacle::NoWorktree => world.worktrees.missing.store(true, Ordering::SeqCst),
-        Obstacle::PushRefused => {
-            world.update_to("t", UPDATED);
-            lock(&world.git.state).refused_push = Some("the remote refused the push".into());
+    for _ in 0..ROUNDS {
+        match obstacle {
+            Obstacle::DirtyWorktree => world.git.plans("t", Planned::Unavailable(DIRTY_WORKTREE.into())),
+            Obstacle::WorktreeElsewhere => world.git.plans("t", Planned::Unavailable(WORKTREE_ELSEWHERE.into())),
+            Obstacle::PushRefused => world.update_to("t", UPDATED),
+            Obstacle::NoWorktree => world.worktrees.missing.store(true, Ordering::SeqCst),
         }
+    }
+    if matches!(obstacle, Obstacle::PushRefused) {
+        lock(&world.git.state).refused_push = Some("the remote refused the push".into());
     }
     world
 }
@@ -480,7 +484,7 @@ async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_with_not
         let world = not_updatable(obstacle, MergeState::Other);
         let mut merger = now();
 
-        rounds(&world, &mut merger, 3).await;
+        rounds(&world, &mut merger, ROUNDS).await;
 
         assert_eq!(world.merged(), [(7, HEAD.to_owned())], "{obstacle:?}");
         assert_no_update_left(&world, obstacle);
