@@ -17,6 +17,7 @@ a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user	5.6
 a-pull-request-of-another-repository-whose-worktree-the-node-made-is-delivered	5.60
 a-record-alondra-could-not-check-leaves-once-it-adds-the-open-pull-request	3.30
 a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.92
+a-task-ends-although-another-program-locked-its-worktree	4.30
 a-task-that-ended-is-reopened-after-a-restart-and-goes-on-where-it-stopped	4.25
 a-task-without-approved-specs-is-not-delivered-while-its-commit-lists-scenarios-as-not-validated	3.65
 a-task-without-stages-validates-what-its-change-left-stale-before-its-first-delivery	4.50

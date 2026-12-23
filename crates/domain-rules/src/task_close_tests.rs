@@ -408,6 +408,27 @@ fn a_worktree_released_while_its_task_waits_ends_removed_with_the_task_and_comes
     assert_eq!(the(&s).worktrees[path].end, Some(WorktreeEnd::Removed));
 }
 
+// spec: task-close/orphan-worktrees/locked-by-another-lets-the-task-end [unit]
+#[test]
+fn a_worktree_is_left_locked_only_by_a_task_that_ends_and_every_later_release_settles_it() {
+    let path = "/repo/.claude/worktrees/t";
+    let release = |end| Command::ReleaseTaskWorktree { task_id: "t".into(), path: path.into(), end };
+    let mut s = paused();
+    must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: path.into(), origin: WorktreeOrigin::Task, branch: None });
+    assert_eq!(exec(&mut s, Actor::System, release(WorktreeEnd::LeftLocked)).unwrap_err().code, "conflict", "the task goes on");
+    must(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
+    must(&mut s, Actor::System, release(WorktreeEnd::LeftLocked));
+    assert_eq!(the(&s).open_worktrees().count(), 0, "nothing keeps the task from ending");
+    assert_eq!(exec(&mut s, Actor::System, release(WorktreeEnd::ReleasedWhileIdle)).unwrap_err().code, "conflict");
+    for end in [WorktreeEnd::LeftLocked, WorktreeEnd::Removed, WorktreeEnd::KeptByUser, WorktreeEnd::UsersOwn] {
+        let mut settled = s.clone();
+        must(&mut settled, Actor::System, release(end));
+        assert_eq!(the(&settled).worktrees[path].end, Some(end));
+    }
+    must(&mut s, Actor::System, release(WorktreeEnd::Removed));
+    assert_eq!(exec(&mut s, Actor::System, release(WorktreeEnd::LeftLocked)).unwrap_err().code, "conflict", "a removed worktree stays removed");
+}
+
 #[test]
 fn a_worktree_of_a_task_that_ends_is_never_released_while_idle() {
     let path = "/repo/.claude/worktrees/t";
