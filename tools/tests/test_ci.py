@@ -131,7 +131,10 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn("common:ci --remote_cache=", ci_flags)
         self.assertIn("common:ci --noremote_upload_local_results", ci_flags)
         self.assertIn("common:ci --bes_backend=", ci_flags)
-        self.assertFalse(any("--config=" in line or "buildbuddy" in line for line in ci_flags))
+        self.assertEqual([line for line in ci_flags if "--config=" in line], ["build:ci --config=lint"])
+        lint_flags = [line for line in rc.splitlines() if line.startswith(("common:lint ", "build:lint ", "test:lint "))]
+        self.assertFalse(any("--config=" in line for line in lint_flags), "nothing reaches CI through it")
+        self.assertFalse(any("buildbuddy" in line for line in ci_flags + lint_flags))
 
 
 if __name__ == "__main__":
