@@ -290,6 +290,21 @@
           "depth": 0,
           "struck": false,
           "subtitle": "Finished",
+          "children": [
+            {
+              "type": "row",
+              "id": "t-6",
+              "icon": "mission",
+              "title": "Rename the settings screen",
+              "depth": 1,
+              "struck": false,
+              "subtitle": "Finished",
+              "link": {
+                "kind": "view",
+                "key": "task:t-6"
+              }
+            }
+          ],
           "trailing": {
             "kind": "time",
             "at": "2026-09-27T10:00:00.000Z",
