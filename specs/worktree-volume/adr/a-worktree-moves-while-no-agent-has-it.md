@@ -1,11 +1,12 @@
 +++
 title = "A worktree moves by a checked copy, while no agent process has its task"
 component = "worktree-volume"
+status = "proposed"
 +++
 
 ## Context
 
-Tasks that were open when a worktree folder was configured kept their worktrees inside the repository, or in an earlier folder. The two places are usually different volumes, so a rename is not possible, and an agent process holds its folder as its working directory. Claude Code and Codex both resume a conversation by its id from another folder, measured with Claude Code 2.1.354 and Codex 0.163.0 with the original folder deleted.
+Tasks that were open when a worktree folder was configured kept their worktrees inside the repository, or in an earlier folder. The two places are usually different volumes, so a rename is not possible, and an agent process holds its folder as its working directory. Claude Code and Codex both resume a conversation by its id from another folder: measured with Claude Code 2.1.354, and with Codex 0.163.0 with the original folder deleted.
 
 ## Decision
 
@@ -13,7 +14,7 @@ Alondra moves the worktree of an open task only while no agent process has the t
 
 ## Consequences
 
-A message that arrives during a move waits for it, seconds for a worktree of 1 GB. While it lasts, a move needs the space of the worktree twice. Tools that key their caches by path, as Bazel does with its output base, start from scratch in the new folder. The agent is told once that its folder changed, because its conversation names the old one.
+A message that arrives during a move waits for it. While it lasts, a move needs the space of the worktree twice. Tools that key their caches by path, as Bazel does with its output base, start from scratch in the new folder. The agent is told once that its folder changed, because its conversation names the old one.
 
 ## Confirmation
 

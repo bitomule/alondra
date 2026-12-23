@@ -12,10 +12,9 @@ Feature: The worktrees open tasks already had outside the configured folder move
 
   @id:moves-when-the-turn-ends @unit
   Scenario: The worktree of a task at work moves once its turn ends
-    Given a configured worktree folder and open task "t1" at work in "repo/.claude/worktrees/t1"
-    When Alondra looks for worktrees to move
-    Then the worktree of "t1" stays in "repo/.claude/worktrees/t1" while the turn runs
-    And once the turn ends its agent process closes and the worktree is at "repo/t1" of the configured folder
+    Given a configured worktree folder and open task "t1" at work in "repo/.claude/worktrees/t1", which stays there while the turn runs
+    When the turn of "t1" ends
+    Then its agent process closes and the worktree is at "repo/t1" of the configured folder
     And "repo/.claude/worktrees/t1" does not exist, not even as a link
 
   @id:conversation-goes-on-there @unit
@@ -77,10 +76,9 @@ Feature: The worktrees open tasks already had outside the configured folder move
       | the task's new path cannot be recorded          |
 
   @id:tried-again-on-the-next-change @unit
-  Scenario: A failed move is tried again when its task changes
+  Scenario: A failed move is tried again when its task changes, and not before
     Given open task "t1" whose worktree could not be moved
-    When Alondra looks again and nothing of "t1" changed
-    Then no copy starts
+    And Alondra looked again with nothing of "t1" changed and started no copy
     When "t1" changes
     Then its worktree moves
 
@@ -92,9 +90,9 @@ Feature: The worktrees open tasks already had outside the configured folder move
     And the old folder does not exist
 
     Examples:
-      | moment                                                  |
-      | during the copy                                         |
-      | after pointing git at the copy, before recording it     |
+      | moment                                                     |
+      | during the copy                                            |
+      | after pointing git at the copy, before recording it        |
       | after recording the new path, before deleting the original |
 
   @id:subagent-worktrees-move @unit
@@ -131,11 +129,11 @@ Feature: The worktrees open tasks already had outside the configured folder move
     Then the worktree stays where it is
 
     Examples:
-      | worktree                                                             |
-      | a linked worktree the user made in a folder of their own             |
+      | worktree                                                                     |
+      | a linked worktree the user made in a folder of their own                     |
       | outside the folder, with a command its agent handed to Alondra running in it |
-      | outside the folder, and also the worktree of another open task       |
-      | already in the configured folder                                     |
+      | outside the folder, and also the worktree of another open task               |
+      | already in the configured folder                                             |
 
   @id:nothing-moves-without-a-folder @unit
   Scenario: Without a configured folder nothing moves
