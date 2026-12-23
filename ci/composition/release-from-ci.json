@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b080f7b606ae0bc587e8b6ff7a3fcf85",
+      "fingerprint": "6c131708e469bd565b3dcccb88fc9038",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -88,6 +88,11 @@
         },
         {
           "role": "child",
+          "id": "ci/release-from-ci/previous-doctor-reads-settled-settings",
+          "digest": "e2a30d116daebb9bf46550fdabbaee5888ee1e7cf58316854fb2214b0b7f7e6d"
+        },
+        {
+          "role": "child",
           "id": "ci/release-from-ci/rehearsal-needs-no-real-home",
           "digest": "f2426b1337897f3c9ed1f862ff9505b14db9b3d985320d87bccd0a7b17a811bf"
         },
@@ -126,7 +131,13 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ]
+      ],
+      "model": "sonnet"
+    },
+    {
+      "fingerprint": "b080f7b606ae0bc587e8b6ff7a3fcf85",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c75be1fc872e6561b8d0aefb91f716a9",
