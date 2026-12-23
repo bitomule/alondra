@@ -61,6 +61,9 @@ on a remote, keeps the branch and records the worktree as "released while idle".
 task's agent starts again, or whenever its folder is missing, the folder is made again at the
 same path on the same branch. The worktree of a task whose agent process still runs stays, and so
 does one where a command the node handed to Alondra runs, until the node was told how it ended.
+One another program has locked (`git worktree lock`) stays too, with its record as it was, until
+the task comes to wait again or the daemon starts without that lock; and so does one where specs
+the user approved are still to be written.
 Each release logs the worktree, its task, the reason and the space it freed. The start also logs
 one line with how many waiting tasks gave up a worktree and how much space that freed. What a
 deletion could not finish is deleted by the next one, and never keeps the task from going on.
