@@ -1,0 +1,92 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f84ed351fe55860e370be4ffea3bcf2a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/conversation-files-follow",
+          "digest": "1ec5ff53fdb71069d1463788e56722137d732b2122bbbf0800f686c29a731f7e"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/conversation-goes-on-there",
+          "digest": "8879d38693c6588a55153e4e0ce5ee2cae6b5c10bd9545bc3b945a80b1885e6e"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/everything-arrives",
+          "digest": "6d3c47bb2ded934156d6f7283a0863dbe1102825ee788f9bf05967f5eaaac264"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/failed-copy-keeps-the-original",
+          "digest": "67249c669ea3290b4e1246dc718064f9636d1f33bdfe96b38c5736212609c665"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/left-where-it-is",
+          "digest": "f76d248a429a067752de57aff833407da59d37b86c5c68c4c67a7f8558927320"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/message-during-the-move-waits",
+          "digest": "122d62d2f782b7fad50c3b958fe549e0a63be82b143c1f38714426f0b4724564"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/moves-when-the-turn-ends",
+          "digest": "356061052146ffe8272a09e54c085cdb6f820dea96c57e006bbec3e0f34f331f"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/nothing-moves-without-a-folder",
+          "digest": "aeea78901692103fa54a6ebca3235b06c875aa9f04e58a2b8cc84bdf7ad66e99"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/one-at-a-time",
+          "digest": "ce05f57e74a8ec0ea600c46d0943606e744df6732148163d5be3ab1d62b054cc"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/released-worktree-comes-back-inside",
+          "digest": "b12931d3d66de696bcbf6128a5c9994b334b4d9d1762e56b88a3bbd89fff95ef"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/restart-in-the-middle",
+          "digest": "52d93bcbc93e1d60f0cd2db8366ff8de35d7d2d98727105a8b044a4bf5253faf"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/room-is-checked-first",
+          "digest": "633d70b09b79b00a5fdfdd79685255c0c6463b9cfe8e05ee1918327cb00c8dd5"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/subagent-worktrees-move",
+          "digest": "7900cba00274e1037d8cf7eecf922e3f0a9141eba41ad5cde035764e110bf858"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/tried-again-on-the-next-change",
+          "digest": "9142a35adeaf15afb6516076f873e6d943aaff5a9cf6375636daef9b660bdb08"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/existing-worktrees/trust-follows",
+          "digest": "00b1a0c3e602e951fb2f8d869b4fc985146ce6da0522fc86856e8f53def4a026"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
