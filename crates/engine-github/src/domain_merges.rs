@@ -76,7 +76,6 @@ pub fn due(state: &DomainState) -> Vec<Due> {
     due
 }
 
-/// The delivery is still the one to merge, and Alondra's claim on it still stands.
 /// What the user accepted first goes first: by the revision of the authorization each merge holds,
 /// then by pull request number, so a stack accepted at once goes from the bottom up. One Alondra
 /// authorizes itself for an auto-merge has no acceptance and goes after those the user accepted.
@@ -88,6 +87,7 @@ pub fn in_acceptance_order(state: &DomainState, mut due: Vec<Due>) -> Vec<Due> {
     due
 }
 
+/// The delivery is still the one to merge, and Alondra's claim on it still stands.
 fn still_due(state: &DomainState, item: &Due, authorization: &AuthorizationId) -> bool {
     let Some(task) = state.tasks.get(&item.pr.task_id).filter(|task| !task.over()) else { return false };
     let Some(p) = task.final_presentation.as_ref().filter(|p| **p == item.presentation).and_then(|p| state.interactions.get(p)) else {
@@ -873,6 +873,7 @@ impl Merger {
         Ok(Some(Step::Settled))
     }
 
+    /// `gh pr merge` failed: what GitHub says of the PR now decides, never what gh wrote.
     async fn merge_failed(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, failure: &GhFailure) -> Result<Step> {
         let pr = &item.pr;
         if failure.needs_setup() {

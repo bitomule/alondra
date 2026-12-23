@@ -1355,7 +1355,6 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   validator (a task without stages is told the refusal instead, and no round or handover follows); code after `implemented`, spec files changed without approval, a commit already on
   its base and a commit Alondra could not read go back to the implementer; an open round goes to a new validator; an open change of the specs already waits for its author or the user. No timer
   decides any of it. `specs_differ` comes first, from M-LIFE-16.
-- **Suites the merge queue ran** (`RecordSuiteRuns`, system only): a suite Alondra ran itself after bringing an accepted pull request up to date counts as validated at its fingerprint, so a node that presents again after a hand-back for a judgment is not refused with `ledger_unrecorded` for the entry the queue wrote. No guard reads it besides the one that compares the ledger with the records.
 - **Delivery evidence** (`delivered`, what the delivery's card shows of its specs): derived from
   the delivered commit and the saved records, at most one entry per delivery
   (`RecordDeliveredValidation`, system only, replacing that delivery's entry). No guard and no
@@ -5804,24 +5803,26 @@ truth = ["memory", "sqlite:branch_update"]
 - **Kind**: implicit, in memory. **Defined in**: `domain_merges.rs` and `merge_queue.rs`. `due(state)` (`due`) lists the PRs
   the user accepted, in the order of the revision of their merge authorization (`MergeAuthorization::at_revision`), and the
   loop looks at one only when no PR accepted before it overlaps it: two PRs overlap when a component one changes is the
-  same as, or depends on, a component the other changes (`merge_queue::Touched`, read from the boundaries and cached per
-  PR and head). A PR whose files no boundary covers overlaps every other. Per
+  same as, or depends on, a component the other changes (`merge_queue::Touched`, read from the Probata project: the marks
+  of a changed file, the specs folder it is in and what the checks read, cached per PR and head). A PR with a file nothing
+  places, or whose changes cannot be read, overlaps every other. Per
   PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
   `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed`, `bypass_refused` and
   `replayed_at` (the head of each undecided PR that needs no more replay)
-  (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`), and `runs` (`merge_queue::Runs`): at most one suite job
-  per PR, started when its update expired a suite, whose result is looked at on a later round. All jobs of the daemon share one lock (a `Mutex` of the
-  `Merger`), so only one suite command runs at a time. Forgetting a PR (merged, closed, replaced head) abandons its job: a job
-  still waiting for the lock never starts, and one whose command already started runs to its end, as its program cannot be
+  (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`), and `runs` (`merge_queue::Runs`): at most one job
+  per PR, started when its update left tests without a result or results the remote lacks, whose result is looked at on a later round. All jobs of the daemon share one lock (a `Mutex` of the
+  `Merger`), so only one job runs at a time. Forgetting a PR (merged, closed, replaced head) abandons its job: a job
+  still waiting for the lock never starts, and one whose tests already started runs to its end, as its program cannot be
   called back, and its result is dropped.
 - **Source of truth**: the domain for "what is due" and for the order of acceptance (it survives a restart); GitHub for the real state; everything else is lost on restart.
 - **Events and steps**: every domain commit wakes the loop (`domain.subscribe()`), or the pause (`poll`=60 s, or the
   nearest retry). Steps of `step` (`crates/engine-github/src/domain_merges.rs::step`): read state; Merged: record; Closed or Open with another
   head: `Settled` **without recording anything**; conflict or failed checks: `hand_back` (system `Conflicts` feedback);
   checks that ask for action: card; pending/required checks: wait, or skip them if the user authorized and GitHub allows
-  skipping; bring the accepted PR up to date with its base, always (M-GH-14), and then either run the suites that update
-  expired (the job above, `Wait` while it runs; a suite that failed, ran out of time or could not start goes back to the node,
-  and the commit with the ledger entries of the ones that passed is pushed with a lease) or hand the expired judgments back;
+  skipping; bring the accepted PR up to date with its base, always (M-GH-14), and then either run the tests the ledger
+  lacks at that head (the job above, `Wait` while it runs; a test that failed, ran out of time or could not be run goes back
+  to the node; the results stay in `refs/probata/ledger`, so nothing is committed or pushed), share again the results the
+  remote lacks (6 tries, then back to the node) or hand the expired judgments back;
   authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
   `merge_bypassing`, naming the head Alondra checked so GitHub refuses a head pushed after it; `confirm` (Merged: record; otherwise `queued`).
 - **Before the due PRs** (`replay_undecided`): a delivered PR the user has not decided on, with something merged below
@@ -5839,7 +5840,7 @@ truth = ["memory", "sqlite:branch_update"]
 - **Concurrency**: one loop only (the `Merger` in `crates/daemon-server/src/views/actions.rs::a_second_merge_while_the_checks_wait_makes_the_merger_look_at_the_pr_at_once` is test-only). `still_due` is evaluated with no
   `await` between it and `gh pr merge`; a cancellation that arrives during the `gh` call cannot be avoided.
 - **Persistence and restart**: `queued`, `runs` and the cached components are lost. A PR already in GitHub's merge queue goes through checks and
-  `gh pr merge` again (which GitHub resolves). The retry counters are lost (6 attempts again). A suite that was running starts
+  `gh pr merge` again (which GitHub resolves). The retry counters are lost (6 attempts again). Tests that were running run
   again at the head the PR is at; the order of acceptance is read again from the domain.
 
 ### M-GH-4 · Open PR of a closed task (`OpenPrPending`, table `task_open_prs`)
@@ -6164,7 +6165,7 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   (`Planned::UpToDate` when the branch already holds the base), record, push with a lease, read GitHub, settle with
   `Outcome::Settled { updated, owed }`. One caller at a time per pull request (`branch_update_claims`): another one waits for
   its next round. Nothing expired lets the merge go on at that head; after bringing an accepted pull request up to date an
-  expired suite is run by Alondra (M-GH-3) and an expired judgment goes back to the node alone, while after a replay of a
+  expired test is run by Alondra (M-GH-3) and an expired judgment goes back to the node alone, while after a replay of a
   stack every expired entry goes back to the node; a ledger Alondra updated and cannot read (`Unreadable`) goes back to the
   node; a conflict that is not derived is handed back as before. When the update is declined (`Declined`: stacked on an open
   pull request, other base, dirty or moved worktree, planning or push failure) nothing changed and the merge loop goes on with
