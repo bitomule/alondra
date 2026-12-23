@@ -5,6 +5,7 @@ GitHub Actions makes a whole release, and the maintainer only approves it
 ([the decision](../specs/ci/adr/ci-publishes-releases.md), [how it reads](reference/ci.md)).
 
 ## The flow
+<!-- implements: ci/changed-files -->
 
 1. A pull request bumps `Cargo.toml` and `version.bzl` and merges validated.
 2. The maintainer dispatches the workflow **Release** on `main` with the version and `dry_run` off. The
@@ -13,7 +14,7 @@ GitHub Actions makes a whole release, and the maintainer only approves it
 
 | Step | What it does |
 | --- | --- |
-| `checks` | Refuses the run unless the Cargo version is the one asked for, the commit is on `origin/main`, the tag names no other commit and `alondra-spec validate` lists nothing. It fetches the ledger (`refs/probata/ledger`) first and stops when it cannot. It reruns no suite: the ledger is the evidence |
+| `checks` | Refuses the run unless the Cargo version is the one asked for, the commit is on `origin/main`, the tag names no other commit and `alondra-spec validate` lists nothing: no result missing and no file changed since the previous release without a spec. It fetches the ledger (`refs/probata/ledger`) and the history of the commit first and stops when it cannot. It reruns no suite: the ledger is the evidence |
 | `build` | Builds what a release ships. With `BUILDBUDDY_API_KEY` it reads the remote cache, up to 48 downloads at once and still two compilations, and never writes to it; without the key it compiles from scratch |
 | `sign`, `notarize`, `package`, `smoke` | Signs from a keychain created under `RUNNER_TEMP` for the job (deleted when the job ends, passed or failed), sends the signed binaries to Apple's notary service with an App Store Connect API key, and packages and starts them |
 | `tests` | The end-to-end tests of `RELEASE_ONLY_TESTS` (`local-release.py`), without any secret |

@@ -34,11 +34,17 @@ simulator), need no special handling: they run locally and CI only reads their r
 
 ## What runs
 
+<!-- implements: spec-cli/probata-projects/validate-brings-the-remote-ledger -->
+
 The job runs on `ubuntu-24.04`, checks out the pull request's merge commit and:
 
 1. Builds `//crates/alondra:alondra-spec` with bazelisk and the `ci` configuration, from the pull
    request's tree.
-2. Runs `alondra-spec validate`, which runs no test and writes nothing.
+2. Runs `alondra-spec validate --base HEAD^1`, which runs no test and writes no file of the checkout.
+   It fetches the validation ledger itself, the ref `refs/probata/ledger`, into
+   `refs/probata/remotes/origin/ledger` before it lists, because a checkout brings branches only. It
+   also fails on each file the pull request changes that no spec covers, the same answer as Alondra's
+   delivery; the checkout brings two levels of history so it can compare with `main`.
 
 `workflow_dispatch` runs the same job on a chosen branch. A new commit cancels the older run of
 the same pull request.

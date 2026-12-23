@@ -1493,7 +1493,7 @@ fn the_doctor_checks_that_agy_is_installed_and_recent_enough_once_antigravity_is
     crate::i18n::set_for_this_thread(Lang::Es);
     assert!(check(None).unwrap().detail.contains("Instala Antigravity CLI"));
     english();
-    let mut sys = Fake::healthy();
+    let sys = Fake::healthy();
     *sys.options.borrow_mut() = Some("[accounts]\nconnected = [\"claude\"]\n".into());
     let env = Env { sys: &sys, deep: false, first_run: false, yes: false, select: Selection::All };
     assert!(diagnose(&env).iter().all(|outcome| outcome.id != "antigravity"), "nothing is checked of a provider not connected");

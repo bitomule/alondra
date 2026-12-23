@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! Text rendering for daemon-built views. The component switch lives here so new view
 //! components have one deliberate TUI representation.
 
@@ -1004,6 +1005,7 @@ fn unknown_row(n: usize) -> Row {
         folded: false,
         actions: vec![],
         worktrees: vec![],
+        listed_in: None,
     }
 }
 

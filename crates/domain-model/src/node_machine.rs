@@ -402,13 +402,20 @@ impl DomainState {
     }
 
     fn passes_gate_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {
+        self.gate_governs_in(index, t) && !self.closes_in(index, t)
+    }
+
+    fn closes_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {
+        t.agent_id.as_ref().is_some_and(|agent| self.facts_in(index, agent).closing)
+    }
+
+    fn gate_governs_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {
         if t.over() || self.held_on_lost_host(&t.id) {
             return false;
         }
         let Some(agent) = t.agent_id.as_ref().filter(|agent| Some(*agent) != self.orchestrator_session.as_ref()) else { return false };
         let current = index.tasks.get(agent).map(|(_, task)| *task);
         current.is_some_and(|current| super::read_index::admitted_through_sdk(self, &current.id, agent))
-            && !self.facts_in(index, agent).closing
             && self.node_pause_of(agent, current).is_none_or(|pause| pause.released)
     }
 
@@ -417,18 +424,20 @@ impl DomainState {
     pub fn tasks_waiting_for_turn(&self) -> Vec<&Task> {
         let index = self.fact_index();
         self.tasks.values()
-            .filter(|t| self.passes_gate_in(&index, t) && self.waits_for_slot_in(t))
+            .filter(|t| self.waits_for_turn_in(&index, t))
             .collect()
     }
 
     /// `task`'s node has an input or an answer that waits for a slot of the gate, or a command of it
-    /// waits to start.
+    /// waits to start. The turns of a node that closes wait for none, and its commands do.
     pub fn waits_for_turn(&self, task: &TaskId) -> bool {
-        self.turn_passes_gate(task) && self.tasks.get(task).is_some_and(|t| self.waits_for_slot_in(t))
+        self.tasks.get(task).is_some_and(|t| self.waits_for_turn_in(&self.fact_index(), t))
     }
 
-    fn waits_for_slot_in(&self, task: &Task) -> bool {
-        self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.waits_for_slot()) || self.commands_wait_for_slot(task)
+    fn waits_for_turn_in(&self, index: &FactIndex<'_>, task: &Task) -> bool {
+        self.gate_governs_in(index, task)
+            && (self.commands_wait_for_slot(task)
+                || self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.waits_for_slot()) && !self.closes_in(index, task))
     }
 
     /// A node waits on the user: a card of its task is in front of them. Its task's lifecycle holds
@@ -610,4 +619,14 @@ impl<'a> NodeTasks<'a> {
 /// A command `task` handed Alondra runs: Alondra started it and it has not ended.
 pub fn runs_commands(task: &Task) -> bool {
     task.command_runs.iter().any(|run| run.commands.iter().any(super::command_runs::RunCommand::started_and_running))
+}
+
+/// `task` ended, or closes: nothing of it takes a slot any more.
+pub(crate) fn ending(task: &Task) -> bool {
+    task.state.terminal() || task.state == TaskState::Closing || task.wrap_up.asked_at.is_some()
+}
+
+/// A command of `task` runs and the task does not close: it works, whatever else it waits for.
+pub(crate) fn works_on_commands(task: &Task) -> bool {
+    runs_commands(task) && !ending(task)
 }

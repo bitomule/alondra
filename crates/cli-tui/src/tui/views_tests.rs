@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 use super::*;
 
 fn app() -> App {
@@ -29,17 +30,10 @@ fn tasks_search_types_and_pastes_into_the_views_key() {
     let mut app = app();
     app.screen = Screen::Tasks;
     press(&mut app, KeyCode::Char('/'));
-    assert!(app.search.as_ref().is_some_and(|search| search.editing));
+    assert!(app.search.is_some());
     press(&mut app, KeyCode::Char('N'));
     app.on_paste("ode One");
-    assert_eq!(
-        app.view_navigation.last().map(String::as_str),
-        Some("search?q=node+one")
-    );
-    assert!(matches!(
-        app.search.as_ref().map(|search| &search.remote),
-        Some(Remote::Pending)
-    ));
+    assert_eq!(app.asked_views.borrow().last().map(String::as_str), Some("search?q=node+one"));
 }
 
 #[test]
@@ -859,6 +853,19 @@ fn settings_list_the_claude_accounts_between_general_and_mcp_servers_and_run_the
     press(&mut app, KeyCode::Char(char::from_digit(remove as u32 + 1, 10).unwrap()));
     assert_eq!(app.modal.as_ref().map(|modal| modal.title.as_str()), Some("Remove Old?"), "removing asks first");
     press(&mut app, KeyCode::Esc);
+}
+
+#[test]
+fn turning_an_account_off_says_at_once_that_it_is_being_done_while_the_mac_applies_it() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = accounts_open("accounts-ios.json");
+    select(&mut app, "Work");
+    let off = super::mcp_servers::actions(app.mcp_servers.as_ref().unwrap().selected().unwrap()).iter().position(|action| action.label == "Turn off").unwrap();
+    press(&mut app, KeyCode::Char(char::from_digit(off as u32 + 1, 10).unwrap()));
+    let (_, body) = app.posted.borrow().last().cloned().unwrap();
+    assert!(body["action_id"].as_str().unwrap().starts_with("account_disable:work@"), "{body}");
+    let flash = app.flash.as_ref().expect("the press is acknowledged before the Mac answers");
+    assert_eq!((flash.text.as_str(), flash.kind), ("Turn off…", super::FlashKind::Pending));
 }
 
 #[test]

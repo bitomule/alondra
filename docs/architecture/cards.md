@@ -1,4 +1,5 @@
 # Card types and their contracts
+<!-- implements: session-recovery/refused-launch -->
 
 Every card Alondra puts in front of the user, the orchestrator or a node has a type, and every
 type has a contract. The domain checks a new card against its contract before the card exists
@@ -172,6 +173,7 @@ or forces, read from the command's words.
 | `system:session_never_starts` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:worktree_unrecoverable` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:new_session_cancelled` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
+| `system:launch_refused_anew` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:turn_ended` | alondra | user | decide, problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:stalled` | alondra | orchestrator | decide | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:session_ended` | alondra | user | decide, problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |

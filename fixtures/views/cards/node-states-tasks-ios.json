@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "vac69bc941b885522",
+  "version": "vfa73b2a0126f6bfe",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
-    "version": "v0e4f1cf70553dfff",
+    "version": "vcac9666ab34e3ac0",
     "summary": "2 questions · 3 to read · 3 tasks working",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 2
       }
     ],
@@ -111,9 +106,9 @@
       "items": [
         {
           "type": "row",
-          "id": "block:for-you",
+          "id": "block:inbox",
           "icon": "task",
-          "title": "Waiting for you",
+          "title": "Inbox",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -324,9 +319,9 @@
         },
         {
           "type": "row",
-          "id": "block:waiting",
+          "id": "block:queued",
           "icon": "task",
-          "title": "Waiting",
+          "title": "Queued",
           "trailing": {
             "kind": "text",
             "text": "2"
@@ -427,7 +422,7 @@
     },
     {
       "id": "finished",
-      "title": "Completed",
+      "title": "Delivered",
       "count": 1,
       "collapsed": true,
       "items": [],
@@ -450,6 +445,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

@@ -116,7 +116,7 @@ fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_pla
     let content = view.sections.iter().find(|section| section.id == "content").unwrap();
     assert!(matches!(&content.items[..], [Item::Markdown(markdown)] if markdown.text.contains("Qué cambia para ti")), "{content:?}");
 
-    let mut open = delivered(body, (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
+    let open = delivered(body, (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
     let mut with_pr = pr_fixture();
     for review in ["i-5", "i-6"] {
         with_pr.interactions.remove(&review.into());
@@ -164,7 +164,7 @@ fn the_state_of_a_scenario_is_said_in_plain_words_in_each_language() {
     let scenarios = vec![validated("test"), by_judgment("judged"), not_validated("stale"), validated("running"), capture_not_kept];
     let mut state = delivered("Summary", scenarios, 0, vec![]);
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(ValidationRound {
-        number: 1, head: HEAD.into(), implemented: HEAD.into(), scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false,
+        number: 1, head: HEAD.into(), implemented: HEAD.into(), scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false, returned: false,
         items: vec![RoundItem { subject: "billing.refunds/running".into(), kind: ValidationKind::Adequate, inputs: "x".into(), state: ValidationState::Running, reason: None }],
     });
 

@@ -54,18 +54,13 @@ pub(super) fn build(context: &RenderContext<'_>) -> Status {
             },
             Count {
                 id: "needs_you".into(),
-                label: t!(context.lang, "waiting for you", "esperando por ti").into(),
+                label: t!(context.lang, "in inbox", "en bandeja").into(),
                 value: activity.needs_you,
             },
             Count {
-                id: "paused".into(),
-                label: t!(context.lang, "paused", "en pausa").into(),
-                value: activity.paused,
-            },
-            Count {
-                id: "other_waiting".into(),
-                label: t!(context.lang, "waiting", "en espera").into(),
-                value: activity.queued + activity.waiting,
+                id: "queued".into(),
+                label: t!(context.lang, "queued", "en cola").into(),
+                value: activity.queued,
             },
         ],
         gauges: context.live.gauges.clone(),

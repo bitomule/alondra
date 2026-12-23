@@ -224,6 +224,9 @@ pub struct TaskRun {
     pub account: Option<AccountId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<TaskModel>,
+    /// The exact id its node last reported running on; none until it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported: Option<String>,
 }
 
 /// The most executions a task keeps for its detail; the oldest go first.

@@ -694,7 +694,7 @@ impl DomainState {
                 task.validation.push_round(ValidationRound {
                     number, head: commit.clone(), implemented: commit,
                     items: items.into_iter().map(|item| RoundItem { subject: item.subject, kind: item.kind, inputs: item.inputs, state: ValidationState::Running, reason: None }).collect(),
-                    scope: vec![], state: RoundState::Requested, generation: None, findings: None, retried: false,
+                    scope: vec![], state: RoundState::Requested, generation: None, findings: None, retried: false, returned: false,
                 });
                 handover(ExecutionRole::Validator, HandoverCause::ReadyForValidation { round: number })
             }

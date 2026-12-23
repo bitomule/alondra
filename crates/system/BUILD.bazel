@@ -17,6 +17,7 @@ WORKSPACE_DEPS = [
     "//crates/foundation:foundation",
     "//crates/host:host",
     "//crates/process-group:process_group",
+    "//crates/spec-cli:spec_cli",
 ]
 
 adapter_out_crate(

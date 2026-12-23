@@ -182,7 +182,14 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completadas"
+      "title": "Entregadas"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Canceladas"
     }
   ],
   "service": {
@@ -219,17 +226,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

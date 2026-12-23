@@ -4,7 +4,7 @@
 use super::*;
 use super::presented_pr;
 use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, Provider};
-use alondra_domain_model::{Actor, Command, FreshSessionCause, HostLostCause};
+use alondra_domain_model::{Actor, Command, FreshSessionCause, HostLostCause, RefusedLaunchCause};
 
 fn account(id: &str, name: &str, state: AccountState) -> AccountStatus {
     AccountStatus { antigravity: None, provider: Provider::Claude, id: AccountId::parse(id).unwrap(), name: name.into(), state, native_identity: None, email: None, plan: None,
@@ -119,6 +119,84 @@ fn a_folder_git_cannot_recreate_has_a_card_of_its_own_in_each_language() {
         assert_eq!(labels(english), ["Cancel the task"], "{client:?}");
         let shown = serde_json::to_string(spanish).unwrap();
         assert!(shown.contains("fatal: invalid reference: worktree-t") || shown.contains("Fatal: invalid reference: worktree-t"), "the details say what git said: {shown}");
+    }
+}
+
+fn antigravity(id: &str, name: &str, state: AccountState) -> AccountStatus {
+    AccountStatus { provider: Provider::Antigravity, ..account(id, name, state) }
+}
+
+/// Task "t" titled "Publicar la versión" on the Antigravity account "Work", stopped because the
+/// host of its new session could not launch either.
+fn refused_anew(accounts: Vec<AccountStatus>) -> (DomainState, String) {
+    let mut state = presented_pr();
+    state.tasks.get_mut(&"t".into()).unwrap().provider = Provider::Antigravity;
+    state.accounts = accounts;
+    execute(&mut state, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Alondra did not launch its host: its startup data exceeds 64 KiB".into(), quiet: false, signed_out: false, node: None,
+        cause: Some(HostLostCause::LaunchRefusedAnew { cause: RefusedLaunchCause::StartupDataTooLarge }) });
+    state.tasks.get_mut(&"t".into()).unwrap().title = "Publicar la versión".into();
+    let id = state.interactions.values().find(|card| card.id.0.starts_with(alondra_domain_model::HOST_LOST_PREFIX)).unwrap().id.0.clone();
+    (state, id)
+}
+
+/// The headings of the content a card's detail shows, in order.
+fn content_headings(view: &impl serde::Serialize) -> Vec<String> {
+    let view = serde_json::to_value(view).unwrap();
+    view["sections"].as_array().unwrap().iter().filter(|section| section["id"] == "content")
+        .flat_map(|section| section["items"].as_array().cloned().unwrap_or_default())
+        .filter_map(|item| item["text"].as_str().map(str::to_owned))
+        .flat_map(|text| text.lines().filter_map(|line| line.strip_prefix("## ").map(str::to_owned)).collect::<Vec<_>>())
+        .collect()
+}
+
+// spec: session-recovery/refused-launch/refused-new-session-card [unit]
+#[test]
+fn a_new_session_whose_host_launch_is_refused_too_says_so_and_offers_another_account_or_to_cancel_in_each_language() {
+    let (state, id) = refused_anew(vec![antigravity("default", "Work", AccountState::SignedIn), antigravity("personal", "Personal", AccountState::SignedIn)]);
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        let spanish_view = render(&state, &LiveSnapshot::default(), client, Lang::Es, &format!("card:{id}"), "");
+        let english_view = render(&state, &LiveSnapshot::default(), client, Lang::En, &format!("card:{id}"), "");
+        let (spanish, english) = (card_of(&spanish_view), card_of(&english_view));
+        assert!(shows_title(&spanish.title, "«Publicar la versión» se paró: su host no arranca ni en una sesión nueva"), "{client:?}: {}", spanish.title);
+        assert!(shows_title(&english.title, "“Publicar la versión” stopped: its host does not start even in a new session"), "{client:?}: {}", english.title);
+        assert!(spanish.why.as_deref().unwrap().starts_with("Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló."), "{client:?}: {:?}", spanish.why);
+        assert_eq!(content_headings(&spanish_view).last().map(String::as_str), Some("Detalle técnico"), "{client:?}");
+        assert_eq!(content_headings(&english_view).last().map(String::as_str), Some("Technical detail"), "{client:?}");
+        assert_eq!(labels(spanish), ["Pasar a «Personal»", "Cancelar la tarea"], "{client:?}");
+        assert_eq!(labels(english), ["Move to “Personal”", "Cancel the task"], "{client:?}");
+        for label in labels(spanish).into_iter().chain(labels(english)) {
+            assert!(!label.contains("Reintentar") && !label.contains("Try again"), "{client:?}: {label}");
+        }
+        let shown = serde_json::to_string(&spanish_view).unwrap();
+        assert!(shown.contains("startup data exceeds 64 KiB"), "{client:?}: the technical detail says what failed: {shown}");
+    }
+}
+
+// spec: session-recovery/refused-launch/refused-card-without-other-account [unit]
+#[test]
+fn without_another_signed_in_account_of_its_provider_the_card_of_a_refused_launch_offers_only_to_cancel_and_says_how_to_get_one() {
+    let (state, id) = refused_anew(vec![antigravity("default", "Work", AccountState::SignedIn), antigravity("personal", "Personal", AccountState::SignedOut), account("claude", "Claude", AccountState::SignedIn)]);
+    let spanish = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, &format!("card:{id}"), "");
+    let english = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, &format!("card:{id}"), "");
+    assert_eq!(labels(card_of(&spanish)), ["Cancelar la tarea"]);
+    assert_eq!(labels(card_of(&english)), ["Cancel the task"]);
+    assert!(card_of(&spanish).why.as_deref().unwrap().ends_with("Inicia sesión en otra cuenta de Antigravity para poder pasarla a ella."), "{:?}", card_of(&spanish).why);
+    assert!(card_of(&english).why.as_deref().unwrap().ends_with("Sign in to another Antigravity account to be able to move it to it."), "{:?}", card_of(&english).why);
+}
+
+// spec: session-recovery/refused-launch/refused-launch-goes-anew [unit]
+// spec: session-recovery/refused-launch/empty-startup-data-is-refused-too [unit]
+#[test]
+fn a_task_that_went_on_in_a_new_session_after_a_refused_launch_says_why_in_each_language() {
+    for cause in [RefusedLaunchCause::StartupDataTooLarge, RefusedLaunchCause::StartupDataEmpty] {
+        let mut state = presented_pr();
+        state.tasks.get_mut(&"t".into()).unwrap().fresh_session = Some(FreshSessionCause::HostLaunchRefused { cause });
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            let shown_en = serde_json::to_string(&render(&state, &LiveSnapshot::default(), client, Lang::En, "task:t", "")).unwrap();
+            let shown_es = serde_json::to_string(&render(&state, &LiveSnapshot::default(), client, Lang::Es, "task:t", "")).unwrap();
+            assert!(shown_en.contains("New session: its host could not start with the earlier one"), "{client:?}: {shown_en}");
+            assert!(shown_es.contains("Sesión nueva: su host no podía arrancar con la anterior"), "{client:?}: {shown_es}");
+        }
     }
 }
 

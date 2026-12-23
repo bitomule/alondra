@@ -152,7 +152,7 @@ fn repository_of(dir: &Path) -> Result<PathBuf, String> {
 /// Whether the repository of `dir` still lists it in `git worktree list --porcelain -z`.
 async fn registered(dir: &Path) -> Result<bool, String> {
     let repo_git = repository_of(dir)?;
-    let out = tokio::process::Command::new("git")
+    let out = alondra_foundation::outside::AsyncCommand::new("git")
         .arg(format!("--git-dir={}", repo_git.display()))
         .args(["worktree", "list", "--porcelain", "-z"])
         .output()
@@ -181,7 +181,7 @@ async fn discard_if_identical(dir: &Path, branch: &str) -> Result<(), String> {
         let repo_git = repo_git.clone();
         let index = index.clone();
         async move {
-            let out = tokio::process::Command::new("git")
+            let out = alondra_foundation::outside::AsyncCommand::new("git")
                 .env("GIT_INDEX_FILE", &index)
                 .arg(format!("--git-dir={}", repo_git.display()))
                 .args(&args)

@@ -1,12 +1,14 @@
+// implements: daemon-memory
 //! A HOME of the size and shape of a real one: its domain database, written straight into the
 //! tables the domain loads from, so building 2,300 tasks does not cost 2,300 commands.
 use crate::test_support::Directory;
-use alondra_domain_model::{LaunchPlan, LifecycleRecord, TaskId};
-use alondra_store::{AuthorityScope, LifecycleTransaction};
+use alondra_domain_model::{AgentId, ExecutionIdentity, LaunchPlan, LifecycleRecord, TaskId};
+use alondra_domain::InputId;
+use alondra_store::{AuthorityScope, InputPayload, LifecycleTransaction};
 use alondra_store_sqlite::DomainStore;
 use alondra_domain_model::{Actor, Command};
 use alondra_store_sqlite::testing::{execute, save_journal};
-use rusqlite::{Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -49,6 +51,15 @@ pub struct Shape {
     pub spec_bytes: usize,
     /// How many ended tasks hold stages.
     pub stages: usize,
+    /// Each running task has a node of its own that runs through the Agent SDK; otherwise all of
+    /// them share `agent-1`.
+    pub sdk_nodes: bool,
+}
+
+impl Shape {
+    fn node_of_running(&self, n: usize) -> AgentId {
+        if self.sdk_nodes { format!("sdk-node-{n}").as_str().into() } else { "agent-1".into() }
+    }
 }
 
 /// Between 8 and 30 days before `NOW`.
@@ -77,6 +88,7 @@ pub const REALISTIC: Shape = Shape {
     specs: 90,
     spec_bytes: 70_000,
     stages: 200,
+    sdk_nodes: false,
 };
 
 /// A HOME with the same kinds of tasks, 100 of them.
@@ -100,6 +112,7 @@ pub const SMALL: Shape = Shape {
     specs: 0,
     spec_bytes: 0,
     stages: 0,
+    sdk_nodes: false,
 };
 
 /// A domain database in a folder removed with it.
@@ -220,19 +233,33 @@ fn fill(store: &mut DomainStore, shape: &Shape) {
         insert_ended_journal(&tx, &epoch_text, &id, rows);
     }
     for n in 0..shape.running {
-        let id = running_id(n);
+        let (id, node) = (running_id(n), shape.node_of_running(n));
+        if shape.sdk_nodes {
+            tx.execute("INSERT INTO agents(id,name,phase,since) VALUES(?1,?2,'{\"kind\":\"through_sdk\"}',0)", params![node.0, format!("SDK node {n}")]).unwrap();
+        }
         tx.execute(
-            "INSERT INTO tasks(id,request_id,agent_id,title,state,running_reason,revision,started,review_prs,archived) VALUES(?1,'request-1','agent-1',?2,'running','working',0,1,1,0)",
-            params![id.0, format!("Running task {n}")],
+            "INSERT INTO tasks(id,request_id,agent_id,title,state,running_reason,revision,started,review_prs,archived) VALUES(?1,'request-1',?2,?3,'running','working',0,1,1,0)",
+            params![id.0, node.0, format!("Running task {n}")],
         )
         .unwrap();
         tx.execute("INSERT INTO task_launch_plans(task_id,plan,at) VALUES(?1,?2,0)", params![id.0, plan]).unwrap();
     }
-    let mut journal = LifecycleTransaction::attach(tx, AuthorityScope::new(epoch.clone()).unwrap()).unwrap();
     let per_running = shape.running_events / shape.running.max(1);
-    for n in 0..shape.running {
-        let id = running_id(n);
-        save_journal(&mut journal, &id, &running_journal(&id, per_running), 0).unwrap();
+    let journals: Vec<(TaskId, Vec<LifecycleRecord>)> = (0..shape.running)
+        .map(|n| (running_id(n), running_journal(&running_id(n), shape.node_of_running(n), shape.sdk_nodes, per_running)))
+        .collect();
+    let mut journal = LifecycleTransaction::attach(tx, AuthorityScope::new(epoch.clone()).unwrap()).unwrap();
+    let saved = if shape.sdk_nodes { ADMITTED_AFTER } else { 0 };
+    if shape.sdk_nodes {
+        for (id, records) in &journals {
+            save_journal(&mut journal, id, &records[..saved], 0).unwrap();
+            let initial = InputId::new(format!("input:{id}:0")).unwrap();
+            journal.give_input_text(id, InputPayload::new(initial, "Do the work").unwrap()).unwrap();
+        }
+        launch_executions(&store.conn);
+    }
+    for (id, records) in &journals {
+        save_journal(&mut journal, id, records, saved).unwrap();
     }
     journal.commit().unwrap();
 
@@ -285,8 +312,30 @@ fn insert_ended_journal(tx: &Transaction<'_>, epoch: &str, task: &TaskId, rows: 
     write(drain(&cleanup), None);
 }
 
-fn running_journal(task: &TaskId, events: usize) -> Vec<LifecycleRecord> {
-    let mut records = vec![LifecycleRecord::Planned { input: format!("input:{task}:0") }, LifecycleRecord::Admitted { node: "agent-1".into(), execution: None }, LifecycleRecord::ResourceAvailable];
+/// How many records of a running task's journal lead to its node being admitted.
+const ADMITTED_AFTER: usize = 2;
+
+/// Binds every admitted execution to one provider and hands it the input that launched it, as the
+/// store asks of an execution through the Agent SDK before it keeps anything more of its task.
+fn launch_executions(conn: &Connection) {
+    conn.execute_batch(
+        "INSERT INTO provider_bindings(id,driver,instance,configuration,configuration_revision,capability_revision,capabilities,credential,credential_generation)
+           VALUES('binding','claude-agent-sdk','instance','configuration',1,1,1,'credential',1);
+         INSERT INTO provider_active_bindings(driver,instance,binding_id,status) VALUES('claude-agent-sdk','instance','binding','active');
+         INSERT INTO provider_conversations(task_id,binding_id,conversation_id) SELECT task_id,'binding',conversation_id FROM lifecycle_executions;
+         INSERT INTO lifecycle_execution_bindings(task_id,generation,binding_id,conversation_id) SELECT task_id,generation,'binding',conversation_id FROM lifecycle_executions;
+         INSERT INTO lifecycle_dispatches(task_id,generation,input_id,kind,placement_kind,placement,status,claimed_revision)
+           SELECT task_id,generation,'input:'||task_id||':0','launch','local','/tmp','handed',1 FROM lifecycle_executions;",
+    )
+    .unwrap();
+}
+
+fn running_journal(task: &TaskId, node: AgentId, through_sdk: bool, events: usize) -> Vec<LifecycleRecord> {
+    let execution = through_sdk.then(|| ExecutionIdentity { conversation: format!("conversation-{task}"), instance: format!("instance-{task}"), host: "sdk-host".into() });
+    let mut records = vec![LifecycleRecord::Planned { input: format!("input:{task}:0") }, LifecycleRecord::Admitted { node, execution }, LifecycleRecord::ResourceAvailable];
+    if through_sdk {
+        records.push(LifecycleRecord::TurnStarted { turn: format!("turn-{task}"), input: format!("input:{task}:0") });
+    }
     records.extend((0..events.saturating_sub(2)).map(|n| LifecycleRecord::Told {
         input: format!("input:{task}:{}", LATER + n),
         text: Some("Alondra could not close this session yet: no host could take over its session".into()),
@@ -358,7 +407,7 @@ pub fn specs_of(bytes: usize) -> String {
 pub fn stages_of() -> String {
     use alondra_domain_model::{ExecutionRole, TaskRun, TaskStages};
     let roles = [ExecutionRole::Author, ExecutionRole::Implementer, ExecutionRole::Validator];
-    let runs = (0..10).map(|n| TaskRun { generation: n + 1, agent: "agent-1".into(), role: Some(roles[n as usize % 3]), provider: Default::default(), account: None, model: None }).collect();
+    let runs = (0..10).map(|n| TaskRun { generation: n + 1, agent: "agent-1".into(), role: Some(roles[n as usize % 3]), provider: Default::default(), account: None, model: None, reported: None }).collect();
     serde_json::to_string(&TaskStages { staged: true, runs, ..TaskStages::default() }).unwrap()
 }
 

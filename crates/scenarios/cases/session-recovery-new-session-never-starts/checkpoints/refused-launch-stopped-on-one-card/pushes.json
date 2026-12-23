@@ -1,0 +1,82 @@
+[
+  {
+    "delivery": "alert",
+    "device": "<phone>",
+    "payload": {
+      "alondra": {
+        "actions": [
+          {
+            "id": "accept:d2@<revision>",
+            "label": "Mark as done"
+          },
+          {
+            "id": "changes:d2@<revision>",
+            "label": "Request changes",
+            "placeholder": "Describe the changes",
+            "text": true
+          }
+        ],
+        "card": "d2",
+        "data_epoch": "<data_epoch>",
+        "kind": "delivery",
+        "protocol": 1
+      },
+      "aps": {
+        "alert": {
+          "body": "Review",
+          "title": "Review the result"
+        },
+        "badge": 2,
+        "category": "ALONDRA_PUSH",
+        "interruption-level": "active",
+        "mutable-content": 1,
+        "sound": "default",
+        "thread-id": "t2"
+      }
+    },
+    "with_sound": true
+  },
+  {
+    "delivery": "alert",
+    "device": "<phone>",
+    "payload": {
+      "alondra": {
+        "actions": [
+          {
+            "id": "ans:host-lost-t2-<revision>@<revision>",
+            "label": "★ Move to “Personal”",
+            "option": "move_to:claude/personal"
+          },
+          {
+            "id": "ans:host-lost-t2-<revision>@<revision>",
+            "label": "Cancel the task",
+            "option": "cancel_task"
+          },
+          {
+            "id": "reply:host-lost-t2-<revision>@<revision>",
+            "label": "Reply",
+            "placeholder": "Reply to Write the release notes…",
+            "text": true
+          }
+        ],
+        "card": "host-lost-t2-<revision>",
+        "data_epoch": "<data_epoch>",
+        "kind": "question",
+        "protocol": 1
+      },
+      "aps": {
+        "alert": {
+          "body": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
+          "title": "“Write the release notes” stopped: its host does not start even in a new session"
+        },
+        "badge": 3,
+        "category": "ALONDRA_PUSH",
+        "interruption-level": "time-sensitive",
+        "mutable-content": 1,
+        "sound": "default",
+        "thread-id": "t2"
+      }
+    },
+    "with_sound": true
+  }
+]

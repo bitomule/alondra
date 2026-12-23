@@ -130,15 +130,15 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "En marcha · espera su turno · 1.º de 1 · 1 de 1 huecos ocupados · Store the validated checks",
+              "subtitle": "En cola · espera su turno · 1.º de 1 · 1 de 1 huecos ocupados · Store the validated checks",
               "title": "Update the release notes"
             }
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:waiting",
+          "id": "block:queued",
           "struck": false,
-          "title": "En espera",
+          "title": "En cola",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -153,7 +153,14 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completadas"
+      "title": "Entregadas"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Canceladas"
     }
   ],
   "service": {
@@ -190,17 +197,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 1
       }
     ],

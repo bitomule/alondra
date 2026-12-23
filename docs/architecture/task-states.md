@@ -19,15 +19,15 @@ deadlines that each say why they exist, and tests that prove no task is left sta
 
 ## The seven visible states
 
-| State | When | Block of the Tasks list |
-|---|---|---|
-| Working | A turn runs, work of the node's own runs in the background, the work it declared for after the merge runs, or Alondra does a step of its own for a task that owns a slot | In progress |
-| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own for a task with no slot | Waiting |
-| Needs you | A card of yours is open that is not its delivery, and the inbox lists it | For you |
-| Paused | You paused it, or interrupted its turn | Waiting |
-| Delivered | Its result is presented: for your review, held behind another task, or accepted and closing | For you / In progress |
-| Finished | Completed | — |
-| Cancelled | Cancelled by you, or closed by Alondra with the reason | — |
+| State | When |
+|---|---|
+| Working | A turn runs, work of the node's own runs in the background, the work it declared for after the merge runs, or Alondra does a step of its own for a task that owns a slot |
+| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own for a task with no slot |
+| Needs you | A card of yours is open that is not its delivery, and the inbox lists it |
+| Paused | You paused it, or interrupted its turn |
+| Delivered | Its result is presented: for your review, held behind another task, or accepted and closing |
+| Finished | Completed |
+| Cancelled | Cancelled by you, or closed by Alondra with the reason |
 
 Precedence, first match wins (`situation_with` in `crates/domain-model/src/situation.rs`):
 ended; a card of yours the inbox lists; a closed node, which reads as waiting for a slot before
@@ -37,8 +37,24 @@ yet, which reads as a step of Alondra's; a standing delivery; a cancellation sti
 which already reads as cancelled; waiting, with its reason. `Waiting` without a reason cannot be
 built.
 
+## Three groups: inbox, working and queued
+
+Every open task is counted in exactly one of three groups (`Tally`, decided by `TaskReading::tally`
+in `crates/domain-model/src/read_index.rs` and never stored), and the Tasks list, the header, the Mac
+window, the TUI, `alondra status` and the Live Activity all read it:
+
+| Group | When | Block of the Tasks list |
+|---|---|---|
+| Inbox | It waits for you: a card to answer, act on or test, or its result or plan to review, even while a command of its own still runs | Bandeja / Inbox |
+| Working | It uses a slot of the working limit: a turn, a step Alondra takes for it, its merge or its closing included, or commands that still run | Trabajando / Working |
+| Queued | Any other open task: it waits for a slot, memory, disk, a usage limit, the provider, another task or a step, or you paused it | En cola / Queued |
+
+A task that owns a slot and lends it while it waits is not working, so the working count is always the
+number of slots in use (`ReadIndex::slots`); a task that ended is in none. The row of each task still says what it waits
+for. The decision is `specs/task-screens/adr/three-task-counts.md`.
+
 Every task that has not ended is in exactly one block of the Tasks list, and it never depends on its
-request: `task_bucket` in `crates/views/src/tasks.rs` puts an open task in the active list whether its
+request: `task_bucket` in `crates/views/src/task_lists.rs` puts an open task in the active list whether its
 request is closed, cleared or missing, and a request is closed or cleared only while none of its tasks
 is open (the domain reopens it when one starts again). Only an ended task leaves the active list.
 `every_open_task_is_in_exactly_one_block_whatever_its_request_says` enumerates every task state against
@@ -47,8 +63,8 @@ every request flag.
 `Situation` (`crates/domain-model/src/situation.rs`) is that state, computed once per task in the
 `ReadIndex` from the lifecycle, the task's row (a closed node, a cancellation winding down) and the
 cards the inbox lists. Labels, icons, detail lines, blocks, counters, the Live Activity and the
-gate's slots all read it (`classify` in `crates/views/src/task_state.rs`, `Tally` for blocks and
-counts); clients never compute a state.
+gate's slots all read it (`classify` in `crates/views/src/task_state.rs`, and `Tally` with the slot
+for blocks and counts); clients never compute a state.
 
 A step of Alondra's own (starting a session, handing an input or an answer, waking a node, merging)
 counts as work while its task owns a slot of the gate: the row reads Working and says which step it is.

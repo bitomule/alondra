@@ -4,7 +4,7 @@
 
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use crate::checkpoint::{self, Files};
-use crate::claude_peer::{Activity, Seen};
+use crate::claude_peer::{Activity, Hosts, Seen};
 use crate::error::ScenarioError;
 use crate::format::{Checkpoint, Expect, GithubChange, Scenario, Step, parse_duration};
 use crate::http::{PHONE_SECRET, Phone};
@@ -15,6 +15,7 @@ use alondra_domain_model::{
     Actor, CardKind, CardSpec, Command, CommandEnvelope, DeliveryTarget, LaunchPlan, MergeMethod, NodeEnd, PROTOCOL_VERSION, Recipient, Scope,
     StackDependency, StageChoice,
 };
+use alondra_foundation::outside::{Isolation, Mac, Reply, Run};
 use alondra_views::action_id::ActionId;
 use alondra_engine_github::github_world::GithubWorld;
 use alondra_engine_ports::machine::MachineProbe;
@@ -156,6 +157,24 @@ pub fn run(scenario: &Scenario, accepted: Option<&Path>) -> Result<Outcome, Scen
     run_with(scenario, accepted, |_| ())
 }
 
+/// What a test of the harness reaches once the daemon is assembled: the launcher the daemon starts
+/// processes through, and the processes of the stand-in hosts the run starts.
+pub struct Probe<'a> {
+    pub launcher: &'a Launcher,
+    pub hosts: Hosts,
+}
+
+/// Ends the processes of the stand-in hosts when the run ends, whether it passed, failed or panicked.
+struct Ending(Hosts);
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        if let Err(error) = self.0.end() {
+            eprintln!("a host of the scenario outlived it: {error}");
+        }
+    }
+}
+
 /// Runs the scenario as far as it goes: the checkpoints it passed, and the failure that stopped it.
 pub fn run_partial(scenario: &Scenario) -> (Outcome, Option<ScenarioError>) {
     match run_inner(scenario, None, |_| (), Slowness::default()) {
@@ -164,9 +183,9 @@ pub fn run_partial(scenario: &Scenario) -> (Outcome, Option<ScenarioError>) {
     }
 }
 
-/// `run`, with `probe` handed the launcher the daemon starts processes through, once it is
-/// assembled: how a test of the harness makes something reach for a process.
-pub fn run_with(scenario: &Scenario, accepted: Option<&Path>, probe: impl FnOnce(&Launcher)) -> Result<Outcome, ScenarioError> {
+/// `run`, with `probe` handed the launcher and the hosts once the daemon is assembled: how a test of
+/// the harness makes something reach for a process, or looks at what the run started.
+pub fn run_with(scenario: &Scenario, accepted: Option<&Path>, probe: impl FnOnce(&Probe)) -> Result<Outcome, ScenarioError> {
     match run_inner(scenario, accepted, probe, Slowness::default())? {
         (outcome, None) => Ok(outcome),
         (_, Some(failure)) => Err(failure),
@@ -229,14 +248,64 @@ struct Slowness {
 fn run_inner(
     scenario: &Scenario,
     accepted: Option<&Path>,
-    probe: impl FnOnce(&Launcher),
+    probe: impl FnOnce(&Probe),
     slowness: Slowness,
 ) -> Result<(Outcome, Option<ScenarioError>), ScenarioError> {
+    let hosts = Hosts::default();
+    let _ending = Ending(hosts.clone());
     if std::env::var("TZ").as_deref() != Ok("UTC") {
         return Err(ScenarioError::Invalid("scenarios run with TZ=UTC: the views show local time, which differs from Mac to Mac".into()));
     }
-    let runtime = alondra_core::clock::VirtualRuntime::new(EPOCH_MILLIS).map_err(|error| ScenarioError::Invalid(error.to_string()))?;
-    runtime.block_on(execute(scenario, accepted, probe, slowness))
+    let leaks = Arc::new(Mutex::new(Vec::new()));
+    let world = short_root()?;
+    let programs = Box::new(move |run: &Run<'_>| scenario_mac(run, &world));
+    let isolation = Isolation::new(leaks.clone(), Mac { account: "Ana".into(), computer: "Ana's Mac".into(), programs });
+    let for_threads = isolation.clone();
+    let runtime = alondra_core::clock::VirtualRuntime::with_thread_start(EPOCH_MILLIS, move || std::mem::forget(for_threads.enter()))
+        .map_err(|error| ScenarioError::Invalid(error.to_string()))?;
+    let _entered = isolation.enter();
+    runtime.block_on(execute(scenario, accepted, Launched { leaks, hosts, probe }, slowness))
+}
+
+/// What the run hands the daemon it assembles: where leaks go, the hosts to end, and the probe.
+struct Launched<P> {
+    leaks: Arc<Mutex<Vec<String>>>,
+    hosts: Hosts,
+    probe: P,
+}
+
+/// The scenario's Mac runs nothing but the commands its nodes hand Alondra, which the scenario plays
+/// itself, and `git`. `git` on a repository the scenario made in `world`,
+/// the test's own temporary folder, runs; `git` in a folder that is in no repository answers as git does there, as on a checkout
+/// the scenario only names. It has no worktree volume: listing its volumes gives none. Any other
+/// program, or `git` on a repository outside `world`, is a leak.
+fn scenario_mac(run: &Run<'_>, world: &Path) -> Reply {
+    use std::os::unix::process::ExitStatusExt as _;
+    if crate::fake_command::is_one(run.program, &run.args) {
+        return Reply::Runs;
+    }
+    if run.program == alondra_core::worktree_volume::DISKUTIL && run.args == ["apfs", "list", "-plist"] {
+        return Reply::Gives(std::process::Output {
+            status: std::process::ExitStatus::from_raw(1 << 8),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        });
+    }
+    if run.program != "git" {
+        return Reply::Refuses;
+    }
+    let named = run.args.windows(2).find(|pair| pair[0] == "-C").map(|pair| Path::new(pair[1]));
+    let Some(folder) = named.or(run.dir) else { return Reply::Refuses };
+    let repository = |folder: &Path| folder.join("HEAD").is_file() || folder.join(".git").join("HEAD").is_file() || folder.join(".git").is_file();
+    match folder.ancestors().find(|folder| repository(folder)) {
+        Some(_) if folder.starts_with(world) => Reply::Runs,
+        Some(_) => Reply::Refuses,
+        None => Reply::Gives(std::process::Output {
+            status: std::process::ExitStatus::from_raw(128 << 8),
+            stdout: Vec::new(),
+            stderr: b"fatal: not a git repository (or any of the parent directories): .git\n".to_vec(),
+        }),
+    }
 }
 
 /// 2026-11-15 09:00 UTC: every scenario starts at the same instant.
@@ -315,9 +384,10 @@ struct Context<'a> {
 async fn execute(
     scenario: &Scenario,
     accepted: Option<&Path>,
-    probe: impl FnOnce(&Launcher),
+    launched: Launched<impl FnOnce(&Probe)>,
     slowness: Slowness,
 ) -> Result<(Outcome, Option<ScenarioError>), ScenarioError> {
+    let Launched { leaks, hosts, probe } = launched;
     // Tokio jumps a paused clock to its next timer whenever the runtime waits, as it does on a view
     // read over HTTP, unless a blocking task runs: one runs for the whole scenario, so virtual time
     // moves only when a step moves it.
@@ -347,24 +417,24 @@ async fn execute(
 
     let github = Arc::new(GithubWorld::new());
     let pushes = RecordedPushes::default();
-    let leaks = Arc::new(Mutex::new(Vec::new()));
     let native = native_transcripts(scenario)?;
     write_accounts(&config.home, &scenario.world.accounts, !scenario.world.separate_conversations, scenario.world.moving).map_err(|e| invalid(&e))?;
     let mut claude = None;
     let mut startup_probe = None;
     let (launcher, backend, peer) = if let Some((provider, transcripts)) = &native {
         let case = scenario.case.as_deref().ok_or_else(|| ScenarioError::Invalid("a step that starts a provider reads the transcripts of its case".into()))?;
-        let peer = match provider {
+        let mut peer = match provider {
             alondra_core::accounts::Provider::Claude => crate::claude_peer::launcher(case, transcripts)?,
             alondra_core::accounts::Provider::Antigravity => crate::antigravity_peer::launcher(case, transcripts)?,
             _ => crate::codex_peer::launcher(case, transcripts)?,
         };
+        peer.hosts = hosts.clone();
         let (seen, activity) = (peer.seen.clone(), peer.activity.clone());
         let launcher = Launcher::new(peer);
         let backend = native_backend(&config.home, *provider).map_err(|e| invalid(&e))?;
         (launcher.clone(), Backend::Given(Some(backend)), Some(Peer { seen, activity, hosts: transcripts.len(), launcher, provider: *provider }))
     } else {
-        let edge = ClaudeEdge::new(&config.home, leaks.clone());
+        let edge = ClaudeEdge::new(&config.home, leaks.clone()).ending_with(hosts.clone());
         edge.set_context_window(scenario.world.context_window);
         if let Some(by) = slowness.exit {
             edge.set_slow_exit(by);
@@ -385,7 +455,7 @@ async fn execute(
         claude = Some(edge);
         (launcher, Backend::Given(Some(backend)), None)
     };
-    probe(&launcher);
+    probe(&Probe { launcher: &launcher, hosts });
     let mac = CalmMac::default();
     if let Some(by) = slowness.first_sample {
         mac.slow_first_sample(by);
@@ -1201,6 +1271,8 @@ impl Context<'_> {
             Step::HistoryLost { task } => self.edge(index)?.forget_history(task).map_err(|why| Self::failed(index, why))?,
             Step::SessionUnopenable { task } => self.edge(index)?.forget_sessions(task, false).map_err(|why| Self::failed(index, why))?,
             Step::ClaudeBroken { task, broken } => self.edge(index)?.set_claude_broken(task, *broken),
+            Step::LaunchRefused { task, refused } => self.edge(index)?.set_launch_refused(task, *refused),
+            Step::NewSessionUnstartable { task, unstartable } => self.edge(index)?.set_new_session_unstartable(task, *unstartable),
             Step::DeleteWorktree { task, branch, leaves } => {
                 self.delete_worktree(index, task, *branch)?;
                 if let Some(file) = leaves {

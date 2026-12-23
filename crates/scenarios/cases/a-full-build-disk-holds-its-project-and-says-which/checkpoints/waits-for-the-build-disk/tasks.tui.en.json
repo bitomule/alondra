@@ -52,15 +52,15 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Running · waits for room on the disk · Disk “Build” · 32 MB free of 5.0 GB needed · reached through /Volumes/Build/output/server.pid",
+              "subtitle": "Queued · waits for room on the disk · Disk “Build” · 32 MB free of 5.0 GB needed · reached through /Volumes/Build/output/server.pid",
               "title": "Write the release notes"
             }
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:waiting",
+          "id": "block:queued",
           "struck": false,
-          "title": "Waiting",
+          "title": "Queued",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -75,7 +75,14 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completed"
+      "title": "Delivered"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Cancelled"
     }
   ],
   "service": {
@@ -112,17 +119,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 1
       }
     ],

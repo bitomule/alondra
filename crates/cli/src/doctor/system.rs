@@ -1,3 +1,4 @@
+// implements: worktree-volume
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -394,7 +395,7 @@ impl System for Real {
         let username = alondra_host::user::effective_username()?;
         let mut command = alondra_core::codex_account::command(&executable, &context.environment, &context.home, &context.path, &username, None);
         command.arg("--version");
-        command_output(command, Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, version)| version)
+        command_output(command.into_std(), Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, version)| version)
     }
     fn agy_version(&self) -> Option<String> {
         let context = crate::claude_auth::installed_codex_context(&self.env_home).ok()?;
@@ -450,29 +451,14 @@ impl System for Real {
     }
 
     fn worktree_command(&self, command: &super::worktrees::Command) -> Result<super::worktrees::Output> {
-        use std::io::Write;
+        use alondra_core::worktree_volume::Runner;
         if self.sandbox.is_some() {
             if command.is_inventory() {
                 return Ok(super::worktrees::Output { success: true, text: r#"{"Containers":[]}"#.into() });
             }
             bail!(tr!("Volume commands are disabled in the sandbox", "Las órdenes de volúmenes están desactivadas en el sandbox"))
         }
-        let output = Command::new(command.program).args(&command.args).stdin(Stdio::null()).output()?;
-        let mut success = output.status.success();
-        let mut bytes = output.stdout;
-        if success && command.plist {
-            let mut convert = Command::new("/usr/bin/plutil")
-                .args(["-convert", "json", "-o", "-", "-"])
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()?;
-            convert.stdin.take().context("plutil stdin")?.write_all(&bytes)?;
-            let converted = convert.wait_with_output()?;
-            success = converted.status.success();
-            bytes = converted.stdout;
-        }
-        Ok(super::worktrees::Output { success, text: String::from_utf8_lossy(&bytes).into_owned() })
+        alondra_core::worktree_volume::Process.run(command).map_err(anyhow::Error::msg)
     }
 
     fn set_worktrees(&self, root: &alondra_core::options::WorktreesRoot) -> Result<()> {
