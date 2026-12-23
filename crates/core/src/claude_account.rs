@@ -69,6 +69,36 @@ impl MissingHistory {
     }
 }
 
+/// `path` with its links followed, as Claude Code names it, also when its last folders are not on disk.
+pub fn resolved(path: &Path) -> PathBuf {
+    path.ancestors().find_map(|known| Some((known.canonicalize().ok()?, path.strip_prefix(known).ok()?)))
+        .map_or_else(|| path.to_path_buf(), |(known, rest)| if rest.as_os_str().is_empty() { known } else { known.join(rest) })
+}
+
+/// The longest name Claude Code gives a project folder before it cuts it and adds a hash.
+const PROJECT_NAME_LENGTH: usize = 200;
+
+/// The name of the folder of `projects` where Claude Code keeps the sessions that run in `directory`:
+/// its path with a dash for everything but ASCII letters and digits, and past 200 characters the first
+/// 200 and a hash of the whole path (measured with Claude Code 2.1.354).
+pub fn project_folder(directory: &Path) -> String {
+    let path = directory.to_string_lossy();
+    let name: String = path.encode_utf16().map(|unit| char::from_u32(unit.into()).filter(char::is_ascii_alphanumeric).unwrap_or('-')).collect();
+    if name.len() <= PROJECT_NAME_LENGTH {
+        return name;
+    }
+    let hash = path.encode_utf16().fold(0_i32, |hash, unit| hash.wrapping_shl(5).wrapping_sub(hash).wrapping_add(unit.into()));
+    let (mut left, mut digits) = (hash.unsigned_abs(), vec![]);
+    while left > 0 {
+        digits.push(char::from_digit(left % 36, 36).expect("a digit under 36"));
+        left /= 36;
+    }
+    if digits.is_empty() {
+        digits.push('0');
+    }
+    format!("{}-{}", &name[..PROJECT_NAME_LENGTH], digits.iter().rev().collect::<String>())
+}
+
 /// The folder Claude keeps its jobs, sessions and plugins in for `profile`.
 pub fn config_folder(profile: Option<&Path>, user_home: &Path) -> PathBuf {
     profile.map_or_else(|| default_folder(user_home), Path::to_path_buf)

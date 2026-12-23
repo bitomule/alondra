@@ -11,7 +11,7 @@ use alondra_engine_ports::disk::Disk;
 use alondra_engine_ports::machine::MachineProbe;
 use alondra_core::secret_destination::SecretDestination;
 use alondra_domain_model::{Actor, Command, CommandEnvelope, DomainRules, DomainState, LaunchPlan, PROTOCOL_VERSION, TaskId, WorktreeOrigin};
-use alondra_engine_ports::worktrees::{Held, LaunchError, Protected, TaskWorktree, Workplace, Worktrees, CHECK_LIMIT};
+use alondra_engine_ports::worktrees::{Held, LaunchError, Protected, Relocation, TaskWorktree, Workplace, Worktrees, CHECK_LIMIT};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::future::Future as _;
@@ -196,6 +196,49 @@ pub fn worktrees(worktrees: &dyn Worktrees, repository: &dyn Fn(&Path)) {
         assert!(matches!(failed, Err(LaunchError::Workspace(_))), "a checkout git cannot name is a failure of the launch: {failed:?}");
     }
 
+}
+
+/// A worktree moved to a worktrees folder keeps its branch, its work and its lock, and leaves nothing
+/// behind; one refused room or its record stays where and as it was.
+pub fn relocation(worktrees: &dyn Worktrees, repository: &dyn Fn(&Path)) {
+    let scratch = Directory::new();
+    let (repo, storage) = (scratch.join("repo"), scratch.join("storage"));
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::create_dir_all(&storage).unwrap();
+    std::fs::write(repo.join("README.md"), "work\n").unwrap();
+    repository(&repo);
+    let root = worktrees.capture_root(&storage).unwrap();
+    let from = ready(worktrees.isolate(&repo.canonicalize().unwrap(), "t", None, None, None)).unwrap().dir().to_path_buf();
+    ready(worktrees.lock(&from, "t"));
+    std::fs::write(from.join("draft.txt"), "draft\n").unwrap();
+    let to = root.path.join("repo/t2");
+    let place = |room: &(dyn Fn(u64) -> Result<(), String> + Send + Sync), record: &(dyn Fn(&Path) -> Result<(), String> + Send + Sync)|
+        ready(worktrees.relocate(&from, &Relocation { root: &root, name: "t2", room, record }));
+
+    assert_eq!(place(&|_| Err("no room".into()), &|_| unreachable!()).unwrap_err(), "no room");
+    assert_eq!(place(&|_| Ok(()), &|_| Err("refused".into())).unwrap_err(), "refused");
+    assert!(from.join("draft.txt").is_file() && !to.exists(), "a refused move changes nothing");
+    assert_eq!(ready(worktrees.held(&from, &[])).unwrap(), Held { files: 1, commits: 0 });
+
+    let recorded = std::sync::Mutex::new(None);
+    let moved = place(&|bytes| if bytes > 0 { Ok(()) } else { Err("it has a size".into()) }, &|path| { *recorded.lock().unwrap() = Some(path.to_path_buf()); Ok(()) }).unwrap();
+    assert_eq!((moved.path.as_path(), moved.left), (to.as_path(), None));
+    assert_eq!(recorded.into_inner().unwrap().as_deref(), Some(to.as_path()));
+    assert!(std::fs::symlink_metadata(&from).is_err(), "nothing is left where it was");
+    assert_eq!(std::fs::read_to_string(to.join("draft.txt")).unwrap(), "draft\n");
+    assert_eq!(ready(worktrees.branch_in(&to)).as_deref(), Some("worktree-t"), "it stays on its branch, whatever its new name");
+    assert_eq!(ready(worktrees.held(&to, &[])).unwrap(), Held { files: 1, commits: 0 });
+    let listed = ready(worktrees.list(&repo)).unwrap();
+    assert!(listed.iter().any(|listed| listed.path == to && listed.locked) && listed.iter().all(|listed| listed.path != from), "{listed:?}");
+    assert!(worktrees.stored(&to).is_some(), "it is one of the worktrees folder");
+
+    ready(worktrees.finish_relocation(&from, &to)).unwrap();
+    std::fs::create_dir_all(&from).unwrap();
+    std::fs::write(from.join("later.txt"), "later\n").unwrap();
+    ready(worktrees.finish_relocation(&from, &to)).unwrap();
+    assert!(from.join("later.txt").is_file(), "what something made there later is not its original");
+    assert_eq!(ready(worktrees.relocated_place(&from.with_file_name("gone"), &root, "gone")).unwrap(), root.path.join("repo/gone"));
+    assert!(ready(worktrees.relocated_place(&scratch.join("elsewhere/gone"), &root, "gone")).is_err());
 }
 
 /// The checks of a final delivery in the worktree a task recorded as its own: clean passes, a file
@@ -426,6 +469,13 @@ pub fn accounts(accounts: &dyn alondra_engine_ports::accounts::Accounts, trust: 
     assert_eq!(accounts.untrusted(Some(&account), &fjord), Some(fjord.clone()));
     accounts.grant_trust(&fjord, std::slice::from_ref(&account)).unwrap();
     assert_eq!(accounts.untrusted(Some(&account), &fjord), None, "the user's trust holds on every account");
+    let moved = projects.join("Moved");
+    std::fs::create_dir_all(moved.join(".git")).unwrap();
+    let moved = moved.canonicalize().unwrap();
+    accounts.carry_trust(&scratch.join("never-trusted"), &moved, std::slice::from_ref(&account)).unwrap();
+    assert_eq!(accounts.untrusted(Some(&account), &moved), Some(moved.clone()), "no trust is made up");
+    accounts.carry_trust(&fjord, &moved, std::slice::from_ref(&account)).unwrap();
+    assert_eq!(accounts.untrusted(Some(&account), &moved), None, "the trust of the old folder is the new one's");
 }
 
 /// A named Antigravity account's key: written whole to a `0600` file of its private folder and

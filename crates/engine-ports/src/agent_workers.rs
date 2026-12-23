@@ -20,6 +20,8 @@ pub struct WorkerConfiguration {
     pub host_environment: BTreeMap<String, String>,
     pub native_executable: PathBuf,
     pub native_directory: PathBuf,
+    /// Where `native_directory` was before Alondra moved it: a host that ended there is still this one's.
+    pub earlier_directories: Vec<PathBuf>,
     pub native_environment: BTreeMap<String, String>,
     pub profile_id: String,
     pub account_id: String,
@@ -172,6 +174,8 @@ pub struct RecoveryRequest<'a> {
     pub session: &'a SessionRef,
     pub account: &'a str,
     pub directory: &'a Path,
+    /// Where `directory` was before Alondra moved it.
+    pub earlier_directories: &'a [PathBuf],
     /// The folder of Alondra's hosts on that account.
     pub state_root: &'a Path,
     pub native_environment: &'a BTreeMap<String, String>,

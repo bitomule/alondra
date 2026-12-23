@@ -5961,12 +5961,21 @@ truth = ["derived"]
 ```toml state-machine
 id = "M-GH-8"
 code = ["crates/domain-model/src/model.rs::TaskWorktree", "crates/engine-worktrees/src/task_worktrees.rs"]
-truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_unchecked_worktrees", "sqlite:worktree_storage"]
+truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_unchecked_worktrees", "sqlite:worktree_storage", "sqlite:worktree_moves"]
 ```
 
 - **Kind**: explicit per worktree. **Defined in**: `crates/domain-model/src/model.rs::TaskWorktree` (`TaskWorktree {origin: Task|Inherited|Subagent|Entered,
   branch, discard, end: None|Removed|KeptByUser|UsersOwn|HandedOver|ReleasedWhileIdle}`), CHECK in `crates/store-sqlite/src/lib.rs::TASK_WORKTREE_RECORDS`.
-  Commands `RecordTaskWorktree`, `ReleaseTaskWorktree`, `ConfirmCleanup{discard}`.
+  Commands `RecordTaskWorktree`, `ReleaseTaskWorktree`, `MoveTaskWorktree`, `ConfirmCleanup{discard}`.
+- **Moved**: while no agent process has the task (no node, or a released host) and no command of it runs, a worktree
+  outside the configured folder moves into it (`crates/engine-sdk/src/worktree_moves.rs::pass`,
+  `crates/engine-worktrees/src/relocation.rs::relocate`). `MoveTaskWorktree` ends the old record as `Removed` and opens
+  the new path with the same origin, branch, `discard` and `end`; the same transaction changes `task_worktrees`,
+  `inherited_worktrees`, the launch plans and the launch queue, and adds the move to `worktree_moves`, whose
+  `original_deleted` is 0 until the original is gone (`crates/store-sqlite/src/worktree_moves.rs::record`). The rules
+  refuse it while a node has a host. A failure is kept in memory with the task as it was, and tried again once the task,
+  its lifecycle or the folder is another. A release, a restore, a close and a move of one task never interleave: each
+  holds `crates/engine-worktrees/src/relocation.rs::in_place`.
 - **Released while idle**: an open task that comes to wait with no agent process, and each waiting task at the daemon's
   start (`crates/engine-sdk/src/engine.rs::release_waiting_worktrees`, `waits_without_agent`, run by
   `crates/engine-sdk/src/task_closer.rs::release_waiting` on each closer pass, and by `release_while_paused` in

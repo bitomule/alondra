@@ -36,6 +36,7 @@ fn commands_use_worktree(domain: &dyn Runtime, task: &TaskId) -> Result<bool> {
 /// no work of its own, and records it as released while idle. The caller knows no agent of the task
 /// runs.
 pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
+    let _here = crate::relocation::in_place(task).await;
     let _held = IDLE_WORKTREES.lock().await;
     let used = commands_use_worktree(domain, task)?;
     let state = domain.state();
@@ -101,6 +102,7 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
 /// worktree and is made whole. The base one was made from when its branch was gone. Git's refusal is
 /// a `LaunchError` in the chain of the error.
 pub async fn restore(domain: &dyn Runtime, task: &TaskId) -> Result<Option<String>> {
+    let _here = crate::relocation::in_place(task).await;
     let _held = IDLE_WORKTREES.lock().await;
     let released: Vec<(String, Option<String>)> = domain.state().tasks.get(task).filter(|own| !own.over())
         .map(|own| own.worktrees.iter().filter(|(_, worktree)| worktree.end == Some(WorktreeEnd::ReleasedWhileIdle))

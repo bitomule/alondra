@@ -275,6 +275,7 @@ pub async fn lock_open(domain: &dyn Runtime) {
 
 /// Releases every worktree of a task that is ending.
 pub async fn release_all(domain: &dyn Runtime, task: &Task) -> Result<()> {
+    let _here = crate::relocation::in_place(&task.id).await;
     let task = &crate::task_worktrees::recover_noted(domain, task)?;
     let mut listing = listing(domain).await;
     add_copies(domain, task, &mut listing).await;

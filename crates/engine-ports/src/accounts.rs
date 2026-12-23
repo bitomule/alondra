@@ -68,4 +68,7 @@ pub trait Accounts: Send + Sync {
     fn ensure_trusted(&self, profile: Option<&Path>, cwd: &Path, projects_root: Option<&Path>) -> Option<PathBuf>;
     /// Records that the user trusts `repository`, for their own profile and for each of `profiles`.
     fn grant_trust(&self, repository: &Path, profiles: &[PathBuf]) -> Result<(), String>;
+    /// Gives the folder `to` the trust the folder `from` has of its own, in the user's settings and
+    /// in those of every account in `profiles`: a worktree moves there.
+    fn carry_trust(&self, from: &Path, to: &Path, profiles: &[PathBuf]) -> Result<(), String>;
 }

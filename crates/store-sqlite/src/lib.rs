@@ -52,6 +52,7 @@ pub mod batch_effects;
 mod batch_recovery;
 pub mod retention;
 pub mod history_summary;
+pub(crate) mod worktree_moves;
 
 use alondra_domain_model::*;
 use anyhow::{Context, Result, ensure};
@@ -794,6 +795,7 @@ impl DomainStore {
         tx.execute_batch(INHERITED_WORKTREES)?;
         tx.execute_batch(TASK_WORKTREES)?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS worktree_storage(path TEXT PRIMARY KEY, storage TEXT NOT NULL CHECK(json_valid(storage)));")?;
+        tx.execute_batch(worktree_moves::SCHEMA)?;
         tx.execute_batch(TASK_WORKTREE_RECORDS)?;
         tx.execute_batch(discarded_observations::SCHEMA)?;
         repository::allow_every_worktree_end(&tx, TASK_WORKTREE_RECORDS)?;

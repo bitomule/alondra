@@ -3321,9 +3321,10 @@ fn variant_index(c: &Command) -> usize {
         Command::AskJudgment { .. } => 176,
         Command::ReturnSlots { .. } => 177,
         Command::RecordRunModel { .. } => 178,
+        Command::MoveTaskWorktree { .. } => 179,
     }
 }
-const COMMAND_KINDS: usize = 179;
+const COMMAND_KINDS: usize = 180;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3548,6 +3549,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordDecisionAborted { task_id: ids.task.into(), generation: 1, epoch: 1 }, false),
         (Command::RecordTaskWorktree { task_id: ids.task.into(), path: "/repo/.claude/worktrees/agent-a1".into(), origin: WorktreeOrigin::Subagent, branch: None }, false),
         (Command::ReleaseTaskWorktree { task_id: ids.task.into(), path: "/repo/.claude/worktrees/agent-a1".into(), end: WorktreeEnd::Removed }, false),
+        (Command::MoveTaskWorktree { task_id: ids.task.into(), path: "/repo/.claude/worktrees/agent-a1".into(), to: "/volume/repo/agent-a1".into() }, false),
         (Command::TellNode { task_id: ids.task.into(), text: "Rebase on main".into(), from_user: false, answers: None }, false),
         (Command::NotePrOpened { task_id: ids.task.into(), host: "github.com".into(), repository: "me/app".into(), number: 1 }, false),
         (Command::RecordOpenedPr { task_id: ids.task.into(), host: "github.com".into(), repository: "me/app".into(), number: 1, head: "abc".into(),
