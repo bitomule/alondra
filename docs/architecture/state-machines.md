@@ -2011,7 +2011,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 |---|---|
 | Out | no entry in `asking`/queue/`turn_waits` |
 | Waiting (start) | `asking[key]`, or a `launch_queue` row, or a pause that `returns()` |
-| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]`, also when a command of the task waits to start and nothing of it holds a slot (`DomainState::commands_wait_for_slot`); a task held on its host-lost card never waits for a turn (`DomainState::held_on_lost_host`, checked by `passes_gate_in`) |
+| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]`, also when a command of the task waits to start and nothing of it holds a slot (`DomainState::commands_wait_for_slot`), even while its node closes (`DomainState::node_closes`), whose turns wait for no slot; a task held on its host-lost card never waits for a turn (`DomainState::held_on_lost_host`, checked by `gate_governs_in`) |
 | Admitted (start/return) | `admitted` contains `(key, at)` and `now-at < IN_FLIGHT` |
 | Turn granted | `turns ∋ task` |
 | Turn taken | `taken[task] ⊇ slot_waiters` (a command that waits to start is a waiter, `command:<run>:<index>`) |
@@ -2021,7 +2021,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   `hold_back`, `pause_by_user`, `resume_now`, `hold_queued`/`release_queued`, `owner_ended`, `not_started`,
   `forget`.
 - **Guards**: `hold_of`, then disk, then memory (`MacState::room`), then slots, then spacing (`crates/engine-ports/src/admission.rs`,
-  `Paused`). A turn only needs a slot, and one whose task owns its slot needs no free one (`turns_to_grant`, `Reason`), except one whose host rested (`needs_a_host`): it goes on in a new process, so it also needs the room on the disk and in memory a start needs (`room_for_a_host`), and `turns_due` leaves it waiting, with its hold, when there is none.
+  `Paused`). A turn only needs a slot, and one whose task owns its slot, or that reads what the user wrote after the merge (`goes_on_without_a_slot`), needs no free one (`turns_to_grant`, `Reason`), except one whose host rested (`needs_a_host`): it goes on in a new process, so it also needs the room on the disk and in memory a start needs (`room_for_a_host`), and `turns_due` leaves it waiting, with its hold, when there is none.
 - **Essential transitions**:
 
 | From | Event [guard] | To | Effect |
@@ -2149,7 +2149,7 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 | Lost | host-lost card in the domain + `host_losses_told` |
 
 - **Lost holds until the user answers**: a task held on its host-lost card (a `Pause` card of the user that offers
-  `RETAKE`) does not pass the gate (`crates/domain-model/src/node_machine.rs::passes_gate_in` → `held_on_lost_host`), so no input of it waits
+  `RETAKE`) does not pass the gate (`crates/domain-model/src/node_machine.rs::gate_governs_in` → `held_on_lost_host`), so no input of it waits
   for a slot and `go_on` never calls `take_if_unowned` for it. Before, its re-queued input took a slot at once, the
   gate took the task over with a fresh host, and a successful launch closed the card as `retake` for the user: a
   session that could not be resumed was retried several times a second, without end. Its ways out are the user's
