@@ -2,7 +2,8 @@
 //! The worktree of a task that waits with no node. Its folder goes while nothing of the task's own
 //! is in it (no uncommitted or untracked file, no commit that neither a remote nor the default branch has),
 //! its branch stays, and the folder comes back at the same path before the task's agent starts
-//! again. A worktree with work of its own, or where a command of the task's node runs, is never touched.
+//! again. A worktree with work of its own, that another program locked, or where a command of the task's node
+//! runs, is never touched.
 use std::path::Path;
 
 use alondra_domain_model::{Command, DomainState, TaskId, WorktreeEnd, WorktreeOrigin};
@@ -34,7 +35,7 @@ fn commands_use_worktree(domain: &dyn Runtime, task: &TaskId) -> Result<bool> {
 
 /// Removes each worktree of `task` that Alondra made for it, in the folder named after it, that holds
 /// no work of its own, and records it as released while idle. One that approved specs are about to be
-/// written in stays. The caller knows no agent of the task runs.
+/// written in stays, and so does one another program locked. The caller knows no agent of the task runs.
 pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
     let _held = IDLE_WORKTREES.lock().await;
     let used = commands_use_worktree(domain, task)?;
@@ -59,6 +60,10 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
     for (path, recorded) in paths {
         let dir = Path::new(&path);
         if !worktrees.exists(dir) || worktrees.unreachable_link(dir).is_some() || crate::task_worktrees::may_handle(domain, &path).is_err() {
+            continue;
+        }
+        if worktrees.locked_by_another(dir) {
+            log!("keeping the worktree {path} of {task} while it waits: another program locked it");
             continue;
         }
         let work = worktrees.own_work(dir).await.map_err(|why| anyhow!(why))?;
