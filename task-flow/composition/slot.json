@@ -2,66 +2,71 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2bdd870a179105d029eabdbc3712ff2d",
-      "verdict": "met",
+      "fingerprint": "f6dc79f3daa4e12a33d402a6fcb8d7f7",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/slot/commands-are-working",
-          "digest": "6ea58e998fe4f4667618fdb15764b79098b52aa63f52b01d26306279cc7cc6ed"
+          "digest": "84e997e8f974bdb61afd6053de45049a611df31ea9d2e02ee7e9135a5ce5f57d"
         },
         {
           "role": "child",
           "id": "task-flow/slot/commands-while-waiting-for-a-task",
-          "digest": "d2b26e516f5e08cddfb576b63784e31255679356f5ede6a47cff2bb2614dcfd0"
+          "digest": "d99e179fd7697e10c47e0f48645bb6f08ac0f9b940dd67d00559f64f190b0e56"
         },
         {
           "role": "child",
           "id": "task-flow/slot/host-ends-before-its-turn",
-          "digest": "8d9be86125dc0f8a7decb84f06e11184aace8b91d7e17c20c2cd0953159b74b3"
+          "digest": "9b351129db81578b521dda64f158d84584f7f740a9174f4b4481c48d8012960b"
         },
         {
           "role": "child",
           "id": "task-flow/slot/lapsed-task-wait-queues",
-          "digest": "6bced12ac7ab8be33004813f9ffddec6016c02f85935faa386adb082dcc85392"
+          "digest": "de4cb85b0ad8bc580be157722e6a53f4119e7e0c6f18a98248267136a199715c"
         },
         {
           "role": "child",
           "id": "task-flow/slot/old-host-exit-frees-nothing",
-          "digest": "8b24eb9ce068d262395c340ed000787e697b5682d8dbd0055dddd4e574d7b945"
+          "digest": "da69af6098b643143964b75e15b70bc5f525f2a34097fd63ee0e3cd6dbbd968a"
         },
         {
           "role": "child",
           "id": "task-flow/slot/one-state-everywhere",
-          "digest": "576acc12e13af0d64fa582ef4c9f1d27aaa83567b1d843661e480a0545df64e2"
+          "digest": "55002924459aae8b480bad18056b35789a0e9cd94dd0e11683e593430179f360"
         },
         {
           "role": "child",
           "id": "task-flow/slot/restart-reconciles",
-          "digest": "38f5e0f2306b4994d9206696f6d068f27978dafdefa5169399aab619ce38cf93"
+          "digest": "5db1242beb3bf27832be6ef61948441955316c3198a6c28a1b43b0ee9bf858fc"
         },
         {
           "role": "child",
           "id": "task-flow/slot/stored-grants-read",
-          "digest": "628d11933ae195fb022641b96c2cc9762c0fc952cb607eba888c759f6b13d5bc"
+          "digest": "88a71e0cc2a0f6607c14ae3edfe00febcc066f3b260db9970918ce0c814b9115"
         },
         {
           "role": "child",
           "id": "task-flow/slot/turn-means-queued",
-          "digest": "f1327cc77ef88dc66a777712e0f4dac1adcc27a3474e9b32dcc370eb88bd2c4f"
+          "digest": "17151b77bdcc3ffd8120d76b893411196d69423db41198a963b82a130cd92714"
         },
         {
           "role": "child",
-          "id": "task-flow/slot/user-wait-holds-no-slot",
-          "digest": "cfe7d3d6a5acb4f1b5f6087799032ed2cf00f59f099d5f6f35a9873dbf5300b6"
+          "id": "task-flow/slot/user-wait-is-not-queued",
+          "digest": "b9d4ea071158898332839e52fcc0809b2622de1282243afa1a2556a6f2d2860c"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "2bdd870a179105d029eabdbc3712ff2d",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-opus-5-6"
     }
   ]
