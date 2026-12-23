@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "82a4ca79bf2264d05afca4830f9270ce",
-      "verdict": "unmet",
+      "fingerprint": "cf5273915edd42d1017e12f4db3a2928",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -15,6 +15,11 @@
           "role": "child",
           "id": "node-calls/agent-texts/every-guide-can-be-read",
           "digest": "6d05182ff811b7bd4d4d07ab8797d758840dbe579bc2cdbc6bc38d042db9848b"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/agent-texts/guides-name-no-orchestrator-tool",
+          "digest": "969a58a8c6dac073ef6aae85721b959c924c2d707112704aaec1a8be5967f98b"
         },
         {
           "role": "child",
@@ -32,6 +37,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "82a4ca79bf2264d05afca4830f9270ce",
+      "verdict": "unmet",
+      "evidence": []
     }
   ]
 }
