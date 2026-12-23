@@ -7,6 +7,11 @@ Feature: Only a worktree an ended task owned is removed, and one no task recorde
   task ever recorded is never removed, however clean: a release, a manual session or another tool
   may be using it. "alondra doctor" lists it with its path so the user can decide.
 
+  A lock another program put on a task's worktree never keeps the task from ending: the folder
+  stays as it is, its record ends as "left locked" and nobody is asked. No timer watches the lock.
+  Once it is gone, the next start of the daemon releases the folder with the usual rules, and the
+  end of another task before that removes it if it is clean.
+
   @id:ended-task-worktree-removed @unit
   Scenario Outline: A clean published worktree of an ended task is removed
     Given task "t-old" that is <end> and recorded the worktree "repo/.claude/worktrees/t-old", unlocked, clean, with every commit on a remote
@@ -44,6 +49,71 @@ Feature: Only a worktree an ended task owned is removed, and one no task recorde
       | holding the untracked file "notes.md"  |
       | holding a commit that no remote has    |
       | locked by another program              |
+
+  @id:locked-by-another-lets-the-task-end @unit
+  Scenario Outline: A task ends although another program locked its worktree
+    Given task "t-a" that recorded the worktree "repo/.claude/worktrees/t-a", <content>, which another program locked with the reason "release running"
+    When <end>
+    Then "t-a" is <state>
+    And no card is raised for "t-a"
+    And the folder is still on disk with every file it had, locked with "release running"
+    And the record of that worktree in "t-a" ends as "left locked"
+
+    Examples:
+      | content                               | end                                                                         | state     |
+      | clean, with every commit on a remote  | the user accepts the delivery of "t-a" and its pull request is merged       | done      |
+      | clean, with every commit on a remote  | the user cancels "t-a"                                                      | cancelled |
+      | clean, with every commit on a remote  | "t-a" ends by itself because its work is merged, while no agent runs for it | done      |
+      | holding the untracked file "notes.md" | the user cancels "t-a"                                                      | cancelled |
+
+  @id:still-locked-stays @unit
+  Scenario: A worktree still locked at the next start stays without a card
+    Given done task "t-a" whose worktree record ended as "left locked" and whose folder another program still has locked
+    When the daemon starts
+    Then the folder is still on disk with every file it had
+    And its record still ends as "left locked"
+    And no card is raised for "t-a"
+
+  @id:lock-gone-clean-removed @unit
+  Scenario Outline: A clean worktree is removed once the other program's lock is gone
+    Given done task "t-a" whose worktree record ended as "left locked"
+    And the other program has taken its lock off and the folder is clean, with every commit on a remote
+    When <event>
+    Then the folder does not exist and its branch still exists
+    And its record ends as "removed"
+    And no card is raised for "t-a"
+
+    Examples:
+      | event             |
+      | the daemon starts |
+      | task "t-b" ends   |
+
+  @id:lock-gone-unsaved-asks @unit
+  Scenario Outline: A worktree with unsaved work goes to the card once the lock is gone
+    Given done task "t-a" whose worktree record ended as "left locked" and <history>
+    And the other program has taken its lock off and the folder holds the untracked file "notes.md"
+    When the daemon starts
+    Then the folder is still on disk with every file it had
+    And the user gets one new card naming that worktree with "1 uncommitted file", which offers "Discard the work" and "Keep the worktrees"
+
+    Examples:
+      | history                                                                                                                         |
+      | no earlier card asked about that worktree                                                                                       |
+      | an earlier card about that worktree was answered "Discard the work" before the user reopened "t-a" and it worked there again |
+
+  @id:discard-waits-for-the-lock @unit
+  Scenario: Discarding the work of a worktree another program locked waits for the lock
+    Given done task "t-a" with an open unsaved work card about its worktree, which another program locked after the card was raised
+    When the user answers "Discard the work"
+    Then the folder is still on disk with every file it had
+    And once the other program has taken its lock off and the daemon has started again, the folder does not exist and its record ends as "removed"
+
+  @id:locked-and-handed-over @unit
+  Scenario: A locked worktree another open task works in is handed over
+    Given task "t-a" and open task "t-b" that both recorded the worktree "repo/.claude/worktrees/t-a", which another program locked
+    When "t-a" ends
+    Then the record of that worktree in "t-a" ends as "handed over"
+    And the folder is still on disk with every file it had
 
   @id:outside-worktrees-folder-untouched @unit
   Scenario: A worktree outside the worktree folders is never removed
