@@ -15,6 +15,11 @@ same priority, the waiting work of a started task goes before the start of a new
 priority still goes first. A command that runs while its node is paused keeps the slot until it ends.
 Lowering the limit cuts nothing that runs; new work waits until fewer tasks work than the new limit.
 
+A task whose pull request merged may still have commands to run: the work it declared for after the
+merge, or the cleanup Alondra asked its node for. They wait for a slot and take it as any other
+command does. Its node's turns wait for no slot, so a message reaches it at once even while its
+command waits.
+
 The gate, the task list header and the working section of the task list share this one count.
 
 ## A task keeps its slot

@@ -56,6 +56,40 @@ impl<'a> OpenNodeTasks<'a> {
 }
 
 impl DomainState {
+    /// The turns of `task`'s node take no slot: only ending it is left, or its pull requests merged
+    /// and the node reads what the user wrote to it since. What it does after that turn takes one.
+    pub fn node_closes(&self, task: &Task) -> bool {
+        task.closing() || self.reads_the_user_after_the_merge(task)
+    }
+
+    /// What `task`'s node goes on with is what the user wrote after its pull requests merged, and the
+    /// task owns no slot: the gate lets that turn go on without one, once its host has room.
+    pub fn goes_on_without_a_slot(&self, task: &TaskId) -> bool {
+        self.tasks.get(task).is_some_and(|task| !task.owns_slot() && !runs_commands(task) && self.reads_the_user_after_the_merge(task))
+            && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot())
+    }
+
+    fn reads_the_user_after_the_merge(&self, task: &Task) -> bool {
+        let written = &task.pending_user_inputs;
+        if written.is_empty() || self.open_prs(task).next().is_some()
+            || !task.final_presentation.as_ref().and_then(|delivery| self.interactions.get(delivery)).is_some_and(|delivery| self.merged_delivery(delivery)) {
+            return false;
+        }
+        self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.pending_inputs().iter().any(|input| written.contains(input.as_str()))
+            || lifecycle.turn().is_some() && self.turn_took_one_of(&task.id, written))
+    }
+
+    fn turn_took_one_of(&self, task: &TaskId, inputs: &BTreeSet<String>) -> bool {
+        for record in self.lifecycle_journal.get(task).into_iter().flat_map(|journal| journal.iter().rev()) {
+            match record {
+                LifecycleRecord::TurnStarted { input, .. } | LifecycleRecord::InputConsumed { input } if inputs.contains(input) => return true,
+                LifecycleRecord::TurnStarted { .. } | LifecycleRecord::TurnResumed { .. } | LifecycleRecord::TurnUnprompted { .. } => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
     /// Something of `task` runs that takes a slot by itself: a command it handed Alondra, or a start,
     /// a turn or work of its node that no longer waits for the gate.
     pub fn works_now(&self, task: &Task) -> bool {
@@ -78,7 +112,7 @@ impl DomainState {
     /// Whether the gate counts `task` as working, given the one situation its task reads. A command
     /// of its own that runs counts whatever stopped its node.
     pub(super) fn takes_slot(&self, task: &Task, situation: Situation, nodes: &OpenNodeTasks<'_>) -> bool {
-        if task.over() || situation.waits_for_the_user() || !task.owns_slot() && task.closing() {
+        if task.over() || situation.waits_for_the_user() || !task.owns_slot() && self.node_closes(task) && !runs_commands(task) {
             return false;
         }
         let held = matches!(task.turn_held, Some(TurnHold::Disk | TurnHold::Memory));
@@ -91,7 +125,7 @@ impl DomainState {
     pub fn settle_slots(&mut self, revision: Revision) {
         let nodes = OpenNodeTasks::new(self);
         let settled: Vec<(TaskId, Option<Revision>)> = self.tasks.values()
-            .filter(|task| task.owns_slot() || !task.closing())
+            .filter(|task| task.owns_slot() || !self.node_closes(task) || runs_commands(task))
             .filter_map(|task| {
                 let orchestrator = task.agent_id.is_some() && task.agent_id == self.orchestrator_session;
                 let since = if task.over() || task.archived || orchestrator {
