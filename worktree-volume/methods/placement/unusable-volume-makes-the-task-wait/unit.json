@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "42f9550eb982d7322c69bd2dbcb97527",
+      "fingerprint": "9a60322b22556cf6cd623476e0e55499",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/worktrees.rs",
-          "digest": "c86ae0678758039fd661dd15e4c44cad"
+          "digest": "439a1a992b84e22cd958ce450df66aff"
         },
         {
           "role": "implementation",
@@ -92,6 +92,11 @@
           "digest": "b7514e9ddd9e7611c57960615eced3e2"
         }
       ]
+    },
+    {
+      "fingerprint": "42f9550eb982d7322c69bd2dbcb97527",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cb3aa76c2ed3a44101f80fec379e98e2",
