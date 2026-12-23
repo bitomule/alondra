@@ -9,13 +9,14 @@ Feature: An accepted pull request that conflicts only in derived files is brough
   pull request brought up to date with nothing expired is merged without asking again: what only
   came from the base needs no new look. The user decided on 11 December that a pull request
   waiting for the user's review is left as the node pushed it: it is brought up to date only to
-  merge it. Suites that no longer hold after the join are run by the merge queue; only judgments
-  go back to the node. A conflict in any other file goes back to the node as before. A pull
-  request stacked on another that is still open is not brought up to date: once the one below
-  merges it is rebased onto the default branch, as `branch-update.stacked-pr` says. One that
-  targets a branch other than the repository's default and stacks on nothing is left as before
-  for now. The project here declares "format = 2", so ledger entries both sides
-  changed are joined. Some scenario identifiers keep the names they had before the decision of
+  merge it. The project here is one Alondra's own engine still reads and declares "format = 2",
+  so ledger entries both sides changed are joined, and should an entry no longer hold after the
+  join, the node is woken with only that list to validate. What expires in a Probata project is
+  the subject of "merge-queue.expired-suites". A conflict in any other file goes back to the node
+  as before. A pull request stacked on another that is still open is not brought up to date: once
+  the one below merges it is rebased onto the default branch, as `branch-update.stacked-pr` says.
+  One that targets a branch other than the repository's default and stacks on nothing is left as
+  before for now. Some scenario identifiers keep the names they had before the decision of
   11 December, because identifiers never change.
 
   Background:
@@ -42,13 +43,12 @@ Feature: An accepted pull request that conflicts only in derived files is brough
     And the node got no message and the user got no card
 
   @id:accepted-with-expired-goes-back-listing-them @unit
-  Scenario: An accepted pull request with an expired judgment goes back to the node naming only that judgment
+  Scenario: An accepted pull request with an expired entry goes back to the node naming only that entry
     Given the user accepted the delivery and authorized its merge
-    And every suite holds its current fingerprint on the updated branch
-    And neither version of the ledger entry of the judged scenario "billing.refunds/receipt-capture" holds its current fingerprint on the updated branch
+    And neither version of the ledger entry of the suite "billing/unit" holds the fingerprint of the suite's inputs on the updated branch
     When Alondra looks at the pull request to merge it
     Then pull request 7 is not merged
-    And the node is told to judge exactly the scenario "billing.refunds/receipt-capture" again and has no conflict to resolve
+    And the node is told to validate exactly the suite "billing/unit" again and has no conflict to resolve
 
   @id:real-conflict-goes-back-as-before @unit
   Scenario: An accepted pull request with a conflict in a file that is not derived goes back as before
