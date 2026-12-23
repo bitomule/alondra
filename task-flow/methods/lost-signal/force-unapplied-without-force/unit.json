@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9de22e88aa0f7d826a5460b9f7dfd65b",
+      "fingerprint": "e3f0eb4e31ca9f60453806305184c68b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/BUILD.bazel",
-          "digest": "a0fc5579bd6979184c03cab1135a3189"
+          "digest": "a47ed29a03d8888805c0122050b52154"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/command.rs",
-          "digest": "8a799834fb5e6921a069f95eeecfc5ba"
+          "digest": "e920bd55f315c25b589634f6c40729fe"
         },
         {
           "role": "implementation",
@@ -114,7 +114,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/BUILD.bazel",
-          "digest": "48edc42556dde594455984d33de93ba6"
+          "digest": "0002c499bf3d62de9bbca3e9028d3254"
         },
         {
           "role": "implementation",
@@ -184,7 +184,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "704f54d6de20ff3a79c88b5dc30b1056"
+          "digest": "ffb7cbf83ec076e3458a71222ee15ad4"
         },
         {
           "role": "implementation",
@@ -269,7 +269,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "7120f78a2068283ea61b944ea93db9bf"
+          "digest": "4ecd82a981d51c0581595a875b9f30de"
         },
         {
           "role": "implementation",
@@ -347,6 +347,11 @@
           "digest": "787356820d5cddb923fb1d97d6166e42"
         }
       ]
+    },
+    {
+      "fingerprint": "9de22e88aa0f7d826a5460b9f7dfd65b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fdf87a54fe3d5660b466ecbdc6ce6e4b",
@@ -655,11 +660,6 @@
     },
     {
       "fingerprint": "c553d718870932d247634a6627829bb7",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "451f98760d7441b8b3dddf667285127f",
       "verdict": "met",
       "evidence": []
     }

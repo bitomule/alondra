@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9d290ee9c140568f248951f89660fd4f",
+      "fingerprint": "d18c7662cad23909037ccb6bba263ac8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/BUILD.bazel",
-          "digest": "b51ee5a0276a1385e24535a5732f93fc"
+          "digest": "ac88ab8d9357b8534ee3f32474527400"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "9ccbb34d77d4c7cd4e7cbbe1337f2b77"
+          "digest": "f99ceb753a9475f02243b3ec12f606ee"
         },
         {
           "role": "implementation",
@@ -89,12 +89,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -102,6 +102,11 @@
           "digest": "2f8826c257f2198f6639b136fb3d398d"
         }
       ]
+    },
+    {
+      "fingerprint": "9d290ee9c140568f248951f89660fd4f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b6e37a472fa8de8227d05642b27aad31",
@@ -410,11 +415,6 @@
     },
     {
       "fingerprint": "99c77cabe05d5778046c6c300c3b7d6d",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "31c6d288c6167d66aa86f3a8a97cc49b",
       "verdict": "met",
       "evidence": []
     }
