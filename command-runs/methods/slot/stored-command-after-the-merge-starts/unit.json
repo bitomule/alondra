@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "56023494ef4ee2e47cbf4e3caa09080b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/command-runs/BUILD.bazel",
+          "digest": "e3c027d865c691b267e153fd7e5cd61d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/command-runs/Cargo.toml",
+          "digest": "d90ff56105108e6889474b6c13438e60"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/command-runs/src/lib.rs",
+          "digest": "9279e2f9b18ce7f3424dea13996f0d0e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/command-runs/src/runner.rs",
+          "digest": "7176c62fb524a3a8f245a00c86e7742d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/command-runs/src/runs.rs",
+          "digest": "9f00ffbf4eb3814fc2252698a4c29878"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-admission/src/admission/tests.rs",
+          "digest": "2b113c18ae8c71ab2e67fdc859ac003f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-admission/src/lib.rs",
+          "digest": "59292203618d06e92bd55b342d975735"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-doubles/src/gate.rs",
+          "digest": "61ca4e63dfd5663b1e2aef53c87a36b1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/admission.rs",
+          "digest": "fff28c989bdc27cae765fe15e3393e6a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/gate.rs",
+          "digest": "d7d1bae864142b4892d55ccb5584a71a"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/architecture/admission.md",
+          "digest": "58ef2f3432cb2c2bc7d0069b2f929f56"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "8ecfaf1dd145197f35a666214969da68"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "0b8aee4282fee068f7bcdd1ef25e48f6"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-admission/src/command_slot_tests.rs",
+          "digest": "e56f5679dc6e72aee8e99309f0206b6b"
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5e11a18550e6ed852fc6908922a14f35",
+      "fingerprint": "70f20981bafd326d299b0c3b38bfc6e7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/command.rs",
-          "digest": "8a799834fb5e6921a069f95eeecfc5ba"
+          "digest": "cd2965e19632a2c491d88c561d6d6f94"
         },
         {
           "role": "implementation",
@@ -74,12 +74,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/node_machine.rs",
-          "digest": "c43fbb8679d985d375fae0e5916546e7"
+          "digest": "e6e063431cc47fb22b67208d966e8665"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/read_index.rs",
-          "digest": "f023b20b80a0ecb75c81ee0f99932654"
+          "digest": "fe9a72b125f55d79613bef818583a3d5"
         },
         {
           "role": "implementation",
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/slot.rs",
-          "digest": "795b66533ceedd4f63d179b25516f3a5"
+          "digest": "a2e640628c25b2db0b3b669adb2eb979"
         },
         {
           "role": "implementation",
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "54739dafa52b35db6c2b9d19f6bac78f"
+          "digest": "7ae0f3bd9475234fc1ed0ebec067c3d0"
         },
         {
           "role": "implementation",
@@ -169,7 +169,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/stage_rules.rs",
-          "digest": "613925682caeecc7a0c1c8e43163cefc"
+          "digest": "e7fb2f19d60996b6ea1440400a4d5035"
         },
         {
           "role": "implementation",
@@ -184,7 +184,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "704f54d6de20ff3a79c88b5dc30b1056"
+          "digest": "3e530aa8f288c89780a3b2d1c3c06c43"
         },
         {
           "role": "implementation",
@@ -304,7 +304,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "fb52e19c348d215a50710adc6c3019bb"
+          "digest": "0b8aee4282fee068f7bcdd1ef25e48f6"
         },
         {
           "role": "runner",
@@ -317,6 +317,11 @@
           "digest": "90173909bd3867250f17b9096065f5ee"
         }
       ]
+    },
+    {
+      "fingerprint": "5e11a18550e6ed852fc6908922a14f35",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "163f3e7ebd17623b471bbe2bc5a52ba3",
