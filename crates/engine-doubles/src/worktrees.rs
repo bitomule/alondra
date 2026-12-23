@@ -54,8 +54,17 @@ struct State {
     /// none is one its default branch holds.
     tips: BTreeMap<PathBuf, String>,
     next_commit: u64,
-    /// The checkouts locked for an open task, by their key, and the task each lock names.
-    locked: BTreeMap<PathBuf, String>,
+    /// The locked checkouts, by their key.
+    locked: BTreeMap<PathBuf, Lock>,
+}
+
+/// Who locked a worktree.
+#[derive(Clone, PartialEq)]
+enum Lock {
+    /// Alondra, for the open task it names.
+    Task(String),
+    /// Another program, with its reason.
+    Other(String),
 }
 
 /// A file of this name in a folder makes git impossible to launch anywhere under it.
@@ -200,23 +209,42 @@ fn state() -> std::sync::MutexGuard<'static, State> {
     STATE.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Whether the worktree at `top` is locked for its open task.
+/// Whether the worktree at `top` is locked, for its open task or by another program.
 pub fn is_locked(top: &Path) -> bool {
     linked_top(top).is_some_and(|top| state().locked.contains_key(&key(&top)))
 }
 
-/// Locks the worktree at `top` as another program does.
-const ANOTHER_PROGRAM: &str = "another program";
-
-pub fn lock_by_other(top: &Path) {
+/// Locks the worktree at `top` with `reason`, as another program does.
+pub fn lock_by_other(top: &Path, reason: &str) {
     if let Some(top) = linked_top(top) {
-        state().locked.insert(key(&top), ANOTHER_PROGRAM.into());
+        state().locked.insert(key(&top), Lock::Other(reason.to_owned()));
+    }
+}
+
+/// Takes off the lock another program put on the worktree at `top`.
+pub fn unlock_by_other(top: &Path) {
+    if let Some(top) = linked_top(top) {
+        let mut state = state();
+        if matches!(state.locked.get(&key(&top)), Some(Lock::Other(_))) {
+            state.locked.remove(&key(&top));
+        }
+    }
+}
+
+/// The reason another program locked the worktree at `top` with, while it does.
+pub fn reason_of_other(top: &Path) -> Option<String> {
+    match state().locked.get(&key(&linked_top(top)?))? {
+        Lock::Other(reason) => Some(reason.clone()),
+        Lock::Task(_) => None,
     }
 }
 
 /// The task the lock of the worktree at `top` names, when it is locked.
 pub fn locked_for(top: &Path) -> Option<String> {
-    linked_top(top).and_then(|top| state().locked.get(&key(&top)).cloned())
+    match state().locked.get(&key(&linked_top(top)?))? {
+        Lock::Task(task) => Some(task.clone()),
+        Lock::Other(_) => None,
+    }
 }
 
 /// How many of the worktrees of the repository whose checkout is `repository` are locked for an
@@ -700,8 +728,8 @@ impl Port for Worktrees {
                 }
                 let checked_out = self.state().checked_out.get(&path).cloned();
                 let branch = checked_out.or_else(|| Some(format!("worktree-{}", path.file_name()?.to_string_lossy())));
-                let locked = self.state().locked.contains_key(&key(&path));
-                listed.push(Listed { path, branch, main: false, locked });
+                let lock = self.state().locked.get(&key(&path)).cloned();
+                listed.push(Listed { path, branch, main: matches!(lock, Some(Lock::Other(_))), locked: lock.is_some() });
             }
             Ok(listed)
         })
@@ -825,13 +853,13 @@ impl Port for Worktrees {
     }
 
     fn locked_by_another(&self, dir: &Path) -> bool {
-        linked_top(dir).is_some_and(|top| self.state().locked.get(&key(&top)).is_some_and(|who| who == ANOTHER_PROGRAM))
+        linked_top(dir).is_some_and(|top| matches!(self.state().locked.get(&key(&top)), Some(Lock::Other(_))))
     }
 
     fn lock<'a>(&'a self, dir: &'a Path, task: &'a str) -> Git<'a, ()> {
         answer(async move {
             if let Some(top) = linked_top(dir) {
-                self.state().locked.entry(key(&top)).or_insert_with(|| task.to_owned());
+                self.state().locked.entry(key(&top)).or_insert_with(|| Lock::Task(task.to_owned()));
             }
         })
     }
@@ -840,7 +868,7 @@ impl Port for Worktrees {
         answer(async move {
             if let Some(top) = linked_top(dir) {
                 let mut state = self.state();
-                if state.locked.get(&key(&top)).is_some_and(|who| who != ANOTHER_PROGRAM) {
+                if matches!(state.locked.get(&key(&top)), Some(Lock::Task(_))) {
                     state.locked.remove(&key(&top));
                 }
             }
@@ -886,7 +914,7 @@ impl Port for Worktrees {
             }
             make_worktree(&repository, &worktree).map_err(LaunchError::Workspace)?;
             put_back(&worktree).map_err(broke)?;
-            self.state().locked.insert(key(&worktree), slug.to_owned());
+            self.state().locked.insert(key(&worktree), Lock::Task(slug.to_owned()));
             if let Some(branch) = branch {
                 self.state().checked_out.insert(canonical(&worktree), branch.to_owned());
             }
