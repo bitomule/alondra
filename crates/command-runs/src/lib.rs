@@ -38,9 +38,6 @@ impl Slots for Gate {
     fn may_start(&self, task: &TaskId) -> bool {
         self.0.gate().may_run_commands(task, clock::now_millis())
     }
-    fn ended(&self, task: &TaskId) {
-        self.0.gate().commands_ended(task);
-    }
 }
 
 type ReadState = Arc<dyn Fn() -> Arc<DomainState> + Send + Sync>;

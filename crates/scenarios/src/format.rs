@@ -362,6 +362,13 @@ pub enum Step {
     SessionUnopenable { task: String },
     /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`.
     ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool },
+    /// Alondra refuses to launch every host of `task`, in any session, for its startup data, as one
+    /// over the host's limit is, as long as `refused`.
+    LaunchRefused { task: String, #[serde(default = "yes")] refused: bool },
+    /// No host of `task` that starts a new session can start, as long as `unstartable`: one that
+    /// resumes a session still starts. A change of session of `task`
+    /// stays half made meanwhile, the host of the earlier session ended and its new one not started.
+    NewSessionUnstartable { task: String, #[serde(default = "yes")] unstartable: bool },
     /// The folder of the worktree of `task` is deleted from disk, as `rm -rf` leaves it: git still
     /// records it. With `branch`, git forgets the record and the task's branch is deleted too. With
     /// `leaves`, a program that was still writing then makes the folder again with only that file.

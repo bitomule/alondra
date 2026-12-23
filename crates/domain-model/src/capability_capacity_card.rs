@@ -45,7 +45,7 @@ impl CapabilityCapacityCard {
 
 /// The words of the card's option in the viewer's language.
 pub fn option_text(id: &str, label: &str, lang: Lang) -> Option<(&'static str, &'static str)> {
-    (id == CHECK_AGAIN_OPTION && label == CHECK_AGAIN_LABEL).then(|| (
+    (id == CHECK_AGAIN_OPTION && label == CHECK_AGAIN_LABEL).then_some((
         t!(lang, "Check again", "Comprobar de nuevo"),
         t!(lang, "Alondra tries the waiting starts again; the card comes back if there is still no room",
             "Alondra vuelve a intentar los arranques en espera; la tarjeta vuelve si sigue sin sitio"),

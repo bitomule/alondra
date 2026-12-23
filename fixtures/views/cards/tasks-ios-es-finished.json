@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks?section=finished&after=0",
   "client": "ios",
-  "version": "v30f2c1d7fb2d7a41",
+  "version": "vc8db92168ed70d29",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "v30b97ed61f37005f",
+    "version": "v87a9759d102f4218",
     "summary": "2 preguntas · 3 por leer · 2 tareas trabajando",
     "summary_parts": [
       {
@@ -49,18 +49,13 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 1
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 5
+        "id": "queued",
+        "label": "en cola",
+        "value": 6
       }
     ],
     "gauges": [
@@ -111,9 +106,9 @@
       "items": [
         {
           "type": "row",
-          "id": "block:for-you",
+          "id": "block:inbox",
           "icon": "task",
-          "title": "Esperando por ti",
+          "title": "Bandeja",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -302,62 +297,13 @@
         },
         {
           "type": "row",
-          "id": "block:paused",
+          "id": "block:queued",
           "icon": "task",
-          "title": "En pausa",
-          "trailing": {
-            "kind": "text",
-            "text": "1"
-          },
-          "depth": 0,
-          "struck": false,
-          "children": [
-            {
-              "id": "t-hf-share-hint",
-              "link": {
-                "kind": "view",
-                "key": "task:t-hf-share-hint"
-              },
-              "icon": "task",
-              "title": "Photos extension hint after the first blur",
-              "subtitle": "Pausada",
-              "badges": [
-                {
-                  "text": "Pausada",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "BlurCamera",
-                  "tone": "neutral"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "La pausaste · BlurCamera · weekly improvement",
-                  "depth": 0,
-                  "struck": false
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "row",
-          "id": "block:waiting",
-          "icon": "task",
-          "title": "En espera",
+          "title": "En cola",
           "subtitle": "Los arranques nuevos esperan: el Mac va justo de memoria",
           "trailing": {
             "kind": "text",
-            "text": "5"
+            "text": "6"
           },
           "depth": 0,
           "struck": false,
@@ -484,6 +430,41 @@
               ]
             },
             {
+              "id": "t-hf-share-hint",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-share-hint"
+              },
+              "icon": "task",
+              "title": "Photos extension hint after the first blur",
+              "subtitle": "Pausada",
+              "badges": [
+                {
+                  "text": "Pausada",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "La pausaste · BlurCamera · weekly improvement",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
               "id": "t-legacy-editor",
               "link": {
                 "kind": "view",
@@ -551,7 +532,7 @@
     },
     {
       "id": "finished",
-      "title": "Completadas",
+      "title": "Entregadas",
       "count": 1,
       "collapsed": false,
       "items": [
@@ -665,6 +646,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Canceladas",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

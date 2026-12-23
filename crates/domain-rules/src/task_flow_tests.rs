@@ -83,7 +83,7 @@ fn record(verdict: ValidationVerdict) -> Command {
 /// What Alondra read of the worktree's commit before a delivery, with what the engine lists there.
 fn reading(owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: HEAD.into(), worktree: true, specs: true, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        commit: HEAD.into(), worktree: true, specs: true, owed, problems: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } }
 }
@@ -231,7 +231,7 @@ fn unstaged_with_pr(specs: bool, owed: Vec<ValidationItem>) -> DomainState {
     must(&mut s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
         number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } });
     s
@@ -551,8 +551,19 @@ fn continued_by_an_older_version() -> DomainState {
 // spec: task-flow/continuation/takes-open-prs [unit]
 #[test]
 fn a_continuation_takes_the_open_pull_requests_of_its_original_with_their_history() {
-    let s = continued();
+    let mut s = with_pr();
+    const PLAN: &str = "# Build it\n\n- [ ] Build it\n";
+    must(&mut s, Actor::System, Command::HoldHook {
+        interaction_id: "plan".into(), task_id: "t".into(), agent_id: "a".into(), hold: Hold::Plan,
+        body: PLAN.into(), options: Hold::Plan.options(),
+        card: CardSpec::new(CardKind::Review, "Build it").content(ContentKind::Plan, PLAN),
+    });
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "plan".into(), option_id: Hold::APPROVE.into(), inputs: Default::default() });
+    let checklist = s.checklists[&TaskId::from("t")].clone();
+    must(&mut s, orchestrator(), continuation("r"));
     assert_eq!(owner(&s), TaskId::from("t2"));
+    assert_eq!(s.checklists.get(&TaskId::from("t2")), Some(&checklist));
+    assert!(!s.checklists.contains_key(&TaskId::from("t")), "the original holds no checklist");
     assert_eq!(the(&s, "t2").pr_id, Some(PR.into()));
     assert_eq!(the(&s, "t").pr_id, None);
     let inherited = &the(&s, "t2").worktrees[WORKTREE];
@@ -679,15 +690,13 @@ fn validated_task(s: &mut DomainState, id: &str, continues: Option<&str>) {
         round: 1, generation: 1, reasoning: None, nearest_wrong: None, output: Some("1 passed".into()), evidence: vec![], revision: 1 });
 }
 /// Task `t` without stages and with approved specs, continuing `continues` with no validation
-/// of its own, and the commit of its worktree, where the engine lists nothing, holding the ledger
-/// entry `billing/unit` `verdict` at `fingerprint`.
-fn continuing(s: &mut DomainState, continues: Option<&str>, verdict: ValidationVerdict, fingerprint: &str) {
+/// of its own, and the commit of its worktree, whose ledger holds `billing/unit` met at its
+/// fingerprint: the engine lists nothing there.
+fn continuing(s: &mut DomainState, continues: Option<&str>) {
     s.tasks.get_mut(&TaskId::from("t")).unwrap().continues = continues.map(TaskId::from);
     assert!(the(s, "t").validation.records.is_empty() && the(s, "t").gated());
-    let ledger = vec![LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: fingerprint.into(), verdict }];
-    let Command::RecordCommitReading { task_id, mut reading } = reading(vec![]) else { unreachable!() };
-    reading.ledger = ledger;
-    must(s, Actor::System, Command::RecordCommitReading { task_id, reading });
+    must(s, Actor::System, reading(vec![]));
+    assert!(the(s, "t").validation.readings.last().is_some_and(|read| read.owed.is_empty() && read.problems.is_empty()), "the engine lists nothing on the commit");
 }
 /// `present`, marking the approved plan's only point done with the delivered commit.
 fn present_done(id: &str) -> Command {
@@ -699,25 +708,14 @@ fn delivered(s: &DomainState) {
     assert_eq!(the(s, "t").final_presentation, Some("result-1".into()));
     assert!(s.interactions.get(&InteractionId::from("result-1")).is_some_and(|card| s.open(card)), "its card reaches the user");
 }
-fn refused_unrecorded(s: &mut DomainState) {
-    let refused = exec(s, node("a"), present_done("result-1")).unwrap_err();
-    assert_eq!(refused.code, "ledger_unrecorded");
-    assert!(refused.message.contains("billing/unit (suite)"), "{}", refused.message);
-    assert_eq!(the(s, "t").final_presentation, None, "no delivery is recorded");
-}
-
 // spec: task-flow/continuation/validated-work-is-delivered [unit]
 // spec: task-flow/continuation/validated-work-is-delivered-2 [unit]
 #[test]
 fn work_the_original_validated_is_delivered_by_the_task_that_continues_it() {
     let mut s = approved();
     validated_task(&mut s, "t-a", None);
-    continuing(&mut s, Some("t-a"), ValidationVerdict::Met, "sha256:unit");
-    let ledger = the(&s, "t").validation.readings.last().unwrap().ledger.clone();
-    assert_eq!(ledger.len(), 1, "the commit's ledger holds the entry the original recorded");
-    let items = s.to_validate(&"t".into(), vec![], &ledger);
-    assert!(items.is_empty(), "the entry the original recorded counts for the task that continues it: {items:?}");
-    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] };
+    continuing(&mut s, Some("t-a"));
+    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![] };
     assert_eq!(exec(&mut s, node("a"), ready).unwrap_err().code, "nothing_to_validate");
     must(&mut s, node("a"), present_done("result-1"));
     delivered(&s);
@@ -730,38 +728,31 @@ fn validations_count_along_the_whole_chain_of_continuations() {
     validated_task(&mut s, "t-a", None);
     validated_task(&mut s, "t-b", Some("t-a"));
     s.tasks.get_mut(&TaskId::from("t-b")).unwrap().validation.records.clear();
-    continuing(&mut s, Some("t-b"), ValidationVerdict::Met, "sha256:unit");
+    continuing(&mut s, Some("t-b"));
     must(&mut s, node("a"), present_done("result-1"));
     delivered(&s);
 }
 
 #[test]
-fn a_cycle_of_continuations_in_stored_data_ends_the_search() {
+fn a_cycle_of_continuations_in_stored_data_ends_the_search_for_a_record() {
     let mut s = approved();
     validated_task(&mut s, "t-b", Some("t"));
     s.tasks.get_mut(&TaskId::from("t-b")).unwrap().validation.records.clear();
-    continuing(&mut s, Some("t-b"), ValidationVerdict::Met, "sha256:unit");
-    refused_unrecorded(&mut s);
+    continuing(&mut s, Some("t-b"));
+    assert_eq!(s.validation_record(&"t".into(), UNIT, ValidationKind::Suite, "sha256:unit").map(|record| record.verdict), None, "the walk ends at a task already seen");
+    must(&mut s, node("a"), present_done("result-1"));
+    delivered(&s);
 }
 
-// spec: task-flow/continuation/carried-entry-must-match [unit]
+// spec: task-flow/continuation/records-of-any-task-count [unit]
 #[test]
-fn a_ledger_entry_that_differs_from_what_the_original_recorded_is_refused() {
-    for (verdict, fingerprint) in [(ValidationVerdict::Unmet, "sha256:unit"), (ValidationVerdict::Met, "sha256:other")] {
-        let mut s = approved();
-        validated_task(&mut s, "t-a", None);
-        continuing(&mut s, Some("t-a"), verdict, fingerprint);
-        refused_unrecorded(&mut s);
-    }
-}
-
-// spec: task-flow/continuation/unrelated-records-do-not-count [unit]
-#[test]
-fn records_of_a_task_it_does_not_continue_do_not_count() {
+fn a_valid_entry_a_task_it_does_not_continue_recorded_counts_too() {
     let mut s = approved();
     validated_task(&mut s, "t-x", None);
-    continuing(&mut s, None, ValidationVerdict::Met, "sha256:unit");
-    refused_unrecorded(&mut s);
+    assert_eq!(the(&s, "t-x").request_id, the(&s, "t").request_id, "a task of the same request");
+    continuing(&mut s, None);
+    must(&mut s, node("a"), present_done("result-1"));
+    delivered(&s);
 }
 
 // spec: task-flow/continuation/stored-continuation-delivers [unit]
@@ -769,7 +760,7 @@ fn records_of_a_task_it_does_not_continue_do_not_count() {
 fn a_continuation_stored_by_version_0_3_72_delivers_what_its_original_validated() {
     let mut s = approved();
     validated_task(&mut s, "t-a", None);
-    continuing(&mut s, Some("t-a"), ValidationVerdict::Met, "sha256:unit");
+    continuing(&mut s, Some("t-a"));
     let stored = serde_json::to_value(&s).unwrap();
     assert_eq!(stored["tasks"]["t"]["continues"], "t-a");
     assert!(stored["tasks"]["t"]["validation"].get("records").is_none_or(|records| records.as_array().is_some_and(Vec::is_empty)));
@@ -823,12 +814,11 @@ fn block(s: &mut DomainState, validator: &str) {
     meet_all(s, validator);
     must(s, node(validator), Command::EndValidation { task_id: "t".into(), findings: CONFLICT.into() });
 }
-/// What Alondra read of `commit` of the pull request, whose ledger holds every validation of
-/// round 1 met, with `changed` since `C1`.
+/// What Alondra read of `commit` of the pull request, where the engine lists `owed`, with
+/// `changed` since `C1`.
 fn pr_reading(commit: &str, owed: Vec<ValidationItem>, changed: Vec<String>) -> Command {
-    let ledger = round_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], ledger, stray: vec![], since: Some(C1.into()), changed,
+        commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], since: Some(C1.into()), changed,
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } }
 }
@@ -860,6 +850,23 @@ fn a_validator_whose_round_is_all_met_hands_the_work_back_to_an_implementer() {
     let handover = task.stages.handover.clone().expect("an implementer takes the work");
     assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
     assert_eq!(task.validation.failed, 0);
+}
+
+// spec: task-flow/blocked-delivery/unrun-twice-returns-to-the-implementer [unit]
+#[test]
+fn work_two_validators_could_not_run_all_of_goes_to_an_implementer_without_a_card() {
+    let mut s = staged_validating();
+    must(&mut s, node("c"), judged(PART, ValidationKind::Adequate, ValidationVerdict::Met));
+    must(&mut s, node("c"), judged(UNIT, ValidationKind::Suite, ValidationVerdict::Incomplete));
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "the repository's checks fail".into() });
+    next_stage(&mut s, "d", 4);
+    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "the repository's checks still fail".into() });
+    let task = the(&s, "t");
+    assert_eq!(task.validation.current().unwrap().state.as_str(), "blocked");
+    let handover = task.stages.handover.clone().expect("an implementer takes the work");
+    assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+    assert_eq!((task.validation.failed, task.validation.exhausted.clone()), (0, None));
+    assert!(!s.interactions.keys().any(|id| id.0.ends_with("-stuck")), "no card asks the user");
 }
 
 // spec: task-flow/blocked-delivery/answer-twice [unit]
@@ -898,11 +905,7 @@ fn after_the_update_only_what_the_spec_engine_lists_is_validated_again() {
     block(&mut s, "c");
     next_stage(&mut s, "i", 4);
     let changed = ValidationItem { inputs: "sha256:unit-after-c2".into(), ..item(UNIT, ValidationKind::Suite) };
-    let entry = |listed: ValidationItem| LedgerEntry { subject: listed.subject, kind: listed.kind, inputs: listed.inputs, verdict: ValidationVerdict::Met };
-    let ledger: Vec<LedgerEntry> = round_items().into_iter().map(entry).collect();
-    let items = s.to_validate(&"t".into(), vec![changed.clone()], &ledger);
-    assert_eq!(items, [changed.clone()], "round 1's records keep billing.partial/part out, and billing/unit is listed at its new fingerprint only");
-    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items, scope: vec![], unpassed: vec![] });
+    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![changed.clone()], scope: vec![], unpassed: vec![] });
     let task = the(&s, "t");
     let round = task.validation.current().unwrap();
     assert_eq!((round.number, round.head.as_str()), (2, C2));
@@ -976,13 +979,29 @@ fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_
     assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating), "the way out it names is accepted");
 }
 
-// spec: task-flow/blocked-delivery/lists-unrecorded-ledger-entries [unit]
+/// `present`, with the approved plan's only point marked done by the scenario it implements.
+fn present_marked(id: &str) -> Command {
+    let mut delivery = present(id);
+    if let Command::PresentResult { checklist, .. } = &mut delivery {
+        *checklist = vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: FULL.into(), detail: None }] }];
+    }
+    delivery
+}
+/// What Alondra read of `commit` of the worktree, where the engine lists nothing, with `since`.
+fn nothing_listed_at(commit: &str, since: Option<&str>) -> Command {
+    let Command::RecordCommitReading { task_id, mut reading } = reading(vec![]) else { unreachable!() };
+    reading.commit = commit.into();
+    reading.since = since.map(str::to_owned);
+    Command::RecordCommitReading { task_id, reading }
+}
+
+// spec: task-flow/blocked-delivery/a-valid-entry-needs-no-validation [unit]
 #[test]
-fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_delivery_refuses_them() {
+fn a_valid_ledger_entry_no_validator_recorded_needs_no_validation() {
     let mut s = approved();
     let full = item(FULL, ValidationKind::Adequate);
     let unit_c1 = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c1".into() };
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit_c1.clone()], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: vec![full, unit_c1.clone()], scope: vec![], unpassed: vec![] });
     must(&mut s, node("a"), record(ValidationVerdict::Met));
     must(&mut s, node("a"), Command::RecordValidation {
         task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
@@ -990,92 +1009,39 @@ fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_d
     });
     must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
     assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
-    let entry = |subject: &str, kind, inputs: &str| LedgerEntry { subject: subject.into(), kind, inputs: inputs.into(), verdict: ValidationVerdict::Met };
-    let ledger = vec![entry(FULL, ValidationKind::Adequate, &full.inputs), entry(UNIT, ValidationKind::Suite, "sha256:unit-c2")];
-    let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
-    let listed = s.to_validate(&"t".into(), vec![], &ledger);
-    assert_eq!(listed, [unit.clone()], "with nothing the engine lists, only the entry no validator recorded at its fingerprint is listed: the record at c1 does not count");
-    let changed = ValidationItem { inputs: "sha256:unit-c3".into(), ..unit.clone() };
-    assert_eq!(s.to_validate(&"t".into(), vec![changed.clone()], &ledger), [changed], "what the engine lists keeps its current fingerprint, without the stale entry");
-    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
-    read.ledger = ledger;
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
-    let Err(refused) = exec(&mut s, node("a"), present("result-1")) else { panic!("the delivery refuses the unrecorded entry") };
-    assert_eq!(refused.code, "ledger_unrecorded");
-    assert_eq!(s.delivery_check(&"t".into(), &[DeliveryTarget::Text { text: "Done".into() }]).to_validate(), Some((HEAD.to_owned(), vec![unit.clone()])),
-        "the delivery needs exactly what asking for validation lists");
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: listed, scope: vec![], unpassed: vec![] });
-    let round = the(&s, "t").validation.current().cloned().unwrap();
-    assert_eq!((round.number, round.head.as_str()), (2, C2));
-    assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, "sha256:unit-c2")]);
+    must(&mut s, Actor::System, nothing_listed_at(C2, None));
+    assert_eq!(the(&s, "t").validation.record(UNIT, ValidationKind::Suite, "sha256:unit-c2").map(|record| record.verdict), None, "no validator recorded billing/unit at its fingerprint on c2");
+
+    let refused = exec(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![], scope: vec![], unpassed: vec![] }).unwrap_err();
+
+    assert_eq!(refused.code, "nothing_to_validate");
+    assert_eq!(the(&s, "t").validation.rounds.len(), 1, "no round opens");
+    must(&mut s, node("a"), present_marked("result-1"));
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery at c2 is accepted");
 }
 
 // spec: task-flow/blocked-delivery/round-and-delivery-agree [unit]
 #[test]
-fn recording_the_unrecorded_entry_a_round_lists_lets_its_delivery_through() {
+fn recording_what_a_round_lists_lets_its_delivery_through() {
     let mut s = approved();
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
     let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
-    let full = item(FULL, ValidationKind::Adequate);
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit.clone()], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![unit.clone()], scope: vec![], unpassed: vec![] });
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating));
+    assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, "sha256:unit-c2")]);
+
     must(&mut s, node("a"), Command::RecordValidation {
         task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
-        output: None, evidence: vec![], inputs: unit.inputs.clone(), listed: Some(vec![full.clone(), unit.clone()]), head: None,
+        output: Some("test result: ok".into()), evidence: vec![], inputs: unit.inputs.clone(), listed: None, head: None,
     });
-    let mut judged = record(ValidationVerdict::Met);
-    if let Command::RecordValidation { listed, .. } = &mut judged {
-        *listed = Some(vec![full.clone()]);
-    }
-    must(&mut s, node("a"), judged);
-    let items: Vec<(String, ValidationState)> = the(&s, "t").validation.current().unwrap().items.iter().map(|item| (item.subject.clone(), item.state)).collect();
-    assert_eq!(items, [(FULL.to_owned(), ValidationState::Met)], "the entry a record now backs leaves what the round lists");
-    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
-    read.ledger = vec![LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: unit.inputs.clone(), verdict: ValidationVerdict::Met }];
-    read.since = Some(HEAD.into());
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
-    let mut delivery = present("result-1");
-    if let Command::PresentResult { checklist, .. } = &mut delivery {
-        *checklist = vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: FULL.into(), detail: None }] }];
-    }
-    must(&mut s, node("a"), delivery);
-    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery is accepted with the ledger as it was");
-}
+    let c3 = "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3";
+    must(&mut s, Actor::System, nothing_listed_at(c3, Some(C2)));
+    must(&mut s, node("a"), present_marked("result-1"));
 
-// spec: task-flow/blocked-delivery/unrecorded-refusal-names-the-exit [unit]
-#[test]
-fn the_refusal_of_an_unrecorded_ledger_entry_without_an_open_round_names_ready_for_validation() {
-    let mut s = approved();
-    must(&mut s, node("a"), ready());
-    must(&mut s, node("a"), record(ValidationVerdict::Met));
-    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
-    let unit = LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into(), verdict: ValidationVerdict::Met };
-    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
-    read.ledger = vec![unit];
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
-    let refused = exec(&mut s, node("a"), present("result-1")).unwrap_err();
-    assert_eq!(refused.code, "ledger_unrecorded");
-    for wanted in ["billing/unit (suite)", "Call ready_for_validation: it lists these entries", "without removing it from the ledger"] {
-        assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
-    }
-    assert!(!refused.message.contains("remove those entries"), "{}", refused.message);
-}
-
-// spec: task-flow/blocked-delivery/unrecorded-refusal-names-the-exit [unit]
-// spec: task-flow/blocked-delivery/lists-unrecorded-ledger-entries [unit]
-#[test]
-fn more_unrecorded_entries_than_a_refusal_names_are_counted_and_all_listed_for_validation() {
-    let mut s = approved();
-    must(&mut s, node("a"), ready());
-    must(&mut s, node("a"), record(ValidationVerdict::Met));
-    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
-    let ledger: Vec<LedgerEntry> = (0..25).map(|n| LedgerEntry { subject: format!("billing/check-{n}"), kind: ValidationKind::Suite, inputs: "sha256:c2".into(), verdict: ValidationVerdict::Met }).collect();
-    let listed = s.to_validate(&"t".into(), vec![], &ledger);
-    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
-    read.ledger = ledger;
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
-    let refused = exec(&mut s, node("a"), present("result-1")).unwrap_err();
-    assert!(refused.message.contains("25 in all") && refused.message.contains("and 5 more"), "{}", refused.message);
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: listed, scope: vec![], unpassed: vec![] });
-    assert_eq!(the(&s, "t").validation.current().unwrap().items.len(), 25);
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery at c3, which adds the ledger entry, is accepted");
 }
 
 // spec: task-flow/blocked-delivery/conflict-refusal-names-the-exit [unit]
@@ -1213,9 +1179,8 @@ fn delivered_staged() -> DomainState {
 /// `delivered_staged`, with the turn that presented the delivery still to end.
 fn delivered_staged_mid_turn() -> DomainState {
     let mut s = validated();
-    let ledger = staged_items().into_iter().map(|item| crate::LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: PR_HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger, stray: vec![], since: Some(HEAD.into()), changed: vec![],
+        commit: PR_HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![],
         base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: PR_HEAD.into() }];
     must(&mut s, node("c"), Command::PresentResult {
@@ -1701,7 +1666,7 @@ fn the_rules_of_the_task_flow_never_reach_the_disk_the_network_a_program_or_a_th
 /// that no spec covers, `count` how many there are in all.
 fn covering(commit: &str, specs: bool, uncovered: Vec<String>, count: u32, spec_changes: Vec<SpecFileChange>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: commit.into(), worktree: false, specs, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        commit: commit.into(), worktree: false, specs, owed: vec![], problems: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes, uncovered, uncovered_count: count, repository: None, shared_ledger: None,
     } }
 }
@@ -2823,6 +2788,7 @@ fn rounds_saved_by_an_earlier_build_count_the_same() {
 #[test]
 fn a_card_the_user_already_answered_does_not_refuse_the_next_end_of_the_round() {
     let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
     must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is not installed".into() });
     hand_over(&mut s, "d", 4);
     must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
@@ -2963,7 +2929,7 @@ fn train() -> DomainState {
 /// `repository` is `None`, otherwise in the task's worktree of it; `owed` is what the engine lists.
 fn train_reading(head: &str, repository: Option<&str>, specs: bool, owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: head.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        commit: head.into(), worktree: false, specs, owed, problems: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![],
         uncovered_count: 0, repository: repository.map(Into::into), shared_ledger: None,
     } }
@@ -3338,7 +3304,6 @@ fn a_card_judges_only_a_pending_check_that_asks_for_a_person() {
 /// What Alondra read of `commit` of the pull request with Probata.
 fn probata_reading(commit: &str, owed: Vec<ValidationItem>) -> Command {
     let Command::RecordCommitReading { task_id, mut reading } = pr_reading(commit, owed, vec![]) else { unreachable!() };
-    reading.ledger = probata_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     reading.shared_ledger = Some(Default::default());
     Command::RecordCommitReading { task_id, reading }
 }
@@ -3362,9 +3327,6 @@ fn a_delivery_whose_update_reopened_a_check_goes_back_naming_it() {
 
     assert!(text.contains(LEFT) && !text.contains(REVIEW) && text.contains("nothing to commit") && !text.contains("commit the ledger"), "{text}");
     assert!(told(&s).iter().any(|told| told.contains(LEFT)) || handover(&s).is_some_and(|owed| owed.cause == HandoverCause::WorkReturned), "the task goes back to its work");
-    let reopened = ValidationItem { inputs: "sha256:after-the-update".into(), ..item(LEFT, ValidationKind::Check) };
-    let ledger: Vec<LedgerEntry> = probata_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
-    assert_eq!(s.to_validate(&"t".into(), vec![reopened.clone()], &ledger), [reopened], "only what the update reopened is validated again");
 }
 
 // spec: task-flow/probata-delivery/older-tasks-still-read [unit]

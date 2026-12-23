@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:request-tasks-r-sync-1",
   "client": "tui",
-  "version": "v62f04bda8c2a1353",
+  "version": "vd5c35fa247eaca7a",
   "cursor": "cursor-1",
   "title": "He creado 3 tareas",
   "status": {
-    "version": "v28b5dc42fe0d4082",
+    "version": "v59f08d1ccce35912",
     "summary": "3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 3
       }
     ],

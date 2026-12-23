@@ -89,3 +89,8 @@ The domain rules of the component decide from the domain's state alone; only the
 the worktree code run git and touch the disk. The lifecycle reads from session recovery the causes of a lost
 host, how many silent hosts in a row count, and the option that moves a task to another
 account; that is the only component it depends on.
+
+## A task that closes while it changes session
+<!-- section: task-close.session-change-overview explains: task-close.session-change -->
+
+The close of a delivered task sends it a request that may wake it into a new session, because its conversation's prompt cache expired. While that change runs Alondra itself holds the earlier host's folder, so trying to take that host over failed with "the host lock ... is still held after 0 holder(s) ended" and the close waited 300 seconds. Now the close waits for the change to be done or aborted, then ends the host the task has, and records no failed attempt. A host folder only Alondra holds is named that way in any failure.

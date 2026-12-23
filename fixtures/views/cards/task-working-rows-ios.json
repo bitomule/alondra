@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "v511cd0f600b7d802",
+  "version": "vf8da7ab115861ba6",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
-    "version": "vaf0c83bed7b30707",
+    "version": "v77c53d6b3a1739eb",
     "summary": "4 tasks working",
     "summary_parts": [
       {
@@ -37,17 +37,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],
@@ -300,7 +295,14 @@
     },
     {
       "id": "finished",
-      "title": "Completed",
+      "title": "Delivered",
+      "count": 0,
+      "collapsed": true,
+      "items": []
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
       "count": 0,
       "collapsed": true,
       "items": []

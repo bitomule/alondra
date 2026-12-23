@@ -1,6 +1,6 @@
 # CI and releases
 
-How a pull request is checked and how a release goes from GitHub Actions to the Mac. The specs under
+How a pull request is checked and how GitHub Actions makes a release. The specs under
 `specs/ci/` are the source of truth; where this page disagrees with one, the spec wins.
 
 ## The pull request check
@@ -16,6 +16,10 @@ repository and nothing else: no secret, no publication.
 The `ci` and `release` configurations set `--lockfile_mode=error`: a dependency change that does not
 commit its `MODULE.bazel.lock` ends that build with an error. A local build updates the lock.
 
+Raising the version reopens no result: the files that hold it count for no check. The commit of
+Probata the code builds on is pinned in the manifest of each crate that uses it, so changing it
+validates those crates' specs again.
+
 ## What a workflow may do
 <!-- section: ci.workflow-policy-overview explains: ci.workflow-policy, decision:ci-secrets-live-in-protected-environments -->
 
@@ -29,24 +33,38 @@ only a job in `release` may add a write permission, by name.
 The workflows, the release scripts, the CI tools and the files that choose Bazel and its
 dependencies have a code owner in `.github/CODEOWNERS`.
 
-## How a release goes from GitHub Actions to the Mac
-<!-- section: ci.release-from-ci-overview explains: ci.release-from-ci, decision:ci-signs-and-the-mac-publishes -->
+## Forbidden methods
+<!-- section: ci.forbidden-methods-overview explains: ci.forbidden-methods, decision:clippy-runs-in-the-build -->
 
-A release starts in GitHub Actions and ends on the maintainer's Mac. The maintainer dispatches the
-workflow `Release` on `main` with a version; its job waits for the maintainer's approval of the
-`release` environment. It refuses a commit the spec ledger does not validate, or whose Cargo version
-is not the one asked for, without running the suites again. It builds what a release ships, signs
-it from a keychain created for that job alone, sends the signed binaries of each target to Apple's
-notary service with an App Store Connect API key, and uploads the archives and `manifest.json` (the
-source commit, each archive's sha256, whether it was notarized) to a draft release of the tap. A
-draft is not public. The job never tags, never publishes and never writes the formula.
+Clippy is part of every `bazel build` and `bazel test`, and fails them when what they compile uses a
+method of `clippy.toml`. It requires nothing else: not the rest of clippy, nor a build without rustc
+warnings. `--config=clippy` reports those and nothing requires it. Its results are cached like any
+other action, so Bazel looks again only at what changed.
 
-On the Mac, `deploy/brew/release.sh <version> --from-draft` downloads the draft's archives, checks
-them against its manifest and the commit the clean checkout is at, runs the end-to-end tests and the
-upgrade rehearsal on them, tags that commit and publishes the draft and the formula. It never signs
-or builds what it publishes. A release prepared only on the Mac, as before, still works, and is
-notarized when the API key is present.
+## How GitHub Actions makes a release
+<!-- section: ci.release-from-ci-overview explains: ci.release-from-ci, decision:ci-publishes-releases -->
 
-`--dry-run` goes through every step but the upload and reports the seconds of each. A pull request
-that changes the release runs it without secrets, with an ad hoc signature; a dispatch on `main`
-runs it with the real identity and the notary service.
+The maintainer dispatches the workflow `Release` on `main` with a version and approves the run in the
+`release` environment. One job does the rest. It refuses a commit the validation ledger does not
+validate, or whose Cargo version is not the one asked for, without running those checks again. It
+builds what a release ships, reading the remote cache when it has a key and never writing to it, signs
+it from a keychain created for that job alone and sends the signed binaries to Apple's notary service.
+Then it runs the end-to-end tests and the upgrade rehearsal on those archives, without the job's
+secrets. Only after that does anything leave the job: the archives and `manifest.json` (the source
+commit, each archive's sha256, whether it was notarized) go to a draft release of the tap, the source
+commit gets its tag, the draft becomes public and the formula names it.
+
+A run that was cut after the upload is run again: it downloads the uploaded archives, checks them
+against their manifest and the commit, tests and rehearses them, and does what was left. It never
+builds other bytes for the same version. Run again after a complete release, it changes nothing.
+
+The rehearsal updates the previous release to the new one on homes both releases write inside its own
+folder, in a fixed language. `--case live` rehearses on a copy of the real `~/.alondra`; it runs only by
+hand and no release waits for it.
+
+`deploy/brew/release.sh <version>` still makes a whole release on the maintainer's Mac, for a day GitHub
+cannot. It is notarized when the API key is present.
+
+`--dry-run` goes through every step but the upload, the tag and the publication, and reports the seconds
+of each. A pull request that changes the release runs it without secrets, with an ad hoc signature; a
+dispatch on `main` runs it with the real identity and the notary service.

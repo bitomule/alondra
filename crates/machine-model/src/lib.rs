@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A model of the whole machine: the real domain under a daemon that does what Alondra's loops do
 //! (the gate, the hosts' owners, the closer, the orchestrator), and the world around it (`world`).
 //! A history mixes the user's commands, the provider's facts, hosts that die, daemon restarts,
@@ -16,7 +17,7 @@
 //! provider starts on its own, compaction, Codex (every host here is Claude's), a held plan review,
 //! work declared for after the merge, a hold of a task on its
 //! provider and an aborted decision. The gate's slots, the hosts and the in-flight starts are the
-//! model's own bookkeeping around the real decisions, so a fault in the daemon's bookkeeping of
+//! model's own bookkeeping around the real decisions (who owns a slot is the domain's), so a fault in the daemon's bookkeeping of
 //! them is outside it too. Only the histories of `world::history_with_commands_and_waits` hand
 //! Alondra commands to run and declare waits for other tasks, and only the property that every
 //! task in progress has its reason judges them.
@@ -32,7 +33,7 @@ use alondra_engine_sdk::machine_hooks::sdk_owner;
 use alondra_engine_orchestrator::orchestrator_inbox;
 use alondra_domain_model::obligation_policy;
 use alondra_domain_model::{
-    TurnHold,
+    CleanupTurn, TurnHold,
     Actor, AgentId, CardKind, CardSpec, ContentKind, Command, CommandEnvelope, CommandOutcome, DecisionPrompt, DomainEffect, DeliveryTarget, DomainState, Hold,
     Instruction, InteractionId, InteractionPayload, LaunchPlan, LifecycleRecord, NODE_PAUSE_RESUME, NodeEnd, NodeEvent,
     PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, PlanReviewOutcome, QuestionOption, ReadIndex, Recipient, RuntimeObservation, STALL_ATTEMPTS, Scope,
@@ -76,6 +77,8 @@ struct Seen {
     closing_taken: Vec<String>,
     /// A card a node opened for the user after its cleanup was confirmed.
     closing_cards: Vec<String>,
+    /// A slot the gate gave a task that owns none with as many tasks at work as the limit.
+    over_the_limit: Vec<String>,
     /// An answer given again to a card already answered that changed the state.
     stale_answers: Vec<String>,
     /// Each move one command made in a machine whose inventory block declares its transitions.
@@ -87,6 +90,7 @@ struct Machine {
     world: World,
     watch: Watch,
     granted: BTreeSet<TaskId>,
+    over: alondra_domain_model::OverTheLimit,
     wakes: BTreeMap<TaskId, u32>,
     /// How many times in a row each task was owed the same step again, with nobody acting.
     rearms: BTreeMap<TaskId, u32>,
@@ -184,7 +188,7 @@ impl Machine {
     fn new(history: &History) -> Self {
         let mut machine = Self {
             domain: Arc::new(DomainState::new("machine")), world: World::new(history.script.clone(), history.slots), watch: Watch::default(),
-            granted: BTreeSet::new(), wakes: BTreeMap::new(), rearms: BTreeMap::new(), agents: 0, commands: 0, refused: BTreeMap::new(),
+            granted: BTreeSet::new(), over: Default::default(), wakes: BTreeMap::new(), rearms: BTreeMap::new(), agents: 0, commands: 0, refused: BTreeMap::new(),
             cursors: BTreeMap::new(), messages: Vec::new(), owing: BTreeMap::new(),
             deferred: BTreeMap::new(), refused_starts: BTreeMap::new(), unadmitted: BTreeMap::new(), slots: None, rests: 0, last_rest: 0, seen: Seen::default(), trace: Vec::new(),
             answered: BTreeMap::new(),
@@ -290,15 +294,56 @@ impl Machine {
         state.interactions.values().filter(|card| card.recipient == Recipient::User && state.open(card)).map(|card| card.id.clone()).collect()
     }
 
-    /// The tasks the gate counts at work: those holding a slot but the turns that still wait for one.
-    fn at_work(&mut self, state: &DomainState) -> usize {
+    /// The tasks the gate counts at work: those that use a slot, and the turns it gave one that have
+    /// not started yet.
+    fn at_work(&mut self, state: &DomainState) -> BTreeSet<TaskId> {
         let slots = match self.slots.take() {
             Some((revision, slots)) if revision == state.revision => slots,
             _ => tests::slot_tasks(state),
         };
-        let working = slots.iter().filter(|task| !state.waits_for_turn(task) || self.granted.contains(*task)).count();
+        let working = slots.iter().chain(self.granted.iter().filter(|task| state.waits_for_turn(task) && !state.goes_on_without_a_slot(task))).cloned().collect();
         self.slots = Some((state.revision, slots));
         working
+    }
+
+    fn waits_for_no_slot(state: &DomainState, task: &TaskId) -> bool {
+        Self::owns_slot(state, task) || state.goes_on_without_a_slot(task)
+    }
+
+    fn owns_slot(state: &DomainState, task: &TaskId) -> bool {
+        state.tasks.get(task).is_some_and(alondra_domain_model::Task::owns_slot)
+    }
+
+    /// The tasks seen at work over the limit give their slot back at their pause, as
+    /// `Admission::return_slots` has them do.
+    fn return_slots(&mut self) -> bool {
+        let state = self.state();
+        let working = self.at_work(&state);
+        let over = state.over_the_limit(&working, working.len(), self.world.slots);
+        let task_ids = state.slots_to_return(&self.over, &over, |task| self.granted.contains(task));
+        self.over = over;
+        !task_ids.is_empty() && self.run(Actor::System, Command::ReturnSlots { task_ids }).is_ok()
+    }
+
+    /// The turns of the tasks that own their slot go on ahead of everything, and wait only for the
+    /// room a new host needs.
+    fn carry_owners(&mut self) -> bool {
+        let state = self.state();
+        let no_room = self.world.memory_tight || self.world.disk_full;
+        let carried: Vec<TaskId> = admission::waiting_turns(&state).into_iter()
+            .filter(|task| !self.granted.contains(task) && Self::waits_for_no_slot(&state, task))
+            .filter(|task| !no_room || !state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.host_released())).collect();
+        self.granted.extend(carried.iter().cloned());
+        for task in &carried {
+            self.take_if_unowned(task);
+        }
+        !carried.is_empty()
+    }
+
+    fn note_given(&mut self, state: &DomainState, task: &TaskId, working: usize) {
+        if !Self::owns_slot(state, task) && working >= self.world.slots {
+            self.seen.over_the_limit.push(format!("{task} got a slot with {working} of {} at work", self.world.slots));
+        }
     }
 
     /// How long the clock has seen `task` owe what it owes now.
@@ -414,6 +459,7 @@ impl Machine {
         self.refused.clear();
         self.unadmitted.clear();
         self.granted.clear();
+        self.over = Default::default();
         for host in self.world.hosts.values_mut() {
             let unacknowledged: Vec<(u64, Fact)> = host.sent.drain(..).chain(host.outbox.drain(..)).collect();
             host.outbox.extend(unacknowledged);
@@ -553,7 +599,8 @@ impl Machine {
         }
     }
 
-    /// The closer stops the host of a node that confirmed its cleanup, as `task_closer` does: it
+    /// The closer stops the host of a node that confirmed its cleanup, or rested after the turn that
+    /// was to do it, as `task_closer` does: it
     /// first takes the host from its owner, then waits for the host and its turn to end, and only
     /// then records the node's end. A look of the gate can fall between the two.
     fn close_cleaned(&mut self) -> bool {
@@ -562,7 +609,8 @@ impl Machine {
         for name in TASKS {
             let task = TaskId::from(name);
             let t = &state.tasks[&task];
-            if t.state.terminal() || t.wrap_up.node.is_some() || !state.node_closing(t) {
+            let left_it = t.wrap_up.cleanup_turn == Some(CleanupTurn::Rested) && state.in_cleanup(t);
+            if t.state.terminal() || t.wrap_up.node.is_some() || !(state.node_closing(t) || left_it) {
                 continue;
             }
             if let Some(stopping) = self.world.closing.remove(&task) {
@@ -575,6 +623,9 @@ impl Machine {
             } else if let Some(host) = self.world.hosts.remove(&task) {
                 self.world.closing.insert(task, host);
                 moved = true;
+            } else if left_it {
+                let agent = self.agent(&task);
+                moved |= self.run(Actor::System, Command::RecordNodeEnd { task_id: task.clone(), end: NodeEnd::Gone, agent_id: agent }).is_ok();
             }
         }
         moved
@@ -728,13 +779,16 @@ impl Machine {
     /// slot, as `admission::waiting_turns` says, and the queued starts.
     fn gate_queue(&self, state: &DomainState) -> Vec<Waiting> {
         let since = |task: &TaskId| state.lifecycle_of(task).ok().and_then(|lifecycle| lifecycle.obligation()).map_or(0, |obligation| obligation.since as Millis);
-        let turns = admission::waiting_turns(state).into_iter().filter(|task| !self.granted.contains(task))
+        let turns = admission::waiting_turns(state).into_iter().filter(|task| !self.granted.contains(task) && !Self::waits_for_no_slot(state, task))
             .map(|task| Waiting { priority: state.tasks[&task].priority, since: since(&task), key: Key::Turn(task), resuming: false });
         let starts = state.tasks.values().filter(|task| !task.over() && task.state != alondra_domain_model::TaskState::WaitingDependency && !self.deferred.contains_key(&task.id))
             .filter(|task| state.lifecycle_of(&task.id).ok().and_then(|lifecycle| lifecycle.obligation()).is_some_and(|obligation| obligation.owed == Owed::Room(Capacity::Gate))
                 && !state.waits_for_turn(&task.id))
             .map(|task| Waiting { priority: task.priority, since: since(&task.id), key: Key::Task(task.id.clone()), resuming: false });
-        admission::ordered(turns.chain(starts).collect())
+        let (mut queue, others): (Vec<Waiting>, Vec<Waiting>) = admission::ordered(turns.chain(starts).collect()).into_iter()
+            .partition(|waiting| matches!(&waiting.key, Key::Task(task) if Self::owns_slot(state, task)));
+        queue.extend(others);
+        queue
     }
 
     /// The gate gives the free slots to the turns and starts that wait, by priority and then age,
@@ -745,16 +799,22 @@ impl Machine {
         let waiting_turns = admission::waiting_turns(&state);
         self.granted.retain(|task| waiting_turns.contains(task)
             || state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.resource() == Some(ResourceEvidence::Reserved)));
+        drop(state);
+        let mut moved = self.return_slots();
+        moved |= self.carry_owners();
+        let state = self.state();
         let queue = self.gate_queue(&state);
         let starts_held = self.world.memory_tight || self.world.disk_full || self.world.usage_holds();
         let working = self.at_work(&state);
-        let free = self.world.slots.saturating_sub(working);
-        let first_start = queue.iter().find(|waiting| matches!(&waiting.key, Key::Task(task) if self.unadmitted.get(task) != Some(&state.revision)));
+        let free = self.world.slots.saturating_sub(working.len());
+        let first_start = queue.iter().find(|waiting| matches!(&waiting.key, Key::Task(task) if !Self::owns_slot(&state, task) && self.unadmitted.get(task) != Some(&state.revision)));
         let turns = admission::turns_to_grant(&queue, free, !starts_held && first_start.is_some());
-        let mut moved = !turns.is_empty();
-        let mut working = working + turns.len();
-        self.granted.extend(turns.iter().cloned());
+        moved |= !turns.is_empty();
+        let mut working = working;
         for task in &turns {
+            self.note_given(&state, task, working.len());
+            working.insert(task.clone());
+            self.granted.insert(task.clone());
             self.take_if_unowned(task);
         }
         if starts_held {
@@ -762,7 +822,8 @@ impl Machine {
         }
         for waiting in queue {
             let Key::Task(task) = waiting.key else { continue };
-            if admission::decide_pacing(working, self.world.slots as u32, false, None, 0, self.world.now).is_err() {
+            let owner = Self::owns_slot(&state, &task);
+            if !owner && admission::decide_pacing(working.len(), self.world.slots as u32, false, None, 0, self.world.now).is_err() {
                 break;
             }
             if self.unadmitted.get(&task) == Some(&state.revision) {
@@ -779,7 +840,8 @@ impl Machine {
                 continue;
             }
             moved = true;
-            working += 1;
+            self.note_given(&state, &task, working.len());
+            working.insert(task.clone());
             self.granted.insert(task.clone());
             let generation = self.generation(&task).expect("an admitted execution");
             if let Some(old) = self.world.hosts.remove(&task) {
@@ -813,8 +875,10 @@ impl Machine {
             .map(|(task, account)| (task.clone(), account.clone())).collect();
         let mut moved = false;
         for (task, account) in ready {
-            if self.at_work(&self.state()) >= self.world.slots {
-                break;
+            let state = self.state();
+            let working = self.at_work(&state).len();
+            if working >= self.world.slots && !Self::owns_slot(&state, &task) {
+                continue;
             }
             let agent = self.new_agent();
             let admitted = self.run(Actor::System, Command::AdmitExecution {
@@ -831,6 +895,7 @@ impl Machine {
                 continue;
             }
             self.deferred.remove(&task);
+            self.note_given(&state, &task, working);
             self.granted.insert(task.clone());
             let generation = self.generation(&task).expect("an admitted execution");
             if let Some(old) = self.world.hosts.remove(&task) {

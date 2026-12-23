@@ -4,7 +4,7 @@ use super::*;
 use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, Provider};
 use alondra_core::model_selection::{ModelKey, ModelProfile, ModelSelection, TaskSelection};
 use alondra_core::usage::{AccountUsage, Share, UsageWindow, WindowKind, WindowReading};
-use alondra_domain::{Capacity, LiveState};
+use alondra_domain::{Capacity, LiveState, Several};
 
 const CLIENTS: [Client; 3] = [Client::Tui, Client::Ios, Client::Mac];
 
@@ -60,88 +60,354 @@ fn rows_of<'a>(view: &'a View, section: &str) -> Vec<&'a Row> {
     node_work_rows(view, section)
 }
 
+/// `holding` tasks whose node runs a turn of the Agent SDK, so each holds a slot, `queued` that wait
+/// for a free slot and `asking` that wait for the user to answer a question.
+fn mix(holding: usize, queued: usize, asking: usize) -> DomainState {
+    let question = fixture().interactions[&"i-1".into()].clone();
+    let mut state = quiet();
+    for n in 0..holding {
+        let id = format!("t-work-{n}");
+        add_task(&mut state, &id, "Works", TaskState::Running);
+        state.tasks.get_mut(&id.as_str().into()).unwrap().agent_id = Some(format!("a-work-{n}").as_str().into());
+    }
+    for n in 0..queued {
+        add_task(&mut state, &format!("t-queue-{n}"), "Waits for a slot", TaskState::NotStarted);
+    }
+    for n in 0..asking {
+        let id = format!("t-ask-{n}");
+        add_task(&mut state, &id, "Asks", TaskState::NeedsYou);
+        let mut card = question.clone();
+        card.id = format!("q-{n}").into();
+        card.scope = Scope::Task { task_id: id.as_str().into() };
+        card.order = n as u64 + 1;
+        state.interactions.insert(card.id.clone(), card);
+    }
+    set_state(&mut state, "t-1", TaskState::Done);
+    state
+}
+
+fn block_tasks(block: &Row) -> Vec<String> {
+    row_ids(&block.children).into_iter().filter(|id| !id.contains(':')).collect()
+}
+
+fn blocks_of(state: &DomainState, live: &LiveSnapshot, lang: Lang) -> Vec<(String, Vec<String>)> {
+    active_blocks(state, live, Client::Tui, lang).iter().map(|block| (block.title.clone(), block_tasks(block))).collect()
+}
+
+fn task_counts(status: &Status) -> Vec<String> {
+    status.counts.iter().filter(|count| !["inbox", "tasks"].contains(&count.id.as_str()))
+        .map(|count| format!("{} {}", count.value, count.label)).collect()
+}
+
+fn subtitle_of(state: &DomainState, live: &LiveSnapshot, task: &str) -> Option<String> {
+    active_rows(state, live, Client::Tui, Lang::Es).into_iter().find(|(_, row)| row.id == task).and_then(|(_, row)| row.subtitle)
+}
+
+/// A task `t` its request asked for, and the node `a` registered to take it.
+fn created_task() -> DomainState {
+    use alondra_domain_model::{Actor, Command};
+    let mut state = DomainState::new("test-epoch");
+    for (actor, command) in [
+        (Actor::System, Command::RegisterAgent { agent_id: "a".into(), name: "Node A".into(), at: 0 }),
+        (Actor::User { user_id: "u".into() }, Command::CreateRequest { request_id: "r".into(), body: "Fix it".into(), auto_merge: false, maintenance: false, message: false }),
+        (Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "t".into(), request_id: "r".into(),
+            title: "Fix it".into(), agent_id: None, review_prs: false, dependencies: BTreeSet::new(), stack: None,
+            launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")) }),
+    ] {
+        execute(&mut state, actor, command);
+    }
+    state
+}
+
 // spec: task-screens/waiting-group/one-group [unit]
 #[test]
-fn tasks_that_wait_for_room_or_for_something_else_share_one_group() {
-    let mut state = quiet();
-    set_state(&mut state, "t-1", TaskState::NotStarted);
-    add_task(&mut state, "t-memory", "Wait for memory", TaskState::NotStarted);
-    add_task(&mut state, "t-after", "Wait for the parser", TaskState::WaitingDependency);
-    state.tasks.get_mut(&"t-after".into()).unwrap().dependencies = ["t-1".into()].into();
-    add_task(&mut state, "t-delivered", "Delivered work", TaskState::ForYourReview);
-    let live = pacing_live(vec![queued("t-1", 1, SLOTS), queued("t-memory", 2, LiveHold::Memory { free: Some(9) })], vec![], None);
-    let blocks = active_blocks(&state, &live, Client::Tui, Lang::Es);
-    assert_eq!(blocks.iter().map(|block| block.title.as_str()).collect::<Vec<_>>(), ["En espera"]);
-    let ids = row_ids(&blocks);
-    for task in ["t-1", "t-memory", "t-after", "t-delivered"] {
-        assert!(ids.iter().any(|id| id == task), "{task} in {ids:?}");
-    }
+fn with_every_slot_taken_only_the_tasks_that_hold_one_are_working() {
+    let state = mix(3, 4, 2);
+    let blocks = blocks_of(&state, &pacing_live(vec![], vec![], Some(3)), Lang::Es);
+    let shape: Vec<(&str, usize)> = blocks.iter().map(|(title, tasks)| (title.as_str(), tasks.len())).collect();
+    assert_eq!(shape, [("Bandeja", 2), ("Trabajando", 3), ("En cola", 4)], "{blocks:?}");
+    assert!(blocks[1].1.iter().all(|task| task.starts_with("t-work-")), "{blocks:?}");
+}
+
+// spec: task-screens/waiting-group/header-counts-once [unit]
+#[test]
+fn the_header_counts_every_open_task_once_in_one_of_three_counts() {
+    let state = mix(3, 4, 2);
+    let status = render(&state, &pacing_live(vec![], vec![], Some(3)), Client::Tui, Lang::Es, "tasks", "").status;
+    assert_eq!(task_counts(&status), ["3 trabajando", "2 en bandeja", "4 en cola"]);
 }
 
 // spec: task-screens/waiting-group/group-title-per-language [unit]
 #[test]
-fn the_waiting_group_has_one_name_in_each_language() {
-    let mut state = quiet();
-    set_state(&mut state, "t-1", TaskState::NotStarted);
-    let live = pacing_live(vec![queued("t-1", 1, SLOTS)], vec![], None);
-    for (lang, name) in [(Lang::Es, "En espera"), (Lang::En, "Waiting")] {
-        let blocks = active_blocks(&state, &live, Client::Tui, lang);
-        assert_eq!(blocks.iter().map(|block| block.title.as_str()).collect::<Vec<_>>(), [name]);
+fn the_groups_have_one_name_in_each_language() {
+    let state = mix(1, 1, 1);
+    for (lang, names) in [(Lang::Es, ["Bandeja", "Trabajando", "En cola"]), (Lang::En, ["Inbox", "Working", "Queued"])] {
+        for client in CLIENTS {
+            let blocks = active_blocks(&state, &LiveSnapshot::default(), client, lang);
+            assert_eq!(blocks.iter().map(|block| block.title.as_str()).collect::<Vec<_>>(), names, "{client:?}");
+            assert_eq!(blocks.iter().map(|block| block.id.as_str()).collect::<Vec<_>>(), ["block:inbox", "block:working", "block:queued"]);
+        }
     }
+}
+
+// spec: task-screens/waiting-group/reviews-are-in-the-inbox [unit]
+#[test]
+fn a_result_or_a_plan_that_waits_for_the_users_review_is_in_the_inbox() {
+    let mut state = fixture();
+    let delivery = state.interactions[&"i-3".into()].clone();
+    let mut plan = state.interactions[&"i-1".into()].clone();
+    state.interactions.clear();
+    set_state(&mut state, "t-1", TaskState::ForYourReview);
+    state.interactions.insert(delivery.id.clone(), delivery);
+    add_task(&mut state, "t-plan", "Plans", TaskState::NeedsYou);
+    state.documents.insert("plan".into(), Document { id: "plan".into(), title: "Plan".into(), current_revision: "plan-r1".into() });
+    state.document_revisions.insert("plan-r1".into(), DocumentRevision {
+        id: "plan-r1".into(), document_id: "plan".into(), number: 1, content_digest: "c".repeat(64), content_reference: "stored/plan".into(),
+    });
+    plan.id = "plan-card".into();
+    plan.scope = Scope::Task { task_id: "t-plan".into() };
+    plan.subject = Some(InteractionSubject::DocumentReview { document_id: "plan".into(), revision_id: "plan-r1".into() });
+    state.interactions.insert(plan.id.clone(), plan);
+    let blocks = blocks_of(&state, &LiveSnapshot::default(), Lang::Es);
+    assert_eq!(blocks, [("Bandeja".to_owned(), vec!["t-1".to_owned(), "t-plan".to_owned()])]);
+}
+
+// spec: task-screens/waiting-group/question-while-commands-run [unit]
+#[test]
+fn a_task_that_asks_the_user_while_its_command_runs_is_in_the_inbox() {
+    use alondra_domain_model::command_runs::CommandToRun;
+    use alondra_domain_model::{Actor, CardSpec, Command, QuestionOption};
+    let mut state = created_task();
+    admit_sdk(&mut state, "t", "a");
+    let node = || Actor::Agent { agent_id: "a".into() };
+    execute(&mut state, node(), Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(),
+        commands: vec![CommandToRun { arguments: vec!["make".into(), "scan-device".into()], time_limit_minutes: None }] });
+    execute(&mut state, Actor::System, Command::RecordCommandStarted { task_id: "t".into(), run: "t-run-1".into(), index: 0, boot: "boot-1".into(), at_ms: NOW });
+    let live = pacing_live(vec![], vec![], Some(2));
+    assert_eq!(blocks_of(&state, &live, Lang::Es), [("Trabajando".to_owned(), vec!["t".to_owned()])]);
+
+    let options = vec![QuestionOption { id: "yes".into(), label: "Yes".into(), description: None }];
+    execute(&mut state, node(), Command::AskQuestion { attachments: vec![], interaction_id: "q".into(), scope: Scope::Task { task_id: "t".into() },
+        recipient: Recipient::User, body: "Ship it?".into(), blocking: true, card: CardSpec::question("Ship it?", &options), options });
+    sdk_turn_ends(&mut state, "t");
+
+    assert!(alondra_domain_model::runs_commands(&state.tasks[&"t".into()]));
+    assert_eq!(blocks_of(&state, &live, Lang::Es), [("Bandeja".to_owned(), vec!["t".to_owned()])]);
+    let status = render(&state, &live, Client::Tui, Lang::Es, "tasks", "").status;
+    assert_eq!(task_counts(&status), ["0 trabajando", "1 en bandeja", "0 en cola"]);
+}
+
+// spec: task-screens/waiting-group/resumed-task-that-waits-for-room [unit]
+#[test]
+fn a_task_the_user_paused_or_resumed_while_it_waits_for_a_slot_is_queued() {
+    let mut state = quiet();
+    node_in(&mut state, NodePhase::ThroughSdk);
+    hold_pause(&mut state, "t-1", "a-1", PauseReason::ByUser);
+    add_task(&mut state, "t-paused", "Paused", TaskState::Running);
+    state.tasks.get_mut(&"t-paused".into()).unwrap().agent_id = Some("a-2".into());
+    state.agents.insert("a-2".into(), Agent { id: "a-2".into(), name: "Node Two".into(), phase: NodePhase::ThroughSdk, since: 0 });
+    hold_pause(&mut state, "t-paused", "a-2", PauseReason::ByUser);
+    let live = pacing_live(vec![queued("t-1", 1, SLOTS)], vec![], None);
+    let blocks = blocks_of(&state, &live, Lang::Es);
+    assert_eq!(blocks, [("En cola".to_owned(), vec!["t-1".to_owned(), "t-paused".to_owned()])]);
+    let paused = subtitle_of(&state, &live, "t-paused").unwrap_or_default();
+    assert!(paused.to_lowercase().contains("la pausaste"), "{paused}");
 }
 
 // spec: task-screens/waiting-group/row-says-what-it-waits-for [unit]
 #[test]
-fn a_row_that_waits_for_the_disk_says_so_in_the_waiting_group() {
-    let mut state = quiet();
-    set_state(&mut state, "t-1", TaskState::NotStarted);
-    let in_state = LiveState::WaitingCapacity(Capacity::Disk);
-    let live = LiveSnapshot::default();
-    let view = render_in(&state, &live, Client::Tui, Lang::Es, "tasks", "", Some(&in_state));
-    let active = view.sections.iter().find(|section| section.id == "active").unwrap();
-    let Item::Row(block) = &active.items[0] else { panic!("{active:?}") };
-    assert_eq!(block.title, "En espera");
-    assert_eq!(block.children[0].subtitle.as_deref(), Some("Espacio en disco · se reanuda sola"));
+fn a_task_that_waits_for_room_to_start_is_queued_and_its_row_says_for_what() {
+    for (in_state, said) in [
+        (LiveState::WaitingCapacity(Capacity::Disk), Some("Espacio en disco · se reanuda sola")),
+        (LiveState::WaitingCapacity(Capacity::Machine), None),
+        (LiveState::WaitingCapacity(Capacity::Usage), None),
+        (LiveState::WaitingCapacity(Capacity::ClaudeApi), None),
+    ] {
+        let mut state = quiet();
+        set_state(&mut state, "t-1", TaskState::NotStarted);
+        let view = render_in(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es, "tasks", "", Some(&in_state));
+        let active = view.sections.iter().find(|section| section.id == "active").unwrap();
+        let [Item::Row(block)] = active.items.as_slice() else { panic!("{active:?}") };
+        assert_eq!(block.title, "En cola", "{in_state:?}");
+        if let Some(said) = said {
+            assert_eq!(block.children[0].subtitle.as_deref(), Some(said));
+        }
+    }
+}
+
+// spec: task-screens/waiting-group/other-tasks-is-queued [unit]
+#[test]
+fn a_task_that_waits_for_another_task_is_queued() {
+    let mut state = mix(1, 0, 0);
+    add_task(&mut state, "t-after", "Waits for the parser", TaskState::WaitingDependency);
+    state.tasks.get_mut(&"t-after".into()).unwrap().dependencies = ["t-work-0".into()].into();
+    let blocks = blocks_of(&state, &LiveSnapshot::default(), Lang::Es);
+    assert_eq!(blocks.iter().find(|(_, tasks)| tasks.contains(&"t-after".to_owned())).map(|(title, _)| title.as_str()), Some("En cola"), "{blocks:?}");
 }
 
 // spec: task-screens/waiting-group/held-starts-said-on-the-group [unit]
 #[test]
-fn the_waiting_group_says_why_new_starts_are_held() {
+fn the_queued_group_says_why_new_starts_are_held() {
     let mut state = quiet();
     set_state(&mut state, "t-1", TaskState::NotStarted);
     let live = pacing_live(vec![queued("t-1", 1, LiveHold::Memory { free: Some(9) })], vec![], None);
     let blocks = active_blocks(&state, &live, Client::Tui, Lang::Es);
     assert_eq!((blocks[0].title.as_str(), blocks[0].subtitle.as_deref()),
-        ("En espera", Some("Los arranques nuevos esperan: el Mac va justo de memoria")));
+        ("En cola", Some("Los arranques nuevos esperan: el Mac va justo de memoria")));
 }
 
-// spec: task-screens/waiting-group/resumed-task-that-waits-for-room [unit]
+// spec: task-screens/waiting-group/queued-row-never-says-working [unit]
 #[test]
-fn a_resumed_task_that_waits_for_a_slot_is_in_the_waiting_group() {
-    let mut state = quiet();
-    node_in(&mut state, NodePhase::ThroughSdk);
-    hold_pause(&mut state, "t-1", "a-1", PauseReason::ByUser);
-    let live = pacing_live(vec![queued("t-1", 1, SLOTS)], vec![], None);
-    let blocks = active_blocks(&state, &live, Client::Tui, Lang::Es);
-    assert_eq!(blocks.iter().map(|block| block.title.as_str()).collect::<Vec<_>>(), ["En espera"]);
-    assert!(row_ids(&blocks).iter().any(|id| id == "t-1"));
+fn the_row_of_a_queued_task_says_it_waits_for_its_turn() {
+    let mut state = mix(1, 0, 0);
+    add_task(&mut state, "t-turn", "Waits for its turn", TaskState::Running);
+    state.tasks.get_mut(&"t-turn".into()).unwrap().running_reason = Some(alondra_domain_model::RunningReason::Turn);
+    let live = pacing_live(vec![queued("t-turn", 1, LiveHold::Slots { working: 1, limit: 1 })], vec![], Some(1));
+    let line = subtitle_of(&state, &live, "t-turn").unwrap_or_default();
+    assert!(line.starts_with("En cola · espera su turno"), "{line}");
+    let (block, row) = active_row(&state, &live, Client::Tui, Lang::Es, "t-work-0");
+    assert_eq!((block.as_str(), row.badges[0].text.as_str()), ("block:working", "Trabajando"));
 }
 
-// spec: task-screens/waiting-group/header-counts-once [unit]
+// spec: task-screens/waiting-group/cleanup-turn-is-closing [unit]
 #[test]
-fn the_header_counts_every_waiting_task_once() {
-    let mut state = quiet();
-    set_state(&mut state, "t-1", TaskState::NotStarted);
-    for n in 1..7 {
-        add_task(&mut state, &format!("t-room-{n}"), "Waits for room", TaskState::NotStarted);
+fn a_task_whose_node_cleans_up_before_closing_counts_by_its_slot_and_its_row_says_it_is_closing() {
+    let mut state = mix(1, 0, 0);
+    for (id, slot_since) in [("t-owner", Some(1)), ("t-slotless", None)] {
+        add_task(&mut state, id, "Cleans up", TaskState::Running);
+        let task = state.tasks.get_mut(&id.into()).unwrap();
+        task.agent_id = Some(format!("a-{id}").as_str().into());
+        task.running_reason = Some(alondra_domain_model::RunningReason::Turn);
+        task.wrap_up.asked_at = Some(5);
+        task.slot_since = slot_since;
     }
-    for n in 0..23 {
-        add_task(&mut state, &format!("t-other-{n}"), "Waits for another", TaskState::WaitingDependency);
+    let live = pacing_live(vec![], vec![], Some(3));
+    for (id, group) in [("t-owner", "block:working"), ("t-slotless", "block:queued")] {
+        let (block, row) = active_row(&state, &live, Client::Tui, Lang::Es, id);
+        assert_eq!(block, group, "{id}");
+        assert!(row.badges.iter().all(|badge| badge.text != "Trabajando"), "{id}: {:?}", row.badges);
+        let line = subtitle_of(&state, &live, id).unwrap_or_default();
+        assert!(line.contains("Limpiando antes de cerrar"), "{id}: {line}");
     }
-    let status = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es, "tasks", "").status;
-    let waiting: Vec<_> = status.counts.iter().filter(|count| count.label == "en espera").map(|count| count.value).collect();
-    assert_eq!(waiting, [30]);
-    assert!(status.counts.iter().all(|count| count.label != "en cola"), "{:?}", status.counts);
+}
+
+// spec: task-screens/waiting-group/commands-are-working [unit]
+#[test]
+fn a_task_whose_commands_still_run_is_working() {
+    use alondra_domain_model::command_runs::CommandToRun;
+    use alondra_domain_model::{Actor, Command};
+    let mut state = created_task();
+    admit_sdk(&mut state, "t", "a");
+    let command = |test: &str| CommandToRun { arguments: vec!["bazelisk".into(), "test".into(), test.into()], time_limit_minutes: None };
+    execute(&mut state, Actor::Agent { agent_id: "a".into() }, Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(),
+        commands: vec![command("//crates/core:core_test"), command("//crates/views:views_test")] });
+    for index in 0..2 {
+        execute(&mut state, Actor::System, Command::RecordCommandStarted { task_id: "t".into(), run: "t-run-1".into(), index, boot: "boot-1".into(), at_ms: NOW });
+    }
+    sdk_turn_ends(&mut state, "t");
+    let live = pacing_live(vec![], vec![], Some(2));
+    assert_eq!(blocks_of(&state, &live, Lang::Es), [("Trabajando".to_owned(), vec!["t".to_owned()])]);
+    let status = render(&state, &live, Client::Tui, Lang::Es, "tasks", "").status;
+    assert!(task_counts(&status).contains(&"1 trabajando".to_owned()), "{:?}", status.counts);
+}
+
+// spec: task-screens/waiting-group/commands-are-working [unit]
+#[test]
+fn a_task_whose_command_runs_while_alondra_holds_a_message_for_its_node_is_working_and_says_what_it_runs() {
+    use alondra_domain_model::command_runs::CommandToRun;
+    use alondra_domain_model::{Actor, Command, RunningReason};
+    let mut state = created_task();
+    admit_sdk(&mut state, "t", "a");
+    execute(&mut state, Actor::Agent { agent_id: "a".into() }, Command::RunCommands { task_id: "t".into(), interaction_id: "t-run-1".into(),
+        commands: vec![CommandToRun { arguments: vec!["make".into(), "scan-device".into()], time_limit_minutes: None }] });
+    execute(&mut state, Actor::System, Command::RecordCommandStarted { task_id: "t".into(), run: "t-run-1".into(), index: 0, boot: "boot-1".into(), at_ms: NOW });
+    sdk_turn_ends(&mut state, "t");
+    execute(&mut state, Actor::System, Command::TellNode { task_id: "t".into(), text: "Also check the small faces".into(), from_user: true, answers: None });
+    state.record_running_reasons();
+    assert_eq!(state.tasks[&"t".into()].running_reason, Some(RunningReason::Commands));
+    let live = pacing_live(vec![], vec![], Some(2));
+    assert_eq!(blocks_of(&state, &live, Lang::Es), [("Trabajando".to_owned(), vec!["t".to_owned()])]);
+    let (_, row) = active_row(&state, &live, Client::Tui, Lang::Es, "t");
+    assert_eq!(row.badges[0].text, "Trabajando");
+    let line = subtitle_of(&state, &live, "t").unwrap_or_default();
+    assert!(line.starts_with("En marcha · ejecutando `make scan-device`"), "{line}");
+}
+
+// spec: task-screens/waiting-group/alondra-step-is-working [unit]
+#[test]
+fn a_task_whose_node_alondra_is_starting_is_working() {
+    use alondra_domain_model::{Actor, AlondraStep, Command, Situation, WaitsFor};
+    let mut state = created_task();
+    execute(&mut state, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t".into(), agent_id: "a".into(), conversation: "conversation-t".into(),
+        instance: "instance-t".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+    let index = alondra_domain_model::ReadIndex::build(&state);
+    assert_eq!(index.task(&"t".into()).unwrap().situation, Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)));
+    let live = pacing_live(vec![], vec![], Some(3));
+    assert_eq!(blocks_of(&state, &live, Lang::Es), [("Trabajando".to_owned(), vec!["t".to_owned()])]);
+}
+
+// spec: task-screens/waiting-group/every-open-task-once [unit]
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig { cases: 64, failure_persistence: None, ..Default::default() })]
+    #[test]
+    fn every_open_task_is_counted_once_and_an_ended_one_is_not(picks in proptest::collection::vec(0usize..LIVE_STATES + 2, 1..12)) {
+        let mut state = quiet();
+        for n in 1..picks.len() {
+            add_task(&mut state, &format!("t-{}", n + 1), "Another", TaskState::Running);
+        }
+        for (n, pick) in picks.iter().enumerate().filter(|(_, pick)| live_state(**pick).is_none()) {
+            state.tasks.get_mut(&format!("t-{}", n + 1).into()).unwrap().state = if *pick == LIVE_STATES { TaskState::Done } else { TaskState::Cancelled };
+        }
+        let mut index = alondra_domain_model::ReadIndex::build(&state);
+        for (n, pick) in picks.iter().enumerate() {
+            if let Some(live) = live_state(*pick) {
+                index.put_live(&format!("t-{}", n + 1).into(), live);
+            }
+        }
+        let live = LiveSnapshot::default();
+        let context = RenderContext { domain: &state, index: &index, live: &live, client: Client::Tui, lang: Lang::Es,
+            transport: Transport::Loopback, cursor: "", rendered_at: "" };
+        let status = build("tasks", context).unwrap().status;
+        let count = |id: &str| status.counts.iter().find(|count| count.id == id).map_or(0, |count| count.value);
+        let open = picks.iter().filter(|pick| live_state(**pick).is_some()).count() as u32;
+        proptest::prop_assert_eq!(count("needs_you") + count("working") + count("queued"), open, "{:?}", status.counts);
+        let holding = picks.iter().filter_map(|pick| live_state(*pick)).filter(holds_a_slot).count() as u32;
+        proptest::prop_assert_eq!(count("working"), holding, "{:?}", status.counts);
+    }
+}
+
+const LIVE_STATES: usize = 12;
+
+fn live_state(pick: usize) -> Option<LiveState> {
+    use alondra_domain::{Step, Worker};
+    Some(match pick {
+        0 => LiveState::Working(Worker::Turn),
+        1 => LiveState::Working(Worker::OwnWork),
+        2 => LiveState::Working(Worker::AfterMerge),
+        3 => LiveState::Working(Worker::Alondra(Step::Starting)),
+        4 => LiveState::Working(Worker::Alondra(Step::Answering)),
+        5 => LiveState::RunningCommands,
+        6 => LiveState::WaitingCapacity(Capacity::Gate),
+        7 => LiveState::WaitingCapacity(Capacity::Disk),
+        8 => LiveState::WaitingCapacity(Capacity::Usage),
+        9 => LiveState::WaitingTask(Several::new([alondra_domain_model::TaskId::from("t-1")]).unwrap()),
+        10 => LiveState::Paused,
+        11 => LiveState::WaitingUser(Several::new([alondra_domain_model::InteractionId::from("i-1")]).unwrap()),
+        _ => return None,
+    })
+}
+
+fn holds_a_slot(live: &LiveState) -> bool {
+    use alondra_domain::Worker;
+    matches!(live, LiveState::Working(Worker::Turn | Worker::OwnWork | Worker::AfterMerge) | LiveState::RunningCommands)
+}
+
+// spec: task-screens/waiting-group/mac-subtitle [unit]
+#[test]
+fn the_mac_window_says_the_same_three_counts() {
+    let state = mix(3, 4, 2);
+    let view = render(&state, &pacing_live(vec![], vec![], Some(3)), Client::Mac, Lang::Es, "sidebar", "");
+    assert_eq!(view.status.summary, "2 en bandeja · 3 trabajando · 4 en cola");
 }
 
 /// A request that ended with `done` done tasks and `cancelled` cancelled ones.
@@ -149,9 +415,9 @@ fn ended(done: usize, cancelled: usize) -> DomainState {
     let mut state = quiet();
     state.requests.get_mut(&"r-1".into()).unwrap().title = Some("Ship it".into());
     let endings: Vec<_> = std::iter::repeat_n(TaskState::Done, done).chain(std::iter::repeat_n(TaskState::Cancelled, cancelled)).collect();
-    set_state(&mut state, "t-1", endings[0].clone());
+    set_state(&mut state, "t-1", endings[0]);
     for (n, ending) in endings.iter().enumerate().skip(1) {
-        add_task(&mut state, &format!("t-{}", n + 1), "Another", ending.clone());
+        add_task(&mut state, &format!("t-{}", n + 1), "Another", *ending);
     }
     state
 }
@@ -166,8 +432,9 @@ fn a_group_that_ended_counts_its_tasks_by_how_they_ended() {
         (0, 4, Lang::Es, "4 canceladas"),
         (2, 6, Lang::En, "2 done · 6 cancelled"),
     ] {
-        let view = render(&ended(done, cancelled), &LiveSnapshot::default(), Client::Tui, lang, "tasks?section=finished&after=0", "");
-        let row = rows_of(&view, "finished")[0];
+        let section = if done == 0 { "cancelled" } else { "finished" };
+        let view = render(&ended(done, cancelled), &LiveSnapshot::default(), Client::Tui, lang, &format!("tasks?section={section}&after=0"), "");
+        let row = rows_of(&view, section)[0];
         assert_eq!(row.badges[0].text, badge);
     }
 }
@@ -414,16 +681,16 @@ fn model_lines(view: &View, label: &str) -> Vec<String> {
 
 // spec: task-screens/model-line/one-line [unit]
 #[test]
-fn the_detail_has_one_model_line_with_the_model_in_use_and_its_effort() {
+fn the_detail_has_one_model_line_with_the_model_in_use_its_version_and_its_effort() {
     let (state, live) = running_opus();
-    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), ["Opus · alto"]);
+    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), ["Opus 5.5 · alto"]);
 }
 
 // spec: task-screens/model-line/english [unit]
 #[test]
 fn the_model_line_reads_in_english() {
     let (state, live) = running_opus();
-    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::En), "Model"), ["Opus · high"]);
+    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::En), "Model"), ["Opus 5.5 · high"]);
 }
 
 // spec: task-screens/model-line/before-it-runs [unit]
@@ -433,6 +700,43 @@ fn a_task_that_has_not_run_shows_the_model_it_was_launched_with() {
     set_state(&mut state, "t-1", TaskState::NotStarted);
     state.tasks.get_mut(&"t-1".into()).unwrap().model = launched("sonnet");
     assert_eq!(model_lines(&detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es), "Modelo"), ["Sonnet"]);
+}
+
+// spec: task-screens/model-line/exact-version [unit]
+#[test]
+fn the_model_line_says_the_version_the_node_reports() {
+    for (launch, reported, shown) in [
+        ("opus", "claude-opus-5-5", "Opus 5.5 · alto"),
+        ("opus", "claude-opus-5-6", "Opus 5.6 · alto"),
+        ("sonnet", "claude-sonnet-5-6[1m]", "Sonnet 5.6 · alto"),
+        ("haiku", "claude-haiku-4-5-20251001", "Haiku 4.5 · alto"),
+    ] {
+        let (mut state, mut live) = running_opus();
+        state.tasks.get_mut(&"t-1".into()).unwrap().model = launched(launch);
+        live.nodes[0].model = Some(reported.into());
+        assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), [shown], "{reported}");
+    }
+}
+
+// spec: task-screens/model-line/executions-say-their-version [unit]
+#[test]
+fn each_execution_of_a_task_in_stages_says_the_version_it_ran_on() {
+    use alondra_domain_model::{ExecutionRole, TaskRun, TaskStages};
+    let mut state = quiet();
+    let run = |generation: u64, role, model: &str, reported: Option<&str>| TaskRun { generation, agent: format!("agent-{generation}").as_str().into(),
+        role: Some(role), provider: Provider::Claude, account: None,
+        model: Some(TaskModel { model: model.into(), chosen_by: ModelChooser::Orchestrator }), reported: reported.map(Into::into) };
+    state.tasks.get_mut(&"t-1".into()).unwrap().stages = TaskStages {
+        staged: true,
+        runs: vec![run(1, ExecutionRole::Author, "opus", Some("claude-opus-5-6")),
+            run(2, ExecutionRole::Implementer, "sonnet", Some("claude-sonnet-5-5")),
+            run(3, ExecutionRole::Validator, "opus", None)],
+        ..TaskStages::default()
+    };
+    let shown = facts(&detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es));
+    for (label, start) in [("1. Autor", "Opus 5.6 · "), ("2. Implementador", "Sonnet 5.5 · "), ("3. Validador", "Opus · ")] {
+        assert!(shown.iter().any(|(name, value)| name == label && value.starts_with(start)), "{label}: {shown:?}");
+    }
 }
 
 const CODEX_COULD_NOT: &str = "Codex cannot serve this Sonnet-level task: No enabled compatible account is signed in with available quota; open Accounts to connect or refresh it. Requested model on the first compatible account";
@@ -495,7 +799,7 @@ fn a_task_its_requested_provider_could_not_take_keeps_the_reason_beside_the_mode
             }
         }
         for ((state, live), model, account, spanish, english) in [
-            (codex_could_not, "Opus", "Claude 2", "Codex desactivado", "Codex is disabled"),
+            (codex_could_not, "Opus 5.5", "Claude 2", "Codex desactivado", "Codex is disabled"),
             (claude_could_not, "GPT-5.5 Codex", "Codex 1", "Claude sin margen, vuelve en 2 d", "Claude has no room, back in 2 d"),
         ] {
             let es = detail(&state, &live, Client::Tui, Lang::Es);
@@ -525,7 +829,7 @@ fn a_reason_for_a_task_on_the_only_default_account_names_its_provider_never_the_
 fn a_model_changed_for_any_other_reason_shows_no_reason_line() {
     let (state, live) = routed_with("needs a stronger model", "claude-opus-5-5", on_claude_2());
     let view = detail(&state, &live, Client::Tui, Lang::Es);
-    assert_eq!(model_lines(&view, "Modelo"), ["Opus · alto"]);
+    assert_eq!(model_lines(&view, "Modelo"), ["Opus 5.5 · alto"]);
     assert!(facts(&view).iter().all(|(name, _)| name != "Motivo" && name != "Modelo solicitado"), "{:?}", facts(&view));
 }
 
@@ -710,7 +1014,7 @@ fn one_run(provider: Provider, named_account: Option<(&str, &str)>) -> DomainSta
         staged: true,
         runs: vec![TaskRun { generation: 1, agent: "author-agent".into(), role: Some(ExecutionRole::Author), provider,
             account: named_account.map(|(id, _)| AccountId::parse(id).unwrap()),
-            model: Some(TaskModel { model: "sonnet".into(), chosen_by: ModelChooser::Orchestrator }) }],
+            model: Some(TaskModel { model: "sonnet".into(), chosen_by: ModelChooser::Orchestrator }), reported: None }],
         ..TaskStages::default()
     };
     state

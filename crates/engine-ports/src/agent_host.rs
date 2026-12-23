@@ -1,3 +1,5 @@
+// implements: session-recovery/refused-launch
+// implements: task-close/session-change
 //! The port through which the engine and the providers start, adopt, stop and reclaim the local
 //! processes their agents run in, and run a provider's command line to its end. The adapter that
 //! owns those processes implements it; nobody above it sees how.
@@ -6,9 +8,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use alondra_foundation::outside::Command;
+use std::process::ExitStatus;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+/// Why a launch was refused before its host process started: `AgentHost::launch` fails with
+/// `LaunchRefusal::error`, and callers read it back with `LaunchRefusal::of`, never from its text.
+pub use alondra_provider_contract::LaunchRefusal;
 
 pub trait AgentHost: Send + Sync {
     /// Starts a host in `launch.state_dir` with the bootstrap `build` writes for it. `build` is
@@ -278,6 +285,31 @@ pub enum Retained {
     /// No process holds the lock: the host ended. The claim keeps the lock until it is retired.
     Ended(EndedHost),
 }
+
+/// Why `AgentHost::end_holders` could not claim a folder whose lock no process but this daemon
+/// holds: what holds it is a claim of Alondra's own, such as the proof of an ended host a change of
+/// session keeps, which ending holders cannot free. `end_holders` fails with `HeldByAlondra::error`,
+/// and callers read it back with `HeldByAlondra::of`, never from its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldByAlondra(pub PathBuf);
+
+impl HeldByAlondra {
+    pub fn error(self) -> io::Error {
+        io::Error::other(self)
+    }
+
+    pub fn of(error: &io::Error) -> Option<&Self> {
+        error.get_ref().and_then(|inner| inner.downcast_ref::<Self>())
+    }
+}
+
+impl std::fmt::Display for HeldByAlondra {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "the host lock of {} is held by Alondra itself", self.0.display())
+    }
+}
+
+impl std::error::Error for HeldByAlondra {}
 
 /// The folder of a host that ended, locked by this daemon, with the bootstrap it ran with.
 pub struct EndedHost {

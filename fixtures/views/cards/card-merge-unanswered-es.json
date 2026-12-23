@@ -4,12 +4,12 @@
   "view": "card",
   "key": "card:d",
   "client": "ios",
-  "version": "v6223ee520c695da4",
+  "version": "v5c47136faf4acf17",
   "cursor": "cursor-1",
   "title": "Review the result",
   "status": {
-    "version": "vce312e9bb814c3e5",
-    "summary": "1 por leer · 0 tareas trabajando",
+    "version": "vb70a8644eed5599e",
+    "summary": "1 por leer · 1 tarea trabajando",
     "summary_parts": [
       {
         "id": "to_read",
@@ -19,7 +19,7 @@
       },
       {
         "id": "working",
-        "count": 0,
+        "count": 1,
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"
       }
@@ -39,22 +39,17 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 0
+        "value": 1
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 1
       }
     ],
     "gauges": [],
@@ -126,8 +121,8 @@
                 "key": "task:t"
               },
               "state": {
-                "text": "En espera",
-                "tone": "neutral"
+                "text": "Trabajando",
+                "tone": "accent"
               }
             }
           ],

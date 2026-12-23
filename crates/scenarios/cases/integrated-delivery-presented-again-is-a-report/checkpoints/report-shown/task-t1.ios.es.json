@@ -14,8 +14,8 @@
             {
               "kind": "state",
               "label": "Estado",
-              "tone": "accent",
-              "value": "Trabajando · Turno en marcha desde las 09:01"
+              "tone": "success",
+              "value": "Entregada · Limpiando antes de cerrar"
             },
             {
               "kind": "request",
@@ -369,17 +369,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

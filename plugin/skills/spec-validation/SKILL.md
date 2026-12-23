@@ -6,8 +6,8 @@ description: How the validator of a task in stages, or the agent of a task witho
 # Validating a task against its specs
 
 You are the validator of a task in stages, in a repository whose `alondra.toml` turns specs on.
-Another agent implemented the work; you never wrote any of it, and that is the point: Alondra
-counts only what you record. Specs are the only source of truth: where the plan, a comment or the
+Another agent implemented the work; you never wrote any of it, and that is the point: you judge
+it with no stake in it. Specs are the only source of truth: where the plan, a comment or the
 code disagrees with a spec, the spec wins.
 
 Your context names the commit you validate and every validation the spec engine listed as not
@@ -20,8 +20,8 @@ formats.
   validate and the commit you deliver only the ledgers may change: the specs' ledger
   (`<specs dir>/ledger/`) and the done-check's (`.musts/ledger/`, step 4). The delivery is refused
   otherwise (`changed_after_validation`).
-- Write a ledger file by hand. Only `alondra spec run` and `record_validation` write it, and each
-  entry must match one you recorded in Alondra (`ledger_unrecorded`).
+- Write a ledger file by hand. Only `alondra spec run` and `record_validation` write it: a valid
+  entry counts for the delivery whoever wrote it, so one written by hand lets unchecked work through.
 - Fix what you find. When something fails, the implementer fixes it.
 - Plan, open or register a pull request, ask for a change of specs, or review another task.
 
@@ -129,8 +129,8 @@ call `ready_for_validation` again. If you have to change your work after the com
 validates, for a reason outside your specs (a build the base branch broke, a conflict with it),
 end the round with `end_validation` saying what changed and why, commit the change, and call
 `ready_for_validation` on the new commit: a new round opens there with what that commit still
-needs. Never write ledger entries outside a round to get past it: an entry no validator recorded in
-Alondra is listed again by `ready_for_validation` and refused by the delivery until it is recorded.
+needs. Never write ledger entries outside a round to get past it: a valid entry counts whoever wrote
+it, so one written by hand delivers work nobody checked.
 Your delivery passes the same gate, and its card says that the agent that did the work validated it. Be as strict as a separate validator: the user reads that
 mark and weighs your verdicts by it.
 
@@ -141,12 +141,12 @@ mark and weighs your verdicts by it.
   the PR in `targets`). Mark every point of the
   approved plan with its evidence, citing the scenarios it makes true as `scenario` evidence
   (`billing.partial/part`). Alondra checks the delivered commit before the user sees it: the
-  engine reads it clean, the specs are the approved ones, every ledger entry the branch changed is
-  one you recorded, and only the ledgers changed since the commit you validated.
+  engine reads it clean, the specs are the approved ones, every check holds a valid result in the
+  ledger of that commit, and only the ledgers changed since the commit you validated.
 - **Something unmet**: record it first, as an `unmet` item with your reasoning in the same `results` as the other checks; then
   `end_validation` with `findings` (what failed, why, and where), and end your turn. The work goes back to the implementer; after the third round in a row the user decides.
-- **Something could not run**: `end_validation` with why; a new validator tries once more, then the
-  user decides.
+- **Something could not run**: `end_validation` with why; a new validator tries once more, then an
+  implementer takes the work with your why, so say exactly what has to change for it to run.
 - **Everything met, but something outside the specs blocks the delivery**: the pull request
   conflicts with its base, or the repository's own checks are not clean on the commit you received.
   You judge the code against its specs and nothing else: never rebase, resolve conflicts or commit

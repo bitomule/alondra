@@ -2,8 +2,8 @@
 //! What the Probata library reads of a commit of a task, in words of Alondra's own: the engine
 //! that links the library answers with these, and nothing else of Alondra knows it.
 
-use alondra_domain_model::delivery_validation::{LedgerEntry, SharedLedger};
-use alondra_domain_model::{ValidationItem, ValidationKind, ValidationVerdict};
+use alondra_domain_model::delivery_validation::SharedLedger;
+use alondra_domain_model::{ValidationItem, ValidationKind};
 
 /// What Probata reads of one commit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -26,19 +26,6 @@ impl ProbataReading {
         self.checks.iter().filter(|check| check.owed()).filter_map(ProbataCheck::item).collect()
     }
 
-    /// The results the ledger holds of the checks of the branch, at the fingerprints of the commit.
-    pub fn ledger(&self) -> Vec<LedgerEntry> {
-        self.checks.iter().filter(|check| check.of_branch && check.fingerprint.is_some()).filter_map(|check| {
-            let verdict = match check.state {
-                ProbataState::Valid => ValidationVerdict::Met,
-                ProbataState::Unmet => ValidationVerdict::Unmet,
-                ProbataState::Pending => return None,
-            };
-            let item = check.item()?;
-            Some(LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict })
-        }).collect()
-    }
-
     /// The fingerprint of the check `subject` when a result of `kind` can be recorded for it.
     pub fn fingerprint(&self, subject: &str, kind: ValidationKind) -> Option<String> {
         self.item(subject).filter(|item| item.kind == kind && !item.unrecordable()).map(|item| item.inputs)
@@ -57,6 +44,12 @@ impl ProbataReading {
     /// The tests that hold no pass at their fingerprint.
     pub fn not_passed(&self) -> Vec<String> {
         self.named(|check| check.kind == ProbataKind::Test && check.owed())
+    }
+
+    /// The judgments and compositions owed that Probata gives no fingerprint, because something
+    /// they read is missing: nothing can be recorded for them.
+    pub fn unrecordable(&self) -> Vec<String> {
+        self.named(|check| matches!(check.kind, ProbataKind::Judgment | ProbataKind::Composition) && check.owed() && check.fingerprint.is_none())
     }
 
     pub fn shared_ledger(&self) -> SharedLedger {
@@ -87,8 +80,6 @@ pub struct ProbataCheck {
     pub by_person: bool,
     /// The files of the commit a judgment looks at.
     pub evidence: Vec<String>,
-    /// It rests on something the branch changed.
-    pub of_branch: bool,
     /// Whether the ledger of `origin` holds a result at the fingerprint; none without `origin`.
     pub shared: Option<bool>,
 }

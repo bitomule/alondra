@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import test from 'node:test';
 import { APP_DATA_REFUSAL, nodeVeto, refusal, SIGNING_KEY_REFUSAL, USER_COMMANDS_REFUSAL, WALK_REFUSAL, WRITABLE_DATABASE_REFUSAL } from './node-veto.js';
+import { vetoCases } from './node-veto-cases.mjs';
 
-const cases = JSON.parse(readFileSync(join(process.env.TEST_SRCDIR, process.env.TEST_WORKSPACE, 'crates/core/fixtures/node-veto-cases.json'), 'utf8'));
 const bash = (command) => refusal('Bash', { command });
 
 // spec: node-veto/refusals/user-commands [unit]
@@ -62,8 +60,8 @@ test('ordinary work runs', () => {
 
 // spec: node-veto/refusals/same-answers [unit]
 test('the host answers every shared case as the daemon does', () => {
-  assert(cases.length > 40, String(cases.length));
-  for (const { tool, input, refusal: expected } of cases) assert.equal(refusal(tool, input), expected ?? undefined, JSON.stringify({ tool, input }));
+  assert(vetoCases.length > 40, String(vetoCases.length));
+  for (const { tool, input, refusal: expected } of vetoCases) assert.equal(refusal(tool, input), expected ?? undefined, JSON.stringify({ tool, input }));
 });
 
 test('the callback denies a refused call before it runs and says nothing about any other', async () => {

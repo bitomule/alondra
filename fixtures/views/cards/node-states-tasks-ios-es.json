@@ -4,12 +4,12 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "vf97f2c1fd80328ff",
+  "version": "vd9d2ccb6d8d94a91",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "v283ccfda0f5f74f4",
-    "summary": "2 preguntas · 3 por leer · 2 tareas trabajando",
+    "version": "vce77f188d9d4ebd1",
+    "summary": "2 preguntas · 3 por leer · 3 tareas trabajando",
     "summary_parts": [
       {
         "id": "questions",
@@ -25,7 +25,7 @@
       },
       {
         "id": "working",
-        "count": 2,
+        "count": 3,
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"
       }
@@ -45,22 +45,17 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 2
+        "value": 3
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 3
+        "id": "queued",
+        "label": "en cola",
+        "value": 2
       }
     ],
     "gauges": [
@@ -111,9 +106,9 @@
       "items": [
         {
           "type": "row",
-          "id": "block:for-you",
+          "id": "block:inbox",
           "icon": "task",
-          "title": "Esperando por ti",
+          "title": "Bandeja",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -172,7 +167,7 @@
           "title": "Trabajando",
           "trailing": {
             "kind": "text",
-            "text": "2"
+            "text": "3"
           },
           "depth": 0,
           "struck": false,
@@ -284,17 +279,52 @@
                   "resolves_card": false
                 }
               ]
+            },
+            {
+              "id": "t-alpha-waiting",
+              "link": {
+                "kind": "view",
+                "key": "task:t-alpha-waiting"
+              },
+              "icon": "mission",
+              "title": "Plan the migration",
+              "subtitle": "Trabajando",
+              "badges": [
+                {
+                  "text": "Trabajando",
+                  "tone": "accent"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Arrancando",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
             }
           ]
         },
         {
           "type": "row",
-          "id": "block:waiting",
+          "id": "block:queued",
           "icon": "task",
-          "title": "En espera",
+          "title": "En cola",
           "trailing": {
             "kind": "text",
-            "text": "3"
+            "text": "2"
           },
           "depth": 0,
           "struck": false,
@@ -329,41 +359,6 @@
                   "id": "activity",
                   "icon": "notice",
                   "title": "Espera a «Restore the native review experience» · Polish the Alondra beta",
-                  "depth": 0,
-                  "struck": false
-                }
-              ]
-            },
-            {
-              "id": "t-alpha-waiting",
-              "link": {
-                "kind": "view",
-                "key": "task:t-alpha-waiting"
-              },
-              "icon": "task",
-              "title": "Plan the migration",
-              "subtitle": "En espera",
-              "badges": [
-                {
-                  "text": "En espera",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "Demo Garden",
-                  "tone": "neutral"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "Arrancando",
                   "depth": 0,
                   "struck": false
                 }
@@ -427,7 +422,7 @@
     },
     {
       "id": "finished",
-      "title": "Completadas",
+      "title": "Entregadas",
       "count": 1,
       "collapsed": true,
       "items": [],
@@ -450,6 +445,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Canceladas",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

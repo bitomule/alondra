@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! Every card type keeps its contract: a card that fits it is accepted, one that breaks a rule is
 //! refused naming the rule and the field, and the real cases of the card audit can no longer be
 //! made.
@@ -65,6 +66,7 @@ fn sample(kind: SystemCardKind) -> SystemCard {
         K::SessionNeverStarts => SystemCard::SessionNeverStarts { account: "Work".into() },
         K::WorktreeUnrecoverable => SystemCard::WorktreeUnrecoverable,
         K::NewSessionCancelled => SystemCard::NewSessionCancelled,
+        K::LaunchRefusedAnew => SystemCard::LaunchRefusedAnew { cause: alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge },
         K::TurnEnded => SystemCard::TurnEnded,
         K::Stalled => SystemCard::Stalled,
         K::SessionEnded => SystemCard::SessionEnded,
@@ -284,7 +286,7 @@ fn a_refusal_of_a_card_names_its_type_even_when_only_a_field_is_too_long() {
     let error = refused(&mut s, agent(), Command::AskQuestion {
         attachments: vec![], interaction_id: "q".into(), scope: Scope::Task { task_id: "t".into() },
         recipient: Recipient::User, body: "Which?".into(), blocking: false,
-        card: CardSpec::new(CardKind::Decide, "Pick one").why(&"w".repeat(CardSpec::WHY_MAX + 1)),
+        card: CardSpec::new(CardKind::Decide, "Pick one").why("w".repeat(CardSpec::WHY_MAX + 1)),
         options: vec![option("a"), option("b")],
     });
     assert_eq!(error.code, "invalid_input");

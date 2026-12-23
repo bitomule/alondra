@@ -30,6 +30,7 @@ pub mod schedule_clock;
 pub mod secret_files;
 pub mod sign_in_returns;
 pub mod spec_worktree;
+pub mod volume_adoption;
 pub mod worktree;
 pub mod worktrees_root;
 
@@ -167,7 +168,7 @@ impl Accounts for MacAccounts {
     fn shares_sessions(&self, home: &Path, user_home: &Path, default_profile: Option<&Path>, one: &AccountId, other: &AccountId) -> bool {
         claude_account::shares_sessions(home, user_home, default_profile, one, other)
     }
-    fn probe_codex(&self, command: std::process::Command, account: AccountKey, now: alondra_foundation::Millis, accept: Accept<'_>) -> Result<ProbeReport, String> {
+    fn probe_codex(&self, command: alondra_foundation::outside::Command, account: AccountKey, now: alondra_foundation::Millis, accept: Accept<'_>) -> Result<ProbeReport, String> {
         codex_account::probe_matching(command, account, now, accept)
     }
     fn retained_codex_thread(&self, executable: &Path, environment: &std::collections::BTreeMap<String, String>, thread: &str, directory: &Path) -> Result<bool, String> {
@@ -307,6 +308,12 @@ impl Worktrees for GitWorktrees {
     }
     fn capture_root(&self, path: &Path) -> Result<WorktreesRoot, String> {
         worktrees_root::capture(path)
+    }
+    fn adopt_volume<'a>(&'a self, home: &'a Path) -> Git<'a, Result<Option<WorktreesRoot>, String>> {
+        Box::pin(async move {
+            let home = home.to_path_buf();
+            alondra_core::clock::spawn_blocking(move || volume_adoption::adopt_on_this_mac(&home)).await.map_err(|why| why.to_string())?
+        })
     }
     fn final_refusal<'a>(&'a self, state: &'a DomainState, session_id: &'a str, task: &'a TaskId, targets: &'a [DeliveryTarget], limit: Duration) -> Git<'a, Option<DomainError>> {
         Box::pin(async move { worktree::final_refusal(&(self.claude_home)(), state, session_id, task, targets, limit).await })

@@ -4,12 +4,12 @@
   "view": "card",
   "key": "card:d",
   "client": "mac",
-  "version": "v7ffa6c22eee23710",
+  "version": "va3ff7afb25b1471e",
   "cursor": "cursor-1",
   "title": "Review the result",
   "status": {
-    "version": "v7780f04c92dd9d5e",
-    "summary": "1 to read · 0 tasks working",
+    "version": "v7eddd7aa3e0c7391",
+    "summary": "1 to read · 1 task working",
     "summary_parts": [
       {
         "id": "to_read",
@@ -19,7 +19,7 @@
       },
       {
         "id": "working",
-        "count": 0,
+        "count": 1,
         "one": "{count} task working",
         "other": "{count} tasks working"
       }
@@ -39,22 +39,17 @@
       {
         "id": "working",
         "label": "working",
-        "value": 0
+        "value": 1
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
+        "id": "queued",
+        "label": "queued",
         "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
-        "value": 1
       }
     ],
     "gauges": [],
@@ -127,8 +122,8 @@
                 "key": "task:t"
               },
               "state": {
-                "text": "Waiting",
-                "tone": "neutral"
+                "text": "Working",
+                "tone": "accent"
               }
             }
           ],

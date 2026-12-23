@@ -152,7 +152,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -1288,6 +1288,15 @@ fn closed_request_prevents_reopening_its_terminal_task() {
 }
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
+}
+#[test]
+fn only_the_user_chooses_automatic_merge_for_a_request() {
+    let mut s = fixture();
+    reject_unchanged(&mut s, orchestrator(), Command::CreateRequest { request_id: "o".into(), body: "Ship the fix".into(), auto_merge: true, maintenance: false, message: false }, "forbidden");
+    exec(&mut s, orchestrator(), Command::CreateRequest { request_id: "o".into(), body: "Ship the fix".into(), auto_merge: false, maintenance: false, message: false }).unwrap();
+    assert!(!s.requests[&"o".into()].auto_merge);
+    exec(&mut s, user(), Command::CreateRequest { request_id: "u".into(), body: "Ship the fix".into(), auto_merge: true, maintenance: false, message: false }).unwrap();
+    assert!(s.requests[&"u".into()].auto_merge);
 }
 #[test]
 fn a_request_that_needed_no_task_closes_with_its_answer_title_or_withdrawal() {
@@ -3310,9 +3319,11 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordCancelledNewSession { .. } => 174,
         Command::RecordTurnHolds { .. } => 175,
         Command::AskJudgment { .. } => 176,
+        Command::ReturnSlots { .. } => 177,
+        Command::RecordRunModel { .. } => 178,
     }
 }
-const COMMAND_KINDS: usize = 177;
+const COMMAND_KINDS: usize = 179;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3357,6 +3368,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::MoveNode { agent_id: ids.agent.into(), event: NodeEvent::Resumed}, false),
         (Command::RecordLastWords { agent_id: ids.agent.into(), text: "Done for now".into() }, false),
         (Command::RecordDiskRoom { short: true }, true),
+        (Command::ReturnSlots { task_ids: [ids.task.into()].into() }, true),
         (Command::RecordTurnHolds { holds: [(ids.task.into(), crate::TurnHold::Memory)].into() }, true),
         (Command::AdvanceOrchestratorGeneration { generation: 1 }, true),
         (Command::BindOrchestratorSession { session_id: ids.agent.into() }, true),
@@ -3457,6 +3469,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::PauseQueuedTask { task_id: ids.task.into(), at: 1 }, false),
         (Command::ResumeQueuedTask { task_id: ids.task.into() }, false),
         (Command::RecordTaskStages { task_id: ids.task.into(), staged: false, reason: "Small".into(), selections: Default::default() }, false),
+        (Command::RecordRunModel { task_id: ids.task.into(), agent: "agent".into(), model: "claude-opus-5-6".into() }, false),
         (Command::ProposeSpecs { task_id: ids.task.into(), level: crate::SpecLevel::Light, files: vec![], check: Default::default() }, false),
         (Command::ReviseSpecs { task_id: ids.task.into(), expected: 1, level: crate::SpecLevel::Light, files: vec![], check: Default::default() }, false),
         (Command::RecordSpecSettings { task_id: ids.task.into(), problem: None }, false),
@@ -3472,7 +3485,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::EndValidation { task_id: ids.task.into(), findings: "It fails".into() }, false),
         (Command::RecordDeliveredValidation { task_id: ids.task.into(), validation: Default::default() }, false),
         (Command::RecordCommitReading { task_id: ids.task.into(), reading: crate::CommitReading { commit: "a".repeat(40), worktree: false, specs: true, owed: vec![], problems: vec![],
-            ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } }, false),
+            since: None, changed: vec![], base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } }, false),
         (Command::BeginStageHandover { task_id: ids.task.into(), expected_selection: "fixture".into(), transition: "stage".into(), pending: alondra_core::model_selection::PendingTaskSelection {
             account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Claude),
             model: alondra_core::model_selection::ModelSelection { model: alondra_core::model_selection::ModelKey { provider: alondra_core::accounts::Provider::Claude, model: "fixture".into() }, reasoning_effort: None, catalog_revision: "fixture".into() }, reason: "The implementer takes it over".into(),

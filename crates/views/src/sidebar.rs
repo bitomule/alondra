@@ -1,3 +1,4 @@
+// implements: task-screens
 use super::{
     BuildError, Client, Icon, Item, Label, Notice, RenderContext, Tone, Trailing, View, common,
     text::{t, tf},
@@ -142,12 +143,14 @@ pub(super) fn build(context: &RenderContext<'_>) -> Result<View, BuildError> {
             action: Some(action),
         })],
     ));
+    let activity = super::activity_counts(context);
     view.status.summary = tf!(
         context.lang,
-        "{pending_count} pending · {running_count} in progress",
-        "{pending_count} pendientes · {running_count} en marcha",
-        pending_count = pending.len(),
-        running_count = super::tasks::in_progress(context).count()
+        "{inbox} in inbox · {working} working · {queued} queued",
+        "{inbox} en bandeja · {working} trabajando · {queued} en cola",
+        inbox = activity.needs_you,
+        working = activity.working,
+        queued = activity.queued
     );
     view.status.version = super::version(&view.status);
     Ok(view)

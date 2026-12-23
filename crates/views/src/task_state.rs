@@ -1,3 +1,4 @@
+// implements: task-screens
 //! One task in the words of the Tasks list: one of seven states, the one reason that explains it, since when that
 //! reason holds, and the block of the list it belongs to. The state is read from the task's `Situation`, computed
 //! once in core; nothing here decides it again.
@@ -110,6 +111,12 @@ impl Presentation {
         self
     }
 
+    /// A task on its own slot while Alondra does something for it reads as working, and still says what.
+    fn on_its_slot(self, lang: super::Lang) -> Self {
+        let label = StateLabel::Working;
+        Self { label, state: label.text(lang).into(), tone: Tone::Accent, icon: Icon::Mission, block: Block::InProgress, fact_in_state: true, ..self }
+    }
+
     fn new(state: StateFact, tone: Tone, block: Block, lang: super::Lang) -> Self {
         let (label, fact) = match state {
             StateFact::Working(now) => (StateLabel::Working, Some(now.text(lang))),
@@ -129,7 +136,7 @@ impl Presentation {
             StateLabel::Waiting | StateLabel::Paused => Icon::Task,
         };
         let reason = (label != StateLabel::Working).then(|| fact.clone()).flatten();
-        Self { label, state: label.text(lang).into(), tone, icon, fact, reason, since: None, block, tally: Tally::Waiting, queue: None, fact_in_state: false }
+        Self { label, state: label.text(lang).into(), tone, icon, fact, reason, since: None, block, tally: Tally::Queued, queue: None, fact_in_state: false }
     }
 }
 
@@ -139,19 +146,18 @@ pub(super) fn situation(task: &Task, context: &RenderContext<'_>) -> Situation {
         .queued_at_gate(common::gate_queued(task, context).is_some())
 }
 
-/// What the header, the Live Activity and the list count the task as: its reading's, except that a paused task
-/// whose next start already waits in the gate's queue is queued, as its situation says.
+/// The group the header, the Live Activity and the list count the task in, as its reading says.
 pub(super) fn tally(task: &Task, context: &RenderContext<'_>) -> Option<Tally> {
-    match context.reading(&task.id).and_then(TaskReading::tally) {
-        Some(Tally::Paused) if common::gate_queued(task, context).is_some() => Some(Tally::Queued),
-        other => other,
-    }
+    context.reading(&task.id).and_then(TaskReading::tally)
 }
 
 pub(super) fn present(task: &Task, context: &RenderContext<'_>) -> Presentation {
     let situation = situation(task, context);
     let mut presentation = classify(task, situation, context);
-    presentation.tally = tally(task, context).unwrap_or(Tally::Waiting);
+    presentation.tally = tally(task, context).unwrap_or(Tally::Queued);
+    if presentation.tally == Tally::Working && presentation.label == StateLabel::Waiting {
+        presentation = presentation.on_its_slot(context.lang);
+    }
     if presentation.since.is_none() {
         presentation.since = task_since(task, context);
     }
@@ -187,6 +193,7 @@ fn classify(task: &Task, situation: Situation, context: &RenderContext<'_>) -> P
                 .unwrap_or_else(|| t!(lang, "Waiting for your answer", "Espera tu respuesta").into())), Tone::Warning, Block::ForYou, lang),
         Situation::Paused => Presentation::new(StateFact::Paused(paused_fact(task, context)), Tone::Neutral, Block::Waiting, lang),
         Situation::Delivered(delivery) => delivered(task, delivery, context),
+        Situation::Working(doing) if doing != Doing::AfterMerge && context.domain.in_cleanup(task) => delivered(task, Delivery::Closing, context),
         Situation::Working(doing) => failed_merge(task, working(task, doing, context), context),
         Situation::Waiting(waits) => failed_merge(task, waiting(task, waits, context), context),
     }
@@ -207,9 +214,13 @@ pub(super) fn running_line(task: &Task, presentation: &Presentation, context: &R
     let named_by_its_fact = presentation.reason().filter(|_| interrupted || reason == RunningReason::AlondraStep).map(str::to_owned);
     let detail = if named_by_its_fact.is_some() { None } else { running_detail(task, reason, context) };
     let phrase = named_by_its_fact.unwrap_or(phrase);
+    let working = !matches!(reason, RunningReason::Disk | RunningReason::Memory | RunningReason::Turn | RunningReason::Usage
+        | RunningReason::ProviderApi | RunningReason::Tasks | RunningReason::Paused);
     let mut line = match lang {
-        super::Lang::Es => format!("En marcha · {phrase}"),
-        _ => format!("Running · {phrase}"),
+        super::Lang::Es if working => format!("En marcha · {phrase}"),
+        super::Lang::Es => format!("En cola · {phrase}"),
+        _ if working => format!("Running · {phrase}"),
+        _ => format!("Queued · {phrase}"),
     };
     if let Some(detail) = detail {
         line = format!("{line} · {detail}");

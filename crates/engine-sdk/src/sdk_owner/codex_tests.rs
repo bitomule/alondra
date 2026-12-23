@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The owner's tests with Codex nodes, on the Codex host model or, with the feature real-hosts, the
 //! real Codex host and a fake native Codex.
 use alondra_engine_live::node_reports::ReportsOf as _;
@@ -1931,6 +1932,7 @@ async fn a_task_moved_while_the_gate_has_no_room_waits_for_room_without_a_card_a
         chosen_by:ModelChooser::Orchestrator,reason:None,title:"Codex release notes".into(),provider:Some(Provider::Codex),tags:None,
     }).unwrap();
     slice.settle(&mut driver);
+    slice.give_slots_back(&[TASK]);
     slice.domain.add_sdk_owner(Owner::spawn(driver));
     let limit=|slots|slice.domain.admission().tune(crate::admission::Tuning{spacing:0,limit:Some(crate::admission::Limit::Fixed(slots))});
     limit(0);
@@ -2469,6 +2471,7 @@ async fn a_delivery_moved_while_reviewed_waits_for_the_user_and_starts_on_the_ne
     assert_eq!(admissions(&slice),1);
     slice.domain.admission().ignore_mac();
     slice.domain.admission().tune(crate::admission::Tuning{spacing:0,limit:Some(crate::admission::Limit::Fixed(0))});
+    slice.run(&Actor::System,"return-slot",Command::ReturnSlots{task_ids:[task.clone()].into()});
     slice.run(&user(),"send-back",Command::SubmitFeedback{merge_failure:None,attachments:vec![],presentation_id:"notes".into(),
         targets:targets.clone(),body:"Add the date".into(),instruction:alondra_domain_model::Instruction::Changes});
     assert_eq!(Slice::lifecycle(&*slice.domain).obligation().map(|o|(o.party,o.owed)), Some((alondra_domain::Party::Alondra,alondra_domain::Owed::Start)));
