@@ -3328,9 +3328,11 @@ fn variant_index(c: &Command) -> usize {
         Command::ReconcileHosts { .. } => 183,
         Command::ImportQueueTimes { .. } => 184,
         Command::RecoverStoppedTasks { .. } => 185,
+        Command::ObservePrChecks { .. } => 186,
+        Command::RecordSpecsUnwritten { .. } => 187,
     }
 }
-const COMMAND_KINDS: usize = 186;
+const COMMAND_KINDS: usize = 188;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3488,6 +3490,8 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::ReviseSpecs { task_id: ids.task.into(), expected: 1, level: crate::SpecLevel::Light, files: vec![], check: Default::default() }, false),
         (Command::RecordSpecSettings { task_id: ids.task.into(), problem: None }, false),
         (Command::RecordSpecsWritten { task_id: ids.task.into(), written: Default::default() }, false),
+        (Command::RecordSpecsUnwritten { task_id: ids.task.into(), reason: "No space left on device".into() }, false),
+        (Command::ObservePrChecks { pr_id: ids.pr.into(), head: "a".repeat(40), run: ChecksRun::Running }, false),
         (Command::RequestSpecChange { task_id: ids.task.into(), reason: "Missing case".into() }, false),
         (Command::ProposeAmendment { task_id: ids.task.into(), amendment_id: "a1".into(), files: vec![], check: Default::default(), summary: None }, false),
         (Command::ProposeDecision { task_id: ids.task.into(), decision: Default::default(), files: Default::default(), check: Default::default(), summary: None }, false),

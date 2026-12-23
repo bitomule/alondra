@@ -19,8 +19,8 @@ fn t(s: &DomainState) -> &Task {
     &s.tasks[&TaskId::from("t")]
 }
 
-fn lifecycle(s: &DomainState) -> alondra_domain::TaskLifecycle {
-    s.lifecycle_of(&"t".into()).unwrap().as_ref().clone()
+fn lifecycle(s: &DomainState) -> std::sync::Arc<alondra_domain::TaskLifecycle> {
+    s.lifecycle_of(&"t".into()).unwrap()
 }
 
 fn open_pr(s: &mut DomainState, agent: &str, number: u64) {
