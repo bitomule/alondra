@@ -2,59 +2,89 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f6dc79f3daa4e12a33d402a6fcb8d7f7",
-      "verdict": "unmet",
+      "fingerprint": "66b8ea142a8cc225da4791ba1109be87",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/slot/commands-are-working",
-          "digest": "84e997e8f974bdb61afd6053de45049a611df31ea9d2e02ee7e9135a5ce5f57d"
+          "digest": "6904797c76a995add821ac5af6630a6f62ea27a4f3c8a82c905e02de615ae476"
         },
         {
           "role": "child",
           "id": "task-flow/slot/commands-while-waiting-for-a-task",
-          "digest": "d99e179fd7697e10c47e0f48645bb6f08ac0f9b940dd67d00559f64f190b0e56"
+          "digest": "1ede8c69026c845682c7f53f516941d113391a692f8a14ca8c10dc122fd0f3f5"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/every-queued-task-shows-its-position",
+          "digest": "4d323e84a5596ef1191fa319d1bdc8eb5c8cddb0d650b0c628cedb9f1e4ef8e5"
         },
         {
           "role": "child",
           "id": "task-flow/slot/host-ends-before-its-turn",
-          "digest": "9b351129db81578b521dda64f158d84584f7f740a9174f4b4481c48d8012960b"
+          "digest": "9f176163387ccd475bbaaaba6d889d4568cbaa4c6157c97548654793aa9e2074"
         },
         {
           "role": "child",
           "id": "task-flow/slot/lapsed-task-wait-queues",
-          "digest": "de4cb85b0ad8bc580be157722e6a53f4119e7e0c6f18a98248267136a199715c"
+          "digest": "a700c6e9653e3c8c594819bc9de8c21c306cdacad1684eeca92871aafda090d8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/next-is-the-first-position",
+          "digest": "0b29c0b2cfbfa224953ad42f259577b5469edf52ba119fd5cbd8b3574c917660"
         },
         {
           "role": "child",
           "id": "task-flow/slot/old-host-exit-frees-nothing",
-          "digest": "da69af6098b643143964b75e15b70bc5f525f2a34097fd63ee0e3cd6dbbd968a"
+          "digest": "5cf6366319aad88933679b61372d83295875b99cc2bd6939e96f08c8e67c07ff"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/one-group-in-the-log",
+          "digest": "2257c01e0d9884da40baab1c328e35788f8484066b29dbc1be04749d896b3868"
         },
         {
           "role": "child",
           "id": "task-flow/slot/one-state-everywhere",
-          "digest": "55002924459aae8b480bad18056b35789a0e9cd94dd0e11683e593430179f360"
+          "digest": "d413260720185948a8f1f1e6f4bfde10095aa8b7b76b7d0132cd2780ecfc804d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/over-the-limit-in-english",
+          "digest": "dea71c919c401f5ab9e856690c36021c4b7e8a76242865d23ed53b6dd0a587d2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/over-the-limit-reads-apart",
+          "digest": "49ad9f71c2b65f86c0264b682788e1ff3b44df80b7246032f8c89665eb9d4c23"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/slot/queue-listed-in-its-order",
+          "digest": "47faec9b8b16d3f1162b17815686a9f0cfbb8c777be40aa0e34b263fed85ac90"
         },
         {
           "role": "child",
           "id": "task-flow/slot/restart-reconciles",
-          "digest": "5db1242beb3bf27832be6ef61948441955316c3198a6c28a1b43b0ee9bf858fc"
+          "digest": "9ab7ff81e166c15b1e84a14a8f7fdd4c021e08b17c000a1cd6f2cb2d1062d925"
         },
         {
           "role": "child",
           "id": "task-flow/slot/stored-grants-read",
-          "digest": "88a71e0cc2a0f6607c14ae3edfe00febcc066f3b260db9970918ce0c814b9115"
+          "digest": "1d67c9ccb62b25475e6fb510fbdf35bdfc348637bf380a8970838869d019ae14"
         },
         {
           "role": "child",
           "id": "task-flow/slot/turn-means-queued",
-          "digest": "17151b77bdcc3ffd8120d76b893411196d69423db41198a963b82a130cd92714"
+          "digest": "683675a5e8a15fec2e0c2da2665f875b73df4483ecd0bfdf080eeb8426eed0c5"
         },
         {
           "role": "child",
           "id": "task-flow/slot/user-wait-is-not-queued",
-          "digest": "b9d4ea071158898332839e52fcc0809b2622de1282243afa1a2556a6f2d2860c"
+          "digest": "0bedd6050c24cbebccee025440391fd3378b660e3292cdfdc8bd1c47afc377a2"
         },
         {
           "role": "parent",
@@ -62,6 +92,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "f6dc79f3daa4e12a33d402a6fcb8d7f7",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "2bdd870a179105d029eabdbc3712ff2d",
