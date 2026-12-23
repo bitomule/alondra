@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ada18286b07fec36088d0805540455c4",
+      "fingerprint": "aba7f6887f3e65ee4159b800bb9cb63b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "agent-host/BUILD.bazel",
-          "digest": "77413855ef20c2669096478b1a7a2780"
+          "digest": "ac88ab8d9357b8534ee3f32474527400"
         },
         {
           "role": "code",
@@ -97,6 +97,12 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ],
+      "model": "claude-sonnet-5-6"
+    },
+    {
+      "fingerprint": "ada18286b07fec36088d0805540455c4",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-6"
     },
     {
