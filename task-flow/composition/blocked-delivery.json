@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "42c5b43f95208a65c4b468abfe705873",
+      "fingerprint": "86265c33b358e8b07f83e420b06268d1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -63,6 +63,11 @@
         },
         {
           "role": "child",
+          "id": "task-flow/blocked-delivery/unrun-twice-returns-to-the-implementer",
+          "digest": "da1d4bb13eec73a595bdbd0452e60822708afeb24d16d32a2e88bb7b5b989222"
+        },
+        {
+          "role": "child",
           "id": "task-flow/blocked-delivery/validates-only-what-changed",
           "digest": "db4e451dc1aaab790302dd1b762ed50e998b33d9855a5a2aa259236abe41c11d"
         },
@@ -77,6 +82,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "42c5b43f95208a65c4b468abfe705873",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "090806f9d8cf4f40431b17a00541e77d",
