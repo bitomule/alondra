@@ -242,6 +242,7 @@ impl App {
             return false;
         };
         let pages = self.section_pages.get(&id).map_or(1, |loaded| loaded.pages);
+        self.refused.ask_again_under(&prefix(&id));
         self.load_further(&id, Goal::Pages(pages + 1), Then::Below(selected));
         true
     }
@@ -256,6 +257,7 @@ impl App {
         }) else {
             return false;
         };
+        self.refused.ask_again_under(&prefix(&id));
         self.load_further(&id, Goal::All, Then::Last);
         true
     }

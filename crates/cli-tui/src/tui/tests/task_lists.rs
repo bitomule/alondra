@@ -392,6 +392,21 @@ fn folding_and_opening_a_refused_page_asks_again() {
     assert_eq!(asked(&app, key), 2);
 }
 
+#[test]
+fn down_and_capital_g_ask_a_refused_next_page_again() {
+    let world = two_ended_groups(0, 45);
+    let mut app = world.app();
+    open_group(&mut app, &world, "cancelled");
+    go_to(&mut app, "r-quitada20");
+    press(&mut app, KeyCode::Down);
+    let key = "tasks?section=cancelled&after=20";
+    for (times, again) in [(2, KeyCode::Down), (3, KeyCode::Char('G'))] {
+        app.on_msg(Msg::ViewSection { section: "cancelled".into(), key: key.into(), result: Err(REFUSAL.into()) });
+        press(&mut app, again);
+        assert_eq!(asked(&app, key), times);
+    }
+}
+
 const OWNED: [(&str, &str); 3] = [
     ("search.rs", include_str!("../search.rs")),
     ("section_pages.rs", include_str!("../section_pages.rs")),

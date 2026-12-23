@@ -8300,7 +8300,8 @@ truth = ["memory"]
   another key is dropped. A change of the list while loading marks the load `outdated` and the group is read again
   when it ends. Moving the cursor sets `Then::Stay`. A refused page ends the load.
 - **Refused views** (`FailedViews`): a key the daemon answered with an error is not asked again on its own. It leaves
-  the set when the user asks again (typing, opening the group, moving onto its row) or when the connection comes back.
+  the set when the user asks again (typing, opening the group, moving onto its row, ↓ or G past the last loaded row of
+  an open group) or when the connection comes back.
 - **Way out**: every request thread sends an answer or an error (25 s limit), so `pending` and `loading_pages` never
   stay set; a refused key leaves by any of the user's gestures above.
 - **Concurrency**: only the main thread mutates; requests run in threads (`spawn`) and come back through a channel.
