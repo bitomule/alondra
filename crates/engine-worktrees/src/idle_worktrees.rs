@@ -33,14 +33,14 @@ fn commands_use_worktree(domain: &dyn Runtime, task: &TaskId) -> Result<bool> {
 }
 
 /// Removes each worktree of `task` that Alondra made for it, in the folder named after it, that holds
-/// no work of its own, and records it as released while idle. The caller knows no agent of the task
-/// runs.
+/// no work of its own, and records it as released while idle. One that approved specs are about to be
+/// written in stays. The caller knows no agent of the task runs.
 pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
     let _here = crate::relocation::in_place(task).await;
     let _held = IDLE_WORKTREES.lock().await;
     let used = commands_use_worktree(domain, task)?;
     let state = domain.state();
-    let Some(own) = state.tasks.get(task).filter(|own| !own.over() && !own.ending()) else { return Ok(Freed::default()) };
+    let Some(own) = state.tasks.get(task).filter(|own| !own.over() && !own.ending() && own.specs.due().is_empty()) else { return Ok(Freed::default()) };
     if used {
         log!("keeping the worktrees of {task} while it waits: a command of its node uses them");
         return Ok(Freed::default());

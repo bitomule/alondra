@@ -5,8 +5,11 @@
 //! its next turn starts with the files and the message to commit them. The write and its record
 //! are one owner transaction, so nothing reaches the execution in between. A change of role waits
 //! for them, so a new implementer always starts from the approved files. A write that fails lets
-//! the inputs through: a task never stays stopped waiting for Alondra.
+//! the inputs through: a task never stays stopped waiting for Alondra. A worktree released while the
+//! user decided comes back first: the message that the files are written is the only thing that
+//! wakes the task.
 use crate::domain_store::{Attached, StoreError};
+use crate::engine::EngineOf as _;
 use alondra_domain::ActivityView;
 use alondra_domain_model::*;
 use alondra_engine_ports::Runtime;
@@ -67,17 +70,39 @@ fn envelope(state: &DomainState, id: &str, command: Command) -> CommandEnvelope 
     CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: id.into(), expected_revision: 0, command }
 }
 
-/// What the daemon's log says of a write of approved specs that failed.
-fn failure_line(task_id: &TaskId, error: &StoreError) -> String {
-    let reason = match error {
+/// Why a write of approved specs failed, as the daemon's log says it.
+fn reason_of(error: &StoreError) -> String {
+    match error {
         StoreError::Domain(error) => error.message.clone(),
         error => format!("{error:?}"),
-    };
-    format!("the approved specs of {task_id} could not be written: {reason}")
+    }
+}
+
+/// Makes again the worktree of each resting task that is owed approved specs and whose folder was
+/// released while it waited, and writes what each resting task is owed. True when it wrote anything.
+pub async fn write_owed(domain: &dyn Runtime) -> bool {
+    restore_folders(domain).await;
+    write_due(domain)
+}
+
+async fn restore_folders(domain: &dyn Runtime) {
+    let Some(port) = domain.ports().spec_worktrees() else { return };
+    let state = domain.state();
+    let released: Vec<TaskId> = state.tasks.values()
+        .filter(|task| !task.over() && !task.specs.due().is_empty() && resting(&state, task, false))
+        .filter(|task| task.worktrees.values().any(|worktree| worktree.end == Some(WorktreeEnd::ReleasedWhileIdle)) && port.own(&state, &task.id).is_none())
+        .map(|task| task.id.clone()).collect();
+    drop(state);
+    for task in released {
+        if let Err(error) = domain.engine().restore_idle_worktrees(&task).await
+            && FAILED.lock_or_recover("the failed spec writes").insert((domain.home().to_path_buf(), task.clone())) {
+            log!("the worktree of {task} could not be made again to write its approved specs: {error:#}");
+        }
+    }
 }
 
 /// Writes what each resting task is owed and records it. True when it wrote anything.
-pub fn write_due(domain: &dyn Runtime) -> bool {
+fn write_due(domain: &dyn Runtime) -> bool {
     let Some(port) = domain.ports().spec_worktrees() else { return false };
     let owed: Vec<TaskId> = domain.state().tasks.values().filter(|task| !task.over() && !task.specs.due().is_empty()).map(|task| task.id.clone()).collect();
     let mut wrote = false;
@@ -106,7 +131,7 @@ pub fn write_due(domain: &dyn Runtime) -> bool {
             }
             Ok((None, _)) => {}
             Err(error) => {
-                log!("{}", failure_line(&task_id, &error));
+                log!("the approved specs of {task_id} could not be written: {}", reason_of(&error));
                 FAILED.lock_or_recover("the failed spec writes").insert(key);
             }
         }
