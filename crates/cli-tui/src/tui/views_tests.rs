@@ -856,6 +856,19 @@ fn settings_list_the_claude_accounts_between_general_and_mcp_servers_and_run_the
 }
 
 #[test]
+fn turning_an_account_off_says_at_once_that_it_is_being_done_while_the_mac_applies_it() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = accounts_open("accounts-ios.json");
+    select(&mut app, "Work");
+    let off = super::mcp_servers::actions(app.mcp_servers.as_ref().unwrap().selected().unwrap()).iter().position(|action| action.label == "Turn off").unwrap();
+    press(&mut app, KeyCode::Char(char::from_digit(off as u32 + 1, 10).unwrap()));
+    let (_, body) = app.posted.borrow().last().cloned().unwrap();
+    assert!(body["action_id"].as_str().unwrap().starts_with("account_disable:work@"), "{body}");
+    let flash = app.flash.as_ref().expect("the press is acknowledged before the Mac answers");
+    assert_eq!((flash.text.as_str(), flash.kind), ("Turn off…", super::FlashKind::Pending));
+}
+
+#[test]
 fn adding_an_account_asks_its_name_and_sends_it_without_signing_in() {
     crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
     let mut app = accounts_open("accounts-ios.json");
