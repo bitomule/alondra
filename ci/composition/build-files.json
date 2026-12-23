@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f43a5df56639f035594aa312fa8d3c80",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "ci/build-files/sources-by-folder",
+          "digest": "5da7e9582f6e30b5efd6649e9a60eec8b49a9b8238b7a046918c8c9b36df39fb"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ],
+      "model": "claude-sonnet-5-6"
+    }
+  ]
+}
