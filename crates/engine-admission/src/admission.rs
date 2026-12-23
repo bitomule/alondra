@@ -584,13 +584,15 @@ impl Admission {
 
     /// Whether what `task` goes on with still waits for a slot: its state waits for one and the
     /// gate has not given it one that covers it. A slot given and taken is no longer a wait.
+    /// A task that owns its slot and whose host rested waits too: the gate gives it the turn once
+    /// the Mac has room for its host.
     pub(crate) fn waits_for_slot(&self, domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
         if !state.waits_for_turn(task) || fixes_accepted_pr(domain, task) {
             return false;
         }
         let held = state.tasks.get(task).is_some_and(|task| matches!(task.turn_held, Some(TurnHold::Disk | TurnHold::Memory)));
         let inner = self.lock();
-        (held || !carries_its_slot(state, task)) && !inner.turns.contains(task) && !covered(&inner, state, task) && resume_awaiting_its_turn(&inner, state, task, alondra_core::now_millis()).is_none()
+        (held || needs_a_host(state, task) || !carries_its_slot(state, task)) && !inner.turns.contains(task) && !covered(&inner, state, task) && resume_awaiting_its_turn(&inner, state, task, alondra_core::now_millis()).is_none()
     }
 
     /// Whether a command `task` handed Alondra may start now: its task holds a slot, or the gate
