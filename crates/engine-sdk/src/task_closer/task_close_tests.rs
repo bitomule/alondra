@@ -1210,6 +1210,16 @@ async fn pause_for(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode, rea
     node.domain.join_retakes();
 }
 
+/// The node of `node` declares that its task waits for another one, which is open.
+fn wait_for_another_task(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode) {
+    use crate::engine_fixtures::sdk_node_fixture::{SDK_TASK, run};
+    let orchestrator = || Actor::Orchestrator { generation: 0 };
+    run(&node.domain, user(), Command::CreateRequest { request_id: "r-other".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
+    run(&node.domain, orchestrator(), Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "t-other".into(), request_id: "r-other".into(),
+        title: "Another task".into(), agent_id: None, review_prs: false, dependencies: Default::default(), stack: None, launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")) });
+    run(&node.domain, Actor::Agent { agent_id: node.agent().into() }, Command::WaitForTasks { task_id: SDK_TASK.into(), tasks: [TaskId::from("t-other")].into() });
+}
+
 fn idle_end(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode) -> Option<Option<WorktreeEnd>> {
     let task = TaskId::from(crate::engine_fixtures::sdk_node_fixture::SDK_TASK);
     node.domain.state().unwrap().tasks[&task].worktrees.get(node.worktree().to_str().unwrap()).map(|worktree| worktree.end)
@@ -1278,6 +1288,75 @@ async fn a_paused_node_keeps_a_worktree_with_work_of_its_own() {
         assert_eq!(idle_end(&node), Some(None), "{work}: its record is unchanged");
         node.domain.stop_sdk_owners();
     }
+}
+
+// spec: task-close/idle-worktree-release/locked-by-another-kept [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_that_comes_to_wait_keeps_a_worktree_another_program_locked() {
+    use crate::sdk_owner::fixtures::NoClaudeSessions;
+    crate::engine_tests::wired();
+    for paused in [true, false] {
+        let case = if paused { "paused by the user" } else { "waiting for another task" };
+        let mut node = if paused {
+            crate::engine_fixtures::sdk_node_fixture::SdkNode::working_in_task_worktree()
+        } else {
+            crate::engine_fixtures::sdk_node_fixture::SdkNode::in_task_worktree("Write the notes")
+        };
+        let dir = node.worktree();
+        std::fs::write(dir.join("a.rs"), "fn a() {}\n").unwrap();
+        git::commit(&dir);
+        git::forget_own_commits(&dir);
+        git::lock_by_other(&dir, OTHERS_REASON);
+        let asked = |node: &crate::engine_fixtures::sdk_node_fixture::SdkNode| {
+            let state = node.domain.state().unwrap();
+            state.interactions.values().filter(|card| state.open(card) && !state.node_pause_card(&card.id)).map(|card| card.id.clone()).collect::<Vec<_>>()
+        };
+        let (before, cards) = (files_of(&dir), asked(&node));
+        let closer = if paused {
+            node.hand_to_daemon().await;
+            pause_for(&node, PauseReason::ByUser).await;
+            None
+        } else {
+            wait_for_another_task(&node);
+            crate::engine_fixtures::sdk_node_fixture::settle(&mut node.driver);
+            let closer = tokio::spawn(crate::task_closer::run(node.domain.clone(), Arc::new(NoClaudeSessions), Timing::new(None)));
+            node.driver.release_host().unwrap();
+            node.domain.sdk_owners().driven_by_hand.lock().unwrap().remove(node.driver.agent());
+            node.driver.let_go();
+            until_quiet(&node.domain).await;
+            Some(closer)
+        };
+        assert_eq!(files_of(&dir), before, "{case}: every file stays");
+        assert_eq!(git::reason_of_other(&dir).as_deref(), Some(OTHERS_REASON), "{case}");
+        assert_eq!(idle_end(&node), Some(None), "{case}: its record is unchanged");
+        assert_eq!(asked(&node), cards, "{case}: nobody is asked about the worktree");
+        if let Some(closer) = closer {
+            closer.abort();
+            let _ = closer.await;
+        }
+        node.domain.stop_sdk_owners();
+    }
+}
+
+// spec: task-close/idle-worktree-release/locked-by-another-kept [unit]
+// spec: task-close/idle-worktree-release/lock-gone-released [unit]
+#[tokio::test]
+async fn a_start_keeps_a_waiting_tasks_locked_worktree_and_releases_it_once_the_lock_is_gone() {
+    let world = World::undelivered();
+    let root = crate::test_support::Directory::new();
+    let dir = world.never_started("t1", &root);
+    git::lock_by_other(&dir, OTHERS_REASON);
+    let before = files_of(&dir);
+    world.start().await;
+    assert_eq!(files_of(&dir), before, "every file stays");
+    assert_eq!(git::reason_of_other(&dir).as_deref(), Some(OTHERS_REASON));
+    assert_eq!(world.end_of("t1", &dir), Some(None), "its record is unchanged");
+    world.assert_no_card("locked by another program");
+
+    git::unlock_by_other(&dir);
+    world.start().await;
+    assert!(!dir.exists());
+    assert_eq!(world.end_of("t1", &dir), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
 }
 
 // spec: task-close/idle-worktree-release/published-commits-released [unit]
