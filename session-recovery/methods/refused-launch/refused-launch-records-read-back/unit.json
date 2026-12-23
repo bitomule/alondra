@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0609d2f06cf084e10b71b64ef8a69c61",
+      "fingerprint": "36ef12b80c0174ae72873a110f46caee",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "c315f3d65020c574d570c0c92212997d"
+          "digest": "cf5d50195063668da907eab34a8a5427"
         },
         {
           "role": "implementation",
@@ -94,12 +94,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "f7c2dc38837a42232bcbde1280861a7e"
+          "digest": "8117c28786ab3d5077bfe7b8d947a85e"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_refresh.rs",
-          "digest": "7f22abee9d9ba3fa7a27437383de4aaf"
+          "digest": "ce30d7f907d5f5c77c567715fb21e413"
         },
         {
           "role": "implementation",
@@ -130,6 +130,11 @@
           "role": "implementation",
           "id": "crates/scenarios/cases/host-exits-cleanly-without-its-session/scenario.toml",
           "digest": "26e2b06a2fc1c54edb88ce274563979e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/message-to-a-task-whose-inherited-folder-was-deleted/scenario.toml",
+          "digest": "d73d3f4a1fb176fd7e37d21b83b920c4"
         },
         {
           "role": "implementation",
@@ -177,6 +182,11 @@
           "digest": "fcdd8271e8f4eeeee931b1cd122f60fe"
         }
       ]
+    },
+    {
+      "fingerprint": "0609d2f06cf084e10b71b64ef8a69c61",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d6435d15515bebed3a5590fb86646a0b",
