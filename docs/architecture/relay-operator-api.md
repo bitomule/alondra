@@ -1,4 +1,5 @@
 # Relay operator API
+<!-- implements: relay -->
 
 The relay (`crates/relay`) holds devices, pairings and pushes. Who may still use it is decided by an
 account service beside it. That service talks to the relay through the operator API, and the relay

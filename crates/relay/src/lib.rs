@@ -2992,6 +2992,7 @@ mod http_tests {
         drop(url);
     }
 
+    // spec: relay/device-registry/write-that-replaced-nothing [unit]
     #[tokio::test]
     async fn a_registry_write_that_replaced_nothing_is_503_and_the_retry_succeeds_without_a_restart() {
         for mac_registration in [true,false] {
@@ -3040,6 +3041,7 @@ mod http_tests {
         }
     }
 
+    // spec: relay/device-registry/previous-schema-kept [unit]
     #[tokio::test]
     async fn a_registry_from_the_previous_schema_keeps_its_closed_accounts_and_removals() {
         let key = SigningKey::from_slice(&[75u8; 32]).unwrap();
@@ -3066,6 +3068,7 @@ mod http_tests {
         handle.abort();
     }
 
+    // spec: relay/device-registry/one-relay-per-registry [unit]
     #[tokio::test]
     async fn only_one_relay_serves_a_registry_at_a_time() {
         let keys = Router::new().route("/jwks", get(|| async { include_str!("../tests/fixtures/jwks.json") }));

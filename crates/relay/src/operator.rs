@@ -4,6 +4,7 @@
 //! source configured, the relay also reads the complete list of removals from it on start,
 //! after a gap in their numbers, and periodically. `docs/architecture/relay-operator-api.md`
 //! is the contract.
+// implements: relay
 
 use crate::auth::{Removal, RemovalsApplied};
 use crate::{Server, error};
