@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "94ae6fad3890e9e5cc4e7eeff2146ed8",
+      "fingerprint": "6a0026f14447c38f8f37dbce41b0f74a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "6f2c28201f8c79fa9f1a7e5ff346610b"
+          "digest": "06440c0a61c3bd784470c60cf91a0278"
         },
         {
           "role": "implementation",
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/slot.rs",
-          "digest": "d27606a76395fe8fb6fc9657dcc61f0c"
+          "digest": "fa128b84df9161502661f9dabc0d15a7"
         },
         {
           "role": "implementation",
@@ -244,12 +244,12 @@
         {
           "role": "implementation",
           "id": "crates/machine-model/src/lib.rs",
-          "digest": "9cbfbc3156defc79275adae944535e59"
+          "digest": "f443949970d6e6d3d62fb8ce890ebed8"
         },
         {
           "role": "implementation",
           "id": "crates/machine-model/src/world.rs",
-          "digest": "5cc7817a6c35ffe0395f63858c165305"
+          "digest": "9665694697cf0459390d6d655060c84b"
         },
         {
           "role": "implementation",
@@ -314,7 +314,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "af0b6a1c3f18dc1079be540daef34e66"
+          "digest": "a17f36e8f7a85037e1bb3df29d75112c"
         },
         {
           "role": "method",
@@ -329,9 +329,14 @@
         {
           "role": "test",
           "id": "crates/engine-admission/src/command_slot_tests.rs",
-          "digest": "eae1b930154f091973af179f066af75b"
+          "digest": "a56e31975076d49e06d929b9f3e39a59"
         }
       ]
+    },
+    {
+      "fingerprint": "94ae6fad3890e9e5cc4e7eeff2146ed8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "731eab0f1d1caae9fdd4329ff73ee325",
