@@ -367,7 +367,7 @@ fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
         ));
     }
     let withdraw_fields = json!({"interaction_id":{"type":"string"}});
-    tools.push(domain_tool("withdraw", "Withdraw one of your own cards that no longer needs an answer. An answered card cannot be withdrawn.", withdraw_fields.clone(), &["interaction_id"]));
+    tools.push(domain_tool("withdraw", "Withdraw a card that no longer needs an answer: one of your own, or one an earlier session of your Task wrote. An answered card cannot be withdrawn.", withdraw_fields.clone(), &["interaction_id"]));
     tools.push(domain_tool("withdraw_question", "Alias of withdraw.", withdraw_fields, &["interaction_id"]));
     let mut clarification_fields = json!({"id":{"type":"string","description":"The card the user asked you to clarify"},
         "replacement":{"type":"object","properties":{"tool":{"type":"string","enum":["ask","request_action","request_input","request_test","present_result"]},"arguments":{"type":"object","additionalProperties":true,"description":"The arguments of that tool, as you would call it"}},"required":["tool","arguments"],"additionalProperties":false}});
