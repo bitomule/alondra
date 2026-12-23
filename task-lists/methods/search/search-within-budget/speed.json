@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1e403a94f311001442e46c62d6b1cb3c",
+      "fingerprint": "9cc13e9e2b827cf2fd81cf577d07b078",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -299,7 +299,7 @@
         {
           "role": "runner-input",
           "id": "crates/core/src/lib.rs",
-          "digest": "8d3d47104036c8244bb8aaeb85e9b577"
+          "digest": "3becd5afa99feef90fdf519134e53e19"
         },
         {
           "role": "runner-input",
@@ -560,11 +560,6 @@
           "role": "runner-input",
           "id": "crates/core/src/text.rs",
           "digest": "82952ca332e9fecfea61f7b8041d53a8"
-        },
-        {
-          "role": "runner-input",
-          "id": "crates/core/src/unrecorded_worktrees.rs",
-          "digest": "6cfa048a66ce2664159db3863889e2a8"
         },
         {
           "role": "runner-input",
@@ -1359,7 +1354,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/provider_access.rs",
-          "digest": "96576cb5b1df93c1a96655776d22047c"
+          "digest": "b22ff65832a2dd1ece46417c1b2ae6ef"
         },
         {
           "role": "runner-input",
@@ -2049,7 +2044,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/worktrees.rs",
-          "digest": "3c7b694fda9e7104af23282a4fd205dd"
+          "digest": "511bc816d627ba031af01d85c3ba9047"
         },
         {
           "role": "runner-input",
@@ -3074,7 +3069,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/tests.rs",
-          "digest": "3b75088cfb54bc369cfdf33534523c31"
+          "digest": "d216577b2aa6a702fde8b8edf888fd10"
         },
         {
           "role": "runner-input",
@@ -3177,6 +3172,11 @@
           "digest": "1e63e34c4dad55d22796bb5029a39db6"
         }
       ]
+    },
+    {
+      "fingerprint": "1e403a94f311001442e46c62d6b1cb3c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0d1fe16bf4bb5e89f8d71bf6ddc14b6b",
