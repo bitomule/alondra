@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e9dce753a6677ff192706245a9c9c641",
+      "fingerprint": "fb5a75336ecc2b531da7e33776f738f1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,11 +15,6 @@
           "role": "implementation",
           "id": "crates/cli/src/doctor/checks.rs",
           "digest": "d8a8ea067a6f6608c0e4d186b4ac9959"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/cli/src/doctor/system.rs",
-          "digest": "07ebed3e9c8975f094c5214be04770c0"
         },
         {
           "role": "implementation",
@@ -49,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/core/src/worktree_volume.rs",
-          "digest": "8523abd77e81161404463c9e4394e79e"
+          "digest": "f6ae10d3ace340b5577e235752ab3fd9"
         },
         {
           "role": "implementation",
@@ -73,11 +68,6 @@
         },
         {
           "role": "implementation",
-          "id": "crates/system/src/launch_worktree.rs",
-          "digest": "7c6d168b7bf92b0b1fcdbcd2e4821f8e"
-        },
-        {
-          "role": "implementation",
           "id": "crates/system/src/volume_adoption.rs",
           "digest": "935287b55b0591a1ec01b72a452f6b38"
         },
@@ -89,7 +79,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "9eeb10842fead60d3da3501af13201dd"
+          "digest": "ac24c8923c17e4941e7c16fb341f9efc"
         },
         {
           "role": "runner",
@@ -98,10 +88,15 @@
         },
         {
           "role": "test",
-          "id": "crates/system/src/launch_worktree.rs",
-          "digest": "7c6d168b7bf92b0b1fcdbcd2e4821f8e"
+          "id": "crates/system/src/launch_worktree_placement_tests.rs",
+          "digest": "4a7de6ec47cb7b6e24cf4068ae6950e1"
         }
       ]
+    },
+    {
+      "fingerprint": "e9dce753a6677ff192706245a9c9c641",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8d5708d8ffe24a11fd2c993daacaedcd",
