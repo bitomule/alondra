@@ -36,7 +36,8 @@ use alondra_domain_model::{
     Actor, AgentId, CardKind, CardSpec, ContentKind, Command, CommandEnvelope, CommandOutcome, DecisionPrompt, DomainEffect, DeliveryTarget, DomainState, Hold,
     Instruction, InteractionId, InteractionPayload, LaunchPlan, LifecycleRecord, NODE_PAUSE_RESUME, NodeEnd, NodeEvent,
     PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, PlanReviewOutcome, QuestionOption, ReadIndex, Recipient, RuntimeObservation, STALL_ATTEMPTS, Scope,
-    StallOutcome, TaskId, TaskPriority, is_stall_case, AuthorizationId, MergeAttemptState, MergeMethod, PrId, PrState,
+    StallOutcome, TaskId, TaskPriority, is_stall_case, AuthorizationId, MergeAttemptState, MergeMethod, MergeVerdict, PrAddressVerdict, PrId, PrRead, PrState,
+    ProviderLocator, ProviderPrKey,
 };
 use alondra_core::accounts::{AccountBilling, AccountId, AccountKey, AccountState, AccountStatus, Provider};
 use alondra_core::model_selection::{AccountModelCatalog, CatalogModel, MoveRefused};
@@ -473,12 +474,14 @@ impl Machine {
     }
 
     /// The machine with nobody acting: the provider ends what it runs as documented, and Alondra's
-    /// loops and its clock go on, for at most two hours. `each` judges every pass.
+    /// loops and its clock go on, for at most two hours. An input a session was handed and has not
+    /// taken is still on its way: the rest goes on until the session takes it or Alondra finds the
+    /// host silent, so it never cuts what the next minutes settle. `each` judges every pass.
     fn rest(&mut self, mut each: impl FnMut(&Machine)) {
         let end = self.world.now + REST;
         let mut quiet_since = self.world.now;
         let mut revision = self.revision();
-        while self.world.now < end {
+        while self.world.now < end || self.world.now < end + QUIET && self.world.hosts.values().any(|host| host.alive && host.offered.is_some()) {
             self.world.now += PASS;
             self.provider_goes_on();
             self.pass();
@@ -568,6 +571,7 @@ impl Machine {
             moved |= self.hand_decisions();
             moved |= self.consume_inputs_in_turn();
             moved |= self.close_hosts_of_ended_nodes();
+            moved |= self.read_pull_requests();
             moved |= self.merge_authorized();
             moved |= self.close_ending();
             moved |= self.close_cleaned();
@@ -1473,6 +1477,32 @@ impl Machine {
         let state = self.state();
         let pr = state.pull_requests.values().find(|pr| pr.task_id == *task && pr.state == PrState::Open)?;
         Some(vec![DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: pr.head.clone() }])
+    }
+
+    /// GitHub answers which pull request each new record is and that it can merge, as the daemon's
+    /// first read of it records: until then Alondra refuses to accept or merge it.
+    fn read_pull_requests(&mut self) -> bool {
+        let state = self.state();
+        let unread: Vec<(PrId, String, u64)> = state.pull_requests.values().filter(|pr| pr.is_tracked() && pr.identity.is_unverified())
+            .map(|pr| (pr.id.clone(), pr.repository.clone(), pr.number)).collect();
+        let mut moved = false;
+        for (pr_id, repository, number) in unread {
+            moved |= self.run(Actor::System, Command::ObservePrAddress {
+                pr_id, read: PrRead::Address { repository: repository.clone() }, read_started_at: self.world.now,
+                verdict: PrAddressVerdict::Confirmed {
+                    key: ProviderPrKey(number.to_string()), locator: ProviderLocator(format!("PR_{number}")), current_repository: repository, branch: None,
+                },
+            }).is_ok();
+        }
+        let state = self.state();
+        let unjudged: Vec<(PrId, String)> = state.pull_requests.values()
+            .filter(|pr| pr.is_tracked() && pr.state == PrState::Open)
+            .filter(|pr| state.merge_verdicts.get(&pr.id).is_none_or(|observed| observed.head != pr.head))
+            .map(|pr| (pr.id.clone(), pr.head.clone())).collect();
+        for (pr_id, head) in unjudged {
+            moved |= self.run(Actor::System, Command::ObserveMergeVerdict { pr_id, head, verdict: MergeVerdict::mergeable() }).is_ok();
+        }
+        moved
     }
 
     /// GitHub merges what the user authorized: the merge is claimed, confirmed and observed.

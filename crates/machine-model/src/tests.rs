@@ -892,3 +892,48 @@ fn a_delivery_sent_back_whose_node_keeps_stopping_waits_for_the_user() {
     };
     assert_eq!(judge(&history).ends, None);
 }
+
+/// A result the user accepts whose node opens a pull request in its cleanup turn is not over: the
+/// pull request is the user's to review, and accepting it again ends the task.
+#[test]
+fn a_pull_request_opened_while_the_node_cleans_up_never_leaves_the_task_closing_for_good() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::Deliver, Turn::OpenPr], slots: 1, depends: None, moves_slots: false,
+        actions: vec![Action::TurnEnds(0), Action::TurnEnds(1), Action::User(UserAct::Accept, 1), Action::TurnEnds(1), Action::User(UserAct::Accept, 1)],
+    };
+    holds(&history, |verdicts| &verdicts.ends).unwrap();
+}
+
+/// Two tasks of three stop for good with one slot, so the third gets its turn just as the two hours of the
+/// rest end, on a session that leaves its input untaken: the rest goes on until Alondra finds that host
+/// silent and the next one takes the input.
+#[test]
+fn an_input_the_session_ignored_reaches_its_turn_while_the_host_of_another_task_dies() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::Empty], slots: 1, depends: None, moves_slots: false,
+        actions: vec![Action::OrchestratorAnswers(false), Action::Slots(3), Action::Slots(1), Action::User(UserAct::Answer, 0),
+            Action::IgnoresNextInput(2), Action::Clock(300_000), Action::HostDies(0)],
+    };
+    holds(&history, |verdicts| &verdicts.answers).unwrap();
+}
+
+/// The same once the first pull request merged: the one its node opens as it cleans up is
+/// reviewed too.
+#[test]
+fn a_pull_request_opened_while_the_node_cleans_up_after_a_merge_never_leaves_the_task_closing_for_good() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::OpenPr, Turn::DeliverPr, Turn::OpenPr], slots: 3, depends: None, moves_slots: false,
+        actions: vec![Action::TurnEnds(0), Action::TurnEnds(0), Action::User(UserAct::Accept, 0), Action::TurnEnds(0)],
+    };
+    let mut machine = Machine::new(&history);
+    for action in &history.actions {
+        machine.act(action);
+    }
+    let state = machine.state();
+    let prs: Vec<_> = state.pull_requests.values().filter(|pr| pr.task_id.0 == "t-a").map(|pr| pr.state).collect();
+    assert_eq!(prs.len(), 2, "{}", with_trace(&machine, format!("{prs:?}")));
+    holds(&history, |verdicts| &verdicts.ends).unwrap();
+}

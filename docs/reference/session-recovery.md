@@ -20,6 +20,11 @@ Every end of a host has a typed outcome: it gave its result, it ended without a 
 
 Before starting a host process Alondra checks what it hands the host: its startup data must not be empty and must not exceed 64 KiB. A launch refused by one of those checks would fail the same way every time, so Alondra records it as a refused launch with its cause, not as a host it could not reach, and the task goes on by itself in a new session that starts from the task's files, as after a reset. Only if the new session's launch is refused too does the user get a card, the only one about a host that does not start. It says what failed and offers to move the task to another signed-in account of the same provider or to cancel it; Alondra never picks another account by itself and never offers "Try again" for this. A host that started and does not answer is not a refused launch: it counts as one more failure in a row, another host takes its place once it is proved dead, and the user gets no card.
 
+## A lost folder
+<!-- section: session-recovery.lost-folder-overview explains: session-recovery.lost-folder, decision:a-host-never-ends-silent -->
+
+A task's folder is recreated where it was from its branch, whether the task made it or inherited it from the task it continues. When git cannot recreate it there, the task gets a new folder on the worktrees volume from its branch, or from the default branch when its pull request is merged and the branch is gone, records it and goes on in a new session. A folder that comes back at the same path before the next launch is used as it is. A message to a task whose folder is lost is accepted and reaches its next host. Cancelling is never the only way out.
+
 ## Cards left by the previous version
 <!-- section: session-recovery.old-cards-overview explains: session-recovery.old-cards -->
 
