@@ -55,7 +55,7 @@ A pattern or a segment with no star is compared as a whole, not letter by letter
 repository of thousands of files is matched against every pattern of every component.
 
 ## Entries that remember, and branches that join
-<!-- section: spec-engine.ledger-merge-overview explains: spec-engine.ledger, spec-engine.ledger-merge, spec-cli.merge-driver, decision:ledger-entries-keep-recent-fingerprints -->
+<!-- section: spec-engine.ledger-merge-overview explains: spec-engine.ledger, spec-engine.ledger-format, spec-engine.ledger-merge, spec-cli.merge-driver, decision:ledger-entries-keep-recent-fingerprints -->
 
 How much an entry remembers depends on the ledger format the project declares in
 `alondra.toml`. With format 2, a ledger entry remembers the last 8 states it was validated at,
@@ -81,6 +81,12 @@ stale until someone runs it again.
 
 Entries written in either format always read. The next validation writes them in the format the
 project declares: a project on format 1 keeps single-state entries until it moves to format 2.
+One thing is never thrown away: recording one judgment of a scenario leaves the records of the
+other one as they were, even when there are several and the project is on format 1.
+
+Some releases wrote a format 1 entry with the same table twice, which no version can read. The
+error names the file and says how to repair it by hand: write each of those headers with double
+brackets. Nothing was lost in such a file.
 
 ## Settings, decisions and this reference
 <!-- section: spec-engine.documents explains: spec-engine.settings, spec-engine.decisions, spec-engine.reference, spec-engine.packet, decision:settings-in-one-committed-file, decision:three-levels-only-specs-rule -->
