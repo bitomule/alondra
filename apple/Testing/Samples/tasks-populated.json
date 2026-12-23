@@ -290,6 +290,10 @@
           "depth": 0,
           "struck": false,
           "subtitle": "Finished",
+          "link": {
+            "kind": "view",
+            "key": "task:t-6"
+          },
           "children": [
             {
               "type": "row",
