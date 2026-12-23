@@ -1,3 +1,4 @@
+// implements: metrics-report
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -232,6 +233,19 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             state.offered = true
             let store = Store(initialState: state) { EmptyReducer<MetricsFeature.State, MetricsFeature.Action>() }
             assertWindow(size: CGSize(width: 640, height: 2000), spanish: spanish, variants: Appearance.allCases) {
+                NavigationStack { MetricsScreen(store: store) }
+            }
+        }
+    }
+
+    func test_settings_metricsModel() throws {
+        for spanish in [false, true] {
+            let document = try document(spanish ? "metrics-model-ios-es" : "metrics-model-ios", folder: "metrics")
+            var state = MetricsFeature.State(key: ViewKey(rawValue: document.key))
+            state.document = document
+            state.offered = true
+            let store = Store(initialState: state) { EmptyReducer<MetricsFeature.State, MetricsFeature.Action>() }
+            assertWindow(size: CGSize(width: 640, height: 1600), spanish: spanish, variants: Appearance.allCases) {
                 NavigationStack { MetricsScreen(store: store) }
             }
         }

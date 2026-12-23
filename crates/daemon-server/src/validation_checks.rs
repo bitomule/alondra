@@ -1154,7 +1154,7 @@ mod tests {
     fn blocked_then_implementer(repo: &Repo, head: &str) -> DomainState {
         let mut state = validated(repo, head, true);
         let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
-        task.stages.runs.push(TaskRun { generation: 4, agent: "i".into(), role: Some(ExecutionRole::Implementer), provider: Default::default(), account: None, model: None });
+        task.stages.runs.push(TaskRun { generation: 4, agent: "i".into(), role: Some(ExecutionRole::Implementer), provider: Default::default(), account: None, model: None, reported: None });
         task.validation.rounds[0].state = RoundState::Blocked;
         state
     }
@@ -1376,7 +1376,7 @@ mod tests {
         })).expect("a task as it is stored");
         task.state = TaskState::Running;
         task.stages.staged = true;
-        task.stages.runs.push(TaskRun { generation: 3, agent: "c".into(), role: Some(role), provider: Default::default(), account: None, model: None });
+        task.stages.runs.push(TaskRun { generation: 3, agent: "c".into(), role: Some(role), provider: Default::default(), account: None, model: None, reported: None });
         task
     }
 
