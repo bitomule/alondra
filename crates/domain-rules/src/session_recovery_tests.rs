@@ -3,7 +3,7 @@
 use super::lifecycle_tests::{exec, must, sdk_turn, user, world};
 use super::*;
 use alondra_core::accounts::{AccountId, AccountState, AccountStatus, Provider};
-use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts};
+use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts, RefusedLaunchCause};
 
 fn account(id: &str, name: &str) -> AccountStatus {
     AccountStatus { antigravity: None, provider: Provider::Claude, id: AccountId::parse(id).unwrap(), name: name.into(), state: AccountState::SignedIn, native_identity: None, email: None,
@@ -289,4 +289,114 @@ fn the_try_again_of_a_card_the_previous_version_wrote_still_lets_the_task_go_on(
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: RETAKE.into(), inputs: Default::default() });
     assert!(!s.open(&s.interactions[&card]));
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
+}
+
+fn antigravity_account(id: &str, name: &str) -> AccountStatus {
+    AccountStatus { provider: Provider::Antigravity, ..account(id, name) }
+}
+
+/// Task "t" on the Antigravity account "Work", stopped because the host of its new session could
+/// not launch either, with `accounts` the accounts Alondra knows.
+fn refused_anew(accounts: Vec<AccountStatus>, cause: RefusedLaunchCause) -> (DomainState, InteractionId) {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().provider = Provider::Antigravity;
+    s.accounts = accounts;
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Alondra did not launch its host: its startup data exceeds 64 KiB".into(), quiet: false, signed_out: false, node: None,
+        cause: Some(HostLostCause::LaunchRefusedAnew { cause }) });
+    let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).expect("the task holds on a card").clone();
+    (s, card)
+}
+
+// spec: session-recovery/refused-launch/refused-launch-records-read-back [unit]
+#[test]
+fn the_refused_launch_facts_read_back_as_they_were_written_and_the_records_of_the_previous_version_read_back_unchanged() {
+    for (cause, key) in [(RefusedLaunchCause::StartupDataTooLarge, "startup_data_too_large"), (RefusedLaunchCause::StartupDataEmpty, "startup_data_empty")] {
+        let fact = FreshSessionCause::HostLaunchRefused { cause };
+        let written = serde_json::to_value(&fact).unwrap();
+        assert_eq!(written, serde_json::json!({"host_launch_refused": {"cause": key}}));
+        assert_eq!(fact.key(), "host_launch_refused");
+        assert_eq!(cause.key(), key);
+        assert_eq!(serde_json::from_value::<FreshSessionCause>(written).unwrap(), fact, "it reads back as it was written");
+        let command = Command::RecordFreshSession { task_id: "t".into(), cause: fact.clone() };
+        assert_eq!(serde_json::from_value::<Command>(serde_json::to_value(&command).unwrap()).unwrap(), command, "the journal's command reads back as written");
+        let lost = HostLostCause::LaunchRefusedAnew { cause };
+        assert_eq!(serde_json::from_value::<HostLostCause>(serde_json::to_value(&lost).unwrap()).unwrap(), lost);
+        let card = SystemCard::LaunchRefusedAnew { cause };
+        assert_eq!(serde_json::from_value::<SystemCard>(serde_json::to_value(&card).unwrap()).unwrap(), card);
+    }
+    let previous = serde_json::json!(["profile_folder_missing", "profile_recreated", "profile_not_shared", "transcript_deleted", "worktree_recreated_from_branch",
+        {"worktree_recreated_from_base": {"base": "main"}}, "resumed_session_never_started"]);
+    let read: Vec<FreshSessionCause> = serde_json::from_value(previous.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&read).unwrap(), previous, "what the previous version wrote reads back and is written again unchanged");
+    let previous_card = serde_json::json!({"kind": "session_never_starts", "account": "Work"});
+    assert_eq!(serde_json::to_value(serde_json::from_value::<SystemCard>(previous_card.clone()).unwrap()).unwrap(), previous_card);
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: "t".into(), cause: FreshSessionCause::HostLaunchRefused { cause: RefusedLaunchCause::StartupDataTooLarge } });
+    let stored = serde_json::to_value(&s.tasks[&TaskId::from("t")]).unwrap();
+    assert_eq!(serde_json::from_value::<Task>(stored).unwrap().fresh_session, Some(FreshSessionCause::HostLaunchRefused { cause: RefusedLaunchCause::StartupDataTooLarge }), "the task keeps the fact");
+}
+
+// spec: session-recovery/refused-launch/refused-launch-goes-anew [unit]
+// spec: session-recovery/refused-launch/empty-startup-data-is-refused-too [unit]
+#[test]
+fn a_refused_launch_is_recorded_on_the_task_with_its_cause_and_puts_no_card() {
+    for cause in [RefusedLaunchCause::StartupDataTooLarge, RefusedLaunchCause::StartupDataEmpty] {
+        let mut s = world();
+        sdk_turn(&mut s, "t", "a");
+        let cards = s.interactions.len();
+        must(&mut s, Actor::System, Command::RecordFreshSession { task_id: "t".into(), cause: FreshSessionCause::HostLaunchRefused { cause } });
+        assert_eq!(s.tasks[&TaskId::from("t")].fresh_session, Some(FreshSessionCause::HostLaunchRefused { cause }));
+        assert_eq!(s.interactions.len(), cards, "the user has no new card");
+    }
+}
+
+// spec: session-recovery/refused-launch/refused-new-session-card [unit]
+#[test]
+fn a_new_session_whose_launch_is_refused_too_stops_on_one_card_that_moves_it_to_another_account_or_cancels_it() {
+    let (s, card) = refused_anew(vec![antigravity_account("default", "Work"), antigravity_account("personal", "Personal"), account("other", "Claude account")], RefusedLaunchCause::StartupDataTooLarge);
+    assert_eq!(option_ids(&s, &card), ["move_to:antigravity/personal", CANCEL_TASK], "only another account of its own provider");
+    assert!(!option_ids(&s, &card).iter().any(|id| id == RETAKE), "trying again fails the same way");
+    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::LaunchRefusedAnew { cause: RefusedLaunchCause::StartupDataTooLarge }));
+    assert_eq!(s.interactions.keys().filter(|id| id.0.starts_with(HOST_LOST_PREFIX)).count(), 1, "exactly one card");
+    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
+    let shown = s.interactions[&card].card.content.as_ref().map(|content| content.body.clone()).unwrap_or_default();
+    assert!(shown.contains("startup data exceeds 64 KiB"), "the details say what failed: {shown}");
+    assert!(s.interactions[&card].card.effective_title().ends_with("stopped: its host does not start even in a new session"), "{}", s.interactions[&card].card.effective_title());
+}
+
+// spec: session-recovery/refused-launch/refused-card-without-other-account [unit]
+#[test]
+fn with_no_other_signed_in_account_of_its_provider_the_card_of_a_refused_launch_offers_only_to_cancel() {
+    let mut signed_out = antigravity_account("personal", "Personal");
+    signed_out.state = AccountState::SignedOut;
+    let (s, card) = refused_anew(vec![antigravity_account("default", "Work"), signed_out, account("other", "Claude account")], RefusedLaunchCause::StartupDataTooLarge);
+    assert_eq!(option_ids(&s, &card), [CANCEL_TASK]);
+    assert!(s.interactions[&card].card.why.ends_with("Sign in to another Antigravity account to be able to move it to it."), "{}", s.interactions[&card].card.why);
+}
+
+// spec: session-recovery/refused-launch/refused-card-move-option-moves [unit]
+#[test]
+fn choosing_the_other_account_on_the_card_of_a_refused_launch_closes_it_and_lets_the_task_go_on() {
+    let (mut s, card) = refused_anew(vec![antigravity_account("default", "Work"), antigravity_account("personal", "Personal")], RefusedLaunchCause::StartupDataTooLarge);
+    let before = s.clone();
+    let refused = exec(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: "move_to:antigravity/elsewhere".into(), inputs: Default::default() }).unwrap_err();
+    assert_eq!(refused.code, "invalid_input", "an account the card did not offer");
+    assert_eq!(s, before);
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: "move_to:antigravity/personal".into(), inputs: Default::default() });
+    assert!(!s.open(&s.interactions[&card]), "the card closes");
+    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
+}
+
+// spec: session-recovery/refused-launch/unreachable-host-keeps-try-again [unit]
+#[test]
+fn a_host_that_started_and_never_answered_keeps_try_again_and_records_no_refused_launch() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its new host could not start (the host could not be reached: connecting to the host: timed out)".into(), quiet: false, signed_out: false, node: None, cause: None });
+    let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).unwrap().clone();
+    assert_eq!(option_ids(&s, &card), [RETAKE, CANCEL_TASK]);
+    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::HostLost { signed_out: false }));
+    assert_eq!(s.tasks[&TaskId::from("t")].fresh_session, None, "no refused launch is recorded");
 }

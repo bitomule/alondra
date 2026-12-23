@@ -1,5 +1,5 @@
 @spec:antigravity.sessions
-@decision:antigravity-handoff-when-resume-fails
+@decision:antigravity-forgotten-session-goes-on-from-files
 Feature: A node's agy session lasts across hosts and turns
   The host keeps, for each node, which agy session it opened, in a private
   file beside the host's state folder. A later host of the same node resumes
@@ -125,8 +125,25 @@ Feature: A node's agy session lasts across hosts and turns
     Given a node whose stored session agy no longer holds
     When the node goes on after <event> and agy refuses to resume the session
     Then the new session's first prompt holds the node's instructions, the task's handoff and the next input, in that order
+    And the handoff names the file "task-records.md" in the task's folder of Alondra's files, which holds the task's records
 
     Examples:
       | event                              |
       | its host died                      |
       | a new daemon took over its host    |
+
+  @id:a-large-task-starts-after-agy-forgot @unit
+  Scenario: A task with a long history starts its host after agy forgot its session
+    Given an Antigravity task whose records hold 600 KB and whose retained conversation holds 200,000 tokens
+    And a node of that task whose stored session agy no longer holds
+    When its host relaunches
+    Then the host starts and its startup data holds at most 64 KiB
+    And the file "task-records.md" the handoff names holds all 600 KB of the task's records
+    And the handoff holds at most the last 3,000 tokens of the assistant's last message
+
+  @id:the-handoff-files-are-private @unit
+  Scenario: The files the handoff names are readable only by the Mac's user
+    Given a node whose stored session agy no longer holds
+    When its host relaunches
+    Then "task-records.md" exists in the task's folder of Alondra's files before the host starts
+    And that folder has mode 0700

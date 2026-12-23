@@ -2459,6 +2459,17 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   (`crates/engine-sdk/src/sdk_owner.rs::move_after_card`) from a thread of the daemon; a restart between the two leaves the
   task running on the same account with the card closed, so its hosts end silent again and the card
   returns after four more, never a task nobody moves.
+- **A host launch Alondra refuses** (`AdapterError::LaunchRefused`, from `LaunchRefusal` inside the
+  launch's `io::Error`, never its text): startup data empty or over 64 KiB fails the same way on every
+  launch with the same session. A refused relaunch (`take_host_into`) or first host of an admitted
+  execution (`launch_admitted`) goes to `session_recovery::launch_refused`, under the task's recovery lock:
+  while a change of session holds the execution it steps aside; in an execution that ran a turn it asks
+  for a `Refresh` with `FreshSessionCause::HostLaunchRefused{cause}` and puts no card; in one that ran no
+  turn, as that new session's own, it gives up with `HostLostCause::LaunchRefusedAnew{cause}`, which aborts
+  the change like `SessionNeverStarts` and puts the card «its host does not start even in a new session»
+  with «Move to X» and «Cancel the task», never «Try again». A launch of a refresh's target that is
+  refused in `start_bound` leaves the change at `TargetAdmitted`, and its next look takes it over again
+  into that path.
 - **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
   it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
   the new account once it is ready and the gate admits it (`start_moved`, once). Until then `start_failures::facts` reads it as
