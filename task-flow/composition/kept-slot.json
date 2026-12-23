@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4687d9795cfc4fe62f959af8f9b183d4",
+      "fingerprint": "713af22abe814beedf5835d8e404df81",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,17 +14,17 @@
         {
           "role": "child",
           "id": "task-flow/kept-slot/answered-task-goes-on-at-once",
-          "digest": "c9843ce84b56813ddb1ab3403e62be8386221b64bd73bac2234301ebd557a279"
+          "digest": "f818dc103bd9754d50264f20100348104cd9c9fb782704801eb784d44c78a970"
         },
         {
           "role": "child",
           "id": "task-flow/kept-slot/borrower-gives-the-slot-back",
-          "digest": "58714dbe1f268784aa51d23a637a8af1c02bba5ecc821022f97fa3266f2fe187"
+          "digest": "13e98254d2bdcde99b04ebb09fe4fe3b9d3585d7d3a8303b585fdf0c2dc3da43"
         },
         {
           "role": "child",
           "id": "task-flow/kept-slot/borrower-is-not-cut",
-          "digest": "83d76a5560d74db3108b053b4e02eeab6841a982043002175bdf43f75dc8bea4"
+          "digest": "fef5560d4dc4dc55cb30196538a9caf3b0d3d2f7afb29de4b814845a31860367"
         },
         {
           "role": "child",
@@ -59,7 +59,7 @@
         {
           "role": "child",
           "id": "task-flow/kept-slot/resumed-task-goes-on-at-once",
-          "digest": "55c6b9523506592a84c18580fb2ee7d01ed686bb1b5ded47170afb31e92727ba"
+          "digest": "9f4f6c247680a0899277a872750f69b07f6f2b09b14e8f58b5d05d065a0d41d2"
         },
         {
           "role": "child",
@@ -97,6 +97,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "4687d9795cfc4fe62f959af8f9b183d4",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
