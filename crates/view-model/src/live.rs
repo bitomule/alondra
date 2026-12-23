@@ -245,7 +245,14 @@ pub struct LiveQueued {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LiveHold {
-    Slots { working: usize, limit: u32 },
+    /// More tasks than the limit may work for a while: `back` is what those beyond it came back
+    /// from, when Alondra knows it of all of them.
+    Slots {
+        working: usize,
+        limit: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        back: Option<alondra_domain_model::CameBack>,
+    },
     Memory { free: Option<u32> },
     Cpu { load: u32, cpus: usize },
     /// Nothing holds it but the minute between two starts.

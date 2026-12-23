@@ -5,6 +5,7 @@ use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountSta
 use alondra_core::model_selection::{ModelKey, ModelProfile, ModelSelection, TaskSelection};
 use alondra_core::usage::{AccountUsage, Share, UsageWindow, WindowKind, WindowReading};
 use alondra_domain::{Capacity, LiveState, Several};
+use alondra_domain_model::CameBack;
 
 const CLIENTS: [Client; 3] = [Client::Tui, Client::Ios, Client::Mac];
 
@@ -36,7 +37,7 @@ fn queued(task: &str, position: usize, hold: LiveHold) -> LiveQueued {
     LiveQueued { task_id: task.into(), position, of: 2, hold, pausable: true, node: None }
 }
 
-const SLOTS: LiveHold = LiveHold::Slots { working: 6, limit: 6 };
+const SLOTS: LiveHold = LiveHold::Slots { working: 6, limit: 6, back: None };
 
 fn row_ids(rows: &[Row]) -> Vec<String> {
     rows.iter().flat_map(|row| std::iter::once(row.id.clone()).chain(row_ids(&row.children))).collect()
@@ -135,6 +136,101 @@ fn the_header_counts_every_open_task_once_in_one_of_three_counts() {
     let state = mix(3, 4, 2);
     let status = render(&state, &pacing_live(vec![], vec![], Some(3)), Client::Tui, Lang::Es, "tasks", "").status;
     assert_eq!(task_counts(&status), ["3 trabajando", "2 en bandeja", "4 en cola"]);
+}
+
+/// 23 December, 11:17: the first row of the waiting tasks read the second place of 88, and the task in the
+/// first place, delivered and cleaning up, was listed some 90 rows below.
+// spec: task-flow/slot/queue-listed-in-its-order [unit]
+#[test]
+fn the_tasks_in_the_queue_are_listed_by_their_place_whatever_their_state_ahead_of_the_other_waits() {
+    let mut state = quiet();
+    set_state(&mut state, "t-1", TaskState::NotStarted);
+    add_task(&mut state, "t-b", "Third in the queue", TaskState::NotStarted);
+    add_task(&mut state, "t-d", "Delivered, cleans up", TaskState::Closing);
+    add_task(&mut state, "t-w", "Waits for another task", TaskState::WaitingDependency);
+    state.tasks.get_mut(&"t-w".into()).unwrap().dependencies = ["t-1".into()].into();
+    let mut live = pacing_live(vec![queued("t-d", 1, SLOTS), queued("t-1", 2, SLOTS), queued("t-b", 3, SLOTS)], vec![], None);
+    for (id, at) in [("t-d", "2026-12-23T09:00:00"), ("t-1", "2026-12-23T09:10:00"), ("t-b", "2026-12-23T09:20:00"), ("t-w", "2026-12-23T11:00:00")] {
+        live.task_since.insert(id.into(), at.into());
+    }
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let blocks = active_blocks(&state, &live, client, Lang::Es);
+        let waiting = blocks.iter().find(|block| block.id == "block:queued").expect("tasks wait");
+        let listed: Vec<&str> = waiting.children.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(listed, ["t-d", "t-1", "t-b", "t-w"], "{client:?}");
+    }
+}
+
+/// What the detail of `id` says of its state, with `hold` for the two tasks of the queue.
+fn states_in_queue(state: &DomainState, queue: [&str; 2], hold: &LiveHold, lang: Lang) -> Vec<String> {
+    let live = pacing_live(vec![queued(queue[0], 1, hold.clone()), queued(queue[1], 2, hold.clone())], vec![], None);
+    queue.iter().map(|id| state_said(state, &live, id, lang)).collect()
+}
+
+fn state_said(state: &DomainState, live: &LiveSnapshot, id: &str, lang: Lang) -> String {
+    render(state, live, Client::Tui, lang, &format!("task:{id}"), "").sections.iter().flat_map(|section| &section.items)
+        .find_map(|item| match item {
+            Item::Facts(facts) => facts.items.iter().find(|fact| fact.kind == Some(FactKind::State)).map(|fact| fact.value.clone()),
+            _ => None,
+        }).expect("the detail says the state")
+}
+
+fn two_not_started() -> DomainState {
+    let mut state = quiet();
+    set_state(&mut state, "t-1", TaskState::NotStarted);
+    add_task(&mut state, "t-b", "Second in the queue", TaskState::NotStarted);
+    state
+}
+
+// spec: task-flow/slot/next-is-the-first-position [unit]
+#[test]
+fn each_task_in_the_queue_reads_its_place_and_the_slots_taken_and_a_paused_one_no_place() {
+    let mut state = two_not_started();
+    add_task(&mut state, "t-p", "Paused by the user", TaskState::NotStarted);
+    state.tasks.get_mut(&"t-p".into()).unwrap().paused_in_queue = Some(Default::default());
+    let taken = LiveHold::Slots { working: 1, limit: 1, back: None };
+    let said = states_in_queue(&state, ["t-1", "t-b"], &taken, Lang::Es);
+    assert!(said[0].contains("1.º de 2 · 1 de 1 huecos ocupados"), "{said:?}");
+    assert!(said[1].contains("2.º de 2 · 1 de 1 huecos ocupados"), "{said:?}");
+    let live = pacing_live(vec![queued("t-1", 1, taken.clone()), queued("t-b", 2, taken)], vec![], None);
+    let paused = state_said(&state, &live, "t-p", Lang::Es);
+    assert!(!paused.contains(".º de"), "{paused}");
+}
+
+// spec: task-flow/slot/every-queued-task-shows-its-position [unit]
+#[test]
+fn a_delivered_task_that_cleans_up_before_closing_reads_its_place_beside_what_it_does() {
+    let mut state = quiet();
+    set_state(&mut state, "t-1", TaskState::NotStarted);
+    add_task(&mut state, "t-d", "Delivered, cleans up", TaskState::Closing);
+    state.tasks.get_mut(&"t-d".into()).unwrap().wrap_up.asked_at = Some(1);
+    let said = states_in_queue(&state, ["t-d", "t-1"], &SLOTS, Lang::Es);
+    assert_eq!(said[0], "Entregada · 1.º de 2 · Limpiando antes de cerrar");
+    assert!(said[1].contains("2.º de 2"), "{said:?}");
+}
+
+// spec: task-flow/slot/over-the-limit-reads-apart [unit]
+#[test]
+fn the_tasks_that_work_beyond_the_limit_are_read_apart_from_the_slots_taken() {
+    let state = two_not_started();
+    for (working, back, extra) in [
+        (6, Some(CameBack::Answer), "1 más que volvió de tu respuesta"),
+        (7, Some(CameBack::Answer), "2 más que volvieron de tu respuesta"),
+        (6, Some(CameBack::Pause), "1 más que volvió de una pausa"),
+        (7, Some(CameBack::Pause), "2 más que volvieron de una pausa"),
+        (6, None, "1 más hasta que haga una pausa"),
+        (7, None, "2 más hasta que hagan una pausa"),
+    ] {
+        let said = states_in_queue(&state, ["t-1", "t-b"], &LiveHold::Slots { working, limit: 5, back }, Lang::Es);
+        assert!(said[0].ends_with(&format!("1.º de 2 · 5 de 5 huecos ocupados · {extra}")), "{said:?}");
+    }
+}
+
+// spec: task-flow/slot/over-the-limit-in-english [unit]
+#[test]
+fn the_tasks_that_work_beyond_the_limit_are_read_apart_in_english_too() {
+    let said = states_in_queue(&two_not_started(), ["t-1", "t-b"], &LiveHold::Slots { working: 6, limit: 5, back: Some(CameBack::Answer) }, Lang::En);
+    assert!(said[0].ends_with("1st of 2 · 5 of 5 slots taken · 1 more back from your answer"), "{said:?}");
 }
 
 // spec: task-screens/waiting-group/group-title-per-language [unit]
@@ -262,7 +358,7 @@ fn the_row_of_a_queued_task_says_it_waits_for_its_turn() {
     let mut state = mix(1, 0, 0);
     add_task(&mut state, "t-turn", "Waits for its turn", TaskState::Running);
     state.tasks.get_mut(&"t-turn".into()).unwrap().running_reason = Some(alondra_domain_model::RunningReason::Turn);
-    let live = pacing_live(vec![queued("t-turn", 1, LiveHold::Slots { working: 1, limit: 1 })], vec![], Some(1));
+    let live = pacing_live(vec![queued("t-turn", 1, LiveHold::Slots { working: 1, limit: 1, back: None })], vec![], Some(1));
     let line = subtitle_of(&state, &live, "t-turn").unwrap_or_default();
     assert!(line.starts_with("En cola · espera su turno"), "{line}");
     let (block, row) = active_row(&state, &live, Client::Tui, Lang::Es, "t-work-0");

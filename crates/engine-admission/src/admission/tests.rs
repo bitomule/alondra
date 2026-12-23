@@ -559,15 +559,15 @@ fn the_log_says_why_the_queue_waits_and_repeats_it_only_when_its_cause_changes_o
     let working: Vec<TaskId> = vec!["t-a".into(), "t-b".into()];
     let on_user: Vec<TaskId> = vec!["t-c".into()];
     let slots = Hold::Slots { working: 3, limit: 3 };
-    assert_eq!(hold_line(&DomainState::new("test"), 4, "t-x", TaskPriority::High, &slots, &working, &on_user, 0).unwrap(),
+    assert_eq!(hold_line(&DomainState::new("test"), 4, "t-x", TaskPriority::High, &slots, None, &working, &on_user, 0).unwrap(),
         "the admission gate holds 4 waiting (next t-x, High): 3 of 3 working (t-a, t-b, 1 starting); waiting on the user, not counted: t-c");
     let short = Hold::Memory { why: NoRoom::Free { free: 22, needed: 27, floor: 20, nodes: 3, cost: 410_000_000 }, free: Some(22) };
-    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Low, &short, &[], &[], 2).unwrap(),
+    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Low, &short, None, &[], &[], 2).unwrap(),
         "the admission gate holds 1 waiting (next t-x, Low): memory has no room for one more node: 22% free, 27% needed to keep 20% free with 3 node(s) at 0.38 GiB each (22% free); 2 node(s) paused");
     let swapping = Hold::Memory { why: NoRoom::Swapping { swapped: 300 << 20, free: 31, needed: 33 }, free: Some(31) };
-    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Low, &swapping, &[], &[], 0).unwrap(),
+    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Low, &swapping, None, &[], &[], 0).unwrap(),
         "the admission gate holds 1 waiting (next t-x, Low): memory has no room for one more node: macOS swapped out 300 MiB in the last minute with 31% free, 33% needed while it swaps (31% free)");
-    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Normal, &Hold::Spacing { until: 5 }, &[], &[], 0), None, "the minute between starts is not news");
+    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Normal, &Hold::Spacing { until: 5 }, None, &[], &[], 0), None, "the minute between starts is not news");
 
     let mut told = Told::default();
     let tight = |free| Cause::of(&Hold::Memory { why: NoRoom::Free { free, needed: 20, floor: 20, nodes: 1, cost: 1 }, free: Some(free) });
@@ -1631,7 +1631,7 @@ fn the_gate_names_as_many_tasks_as_it_counts() {
     assert_eq!(snapshot.working_tasks.len(), snapshot.working, "{:?}", snapshot.working_tasks);
     let state = domain.state().unwrap();
     let working: Vec<TaskId> = snapshot.working_tasks.iter().cloned().collect();
-    let line = hold_line(&DomainState::new("test"), 1, "t4", TaskPriority::Normal, &Hold::Slots { working: snapshot.working, limit: 3 }, &working, &[], 0).unwrap();
+    let line = hold_line(&DomainState::new("test"), 1, "t4", TaskPriority::Normal, &Hold::Slots { working: snapshot.working, limit: 3 }, None, &working, &[], 0).unwrap();
     assert!(line.contains("3 of 3 working (t1, t2, t3)") && !line.contains("starting"), "{line}");
     assert_eq!(super::working_tasks(&*domain, &state).len(), domain.read().index().slots().len());
 }

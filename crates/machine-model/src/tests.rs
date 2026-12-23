@@ -136,6 +136,8 @@ struct Verdicts {
     slots: Option<String>,
     stale_answers: Option<String>,
     one_state: Option<String>,
+    /// Only the histories that move slots every way pay for rendering the list at each step.
+    judges_screens: bool,
     transitions: BTreeSet<(String, String, String)>,
 }
 
@@ -248,6 +250,92 @@ fn slot_disagrees(machine: &Machine, state: &DomainState, index: &ReadIndex) -> 
     })
 }
 
+/// Every number before `between` in `text`, with the one after it: «5 of 5 working» gives (5, 5).
+fn counts_in(text: &str, between: &str, after: &str) -> Vec<(usize, usize)> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.windows(4).filter(|words| words[1] == between && words[3].starts_with(after))
+        .filter_map(|words| Some((words[0].parse().ok()?, words[2].parse().ok()?))).collect()
+}
+
+/// The task ids the log names in the group that opens after `label` and `start`, up to `end`.
+fn named_after(line: &str, label: &str, start: char, end: char) -> BTreeSet<String> {
+    line.split_once(label).and_then(|(_, rest)| rest.split_once(start)).map(|(_, rest)| rest.split(end).next().unwrap_or(rest)).into_iter()
+        .flat_map(|names| names.split(", ")).filter(|name| name.starts_with("t-")).map(str::to_owned).collect()
+}
+
+/// The screens and the gate's log say the same of one reading of the gate: every task in the queue has
+/// one place, from 1 to their number, and shows it; the first is the one the log names next; they are
+/// listed in that order ahead of the other waits; a task the user paused has none; the log names no task
+/// in two groups; and nothing reads more slots taken than there are.
+fn screens_disagree(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Option<String> {
+    let told = machine.told();
+    let queue: Vec<String> = told.pacing.queued.iter().map(|queued| queued.task_id.clone()).collect();
+    let places: Vec<(usize, usize)> = told.pacing.queued.iter().map(|queued| (queued.position, queued.of)).collect();
+    if places != (1..=queue.len()).map(|place| (place, queue.len())).collect::<Vec<_>>() || queue.iter().collect::<BTreeSet<_>>().len() != queue.len() {
+        return Some(format!("the places of the queue are {places:?} for {queue:?}"));
+    }
+    for task in state.tasks.values() {
+        let paused = task.paused_in_queue.is_some() || task.agent_id.as_ref().and_then(|agent| state.node_pause(agent)).is_some_and(|pause| pause.reason == PauseReason::ByUser);
+        if paused && queue.contains(&task.id.0) {
+            return Some(format!("{} is paused by the user and has a place in the queue", task.id));
+        }
+    }
+    if let Some(line) = &told.line {
+        let next = line.split_once("(next ").and_then(|(_, rest)| rest.split([' ', ',', ')']).next());
+        if next != queue.first().map(String::as_str) || !line.contains(&format!("holds {} waiting", queue.len())) {
+            return Some(format!("the queue is {queue:?} and the log says: {line}"));
+        }
+        let (working, on_user) = (named_after(line, " working", '(', ')'), named_after(line, "not counted", ' ', ';'));
+        if working.intersection(&on_user).next().is_some() || queue.iter().any(|task| working.contains(task)) {
+            return Some(format!("the log names a task in two groups: {line}"));
+        }
+        if counts_in(line, "of", "working").iter().any(|(taken, limit)| taken > limit) {
+            return Some(format!("the log reads more slots taken than there are: {line}"));
+        }
+    }
+    let live = alondra_views::LiveSnapshot { pacing: Some(told.pacing), ..Default::default() };
+    let view = alondra_views::build("tasks", alondra_views::RenderContext {
+        domain: state, index, live: &live, client: alondra_views::Client::Tui, lang: alondra_views::Lang::Es,
+        transport: alondra_views::Transport::Loopback, cursor: "", rendered_at: "",
+    }).expect("the task list renders");
+    let blocks: Vec<&alondra_views::Row> = view.sections.iter().filter(|section| section.id == "active").flat_map(|section| &section.items)
+        .filter_map(|item| if let alondra_views::Item::Row(row) = item { Some(row) } else { None }).collect();
+    let mut rows = Vec::new();
+    for block in &blocks {
+        listed(block, &block.id, &mut rows);
+    }
+    let in_block = |block: &str| rows.iter().filter(|(of, _)| *of == block).map(|(_, row)| row.id.clone()).collect::<Vec<_>>();
+    let working = in_block("block:working").len();
+    if working != index.activity().working as usize {
+        return Some(format!("the header counts {} working and the list shows {working}", index.activity().working));
+    }
+    let waiting = in_block("block:queued");
+    let expected: Vec<String> = queue.iter().filter(|task| waiting.contains(task)).cloned().collect();
+    if waiting[..expected.len()] != expected {
+        return Some(format!("the queue is {queue:?} and the tasks that wait are listed as {waiting:?}"));
+    }
+    for (at, task) in queue.iter().enumerate() {
+        let said = rows.iter().find(|(_, row)| row.id == *task).and_then(|(_, row)| row.subtitle.clone()).unwrap_or_default();
+        if !said.contains(&format!("{}.º de {}", at + 1, queue.len())) {
+            return Some(format!("{task} is in place {} of {} and its row says: {said}", at + 1, queue.len()));
+        }
+        if counts_in(&said, "de", "huecos").iter().any(|(taken, limit)| taken > limit) {
+            return Some(format!("the row of {task} reads more slots taken than there are: {said}"));
+        }
+    }
+    None
+}
+
+/// The rows of tasks under `row`, each with the block it is listed in.
+fn listed<'a>(row: &'a alondra_views::Row, block: &'a str, rows: &mut Vec<(&'a str, &'a alondra_views::Row)>) {
+    for child in &row.children {
+        if child.id.starts_with("t-") {
+            rows.push((block, child));
+        }
+        listed(child, block, rows);
+    }
+}
+
 /// Judges every property that holds at each step: the first failure of each is kept.
 fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     let state = machine.state();
@@ -264,12 +352,15 @@ fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     keep(&mut verdicts.reasons, running_without_a_reason(&state));
     keep(&mut verdicts.slots, kept_for_nothing(&state));
     keep(&mut verdicts.one_state, slot_disagrees(machine, &state, &index));
+    if verdicts.judges_screens {
+        keep(&mut verdicts.one_state, screens_disagree(machine, &state, &index));
+    }
     keep(&mut verdicts.invariants, Some(alondra_domain_model::invariants::violations(&state).join("; ")).filter(|broken| !broken.is_empty()));
 }
 
 /// Runs `history` once, through its rest, and judges it by every property.
 fn judge(history: &History) -> Verdicts {
-    let mut verdicts = Verdicts::default();
+    let mut verdicts = Verdicts { judges_screens: history.moves_slots, ..Verdicts::default() };
     let mut machine = Machine::new(history);
     for action in &history.actions {
         machine.act(action);
@@ -426,7 +517,7 @@ fn a_host_stopped_on_purpose_while_the_node_worked_on_what_the_user_sent_back_en
     let history = History {
         script: vec![world::Turn::Deliver, world::Turn::Background],
         slots: 3,
-        depends: None,
+        depends: None, moves_slots: false,
         actions: vec![world::Action::TurnEnds(0), world::Action::User(world::UserAct::Return, 0), world::Action::Clock(world::PASS * 2), world::Action::StopsHost(0)],
     };
     if let Err(failure) = holds(&history, |verdicts| &verdicts.ends) {
@@ -441,7 +532,7 @@ fn a_host_that_dies_with_late_facts_leaves_a_task_taken_over_that_reports_the_tu
     let history = History {
         script: vec![world::Turn::Deliver],
         slots: 2,
-        depends: None,
+        depends: None, moves_slots: false,
         actions: vec![world::Action::User(world::UserAct::Cancel, 0), world::Action::FactsLate(2), world::Action::FactsAgain(2), world::Action::HostDies(2)],
     };
     if let Err(failure) = holds(&history, |verdicts| &verdicts.ends) {
@@ -457,7 +548,7 @@ fn a_node_sent_back_that_opens_a_pull_request_without_delivering_never_ends_owed
     let history = History {
         script: vec![world::Turn::DeliverPr, world::Turn::OpenPr, world::Turn::Deliver],
         slots: 1,
-        depends: None,
+        depends: None, moves_slots: false,
         actions: vec![world::Action::TurnEnds(0), world::Action::User(world::UserAct::Return, 0)],
     };
     if let Err(failure) = holds(&history, |verdicts| &verdicts.ends) {
@@ -610,7 +701,7 @@ proptest! {
 fn a_node_that_confirms_its_cleanup_in_an_open_turn_closes_with_its_host() {
     use super::world::{Action, Turn, UserAct};
     let history = History {
-        script: vec![Turn::Deliver, Turn::AskPermission], slots: 3, depends: None,
+        script: vec![Turn::Deliver, Turn::AskPermission], slots: 3, depends: None, moves_slots: false,
         actions: vec![Action::TurnEnds(0), Action::User(UserAct::Accept, 0), Action::ConfirmsCleanup(0), Action::TurnEnds(0)],
     };
     let mut machine = Machine::new(&history);
@@ -692,7 +783,7 @@ proptest! {
 fn a_task_waiting_for_a_cancelled_one_waits_for_the_orchestrator_and_is_handed_to_it_at_every_rest() {
     use super::world::{Action, Turn, UserAct};
     let history = History {
-        script: vec![Turn::Deliver], slots: 3, depends: Some((0, 1)),
+        script: vec![Turn::Deliver], slots: 3, depends: Some((0, 1)), moves_slots: false,
         actions: vec![Action::OrchestratorAnswers(false), Action::User(UserAct::Cancel, 0)],
     };
     let mut machine = Machine::new(&history);
@@ -720,11 +811,11 @@ fn a_task_waiting_for_a_cancelled_one_waits_for_the_orchestrator_and_is_handed_t
 fn a_task_sent_back_ends_well_whether_its_node_asks_or_its_move_is_deferred() {
     use super::world::{Action, Turn, UserAct};
     let asking = History {
-        script: vec![Turn::Deliver, Turn::AskOrchestrator], slots: 1, depends: None,
+        script: vec![Turn::Deliver, Turn::AskOrchestrator], slots: 1, depends: None, moves_slots: false,
         actions: vec![Action::Slots(3), Action::OrchestratorAnswers(false), Action::TurnEnds(2), Action::User(UserAct::Return, 2)],
     };
     let moved = History {
-        script: vec![Turn::Deliver], slots: 3, depends: None,
+        script: vec![Turn::Deliver], slots: 3, depends: None, moves_slots: false,
         actions: vec![Action::TurnEnds(2), Action::User(UserAct::Move, 2), Action::User(UserAct::Return, 2)],
     };
     for history in [asking, moved] {
@@ -736,7 +827,7 @@ fn a_task_sent_back_ends_well_whether_its_node_asks_or_its_move_is_deferred() {
 fn a_deferred_delivery_starts_once_memory_returns() {
     use super::world::{Action, Turn, UserAct};
     let history = History {
-        script: vec![Turn::Deliver], slots: 3, depends: None,
+        script: vec![Turn::Deliver], slots: 3, depends: None, moves_slots: false,
         actions: vec![Action::TurnEnds(2), Action::User(UserAct::Move, 2), Action::MemoryTight(true), Action::User(UserAct::Return, 2)],
     };
     holds(&history, |verdicts| &verdicts.ends).unwrap();
@@ -763,7 +854,7 @@ fn a_deferred_delivery_starts_once_memory_returns() {
 fn a_permission_answered_while_the_gate_is_full_reaches_its_turn() {
     use super::world::{Action, Turn, UserAct};
     let history = History {
-        script: vec![Turn::AskPermission], slots: 1, depends: None,
+        script: vec![Turn::AskPermission], slots: 1, depends: None, moves_slots: false,
         actions: vec![Action::TurnEnds(0), Action::User(UserAct::Answer, 0), Action::Slots(2), Action::Slots(3)],
     };
     let mut machine = Machine::new(&history);
@@ -783,7 +874,7 @@ fn a_permission_answered_while_the_gate_is_full_reaches_its_turn() {
 #[test]
 fn closing_a_stalled_task_with_its_pull_request_open_delivers_it() {
     use super::world::{Action, Turn};
-    let history = History { script: vec![Turn::OpenPr], slots: 3, depends: None, actions: vec![Action::TurnEnds(0)] };
+    let history = History { script: vec![Turn::OpenPr], slots: 3, depends: None, moves_slots: false, actions: vec![Action::TurnEnds(0)] };
     holds(&history, |verdicts| &verdicts.close).unwrap();
 }
 
@@ -795,7 +886,7 @@ fn a_delivery_sent_back_whose_node_keeps_stopping_waits_for_the_user() {
     let history = History {
         script: vec![Turn::Deliver, Turn::OpenPr, Turn::Deliver],
         slots: 2,
-        depends: Some((0, 1)),
+        depends: Some((0, 1)), moves_slots: false,
         actions: vec![Action::TurnEnds(2), Action::User(UserAct::Return, 2)],
     };
     assert_eq!(judge(&history).ends, None);
