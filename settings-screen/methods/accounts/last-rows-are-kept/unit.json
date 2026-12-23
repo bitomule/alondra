@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ab82d2449a0d58e15008ed03b7b0645d",
+      "fingerprint": "c09453b259c7928dc239cc0049da9edf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/mcp_servers.rs",
-          "digest": "695f95145d07bce0a2d93728b9c1346d"
+          "digest": "be0dcc55c53baf2f4b77f06b1120d924"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "ac24c8923c17e4941e7c16fb341f9efc"
+          "digest": "fb52e19c348d215a50710adc6c3019bb"
         },
         {
           "role": "runner",
@@ -37,6 +37,11 @@
           "digest": "745357f019195b470df547133251a80d"
         }
       ]
+    },
+    {
+      "fingerprint": "ab82d2449a0d58e15008ed03b7b0645d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bcc7f84271e3f6026805d2d07f8374f6",
