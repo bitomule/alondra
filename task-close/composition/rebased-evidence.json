@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f9f70b2a74afec2c92ebdf06a8345c19",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-close/rebased-evidence/change-not-in-the-branch-is-refused",
+          "digest": "2c543c18b6a85a88eea66aa923fa84bec131abf041dc33d35da83872517c72fe"
+        },
+        {
+          "role": "child",
+          "id": "task-close/rebased-evidence/commit-in-the-branch-counts",
+          "digest": "83ae5c9ad05f55505e6b87a7a3e85bbd4b42f534a170409b338083ff739db4f6"
+        },
+        {
+          "role": "child",
+          "id": "task-close/rebased-evidence/same-change-under-another-hash-counts",
+          "digest": "928d294cf1fb42be708f4942f174214bf5116b717ff52efbf8cec576f631bb53"
+        },
+        {
+          "role": "child",
+          "id": "task-close/rebased-evidence/unknown-commit-is-refused",
+          "digest": "9de237dbb1cff05cac062b4830f3af14fee9290b69e5bd621133e58b65bfae5c"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "77301ad3d8df8672c490e28b05d21fd5a305ec7a937b871c8bff78dea1eeaf1c"
+        }
+      ]
+    }
+  ]
+}
