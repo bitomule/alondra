@@ -10,6 +10,8 @@ PROTOCOL = "probata.methods/1"
 TASK = "clippy"
 DEFAULT_COMMAND = ["bazelisk"]
 CONFIG = "--config=lint"
+# Only clippy's own outputs: without it Bazel also compiles and links every binary and test.
+ONLY_CLIPPY = "--output_groups=clippy_checks"
 PATTERNS = ["//crates/...", "//tools/...", "//bazel/..."]
 BUILD_FAILED = 1
 
@@ -26,7 +28,7 @@ def resolve(req):
 
 
 def run(task, call=subprocess.run):
-    argv = task["payload"]["command"] + ["build", CONFIG, *PATTERNS]
+    argv = task["payload"]["command"] + ["build", CONFIG, ONLY_CLIPPY, *PATTERNS]
     result = call(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if result.returncode:
         print(result.stdout[-4096:].decode(errors="replace"), file=sys.stderr)
