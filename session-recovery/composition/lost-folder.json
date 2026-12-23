@@ -2,41 +2,47 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7337167267edf1fcdb774348d9768509",
+      "fingerprint": "dc1d8c7bf08094f28af391a1c4ff4239",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "session-recovery/lost-folder/folder-back-is-used",
-          "digest": "3e8ed1e233eda54104c8733f4b932bbf1339a29fab4c744ea1bbde59413956f6"
+          "digest": "0b87d2c73a409bb6cdf93f2e960dec58e1fd26e35d0049f208f67f1bb4bd1be3"
         },
         {
           "role": "child",
           "id": "session-recovery/lost-folder/inherited-folder-recreated",
-          "digest": "368b8bb2edbfc1e9adbae0fe8f2822a0e670b3db83916bb6cf8968c7746b138e"
+          "digest": "efb259ab399d138270f8d4d691b284df522df66c7dbdfe35b302fe1dd2b3ab79"
         },
         {
           "role": "child",
           "id": "session-recovery/lost-folder/merged-starts-from-default-branch",
-          "digest": "0c59b1b93ff4b79aea0d13482b86f03454a62beb2cd1c9ec0d3eacda0d73856d"
+          "digest": "9221da9449d114668d7d83d94d34e21fc54e8fb810776aa802655eb106513614"
         },
         {
           "role": "child",
           "id": "session-recovery/lost-folder/message-reaches-the-next-host",
-          "digest": "16eb02a2604b61db98084965133503b5e2fdd70994e348a6f10187dd126f2c4d"
+          "digest": "1d190a3fed4b4baaf5597db59eaa1e0f576121930f9ad3da72b59fe3decfb135"
         },
         {
           "role": "child",
           "id": "session-recovery/lost-folder/new-folder-on-the-volume",
-          "digest": "6015b7eddb2376c51b2bf2de835e74c45728d66b8279a7579abdc20e7b3bfa1e"
+          "digest": "1e42f6ae9eb09e334e4ccf19e4c5fa2fc181a0de2cbf0436ea641097bb99a6ca"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ]
+      ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "7337167267edf1fcdb774348d9768509",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a5709b57a3094608976e85f86707de6a",
