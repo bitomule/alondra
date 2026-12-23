@@ -1307,7 +1307,11 @@ async fn a_task_that_comes_to_wait_keeps_a_worktree_another_program_locked() {
         git::commit(&dir);
         git::forget_own_commits(&dir);
         git::lock_by_other(&dir, OTHERS_REASON);
-        let (before, cards) = (files_of(&dir), node.domain.state().unwrap().interactions.len());
+        let asked = |node: &crate::engine_fixtures::sdk_node_fixture::SdkNode| {
+            let state = node.domain.state().unwrap();
+            state.interactions.values().filter(|card| state.open(card) && !state.node_pause_card(&card.id)).map(|card| card.id.clone()).collect::<Vec<_>>()
+        };
+        let (before, cards) = (files_of(&dir), asked(&node));
         let closer = if paused {
             node.hand_to_daemon().await;
             pause_for(&node, PauseReason::ByUser).await;
@@ -1325,7 +1329,7 @@ async fn a_task_that_comes_to_wait_keeps_a_worktree_another_program_locked() {
         assert_eq!(files_of(&dir), before, "{case}: every file stays");
         assert_eq!(git::reason_of_other(&dir).as_deref(), Some(OTHERS_REASON), "{case}");
         assert_eq!(idle_end(&node), Some(None), "{case}: its record is unchanged");
-        assert_eq!(node.domain.state().unwrap().interactions.len(), cards, "{case}: nobody is asked");
+        assert_eq!(asked(&node), cards, "{case}: nobody is asked about the worktree");
         if let Some(closer) = closer {
             closer.abort();
             let _ = closer.await;
