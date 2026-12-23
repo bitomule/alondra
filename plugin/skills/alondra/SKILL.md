@@ -736,9 +736,10 @@ validate your own work against them with the `spec-validation` skill (`ready_for
 comes back to you, and a change the approved specs need goes through `request_spec_change`, which
 you then draft yourself with `propose_amendment`. Approved specs or not, what your change leaves not
 validated elsewhere (a judgment or a test that reads a file you changed) is validated the same way:
-when `alondra spec validate` lists anything on your commit, run `alondra spec run` (it shares its
-results with `origin`; there is nothing of them to commit), call `ready_for_validation` and record
-what it lists before your first delivery.
+when `alondra spec validate` lists anything on your commit, run `alondra spec run` and commit the
+ledger entries it writes (in a project whose specs Probata reads it shares its results with `origin`
+and there is nothing to commit), call `ready_for_validation` and record what it lists before your
+first delivery.
 
 A tool your role does not allow is refused with `role_forbids_tool` and says what your role does
 instead. Your subagents work on your task; they need no task of their own. Something new the user asks
