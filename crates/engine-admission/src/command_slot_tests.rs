@@ -133,13 +133,12 @@ fn a_task_whose_node_ended_its_turn_on_a_command_keeps_its_slot() {
     assert_eq!(working_tasks(&*domain, &domain.state().unwrap()), BTreeSet::from([TaskId::from("t-a")]));
 }
 
-/// With the limit at 3 and 9 open tasks, the header counts as working exactly the 3 that use a slot of
-/// the gate: two turns and a task whose command runs. One that asks the user while its command runs
-/// lends its slot and counts in the inbox.
+/// With the limit at 4 and 9 open tasks, the header counts as working exactly the 4 that use a slot of
+/// the gate: two turns and two tasks whose command runs, one of them with a question open for the user.
 #[test]
-fn with_three_slots_and_nine_open_tasks_the_header_counts_three_working() {
+fn with_four_slots_and_nine_open_tasks_the_header_counts_four_working() {
     let (_home, domain) = world();
-    limit(&domain, 3);
+    limit(&domain, 4);
     for n in 0..9 {
         create(&domain, &format!("t-{n}"), TaskPriority::Normal);
     }
@@ -159,10 +158,10 @@ fn with_three_slots_and_nine_open_tasks_the_header_counts_three_working() {
     }
     look(&domain, BASE);
 
-    assert_eq!(working(&domain), 3, "the gate gives 3 of 3 slots");
+    assert_eq!(working(&domain), 4, "the gate gives 4 of 4 slots");
     let activity = ReadIndex::build(&domain.state().unwrap()).activity();
-    assert_eq!((activity.needs_you, activity.working, activity.queued), (3, 3, 3),
-        "the header counts the 3 tasks that use a slot as working, and t-8 in the inbox while it asks: {activity:?}");
+    assert_eq!((activity.needs_you, activity.working, activity.queued), (2, 4, 3),
+        "the header counts the 4 tasks that use a slot as working, t-8 too while its command runs: {activity:?}");
 }
 
 // spec: command-runs/slot/several-commands-one-slot [unit]
