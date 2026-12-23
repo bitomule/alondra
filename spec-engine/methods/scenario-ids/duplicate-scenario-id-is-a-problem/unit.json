@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e0e04910f6d8e825193ee19d1c4488bb",
+      "fingerprint": "8d4224872f5097f44bfb49763a3a30dc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-engine/src/ledger.rs",
-          "digest": "8d36051e4d9483e3613e047ffe3bfdc9"
+          "digest": "23190d32b766587a4ae7d11826934eb6"
         },
         {
           "role": "implementation",
@@ -129,7 +129,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e9170553c54eda72e35fb0e99143c730"
+          "digest": "becd9f31deee9c16c9988bcf4850b453"
         },
         {
           "role": "runner",
@@ -142,6 +142,11 @@
           "digest": "e8067fd5a0e59ce6141c2831ad16604f"
         }
       ]
+    },
+    {
+      "fingerprint": "e0e04910f6d8e825193ee19d1c4488bb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7d2435f1a8d4bd75825b5f7bf1bef78f",
