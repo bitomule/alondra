@@ -270,7 +270,7 @@ fn a_start_whose_process_never_ran_counts_and_keeps_the_slot() {
     start_fails(&mut s, "spawning the host failed", None);
     assert_eq!(in_a_row(&s), 1);
     assert_eq!(s.tasks[&id()].host_failures.ends.last().unwrap().outcome, HostOutcome::StartFailed);
-    assert_eq!(owns_uses_queues(&s), OWNS_AND_USES);
+    assert_eq!((slot(&s).liveness(), owns_uses_queues(&s)), (Liveness::Dead, OWNS_AND_USES));
     assert!(user_cards(&s).is_empty());
 }
 

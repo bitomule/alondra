@@ -2,7 +2,8 @@
 //! session, what it does when the folder or the transcript is gone, and how a session that never
 //! starts is replaced.
 use super::*;
-use alondra_domain_model::{FreshSessionCause, HOST_LOST_PREFIX, RefusedLaunchCause, SystemCard, WorktreeOrigin};
+use alondra_domain_model::slot::Liveness;
+use alondra_domain_model::{FreshSessionCause, HOST_LOST_PREFIX, HostOutcome, RefusedLaunchCause, SystemCard, WorktreeOrigin};
 use std::path::{Path, PathBuf};
 
 const TOLD: &str = "Now the changelog.";
@@ -606,7 +607,7 @@ async fn a_replacement_whose_owner_fails_is_stopped_and_replaced_as_one_more_fai
     assert!(!processes.runs(), "the replacement's host survived its owner");
     let state = restarted.state().unwrap();
     let failures = &state.tasks[&TaskId::from(TASK)].host_failures;
-    assert_eq!((failures.in_row, failures.ends.last().unwrap().outcome), (before + 1, alondra_domain_model::HostOutcome::StoppedByAlondra));
+    assert_eq!((failures.in_row, failures.ends.last().unwrap().outcome), (before + 1, HostOutcome::StoppedByAlondra));
     assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none());
     next.stop().unwrap();
 }
@@ -638,7 +639,7 @@ async fn a_host_alondra_cannot_reach_yet_keeps_its_slot_and_its_folder_and_no_ot
     held(true);
     adopt_all(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
     held(false);
-    assert_eq!(slot(), (alondra_domain_model::slot::Liveness::Unknown, true), "its process still holds its lock");
+    assert_eq!(slot(), (Liveness::Unknown, true), "its process still holds its lock");
 
     tell(&slice, TASK, TOLD).await;
     let home = slice.domain.home().to_path_buf();
@@ -646,11 +647,11 @@ async fn a_host_alondra_cannot_reach_yet_keeps_its_slot_and_its_folder_and_no_ot
     assert_eq!(crate::engine::EngineOf::engine(&*slice.domain).release_waiting_worktrees(&mut Default::default(), true).await.0, 0);
     slice.domain.join_retakes();
 
-    assert_eq!(slot(), (alondra_domain_model::slot::Liveness::Unknown, true));
+    assert_eq!(slot(), (Liveness::Unknown, true));
     assert!(directory.is_dir(), "its folder is on disk");
     assert_eq!(slice.starts().len(), 1, "no other host started: {:?}", slice.starts());
     slice.domain.add_sdk_owner(Owner::spawn(slice.take_over(&slice.domain)));
-    assert_eq!(slot(), (alondra_domain_model::slot::Liveness::Alive, true), "its owner attached");
+    assert_eq!(slot(), (Liveness::Alive, true), "its owner attached");
     slice.domain.stop_sdk_owners();
 }
 
@@ -675,7 +676,77 @@ async fn a_host_that_exits_because_its_session_is_gone_goes_on_in_a_new_one_at_o
     assert!(cannot_start(&slice.domain).is_none());
     started_a_new_session(&slice, &session);
     assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it: {:?}", slice.starts());
-    assert!(state.tasks[&TaskId::from(TASK)].host_failures.in_row <= 1);
+    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+    let failures = &state.tasks[&TaskId::from(TASK)].host_failures;
+    assert!(failures.ends.iter().any(|end| end.outcome == HostOutcome::SessionMissing && end.session.as_deref() == Some(session.as_str())), "{:?}", failures.ends);
+    assert!(failures.in_row <= 1);
+}
+
+/// The host's process died with the daemon, which recorded nothing of it.
+// spec: session-recovery/host-outcome/gone-process-is-dead [unit]
+// spec: session-recovery/host-outcome/exit-without-result-is-a-failure [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_whose_process_is_gone_is_dead_when_alondra_starts_and_counts_as_a_failure() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let mut driver = first_host_told(&mut slice, &directory, "consume-and-hold");
+    slice.until_working(&mut driver);
+    let agent = driver.agent().clone();
+    slice.hosts.kill(driver.worker.host_group().unwrap());
+    driver.hold_ended = true;
+    drop(driver);
+    slice.domain = slice.restart();
+    enable(&slice);
+    let slot = || { let state = slice.domain.state().unwrap(); let task = &state.tasks[&TaskId::from(TASK)]; (task.slot.liveness(), task.owns_slot()) };
+    assert_ne!(slot().0, Liveness::Dead, "nothing recorded its death");
+    slice.domain.sdk_owners().driven_by_hand.lock().unwrap().insert(agent.clone());
+    adopt_all(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    slice.domain.sdk_owners().driven_by_hand.lock().unwrap().remove(&agent);
+    assert_eq!(slot(), (Liveness::Dead, true));
+
+    let mut next = slice.take_over(&slice.domain);
+    let state = slice.domain.state().unwrap();
+    let failures = &state.tasks[&TaskId::from(TASK)].host_failures;
+    assert_eq!((failures.in_row, failures.ends.last().unwrap().outcome), (1, HostOutcome::EndedWithoutResult));
+    assert!(state.open_user_card(&TASK.into()).is_none());
+    next.stop().unwrap();
+}
+
+/// A card as version 0.3.102 left it: the task stopped, and cancelling was all it offered.
+// spec: session-recovery/host-outcome/old-stop-cards-close [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_an_earlier_release_stopped_on_its_lost_folder_gets_one_and_a_new_session_after_the_update() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.domain.stop_sdk_owners();
+    slice.domain = slice.restart();
+    slice.run(&system(), "told", Command::TellNode { task_id: TASK.into(), text: TOLD.into(), from_user: true, answers: None });
+    slice.run(&system(), "stopped", Command::RecordHostLost { task_id: TASK.into(), reason: "its work folder was deleted".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
+    let card = open_card(&slice.domain, HOST_LOST_PREFIX).expect("the task holds on a card").id;
+    let left = slice.observer().execute(
+        "UPDATE interactions SET system_card=?1, options=(SELECT json_group_array(json(value)) FROM json_each(options) WHERE value->>'id'=?2) WHERE id=?3",
+        [serde_json::to_string(&SystemCard::WorktreeUnrecoverable).unwrap(), alondra_domain_model::CANCEL_TASK.to_owned(), card.0.clone()]).unwrap();
+    assert_eq!(left, 1);
+    std::fs::remove_dir_all(&directory).unwrap();
+
+    slice.domain = slice.restart();
+    assert_eq!(options_of(&open_card(&slice.domain, HOST_LOST_PREFIX).unwrap()), [alondra_domain_model::CANCEL_TASK]);
+    enable(&slice);
+    adopt_all(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    assert!(slice.domain.state().unwrap().interactions[&card].withdrawn);
+    let home = slice.domain.home().to_path_buf();
+    crate::admission::pass(&*slice.domain, &home).await.unwrap();
+    assert!(settled(&slice).await.is_none(), "no new card");
+    slice.domain.stop_sdk_owners();
+
+    assert!(directory.join(".git").is_file(), "the folder is back");
+    assert!(cannot_start(&slice.domain).is_none());
+    started_a_new_session(&slice, &session);
+    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+    assert!(slice.domain.state().unwrap().open_user_card(&TASK.into()).is_none(), "the user has no new card");
 }
 
 #[cfg(not(feature = "real-hosts"))]
