@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ba85476ff2690ae671b4ea43181bfabe",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-lists/search/conversation-matches",
+          "digest": "2b82b1a539f297e5d1c91cf9e8c0c8d7e756e5136f88ba92668e93cc4e9a6b08"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/search/count-up-to-fifty",
+          "digest": "cec8769abc5b481b418042c87ebc6fedf7403cf1a985f94b6f7c12e23da76445"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/search/fewer-than-three-letters",
+          "digest": "faff09b17cdec93ae5285a945b71908a6cab1d305064d19ec2bf5ce8e9e0cacf"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/search/fifty-most-recent",
+          "digest": "337d905adc4d0a5670567dea67b237d1cb40648ccb97e926f231aed9ee10a5f1"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/search/newest-first",
+          "digest": "5df931032cf2829cf1522f9ec5bafe85aa7a48e439c1056ed5b7ba393b2815bb"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/search/no-match",
+          "digest": "21f1772ad77ab26bea52b789a1662481f6da0cf3d99580a5d64fb199d80c3d45"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/search/search-within-budget",
+          "digest": "9ff5f024c2d258822c461be30af5a99fc1fbc6fcabd4c5516d65864d74410fc9"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/search/title-in-any-case",
+          "digest": "e6323c3640faed3bb5387c3b8c40a96e2ae7ef1431d643f5acb5c5b19557a58f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
