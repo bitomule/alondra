@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What a task's native Claude asks the user through the SDK host: a command's permission, a
 //! question and a plan; the user interrupting a turn from its task; a command that runs for seconds and ends its
 //! turn; and a node's command that Alondra's node guard refuses without asking anyone. The model

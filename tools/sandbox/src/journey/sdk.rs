@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A task through the Agent SDK backend (`SDK=1`): the orchestrator, itself one turn of the pinned
 //! native Claude through the SDK host, creates it with Alondra's MCP tools; Alondra admits it and
 //! the SDK host runs the task's native Claude against the local model double. Its turns end with

@@ -1,3 +1,4 @@
+// implements: task-close
 //! A worker of the Agent SDK from launch to close: a scheduled task starts through the SDK host; a
 //! message sent while the node's turn runs reaches its native Claude; a node plans, delivers with
 //! its checklist, is accepted, cleans up and closes; and a subagent's isolated worktree with work

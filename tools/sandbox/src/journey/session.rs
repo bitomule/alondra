@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A node session's life through the Agent SDK host: its Claude crashes and the user lets it
 //! carry on in a resumed session, the user interrupts it, the daemon restarts under it, and the
 //! bearer of a session that ended stops working.

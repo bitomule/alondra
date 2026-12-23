@@ -1,3 +1,4 @@
+// implements: task-screens
 //! What a task's detail shows of its node of the Agent SDK while it works: its steps, the call it
 //! runs, what it and its subagent do right now, its shell and subagent in the background, what it
 //! said last, its context and its cost. The phone allows each of its commands. Alondra reads all
