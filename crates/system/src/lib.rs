@@ -30,6 +30,7 @@ pub mod schedule_clock;
 pub mod secret_files;
 pub mod sign_in_returns;
 pub mod spec_worktree;
+pub mod volume_adoption;
 pub mod worktree;
 pub mod worktrees_root;
 
@@ -307,6 +308,12 @@ impl Worktrees for GitWorktrees {
     }
     fn capture_root(&self, path: &Path) -> Result<WorktreesRoot, String> {
         worktrees_root::capture(path)
+    }
+    fn adopt_volume<'a>(&'a self, home: &'a Path) -> Git<'a, Result<Option<WorktreesRoot>, String>> {
+        Box::pin(async move {
+            let home = home.to_path_buf();
+            alondra_core::clock::spawn_blocking(move || volume_adoption::adopt_on_this_mac(&home)).await.map_err(|why| why.to_string())?
+        })
     }
     fn final_refusal<'a>(&'a self, state: &'a DomainState, session_id: &'a str, task: &'a TaskId, targets: &'a [DeliveryTarget], limit: Duration) -> Git<'a, Option<DomainError>> {
         Box::pin(async move { worktree::final_refusal(&(self.claude_home)(), state, session_id, task, targets, limit).await })

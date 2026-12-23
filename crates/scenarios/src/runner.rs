@@ -277,11 +277,19 @@ struct Launched<P> {
 /// The scenario's Mac runs nothing but the commands its nodes hand Alondra, which the scenario plays
 /// itself, and `git`. `git` on a repository the scenario made in `world`,
 /// the test's own temporary folder, runs; `git` in a folder that is in no repository answers as git does there, as on a checkout
-/// the scenario only names. Any other program, or `git` on a repository outside `world`, is a leak.
+/// the scenario only names. It has no worktree volume: listing its volumes gives none. Any other
+/// program, or `git` on a repository outside `world`, is a leak.
 fn scenario_mac(run: &Run<'_>, world: &Path) -> Reply {
     use std::os::unix::process::ExitStatusExt as _;
     if crate::fake_command::is_one(run.program, &run.args) {
         return Reply::Runs;
+    }
+    if run.program == alondra_core::worktree_volume::DISKUTIL && run.args == ["apfs", "list", "-plist"] {
+        return Reply::Gives(std::process::Output {
+            status: std::process::ExitStatus::from_raw(1 << 8),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        });
     }
     if run.program != "git" {
         return Reply::Refuses;

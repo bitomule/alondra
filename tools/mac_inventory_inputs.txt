@@ -117,6 +117,7 @@ crates/core/src/startup.rs
 crates/core/src/user_language.rs
 crates/core/src/markdown/images.rs
 crates/core/src/update.rs
+crates/core/src/worktree_volume.rs
 crates/spec-cli/src/**
 crates/command-runs/src/**
 apple/entitlements.bzl
