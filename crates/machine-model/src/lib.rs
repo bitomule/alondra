@@ -265,6 +265,8 @@ impl Machine {
         self.seen.moves.extend(alondra_domain_model::transition_table::moves(&before, &self.state()));
         let state_revision = key.0;
         match &result {
+            // A start looks at every task whatever it finds.
+            Ok(_) if self.revision() == state_revision && matches!(envelope.command, Command::RecoverStoppedTasks { .. }) => {}
             Ok(_) if self.revision() == state_revision => self.seen.unchanged.push(name.clone()),
             Ok(outcome) => {
                 for effect in &outcome.effects {

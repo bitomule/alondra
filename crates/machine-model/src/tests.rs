@@ -223,12 +223,28 @@ fn step_under_way(machine: &Machine, state: &DomainState, task: &alondra_domain_
 }
 
 fn waits_for_something(state: &DomainState, task: &alondra_domain_model::Task) -> bool {
+    waits_beyond_its_stop(state, task) || state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.cards().into_iter()
+        .any(|(card, _)| state.interactions.get(card).is_some_and(|card| state.open(card))))
+}
+
+/// What `task` waits for, the case of a stop of its node aside: any news settles that one.
+fn waits_beyond_its_stop(state: &DomainState, task: &alondra_domain_model::Task) -> bool {
     let lifecycle = state.lifecycle_of(&task.id);
     task.queued() || task.turn_held.is_some() || task.paused_in_queue.is_some() || !task.waiting_for_tasks.is_empty()
         || task.state == alondra_domain_model::TaskState::WaitingDependency || state.open_user_card(&task.id).is_some()
         || task.agent_id.as_ref().is_some_and(|agent| state.node_pause(agent).is_some())
         || task.final_presentation.is_some() && state.task_handed_back(&task.id).is_none()
-        || lifecycle.is_ok_and(|lifecycle| !lifecycle.cards().is_empty() || lifecycle.awaits().is_some())
+        || lifecycle.is_ok_and(|lifecycle| lifecycle.cards().iter().any(|(_, reason)| *reason != alondra_domain::WaitReason::Unheard) || lifecycle.awaits().is_some())
+}
+
+/// Whether the node of `task` stopped, or was left alone, with nothing that keeps news from it.
+fn could_hear(machine: &Machine, state: &DomainState, task: &alondra_domain_model::Task) -> bool {
+    use alondra_domain_model::{ExecutionRole, RoundState};
+    let validated = task.stages.next_role() == Some(ExecutionRole::Validator)
+        || task.validation.current().is_some_and(|round| matches!(round.state, RoundState::Requested | RoundState::Validating));
+    let stopped = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.cards().iter().any(|(_, reason)| *reason == alondra_domain::WaitReason::Unheard));
+    let step = step_under_way(machine, state, task).filter(|step| !(stopped && *step == "the answer of the orchestrator"));
+    !task.over() && !runs(machine, &task.id) && !validated && step.is_none() && !waits_beyond_its_stop(state, task)
 }
 
 /// A task that reads that Alondra takes a step, counts as working or has an open pull request, with
@@ -257,8 +273,7 @@ fn unheard(machine: &Machine, state: &DomainState) -> Option<String> {
     for (pr_id, checks) in &state.pr_checks {
         let pr = &state.pull_requests[pr_id];
         let task = &state.tasks[&pr.task_id];
-        let idle = !task.over() && !runs(machine, &task.id) && step_under_way(machine, state, task).is_none() && !waits_for_something(state, task);
-        if idle && checks.news == alondra_domain_model::ChecksNews::Owed {
+        if could_hear(machine, state, task) && checks.news == alondra_domain_model::ChecksNews::Owed {
             return Some(format!("the node of {} never heard that the checks of {pr_id} finished", task.id));
         }
         let named = format!("The checks of your pull request {}#{} ", pr.repository, pr.number);
@@ -882,6 +897,7 @@ fn the_histories_with_checks_and_roles_reach_every_step_the_property_judges() {
         actions: vec![
             Action::SpecsFail(true), Action::TurnEnds(0), Action::User(UserAct::Answer, 0), Action::TurnEnds(0), Action::SpecsFail(false),
             Action::HostDies(0), Action::TurnEnds(0), Action::ChecksEnd { task: 0, failed: true }, Action::TurnEnds(0), Action::TurnEnds(0),
+            Action::TurnEnds(0),
         ],
     };
     let mut machine = Machine::new(&failed);

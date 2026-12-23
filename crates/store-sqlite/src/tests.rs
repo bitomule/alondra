@@ -961,7 +961,7 @@ fn what_alondra_read_and_told_of_a_pull_requests_checks_survives_a_restart() {
     execute(&mut store, &Actor::System, "finished", observe(failed.clone()));
     let before = store.load().unwrap().pr_checks.clone();
     drop(store);
-    let store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     let after = store.load().unwrap().pr_checks.clone();
     assert_eq!(after, before);
     let checks = &after[&"pr-7".into()];

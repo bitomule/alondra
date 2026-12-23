@@ -162,7 +162,6 @@ task = "t1"
 id = "d1"
 prs = [7]
 body = "The GitHub client is behind a port, with its adapter."
-links = ["https://github.com/demo/app/pull/7"]
 
 [[step]]
 do = "turn_end"

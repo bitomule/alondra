@@ -3,7 +3,7 @@
 //! What a task's node still has to hear while nothing else moves it: that the checks of its open
 //! pull request finished, and that a step Alondra was taking for it ended without being done.
 use super::*;
-use alondra_domain::{ActivityView, ResourceEvidence, TaskLifecycle, TaskPhase};
+use alondra_domain::{ActivityView, ResourceEvidence, TaskLifecycle, TaskPhase, WaitReason};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -189,13 +189,21 @@ impl DomainState {
         runs_commands(task) || Self::being_validated(task) || task.spec_change_open() || task.closing()
             || task.paused_in_queue.is_some() || self.paused_by_the_user(lifecycle)
             || task.agent_id.as_ref().is_some_and(|agent| self.node_pause(agent).is_some())
-            || !lifecycle.cards().is_empty() || lifecycle.awaits().is_some() || self.turn_await(&task.id).is_some()
+            || self.held_by_a_card(lifecycle) || lifecycle.awaits().is_some() || self.turn_await(&task.id).is_some()
+    }
+
+    /// The lifecycle of a node that stopped with nothing to go on with always waits on a card. It
+    /// holds the task only while the user decides on it: the orchestrator's case about the stop is
+    /// settled by anything new the node is told, and a card that is gone holds nothing.
+    fn held_by_a_card(&self, lifecycle: &TaskLifecycle) -> bool {
+        lifecycle.cards().into_iter().any(|(card, reason)| reason != WaitReason::Unheard
+            || self.interactions.get(card).is_some_and(|card| self.open(card) && card.recipient == Recipient::User))
     }
 
     fn rests_with_nothing(lifecycle: &TaskLifecycle) -> bool {
         lifecycle.phase() == TaskPhase::InProgress && lifecycle.activity() == ActivityView::Resting
             && lifecycle.resource() == Some(ResourceEvidence::Available)
-            && lifecycle.pending_inputs().is_empty()
+            && lifecycle.pending_inputs().is_empty() && lifecycle.dependencies().is_empty()
             && lifecycle.execution().is_some_and(|stamp| stamp.host().as_str() != alondra_domain::CLAUDE_BG_HOST)
     }
 
@@ -260,10 +268,7 @@ impl DomainState {
                         continue;
                     }
                 }
-                Way::Alone => {
-                    let input = self.next_input(&id);
-                    self.decide(lifecycles, &id, LifecycleRecord::Told { input, text: Some(said), answers: None })?;
-                }
+                Way::Alone => self.tell_task(&id, said, lifecycles)?,
             }
             self.mark_told(&news);
         }
@@ -322,7 +327,28 @@ impl DomainState {
                 continue;
             }
             let text = self.empty_turn(&id).wake_text_at(1);
-            self.decide(lifecycles, &id, LifecycleRecord::Told { input: self.next_input(&id), text: Some(text), answers: None })?;
+            self.tell_task(&id, text, lifecycles)?;
+        }
+        Ok(())
+    }
+
+    /// Tells the node of `task` `text` on Alondra's own account, which settles the case of its stop.
+    pub fn tell_task(&mut self, task: &TaskId, text: String, lifecycles: &mut Lifecycles) -> Result<()> {
+        let held = self.held_cards(task, lifecycles)?;
+        self.decide(lifecycles, task, LifecycleRecord::Told { input: self.next_input(task), text: Some(text), answers: None })?;
+        self.retire_let_go(task, held, lifecycles)
+    }
+
+    /// The cards the lifecycle of `task` waits on.
+    pub fn held_cards(&self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<Vec<InteractionId>> {
+        Ok(self.lifecycle(lifecycles, task)?.cards().into_iter().map(|(card, _)| card.clone()).collect())
+    }
+
+    /// Retires the cards of `held` the lifecycle of `task` no longer waits on.
+    pub fn retire_let_go(&mut self, task: &TaskId, held: Vec<InteractionId>, lifecycles: &mut Lifecycles) -> Result<()> {
+        let still = self.held_cards(task, lifecycles)?;
+        for card in held.iter().filter(|card| !still.contains(card)) {
+            self.retire(card);
         }
         Ok(())
     }

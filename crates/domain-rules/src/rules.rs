@@ -4653,7 +4653,7 @@ pub(crate) fn apply(
             if (!*from_user || answers.is_some()) && domain.lifecycle(lifecycles, task_id)?.execution().is_some_and(|stamp| stamp.host().as_str() == alondra_domain::CLAUDE_BG_HOST) {
                 return fail("conflict", &format!("Task {task_id} has a node that does not run through the Agent SDK"));
             }
-            let held: Vec<InteractionId> = domain.lifecycle(lifecycles, task_id)?.cards().into_iter().map(|(card, _)| card.clone()).collect();
+            let held = domain.held_cards(task_id, lifecycles)?;
             // The user writing to a task whose host was lost is their «Try again», with what they wrote.
             let lost = held.iter().find(|card| *from_user && answers.is_none() && domain.interactions.get(*card).is_some_and(retakes)).cloned();
             let user_input = domain.next_input(task_id);
@@ -4668,13 +4668,7 @@ pub(crate) fn apply(
             if *from_user && answers.is_none() {
                 awaits_answer_to_user(domain, task_id, user_input);
             }
-            let answered: Vec<InteractionId> = {
-                let still = domain.lifecycle(lifecycles, task_id)?.cards();
-                held.into_iter().filter(|card| !still.iter().any(|(held, _)| *held == card)).collect()
-            };
-            for card in &answered {
-                domain.retire(card);
-            }
+            domain.retire_let_go(task_id, held, lifecycles)?;
         }
         Command::RecordDecisionRequest { task_id, generation, epoch, hold, tool, input, mcp_server, prompt } => {
             record_decision_request(domain, actor, task_id, *generation, *epoch, *hold, tool.as_deref(), input,

@@ -9,6 +9,7 @@ use crate::command_runs::{CommandEnd, CommandToRun};
 use alondra_domain::ActivityView;
 
 const HEAD: &str = "1a2b3c4000000000000000000000000000000000";
+const BASE: &str = "9f8e7d6000000000000000000000000000000000";
 const PUSHED: &str = "5d6e7f8000000000000000000000000000000000";
 const SEVEN: &str = "github.com/example/repo#7";
 const EIGHT: &str = "github.com/example/repo#8";
@@ -38,38 +39,59 @@ fn in_a_turn() -> DomainState {
     s
 }
 
-/// Starts the turn that takes the oldest input the task was told.
-fn takes(s: &mut DomainState, generation: u64, turn: &str) {
-    let input = lifecycle(s).pending_inputs()[0].as_str().to_owned();
-    must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation, facts: vec![
-        RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: turn.into(), input },
-    ] });
+/// Starts the turn that takes every input the task was told.
+fn takes(s: &mut DomainState, turn: &str) {
+    let lifecycle = lifecycle(s);
+    let mut inputs = lifecycle.pending_inputs().into_iter().map(|input| input.as_str().to_owned());
+    let input = inputs.next().expect("the node was told something");
+    let mut facts = vec![RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: turn.into(), input }];
+    facts.extend(inputs.map(|input| RuntimeObservation::InputConsumed { input }));
+    must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: lifecycle.generation(), facts });
 }
 
 fn end_turn(s: &mut DomainState, turn: &str) -> CommandOutcome {
-    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: turn.into(), failure: None, failed: None })
+    let generation = lifecycle(s).generation();
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation, turn: turn.into(), failure: None, failed: None })
 }
 
-/// The turn of `t` ended and nothing woke its node, as version 0.3.107 left some tasks.
-fn left_resting(mut s: DomainState, turn: &str) -> DomainState {
-    let mut journal = s.lifecycle_journal.get(&"t".into()).unwrap().to_vec();
-    journal.push(LifecycleRecord::TurnEnded { turn: turn.into(), unheard_card: "unheard".into(), wake: None, text: None, awaits: None, stalled: false });
-    s.lifecycle_journal.insert("t".into(), journal);
-    let mut s = read_back(&s);
-    s.derive_loaded_states();
+fn stall_case(s: &DomainState) -> Option<InteractionId> {
+    s.interactions.values().find(|i| is_stall_case(i) && s.open(i)).map(|i| i.id.clone())
+}
+
+/// The node of `t` ends `turn`, and each turn it is handed back, with nothing to go on with: it
+/// rests, and the orchestrator has the case of its stop.
+fn stopped(mut s: DomainState, turn: &str) -> DomainState {
+    end_turn(&mut s, turn);
+    for n in 1..=alondra_domain::EMPTY_TURN_WAKES {
+        let again = format!("{turn}-again-{n}");
+        takes(&mut s, &again);
+        end_turn(&mut s, &again);
+    }
     assert_eq!((lifecycle(&s).activity(), lifecycle(&s).pending_inputs().len()), (ActivityView::Resting, 0));
     assert_eq!(t(&s).running_reason, Some(RunningReason::AlondraStep));
+    assert!(stall_case(&s).is_some(), "the orchestrator has its case");
     s
 }
 
 fn resting() -> DomainState {
-    left_resting(in_a_turn(), "turn-1")
+    stopped(in_a_turn(), "turn-1")
+}
+
+/// `stopped`, read back with nobody left on the case of its stop.
+fn left_alone(s: DomainState, turn: &str) -> DomainState {
+    let mut s = stopped(s, turn);
+    let case = stall_case(&s).unwrap();
+    s.retire(&case);
+    let mut s = read_back(&s);
+    s.derive_loaded_states();
+    assert_eq!(t(&s).running_reason, Some(RunningReason::AlondraStep));
+    s
 }
 
 /// Task `t` in stages, its implementer `b` in a turn with pull request #7 open.
 fn implementer_in_a_turn() -> DomainState {
     let mut s = implementing();
-    takes(&mut s, 2, "turn-1");
+    takes(&mut s, "turn-1");
     open_pr(&mut s, "b", 7);
     s
 }
@@ -125,6 +147,7 @@ fn woken_with(s: &DomainState, line: &str) {
     assert_eq!(told(s).last().and_then(|text| text.lines().last()), Some(line));
     assert!(t(s).owns_slot() && !t(s).queued());
     assert_eq!(t(s).running_reason, Some(RunningReason::Working));
+    assert_eq!(stall_case(s), None, "the news settles the case of its stop");
     assert_aggregate_rules(s);
 }
 
@@ -148,7 +171,7 @@ fn the_node_is_told_that_the_checks_passed_and_what_to_do_next() {
     observe(&mut without_stages, SEVEN, HEAD, passed());
     woken_with(&without_stages, PASSED);
 
-    let mut in_stages = left_resting(implementer_in_a_turn(), "turn-1");
+    let mut in_stages = stopped(implementer_in_a_turn(), "turn-1");
     observe(&mut in_stages, SEVEN, HEAD, passed());
     woken_with(&in_stages, "The checks of your pull request example/repo#7 passed on 1a2b3c4: hand it over with ready_for_validation.");
 }
@@ -173,7 +196,7 @@ fn asked_for_validation() -> DomainState {
 fn being_validated() -> DomainState {
     let mut s = asked_for_validation();
     hand_over(&mut s, "c", 3);
-    takes(&mut s, 3, "turn-v");
+    takes(&mut s, "turn-v");
     s
 }
 
@@ -189,7 +212,7 @@ fn checks_that_fail_while_the_task_is_validated_wake_nobody_and_are_dropped_with
         if validating {
             must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
             must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-                commit: HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(HEAD.into()), tip: Some(HEAD.into()),
+                commit: HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()),
                 pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
             present(&mut s, "c", vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: "billing.partial/part".into(), detail: None }] }]);
             assert_eq!(s.pr_checks[&PrId::from(SEVEN)].news, ChecksNews::Dropped);
@@ -216,7 +239,7 @@ fn work_the_validator_sends_back_carries_the_checks_that_failed_in_the_packet_al
     must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "A refund of zero is accepted".into() });
     assert_eq!(s.told_checks(t(&s)), [line]);
     hand_over(&mut s, "d", 4);
-    takes(&mut s, 4, "turn-i");
+    takes(&mut s, "turn-i");
     assert_eq!(times(&s, "The checks of your pull request"), 0, "no second turn is started for the checks: {:?}", told(&s));
     assert!(lifecycle(&s).pending_inputs().is_empty());
     assert_aggregate_rules(&s);
@@ -334,7 +357,7 @@ fn checks_that_finish_during_a_turn_are_told_when_it_ends_and_that_is_no_stop() 
     end_turn(&mut s, "turn-1");
     woken_with(&s, LINT_FAILED);
     assert_eq!(lifecycle(&s).empty_turns(), 0);
-    assert!(!s.interactions.values().any(is_stall_case));
+    assert_eq!(stall_case(&s), None);
 }
 
 // spec: task-flow/finished-checks/old-news-is-dropped [unit]
@@ -363,7 +386,7 @@ fn news_that_no_longer_holds_is_never_told() {
 fn the_same_commit_is_told_again_only_when_its_checks_run_and_finish_again() {
     let mut s = resting();
     observe(&mut s, SEVEN, HEAD, failed(&["lint"]));
-    takes(&mut s, 1, "turn-2");
+    takes(&mut s, "turn-2");
     for _ in 0..5 {
         let same = Command::ObservePrChecks { pr_id: SEVEN.into(), head: HEAD.into(), run: ChecksRun::finished(names(&["lint"]), &MergeVerdict::mergeable()) };
         let _ = super::lifecycle_tests::exec(&mut s, Actor::System, same);
@@ -371,7 +394,7 @@ fn the_same_commit_is_told_again_only_when_its_checks_run_and_finish_again() {
     end_turn(&mut s, "turn-2");
     assert_eq!(times(&s, "The checks of your pull request"), 1, "{:?}", told(&s));
 
-    takes(&mut s, 1, "turn-3");
+    takes(&mut s, "turn-3");
     observe(&mut s, SEVEN, HEAD, ChecksRun::Running);
     observe(&mut s, SEVEN, HEAD, passed());
     end_turn(&mut s, "turn-3");
@@ -405,7 +428,7 @@ fn a_restart_neither_loses_the_news_nor_repeats_it() {
     let mut s = starts(&s);
     assert_eq!((times(&s, LINT_FAILED), lifecycle(&s).pending_inputs().len()), (1, 1), "the input it was given waits for a host");
 
-    takes(&mut s, 1, "turn-2");
+    takes(&mut s, "turn-2");
     end_turn(&mut s, "turn-2");
     let s = starts(&s);
     assert_eq!(times(&s, LINT_FAILED), 1, "never told again: {:?}", told(&s));
@@ -426,7 +449,7 @@ fn the_failed_checks_leave_the_row_once_they_are_no_longer_so() {
     for (name, change) in changes {
         let mut s = resting();
         observe(&mut s, SEVEN, HEAD, failed(&["lint"]));
-        takes(&mut s, 1, "turn-2");
+        takes(&mut s, "turn-2");
         assert_eq!(s.failing_checks(t(&s)), [7]);
         let revision = t(&s).revision;
         change(&mut s);
@@ -441,13 +464,12 @@ fn the_failed_checks_leave_the_row_once_they_are_no_longer_so() {
 #[test]
 fn a_task_whose_specs_cannot_be_written_stops_reading_a_step_and_its_node_is_told_why() {
     let mut s = super::spec_tests::implementing();
-    takes(&mut s, 2, "turn-1");
+    takes(&mut s, "turn-1");
     open_pr(&mut s, "b", 7);
     observe(&mut s, SEVEN, HEAD, ChecksRun::Running);
-    let approved = t(&s).specs.approved.clone().unwrap();
-    let path = approved.files.keys().next().unwrap().clone();
+    let mut s = stopped(s, "turn-1");
+    let path = t(&s).specs.approved.as_ref().unwrap().files.keys().next().unwrap().clone();
     s.tasks.get_mut(&"t".into()).unwrap().specs.approved.as_mut().unwrap().unwritten.insert(path.clone());
-    let mut s = left_resting(s, "turn-1");
 
     let unwritten = || Command::RecordSpecsUnwritten { task_id: "t".into(), reason: "No space left on device".into() };
     must(&mut s, Actor::System, unwritten());
@@ -466,7 +488,7 @@ fn a_task_whose_specs_cannot_be_written_stops_reading_a_step_and_its_node_is_tol
 fn a_step_nothing_alive_takes_when_alondra_starts_again_wakes_the_node_once() {
     let mut s = in_a_turn();
     observe(&mut s, SEVEN, HEAD, ChecksRun::Running);
-    let mut s = left_resting(s, "turn-1");
+    let mut s = left_alone(s, "turn-1");
     must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "z".into(), name: "z".into(), at: 0 });
     assert!(lifecycle(&s).pending_inputs().is_empty(), "only a start knows that nothing of an earlier run is on its way");
 
@@ -508,7 +530,7 @@ fn a_change_of_agent_on_its_way_keeps_the_news_for_the_new_implementer() {
     assert_eq!(s.pr_checks[&PrId::from(SEVEN)].news, ChecksNews::Owed, "its packet is already written");
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "d", 4);
-    takes(&mut s, 4, "turn-i");
-    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 4, turn: "turn-i".into(), failure: None, failed: None });
+    takes(&mut s, "turn-i");
+    end_turn(&mut s, "turn-i");
     assert_eq!(times(&s, LINT_FAILED), 1, "{:?}", told(&s));
 }

@@ -46,8 +46,8 @@
           "meta": "Move the GitHub client behind a port",
           "need": "Revisa el resultado",
           "state": {
-            "text": "Listo para merge",
-            "tone": "success"
+            "text": "Checks en marcha",
+            "tone": "info"
           },
           "timestamps": [
             {
@@ -118,7 +118,7 @@
             "key": "card:d1",
             "kind": "view"
           },
-          "meta": "demo/app · github-port → main · 1 de 1 correctos",
+          "meta": "demo/app · github-port → main · 0 de 1 correctos, 1 en marcha",
           "more": [
             {
               "attachments": false,
@@ -186,8 +186,8 @@
             "style": "secondary"
           },
           "state": {
-            "text": "Listo para merge",
-            "tone": "success"
+            "text": "Checks en marcha",
+            "tone": "info"
           },
           "timestamps": [
             {

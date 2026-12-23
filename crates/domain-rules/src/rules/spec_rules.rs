@@ -178,8 +178,7 @@ pub(crate) fn tell(domain: &mut DomainState, task_id: &TaskId, text: String, lif
     if execution.host().as_str() == alondra_domain::CLAUDE_BG_HOST || domain.tasks.get(task_id).is_none_or(|task| task.over()) {
         return Ok(());
     }
-    let input = domain.next_input(task_id);
-    domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(text), answers: None })
+    domain.tell_task(task_id, text, lifecycles)
 }
 /// The refusal of a call that needs the approved files while Alondra still owes them to the
 /// worktree.
