@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6e70e09615912563346b329028acb766",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "relay/account-limits/change-budget",
+          "digest": "fce42f1c468a22cad9433c7a970e4183be2d5b34518ffc992a2e401c8cfa0bb3"
+        },
+        {
+          "role": "child",
+          "id": "relay/account-limits/devices-macs-and-ids",
+          "digest": "cbbb9143613a4bbad832da7e398b2738c846c82805ec7f9c74e9c57f7001ebe3"
+        },
+        {
+          "role": "child",
+          "id": "relay/account-limits/push-budget",
+          "digest": "2f1e160ec7e8c7c6e66b1d99f9bae19e39b839fc5d00507114d8cc337b8639ca"
+        },
+        {
+          "role": "child",
+          "id": "relay/account-limits/unpaired-phones",
+          "digest": "f89f0b1263e8386b952bf585d4e1d9691d1bdf1d11c3f86a42ccc4488cea1221"
+        },
+        {
+          "role": "child",
+          "id": "relay/account-limits/writes-keep-serving",
+          "digest": "77d00ab00a6c33db6a7418b5c567da83c7537238393a84786b488c2f14129f14"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
