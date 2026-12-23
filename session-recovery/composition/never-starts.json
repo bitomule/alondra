@@ -2,56 +2,61 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e74018c56b6f5757a578df262838baf8",
+      "fingerprint": "e3223f930418652c8b13d1eed9f0ea17",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "session-recovery/never-starts/cannot-start-tries-again",
-          "digest": "af289b3e49e92b50596c9c7ca785c2fd034e8556f511e903f3897ce9f1ff1b53"
+          "digest": "37a6115bf26a669f5c11258d5e005ccf16df5844ab49bd7749796b35292af20b"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/delivered-resting-task",
-          "digest": "5296e565e4fe2e4569c6f585843fd7480ddf814c0ef06fcc8949cf33c4d3b845"
+          "digest": "da199d7842ff7f3719dc58892febadf0ddf49de5abcb37075c0ce3acab9e1f58"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/external-causes-keep-try-again",
-          "digest": "8735814abaf5a86e15ec453beb4851be009d17ef9f66e05ee243dfba397fc9d7"
+          "digest": "c8238a653d0bbd0e35681a17e11fa734312cb471c712c5f194f6b93ddbf7668f"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/full-disk-waits",
-          "digest": "435318608a259ff78503087ad80e705203b4ec244dae7b603a7c50249fbc1914"
+          "digest": "82d186fff7b14976fd337c4970cdf36d9deed5574f19142a4615931564fdff35"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/new-session-cancelled-cannot-start",
-          "digest": "68649b691e3fcfb728292333d621de01504291fb6aa31bc3c74349e2a01d3a65"
+          "digest": "5ad13ab6337ad2b33884569a27d3df7ad2bba1571ed04000492b92b4f56bbb5d"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/new-session-never-starts-cannot-start",
-          "digest": "e94ab0b59a265df774509613b2cab38bce90c9d537f83db07dd5c6d1173ea727"
+          "digest": "33c4d396d5eb167fa2f11bcd3727dd124da07bf83fbd318b3ed4e87c657b4598"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/resumed-never-starts-goes-anew",
-          "digest": "60140f8c9a2712f31a16f069ab09cbfeac07b33324127281319a33ffd8602d3e"
+          "digest": "9a849ecee181f4c57d7cc7d1f0ed748d6cbc369f198d4df3ad05d0c1e89b8b07"
         },
         {
           "role": "child",
           "id": "session-recovery/never-starts/silent-hosts-reset",
-          "digest": "34d6819255da029193cc6f2063227460304c0c107d4427058a0277c52c384584"
+          "digest": "619c7036f9976e36aab7584fd1549a3ac6f81c010831cd4b12bc091f9c141430"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "e74018c56b6f5757a578df262838baf8",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-opus-5-6"
     },
     {
