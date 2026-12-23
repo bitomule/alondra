@@ -1144,6 +1144,7 @@ mod tests {
             .iter().any(|item| item.message_id == user[0].id && item.state == "handed"));
     }
 
+    // spec: phone-push/low-priority-and-retry/retry-schedule [unit]
     #[test]
     fn a_push_the_relay_could_not_hand_to_apple_is_retried_after_30_seconds_2_minutes_and_5_minutes_within_10() {
         let seconds = |waited| apns_retry_in(Duration::from_secs(waited)).map(|wait| wait.as_secs());
@@ -1154,6 +1155,7 @@ mod tests {
         assert_eq!(seconds(301), None, "the last wait would end after the 10 minutes a push is worth");
     }
 
+    // spec: phone-push/low-priority-and-retry/busy-relay-delivers-once [unit]
     #[tokio::test]
     async fn a_busy_relay_answer_is_retried_and_the_card_reaches_the_phone_once() {
         use axum::response::IntoResponse as _;
@@ -1204,6 +1206,45 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 2);
         let pending = domain.store().lock().unwrap().pending_messages().unwrap();
         assert!(!pending.iter().any(|message| message.id == user.id), "delivered once, never again");
+        server.abort();
+    }
+
+    // spec: phone-push/low-priority-and-retry/unknown-outcome-not-repeated [unit]
+    #[tokio::test]
+    async fn a_send_the_relay_never_answered_is_not_repeated() {
+        let (_service_directory, mut service, _) = crate::service::tests::push_fixture();
+        crate::service::tests::activate_push(&service);
+        let (_directory, home, domain) = quiet_fixture("silent-relay");
+        let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+        apply_command(&*domain, Actor::Agent { agent_id: "agent-a".into() }, "question", Command::AskQuestion {
+            attachments: vec![], interaction_id: "question-a".into(), scope: Scope::Task { task_id: "task-a".into() },
+            recipient: Recipient::User, body: "Choose".into(), blocking: true,
+            options: vec![QuestionOption { id: "yes".into(), label: "Yes".into(), description: None }],
+            card: CardSpec::derived(CardKind::Provide, "Answer the question"),
+        });
+        let user = user_message(&*domain, "question-a");
+        let router = axum::Router::new()
+            .route("/v1/bootstrap", axum::routing::get(|| async {
+                axum::Json(json!({"epoch": base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, [1u8; 16])}))
+            }))
+            .route("/v1/mac/push", axum::routing::post(|| async {
+                if true {
+                    panic!("the relay drops the connection");
+                }
+                axum::http::StatusCode::ACCEPTED
+            }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        service.set_relay_url(reqwest::Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let push = Push::open(&home).unwrap();
+
+        let retry_in = deliver_from_runtime(&*domain, &home, &push, Some(&service), &client, user.clone(), Duration::ZERO).await.unwrap();
+        assert_eq!(retry_in, None);
+        let state = domain.store().lock().unwrap().delivery_evidence_page(0).unwrap()
+            .into_iter().filter(|item| item.message_id == user.id).map(|item| item.current_state).last();
+        assert_eq!(state.as_deref(), Some("uncertain"));
+        let pending = domain.store().lock().unwrap().pending_messages().unwrap();
+        assert!(!pending.iter().any(|message| message.id == user.id), "never sent a second time");
         server.abort();
     }
 

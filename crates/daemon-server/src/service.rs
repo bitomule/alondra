@@ -1,3 +1,4 @@
+// implements: phone-push
 //! The Mac's encrypted service, enabled by `~/.alondra/service.toml`. Devices reach it through the
 //! relay connector (`service/relay.rs`) or directly over the local network (`crate::direct`);
 //! both carry the same end-to-end envelopes into this core.
@@ -4665,6 +4666,7 @@ agreement_key = "{}"
         }
     }
 
+    // spec: phone-push/low-priority-and-retry/quiet-asks-low-priority [unit]
     #[tokio::test]
     async fn only_a_passive_alert_asks_the_relay_for_low_priority() {
         let (_directory, mut service, _) = push_fixture();
