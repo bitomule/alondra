@@ -623,7 +623,7 @@ fn git_on_a_repository_the_scenario_did_not_make_is_a_leak() {
         other => panic!("expected a leak, found {:?}", other.map(|_| ())),
     }
 
-    let nowhere = test_support::Directory::for_unix_socket();
+    let nowhere = crate::test_support::Directory::for_unix_socket();
     std::fs::create_dir_all(&*nowhere).unwrap();
     run_with(&scenario(SMALL), None, |_| {
         assert_eq!(git_status(&nowhere).unwrap().status.code(), Some(128));
@@ -664,7 +664,7 @@ fn the_hosts_of_a_scenario_that_fails_end_with_it() {
 // spec: outside-world/isolation/hosts-end-with-the-scenario [unit]
 #[test]
 fn the_hosts_of_a_scenario_that_panics_end_with_it() {
-    let folder = test_support::Directory::for_unix_socket();
+    let folder = crate::test_support::Directory::for_unix_socket();
     std::fs::create_dir_all(&*folder).unwrap();
     let mut hosts = None;
     let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
