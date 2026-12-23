@@ -71,6 +71,18 @@ class ModelToolScripts(unittest.TestCase):
 
 
 class OrchestratorScripts(unittest.TestCase):
+    def test_every_scripted_task_is_created_with_a_mission_the_daemon_accepts(self):
+        with tempfile.TemporaryDirectory(dir=os.environ['TEST_TMPDIR']) as directory:
+            script = {'request_id': 'req-1', 'tasks': [{'task_id': 't-1', 'title': 'Write the changelog'}]}
+            (Path(directory) / 'req-1.json').write_text(json.dumps(script))
+            calls = model.orchestrator_calls(directory, 'request req-1 (opened now) (no task of its own): Plan the changelog first\n\nThe user created Request req-1: turn it into Tasks')
+            created = [arguments for _, tool, arguments in calls if tool == 'create_task']
+            self.assertEqual(len(created), 1)
+            mission = created[0]['launch'].get('mission', '')
+            self.assertGreaterEqual(len([line for line in mission.splitlines() if line.strip()]), 2, mission)
+            self.assertIn('Write the changelog', mission)
+            self.assertIn('Plan the changelog first', mission)
+
     def test_create_task_carries_a_two_line_mission(self):
         with tempfile.TemporaryDirectory(dir=os.environ['TEST_TMPDIR']) as directory:
             scripts = Path(directory) / 'fakes' / 'scripts'

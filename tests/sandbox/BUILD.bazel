@@ -1,3 +1,4 @@
+# implements: task-flow
 load("//bazel/rules:tree.bzl", "repo_tree")
 # Opt-in like the system suites: real daemons, relay and loopback ports, outside `make test`.
 # Every sandbox Mac runs its tasks and orchestrator batches through the Agent SDK host, whose
@@ -233,7 +234,9 @@ sh_test(
 # turn-end card answered from the phone. macOS arm64, about 250 MB of native binary, no account.
 sh_test(
     name = "sdk_journey",
-    timeout = "long",
+    # 468 s on a quiet Mac and over 600 s on a busy one: S3 alone waits the two minutes Alondra
+    # leaves before it retries an API that is down.
+    timeout = "eternal",
     srcs = ["sdk_journey.sh"],
     args = [
         "$(rootpath //crates/alondrad)",
