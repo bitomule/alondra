@@ -2,61 +2,66 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c81424ce18a898b26e0278fafb9156ef",
+      "fingerprint": "49f5760afef02f657946d6168a0bde94",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "branch-update/delivered-pr/accepted-joined-entry-merges-without-the-node",
-          "digest": "53036c0743c121dae79ff6cc40f058a1d8167b4d0d90f5d32e8c37cec606724a"
+          "digest": "553b6b218b6a34a0ea1426b5d3b6181e9ff98acd38918a1b0a0530f365e97eb3"
         },
         {
           "role": "child",
           "id": "branch-update/delivered-pr/accepted-merges-without-the-node",
-          "digest": "50e357d90f2778343a205ae3833ac4c1b0af4070077e5d1b30479f3fff38b8b7"
+          "digest": "9de5e6c7a5966ce773c6b284c9250a782de2c66f0422b97896eb75d3fc52634d"
         },
         {
           "role": "child",
           "id": "branch-update/delivered-pr/accepted-with-expired-goes-back-listing-them",
-          "digest": "0198af22c40645aef55e592bd623a5f39866301c48b03823dc27b50e849ac6b8"
+          "digest": "ee4eebd218478f2e0288fa2fa74ef92070c9b27d6289d1f8d08482e3ca019d71"
         },
         {
           "role": "child",
           "id": "branch-update/delivered-pr/awaiting-review-is-brought-up-to-date",
-          "digest": "99c76b5120b80edfe7c1de5fea43cba52847ff74bdaa48160e1907f07c15307d"
+          "digest": "073008a8e04ba7475d69b36f2ab2a319f0d9ecc5684e3549899386f1f940acab"
         },
         {
           "role": "child",
           "id": "branch-update/delivered-pr/other-base-goes-back-as-before",
-          "digest": "51f6e3dbe5694b4a7a255c764bc61feb06a33d72615c39a528ec359aabda80da"
+          "digest": "7b63ef280895cdf0731d0f043a1569285ddab4944d31c82d2717099bbc4f46bb"
         },
         {
           "role": "child",
           "id": "branch-update/delivered-pr/real-conflict-goes-back-as-before",
-          "digest": "cd37204b7b998729aeba0e6eab459b86978d0d3b640455ee745f4ae1fe095421"
+          "digest": "958c10ac4a21890e098e34b5ecc7afc03e309770f89c8d0a093ac22078c205fe"
         },
         {
           "role": "child",
           "id": "branch-update/delivered-pr/restart-after-the-push",
-          "digest": "4abd0d2375ef55efbb04d70a10ea3270ccd67d07390225437c08654c93af8a41"
+          "digest": "fe7eb1b9abf8cb49a313fdece081ecde48f65ddf18bfc72b18c07167da62f87e"
         },
         {
           "role": "child",
           "id": "branch-update/delivered-pr/restart-before-the-push",
-          "digest": "6dec3cbaed247c7ced66df0092ab9c24bf4c05a4164e7aea5137579a789d9218"
+          "digest": "4e8ef6855e99944116ff88a81e13cc66c14510e62d56ffa728fb4e6b22f969ef"
         },
         {
           "role": "child",
           "id": "branch-update/delivered-pr/stacked-goes-back-as-before",
-          "digest": "df08af4d15c35a0c1f6e34e74b2f179dcf0babfd3cc45c4275ef937a7eeced64"
+          "digest": "9199022906e8f62a3f60f9b826245471fc7dca49d6e9c9a608e0c679af2bbed4"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "be96a37c4022250d13d571d6240d543f9242c9312799b25c760dc6eee5b6955b"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "c81424ce18a898b26e0278fafb9156ef",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
