@@ -1,6 +1,7 @@
 # spec: command-runs/slot/more-commands-than-slots [unit]
 # spec: command-runs/slot/more-commands-than-slots-2 [unit]
 # spec: command-runs/slot/command-after-the-merge-waits [unit]
+# spec: task-flow/slot/every-queued-task-shows-its-position [unit]
 name = "with a limit of 2, two tasks whose nodes handed Alondra a command hold both slots: a third task waits for its turn until the first one's command ends and the turn that reads it ends on a question to the user; with the limit lowered to 1 one of them delivers and gives its slot back, and once its pull request merges the command its node hands over in the cleanup waits for a free slot, runs, and the task closes"
 max_virtual = "1h"
 
