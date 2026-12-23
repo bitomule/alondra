@@ -2,19 +2,44 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e77f1e5577454308ff179b4760421b49",
+      "fingerprint": "0d60552d6404ffa5c9be6c9073d7e154",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "apple/Testing/MacSnapshots/Tests/MacWorkspaceSnapshotTests.swift",
+          "digest": "0bb3bc78362334951d0955f4ad3998e9"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/MetricsSnapshotTests.swift",
+          "digest": "5af5f2f9189c44da7e0ffcfdbbca2410"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel-api/src/metrics_capture.rs",
+          "digest": "6172bb4a07977bf183d66ae6161e7fdb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/metrics.rs",
+          "digest": "2acd17ae60fbc0c6a8c517f18209729a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/metrics_fold.rs",
+          "digest": "64b3315ebf11a916afc99fff2308ce5e"
+        },
+        {
+          "role": "implementation",
           "id": "crates/view-model/src/metrics.rs",
-          "digest": "868bddf84948e86ed5802bdc03f748bd"
+          "digest": "2170ce9fa75945b3427155bdd234b90c"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/metrics.rs",
-          "digest": "e2ab589a32bf5ba6a01fee42ed0e9761"
+          "digest": "f3744aed648cda7054a60a896be3ea28"
         },
         {
           "role": "meaning",
@@ -24,7 +49,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "ac24c8923c17e4941e7c16fb341f9efc"
+          "digest": "fb52e19c348d215a50710adc6c3019bb"
         },
         {
           "role": "runner",
@@ -34,9 +59,14 @@
         {
           "role": "test",
           "id": "crates/views/src/metrics_report_tests.rs",
-          "digest": "e8a87417763780f8e75b981a537817e1"
+          "digest": "a0cf5edf05b4082e3f79d34c5931e83e"
         }
       ]
+    },
+    {
+      "fingerprint": "e77f1e5577454308ff179b4760421b49",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6cc5510937fdb36d646b09485b63d0be",

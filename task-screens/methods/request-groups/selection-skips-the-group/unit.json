@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3c83ed05a88c91a13b870a9bca20d85e",
+      "fingerprint": "e326c63477b26f76d2da2e68915206cd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,16 @@
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/screens.rs",
           "digest": "78c6b22c25d59266242755dda0ffc0b3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/wiring/metrics_tests.rs",
+          "digest": "772d52c16c92175cdc82a4e56b3a9af9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-live/src/sdk_live.rs",
+          "digest": "972564499c6bcb5de1ec981397b6879d"
         },
         {
           "role": "implementation",
@@ -34,7 +44,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "ac24c8923c17e4941e7c16fb341f9efc"
+          "digest": "fb52e19c348d215a50710adc6c3019bb"
         },
         {
           "role": "runner",
@@ -47,6 +57,11 @@
           "digest": "1d33caf49c7ecdf2e64f1104b270d81b"
         }
       ]
+    },
+    {
+      "fingerprint": "3c83ed05a88c91a13b870a9bca20d85e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "eaa6abb8736d4187e231074c399d0b29",
