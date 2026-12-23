@@ -561,6 +561,36 @@ pub enum LifecycleRecord {
 }
 
 impl LifecycleRecord {
+    /// The input the record tells the node that moves it on, with its words, when it has some.
+    pub(super) fn told(&self) -> Option<(&str, &str)> {
+        match self {
+            Self::Told { input, text: Some(text), .. }
+            | Self::Answered { input, text: Some(text), .. }
+            | Self::Resumed { input, text: Some(text), .. }
+            | Self::AwaitEnded { wake: Some(input), text: Some(text), .. }
+            | Self::HostEnded { resume: Some(input), text: Some(text), .. } => Some((input, text)),
+            _ => None,
+        }
+    }
+
+    /// Adds `more` after the words of `input`, when the record tells it: whether it did.
+    pub(super) fn say_more(&mut self, input: &str, more: &str) -> bool {
+        let (told, text) = match self {
+            Self::Told { input, text: Some(text), .. }
+            | Self::Answered { input, text: Some(text), .. }
+            | Self::Resumed { input, text: Some(text), .. }
+            | Self::AwaitEnded { wake: Some(input), text: Some(text), .. }
+            | Self::HostEnded { resume: Some(input), text: Some(text), .. } => (input, text),
+            _ => return false,
+        };
+        if told != input {
+            return false;
+        }
+        text.push_str("\n\n");
+        text.push_str(more);
+        true
+    }
+
     /// Lets go of the text the record carries when it is the text of one of `inputs`: whether it
     /// carried one.
     pub(super) fn forget_text(&mut self, inputs: &BTreeSet<InputId>) -> bool {
@@ -1776,7 +1806,8 @@ impl DomainState {
         } else {
             self.turn_await(task).filter(|_| unexplained)
         };
-        let empty = unexplained && awaits.is_none();
+        let told_checks = unexplained && cause.is_none() && awaits.is_none() && self.tell_checks_as_the_turn_ends(task, lifecycles)?;
+        let empty = unexplained && awaits.is_none() && !told_checks;
         let wake = (empty && may_wake && self.lifecycle(lifecycles, task)?.hands_back_an_empty_turn()).then(|| self.next_input(task));
         if wake.is_none() && awaits.is_none() {
             self.consume_notifications_read(task, generation, lifecycles)?;
@@ -1886,7 +1917,7 @@ impl DomainState {
     /// message to the orchestrator still open, or the tasks its task depends on that are not done.
     /// A suggestion is no wait: the node goes on without its answer. The input that ends the wait
     /// reaches the node and moves the task on.
-    fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
+    pub(crate) fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
         let node = self.tasks.get(task)?.agent_id.clone()?;
         if let Some(card) = self.open_spec_decision(task) {
             return Some(TurnAwait::User { card: card.clone() });

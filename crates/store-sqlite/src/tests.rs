@@ -945,6 +945,31 @@ fn work_declared_after_the_merge_survives_a_restart_and_leaves_no_row_once_it_en
     assert_eq!((count(&store, "task_post_merge_work"), count(&store, "task_post_merge_turns")), (0, 0));
 }
 
+// spec: task-flow/finished-checks/restart-neither-loses-nor-repeats [unit]
+#[test]
+fn what_alondra_read_and_told_of_a_pull_requests_checks_survives_a_restart() {
+    use alondra_domain_model::{ChecksNews, ChecksRun, MergeVerdict};
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let head = "1a2b3c4000000000000000000000000000000000";
+    execute(&mut store, &agent(), "pr", Command::RegisterPr { task_id: "task-1".into(), pr_id: "pr-7".into(), host: "github.com".into(), repository: "example/repo".into(),
+        number: 7, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    let failed = ChecksRun::finished(vec!["lint".into()], &MergeVerdict::Unknown);
+    let observe = |run: ChecksRun| Command::ObservePrChecks { pr_id: "pr-7".into(), head: head.into(), run };
+    execute(&mut store, &Actor::System, "running", observe(ChecksRun::Running));
+    execute(&mut store, &Actor::System, "finished", observe(failed.clone()));
+    let before = store.load().unwrap().pr_checks.clone();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let after = store.load().unwrap().pr_checks.clone();
+    assert_eq!(after, before);
+    let checks = &after[&"pr-7".into()];
+    assert_eq!((checks.head.as_str(), &checks.run), (head, &failed));
+    assert_ne!(checks.news, ChecksNews::Nothing, "the end of the checks is news until its node hears it");
+    assert_eq!(count(&store, "pr_checks"), 1);
+}
+
 #[test]
 fn a_cancelled_new_session_survives_a_restart_and_leaves_no_row_once_it_is_asked_for_again() {
     let fixture = Fixture::new();
