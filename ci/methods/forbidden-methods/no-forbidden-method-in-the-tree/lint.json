@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0e1322c8a9ac57b13aea1f2a42db914e",
+      "fingerprint": "55459b93140be695cc207f9be7691401",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "extensions/clippy/probata-clippy",
-          "digest": "e767d08e23344ce75e1e7f1f849ec641"
+          "digest": "c43da991a08b3d3541bb890995deabd3"
         },
         {
           "role": "implementation",
@@ -59,12 +59,12 @@
         {
           "role": "package",
           "id": "extensions/clippy/probata-clippy",
-          "digest": "e767d08e23344ce75e1e7f1f849ec641"
+          "digest": "c43da991a08b3d3541bb890995deabd3"
         },
         {
           "role": "runner",
           "id": "extensions/clippy/probata-clippy",
-          "digest": "e767d08e23344ce75e1e7f1f849ec641"
+          "digest": "c43da991a08b3d3541bb890995deabd3"
         },
         {
           "role": "runner-input",
@@ -16162,6 +16162,11 @@
           "digest": "eeebec69e02f666fb248b4dc6a00295b"
         }
       ]
+    },
+    {
+      "fingerprint": "0e1322c8a9ac57b13aea1f2a42db914e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e3d359bb5f93f200e6cfd378d8b11a6d",
