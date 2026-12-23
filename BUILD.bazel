@@ -24,6 +24,8 @@ filegroup(
 exports_files(
     [
         "plugin/skills/alondra/SKILL.md",
+        "plugin/skills/spec-design/SKILL.md",
+        "plugin/skills/spec-validation/SKILL.md",
         "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
     ],
     visibility = ["//crates/cli-mcp:__pkg__"],
@@ -175,6 +177,8 @@ filegroup(
         "//crates/scenarios:github_reads_files",
         "//apple/iOS/UI:github_reads_files",
         "//apple:github_reads_files",
+        "//crates/cli-tui:tui_task_lists_files",
+        "//crates/views:task_lists_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
@@ -199,6 +203,11 @@ exports_files(
 exports_files(
     ["specs/stage-handover/boundary.toml"],
     visibility = ["//crates/engine-kernel-api:__pkg__"],
+)
+
+exports_files(
+    ["specs/tui-task-lists/boundary.toml"],
+    visibility = ["//crates/cli-tui:__pkg__"],
 )
 
 exports_files(

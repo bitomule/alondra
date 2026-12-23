@@ -1154,7 +1154,7 @@ mod tests {
     fn blocked_then_implementer(repo: &Repo, head: &str) -> DomainState {
         let mut state = validated(repo, head, true);
         let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
-        task.stages.runs.push(TaskRun { generation: 4, agent: "i".into(), role: Some(ExecutionRole::Implementer), provider: Default::default(), account: None, model: None });
+        task.stages.runs.push(TaskRun { generation: 4, agent: "i".into(), role: Some(ExecutionRole::Implementer), provider: Default::default(), account: None, model: None, reported: None });
         task.validation.rounds[0].state = RoundState::Blocked;
         state
     }
@@ -1376,7 +1376,7 @@ mod tests {
         })).expect("a task as it is stored");
         task.state = TaskState::Running;
         task.stages.staged = true;
-        task.stages.runs.push(TaskRun { generation: 3, agent: "c".into(), role: Some(role), provider: Default::default(), account: None, model: None });
+        task.stages.runs.push(TaskRun { generation: 3, agent: "c".into(), role: Some(role), provider: Default::default(), account: None, model: None, reported: None });
         task
     }
 
@@ -1400,7 +1400,7 @@ mod tests {
                     reasoning: Some("Checked".into()), nearest_wrong: None, output: None, evidence: vec![], revision: 1 });
             }
         }
-        task.validation.rounds.push(ValidationRound { number: 1, head: head.into(), implemented: head.into(), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
+        task.validation.rounds.push(ValidationRound { number: 1, head: head.into(), implemented: head.into(), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
         state_with(task)
     }
 
@@ -1444,7 +1444,7 @@ mod tests {
     fn validating(subjects: &[&str]) -> Task {
         let mut task = task(ExecutionRole::Implementer);
         let items = subjects.iter().map(|subject| RoundItem { subject: (*subject).into(), kind: ValidationKind::Suite, inputs: Default::default(), state: ValidationState::Met, reason: None }).collect();
-        task.validation.rounds.push(ValidationRound { number: 1, head: sha('0'), implemented: sha('0'), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
+        task.validation.rounds.push(ValidationRound { number: 1, head: sha('0'), implemented: sha('0'), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
         task
     }
 
@@ -1787,7 +1787,7 @@ mod tests {
         let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
         task.validation.rounds.push(ValidationRound { number: 2, head: c2.clone(), implemented: c2.clone(),
             items: items.iter().map(|item| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None }).collect(),
-            scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false });
+            scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false, returned: false });
         let mut record = record_suite("an agent's guess");
         stamp_with(&repo, &CommitReadings::default(), &state, &mut record, &Tips::new()).unwrap();
         let Command::RecordValidation { inputs, listed: on_c2, .. } = &record else { unreachable!() };
@@ -2730,7 +2730,7 @@ mod tests {
         use crate::spec_checks;
         use alondra_core::text::Lang;
         use alondra_domain_model::person_judgment::JudgedRule;
-        use alondra_domain_model::specs::{SpecDirs, SpecFile, SpecLevel, SpecMode};
+        use alondra_domain_model::specs::{Overlay, SpecDirs, SpecFile, SpecLevel, SpecMode};
         use alondra_domain_model::{CommandEnvelope, PROTOCOL_VERSION};
         use alondra_domain_rules::Apply as _;
         use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataProblem, ProbataRule};
@@ -2802,7 +2802,7 @@ mod tests {
             }
             let items = listed.into_iter().map(|item| RoundItem { state: if pending.contains(&item.subject.as_str()) { ValidationState::Running } else { ValidationState::Met },
                 subject: item.subject, kind: item.kind, inputs: item.inputs, reason: None }).collect();
-            task.validation.rounds.push(ValidationRound { number: 1, head: head.into(), implemented: head.into(), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
+            task.validation.rounds.push(ValidationRound { number: 1, head: head.into(), implemented: head.into(), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
             state_with(task)
         }
 
@@ -3340,6 +3340,68 @@ mod tests {
             let refused = proposing(&repo, &mut s, "a3", &[(DECISION, "# Keep refunds for a year\n")], true);
 
             assert_refused(refused, "specs_unreadable", &[DECISION, "it can only be retired: send it without text"]);
+        }
+
+        const PROBATA: &str = "specs/probata.toml";
+        const SCREEN: &str = "\n[method.screen]\n";
+        const SPEED: &str = "[method.speed]\n\n";
+
+        /// A task whose user approved the method `screen` in `PROBATA`, with a change of specs its
+        /// author `a3` has to draft, in a worktree up to date with a `main` that holds `methods`.
+        fn approved_a_method(methods: &str) -> (Repo, DomainState) {
+            let repo = Repo::new(project());
+            let mut s = authoring();
+            proposing(&repo, &mut s, "a", &[(PROBATA, &format!("{METHODS}{SCREEN}"))], false).unwrap();
+            approve_plan(&mut s);
+            written(&mut s);
+            hand_over(&mut s, "i2", 2);
+            must(&mut s, node("i2"), Command::RequestSpecChange { task_id: TASK.into(), reason: "A refund of zero is not covered".into() });
+            hand_over(&mut s, "a3", 3);
+            let main = repo.commit('2', project().with(PROBATA, methods));
+            repo.checkouts.lock().unwrap().insert("/worktree".into(), (main.clone(), main));
+            (repo, s)
+        }
+
+        /// The pull request of the task with the approved method, merged.
+        fn merged_with_the_method(repo: &Repo, s: &mut DomainState) {
+            let head = sha('1');
+            repo.commits.lock().unwrap().insert(head.clone(), project().with(PROBATA, &format!("{METHODS}{SCREEN}")));
+            let id = alondra_domain_model::PrId("github.com/ana/app#12".into());
+            let state = alondra_domain_model::PrState::Merged;
+            s.pull_requests.insert(id.clone(), PullRequest::registered(id.clone(), TASK.into(), "github.com".into(), "ana/app".into(), 12, head.clone(), "main".into(), state, Some(head), vec![alondra_domain_model::MergeMethod::Squash]));
+            s.tasks.get_mut(&TaskId::from(TASK)).unwrap().pr_id = Some(id);
+        }
+
+        /// The text of `PROBATA` that Probata reads when `a3` proposes only `BILLING`.
+        fn methods_read(repo: &Repo, s: &mut DomainState) -> String {
+            *repo.proposal.lock().unwrap() = Some(|commit, changes| {
+                let read = Overlay { base: commit, changes, images: &NoImages }.read(PROBATA).unwrap();
+                vec![ProbataProblem { path: PROBATA.into(), line: 1, message: String::from_utf8(read).unwrap() }]
+            });
+            let changes = SpecFiles::from([(BILLING.to_owned(), Some(REFUNDS.into()))]);
+            let read = spec_checks::read_with(repo, &NoImages, s, &TASK.into(), &changes).unwrap().problems.remove(0).message;
+            *repo.proposal.lock().unwrap() = None;
+            assert_eq!(proposing(repo, s, "a3", &[(BILLING, REFUNDS)], true), Ok(()));
+            read
+        }
+
+        // spec: task-flow/probata-proposals/approved-and-merged-is-read-from-main [unit]
+        #[test]
+        fn an_approved_file_already_merged_is_read_as_main_has_it_now() {
+            for main in [format!("{METHODS}{SCREEN}{SPEED}"), format!("{METHODS}\n{SPEED}")] {
+                let (repo, mut s) = approved_a_method(&main);
+                merged_with_the_method(&repo, &mut s);
+
+                assert_eq!(methods_read(&repo, &mut s), main);
+            }
+        }
+
+        // spec: task-flow/probata-proposals/approved-and-not-merged-is-still-applied [unit]
+        #[test]
+        fn an_approved_file_not_merged_yet_is_applied_over_what_main_added() {
+            let (repo, mut s) = approved_a_method(&format!("{SPEED}{METHODS}"));
+
+            assert_eq!(methods_read(&repo, &mut s), format!("{SPEED}{METHODS}{SCREEN}"));
         }
 
         // spec: task-flow/probata-proposals/approved-files-are-delivered-as-approved [unit]

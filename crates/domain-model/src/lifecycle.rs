@@ -2303,7 +2303,7 @@ impl DomainState {
             return Ok(true);
         }
         if let Some(wanted) = option.strip_prefix(crate::MOVE_TO_PREFIX)
-            && self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::NewSessionCancelled))) {
+            && self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::NewSessionCancelled | SystemCard::LaunchRefusedAnew { .. }))) {
             let offered = self.other_accounts(&task_id).into_iter().any(|(key, _)| key.wire_id() == wanted);
             if !offered {
                 return Err(DomainError::new("invalid_input", "The task cannot move to that account"));
@@ -2541,10 +2541,11 @@ impl DomainState {
             self.account_signed_out(key);
         }
         let moves = cause.map(|_| self.other_accounts(task)).unwrap_or_default();
+        let task_provider = self.tasks[task].provider;
         let lost_card = |id: InteractionId, revision: u64| {
             let mut card = host_lost_card(id, task, &title, reason, revision);
             if let Some(cause) = cause {
-                stop_for_cause(&mut card, &title, cause, &moves, reason);
+                stop_for_cause(&mut card, &title, cause, &moves, reason, task_provider);
             }
             if let Some(key) = &provider {
                 let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
@@ -3514,7 +3515,7 @@ fn host_lost_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, r
 
 const MOVE_TO_MEANS: &str = "The task goes on in a new session on that account, with all its context";
 
-fn stop_for_cause(card: &mut Interaction, title: &str, cause: &crate::HostLostCause, moves: &[(alondra_core::accounts::AccountKey, String)], reason: &str) {
+fn stop_for_cause(card: &mut Interaction, title: &str, cause: &crate::HostLostCause, moves: &[(alondra_core::accounts::AccountKey, String)], reason: &str, provider: alondra_core::accounts::Provider) {
     use crate::HostLostCause;
     let mut options = Vec::new();
     let (need, why, system_card) = match cause {
@@ -3538,6 +3539,16 @@ fn stop_for_cause(card: &mut Interaction, title: &str, cause: &crate::HostLostCa
             }
             (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: a new session could not be started")), why, SystemCard::NewSessionCancelled)
         }
+        HostLostCause::LaunchRefusedAnew { cause } => {
+            let mut why = launch_refused_why(*cause).to_owned();
+            if moves.is_empty() {
+                why.push_str(&format!(" Sign in to another {} account to be able to move it to it.", provider.display_name()));
+            }
+            for (key, name) in moves {
+                options.push(QuestionOption { id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()), label: format!("Move to “{name}”"), description: Some(MOVE_TO_MEANS.into()) });
+            }
+            (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its host does not start even in a new session")), why, SystemCard::LaunchRefusedAnew { cause: *cause })
+        }
         HostLostCause::WorktreeUnrecoverable { .. } => (
             fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its work folder was deleted and could not be recreated")),
             "Git could not make the task's work folder again; the details say what it said.".to_owned(),
@@ -3548,7 +3559,7 @@ fn stop_for_cause(card: &mut Interaction, title: &str, cause: &crate::HostLostCa
     let body = match cause {
         HostLostCause::WorktreeUnrecoverable { git } => capitalized(git),
         HostLostCause::SessionNeverStarts { .. } => card.body.clone(),
-        HostLostCause::NewSessionCancelled => reason.trim().to_owned(),
+        HostLostCause::NewSessionCancelled | HostLostCause::LaunchRefusedAnew { .. } => reason.trim().to_owned(),
     };
     let recommended = options.first().map(|option| option.id.clone());
     card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &body);
@@ -3556,6 +3567,14 @@ fn stop_for_cause(card: &mut Interaction, title: &str, cause: &crate::HostLostCa
     card.body = body;
     card.payload = InteractionPayload::Question { options, answer: None };
     card.system_card = Some(system_card);
+}
+
+/// What the card of a task whose new session's host launch was refused too says failed.
+fn launch_refused_why(cause: crate::RefusedLaunchCause) -> &'static str {
+    match cause {
+        crate::RefusedLaunchCause::StartupDataTooLarge => "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
+        crate::RefusedLaunchCause::StartupDataEmpty => "Alondra did not start its host because its startup data is empty, and a new session did not fix it either.",
+    }
 }
 
 fn capitalized(text: &str) -> String {

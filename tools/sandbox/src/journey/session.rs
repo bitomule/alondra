@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A node session's life through the Agent SDK host: its Claude crashes and the user lets it
 //! carry on in a resumed session, the user interrupts it, the daemon restarts under it, and the
 //! bearer of a session that ended stops working.
@@ -10,7 +11,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use serde_json::json;
 
-use super::{Report, User, steps::*, user::mentions};
+use super::{Report, User, steps::*};
 use crate::{
     fake::{
         Fakes,
@@ -257,8 +258,9 @@ pub(super) fn restart(sandbox: &Sandbox, number: usize) -> Result<()> {
 }
 
 /// Turns Mac `number` off and on again: the kernel ends every SDK host it ran, with its native
-/// Claude, and the daemon starts again with no host left to adopt.
-pub(super) fn power_cycle(sandbox: &Sandbox, number: usize) -> Result<()> {
+/// Claude, and the daemon starts again with no host left to adopt. A node that rests closes its
+/// host by itself, so there may be none: the number of hosts it ended.
+pub(super) fn power_cycle(sandbox: &Sandbox, number: usize) -> Result<usize> {
     let groups = || -> Result<Vec<(String, String)>> {
         let node = sandbox.dir.join("sdk/runtime/node");
         let real = fs::canonicalize(&sandbox.dir)?.join("sdk/runtime/node");
@@ -274,7 +276,6 @@ pub(super) fn power_cycle(sandbox: &Sandbox, number: usize) -> Result<()> {
             .collect())
     };
     let hosts: Vec<String> = groups()?.into_iter().filter(|(pid, pgid)| pid == pgid).map(|(_, pgid)| pgid).collect();
-    anyhow::ensure!(!hosts.is_empty(), "no SDK host runs on Mac {number}");
     for group in &hosts {
         Command::new("kill").args(["-KILL", "--", &format!("-{group}")]).status()?;
     }
@@ -288,7 +289,8 @@ pub(super) fn power_cycle(sandbox: &Sandbox, number: usize) -> Result<()> {
         });
         Ok((!alive).then_some(()))
     })?;
-    restart(sandbox, number)
+    restart(sandbox, number)?;
+    Ok(hosts.len())
 }
 
 /// The command line of every native Claude the sandbox's SDK hosts run.

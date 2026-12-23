@@ -1,7 +1,8 @@
 // implements: metrics-report
 //! The words of the metrics report: the screen and `alondra metrics` print the same ones.
 use crate::text::{t, tf, Lang};
-use alondra_core::metrics::report::{Compare, Group, Metric, MetricsReport, Period, Unit, Value};
+use alondra_core::metrics::report::{Compare, Group, Metric, MetricsReport, Period, Unit, Value, UNRECORDED};
+use alondra_core::model_label::{is_unversioned, model_name, version_key};
 
 pub use alondra_core::metrics::report::KEY;
 
@@ -123,8 +124,9 @@ pub fn shown(unit: Unit, value: f64, lang: Lang) -> String {
     }
 }
 
-/// «A · before B (±x %)», a share moving in points, or only A when nothing is compared.
-pub fn compared(value: &Value, lang: Lang) -> String {
+/// «A · before B (±x %)», or «A · Opus 5.5: B (±x %)» beside another version, a share moving in
+/// points, or only A when nothing is compared.
+pub fn compared(value: &Value, compare: &Compare, lang: Lang) -> String {
     let unit = value.metric.unit();
     let now = value.value.map_or_else(|| "—".to_owned(), |v| shown(unit, v, lang));
     let Some(before) = value.previous else { return now };
@@ -136,7 +138,10 @@ pub fn compared(value: &Value, lang: Lang) -> String {
         }),
     };
     let before = shown(unit, before, lang);
-    let text = tf!(lang, "{now} · before {before}", "{now} · antes {before}");
+    let text = match compare {
+        Compare::Model(model) => format!("{now} · {}: {before}", model_title(model, lang)),
+        _ => tf!(lang, "{now} · before {before}", "{now} · antes {before}"),
+    };
     match moved {
         Some(moved) => format!("{text} ({moved})"),
         None => text,
@@ -169,13 +174,44 @@ pub fn compare_label(compare: &Compare, lang: Lang) -> String {
         Compare::Previous => t!(lang, "The period before", "El periodo anterior").into(),
         Compare::Release(version) => tf!(lang, "Since version {version}, against as long before", "Desde la versión {version}, frente al mismo tiempo antes"),
         Compare::Date(day) => tf!(lang, "Since {day}, against as long before", "Desde el {day}, frente al mismo tiempo antes"),
+        Compare::Model(model) => {
+            let name = model_title(model, lang);
+            tf!(lang, "{name}, same period", "{name}, en el mismo periodo")
+        }
         Compare::None => t!(lang, "Nothing", "Nada").into(),
     }
 }
 
-/// A model and its effort as a row names them.
+fn unrecorded(family: &str, lang: Lang) -> String {
+    let name = model_name(family);
+    tf!(lang, "{name} (version not recorded)", "{name} (versión sin registrar)")
+}
+
+/// A model filter as the user reads it.
+pub fn model_title(filter: &str, lang: Lang) -> String {
+    match filter.strip_prefix(UNRECORDED) {
+        Some(family) => unrecorded(family, lang),
+        None => model_name(&version_key(filter)),
+    }
+}
+
+/// A row of the models: its exact version, or that nobody recorded it, and its effort.
+pub fn model_group_name(group: &Group, lang: Lang) -> String {
+    let name = match group.name.as_str() {
+        "" => t!(lang, "Unknown", "Desconocido").to_owned(),
+        key if is_unversioned(key) => unrecorded(key, lang),
+        key => model_name(key),
+    };
+    with_effort(name, group, lang)
+}
+
+/// A group as a row names it.
 pub fn group_name(group: &Group, lang: Lang) -> String {
     let name = if group.name.is_empty() { t!(lang, "Unknown", "Desconocido").to_owned() } else { group.name.clone() };
+    with_effort(name, group, lang)
+}
+
+fn with_effort(name: String, group: &Group, lang: Lang) -> String {
     match group.effort.as_deref() {
         Some(effort) => format!("{name} · {}", crate::text::effort_label(effort, lang).unwrap_or(effort)),
         None => name,

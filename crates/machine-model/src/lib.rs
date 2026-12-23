@@ -301,9 +301,13 @@ impl Machine {
             Some((revision, slots)) if revision == state.revision => slots,
             _ => tests::slot_tasks(state),
         };
-        let working = slots.iter().chain(self.granted.iter().filter(|task| state.waits_for_turn(task))).cloned().collect();
+        let working = slots.iter().chain(self.granted.iter().filter(|task| state.waits_for_turn(task) && !state.goes_on_without_a_slot(task))).cloned().collect();
         self.slots = Some((state.revision, slots));
         working
+    }
+
+    fn waits_for_no_slot(state: &DomainState, task: &TaskId) -> bool {
+        Self::owns_slot(state, task) || state.goes_on_without_a_slot(task)
     }
 
     fn owns_slot(state: &DomainState, task: &TaskId) -> bool {
@@ -327,7 +331,7 @@ impl Machine {
         let state = self.state();
         let no_room = self.world.memory_tight || self.world.disk_full;
         let carried: Vec<TaskId> = admission::waiting_turns(&state).into_iter()
-            .filter(|task| !self.granted.contains(task) && Self::owns_slot(&state, task))
+            .filter(|task| !self.granted.contains(task) && Self::waits_for_no_slot(&state, task))
             .filter(|task| !no_room || !state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.host_released())).collect();
         self.granted.extend(carried.iter().cloned());
         for task in &carried {
@@ -775,7 +779,7 @@ impl Machine {
     /// slot, as `admission::waiting_turns` says, and the queued starts.
     fn gate_queue(&self, state: &DomainState) -> Vec<Waiting> {
         let since = |task: &TaskId| state.lifecycle_of(task).ok().and_then(|lifecycle| lifecycle.obligation()).map_or(0, |obligation| obligation.since as Millis);
-        let turns = admission::waiting_turns(state).into_iter().filter(|task| !self.granted.contains(task) && !Self::owns_slot(state, task))
+        let turns = admission::waiting_turns(state).into_iter().filter(|task| !self.granted.contains(task) && !Self::waits_for_no_slot(state, task))
             .map(|task| Waiting { priority: state.tasks[&task].priority, since: since(&task), key: Key::Turn(task), resuming: false });
         let starts = state.tasks.values().filter(|task| !task.over() && task.state != alondra_domain_model::TaskState::WaitingDependency && !self.deferred.contains_key(&task.id))
             .filter(|task| state.lifecycle_of(&task.id).ok().and_then(|lifecycle| lifecycle.obligation()).is_some_and(|obligation| obligation.owed == Owed::Room(Capacity::Gate))

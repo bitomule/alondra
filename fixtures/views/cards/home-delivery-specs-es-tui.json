@@ -4,10 +4,10 @@
   "view": "home",
   "key": "home",
   "client": "tui",
-  "version": "v203db465c0f4b5cd",
+  "version": "v113978aca266222e",
   "cursor": "cursor-1",
   "status": {
-    "version": "vce312e9bb814c3e5",
+    "version": "v3fd356042e08b963",
     "summary": "1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -42,17 +42,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 1
       }
     ],

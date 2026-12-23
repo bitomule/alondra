@@ -38,7 +38,7 @@ fn plan_card() -> Command {
     let body = "# Plan\n\n- [ ] Add the parser\n- [ ] Test it\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
     Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}), mcp_server: None,
-        prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card } }
+        prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card: card.into() } }
 }
 fn approve(s: &mut DomainState) {
     must(s, Actor::System, plan_card());
@@ -266,7 +266,7 @@ proptest! {
                 Step::Admit => {
                     generation += 1;
                     let role = stages.next_role();
-                    stages.admitted(TaskRun { generation, agent: AgentId::from(format!("agent-{generation}").as_str()), role, provider: Provider::Claude, account: None, model: None });
+                    stages.admitted(TaskRun { generation, agent: AgentId::from(format!("agent-{generation}").as_str()), role, provider: Provider::Claude, account: None, model: None, reported: None });
                     prop_assert!(stages.handover.is_none());
                 }
                 Step::Approve if stages.role() == Some(ExecutionRole::Author) && stages.handover.is_none() => {
@@ -315,4 +315,15 @@ fn a_host_that_ends_while_a_start_problem_is_open_adds_no_second_card() {
     must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: Some("a".into()), cause: None });
     assert_eq!(open_problem_cards(&s), [(Some(SystemCard::StartProblem), CardKind::Problem)]);
     assert_aggregate_rules(&s);
+}
+
+#[test]
+fn the_model_a_node_reports_is_kept_on_its_latest_execution() {
+    let mut s = running(Some(false));
+    let agent = stages(&s).runs.last().unwrap().agent.clone();
+    let report = |s: &mut DomainState, agent: AgentId| must(s, Actor::System, Command::RecordRunModel { task_id: "t".into(), agent, model: "claude-opus-5-6".into() });
+    report(&mut s, "another".into());
+    assert_eq!(stages(&s).runs.last().unwrap().reported, None);
+    report(&mut s, agent);
+    assert_eq!(stages(&s).runs.last().unwrap().reported.as_deref(), Some("claude-opus-5-6"));
 }

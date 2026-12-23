@@ -1,19 +1,26 @@
+// implements: task-flow
 //! A task through the Agent SDK backend (`SDK=1`): the orchestrator, itself one turn of the pinned
 //! native Claude through the SDK host, creates it with Alondra's MCP tools; Alondra admits it and
-//! the SDK host runs the task's native Claude against the local model double. Its first turn
-//! ends with nothing that explains the next step, so one card asks the user; «Carry on» with a
-//! note from the phone commits and reaches Claude, whose next turn ends with a card of its own.
+//! the SDK host runs the task's native Claude against the local model double. Its turns end with
+//! nothing that explains the next step: Alondra hands them back, then opens cases for the
+//! orchestrator, which this one never settles, and past the limit one card asks the user. «Let it
+//! go on» with a note from the phone commits and reaches Claude, which stops again on a new card.
 mod decisions;
 mod live;
 mod relay;
 mod workers;
 
+use std::time::Duration;
+
 use anyhow::{Context, Result};
 use serde_json::Value;
 
-use super::{Report, User, steps::*};
+use super::{PATIENCE, Report, User, steps::*};
 use crate::{fake::{Fakes, script::RequestScript}, sandbox::Sandbox};
 
+/// How long Alondra waits before it tries again by itself a task the API failed; its card appears
+/// only once that retry fails too (`OUTAGE_PROBE` of the domain).
+const OUTAGE_PROBE: Duration = Duration::from_secs(2 * 60);
 const NOTE: &str = "Add the tests first";
 const WRITTEN: &str = "Write the changelog too";
 
@@ -21,9 +28,9 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
     let Ok(user) = report.step("a phone pairs with Mac 1 with the account", || User::paired(sandbox, "journey", 1, false)) else {
         return;
     };
-    report.case("S1", "A task runs through the Agent SDK; its turn-end card asks once and «Carry on» from the phone reaches Claude", |report| {
+    report.case("S1", "A task runs through the Agent SDK; once it stops past the limit one card asks, and «Let it go on» from the phone reaches Claude", |report| {
         request(report, fakes, &user, &task_script("req-s1", "t-s1", "Write the release notes"), "Write the release notes")?;
-        let first = wait(report, "the native Claude's first turn ends and its card waits in Inbox", || turn_card(&user, None))?;
+        let first = wait(report, "the native Claude keeps stopping and one card of its task waits in Inbox", || stopped_card(&user, "t-s1", None))?;
         let batches = orchestrator_requests(sandbox)?;
         report.step("the orchestrator's batch ran through the SDK host, not claude -p", || {
             anyhow::ensure!(batches.iter().any(|request| request["user"].as_str().is_some_and(|text| text.contains("The user created Request req-s1"))), "{batches:?}");
@@ -34,37 +41,42 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         })?;
         let requests = model_requests(sandbox)?;
         report.step("the model got the task's mission once", || {
-            anyhow::ensure!(requests.len() == 1, "{} requests reached the model: {requests:?}", requests.len());
-            anyhow::ensure!(requests[0]["user"].as_str().is_some_and(|text| text.contains("Write the release notes")), "{requests:?}");
+            let missions = requests.iter().filter(|request| request["user"].as_str().is_some_and(|text| text.contains("Write the release notes"))).count();
+            anyhow::ensure!(missions == 1, "{missions} of {} requests carry the mission", requests.len());
+            Ok(())
+        })?;
+        report.step("Alondra handed the node back its turn before it asked the user", || {
+            let reminders = requests.iter().filter(|request| request["user"].as_str().is_some_and(|text| text.contains("Your turn ended without a result"))).count();
+            anyhow::ensure!(reminders > 0, "none of the {} requests reminds the node of what it lacks", requests.len());
             Ok(())
         })?;
         let card = user.view(&format!("card:{first}"))?;
-        report.snapshot("card-turn-ended", &card)?;
+        report.snapshot("card-stopped", &card)?;
         report.snapshot("tasks-before-restart", &user.view("tasks")?)?;
-        report.step("the Mac's daemon restarts and adopts the running host", || super::session::restart(sandbox, 1))?;
+        report.step("the Mac's daemon restarts while the task waits for the user", || super::session::restart(sandbox, 1))?;
         report.snapshot("tasks-after-restart", &user.view("tasks")?)?;
-        let carry_on = user.action_labeled(&card, "Carry on").context("the card offers no «Carry on»")?;
-        report.step("the user presses «Carry on» with a note after the restart", || {
-            user.press(carry_on["id"].as_str().unwrap_or_default(), carry_on["option_id"].as_str(), Some(NOTE))
+        let go_on = user.action_labeled(&card, "Let it go on").context("the card offers no «Let it go on»")?;
+        report.step("the user presses «Let it go on» with a note after the restart", || {
+            user.press(go_on["id"].as_str().unwrap_or_default(), go_on["option_id"].as_str(), Some(NOTE))
         })?;
-        wait(report, "what the user wrote reaches the same native Claude after the restart", || {
+        wait(report, "what the user wrote reaches the node's native Claude after the restart", || {
             let requests = model_requests(sandbox)?;
             let told = requests.iter().skip(1).find(|request| request["user"].as_str().is_some_and(|text| text.contains(NOTE)));
             Ok((told.map(drop), format!("{} requests", requests.len())))
         })?;
-        report.step("the carry-on continued the same conversation, not a fresh one", || {
+        report.step("its answer continued the same conversation, not a fresh one", || {
             let requests = model_requests(sandbox)?;
             let first_messages = requests.first().and_then(|request| request["messages"].as_u64()).unwrap_or(0);
             let note_messages = requests.iter().find(|request| request["user"].as_str().is_some_and(|text| text.contains(NOTE)))
                 .and_then(|request| request["messages"].as_u64()).unwrap_or(0);
-            anyhow::ensure!(note_messages > first_messages, "the carry-on request carried {note_messages} messages, the first {first_messages}: the conversation did not grow");
+            anyhow::ensure!(note_messages > first_messages, "the request with the note carried {note_messages} messages, the first {first_messages}: the conversation did not grow");
             Ok(())
         })?;
-        let second = wait(report, "its next turn ends with a card of its own", || turn_card(&user, Some(&first)))?;
+        let second = wait(report, "it keeps stopping and a card of its own asks again", || stopped_card(&user, "t-s1", Some(&first)))?;
         let card = user.view(&format!("card:{second}"))?;
-        report.snapshot("card-turn-ended-again", &card)?;
+        report.snapshot("card-stopped-again", &card)?;
         report.snapshot("tasks-before-power-cycle", &user.view("tasks")?)?;
-        report.step("the Mac shuts down: the SDK host, its native Claude and the daemon all end", || super::session::power_cycle(sandbox, 1))?;
+        report.step("the Mac shuts down: every SDK host left, its native Claude and the daemon all end", || super::session::power_cycle(sandbox, 1).map(drop))?;
         report.step("no native Claude runs until the user answers", || {
             let running = super::session::native_claudes(sandbox)?;
             anyhow::ensure!(running.is_empty(), "{running:?}");
@@ -82,8 +94,10 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Ok((told.map(drop), format!("{} requests", requests.len())))
         })?;
         report.step("the new native Claude resumed the stored session", || {
+            let init = native_init(sandbox, "t-s1")?.context("the native Claude's init was not kept")?;
+            let session = init["session_id"].as_str().context("the init names no session")?;
             let running = super::session::native_claudes(sandbox)?;
-            anyhow::ensure!(running.len() == 1 && running[0].contains("--resume"), "{running:?}");
+            anyhow::ensure!(running.iter().any(|command| command.contains("--resume") && command.contains(session)), "session {session}: {running:?}");
             Ok(())
         })?;
         report.step("the resumed session carries the whole conversation, not a fresh one", || {
@@ -94,15 +108,16 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             anyhow::ensure!(after > before, "after the power cycle the request carried {after} messages, before it {before}: the context was lost");
             Ok(())
         })?;
+        rests(report, &user, "t-s1", Some(&second))?;
         report.snapshot("tasks", &user.view("tasks")?)
     });
     report.case("S2", "Claude's sign-in is refused: the task waits on the sign-in card, and «I signed in» lets it go on", |report| {
         refuse(sandbox, Some(401))?;
         request(report, fakes, &user, &task_script("req-s2", "t-s2", "Write the upgrade guide"), "Write the upgrade guide")?;
         let card = wait(report, "the native Claude's 401 ends its turn and the sign-in card waits in Inbox", || hold_card(&user, "claude-signed-out-t-s2-"))?;
-        report.step("a refused sign-in is no generic turn-end card", || {
+        report.step("a refused sign-in is no card of a stopped node", || {
             let inbox = user.inbox()?;
-            anyhow::ensure!(!inbox.iter().any(|id| id.starts_with("turn-ended-t-s2-")), "{inbox:?}");
+            anyhow::ensure!(!inbox.iter().any(|id| ["turn-ended-t-s2-", "stalled-t-s2-"].iter().any(|card| id.starts_with(card))), "{inbox:?}");
             Ok(())
         })?;
         let view = user.view(&format!("card:{card}"))?;
@@ -120,12 +135,12 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             let inbox = user.inbox()?;
             Ok((inbox.iter().all(|id| !id.starts_with("claude-signed-out-")).then_some(()), format!("{inbox:?}")))
         })?;
-        Ok(())
+        rests(report, &user, "t-s2", None)
     });
-    report.case("S3", "The API is overloaded past Claude Code's retries: the task waits, unannounced, and «Try now» lets it go on", |report| {
+    report.case("S3", "The API is overloaded past Claude Code's retries and Alondra's: the task waits, unannounced, and «Try now» lets it go on", |report| {
         refuse(sandbox, Some(529))?;
         request(report, fakes, &user, &task_script("req-s3", "t-s3", "Write the FAQ"), "Write the FAQ")?;
-        let card = wait(report, "the native Claude's 529 ends its turn and the API card waits in Inbox", || hold_card(&user, "claude-outage-t-s3-"))?;
+        let card = wait_within(report, "the native Claude's 529 ends its turn, Alondra's own retry fails too and the API card waits in Inbox", OUTAGE_PROBE + PATIENCE, || hold_card(&user, "claude-outage-t-s3-"))?;
         let view = user.view(&format!("card:{card}"))?;
         report.snapshot("card-outage", &view)?;
         refuse(sandbox, None)?;
@@ -139,47 +154,11 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             let inbox = user.inbox()?;
             Ok((inbox.iter().all(|id| !id.starts_with("claude-outage-")).then_some(()), format!("{inbox:?}")))
         })?;
-        Ok(())
+        rests(report, &user, "t-s3", None)
     });
-    report.case("S13", "A long conversation resting on its card compacts once before its prompt cache expires, and the card stays", |report| {
-        const MISSION: &str = "Summarize the roadmap";
-        large_context(sandbox, true)?;
-        request(report, fakes, &user, &task_script("req-s13", "t-s13", MISSION), MISSION)?;
-        let card = wait(report, "the turn ends and its card waits in Inbox", || card_in_inbox(&user, "turn-ended-t-s13-"))?;
-        large_context(sandbox, false)?;
-        let mission = |sandbox: &Sandbox| -> Result<Vec<Value>> {
-            Ok(model_requests(sandbox)?.into_iter().filter(|request| request["context"].as_str().is_some_and(|context| context.contains(MISSION))).collect())
-        };
-        let compactions = |sandbox: &Sandbox| {
-            let log = std::fs::read_to_string(sandbox.dir.join("mac-1/alondrad.log")).unwrap_or_default();
-            log.lines().filter(|line| line.contains("compacting t-s13 while it rests")).count()
-        };
-        wait(report, "with nobody answering, Alondra compacts the resting conversation before its cache expires", || {
-            let compacted = compactions(sandbox);
-            Ok(((compacted > 0).then_some(()), format!("{compacted} compactions logged")))
-        })?;
-        wait(report, "Claude asks the model for the conversation's summary", || {
-            let requests = mission(sandbox)?;
-            Ok(((requests.len() >= 2).then_some(()), format!("{} requests carry the mission", requests.len())))
-        })?;
-        report.step("Alondra compacted the conversation once", || {
-            let compacted = compactions(sandbox);
-            anyhow::ensure!(compacted == 1, "{compacted} compactions logged");
-            Ok(())
-        })?;
-        report.step("the same card waits, and no other card of the task appeared", || {
-            let inbox = user.inbox()?;
-            let cards: Vec<&String> = inbox.iter().filter(|id| id.contains("t-s13")).collect();
-            anyhow::ensure!(cards == [&card], "{inbox:?}");
-            Ok(())
-        })?;
-        report.step("the model got the mission and one compaction, nothing else", || {
-            let requests = mission(sandbox)?;
-            anyhow::ensure!(requests.len() == 2, "{requests:?}");
-            Ok(())
-        })?;
-        report.snapshot("card-after-compaction", &user.view(&format!("card:{card}"))?)
-    });
+    if report.step("the model answers every task again", || refuse(sandbox, None)).is_err() {
+        return;
+    }
     report.case("S4", "A task's native Claude loads the user's default profile, the project and Alondra's plugin", |report| {
         write_parity(sandbox)?;
         request(report, fakes, &user, &task_script("req-s4", "t-s4", "Write the parity notes"), "Write the parity notes")?;
@@ -215,26 +194,33 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
     live::run(report, sandbox, fakes, &user);
     relay::run(report, sandbox, fakes);
     workers::run(report, sandbox, fakes, &user);
-    report.case("S11", "The Mac shuts down before Claude shows it read its mission: each task sends it again by itself, flagged as maybe received", |report| {
+    report.case("S11", "The Mac shuts down while Claude works on its mission: each task goes on by itself in its resumed session, and nobody sends the mission again", |report| {
         hold(sandbox, true)?;
-        for (request_id, task, title) in DOUBTFUL {
+        for (request_id, task, title) in CUT_OFF {
             request(report, fakes, &user, &task_script(request_id, task, title), title)?;
             wait(report, &format!("{task}'s native Claude got its mission and the model has not answered"), || {
                 let requests = model_requests(sandbox)?;
                 Ok((requests.iter().any(|request| request["user"].as_str().is_some_and(|text| text.contains(title))).then_some(()), format!("{} requests", requests.len())))
             })?;
         }
-        report.step("the Mac shuts down: every SDK host, its native Claude and the daemon end", || super::session::power_cycle(sandbox, 1))?;
+        report.step("the Mac shuts down: every SDK host, its native Claude and the daemon end", || {
+            let hosts = super::session::power_cycle(sandbox, 1)?;
+            anyhow::ensure!(hosts >= CUT_OFF.len(), "{hosts} SDK hosts ran for {} held tasks", CUT_OFF.len());
+            Ok(())
+        })?;
         hold(sandbox, false)?;
-        for (_, task, title) in DOUBTFUL {
-            wait(report, &format!("{task}'s mission reaches a resumed native Claude once more, flagged as maybe received"), || {
+        for (_, task, title) in CUT_OFF {
+            wait(report, &format!("{task}'s resumed native Claude is told to go on, with its mission still in the conversation"), || {
                 let requests = model_requests(sandbox)?;
-                let told: Vec<&str> = requests.iter().filter_map(|request| request["user"].as_str()).filter(|text| text.contains(title)).collect();
-                let flagged = told.iter().any(|text| text.contains("your conversation may already have it"));
-                Ok(((told.len() >= 2 && flagged).then_some(()), format!("{} requests with the mission", told.len())))
+                let of_task: Vec<&Value> = requests.iter().filter(|request| request["context"].as_str().is_some_and(|text| text.contains(title))).collect();
+                let told = of_task.iter().any(|request| request["user"].as_str().is_some_and(|text| text.contains("Your session was cut off when its host stopped")));
+                Ok((told.then_some(()), format!("{} requests with the mission in their conversation", of_task.len())))
             })?;
-            wait(report, &format!("{task}'s turn ends with a card of its own"), || hold_card(&user, &format!("turn-ended-{task}-")))?;
-            report.step(&format!("{task} asked nobody whether to send it again"), || {
+            rests(report, &user, task, None)?;
+            report.step(&format!("{task}'s mission was not sent again, and nobody was asked about it"), || {
+                let again = model_requests(sandbox)?.iter().filter_map(|request| request["context"].as_str())
+                    .any(|text| text.contains(title) && text.contains("your conversation may already have it"));
+                anyhow::ensure!(!again, "{task}'s mission went again, flagged as maybe received");
                 anyhow::ensure!(hold_card(&user, &format!("handoff-doubt-{task}-"))?.0.is_none(), "{task} asks about its mission");
                 anyhow::ensure!(hold_card(&user, &format!("session-ended-{task}-"))?.0.is_none(), "{task} asks how to go on");
                 Ok(())
@@ -264,13 +250,22 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Ok(())
         })
     });
+    report.case("S15", "A node is still working when the journey ends: the daemon's shutdown has an SDK host to stop", |report| {
+        const MISSION: &str = "Write the closing notes";
+        hold(sandbox, true)?;
+        request(report, fakes, &user, &task_script("req-s15", "t-s15", MISSION), MISSION)?;
+        wait(report, "its native Claude got its mission and the model has not answered", || {
+            let requests = model_requests(sandbox)?;
+            Ok((requests.iter().any(|request| request["user"].as_str().is_some_and(|text| text.contains(MISSION))).then_some(()), format!("{} requests", requests.len())))
+        })
+    });
 }
 
 /// How many batches S12 measures.
 const CONTEXT_BATCHES: usize = 5;
 
-/// Three tasks whose mission Claude had not shown it read when the Mac shut down.
-const DOUBTFUL: [(&str, &str, &str); 3] = [
+/// Three tasks whose Claude had read its mission and got no answer from the model when the Mac shut down.
+const CUT_OFF: [(&str, &str, &str); 3] = [
     ("req-s11-a", "t-s11-a", "Write the migration notes"),
     ("req-s11-b", "t-s11-b", "Write the rollout plan"),
     ("req-s11-c", "t-s11-c", "Write the support guide"),
@@ -418,25 +413,17 @@ fn refuse(sandbox: &Sandbox, status: Option<u16>) -> Result<()> {
     }
 }
 
-/// The model double reports a 250 000-token conversation whose request wrote a five-minute prompt
-/// cache while it is set.
-fn large_context(sandbox: &Sandbox, on: bool) -> Result<()> {
-    let marker = sandbox.dir.join("sdk/model-usage");
-    if on {
-        let usage = serde_json::json!({"input_tokens": 3, "cache_creation_input_tokens": 2000, "cache_read_input_tokens": 248_000, "output_tokens": 0,
-            "cache_creation": {"ephemeral_5m_input_tokens": 2000, "ephemeral_1h_input_tokens": 0}});
-        return std::fs::write(&marker, usage.to_string()).with_context(|| format!("writing {}", marker.display()));
-    }
-    match std::fs::remove_file(&marker) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error).context("removing the usage"),
-        _ => Ok(()),
-    }
+/// The card a task waits for the user on once its node stopped with nothing that explains its next
+/// step more times than Alondra hands it back its turn and the orchestrator's cases send it on.
+fn stopped_card(user: &User, task: &str, not: Option<&str>) -> Result<(Option<String>, String)> {
+    let inbox = user.inbox()?;
+    let prefix = format!("stalled-{task}-");
+    Ok((inbox.iter().find(|id| id.starts_with(&prefix) && Some(id.as_str()) != not).cloned(), format!("{inbox:?}")))
 }
 
-fn turn_card(user: &User, not: Option<&str>) -> Result<(Option<String>, String)> {
-    let inbox = user.inbox()?;
-    let card = inbox.iter().find(|id| id.starts_with("turn-ended-t-s1-") && Some(id.as_str()) != not).cloned();
-    Ok((card, format!("{inbox:?}")))
+/// Waits until `task` rests on its card: what a case does next to the model reaches no turn of it.
+fn rests(report: &mut Report, user: &User, task: &str, not: Option<&str>) -> Result<()> {
+    wait(report, &format!("{task} rests on the card of its stopped node"), || stopped_card(user, task, not)).map(drop)
 }
 
 /// What the task's native Claude asked the model.

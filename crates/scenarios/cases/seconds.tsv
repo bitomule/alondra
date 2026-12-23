@@ -19,6 +19,7 @@ a-record-alondra-could-not-check-leaves-once-it-adds-the-open-pull-request	3.30
 a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.92
 a-task-that-ended-is-reopened-after-a-restart-and-goes-on-where-it-stopped	4.25
 a-task-without-approved-specs-is-not-delivered-while-its-commit-lists-scenarios-as-not-validated	3.65
+a-task-without-stages-validates-what-its-change-left-stale-before-its-first-delivery	4.50
 a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself	4.40
 a-validator-hands-a-conflicting-pull-request-to-the-implementer	5.88
 a-validator-that-merges-main-delivers-the-merged-commit	6.00
@@ -103,3 +104,4 @@ user-message-survives-a-restart	1.62
 work-ended-nobody-woke	0.30
 bounded-api-recovery	1.22
 a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short	1.17
+a-validator-takes-what-it-could-not-run-to-the-implementer	3.0

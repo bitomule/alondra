@@ -118,7 +118,7 @@ fn a_task_that_waits_for_the_user_lends_its_slot() {
         look(&domain, BASE + MIN);
         assert!(gave_slot(&domain, "t-b"), "{what}");
         assert_eq!(working(&domain), 1, "{what}");
-        assert_eq!(tally(&domain, "t-a"), Some(Tally::NeedsYou), "{what}");
+        assert_eq!(tally(&domain, "t-a"), Some(Tally::Inbox), "{what}");
         assert!(owns(&domain, "t-a"), "{what}");
     }
 }
@@ -246,6 +246,8 @@ fn an_answered_task_whose_host_rested_waits_only_for_memory() {
     run(&domain, Actor::System, Command::RecordHostReleased { task_id: "t-a".into(), generation: 1 });
     sample(&domain, 3, BASE, BASE + MIN);
     user_answers(&domain);
+    let waits = || domain.admission().waits_for_slot(&*domain, &domain.state().unwrap(), &"t-a".into());
+    assert!(waits(), "its answer waits for the gate before any look recorded what holds it");
 
     look(&domain, BASE + MIN);
     assert!(!may_take_turn(&domain, "t-a", BASE + MIN));
@@ -254,6 +256,7 @@ fn an_answered_task_whose_host_rested_waits_only_for_memory() {
     sample(&domain, 60, BASE + MIN, BASE + 4 * MIN);
     look(&domain, BASE + 4 * MIN);
     assert!(gave_slot(&domain, "t-a"), "it goes on with t-b at work and a limit of 1");
+    assert!(!waits());
 }
 
 // spec: task-flow/kept-slot/borrower-gives-the-slot-back [unit]

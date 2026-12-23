@@ -36,10 +36,9 @@ pub(crate) fn configuration(domain: &dyn Runtime, backend: &SdkBackend, binding:
             native_environment.extend(node_environment::granted(alondra_home, std::path::Path::new(user_home), std::path::Path::new(directory), provider, &daemon));
         }
     }
-    if binding.driver() == "codex-app-server" {
-        if let Some(plugin) = worker.as_ref().and_then(|profile| profile.plugins.first()) {
-            native_environment.insert("ALONDRA_NODE_PLUGIN".into(), plugin.display().to_string());
-        }
+    if binding.driver() == "codex-app-server"
+        && let Some(plugin) = worker.as_ref().and_then(|profile| profile.plugins.first()) {
+        native_environment.insert("ALONDRA_NODE_PLUGIN".into(), plugin.display().to_string());
     }
     let mut worker = worker;
     if Provider::from_driver(binding.driver()) == Some(Provider::Antigravity) && let Some(profile) = worker.as_mut() {
@@ -141,10 +140,9 @@ fn antigravity_account(home: &std::path::Path, account: &alondra_core::accounts:
 /// rule cannot spell literally gets no rule, and edits there ask as before.
 pub(crate) fn own_worktree_edits(worktree: &std::path::Path) -> Vec<String> {
     let mut paths = vec![worktree.to_path_buf()];
-    if let Ok(real) = worktree.canonicalize() {
-        if real != worktree {
-            paths.push(real);
-        }
+    if let Ok(real) = worktree.canonicalize()
+        && real != worktree {
+        paths.push(real);
     }
     paths
         .iter()

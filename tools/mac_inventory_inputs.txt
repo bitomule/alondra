@@ -1,3 +1,4 @@
+# implements: mac-inventory/inventory
 .bazelrc
 bazel/rules/rust.bzl
 bazel/env/**
@@ -101,6 +102,7 @@ crates/core/src/config.rs
 crates/foundation/src/daemon_log.rs
 crates/foundation/src/durability.rs
 crates/foundation/src/log.rs
+crates/foundation/src/outside.rs
 crates/foundation/src/save.rs
 crates/foundation/src/lib.rs
 crates/core/src/home_lock.rs
@@ -115,6 +117,7 @@ crates/core/src/startup.rs
 crates/core/src/user_language.rs
 crates/core/src/markdown/images.rs
 crates/core/src/update.rs
+crates/core/src/worktree_volume.rs
 crates/spec-cli/src/**
 crates/command-runs/src/**
 apple/entitlements.bzl

@@ -45,6 +45,8 @@ mod spec_map_tests;
 mod usage_hold_tests;
 #[path = "github_limit_tests.rs"]
 mod github_limit_tests;
+#[path = "task_lists_tests.rs"]
+mod task_lists_tests;
 
 fn inbox_badge(state: &DomainState) -> u32 {
     super::inbox_badge(&alondra_domain_model::ReadIndex::build(state))
@@ -1078,6 +1080,8 @@ fn a_task_shows_the_same_title_cost_model_and_state_with_its_node_gone_closed_or
     let task = base.tasks.get_mut(&"t-1".into()).unwrap();
     task.model = Some(TaskModel { model: "opus".into(), chosen_by: ModelChooser::Orchestrator });
     task.project = Some("Alondra".into());
+    task.stages.runs.push(alondra_domain_model::TaskRun { generation: 1, agent: "a-1".into(), role: None, provider: Default::default(), account: None, model: None,
+        reported: Some("claude-opus-5-5".into()) });
     task.worktrees.insert("/work/alondra/.claude/worktrees/subagent".into(), alondra_domain_model::TaskWorktree {
         origin: alondra_domain_model::WorktreeOrigin::Subagent, branch: None, discard: false, end: None });
     task.worktrees.insert("/work/alondra/.claude/worktrees/t-1".into(), alondra_domain_model::TaskWorktree {
@@ -1115,7 +1119,7 @@ fn a_task_shows_the_same_title_cost_model_and_state_with_its_node_gone_closed_or
     let expected = shown(&no_node, &live);
     assert_eq!(expected.0, BTreeMap::from([
         ("Cost".into(), "$42.00".into()),
-        ("Model".into(), "Opus".into()),
+        ("Model".into(), "Opus 5.5".into()),
         ("Project".into(), "Alondra".into()),
     ]), "the detail reads the task, not a node");
     assert_eq!(expected.1.as_deref(), Some("Build a feature · Alondra"), "the card speaks for its task");
@@ -1468,13 +1472,10 @@ fn the_mac_sidebar_lists_the_tasks_in_progress_by_project() {
     assert_eq!(row.badges[0], Label { text: "Needs you".into(), tone: Tone::Warning, elapsed: None }, "its task's state");
     assert_eq!(row.badges.len(), 1, "nothing that changes inside a turn, as what runs in its background");
     assert!(row.children.is_empty());
-    assert!(view.status.summary.ends_with(" · 1 in progress"), "{}", view.status.summary);
+    assert_eq!(view.status.summary, "1 in inbox · 0 working · 0 queued");
 }
 
-const TASK_TALLIES: [(&str, &str); 4] = [
-    ("needs_you", "block:for-you"), ("working", "block:working"), ("paused", "block:paused"),
-    ("other_waiting", "block:waiting"),
-];
+const TASK_TALLIES: [(&str, &str); 3] = [("needs_you", "block:inbox"), ("working", "block:working"), ("queued", "block:queued")];
 
 fn tally(view: &View, id: &str) -> u32 {
     view.status.counts.iter().find(|count| count.id == id).unwrap_or_else(|| panic!("count {id}")).value
@@ -2019,11 +2020,11 @@ fn a_task_that_has_not_started_says_what_refused_its_launch() {
     live.launch_refusals.insert("t-1".into(), LiveLaunchRefusal { reason: "launch_failed".into(), detail: Some("claude exited".into()) });
     assert_eq!(task_line(&state, &live, Lang::Es), "En espera · Reintento a las 14:05 · Su lanzamiento falló");
     assert_eq!(task_line(&state, &live, Lang::En), "Waiting · Trying again at 14:05 · Its launch failed");
-    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:waiting", "it tries again by itself");
+    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:queued", "it tries again by itself");
     live.launch_refusals.clear();
     live.start_waits.insert("t-1".into(), LiveStartWait::Room);
     assert_eq!(task_line(&state, &live, Lang::Es), "En espera · Arranca cuando haya sitio", "with a plan it is queued, not «Arrancando»");
-    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:waiting");
+    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:queued");
     live.start_waits.clear();
     let mut base = state.tasks[&"t-1".into()].clone();
     base.id = "t-base".into();
@@ -2040,7 +2041,7 @@ fn a_task_that_has_not_started_says_what_refused_its_launch() {
     });
     assert_eq!(task_line(&state, &live, Lang::Es), "En espera · Claude Code no confía en su carpeta");
     assert_eq!(task_line(&state, &live, Lang::En), "Waiting · Claude Code doesn't trust its folder");
-    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:waiting", "no card asks for it, so it is not «Para ti»");
+    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-1").0, "block:queued", "no card asks for it, so it is not «Para ti»");
     live.launch_refusals.insert("t-1".into(), LiveLaunchRefusal { reason: "usage_exhausted".into(), detail: None });
     assert_eq!(task_line(&state, &live, Lang::Es), "En espera · Límite de uso alcanzado");
     live.launch_refusals.insert("t-1".into(), LiveLaunchRefusal {
@@ -2063,7 +2064,7 @@ fn worktrees_root_unavailable_explains_waiting_in_both_languages_without_a_user_
     live.launch_refusals.insert("t-1".into(), LiveLaunchRefusal { reason: "worktrees_unavailable".into(), detail: None });
     assert_eq!(task_line(&state, &live, Lang::Es), "En espera · Carpeta de worktrees no disponible");
     assert_eq!(task_line(&state, &live, Lang::En), "Waiting · Worktree folder unavailable");
-    assert_eq!(active_row(&state, &live, Client::Tui, Lang::Es, "t-1").0, "block:waiting");
+    assert_eq!(active_row(&state, &live, Client::Tui, Lang::Es, "t-1").0, "block:queued");
 }
 
 /// 14 October: t-holepunch-iroh-prototype ended its turn with no card and said «Sin actividad» on
@@ -2098,7 +2099,7 @@ fn a_running_task_whose_node_session_closed_says_it_stopped_never_working_nor_no
     assert_eq!(task_state_text(&state, &live, Lang::Es), "En espera");
     assert_eq!(task_state_text(&state, &live, Lang::En), "Waiting");
     let (block, row) = active_row(&state, &live, Client::Mac, Lang::Es, "t-1");
-    assert_eq!((block.as_str(), row.subtitle.as_deref()), ("block:waiting", Some("Su sesión terminó sin que entregara")));
+    assert_eq!((block.as_str(), row.subtitle.as_deref()), ("block:queued", Some("Su sesión terminó sin que entregara")));
 }
 
 /// 15 October: a task reopened after its node closed said «Detenida · Su sesión se cerró sin que
@@ -2117,7 +2118,7 @@ fn a_reopened_task_waiting_in_the_queue_says_its_place_and_why_never_that_it_sto
         let shown = serde_json::to_string(&row).unwrap();
         assert!(shown.contains("Arranca cuando haya sitio") && !shown.contains("2.º de 5"), "{client:?}: {shown}");
         assert!(!shown.contains("Detenida") && !shown.contains("sin que entregara"), "{client:?}: {shown}");
-        assert_eq!(block, "block:waiting", "{client:?}");
+        assert_eq!(block, "block:queued", "{client:?}");
         let detail = detail_state_text(&state, &live, client, Lang::Es);
         assert!(detail.contains("2.º de 5 · 4 de 4 huecos ocupados"), "{client:?}: {detail}");
     }
@@ -2225,7 +2226,7 @@ fn a_task_whose_node_the_machine_paused_never_says_it_works_on_any_screen() {
     ] {
         assert_eq!(task_state_text(&state, &live, Lang::Es), "En espera");
         let (block, row) = active_row(&state, &live, Client::Mac, Lang::Es, "t-1");
-        assert_eq!((block.as_str(), row.subtitle.as_deref()), ("block:waiting", Some(fact)));
+        assert_eq!((block.as_str(), row.subtitle.as_deref()), ("block:queued", Some(fact)));
         for (screen, text) in every_screen(&state, &live) {
             assert!(!text.contains("Trabajando"), "{screen} says the task works: {text}");
         }
@@ -2266,7 +2267,7 @@ fn a_paused_task_the_gate_queues_reads_waiting_for_a_slot_in_icon_label_and_deta
     let queued = LiveQueued { node: Some("a-1".into()), pausable: true, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6 } };
     let live = pacing_live(vec![queued], vec![], None);
     let (block, row) = active_row(&state, &live, Client::Mac, Lang::En, "t-1");
-    assert_eq!((block.as_str(), row.icon), ("block:waiting", Icon::Task));
+    assert_eq!((block.as_str(), row.icon), ("block:queued", Icon::Task));
     assert_eq!(row.badges.first().map(|badge| badge.text.as_str()), Some("Waiting"));
     let detail = detail_state_text(&state, &live, Client::Mac, Lang::En);
     assert!(!detail.contains("Paused"), "{detail}");
@@ -2487,7 +2488,7 @@ fn tasks_hide_zero_scheduled_count_and_clear_completed_until_completed_work_exis
     let mut state = fixture();
     state.revision = 5;
     let clear = |state: &DomainState, client: Client| render(state, &LiveSnapshot::default(), client, Lang::Es, "tasks", "")
-        .sections.into_iter().find(|section| section.id == "finished").unwrap()
+        .sections.into_iter().find(|section| section.id == "cancelled").unwrap()
         .actions.into_iter().find(|action| action.id.starts_with("clear_completed:view@"));
     let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "tasks", "");
     let scheduled = view.sections.iter().find(|section| section.id == "scheduled").unwrap();
@@ -2497,8 +2498,8 @@ fn tasks_hide_zero_scheduled_count_and_clear_completed_until_completed_work_exis
     state.tasks.get_mut(&"t-1".into()).unwrap().state = TaskState::Cancelled;
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let view = render(&state, &LiveSnapshot::default(), client, Lang::Es, "tasks", "");
-        let finished = view.sections.iter().find(|section| section.id == "finished").unwrap();
-        assert_eq!(finished.title.as_deref(), Some("Completadas"), "{client:?}");
+        let finished = view.sections.iter().find(|section| section.id == "cancelled").unwrap();
+        assert_eq!(finished.title.as_deref(), Some("Canceladas"), "{client:?}");
         assert_eq!(finished.count, Some(1), "{client:?}: a cancelled task is completed work");
         let action = clear(&state, client).unwrap_or_else(|| panic!("{client:?}: {:?}", finished.actions));
         assert_eq!(action.label, "Limpiar completadas");
@@ -2507,14 +2508,14 @@ fn tasks_hide_zero_scheduled_count_and_clear_completed_until_completed_work_exis
         assert!(!view.sections.iter().any(|section| section.id == "archived" || section.id == "actions"), "{client:?}");
     }
     assert_eq!(render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "tasks", "")
-        .sections.iter().find(|section| section.id == "finished").unwrap().title.as_deref(), Some("Completed"));
+        .sections.iter().find(|section| section.id == "cancelled").unwrap().title.as_deref(), Some("Cancelled"));
 
     state.tasks.get_mut(&"t-1".into()).unwrap().archived = true;
     let mut request = state.requests[&"r-1".into()].clone();
     (request.id, request.closed) = ("r-answered".into(), true);
     state.requests.insert(request.id.clone(), request);
-    let finished = |state: &DomainState| render(state, &LiveSnapshot::default(), Client::Ios, Lang::En, "tasks?section=finished&after=0", "")
-        .sections.into_iter().find(|section| section.id == "finished").unwrap();
+    let finished = |state: &DomainState| render(state, &LiveSnapshot::default(), Client::Ios, Lang::En, "tasks?section=cancelled&after=0", "")
+        .sections.into_iter().find(|section| section.id == "cancelled").unwrap();
     let rows: Vec<String> = finished(&state).items.iter().filter_map(|item| match item { Item::Row(row) => Some(row.id.clone()), _ => None }).collect();
     assert!(rows.iter().all(|id| id.contains("r-answered")) && !rows.is_empty(), "the cleared task is gone, the request answered without tasks stays: {rows:?}");
     assert!(clear(&state, Client::Ios).is_some(), "a request answered without tasks is still there to clear");
@@ -2649,8 +2650,8 @@ fn a_request_answered_without_tasks_leaves_the_list_and_one_closed_without_an_an
         assert!(rows_with_parents(&view).iter().all(|(_, row)| row.id != "r-1"), "{client:?}: its answer is on its card in the inbox");
     }
     state.requests.get_mut(&"r-1".into()).unwrap().answer = None;
-    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "tasks?section=finished&after=0", "");
-    let finished = view.sections.iter().find(|section| section.id == "finished").unwrap();
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "tasks?section=cancelled&after=0", "");
+    let finished = view.sections.iter().find(|section| section.id == "cancelled").unwrap();
     let Item::Row(row) = &finished.items[0] else { panic!("request row") };
     assert_eq!(row.subtitle.as_deref(), Some("Finished"));
 }
@@ -3477,7 +3478,7 @@ fn a_task_that_waits_for_another_is_in_waiting_saying_what_it_waits_for() {
     state.requests.get_mut(&"r-1".into()).unwrap().title = Some("Two steps".into());
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let (block, waiting) = active_row(&state, &LiveSnapshot::default(), client, Lang::En, "t-2");
-        assert_eq!((block.as_str(), fact_of(&waiting)), ("block:waiting", Some("Waits for “Build a feature”")), "{client:?}");
+        assert_eq!((block.as_str(), fact_of(&waiting)), ("block:queued", Some("Waits for “Build a feature”")), "{client:?}");
         let rows = rows_of(&state, client, Lang::En);
         assert!(rows.iter().all(|row| !row.id.starts_with("chain:")), "{client:?}: nothing folds under the task it waits for");
         assert_eq!(occurrences(&rows, "group:r-1"), 0, "{client:?}: its two tasks are in different blocks, so neither needs a header");
@@ -3522,7 +3523,7 @@ fn a_task_that_waits_for_another_requests_task_is_in_waiting_once() {
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let (block, waiting) = active_row(&state, &LiveSnapshot::default(), client, Lang::En, "t-4");
         assert_eq!((block.as_str(), waiting.title.as_str(), fact_of(&waiting)),
-            ("block:waiting", "Decrement the badge", Some("Waits for “Build a feature”")), "{client:?}");
+            ("block:queued", "Decrement the badge", Some("Waits for “Build a feature”")), "{client:?}");
         let rows = rows_of(&state, client, Lang::En);
         assert_eq!(occurrences(&rows, "t-4"), 1, "{client:?}");
         assert!(rows.iter().all(|row| !row.id.starts_with("waits:") && row.id != "from"), "{client:?}: no «waits for» or «from» rows");
@@ -3636,7 +3637,7 @@ fn the_blocks_of_the_active_list_add_up_to_its_count() {
     let rows = active_rows(&state, &live, Client::Ios, Lang::En);
     for id in ["t-2b", "t-4", "t-5", "t-6", "t-7", "t-8", "t-9"] {
         let places: Vec<&str> = rows.iter().filter(|(_, row)| row.id == id).map(|(block, _)| block.as_str()).collect();
-        assert_eq!(places, ["block:waiting"], "{id} is listed once, in Waiting");
+        assert_eq!(places, ["block:queued"], "{id} is listed once, in Waiting");
     }
     let spanish = active_rows(&state, &live, Client::Ios, Lang::Es);
     let fact = |id: &str| spanish.iter().find(|(_, row)| row.id == id).and_then(|(_, row)| fact_of(row)).map(str::to_owned);
@@ -3661,7 +3662,7 @@ fn free_memory_that_does_not_change_admission_does_not_change_the_tasks_list() {
             let twelve = render(&state, &with_free(12), client, lang, "tasks", "");
             assert_eq!(twelve.version, render(&state, &with_free(9), client, lang, "tasks", "").version, "{client:?} {lang:?}");
             let blocks = active_blocks(&state, &with_free(12), client, lang);
-            let waiting = find(&blocks, "block:waiting");
+            let waiting = find(&blocks, "block:queued");
             let line = if lang == Lang::Es { "Los arranques nuevos esperan: el Mac va justo de memoria" } else { "New starts wait: the Mac is short of memory" };
             assert_eq!(waiting.subtitle.as_deref(), Some(line), "{client:?} {lang:?}: said once, in the header");
             for queued in ["t-queued-next", "t-queued-later"] {
@@ -3673,7 +3674,7 @@ fn free_memory_that_does_not_change_admission_does_not_change_the_tasks_list() {
     let mut slots = live.clone();
     slots.pacing.as_mut().unwrap().queued.iter_mut().for_each(|queued| queued.hold = LiveHold::Slots { working: 6, limit: 6 });
     let blocks = active_blocks(&state, &slots, Client::Ios, Lang::Es);
-    assert_eq!(find(&blocks, "block:waiting").subtitle, None, "the Mac lets them start: nothing to say about it");
+    assert_eq!(find(&blocks, "block:queued").subtitle, None, "the Mac lets them start: nothing to say about it");
 }
 
 fn orchestrator_waiting(can_retry: bool) -> LiveSnapshot {
@@ -3964,7 +3965,7 @@ fn a_task_launched_without_a_model_shows_the_one_its_node_runs() {
     node_in(&mut state, NodePhase::ThroughSdk);
     let live = LiveSnapshot { nodes: vec![LiveNode { agent_id: "a-1".into(), model: Some("claude-opus-5-5[1m]".into()), ..Default::default() }], ..Default::default() };
     let options = section_facts(&render(&state, &live, Client::Ios, Lang::Es, "task:t-1", ""), "options");
-    assert!(options.contains(&("Modelo".into(), "Opus".into())), "{options:?}");
+    assert!(options.contains(&("Modelo".into(), "Opus 5.5".into())), "{options:?}");
     let resting = section_facts(&render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "task:t-1", ""), "options");
     assert!(resting.iter().all(|(label, _)| label != "Modelo"), "{resting:?}");
 }
@@ -4302,8 +4303,8 @@ fn a_task_detail_says_the_model_its_node_runs_on_when_it_is_not_the_one_it_was_l
     };
     state.tasks.get_mut(&"t-1".into()).unwrap().model = Some(TaskModel { model: "sonnet".into(), chosen_by: ModelChooser::User });
     assert_eq!(model(&state, None).as_deref(), Some("Sonnet"));
-    assert_eq!(model(&state, Some("claude-sonnet-5-5")).as_deref(), Some("Sonnet"));
-    assert_eq!(model(&state, Some("claude-opus-5-5")).as_deref(), Some("Opus"));
+    assert_eq!(model(&state, Some("claude-sonnet-5-5")).as_deref(), Some("Sonnet 5.5"));
+    assert_eq!(model(&state, Some("claude-opus-5-5")).as_deref(), Some("Opus 5.5"));
 }
 
 #[test]
@@ -4382,7 +4383,7 @@ fn a_task_detail_says_the_model_it_was_launched_with_and_not_who_chose_it() {
         assert_eq!(model(&state, Lang::Es), Some(("Modelo".into(), "Sonnet".into())));
     }
     state.tasks.get_mut(&"t-1".into()).unwrap().model = Some(TaskModel { model: "claude-opus-5-5".into(), chosen_by: ModelChooser::User });
-    assert_eq!(model(&state, Lang::En).unwrap().1, "Opus");
+    assert_eq!(model(&state, Lang::En).unwrap().1, "Opus 5.5");
 }
 
 #[test]
@@ -4724,21 +4725,25 @@ fn more_loads_the_next_finished_page() {
         let id = format!("r-{index:02}");
         let mut request = Request::new(id.clone().into(), format!("Request {index:02}"));
         request.closed = true;
+        request.withdrawn = true;
         state.requests.insert(id.into(), request);
     }
-    let live = LiveSnapshot::default();
+    let live = LiveSnapshot {
+        request_times: (0..25).map(|index| (format!("r-{index:02}"), format!("2026-10-01T09:{:02}:00", 59 - index))).collect(),
+        ..LiveSnapshot::default()
+    };
     let folded = render(&state, &live, Client::Ios, Lang::En, "tasks", "");
-    let finished = folded.sections.iter().find(|section| section.id == "finished").unwrap();
-    assert!(finished.items.is_empty(), "the list only says how many finished requests there are");
+    let finished = folded.sections.iter().find(|section| section.id == "cancelled").unwrap();
+    assert!(finished.items.is_empty(), "the list only says how many cancelled requests there are");
     let more = finished.more.as_ref().unwrap();
-    assert_eq!((more.key.as_str(), more.remaining, finished.count), ("tasks?section=finished&after=0", 25, Some(25)));
+    assert_eq!((more.key.as_str(), more.remaining, finished.count), ("tasks?section=cancelled&after=0", 25, Some(25)));
     let first = render(&state, &live, Client::Ios, Lang::En, &more.key, "");
-    let finished = first.sections.iter().find(|section| section.id == "finished").unwrap();
+    let finished = first.sections.iter().find(|section| section.id == "cancelled").unwrap();
     assert_eq!(finished.items.len(), 20);
     let more = finished.more.as_ref().unwrap();
-    assert_eq!((more.key.as_str(), more.remaining), ("tasks?section=finished&after=20", 5));
+    assert_eq!((more.key.as_str(), more.remaining), ("tasks?section=cancelled&after=20", 5));
     let second = render(&state, &live, Client::Ios, Lang::En, &more.key, "");
-    let finished = second.sections.iter().find(|section| section.id == "finished").unwrap();
+    let finished = second.sections.iter().find(|section| section.id == "cancelled").unwrap();
     let ids: Vec<&str> = finished.items.iter().filter_map(|item| {
         if let Item::Row(row) = item { Some(row.id.as_str()) } else { None }
     }).collect();
@@ -7028,7 +7033,7 @@ fn stages_state() -> (DomainState, LiveSnapshot) {
     use alondra_domain_model::{ExecutionRole, TaskRun, TaskStages};
     let mut state = golden_fixture();
     let model = |name: &str| Some(TaskModel { model: name.into(), chosen_by: ModelChooser::Orchestrator });
-    let run = |generation: u64, agent: &str, role, name: &str| TaskRun { generation, agent: agent.into(), role: Some(role), provider: Default::default(), account: None, model: model(name) };
+    let run = |generation: u64, agent: &str, role, name: &str| TaskRun { generation, agent: agent.into(), role: Some(role), provider: Default::default(), account: None, model: model(name), reported: None };
     state.tasks.get_mut(&ALLOWED_TASK.into()).unwrap().stages = TaskStages {
         staged: true,
         reason: Some("It changes the task state machine and its stored data".into()),
@@ -7547,22 +7552,22 @@ fn the_active_list_is_for_you_then_in_progress_then_waiting_each_in_its_own_orde
         queued: ["t-q1", "t-q2"].iter().enumerate().map(|(index, id)| LiveQueued {
             node: None, pausable: true, task_id: (*id).into(), position: index + 1, of: 2, hold: LiveHold::Slots { working: 2, limit: 2 } }).collect() });
     assert_eq!(block_ids(&state, &live), [
-        ("block:for-you".to_owned(), vec!["t-old".to_owned(), "t-new".to_owned()]),
+        ("block:inbox".to_owned(), vec!["t-old".to_owned(), "t-new".to_owned()]),
         ("block:working".to_owned(), vec!["t-busy".to_owned(), "t-run2".to_owned()]),
-        ("block:waiting".to_owned(), vec!["t-q1".to_owned(), "t-q2".to_owned()]),
+        ("block:queued".to_owned(), vec!["t-q1".to_owned(), "t-q2".to_owned()]),
     ], "longest waiting first, the latest to start working first, the queue by its place");
     let blocks = active_blocks(&state, &live, Client::Ios, Lang::Es);
     assert_eq!(blocks.iter().map(|block| (block.title.as_str(), block.trailing.clone())).collect::<Vec<_>>(), [
-        ("Esperando por ti", Some(Trailing::Text { text: "2".into() })),
+        ("Bandeja", Some(Trailing::Text { text: "2".into() })),
         ("Trabajando", Some(Trailing::Text { text: "2".into() })),
-        ("En espera", Some(Trailing::Text { text: "2".into() })),
+        ("En cola", Some(Trailing::Text { text: "2".into() })),
     ]);
     let (_, queued) = active_row(&state, &live, Client::Mac, Lang::Es, "t-q2");
     assert_eq!((queued.badges[0].text.as_str(), queued.subtitle.as_deref()), ("En espera", Some("Arranca cuando haya sitio")));
     live.pacing.as_mut().unwrap().queued[0].hold = LiveHold::Next;
     assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-q1").1.subtitle.as_deref(), Some("Arranca cuando haya sitio"));
     state.tasks.retain(|id, _| id.0.starts_with("t-q"));
-    assert_eq!(block_ids(&state, &live).iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["block:waiting"], "an empty block is not shown");
+    assert_eq!(block_ids(&state, &live).iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["block:queued"], "an empty block is not shown");
 }
 
 #[test]
@@ -7627,7 +7632,7 @@ fn a_task_that_needs_you_says_its_question_never_its_own_title() {
     let live = LiveSnapshot::default();
     let (block, ios) = active_row(&state, &live, Client::Ios, Lang::Es, "t-1");
     let fact = ios.children.iter().find(|child| child.id == "activity").map(|line| line.title.clone()).unwrap();
-    assert_eq!(block, "block:for-you");
+    assert_eq!(block, "block:inbox");
     assert!(!fact.contains(&state.tasks[&"t-1".into()].title), "{fact}");
     if pending > 1 {
         assert_eq!(fact, format!("{pending} preguntas abiertas"));
@@ -7801,7 +7806,7 @@ fn rows_with_parents(view: &View) -> Vec<(Vec<String>, Row)> {
 }
 
 #[test]
-fn the_golden_tasks_list_lists_the_tasks_that_wait_for_another_in_waiting() {
+fn the_golden_tasks_list_lists_the_tasks_that_wait_for_another_as_queued() {
     for (name, golden) in [
         ("tasks-tui.json", include_str!("../../../fixtures/views/cards/tasks-tui.json")),
         ("tasks-ios.json", include_str!("../../../fixtures/views/cards/tasks-ios.json")),
@@ -7813,7 +7818,7 @@ fn the_golden_tasks_list_lists_the_tasks_that_wait_for_another_in_waiting() {
         let waiting: Vec<_> = rows.iter().filter(|(_, row)| fact_of(row).is_some_and(|fact| fact.starts_with("Waits for"))).collect();
         assert!(!waiting.is_empty(), "{name}: the golden has tasks that wait for another");
         for (parents, row) in waiting {
-            assert_eq!(parents.first().map(String::as_str), Some("block:waiting"), "{name}: {} is in Waiting", row.id);
+            assert_eq!(parents.first().map(String::as_str), Some("block:queued"), "{name}: {} is queued", row.id);
         }
     }
 }
@@ -7876,7 +7881,7 @@ struct Said {
 fn said(state: &DomainState, client: Client, lang: Lang) -> Said {
     let live = LiveSnapshot::default();
     let blocks = active_blocks(state, &live, client, lang);
-    let for_you_block = blocks.iter().find(|block| block.id == "block:for-you");
+    let for_you_block = blocks.iter().find(|block| block.id == "block:inbox");
     let for_you = for_you_block.map(|block| block.children.iter().map(|row| row.id.clone()).collect()).unwrap_or_default();
     let for_you_count = for_you_block.and_then(|block| match &block.trailing {
         Some(Trailing::Text { text }) => Some(text.clone()),
@@ -10648,10 +10653,10 @@ const SEVEN_STATES: [(&str, &str); 7] = [
 /// What each state of `live_states()` reads, in the order of that list: the state and the block of the Tasks list.
 const LIVE_STATES_READ: [(usize, &str); 18] = [
     (0, "block:working"), (0, "block:working"), (0, "block:working"),
-    (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"),
-    (4, "block:waiting"), (4, "block:waiting"),
-    (4, "block:waiting"), (2, "block:for-you"), (3, "block:paused"),
-    (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"), (1, "block:waiting"),
+    (1, "block:queued"), (1, "block:queued"), (1, "block:queued"), (1, "block:queued"),
+    (4, "block:queued"), (4, "block:queued"),
+    (4, "block:queued"), (2, "block:inbox"), (3, "block:queued"),
+    (1, "block:queued"), (1, "block:queued"), (1, "block:queued"), (1, "block:queued"), (1, "block:queued"), (1, "block:queued"),
 ];
 
 fn listed_t1(state: &DomainState, in_state: Option<&alondra_domain::LiveState>, client: Client, lang: Lang) -> (String, Row) {
@@ -11093,6 +11098,28 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
         assert_eq!((unset.state.text.as_str(), unset.set, unset.state.tone), (if es { "Sin clave" } else { "No key" }, false, Tone::Neutral));
         assert_eq!(credential(&row("lab")).unwrap().label, if es { "Clave de Agent Platform" } else { "Agent Platform key" });
         assert!(credential(&default).is_none() && credential(&row("work-g")).is_none(), "the default account and a Google or Enterprise account keep no key");
+    }
+}
+
+#[test]
+fn an_antigravity_account_with_a_node_running_on_it_can_still_be_turned_off_from_the_tui() {
+    use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, AntigravityStatus, Provider};
+    use alondra_core::antigravity_account::Access;
+    let (mut state, live) = accounts_fixture();
+    let account = |id: &str, name: &str, access| AccountStatus {
+        provider: Provider::Antigravity, id: AccountId::parse(id).unwrap(), name: name.into(), state: AccountState::SignedIn, native_identity: None, email: None, plan: None,
+        billing: Access::default_billing(access), sign_ins: 0, profile: (id != "default").then(|| format!("~/.alondra/provider-accounts/antigravity/{id}")),
+        antigravity: Some(AntigravityStatus { access, project: None, location: None, key_set: access == Access::ApiKey, unavailable: None }),
+    };
+    state.accounts.extend([account("default", "Default", Access::Google), account("studio", "Studio", Access::ApiKey)]);
+    let running = state.tasks.get_mut(&"t-651c38484cd2f34e74d5107ba05f7f15".into()).unwrap();
+    running.provider = Provider::Antigravity;
+    running.account = None;
+    let view = render(&state, &live, Client::Tui, Lang::En, "accounts", "");
+    for id in ["antigravity-default", "antigravity-studio"] {
+        let row = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item { Item::Row(row) if row.id == id => Some(row.clone()), _ => None }).unwrap();
+        let off = row.actions.iter().find(|action| action.label == "Turn off").unwrap_or_else(|| panic!("{id}: {:?}", row.actions.iter().map(|action| (&action.label, action.enabled)).collect::<Vec<_>>()));
+        assert!(off.enabled, "{id}: {off:?}");
     }
 }
 

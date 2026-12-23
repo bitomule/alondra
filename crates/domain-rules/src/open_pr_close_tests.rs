@@ -27,7 +27,7 @@ fn start(s: &mut DomainState, turn: &str) {
     let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
     let input = lifecycle.pending_inputs().first().map(|input| input.as_str().to_owned()).expect("the wake to start with");
     must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
-        RuntimeObservation::TurnStarted { turn: turn.into(), input: input.into() },
+        RuntimeObservation::TurnStarted { turn: turn.into(), input },
     ] });
 }
 fn open_case(s: &DomainState) -> InteractionId {

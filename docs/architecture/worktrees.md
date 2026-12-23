@@ -53,6 +53,30 @@ worktree tools and its desktop app, and Alondra runs it as `codex app-server`, w
 them ([Codex worktree crate](https://github.com/openai/codex/tree/main/codex-rs/worktree)).
 Worktrees of sessions that are not Alondra tasks are never recorded or touched.
 
+## The volume is the only place
+
+On a Mac that has the `AlondraWorktrees` volume, new worktrees never go to
+`<repository>/.claude/worktrees`. When `worktrees_root` is missing and the volume exists,
+the daemon sets it up by itself, when it starts and again before it creates a task's worktree:
+it mounts the volume if needed, makes its `worktrees` folder, excludes that folder from Time
+Machine, turns Spotlight off for the volume and saves the setting. `alondra doctor` shows the
+result as “configured automatically”. The detection and the adoption are one module,
+`alondra_core::worktree_volume`, which doctor and the daemon share; the programs it runs
+(`diskutil`, `tmutil`, `mdutil`) go through a `Runner`, so tests use a double.
+
+If the volume exists but cannot be used (an account that cannot mount it, a folder it cannot
+write), the task waits with “Worktree folder unavailable” like any other missing storage. It never
+falls back to the repository. Without the volume nothing changes: new worktrees stay in
+`<repository>/.claude/worktrees`. Worktrees that already exist stay where they are.
+
+`alondra doctor` has a deterministic check, “Worktrees outside their folder”. When `worktrees_root`
+is set, it fails and names every open task whose worktree, its own or a subagent's, is not below
+that folder. The daemon lists those worktrees in its `/daemon` answer (`open_worktrees`). Without
+a configured folder the check has nothing to compare and is not shown.
+
+The daemon skips the lookup when `ALONDRA_SANDBOX=1`, so a sandbox never adopts the volume of the
+Mac it runs on.
+
 ## Availability and admission
 
 Before creating a task worktree, Alondra checks the identity of the volume containing the

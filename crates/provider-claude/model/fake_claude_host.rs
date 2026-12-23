@@ -1,3 +1,4 @@
+// implements: outside-world
 //! A model of the Claude host: the Agent SDK host and the native Claude behind it, played in the
 //! test's own process. It speaks the daemon's wire protocol with the real codec and proofs on the
 //! connection it is given, and says what a Claude session says: the native messages the SDK
@@ -137,6 +138,10 @@ struct World {
     weekly_used: BTreeMap<String, f64>,
     /// Tasks no new host can start for.
     unstartable: BTreeSet<String>,
+    /// Tasks whose every host launch Alondra refuses for its startup data.
+    launch_refused: BTreeSet<String>,
+    /// Tasks no host that starts a new session can start for.
+    new_session_unstartable: BTreeSet<String>,
     /// The tasks whose hosts' Claude exits as soon as it starts, in any session.
     broken: BTreeSet<String>,
     /// How many tokens each session's conversation holds, for the tasks whose answers report what
@@ -568,6 +573,38 @@ impl ClaudeModel {
     /// Whether no new host can start for `task`.
     pub fn unstartable(&self, task: &str) -> bool {
         lock(&self.0.world).unstartable.contains(task)
+    }
+
+    /// Alondra refuses every launch of a host of `task` for its startup data, as one over the
+    /// host's limit is, from now on and as long as `refused`.
+    pub fn set_launch_refused(&self, task: &str, refused: bool) {
+        let mut world = lock(&self.0.world);
+        if refused {
+            world.launch_refused.insert(task.to_owned());
+        } else {
+            world.launch_refused.remove(task);
+        }
+    }
+
+    /// Whether Alondra refuses to launch a host of `task` for its startup data.
+    pub fn launch_refused(&self, task: &str) -> bool {
+        lock(&self.0.world).launch_refused.contains(task)
+    }
+
+    /// No host of `task` that starts a new session can start from now
+    /// on, as long as `unstartable`.
+    pub fn set_new_session_unstartable(&self, task: &str, unstartable: bool) {
+        let mut world = lock(&self.0.world);
+        if unstartable {
+            world.new_session_unstartable.insert(task.to_owned());
+        } else {
+            world.new_session_unstartable.remove(task);
+        }
+    }
+
+    /// Whether no host of `task` that starts a new session can start.
+    pub fn new_session_unstartable(&self, task: &str) -> bool {
+        lock(&self.0.world).new_session_unstartable.contains(task)
     }
 
     /// Every native Claude the hosts started, in order.

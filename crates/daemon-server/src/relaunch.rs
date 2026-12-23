@@ -196,7 +196,7 @@ fn run_preflight_within(path: &Path, version_timeout: Duration) -> Outcome {
 }
 
 fn output(path: &Path, arg: &str, timeout: Duration) -> Option<(bool, String)> {
-    let child = std::process::Command::new(path).arg(arg)
+    let child = alondra_foundation::outside::Command::new(path).arg(arg)
         .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
         .spawn().ok()?;
     let pid = child.id();

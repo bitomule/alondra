@@ -3,7 +3,6 @@ use super::*;
 pub use crate::testing::{Fixture, agent, execute, seeded};
 use crate::testing::envelope;
 use std::collections::BTreeSet;
-use std::os::unix::fs::DirBuilderExt;
 use std::{fs, path::PathBuf};
 use alondra_domain_rules::Apply as _;
 fn attachment(id: &str) -> AttachmentRef {
@@ -677,7 +676,7 @@ fn an_unsupported_schema_is_refused_without_replacing_the_database() {
             assert_eq!(fs::read(fixture.path()).unwrap(), bytes);
             assert!(!fixture.0.read_dir().unwrap().any(|entry|
                 entry.unwrap().file_name().to_string_lossy().contains(".old-")));
-            let preserved = Connection::open(&fixture.path()).unwrap();
+            let preserved = Connection::open(fixture.path()).unwrap();
             assert_eq!(preserved.pragma_query_value(None, "user_version", |row|
                 row.get::<_, i64>(0)).unwrap(), other);
             assert_eq!(preserved.query_row("SELECT body FROM requests", [], |row|
@@ -752,7 +751,7 @@ fn crash_recovery_preserves_committed_work_and_receipts_before_schema_admission(
             let after = fs::metadata(fixture.path()).unwrap();
             assert_eq!((after.dev(), after.ino()), (before.dev(), before.ino()));
             assert!(!fixture.0.read_dir().unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().contains(".old-")));
-            let preserved = Connection::open(&fixture.path()).unwrap();
+            let preserved = Connection::open(fixture.path()).unwrap();
             assert_eq!(preserved.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), committed_schema);
             assert_eq!(preserved.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0)).unwrap(), "ok");
             assert_eq!(preserved.query_row("SELECT body FROM requests WHERE id='retained'", [], |r| r.get::<_, String>(0)).unwrap(), "Committed work");

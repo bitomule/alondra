@@ -67,7 +67,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "Running · waits for room on the disk · resumes by itself"
+                  "title": "Queued · waits for room on the disk · resumes by itself"
                 }
               ],
               "depth": 1,
@@ -88,9 +88,9 @@
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:waiting",
+          "id": "block:queued",
           "struck": false,
-          "title": "Waiting",
+          "title": "Queued",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -105,7 +105,14 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completed"
+      "title": "Delivered"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Cancelled"
     }
   ],
   "service": {
@@ -142,17 +149,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 1
       }
     ],

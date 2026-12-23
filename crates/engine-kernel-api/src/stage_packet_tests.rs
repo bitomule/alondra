@@ -341,10 +341,11 @@ fn every_packet_of_work_sent_back_says_what_to_do_when_a_scenario_clashes_with_a
 fn the_packet_says_to_pass_the_suites_before_asking_for_validation() {
     let packet = packet(&failed_rounds(1), "t-refund", ExecutionRole::Implementer);
 
-    let steps = ["Before ready_for_validation", "`alondra spec run <component>` for every component the work changed", "`alondra spec run legacy` last",
-        "on the final commit you hand over", "commit the ledger entries they write"];
+    let steps = ["Before ready_for_validation", "run `alondra spec run` without a component", "on the final commit you hand over",
+        "commit the ledger entries it writes"];
     let at: Vec<usize> = steps.iter().map(|step| packet.find(step).unwrap_or_else(|| panic!("the packet says «{step}»: {packet}"))).collect();
     assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "in order: {packet}");
+    assert!(!packet.contains("spec run legacy") && !packet.contains("spec run <component>"), "no run by hand of one component at a time: {packet}");
 }
 
 #[test]

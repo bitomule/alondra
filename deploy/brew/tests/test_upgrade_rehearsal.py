@@ -14,6 +14,7 @@ import sys
 import types
 import tarfile
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -293,13 +294,24 @@ class CutRehearsalTests(Fixture):
 
 
 class PreviousDoctorTests(Fixture):
-    def run_doctor(self, report, code=0):
+    ACCOUNTS = '[accounts]\nconnected = []\n'
+    VOLUME = '[worktrees_root]\npath = "/Volumes/AlondraWorktrees/worktrees"\n'
+
+    def run_doctor(self, report, code=0, volume=False, writes=None):
         home = self.work / u.READER_CASE / 'home'
+        options = home / 'options.toml'
         daemon = types.SimpleNamespace(port=50000, stop=lambda: None)
         def written(version, within):
             self.assertEqual(version, '0.3.8')
-            options = home / 'options.toml'
-            options.write_text(options.read_text() + '[accounts]\nconnected = []\n')
+            first, *later = writes or [self.ACCOUNTS]
+            options.write_text(options.read_text() + first)
+            def write_later():
+                for text in later:
+                    time.sleep(0.5)
+                    options.write_text(options.read_text() + text)
+            writer = threading.Thread(target=write_later)
+            writer.start()
+            self.addCleanup(writer.join)
         daemon.wait_for_version = written
         self.stopped = False
         def stopped():
@@ -308,9 +320,11 @@ class PreviousDoctorTests(Fixture):
         def run(argv, env, timeout):
             self.assertEqual(argv, [self.work / 'previous/alondra', 'doctor', '--json', '--only', 'config,projects'])
             self.assertEqual(env['ALONDRA_HOME'], str(home))
-            self.assertIn('connected = []', (home / 'options.toml').read_text())
+            self.seen = options.read_text()
+            self.assertIn('connected = []', self.seen)
             return subprocess.CompletedProcess(argv, code, report, '')
-        with patch.object(u, 'Daemon', return_value=daemon), patch.object(self.rehearsal, 'run', side_effect=run):
+        with patch.object(u, 'Daemon', return_value=daemon), patch.object(self.rehearsal, 'run', side_effect=run), \
+                patch.object(u, 'worktree_volume_mounted', return_value=volume):
             return u.previous_doctor(self.rehearsal, {'binary': self.work / 'previous/alondrad'},
                                      {'binary': self.work / 'new/alondrad', 'version': '0.3.8'})
 
@@ -324,6 +338,25 @@ class PreviousDoctorTests(Fixture):
         self.assertEqual(len(result['options_sha256']), 64)
         self.assertTrue(self.stopped)
         self.assertIn(u.READER_CASE, u.chosen_cases('0.3.7', None))
+
+    # spec: ci/release-from-ci/previous-doctor-reads-settled-settings [rehearsal]
+    def test_the_previous_doctor_waits_for_the_accounts_written_after_the_volume(self):
+        result = self.run_doctor(self.report(), volume=True, writes=[self.VOLUME, self.ACCOUNTS])
+        self.assertEqual(result['doctor_exit_code'], 0)
+        self.assertIn('[worktrees_root]', self.seen)
+
+    # spec: ci/release-from-ci/previous-doctor-reads-settled-settings [rehearsal]
+    def test_the_previous_doctor_waits_for_the_volume_written_after_the_accounts(self):
+        result = self.run_doctor(self.report(), volume=True, writes=[self.ACCOUNTS, self.VOLUME])
+        self.assertEqual(result['doctor_exit_code'], 0)
+        self.assertIn('[worktrees_root]', self.seen)
+
+    # spec: ci/release-from-ci/previous-doctor-reads-settled-settings [rehearsal]
+    def test_without_the_volume_the_accounts_are_all_the_daemon_writes(self):
+        self.assertTrue(u.settings_written(self.ACCOUNTS, volume_mounted=False))
+        self.assertFalse(u.settings_written(self.ACCOUNTS, volume_mounted=True))
+        self.assertFalse(u.settings_written(self.VOLUME, volume_mounted=True))
+        self.assertFalse(u.settings_written('projects_root = "/p"\n', volume_mounted=False))
 
     def test_a_reader_writer_mismatch_blocks_the_release_and_stops_the_daemon(self):
         with self.assertRaisesRegex(u.Failed, 'unknown field connected'):
@@ -380,6 +413,17 @@ class HandoverWorldTests(Fixture):
         world.lay_out(None, world.root / 'Cellar/alondra/0.3.5', lambda keg: keg.mkdir(parents=True))
         self.assertEqual((world.claude_home / '.sandbox-account').read_text(), 'default@sandbox.test\n',
                          'the sandbox\'s claude says signed out without it, and a signed-out account starts nothing')
+
+
+    def test_a_home_with_claude_already_connected_is_not_saved_again_and_is_still_checked(self):
+        world = u.HandoverWorld(self.rehearsal, self.work / 'case', None)
+        self.addCleanup(world.supervisor.close)
+        for config, saved in (({'connected': []}, 1), ({'connected': ['claude']}, 0), ({}, 0)):
+            listing = {'version': 'v1', 'config': dict(config)}
+            with patch.object(world, 'settings', return_value=listing) as settings:
+                world.connect_claude()
+            methods = [call.args[0] for call in settings.call_args_list]
+            self.assertEqual((methods.count('PUT'), methods.count('POST')), (saved, 1), config)
 
 
 class HandoverCaseTests(unittest.TestCase):

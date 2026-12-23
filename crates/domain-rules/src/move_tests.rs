@@ -100,7 +100,7 @@ fn a_question_open_when_the_task_moves_stays_open_and_its_answer_reaches_the_nex
     let mut s = on_codex();
     let options = vec![QuestionOption { id: "o0".into(), label: "Keep the parser".into(), description: None }, QuestionOption { id: "o1".into(), label: "Rewrite it".into(), description: None }];
     must(&mut s, Actor::System, Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 1, hold: Hold::Question, tool: Some("AskUserQuestion".into()),
-        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: "Which parser?".into(), options, card: CardSpec::new(CardKind::Decide, "Which parser?") } });
+        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: "Which parser?".into(), options, card: CardSpec::new(CardKind::Decide, "Which parser?").into() } });
     let card = decision_card_id(&"t".into(), 1, 1);
     move_to(&mut s, claude()).unwrap();
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: false, ended_work: vec![] });
@@ -122,7 +122,7 @@ fn a_question_open_when_its_host_dies_outlives_it_when_the_provider_answers_it_b
     let mut s = on_codex();
     let options = vec![QuestionOption { id: "o0".into(), label: "Keep the parser".into(), description: None }, QuestionOption { id: "o1".into(), label: "Rewrite it".into(), description: None }];
     must(&mut s, Actor::System, Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 1, hold: Hold::Question, tool: Some("AskUserQuestion".into()),
-        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: "Which parser?".into(), options, card: CardSpec::new(CardKind::Decide, "Which parser?") } });
+        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: "Which parser?".into(), options, card: CardSpec::new(CardKind::Decide, "Which parser?").into() } });
     let card = decision_card_id(&"t".into(), 1, 1);
     let mut lost = s.clone();
     must(&mut lost, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, by_alondra: false, ended_work: vec![] });

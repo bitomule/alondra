@@ -28,6 +28,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use super::fixtures::*;
+use super::fixtures::Hosts;
 use super::step_fixtures::instruct;
 #[cfg(not(feature = "real-hosts"))]
 use super::step_fixtures::tell;
@@ -355,7 +356,9 @@ fn the_slice_counts_its_aggregate_loads_decodes_and_index_builds() {
     let (traces, facts): (Vec<&Work>, Vec<&Work>) = observations.iter().partition(|work| work.writes == 0);
     assert_eq!(traces.len(), 4, "the native trace of the first prompt, started, its title before init and two system messages no SDK release declares: {observations:?}");
     assert!(traces.iter().all(|work| work.index_builds == 0), "an observation that changes nothing for readers builds no index: {observations:?}");
-    assert!(facts.iter().all(|work| work.index_builds == 1), "each observation with facts builds one index: {observations:?}");
+    assert_eq!(facts.iter().filter(|work| work.index_builds == 2).count(), 1,
+        "the observation that first names the model also publishes the command that keeps it: {observations:?}");
+    assert!(facts.iter().all(|work| matches!(work.index_builds, 1 | 2)), "each other observation with facts builds one index: {observations:?}");
     assert!(launch.aggregate_loads <= launch.transactions, "the launch rebuilds its one task at most once per transaction: {launch:?}");
     assert!(observations.iter().all(|work| work.aggregate_loads <= work.transactions),
         "an observation rebuilds its one task at most once per transaction: {observations:?}");
@@ -1635,7 +1638,7 @@ fn a_dead_host_is_replaced_by_one_that_resumes_the_same_claude_session() {
     let mut resumed = slice.take_over(&restarted);
     assert_eq!(owner_generation(&slice.database), 2, "the replacement owns the execution with the next generation");
     assert_eq!(slice.starts().len(), 1, "no Claude starts before the orchestrator settles the case");
-    let node = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
+    let _node = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
     instruct(&*restarted, "Add the tests first");
     resumed.step(&|| false).unwrap();
     slice.settle(&mut resumed);
@@ -2814,9 +2817,22 @@ fn a_denied_command_reaches_claude_with_the_users_words() {
 /// Makes the task's worktree a repo of its own, whose settings can keep «allow always».
 #[cfg(not(feature = "real-hosts"))]
 fn repo(slice: &Slice) {
-    let git = |args: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(&slice.worktree).args(args).output().unwrap().status.success(), "{args:?}");
-    git(&["init", "-q", "-b", "main"]);
-    git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"]);
+    crate::test_support::git(&slice.worktree, &["init", "-q", "-b", "main"]);
+    crate::test_support::git(&slice.worktree, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"]);
+}
+
+// A fixture that makes a repository says why git failed, not only that it did: under load or right
+// after the developer directory changed, the `/usr/bin/git` shim is what fails, and its stderr is
+// the only trace of it.
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_git_that_fails_in_a_fixture_reports_its_command_and_what_it_printed() {
+    let folder = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&*folder).unwrap();
+    let error = crate::test_support::run_git(&folder, &["rev-parse", "--verify", "no-such-revision"]).unwrap_err();
+    assert!(error.contains("rev-parse") && error.contains("no-such-revision"), "the command is named: {error}");
+    assert!(error.contains("exit status: 128") || error.contains("exit code: 128"), "how it ended: {error}");
+    assert!(error.contains("fatal:") || error.contains("not a git repository"), "what git printed: {error}");
 }
 
 // D3: «Permitir siempre» on a command of a repo: Claude runs it, and the rule is written into the
@@ -3405,10 +3421,15 @@ async fn an_upgrade_keeps_the_background_command_of_a_host_of_the_release_before
     slice.hosts.release_background_command();
     let reader = Arc::clone(&upgraded);
     let gone = |old: &[alondra_process_group::Member]| old.iter().all(|process| !alondra_process_group::alive(process).unwrap());
-    changed.wait_for(|_| lifecycle(&*reader).activity() == ActivityView::Resting && gone(&old_host)).await.unwrap();
+    // An owner that ended (it gave up on a host that did not start) can never move the node: the
+    // waits end with it and say why, instead of leaving the test, and its hosts, to the harness.
+    let why_it_ended = || format!("the owner ended before the node moved to this release; the task's cards: {:?}", Slice::other_cards(&*reader));
+    changed.wait_for(|_| owner.ended() || lifecycle(&*reader).activity() == ActivityView::Resting && gone(&old_host)).await.unwrap();
+    assert!(!owner.ended(), "{}", why_it_ended());
     let rested = Slice::read_cards(&*upgraded).len();
     instruct(&*upgraded, "Add the tests first");
-    changed.wait_for(|_| Slice::read_cards(&*reader).len() > rested).await.unwrap();
+    changed.wait_for(|_| owner.ended() || Slice::read_cards(&*reader).len() > rested).await.unwrap();
+    assert!(!owner.ended(), "{}", why_it_ended());
     slice.assert_moved_to_this_release(&upgraded, &session, &old_host);
     upgraded.add_sdk_owner(owner);
     upgraded.stop_sdk_owners();
@@ -3667,7 +3688,7 @@ async fn an_owner_whose_thread_panicked_owns_nothing_and_a_message_takes_its_exe
     let (release_takeover, takeover_held) = std::sync::mpsc::channel::<()>();
     slice.domain.after_permits_reserved(move || {
         reserving.store(true, std::sync::atomic::Ordering::SeqCst);
-        drop(takeover_held.recv());
+        let _ = takeover_held.recv();
     });
     let (ended, owner_ended) = std::sync::mpsc::channel();
     let watched = slice.domain.clone();
@@ -3675,7 +3696,7 @@ async fn an_owner_whose_thread_panicked_owns_nothing_and_a_message_takes_its_exe
         while !reserved.load(std::sync::atomic::Ordering::SeqCst) && watched.retaking() {
             std::thread::yield_now();
         }
-        drop(ended.send(reserved.load(std::sync::atomic::Ordering::SeqCst)));
+        let _ = ended.send(reserved.load(std::sync::atomic::Ordering::SeqCst));
     });
     driver.panic_next_step = true;
     slice.domain.add_sdk_owner(Owner::spawn(driver));

@@ -11,6 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[test]
 fn a_user_message_to_a_scheduled_run_creates_independent_work() {
     let mut world = World::new();
+    let run_request = world.s.tasks[&TaskId::from("run")].request_id.clone();
+    world.s.requests.get_mut(&run_request).unwrap().auto_merge = true;
     let before = world.s.tasks.len();
     world.must(Actor::System, Command::TellNode {
         task_id: "run".into(), text: "Prepare a follow-up report".into(), from_user: true, answers: None,
@@ -19,6 +21,7 @@ fn a_user_message_to_a_scheduled_run_creates_independent_work() {
     let followup = world.s.tasks.values().find(|task| task.id != TaskId::from("run")).unwrap();
     assert_ne!(followup.request_id, world.s.tasks[&TaskId::from("run")].request_id);
     assert_eq!(world.s.requests[&followup.request_id].origin, RequestOrigin::User);
+    assert!(world.s.requests[&followup.request_id].auto_merge, "the follow-up keeps the merge the user chose for the schedule");
     assert!(world.s.requests[&followup.request_id].body.contains("Prepare a follow-up report"));
     assert!(followup.dependencies.is_empty(), "the scheduled run does not hold the new work");
 }

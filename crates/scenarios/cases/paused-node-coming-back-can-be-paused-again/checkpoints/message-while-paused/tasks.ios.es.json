@@ -140,7 +140,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "En marcha · la pausaste · a las 09:01 · Write the release notes"
+                  "title": "En cola · la pausaste · a las 09:01 · Write the release notes"
                 }
               ],
               "depth": 1,
@@ -161,9 +161,9 @@
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:paused",
+          "id": "block:queued",
           "struck": false,
-          "title": "En pausa",
+          "title": "En cola",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -178,7 +178,14 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completadas"
+      "title": "Entregadas"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Canceladas"
     }
   ],
   "service": {
@@ -215,18 +222,13 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
+        "id": "queued",
+        "label": "en cola",
         "value": 1
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 0
       }
     ],
     "gauges": [

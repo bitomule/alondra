@@ -70,7 +70,7 @@ fn privacy_recovery_never_adds_input_to_a_paused_task() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn privacy_recovery_replaces_only_the_sampled_host_and_delivers_its_reason() {
-    use super::fixtures::{Hosts as _, TASK};
+    use super::fixtures::TASK;
     let slice = Slice::new();
     super::step_fixtures::release::enable(&slice);
     let driver = slice.launch_working();
@@ -339,6 +339,12 @@ mod held_turns {
         let now = alondra_core::now_millis();
         measure_memory(&slice, 3, now - 600_000);
         tell(&slice);
+        slice.domain.join_retakes();
+        let hosts_before_the_look = slice.domain.node_groups();
+        if !hosts_before_the_look.is_empty() {
+            slice.domain.stop_sdk_owners();
+        }
+        assert_eq!(hosts_before_the_look, Vec::<i32>::new(), "the message brought a host back before the gate looked at the memory");
         gate_look(&slice).await;
         assert_eq!(slice.starts().len(), starts, "no host starts while the gate holds the turn");
         assert_eq!(running_reason(&slice.domain), Some(RunningReason::Memory));

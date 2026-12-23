@@ -7,7 +7,8 @@
 //! records, and no card reaches the user.
 use super::*;
 use super::session_refresh::{Conversation, session_of};
-use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts};
+use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts, RefusedLaunchCause};
+use alondra_engine_ports::agent_host::LaunchRefusal;
 use alondra_engine_ports::claude_history;
 use alondra_engine_ports::worktrees::{LaunchError, Recreated};
 use crate::provider_transition::{Anew, ran_a_turn, request_refresh};
@@ -189,6 +190,41 @@ pub(super) fn never_started(domain: &dyn Runtime, task: &TaskId, host_state: &st
             log!("{task} cannot start a new session ({}): its hosts give up", store_text(&error));
             false
         }
+    }
+}
+
+/// What becomes of a task whose host Alondra refused to launch for `refusal`, which every launch
+/// with the same session meets again: never trying that launch again. The first such refusal asks
+/// for the new session that carries the task's records over, with no card; while that change of
+/// session holds the execution, another refusal at once asks for nothing more. A refusal in an
+/// execution that has run no turn, such as that new session's own, leaves no session to try: the
+/// cause its card names.
+pub(super) fn launch_refused(domain: &dyn Runtime, task: &TaskId, host_state: &std::path::Path, refusal: LaunchRefusal) -> Failed {
+    let cause = match refusal {
+        LaunchRefusal::StartupDataEmpty => RefusedLaunchCause::StartupDataEmpty,
+        LaunchRefusal::StartupDataTooLarge => RefusedLaunchCause::StartupDataTooLarge,
+    };
+    let why = format!("Alondra did not launch its host: {refusal}");
+    let lock = domain.sdk_owners().recovery_lock(task);
+    let _one_at_a_time = lock.lock_or_recover("the recovery of a task's session");
+    if crate::provider_transition::holds_execution(domain, task) {
+        return Failed::stepped_aside(format!("{why}; a new session already takes it over"));
+    }
+    if !ran_a_turn(&domain.state(), task) {
+        log!("{task} has no host: {why}, in a session that ran no turn");
+        return Failed { cause: Some(HostLostCause::LaunchRefusedAnew { cause }), ..Failed::new(format!("{why}, and its session ran no turn to start a new one from")) };
+    }
+    let scope = match AuthorityScope::new(domain.read().state().data_epoch.clone()) {
+        Ok(scope) => scope,
+        Err(error) => return Failed::new(format!("{why}; a new session could not be asked for: {error:?}")),
+    };
+    let fresh = FreshSessionCause::HostLaunchRefused { cause };
+    match domain.own(scope, |owner| request_refresh(owner, domain.home(), task, host_state.to_path_buf(), Anew::Fresh(fresh.clone()))) {
+        Ok((id, _)) => {
+            log!("{task} starts a new session ({id}) with its records: {why} ({})", cause.key());
+            Failed::stepped_aside(format!("{why}: a new session takes it over"))
+        }
+        Err(error) => Failed::new(format!("{why}; its new session could not be prepared ({})", store_text(&error))),
     }
 }
 

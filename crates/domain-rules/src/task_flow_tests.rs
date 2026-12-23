@@ -276,6 +276,93 @@ fn a_task_without_approved_specs_keeps_validating_itself_when_its_readings_are_g
     assert!(the(&s, "t").validates_itself() && !the(&s, "t").gated(), "its own round keeps it validating itself");
 }
 
+/// The commit Alondra read of the pull request once the agent of `unstaged` committed its ledger.
+const LEDGER: &str = "fedcba9876543210fedcba9876543210fedcba98";
+
+// spec: task-flow/specs-without-stages/validates-before-its-first-delivery [unit]
+#[test]
+fn a_task_without_approved_specs_validates_what_its_change_left_stale_before_its_first_delivery() {
+    let mut s = unstaged();
+    assert!(the(&s, "t").validation.readings.is_empty() && the(&s, "t").final_presentation.is_none(), "nothing of the task was read or presented yet");
+    let stale = vec![item(LEGACY, ValidationKind::Judged), item(FULL, ValidationKind::Adequate)];
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: stale, scope: vec![], unpassed: vec![] });
+    let round = the(&s, "t").validation.current().cloned().expect("a round");
+    assert_eq!((round.head.as_str(), round.state, round.generation), (HEAD, RoundState::Validating, Some(1)), "the round opens with the same agent as its validator");
+    assert_eq!(the(&s, "t").stages.handover, None);
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::RecordValidation {
+        task_id: "t".into(), subject: LEGACY.into(), check: ValidationKind::Judged, verdict: ValidationVerdict::Met,
+        reasoning: Some("The owned file still does what the scenario says".into()), nearest_wrong: None,
+        output: None, evidence: vec![], inputs: format!("sha256:{LEGACY}-judged"), listed: None, head: None,
+    });
+    let task = the(&s, "t");
+    let mut recorded: Vec<(&str, u32)> = task.validation.records.iter().map(|r| (r.subject.as_str(), r.round)).collect();
+    recorded.sort();
+    assert_eq!(recorded, vec![(FULL, 1), (LEGACY, 1)], "both are recorded in the agent's own round");
+    must(&mut s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 1, head: LEDGER.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
+        commit: LEDGER.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![],
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
+    } });
+    let presented = match present_pr("result-1", LEDGER) {
+        Command::PresentResult { task_id, interaction_id, body, card, targets, is_final, nothing_to_review, attachments, .. } =>
+            Command::PresentResult { task_id, interaction_id, body, card, targets, is_final, nothing_to_review, attachments, checklist: vec![] },
+        other => other,
+    };
+    must(&mut s, node("a"), presented);
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()));
+}
+
+// spec: task-flow/specs-without-stages/nothing-listed-delivers [unit]
+#[test]
+fn a_task_without_stages_whose_commit_lists_nothing_opens_no_round() {
+    let mut s = unstaged();
+    let refused = exec(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![] }).unwrap_err();
+    assert_eq!(refused.code, "nothing_to_validate");
+    assert!(refused.message.contains("present_result"), "{}", refused.message);
+    assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
+}
+
+// spec: task-flow/specs-without-stages/record-before-round-names-the-way-in [unit]
+#[test]
+fn recording_before_a_round_tells_the_agent_of_a_task_without_stages_to_open_its_own() {
+    let mut s = unstaged();
+    let refused = exec(&mut s, node("a"), record(ValidationVerdict::Met)).unwrap_err();
+    assert_eq!(refused.code, "no_validation");
+    assert!(refused.message.contains("call ready_for_validation first") && refused.message.contains("task without stages") && refused.message.contains("records inside the round it opens"), "{}", refused.message);
+    assert!(the(&s, "t").validation.records.is_empty());
+}
+
+// spec: task-flow/specs-without-stages/staged-only-implementer [unit]
+#[test]
+fn in_a_task_in_stages_only_the_implementer_asks_for_validation() {
+    let mut s = world();
+    task(&mut s, "t", None);
+    let selections = TaskStages::role_selections(&alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation));
+    must(&mut s, Actor::System, Command::RecordTaskStages { task_id: "t".into(), staged: true, reason: "Large work".into(), selections });
+    admit(&mut s, "a", 1);
+    assert_eq!(the(&s, "t").stages.role(), Some(ExecutionRole::Author));
+    let refused = exec(&mut s, node("a"), ready()).unwrap_err();
+    assert_eq!(refused.code, "role_forbids_tool");
+    assert!(refused.message.contains("author") && refused.message.contains("a new agent implements it"), "{}", refused.message);
+    assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
+}
+
+// spec: task-flow/specs-without-stages/unvalidated-legacy-refused [unit]
+#[test]
+fn what_the_engine_lists_is_validated_by_the_agent_of_any_task_without_stages() {
+    let listed = DeliveryCheck::Listed { commit: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], problems: vec![] };
+    for shared_ledger in [false, true] {
+        let unstaged = Deliverer { role: None, staged: false, itself: false, validating: false, shared_ledger };
+        let refused = listed.refusal_to(unstaged).unwrap();
+        assert_eq!(refused.code, "validation_required");
+        assert!(refused.message.contains("yourself") && !refused.message.contains("a validator checks it"), "{}", refused.message);
+    }
+    let staged = listed.refusal(Some(ExecutionRole::Implementer)).unwrap();
+    assert!(staged.message.contains("a validator checks it"), "{}", staged.message);
+}
+
 // spec: task-flow/specs-without-stages/unvalidated-legacy-refused [unit]
 #[test]
 fn a_task_without_approved_specs_is_not_delivered_on_a_commit_alondra_has_not_read() {
@@ -850,6 +937,23 @@ fn a_validator_whose_round_is_all_met_hands_the_work_back_to_an_implementer() {
     let handover = task.stages.handover.clone().expect("an implementer takes the work");
     assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
     assert_eq!(task.validation.failed, 0);
+}
+
+// spec: task-flow/blocked-delivery/unrun-twice-returns-to-the-implementer [unit]
+#[test]
+fn work_two_validators_could_not_run_all_of_goes_to_an_implementer_without_a_card() {
+    let mut s = staged_validating();
+    must(&mut s, node("c"), judged(PART, ValidationKind::Adequate, ValidationVerdict::Met));
+    must(&mut s, node("c"), judged(UNIT, ValidationKind::Suite, ValidationVerdict::Incomplete));
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "the repository's checks fail".into() });
+    next_stage(&mut s, "d", 4);
+    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "the repository's checks still fail".into() });
+    let task = the(&s, "t");
+    assert_eq!(task.validation.current().unwrap().state.as_str(), "blocked");
+    let handover = task.stages.handover.clone().expect("an implementer takes the work");
+    assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+    assert_eq!((task.validation.failed, task.validation.exhausted.clone()), (0, None));
+    assert!(!s.interactions.keys().any(|id| id.0.ends_with("-stuck")), "no card asks the user");
 }
 
 // spec: task-flow/blocked-delivery/answer-twice [unit]
@@ -2771,6 +2875,7 @@ fn rounds_saved_by_an_earlier_build_count_the_same() {
 #[test]
 fn a_card_the_user_already_answered_does_not_refuse_the_next_end_of_the_round() {
     let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
     must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is not installed".into() });
     hand_over(&mut s, "d", 4);
     must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
@@ -3326,4 +3431,109 @@ fn validations_stored_by_version_0_3_97_read_with_the_same_kind_state_and_finger
     let items: Vec<_> = validation(&read).current().unwrap().items.iter().map(|item| (item.subject.clone(), item.kind, item.state, item.inputs.clone())).collect();
     assert_eq!(items, kinds.map(|(name, kind)| (format!("billing/{name}"), kind, ValidationState::Met, format!("sha256:{name}"))));
     assert!(!validation(&read).by_probata());
+}
+
+// ---- A card a task's node writes belongs to the task ----
+
+const TOOLCHAIN: &str = "Go back to the previous toolchain?";
+
+/// A question of `agent` on `task` to the user, `blocking` or not, replacing `replaces`.
+fn toolchain_ask(id: &str, task: &str, title: &str, blocking: bool, replaces: Option<&str>) -> Command {
+    let options = vec![QuestionOption { id: "yes".into(), label: "Go back".into(), description: Some("The task builds with the previous toolchain".into()) }];
+    let mut card = CardSpec::question(title, &options);
+    card.replaces = replaces.map(Into::into);
+    Command::AskQuestion {
+        attachments: vec![], interaction_id: id.into(), scope: Scope::Task { task_id: task.into() }, recipient: Recipient::User,
+        body: title.into(), blocking, options, card,
+    }
+}
+/// Task `t` without stages whose session `a` asked the user `TOOLCHAIN` as card "old"; then `a`
+/// ended without resuming and a new session `b` holds `t` now. Task `t2` is at work in session `c`.
+fn taken_over(blocking: bool) -> DomainState {
+    let mut s = unstaged();
+    must(&mut s, node("a"), toolchain_ask("old", "t", TOOLCHAIN, blocking, None));
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t".into(), agent_id: "b".into(),
+        conversation: "conversation-2".into(), instance: "instance-2".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+    assert_eq!(the(&s, "t").agent_id, Some(AgentId::from("b")), "session b holds the task now");
+    task(&mut s, "t2", None);
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t2".into(), agent_id: "c".into(),
+        conversation: "conversation-t2".into(), instance: "instance-t2".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+    assert!(s.open(&s.interactions[&InteractionId::from("old")]), "the card of session a is still open");
+    s
+}
+fn open_ids(s: &DomainState, reader: Actor, task: &str) -> Vec<String> {
+    s.open_cards(&reader, Some(&task.into())).iter().map(|i| i.id.0.clone()).collect()
+}
+
+// spec: task-flow/card-owner/listed-by-the-next-session [unit]
+#[test]
+fn the_session_that_holds_the_task_now_lists_the_card_an_earlier_session_wrote() {
+    let s = taken_over(false);
+    assert_eq!(open_ids(&s, node("b"), "t"), vec!["old"]);
+    assert_eq!(s.interactions[&InteractionId::from("old")].card.effective_title(), TOOLCHAIN);
+    assert_eq!(open_ids(&s, node("c"), "t"), Vec::<String>::new(), "a session of another task reads none of them");
+}
+
+// spec: task-flow/card-owner/withdrawn-then-delivered [unit]
+#[test]
+fn the_session_that_holds_the_task_now_withdraws_the_earlier_card_and_delivers() {
+    let mut s = taken_over(false);
+    let refused = exec(&mut s, node("b"), present("final")).unwrap_err();
+    assert_eq!(refused.code, "unanswered_questions", "{refused}");
+    assert!(refused.message.contains(TOOLCHAIN), "{refused}");
+
+    must(&mut s, node("b"), Command::Withdraw { interaction_id: "old".into() });
+    let old = &s.interactions[&InteractionId::from("old")];
+    assert!(old.withdrawn && matches!(old.payload, InteractionPayload::Question { answer: None, .. }), "closed without an answer");
+
+    must(&mut s, node("b"), present("final"));
+    assert_eq!(the(&s, "t").final_presentation, Some("final".into()), "the final result waits for the user's review");
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow/card-owner/replaced-by-the-next-session [unit]
+#[test]
+fn the_session_that_holds_the_task_now_replaces_the_earlier_card() {
+    let mut s = taken_over(false);
+    must(&mut s, node("b"), toolchain_ask("new", "t", "Keep the current toolchain?", false, Some("old")));
+    assert!(!s.open(&s.interactions[&InteractionId::from("old")]), "the earlier card is closed");
+    assert_eq!(open_ids(&s, node("b"), "t"), vec!["new"]);
+}
+
+// spec: task-flow/card-owner/held-to-the-card-rules [unit]
+#[test]
+fn the_session_that_holds_the_task_now_is_held_to_the_rules_of_the_earlier_card() {
+    let mut s = taken_over(true);
+    let refused = exec(&mut s, node("b"), toolchain_ask("new", "t", "Keep the current toolchain?", true, None)).unwrap_err();
+    assert_eq!(refused.code, "ask_already_open", "{refused}");
+
+    let mut s = taken_over(true);
+    let effects = must(&mut s, user(), Command::RequestClarification { interaction_id: "old".into(), reason: ClarificationReason::Unclear, text: None }).effects;
+    assert!(effects.iter().any(|e| matches!(e, DomainEffect::NotifyAgent { agent_id, interaction_id: Some(card), .. } if agent_id.0 == "b" && card.0 == "old")),
+        "the request reaches session b: {effects:?}");
+    let refused = exec(&mut s, node("b"), toolchain_ask("new", "t", "Keep the current toolchain?", true, None)).unwrap_err();
+    assert_eq!(refused.code, "clarification_pending", "{refused}");
+}
+
+// spec: task-flow/card-owner/only-the-tasks-node [unit]
+#[test]
+fn only_the_node_of_the_cards_task_acts_on_a_nodes_card() {
+    let mut s = taken_over(false);
+    must(&mut s, orchestrator(), Command::PublishInformation {
+        attachments: vec![], interaction_id: "theirs".into(), scope: Scope::Task { task_id: "t".into() }, recipient: Recipient::Agent { agent_id: "b".into() },
+        body: "Which account the task uses".into(), card: CardSpec::new(CardKind::Know, "Which account?").content(ContentKind::Report, "The task's account"),
+    });
+    let attempts = [
+        (node("c"), Command::Withdraw { interaction_id: "old".into() }, "old"),
+        (node("c"), toolchain_ask("other", "t2", "Keep the current toolchain?", false, Some("old")), "old"),
+        (node("b"), Command::Withdraw { interaction_id: "theirs".into() }, "theirs"),
+        (orchestrator(), Command::Withdraw { interaction_id: "old".into() }, "old"),
+    ];
+    for (who, what, card) in attempts {
+        let shown = format!("{who:?} {what:?}");
+        assert_eq!(super::lifecycle_tests::refused_unchanged(&mut s, who, what), "forbidden", "{shown}");
+        assert!(!s.interactions[&InteractionId::from(card)].withdrawn, "{card} stays open");
+    }
 }

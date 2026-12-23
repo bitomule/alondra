@@ -133,6 +133,8 @@ class LocalReleaseTests(unittest.TestCase):
         self.addCleanup(patch.stopall)
         patch.object(l, 'ROOT', self.root).start()
         patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}).start()
+        self.listing = patch.object(l, 'spec_listing', return_value={'items': []})
+        self.listing.start()
 
     def git(self, *args, **kwargs):
         values = {('git', 'status', '--porcelain'): '',
@@ -252,6 +254,27 @@ class LocalReleaseTests(unittest.TestCase):
         with patch.object(l, 'run', side_effect=fake), self.assertRaises(subprocess.CalledProcessError):
             l.prepare('0.1.2', 'source', self.root / 'artifacts')
         self.assertEqual(calls[-1], ('bazelisk', 'test', l.RELEASE_CONFIG, '--config=upload', l.TEST_WRAPPER, '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS))
+
+    # spec: ci/changed-files/local-release-refuses-uncovered [unit]
+    def test_a_changed_file_without_a_spec_stops_the_release_before_it_builds_or_tests(self):
+        patch.object(l.platform, 'system', return_value='Darwin').start()
+        patch.object(l.platform, 'machine', return_value='arm64').start()
+        patch.object(l, 'require_disk_space').start()
+        self.listing.stop()
+        calls = []
+        def fake(*args, **kwargs):
+            calls.append(tuple(map(str, args)))
+            if args[0] == 'security':
+                return f'1) {l.IDENTITY} "local identity"'
+            if args[0] == 'git':
+                return 'ru1e'
+            if 'validate' in args:
+                return json.dumps({'items': [{'kind': 'file', 'subject': 'tools/report.py', 'state': 'uncovered'}]})
+            return ''
+        with patch.object(l, 'run', side_effect=fake), patch.object(l, 'bazel_file', return_value='alondra-spec'), \
+             self.assertRaisesRegex(RuntimeError, 'These changed files have no spec: tools/report.py'):
+            l.prepare('0.1.2', 'source', self.root / 'artifacts')
+        self.assertEqual([call for call in calls if call[0] == 'bazelisk'], [('bazelisk', *l.CACHE.startup, 'build', l.RELEASE_CONFIG, *l.CACHE.configs, l.SPEC_VALIDATOR, *l.CACHE.last)])
 
     def test_a_release_the_ledger_validated_runs_no_suite(self):
         with patch.object(l, 'run', side_effect=alondra(CLEAN)):

@@ -13,7 +13,7 @@ extern crate alondra_foundation;
 
 use alondra_daemon_engine_model::options;
 #[cfg(not(test))]
-use alondra_engine_kernel_api::{domain_runtime, domain_store};
+use alondra_engine_kernel_api::domain_store;
 #[cfg(test)]
 use alondra_engine_kernel::{domain_runtime, domain_store};
 

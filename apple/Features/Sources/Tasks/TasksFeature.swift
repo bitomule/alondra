@@ -1,3 +1,4 @@
+// implements: task-lists
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -92,7 +93,7 @@ public struct TasksFeature: Sendable {
                 return .none
             case .showMore(let id):
                 guard let board = state.board, state.loadingMore.insert(id).inserted,
-                      let more = [board.active, board.finished].first(where: { $0.id == id })?.more
+                      let more = board.folds.first(where: { $0.id == id })?.more
                 else { return .none }
                 let request = uuid()
                 state.pageLoads[id] = request

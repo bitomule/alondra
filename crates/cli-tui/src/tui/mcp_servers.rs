@@ -18,7 +18,7 @@ use std::time::Duration;
 use alondra_view_model::{Action, Icon, Item, Row, View};
 use alondra_core::accounts::AccountKey;
 use serde_json::json;
-use ratatui::style::{Color, Modifier, Style, Stylize};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::keys::Motion;
@@ -96,7 +96,7 @@ impl PartRead {
 fn plain_row(id: &str, icon: Icon, title: String, subtitle: Option<String>) -> Row {
     Row {
         id: id.into(), link: None, icon, title, subtitle, badges: vec![], trailing: None, depth: 0,
-        struck: false, kind: None, children: vec![], folded: false, actions: vec![], account: None, model: None, worktrees: vec![],
+        struck: false, kind: None, children: vec![], folded: false, actions: vec![], account: None, model: None, worktrees: vec![], listed_in: None,
     }
 }
 
@@ -633,7 +633,13 @@ impl App {
         let Some((row, action)) = screen.selected().and_then(|row| Some((row.id.clone(), (*actions(row).get(index)?).clone()))) else {
             return Flow::Go;
         };
-        self.press_card_action(action, None, &Key(row), epoch)
+        let label = button_label(screen.selected().expect("selected above"), &action).to_owned();
+        let (sending, flashed) = (self.optimistic.unconfirmed_count(), self.flash.as_ref().map(|flash| flash.at));
+        let flow = self.press_card_action(action, None, &Key(row), epoch);
+        if self.optimistic.unconfirmed_count() > sending && self.flash.as_ref().map(|flash| flash.at) == flashed {
+            self.pending(format!("{label}…"));
+        }
+        flow
     }
 }
 

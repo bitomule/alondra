@@ -177,7 +177,7 @@ fn branch_tip(origin: &std::path::Path, name: &str) -> Option<String> {
 /// Whether `head` merges into `base` without conflicts, as git's merge in the bare repository at
 /// `origin` says: none when git could not tell.
 fn merge_tree(origin: &std::path::Path, base: &str, head: &str) -> Option<bool> {
-    let status = std::process::Command::new("git").arg("-C").arg(origin)
+    let status = alondra_foundation::outside::Command::new("git").arg("-C").arg(origin)
         .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
         .args(["merge-tree", "--write-tree", "--quiet", base, head])
         .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().ok()?;
@@ -581,7 +581,7 @@ fn missing_check(pr: &Pr, bypass: bool) -> Option<String> {
 fn squash(origin: &std::path::Path, base: &str, head_ref: &str) {
     let (Some(base_tip), Some(head)) = (branch_tip(origin, base), branch_tip(origin, head_ref)) else { return };
     let git = |args: &[&str]| {
-        let output = std::process::Command::new("git").arg("-C").arg(origin)
+        let output = alondra_foundation::outside::Command::new("git").arg("-C").arg(origin)
             .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
             .envs([("GIT_AUTHOR_NAME", "GitHub"), ("GIT_AUTHOR_EMAIL", "github@example.com"), ("GIT_COMMITTER_NAME", "GitHub"), ("GIT_COMMITTER_EMAIL", "github@example.com")])
             .envs([("GIT_AUTHOR_DATE", "2000-01-01T00:00:00Z"), ("GIT_COMMITTER_DATE", "2000-01-01T00:00:00Z")])

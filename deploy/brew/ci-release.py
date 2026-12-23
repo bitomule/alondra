@@ -18,6 +18,7 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+# implements: ci/changed-files
 import release  # noqa: E402
 
 _LOCAL = importlib.util.spec_from_file_location('local_release', HERE / 'local-release.py')
@@ -36,7 +37,6 @@ LEDGER = 'refs/probata/ledger'
 LEDGER_COPIES = (LEDGER, 'refs/probata/remotes/origin/ledger')
 STEPS = ('checks', 'build', 'sign', 'notarize', 'package', 'smoke', 'tests', 'rehearsal', 'upload', 'tag', 'publish')
 TIMINGS = 'timings.json'
-SPEC_VALIDATOR = '//crates/alondra:alondra-spec'
 # A runner starts empty. Without the cache's key it compiles from scratch; with it, it reads what
 # `Warm remote cache` left and never writes: that comes last, so no configuration turns it back on.
 FROM_SCRATCH = local.Cache(configs=('--config=ci',))
@@ -108,24 +108,37 @@ def bring_ledger():
         raise RuntimeError('The validation ledger of origin could not be read') from None
 
 
-def ledger_gaps():
-    """What the spec ledger does not give as validated for this commit, as `component/name`."""
-    local.bazel('build', SPEC_VALIDATOR)
-    listing = json.loads(local.run(local.bazel_file(SPEC_VALIDATOR), 'validate', '--json', capture=True, check=False))
-    return [item['subject'] for item in listing['items'] if item['state'] != 'valid']
-
-
-def check_ledger(dry_run):
-    """A release stops on a commit the ledger does not validate. A dry run publishes nothing and
-    usually rehearses a change that is still being validated: it says what is missing and goes on."""
-    bring_ledger()
-    gaps = ledger_gaps()
-    if not gaps:
+def bring_history():
+    """A checkout brings only the release commit, and compared with itself no file ever changed."""
+    if local.run('git', 'rev-parse', '--is-shallow-repository', capture=True).strip() != 'true':
         return
-    refusal = f'The spec ledger does not validate this commit: {", ".join(gaps)}'
-    if not dry_run:
-        raise RuntimeError(refusal)
-    print(f'{refusal}. A release would stop here.', file=sys.stderr)
+    commit = local.run('git', 'rev-parse', 'HEAD', capture=True).strip()
+    try:
+        local.run('git', 'fetch', '--unshallow', '--tags', 'origin', commit)
+    except subprocess.CalledProcessError:
+        raise RuntimeError('The history of this commit could not be read') from None
+
+
+def refuse_ledger_gaps(listing):
+    gaps = [item['subject'] for item in listing['items'] if item['kind'] != 'file' and item['state'] != 'valid']
+    if gaps:
+        raise RuntimeError(f'The spec ledger does not validate this commit: {", ".join(gaps)}')
+
+
+def check_specs(dry_run):
+    """A release stops on a commit with a changed file no spec covers or that the ledger does not
+    validate. A dry run publishes nothing and usually rehearses a change that is still being
+    validated: it says what is missing and goes on."""
+    bring_ledger()
+    bring_history()
+    listing = local.spec_listing()
+    for refuse in (local.refuse_files_without_spec, refuse_ledger_gaps):
+        try:
+            refuse(listing)
+        except RuntimeError as refusal:
+            if not dry_run:
+                raise
+            print(f'{refusal}. A release would stop here.', file=sys.stderr)
 
 
 def release_credentials(held, dry_run):
@@ -250,7 +263,7 @@ def release_job(ver, dry_run, output, timings, held):
             download_uploaded(uploaded, ver, source, output)
             if tagged and not uploaded['draft'] and release.published_formula()[0] == release.render(ver, output):
                 return f'{tag} is already published'
-        check_ledger(dry_run)
+        check_specs(dry_run)
     if uploaded is None:
         make_archives(ver, source, output, held, credentials, timings)
     with timings.step('tests'):

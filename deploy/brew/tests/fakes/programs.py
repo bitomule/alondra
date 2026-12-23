@@ -1,4 +1,5 @@
 # implements: ci/release-from-ci
+# implements: ci/changed-files
 """In-process doubles of the programs a release runs: git, bazelisk, the packager, codesign, security,
 notarytool, the upgrade rehearsal and gh (the REST API of the tap and of the source repository).
 `subprocess.run` is replaced, so nothing is executed and every call is recorded."""
@@ -152,6 +153,11 @@ class World:
         self.packaged = []
         self.notarized = []
         self.key_files = []
+        self.without_spec = []
+        self.unreadable = []
+        self.rule, self.previous, self.rule_released = 'ru1e', 'alondra-v0.3.105', False
+        self.compared_with = None
+        self.shallow, self.history_unreadable = False, False
         self.keychains = {}
         self.search_list = [LOGIN_KEYCHAIN]
         self.deleted_keychains = []
@@ -212,8 +218,12 @@ class World:
         if program == 'gh':
             return self.gh(argv[1:], input, stdout)
         if program == 'alondra-spec':
+            self.compared_with = argv[argv.index('--base') + 1]
+            if self.unreadable:
+                return json.dumps({'status': 'unreadable', 'problems': self.unreadable, 'items': []}), '', 2
             items = [{'subject': subject, 'kind': 'suite', 'state': 'missing'} for subject in self.ledger]
-            return json.dumps({'items': items or [{'subject': 'legacy/all-tests', 'kind': 'suite', 'state': 'valid'}]}), '', 1 if self.ledger else 0
+            items += [{'subject': path, 'kind': 'file', 'state': 'uncovered'} for path in self.without_spec]
+            return json.dumps({'items': items or [{'subject': 'legacy/all-tests', 'kind': 'suite', 'state': 'valid'}]}), '', 1 if items else 0
         if program in ('alondra', 'alondrad'):
             return (f'{program} {self.ver}' if program == 'alondrad' else f'alondra {self.ver} (abc)'), '', 0
         if argv[0] == sys.executable and argv[1].endswith('upgrade-rehearsal.py'):
@@ -223,6 +233,19 @@ class World:
     def git(self, args):
         if args[:2] == ['status', '--porcelain']:
             return '', '', 0
+        if args[0] == 'log' and args[-1] == self.local.CHANGED_FILES_RULE:
+            return (self.source if self.shallow else self.rule) + '\n', '', 0
+        if args[0] == 'describe':
+            return ('', 'fatal: No names found\n', 128) if self.shallow else (self.previous + '\n', '', 0)
+        if args == ['rev-parse', '--is-shallow-repository']:
+            return f'{str(self.shallow).lower()}\n', '', 0
+        if args[:2] == ['fetch', '--unshallow']:
+            if self.history_unreadable:
+                return '', '', 128
+            self.shallow = False
+            return '', '', 0
+        if args[0] == 'merge-base' and args[1] == self.rule:
+            return (self.rule if self.rule_released else 'older') + '\n', '', 0
         if args[0] == 'fetch':
             return '', '', 128 if self.ledger_unreadable and any('refs/probata' in arg for arg in args) else 0
         if args[:2] == ['rev-parse', 'HEAD']:

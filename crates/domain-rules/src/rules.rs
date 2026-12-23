@@ -2148,6 +2148,9 @@ pub(crate) fn apply(
         }
         Command::CreateRequest { request_id, body, auto_merge, maintenance, message } => {
             domain.manager(actor)?;
+            if *auto_merge && !matches!(actor, Actor::User { .. }) {
+                return refuse("forbidden", "auto_merge", "Only the user chooses automatic merge for a request");
+            }
             id(&request_id.0)?;
             nonempty(body)?;
             if domain.requests.contains_key(request_id) {
@@ -2865,12 +2868,12 @@ pub(crate) fn apply(
         Command::Withdraw { interaction_id } => {
             let i = domain.interaction(interaction_id)?;
             match (&i.author, actor) {
-                (Author::Agent { agent_id }, Actor::Agent { agent_id: a }) if agent_id == a => {}
+                (Author::Agent { .. }, Actor::Agent { agent_id }) if domain.acts_for(&Author::Agent { agent_id: agent_id.clone() }, i) => {}
                 (Author::Orchestrator { .. }, Actor::Orchestrator { .. }) => {}
                 (_, Actor::System) if domain.holds.contains_key(interaction_id) => {}
                 (Author::System, Actor::System) => {}
                 (Author::Agent { .. }, Actor::System) if DomainState::asks_the_orchestrator(i) => {}
-                _ => return refuse("forbidden", "interaction_id", "Only a card's author withdraws it: withdraw only your own cards"),
+                _ => return refuse("forbidden", "interaction_id", "Only a card's author, or the node that holds its Task now, withdraws it: withdraw only your own cards or your Task's"),
             }
             let unanswered = match (&i.author, &i.scope, actor) {
                 (Author::Agent { agent_id }, Scope::Task { task_id }, Actor::System) if DomainState::asks_the_orchestrator(i) && !i.withdrawn =>
@@ -2938,8 +2941,10 @@ pub(crate) fn apply(
             i.clarification = Some(Clarification { reason: *reason, text: text.clone(), user_id: u, at_revision: domain.revision + 1 });
             i.revision = domain.revision + 1;
             match (author, scope) {
+                // As an answer does (D05), the request reaches whoever holds the Task now.
                 (Author::Agent { agent_id }, Scope::Task { task_id }) => effects.push(DomainEffect::NotifyAgent {
-                    agent_id, task_id: Some(task_id), interaction_id: Some(interaction_id.clone()), message,
+                    agent_id: domain.tasks.get(&task_id).and_then(|t| t.agent_id.clone()).unwrap_or(agent_id),
+                    task_id: Some(task_id), interaction_id: Some(interaction_id.clone()), message,
                 }),
                 (Author::Orchestrator { .. }, _) => effects.push(DomainEffect::NotifyOrchestrator {
                     interaction_id: Some(interaction_id.clone()), request_id: None,
@@ -4373,6 +4378,9 @@ pub(crate) fn apply(
         }
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
+        }
+        Command::RecordRunModel { task_id, agent, model } => {
+            record_run_model(domain, actor, task_id, agent, model)?;
         }
         Command::BeginStageHandover { task_id, expected_selection, transition, pending, trial_arm } => {
             begin_stage_handover(domain, actor, task_id, expected_selection, transition, pending, trial_arm.as_ref())?;

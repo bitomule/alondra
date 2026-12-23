@@ -1,3 +1,4 @@
+// implements: task-lists
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -66,6 +67,13 @@ final class TasksSnapshotTests: XCTestCase {
     func test_tasks_foldsOpen() throws {
         let document = try SampleViews.document("tasks-populated")
         assertScreen(lightAndDark) {
+            TasksFrame(height: 1400) { TasksView(store: tasks(document, expanded: ["finished"])) }
+        }
+    }
+
+    func test_tasks_foldsOpen_spanish() throws {
+        let document = try SampleViews.document("tasks-populated-es")
+        assertScreen(lightAndDark, language: .spanish) {
             TasksFrame(height: 1400) { TasksView(store: tasks(document, expanded: ["finished"])) }
         }
     }

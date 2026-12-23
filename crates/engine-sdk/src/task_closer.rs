@@ -459,12 +459,19 @@ async fn close_one(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timin
 /// nothing running: background work keeps it open, with no clock that cuts it. Its end is recorded
 /// once the host and everything in its process group have exited. A host no owner of this daemon
 /// holds is taken over only while its node still has something to do; one whose task owes nothing
-/// more is ended where it is, and its Claude session is never resumed.
+/// more is ended where it is, and its Claude session is never resumed. While the task changes
+/// session nothing of it is touched: the close goes on with the host the task has once the change
+/// is done or aborted, whose commit wakes the closer, and never counts that wait as a failure.
 #[allow(clippy::too_many_arguments)]
 async fn close_sdk_node(
     domain: &dyn Runtime, timing: &Timing, now: i64, state: &DomainState, task: &Task, agent: &AgentId, kind: Due,
     row: TaskClosing, owned: bool,
 ) -> Result<()> {
+    if crate::provider_transition::changes_session(domain, &task.id) {
+        // Alondra itself holds the folder of the host the change ended, as the proof of that end:
+        // taking that host over could only fail on its lock.
+        return Ok(());
+    }
     let cleanup = matches!(kind, Due::Cleanup);
     let user_closed = state.post_merge_closed_by_user(&task.id);
     let folder_gone = crate::sdk_owner::closing_without_folder(domain, state, &task.id);

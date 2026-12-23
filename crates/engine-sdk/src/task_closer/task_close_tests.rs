@@ -1317,3 +1317,169 @@ async fn a_worktree_the_user_keeps_with_unsaved_work_is_unlocked() {
     assert!(world.own.exists());
     assert!(!git::is_locked(&world.own), "it is the user's from then on");
 }
+
+/// What the closer keeps of `TASK`'s close, if it keeps anything: no failed attempt is in it.
+fn assert_no_failed_close(slice: &crate::sdk_owner::fixtures::Slice) {
+    let row = slice.domain.store.lock().unwrap().task_closing(&crate::sdk_owner::fixtures::TASK.into()).unwrap();
+    if let Some(row) = row {
+        assert_eq!((row.failures, row.last_error.as_deref(), row.next_attempt), (0, None, 0), "no close attempt failed or waits for the retry");
+    }
+}
+
+/// Delivered SDK task `TASK`, which the user accepted, so that it closes, while Alondra moves its
+/// node to a new session: the request to clean up waits for that session, the host of the earlier
+/// one ended, and Alondra holds its folder as the proof of that end. The change stops right before
+/// its new session starts, as a change whose next look has not come yet does. Returns the node.
+async fn closing_while_its_session_changes(slice: &crate::sdk_owner::fixtures::Slice) -> alondra_domain_model::AgentId {
+    use crate::provider_transition::TransitionsOf as _;
+    use crate::sdk_owner::SdkOwners as _;
+    use alondra_engine_admission::AdmissionOf as _;
+    use crate::sdk_owner::fixtures::TASK;
+    slice.domain.enable_sdk(slice.backend.clone());
+    slice.domain.admission().ignore_mac();
+    slice.domain.admission().tune(crate::admission::Tuning { spacing: 0, limit: Some(crate::admission::Limit::Fixed(6)) });
+    crate::sdk_owner::fixtures::claude_ready(slice);
+    let mut selection = alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::General);
+    let key = alondra_core::model_selection::ModelKey { provider: alondra_core::accounts::Provider::Claude, model: "claude-fixture".into() };
+    selection.request_model(Some(key.clone()));
+    selection.effective = Some(alondra_core::model_selection::ModelSelection { model: key, reasoning_effort: Some("high".into()), catalog_revision: "claude-catalog-1".into() });
+    selection.account = Some(alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Claude));
+    selection.native_tool_denials = Some(vec![]);
+    let mut driver = crate::sdk_owner::start_bound(slice.domain.clone(), &slice.backend, crate::sdk_owner::Launch {
+        task: TASK.into(), name: "Release notes".into(), directory: slice.worktree.to_str().unwrap().into(), prompt: "Write the release notes".into(), plugin: slice.plugin.clone(),
+        options: crate::sdk_owner::LaunchOptions { provider: alondra_core::accounts::Provider::Claude, model: Some("claude-fixture".into()), effort: Some("high".into()),
+            selection: Some(selection), ..crate::sdk_owner::LaunchOptions::default() },
+        model: None, account: alondra_core::accounts::AccountId::default_account(),
+    }, alondra_provider_claude::capabilities(), None, None).unwrap();
+    slice.settle(&mut driver);
+    let agent = driver.agent().clone();
+    let host_directory = driver.worker.state_directory().to_path_buf();
+    slice.domain.add_sdk_owner(crate::sdk_owner::Owner::spawn(driver));
+    let node = Actor::Agent { agent_id: agent.clone() };
+    let targets = vec![DeliveryTarget::Text { text: "The notes".into() }];
+    slice.run(&node, "deliver", Command::PresentResult {
+        checklist: Vec::new(), attachments: vec![], task_id: TASK.into(), interaction_id: "final".into(), body: "Done".into(),
+        targets: targets.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the notes", &[], true),
+    });
+    slice.run(&crate::sdk_owner::fixtures::user(), "accept", Command::AcceptDelivery { presentation_id: "final".into(), targets });
+    let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
+    slice.domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, slice.domain.home(), &TASK.into(), host_directory,
+        crate::provider_transition::Anew::Fresh(alondra_domain_model::FreshSessionCause::TranscriptDeleted))).unwrap();
+    let title = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].title.clone();
+    slice.run(&Actor::System, "cleanup-request", Command::TellNode {
+        task_id: TASK.into(), text: alondra_domain_model::cleanup_request(&title, &TASK.into(), &[]), from_user: false, answers: None,
+    });
+    *slice.domain.selection_changes().crash_at.lock().unwrap() = Some(crate::domain_store::provider_transition::Phase::ContextReady);
+    let runtime: Arc<dyn Runtime> = slice.domain.clone();
+    assert!(crate::provider_transition::advance(&runtime, &TASK.into()).await.is_err(), "the change stops before its new session starts");
+    *slice.domain.selection_changes().crash_at.lock().unwrap() = None;
+    let change = slice.domain.store.lock().unwrap().provider_transition(&TASK.into()).unwrap().expect("the change of session is under way");
+    assert_eq!(change.phase, crate::domain_store::provider_transition::Phase::ContextReady);
+    assert!(!slice.domain.owns_sdk_host(&agent), "the host of the earlier session ended");
+    agent
+}
+
+// 21 December: the close of a delivered task woke it into a new session, and while that change ran
+// the closer tried to take over the host of the earlier one, whose folder Alondra itself held: it
+// failed on the lock and waited 300 seconds. The close waits for the change instead, and ends the
+// new session's host once the change is done.
+// spec: task-close/session-change/close-waits-for-the-change [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_close_that_starts_while_its_task_changes_session_closes_the_new_session_once_the_change_is_done() {
+    use crate::sdk_owner::SdkOwners as _;
+    use crate::sdk_owner::fixtures::{NoClaudeSessions, Slice, TASK};
+    let slice = Slice::new();
+    let agent = closing_while_its_session_changes(&slice).await;
+    let timing = Timing::new(None);
+    let now = alondra_core::now_millis();
+    pass(&*slice.domain, &NoClaudeSessions, &timing, now).await.unwrap();
+    assert_eq!(slice.starts().len(), 1, "no host resumed the earlier session to be taken over: {:?}", slice.starts());
+    assert!(!slice.domain.owns_sdk_host(&agent));
+    assert_no_failed_close(&slice);
+    assert!(!slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].over());
+
+    // The daemon's looks from then on: the change's, the gate's and the closer's, each change of the
+    // domain looked at until the task is closed. How long the hosts take is the machine's to say.
+    let runtime: Arc<dyn Runtime> = slice.domain.clone();
+    let mut changed = slice.domain.subscribe();
+    while !slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].over() {
+        if slice.domain.store.lock().unwrap().provider_transition(&TASK.into()).unwrap().is_some() {
+            match crate::provider_transition::advance(&runtime, &TASK.into()).await {
+                Ok(_) => {}
+                Err(error) if error.code == "selection_transition" => {}
+                Err(error) => panic!("advancing the change of session: {error:?}"),
+            }
+        }
+        crate::admission::pass_at(&*slice.domain, &slice._home, alondra_core::now_millis()).await.unwrap();
+        slice.domain.join_retakes();
+        pass(&*slice.domain, &NoClaudeSessions, &timing, now).await.unwrap();
+        assert_no_failed_close(&slice);
+        let _ = tokio::time::timeout(Duration::from_millis(100), changed.changed()).await;
+    }
+
+    let state = slice.domain.state().unwrap();
+    let task = &state.tasks[&TaskId::from(TASK)];
+    assert_eq!((task.state, task.wrap_up.node), (TaskState::Done, Some(NodeEnd::Closed)), "the new session's host is closed");
+    assert_eq!(task.wrap_up.cleanup_turn, Some(alondra_domain_model::CleanupTurn::Rested), "after its turn on the request to clean up");
+    let starts = slice.starts();
+    assert_eq!(starts.len(), 2, "only the new session started: {starts:?}");
+    assert!(starts[1]["resume"].is_null(), "a new session, not the earlier one resumed: {starts:?}");
+    assert!(!slice.domain.owns_sdk_host(&agent));
+    assert!(slice.domain.store.lock().unwrap().task_closings().unwrap().is_empty(), "the close finished with no attempt left to retry");
+}
+
+// spec: task-close/session-change/close-after-the-change-is-aborted [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_close_that_waits_for_a_change_of_session_that_is_aborted_closes_the_task() {
+    use crate::sdk_owner::SdkOwners as _;
+    use crate::sdk_owner::fixtures::{NoClaudeSessions, Slice, TASK};
+    let slice = Slice::new();
+    let agent = closing_while_its_session_changes(&slice).await;
+    slice.run(&Actor::Agent { agent_id: agent.clone() }, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    let timing = Timing::new(None);
+    let now = alondra_core::now_millis();
+    pass(&*slice.domain, &NoClaudeSessions, &timing, now).await.unwrap();
+    assert!(!slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].over(), "the close waits for the change");
+    assert_no_failed_close(&slice);
+
+    crate::provider_transition::abort(&*slice.domain, &TASK.into(), "The new session could not be prepared", false, true).unwrap();
+    assert!(slice.domain.store.lock().unwrap().provider_transition(&TASK.into()).unwrap().is_none(), "the change ended aborted");
+    pass(&*slice.domain, &NoClaudeSessions, &timing, now + 1).await.unwrap();
+
+    let state = slice.domain.state().unwrap();
+    let task = &state.tasks[&TaskId::from(TASK)];
+    assert_eq!((task.state, task.wrap_up.node), (TaskState::Done, Some(NodeEnd::Gone)), "the host of the task is ended and the task closed");
+    assert_eq!(slice.starts().len(), 1, "no host started only to be closed: {:?}", slice.starts());
+    assert!(!slice.domain.owns_sdk_host(&agent));
+    assert!(slice.domain.store.lock().unwrap().task_closings().unwrap().is_empty(), "no close attempt failed");
+}
+
+// spec: task-close/session-change/held-by-alondra-is-named [unit]
+#[test]
+fn a_host_folder_only_alondra_holds_is_named_so_when_its_end_fails() {
+    use crate::sdk_owner::SdkOwners as _;
+    use crate::sdk_owner::fixtures::{Slice, TASK};
+    use alondra_engine_ports::agent_host::HeldByAlondra;
+    let slice = Slice::new();
+    slice.domain.enable_sdk(slice.backend.clone());
+    let mut driver = slice.launch();
+    slice.settle(&mut driver);
+    let agent = driver.agent().clone();
+    let folder = driver.worker.state_directory().to_path_buf();
+    slice.domain.add_sdk_owner(crate::sdk_owner::Owner::spawn(driver));
+    // As a change of session ends the host it moves the task from: the host stops, and Alondra
+    // keeps its folder claimed as the proof of that end.
+    slice.domain.stop_sdk_host(&agent).unwrap();
+    let runtime: Arc<dyn Runtime> = slice.domain.clone();
+    let proof = crate::sdk_owner::end_and_claim_unowned_host(runtime, &slice.backend, TASK.into()).unwrap()
+        .expect("the ended host's folder is claimed as the proof of its end");
+    assert_eq!(proof.state_dir(), folder.as_path());
+
+    let hosts = alondra_engine_ports::agent_host::of(slice.domain.ports()).unwrap();
+    let error = hosts.end_holders(&folder).err().expect("its lock is still held");
+    assert_eq!(HeldByAlondra::of(&error), Some(&HeldByAlondra(folder.clone())), "{error}");
+    let said = error.to_string();
+    assert_eq!(said, format!("the host lock of {} is held by Alondra itself", folder.display()));
+    assert!(!said.contains("0 holder(s) ended"), "{said}");
+    drop(proof);
+}

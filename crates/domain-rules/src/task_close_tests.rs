@@ -175,7 +175,7 @@ fn unproven() -> DomainState {
     let body = "# Release\n\n- [ ] Publish it\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
     must(&mut s, Actor::System, Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()),
-        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card } });
+        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card: card.into() } });
     super::spec_tests::answer(&mut s, decision_card_id(&"t".into(), 1, 7), Hold::APPROVE, None).unwrap();
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
     s.checklists.get_mut(&"t".into()).expect("the approved plan has a checklist").items =

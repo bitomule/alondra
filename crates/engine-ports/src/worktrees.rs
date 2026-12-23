@@ -263,6 +263,11 @@ pub trait Worktrees: Send + Sync {
     /// Makes the work folder of the open task whose id is `slug`, deleted from `original` or broken
     /// there, again, on `branch` or else on the task's own. Every file a broken one holds is kept.
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<Recreated, LaunchError>>;
+    /// Makes the dedicated worktree volume the place for new worktrees when it exists and the
+    /// options in `home` name no folder, and gives that folder. None when there is no such volume.
+    fn adopt_volume<'a>(&'a self, _home: &'a Path) -> Git<'a, Result<Option<WorktreesRoot>, String>> {
+        Box::pin(async { Ok(None) })
+    }
     /// Locks the worktree at `dir` for the open task `task`, so a cleanup tool cannot remove it
     /// from under the task.
     fn lock<'a>(&'a self, _dir: &'a Path, _task: &'a str) -> Git<'a, ()> {
@@ -355,3 +360,13 @@ Then call cleanup_done with task_id {task}, listing in discard the paths you giv
 are and closes the task once no worktree of it holds work no remote has.")
 }
 
+
+/// Where new worktrees go: the folder the options name, or else the dedicated volume when the Mac
+/// has one, which is then set up as that folder. Without either, none: new worktrees stay in their
+/// repository. A volume that exists but cannot be used is an error, never the repository.
+pub async fn root_for(worktrees: &dyn Worktrees, home: &Path, configured: Option<WorktreesRoot>) -> Result<Option<WorktreesRoot>, LaunchError> {
+    match configured {
+        Some(root) => Ok(Some(root)),
+        None => worktrees.adopt_volume(home).await.map_err(LaunchError::Storage),
+    }
+}

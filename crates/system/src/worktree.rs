@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use alondra_domain_model::{ChecklistMark, DeliveryTarget, DomainError, DomainState, EvidenceKind, TaskId};
 use serde_json::Value;
-use tokio::process::Command;
+use alondra_foundation::outside::AsyncCommand as Command;
 
 pub use alondra_engine_ports::worktrees::{Held, Listed, Protected, TaskWorktree, Unregistrable, WorktreeOrigin};
 
@@ -37,7 +37,7 @@ pub fn origin_in(claude_home: &Path, session_id: &str) -> Option<WorktreeOrigin>
 /// Where Claude Code puts the worktree of a subagent `agent` that the node working in `own`
 /// launched: `agent-<agent>` in the `.claude/worktrees` of the repository `own` belongs to.
 pub fn subagent_worktree(own: &Path, agent: &str) -> Option<PathBuf> {
-    let common = std::process::Command::new("git").arg("-C").arg(own)
+    let common = alondra_foundation::outside::Command::new("git").arg("-C").arg(own)
         .args(["rev-parse", "--path-format=absolute", "--git-common-dir"]).output().ok()
         .filter(|out| out.status.success())
         .map(|out| PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()))?;
@@ -58,7 +58,7 @@ pub fn registrable(path: &Path, protected: &Protected) -> Result<(), Unregistrab
     }
     let canonical = path.canonicalize().map_err(|e| Unregistrable::Refused(format!("{shown} cannot be read: {e}")))?;
     let git = |args: &[&str]| {
-        answered(std::process::Command::new(git_program()).arg("-C").arg(path).args(args).output()).map_err(Unregistrable::GitUnavailable)
+        answered(alondra_foundation::outside::Command::new(git_program()).arg("-C").arg(path).args(args).output()).map_err(Unregistrable::GitUnavailable)
     };
     let Some(top) = git(&["rev-parse", "--path-format=absolute", "--show-toplevel"])? else {
         return refused(format!("{shown} is not in a git repository"));
@@ -117,7 +117,7 @@ const SUMMARY_STATUS_LINES: usize = 30;
 /// against its upstream, what is not committed, and its last commits.
 pub fn summary(dir: &Path) -> String {
     let git = |args: &[&str]| -> Option<String> {
-        let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
+        let out = alondra_foundation::outside::Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     };
     let Some(status) = git(&["status", "--porcelain=v1", "--branch"]) else {

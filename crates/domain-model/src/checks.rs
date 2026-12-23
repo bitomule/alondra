@@ -913,7 +913,7 @@ impl DomainState {
             return Ok(());
         }
         let pending = self.interactions.values().find(|i| {
-            &i.author == author
+            self.acts_for(author, i)
                 && i.clarification.is_some()
                 && self.open(i)
                 && match (&i.scope, task) {
@@ -937,7 +937,7 @@ impl DomainState {
             return Ok(());
         }
         let open = self.interactions.values().find(|i| {
-            &i.author == author && i.blocking && i.card.kind.one_at_a_time() && self.open(i)
+            self.acts_for(author, i) && i.blocking && i.card.kind.one_at_a_time() && self.open(i)
                 && card.replaces.as_ref() != Some(&i.id)
                 && !(card.group.is_some() && card.group.as_ref().map(|g| &g.id) == i.card.group.as_ref().map(|g| &g.id))
         });
@@ -950,12 +950,25 @@ impl DomainState {
             None => Ok(()),
         }
     }
-    /// R6: only an open card of the same author is replaced.
+    /// Whether `author` acts on `card` as its author: it wrote it, or the card is a node's card of
+    /// a task `author` is the node of now. A node's card belongs to its task, so the session that
+    /// holds the task now lists, withdraws and replaces what an earlier session of it wrote, and is
+    /// held to the rules that card puts on its author. A card of another task, the orchestrator's
+    /// and Alondra's stay out of a node's reach.
+    pub fn acts_for(&self, author: &Author, card: &Interaction) -> bool {
+        &card.author == author
+            || match (author, &card.author, &card.scope) {
+                (Author::Agent { agent_id }, Author::Agent { .. }, Scope::Task { task_id }) =>
+                    self.tasks.get(task_id).is_some_and(|t| t.agent_id.as_ref() == Some(agent_id)),
+                _ => false,
+            }
+    }
+    /// R6: only an open card of the same author, or of the task its node holds now, is replaced.
     pub fn replaceable(&self, author: &Author, old: &InteractionId) -> Result<()> {
         let Some(x) = self.interactions.get(old) else {
             return refuse("not_found", "card.replaces", &format!("Card {old} does not exist: replace one of your open cards"));
         };
-        if &x.author != author {
+        if !self.acts_for(author, x) {
             return refuse("forbidden", "card.replaces", &format!("Card {old} is not yours: replace only your own cards"));
         }
         if self.holds.contains_key(old) {
@@ -987,13 +1000,13 @@ impl DomainState {
             .map(|i| i.id.clone())
             .collect()
     }
-    /// The open cards a reader may replace: the node's on its Task, or the orchestrator's own,
-    /// oldest first.
+    /// The open cards a reader may replace: the node's on its Task, whichever of the Task's sessions
+    /// wrote them, or the orchestrator's own, oldest first.
     pub fn open_cards(&self, reader: &Actor, task: Option<&TaskId>) -> Vec<&Interaction> {
         let mut cards: Vec<&Interaction> = self.interactions.values()
             .filter(|i| self.open(i))
             .filter(|i| match reader {
-                Actor::Agent { agent_id } => matches!(&i.author, Author::Agent { agent_id: a } if a == agent_id),
+                Actor::Agent { agent_id } => self.acts_for(&Author::Agent { agent_id: agent_id.clone() }, i),
                 Actor::Orchestrator { .. } => matches!(i.author, Author::Orchestrator { .. }),
                 _ => false,
             })
@@ -1439,7 +1452,7 @@ impl DomainState {
             t.pending_selection = None;
         }
         let closing_cards: Vec<InteractionId> = self.interactions.values().filter(|i| {
-            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable | SystemCard::NewSessionCancelled | SystemCard::HandoffDoubt))
+            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable | SystemCard::NewSessionCancelled | SystemCard::LaunchRefusedAnew { .. } | SystemCard::HandoffDoubt))
                 && i.scope == (Scope::Task { task_id: task_id.clone() })
                 && !i.withdrawn && matches!(&i.payload, InteractionPayload::Question { answer: None, .. })
         }).map(|i| i.id.clone()).collect();
@@ -1752,6 +1765,7 @@ impl DomainState {
             | Command::RecordCancelledNewSession { task_id, .. }
             | Command::AbortTaskSelection { task_id, .. }
             | Command::RecordTaskStages { task_id, .. }
+            | Command::RecordRunModel { task_id, .. }
             | Command::ProposeSpecs { task_id, .. }
             | Command::ReviseSpecs { task_id, .. }
             | Command::RecordSpecSettings { task_id, .. }

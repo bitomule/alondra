@@ -9,7 +9,7 @@ use alondra_foundation::Millis;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use alondra_foundation::outside::Command;
 
 /// The route Settings reads and changes the accounts through.
 pub const PATH: &str = "/settings/accounts";

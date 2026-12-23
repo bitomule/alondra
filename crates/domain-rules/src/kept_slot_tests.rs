@@ -58,7 +58,7 @@ fn an_accepted_delivery_keeps_its_slot_while_alondra_merges_it() {
         targets: targets(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
     });
     end_turn(&mut s, "t");
-    assert_eq!(counted(&s, "t"), (0, Some(Tally::NeedsYou)), "it lends its slot while the user reviews it");
+    assert_eq!(counted(&s, "t"), (0, Some(Tally::Inbox)), "it lends its slot while the user reviews it");
 
     must(&mut s, user(), Command::AcceptDelivery { presentation_id: "final".into(), targets: targets() });
     assert_eq!(counted(&s, "t"), (1, Some(Tally::Working)));
@@ -126,4 +126,56 @@ fn a_state_stored_before_tasks_owned_slots_gives_one_to_the_task_at_work() {
     must(&mut read, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
     assert!(t(&read, "t-a").owns_slot());
     assert!(!t(&read, "t-b").owns_slot());
+}
+
+/// Node `a` with two open tasks: `paused`, whose pause it holds, and `other`, in a turn.
+fn node_with_two_tasks(paused: &str, other: &str) -> DomainState {
+    let mut s = world();
+    sdk_turn(&mut s, paused, "a");
+    sdk_turn(&mut s, other, "b");
+    must(&mut s, Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Paused {
+        pause: Pause { reason: PauseReason::ByUser, since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
+    s.tasks.get_mut(&other.into()).unwrap().agent_id = Some("a".into());
+    let mut journal = s.lifecycle_journal.get(&other.into()).unwrap().to_vec();
+    for record in &mut journal {
+        if let LifecycleRecord::Admitted { node, .. } = record {
+            *node = "a".into();
+        }
+    }
+    s.lifecycle_journal.insert(other.into(), journal);
+    s
+}
+
+/// Slots are settled, and the read index built, looking through the tasks once for every node.
+/// `works_now` asks for the pause of one node by itself, and both answer the same whichever tasks
+/// of the node are archived, closing or ended, and whichever of them holds the pause.
+#[test]
+fn slots_settled_for_every_node_at_once_match_asking_each_node_for_its_pause() {
+    let states = [TaskState::Running, TaskState::Closing, TaskState::Cancelled];
+    let (mut with_pause, mut without_pause) = (0, 0);
+    for case in 0..144 {
+        let (paused, other) = if case / 36 % 2 == 0 { ("t1", "t2") } else { ("t2", "t1") };
+        let mut s = node_with_two_tasks(paused, other);
+        for (id, state, archived) in [(paused, states[case % 3], case / 9 % 2 == 1), (other, states[case / 3 % 3], case / 18 % 2 == 1)] {
+            let task = s.tasks.get_mut(&id.into()).unwrap();
+            (task.state, task.archived, task.slot_since) = (state, archived, None);
+        }
+        if case / 72 == 1 {
+            let ended = Task { id: "t3".into(), state: TaskState::Cancelled, archived: true, ..t(&s, other).clone() };
+            s.tasks.insert("t3".into(), ended);
+        }
+        let described: Vec<_> = s.tasks.values().map(|task| (task.id.0.clone(), task.state, task.archived)).collect();
+        let index = ReadIndex::build(&s);
+        let works = [paused, other].map(|id| { let task = t(&s, id); !task.closing() && !task.over() && s.works_now(task) });
+        let counted = [paused, other].map(|id| index.task(&id.into()).unwrap().uses_slot);
+        let owns = [(paused, works[0]), (other, works[1])].map(|(id, works)| works && !t(&s, id).archived);
+        if s.node_pause(&"a".into()).is_some() { with_pause += 1 } else if works[1] { without_pause += 1 }
+
+        s.settle_slots(s.revision + 1);
+
+        assert_eq!(counted[1], works[1], "the index counts {other} as its node works: {described:?}");
+        assert!(!counted[0] || works[0], "the index counts {paused} only while its node works: {described:?}");
+        assert_eq!([paused, other].map(|id| t(&s, id).owns_slot()), owns, "with {paused} paused: {described:?}");
+    }
+    assert!(with_pause > 0 && without_pause > 0, "{with_pause} cases paused, {without_pause} working");
 }

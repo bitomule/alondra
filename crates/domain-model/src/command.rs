@@ -957,6 +957,12 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         selections: std::collections::BTreeMap<crate::ExecutionRole, alondra_core::model_selection::TaskSelection>,
     },
+    /// The exact model the node `agent` reports running the task on, kept on its latest execution.
+    RecordRunModel {
+        task_id: TaskId,
+        agent: AgentId,
+        model: String,
+    },
     /// Alondra starts, as `transition`, the change of role the staged task owes: its selection
     /// becomes the next role's, and `pending` names the account and model the new execution
     /// starts on.

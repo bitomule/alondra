@@ -18,3 +18,13 @@ Every figure spread over tasks, sessions, PRs or changed lines ends by saying wh
 average or the median, because the two are shown side by side and can be far apart. In Spanish a
 thousand million tokens and more stay in millions (7300 M, 12.300 M), the unit of the figures next
 to them; English writes billions (7.30 B). The JSON of the command does not change.
+
+## Comparing versions of a model
+<!-- section: metrics-report.model-versions-overview explains: metrics-report.model-versions -->
+
+Each task counts under the exact version that wrote most of its output, such as «Opus 5.6», even
+when it was launched as «opus». A task whose sessions were never measured reads «Opus (versión sin
+registrar)». `--model` keeps the report to one version, by its id or its name, or to a whole family
+with `--model opus`. `--compare model:claude-opus-5-5` sets another version beside it over the same
+period, and `--compare date:2026-12-21` compares both sides of a date. Tasks older than 90 days,
+which are kept added up by week, keep their version from the release that brought this.

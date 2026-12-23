@@ -6,7 +6,7 @@
 //! are one owner transaction, so nothing reaches the execution in between. A change of role waits
 //! for them, so a new implementer always starts from the approved files. A write that fails lets
 //! the inputs through: a task never stays stopped waiting for Alondra.
-use crate::domain_store::{Attached, OwnerJournal as _, StoreError};
+use crate::domain_store::{Attached, StoreError};
 use alondra_domain::ActivityView;
 use alondra_domain_model::*;
 use alondra_engine_ports::Runtime;

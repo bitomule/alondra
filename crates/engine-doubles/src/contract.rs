@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! What the engine relies on from the `Worktrees`, `Disk`, `MachineProbe`, `Accounts`, `Processes`,
 //! `Plugins` and `AgentHost` ports. The doubles of this crate pass it in their unit tests;
 //! `crates/system` passes it with the Mac's own git, disks, gauges, files and processes, and
@@ -5,7 +6,7 @@
 //! daemon really does.
 use crate::test_support::Directory;
 pub mod github;
-use alondra_engine_ports::agent_host::{AdoptedEndpoint, AgentHost, EndedHost, HostFolder, HostLaunch, HostStop, LaunchIdentity, LaunchedHost, Retained, VerifiedArtifact};
+use alondra_engine_ports::agent_host::{AdoptedEndpoint, AgentHost, EndedHost, HostFolder, HostLaunch, HostStop, LaunchIdentity, LaunchRefusal, LaunchedHost, Retained, VerifiedArtifact};
 use alondra_engine_ports::disk::Disk;
 use alondra_engine_ports::machine::MachineProbe;
 use alondra_core::secret_destination::SecretDestination;
@@ -678,6 +679,11 @@ pub fn agent_host(hosts: &dyn AgentHost, fixture: &dyn HostFixture) {
     assert_eq!(refused(room.start(&mut |_| Err(io::ErrorKind::InvalidData.into()))), io::ErrorKind::InvalidData, "a launch fails as the build of its bootstrap did");
     assert_eq!(refused(room.start(&mut |_| Ok(vec![]))), io::ErrorKind::PermissionDenied, "an empty bootstrap starts no host");
     assert!(matches!(hosts.claim(state).unwrap(), Retained::Absent), "a launch that failed leaves nothing to claim");
+    let empty = room.start(&mut |_| Ok(vec![])).err().expect("an empty bootstrap starts no host");
+    assert_eq!(LaunchRefusal::of(&empty), Some(LaunchRefusal::StartupDataEmpty), "the refusal says its cause by its type: {empty}");
+    let too_large = room.start(&mut |_| Ok(vec![b'x'; 65_537])).err().expect("a bootstrap over 64 KiB starts no host");
+    assert_eq!(LaunchRefusal::of(&too_large), Some(LaunchRefusal::StartupDataTooLarge), "the refusal says its cause by its type: {too_large}");
+    assert!(matches!(hosts.claim(state).unwrap(), Retained::Absent), "a refused launch leaves nothing to claim");
 
     let mut first = room.launch(b"first bootstrap");
     let process = first.process_id();

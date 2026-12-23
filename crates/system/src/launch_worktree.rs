@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! A node never works in a main checkout: a launch whose folder is one starts in the task's
 //! worktree instead, the one an earlier node left or a new one in the configured storage folder
 //! (by default `.claude/worktrees/`). Alondra does not leave isolation to the model.
@@ -6,7 +7,7 @@ use alondra_core::clock;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use tokio::process::Command;
+use alondra_foundation::outside::AsyncCommand as Command;
 pub use alondra_engine_ports::worktrees::Recreated;
 
 pub use alondra_engine_ports::worktrees::{slug, LaunchError, Workplace};
@@ -599,17 +600,21 @@ async fn run(dir: &Path, args: &[&str]) -> Result<(), String> {
 }
 
 #[cfg(test)]
+#[path = "launch_worktree_placement_tests.rs"]
+mod placement_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sh(dir: &Path, args: &[&str]) -> String {
+    pub(super) fn sh(dir: &Path, args: &[&str]) -> String {
         let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
     /// A main checkout with one commit, cloned from a bare `origin` so it has a default branch.
-    fn repository(_tag: &str) -> (crate::test_support::Directory, PathBuf) {
+    pub(super) fn repository(_tag: &str) -> (crate::test_support::Directory, PathBuf) {
         let root = crate::test_support::Directory::new();
         std::fs::create_dir_all(&root).unwrap();
         sh(&root, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
@@ -623,7 +628,7 @@ mod tests {
         (root, repo)
     }
 
-    fn configured_root(root: &Path) -> alondra_core::options::WorktreesRoot {
+    pub(super) fn configured_root(root: &Path) -> alondra_core::options::WorktreesRoot {
         let path = root.join("storage");
         std::fs::create_dir_all(&path).unwrap();
         crate::worktrees_root::capture(&path).unwrap()

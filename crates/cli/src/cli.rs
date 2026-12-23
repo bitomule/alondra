@@ -1,3 +1,4 @@
+// implements: task-screens/waiting-group/status-command
 //! The one-shot commands that act on the domain or on a session: each resolves what the user
 //! named against the daemon's projection and sends the same command or request the TUI sends.
 
@@ -215,7 +216,7 @@ fn status_row(out: &mut String, row: &alondra_view_model::Row, depth: usize, wit
         let _ = writeln!(out, "{:indent$}{:<24} {}", "", "", printable(subtitle), indent = depth * 2);
     }
     // A task that waits for the user is said by its card, listed above.
-    let with_lines = with_lines && row.id != "block:for-you";
+    let with_lines = with_lines && row.id != "block:inbox";
     for child in &row.children { status_row(out, child, depth + 1, with_lines); }
 }
 
@@ -275,7 +276,13 @@ pub fn status_json(home: &View, tasks: &View) -> Value {
             blocks.push(serde_json::json!({"id":row.id,"title":row.title,"tasks":tasks}));
         }
     }
-    serde_json::json!({"schema":STATUS_SCHEMA,"header":home.status,"cards":cards,"task_blocks":blocks})
+    let counts: serde_json::Map<String, Value> = task_counts(&home.status).map(|count| (count.id.clone(), count.value.into())).collect();
+    serde_json::json!({"schema":STATUS_SCHEMA,"header":home.status,"counts":counts,"cards":cards,"task_blocks":blocks})
+}
+
+/// The three groups every open task is counted in, as the header counts them: inbox, working and queued.
+fn task_counts(status: &alondra_view_model::Status) -> impl Iterator<Item = &alondra_view_model::Count> {
+    ["needs_you", "working", "queued"].into_iter().filter_map(|id| status.counts.iter().find(|count| count.id == id))
 }
 
 const READ_ATTEMPTS: usize = 3;
@@ -303,6 +310,10 @@ pub fn read_patiently<T>(mut read: impl FnMut() -> Result<T>) -> Result<T> {
 pub fn status_text(home: &View, tasks: &View) -> String {
     use std::fmt::Write;
     let mut out = format!("{}\n", printable(&home.status.summary));
+    let counts: Vec<String> = task_counts(&home.status).map(|count| format!("{} {}", count.value, printable(&count.label))).collect();
+    if !counts.is_empty() {
+        let _ = writeln!(out, "{}", counts.join(" · "));
+    }
     for (view, heading) in [(home, tr!("Waiting for You", "Te espera")), (tasks, tr!("Tasks", "Tareas"))] {
         let _ = write!(out, "\n{heading}:\n");
         for section in view.sections.iter().filter(|section| section.id != "detail") {
@@ -449,7 +460,7 @@ mod tests {
                 status_row(&mut out, row, 0, true);
             }
         }
-        assert!(out.contains("Running · waits for room on the disk"), "{out}");
+        assert!(out.contains("Queued · waits for room on the disk"), "{out}");
     }
 
     fn task_view(s: &DomainState) -> Vec<u8> {

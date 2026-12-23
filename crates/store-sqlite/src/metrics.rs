@@ -1,3 +1,4 @@
+// implements: metrics-report
 //! What the Metrics screen and `/metrics` sum: every ended task's own row, the weeks older ones
 //! were added into, what sessions without a task spent by day, and the daemon's releases.
 use super::DomainStore;
@@ -10,7 +11,7 @@ use rusqlite::Row;
 const TASKS: &str = "SELECT m.project,m.model,m.effort,m.approach,m.outcome,m.started_at,m.finished_at,m.clean,m.change_rounds,
   m.reviewer_rounds,m.interventions,m.reopened,m.relaunched,m.work_ms,m.waiting_user_ms,m.queued_ms,m.blocked_ms,m.sessions,m.steps,
   m.subagent_steps,m.looks,m.polls,m.pr_merged,m.pr_lines,m.measured,u.cost,u.costed,u.input,u.output,u.cache_read,u.cache_write,m.provider,m.kind,
-  m.validation_rounds,m.sent_back,m.sent_back_failing_suite,m.scenarios_failed_twice,m.validator_steps,m.session_steps
+  m.validation_rounds,m.sent_back,m.sent_back_failing_suite,m.scenarios_failed_twice,m.validator_steps,m.session_steps,{MAIN_MODEL}
  FROM task_metrics m LEFT JOIN (SELECT task_id,sum(cost_micros) cost,count(cost_micros) costed,sum(input) input,sum(output) output,
   sum(cache_read) cache_read,sum(cache_write) cache_write FROM task_model_usage GROUP BY task_id) u ON u.task_id=m.task_id
  ORDER BY m.finished_at";
@@ -50,6 +51,7 @@ fn task(r: &Row<'_>) -> rusqlite::Result<TaskRow> {
     Ok(TaskRow {
         project: r.get(0)?,
         model: r.get(1)?,
+        version: r.get(39)?,
         effort: r.get(2)?,
         approach: r.get(3)?,
         provider: r.get(31)?,
@@ -142,7 +144,7 @@ impl DomainStore {
     /// Everything a metrics report sums, as the store holds it now. Tasks that ended since the last
     /// fold are not in it yet: fold them first.
     pub fn metrics_inputs(&self, now: Millis) -> Result<MetricsInputs> {
-        let tasks = self.conn.prepare(TASKS)?.query_map([], task)?.collect::<rusqlite::Result<_>>()?;
+        let tasks = self.conn.prepare(&TASKS.replace("{MAIN_MODEL}", super::metrics_fold::MAIN_MODEL))?.query_map([], task)?.collect::<rusqlite::Result<_>>()?;
         let weeks = self.conn.prepare(WEEKS)?.query_map([], week)?.filter_map(Result::transpose).collect::<rusqlite::Result<_>>()?;
         let days = self.conn.prepare(DAYS)?.query_map([], day)?.filter_map(Result::transpose).collect::<rusqlite::Result<_>>()?;
         let releases = self.conn.prepare("SELECT version,first_seen_at FROM daemon_releases ORDER BY first_seen_at,version")?

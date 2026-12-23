@@ -69,7 +69,7 @@ built yet, makes a turn that ends because its group's quota ran out wait for tha
 then go on by itself, while the account keeps taking tasks whose models have room.
 
 ## A node's session
-<!-- section: antigravity.sessions explains: antigravity.host-opening, antigravity.sessions, antigravity.permissions, antigravity.turns, decision:antigravity-handoff-when-resume-fails, decision:antigravity-blocked-tools-hold-the-account -->
+<!-- section: antigravity.sessions explains: antigravity.host-opening, antigravity.sessions, antigravity.permissions, antigravity.turns, decision:antigravity-forgotten-session-goes-on-from-files, decision:antigravity-blocked-tools-hold-the-account -->
 
 The host checks the `agy` it started before it offers any input, builds agy's environment from the
 account alone (inherited Google credentials are always removed), gives agy Alondra's MCP server so
@@ -81,8 +81,10 @@ says why.
 The host remembers which ACP session it opened, in a private file, and a later host of the same
 node resumes it, so the conversation goes on where it was. When `agy` no longer holds that session,
 after the node's host died or after a new daemon took the host over, the new session's first prompt
-holds the node's instructions, the task's handoff and the next input, in that order (decision
-`antigravity-handoff-when-resume-fails`). The host sends one prompt at
+holds the node's instructions, the task's handoff and the next input, in that order. As after a
+reset, the handoff names the file of the task's records (and of its approved plan) in the task's
+folder of Alondra's files instead of carrying them, so it fits the host's 64 KiB of startup data
+however long the task's history is (decision `antigravity-forgotten-session-goes-on-from-files`). The host sends one prompt at
 a time; an input offered during a turn waits for the turn to end. A prompt `agy` ends without a
 stop reason Alondra can read fails its turn and leaves the node idle; a `tool_call_update` `agy`
 sends after its prompt ended opens no turn of its own. Stopping a node by force ends `agy` and every
@@ -161,7 +163,7 @@ exercise Alondra's own defences, whatever a real `agy` does: `agy` ignoring SIGT
 alive after its input closes; `agy` never answering `session/cancel`; `agy` never replying to a
 method; `agy` exiting in the middle of a method; a process `agy` started ignoring SIGTERM; a
 folder of `agy`'s TMPDIR the host cannot empty; and an `initialize` answer that does not advertise
-resuming, closing a session or appending to the system prompt, carries another protocol version, or
-comes from another agent. These are faults, neither measured facts nor assumptions about `agy`: the
+resuming, closing a session or appending to the system prompt, carries another protocol version or
+no version Alondra can read, or comes from another agent. These are faults, neither measured facts nor assumptions about `agy`: the
 fake makes each only when a test turns it on, and calls `inject` with it where it makes it, which
 records it apart from the assumptions.

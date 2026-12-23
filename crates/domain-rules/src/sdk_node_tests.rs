@@ -180,7 +180,7 @@ fn agree(s: &DomainState) -> Result<(), String> {
         return Err(format!("the orchestrator's node reads {node:?}, the task says {live:?}"));
     }
     let slot = s.slots().contains(&agent);
-    if slot != (task.agent_id.as_ref() == Some(&agent) && !task.state.terminal() && task_holds_slot(&s, &task.id)) {
+    if slot != (task.agent_id.as_ref() == Some(&agent) && !task.state.terminal() && task_holds_slot(s, &task.id)) {
         return Err(format!("the gate counts a slot ({slot}) its task does not ({live:?})"));
     }
     let delivered_turn = matches!(&live, Some(LiveState::WaitingUser(cards)) if cards.iter().all(|card| task.final_presentation.as_ref() == Some(card)));
