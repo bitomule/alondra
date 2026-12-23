@@ -11,7 +11,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use serde_json::json;
 
-use super::{Report, User, steps::*, user::mentions};
+use super::{Report, User, steps::*};
 use crate::{
     fake::{
         Fakes,
