@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4523ed4c681b1e1d4abd9a24073e7db9",
+      "fingerprint": "b94c1054af93f4610baf00ef80b0f82d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -209,7 +209,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "1471d184c0f7542dfe432a7a1c952d7a"
+          "digest": "176e49b422ac371bcc460d20e1bbd225"
         },
         {
           "role": "implementation",
@@ -304,7 +304,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "b35569b28e538258ac8fa025e3dc6d3a"
+          "digest": "626c578607f3c54323060d32128be5b4"
         },
         {
           "role": "runner",
@@ -327,6 +327,11 @@
           "digest": "7c5762f816846e0b567f6cd00e987690"
         }
       ]
+    },
+    {
+      "fingerprint": "4523ed4c681b1e1d4abd9a24073e7db9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ac2d6c99b87f04882eb56ac489df5127",
@@ -635,11 +640,6 @@
     },
     {
       "fingerprint": "6c437cb185e1b232a9eea1bbe91e6d5b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ef08aa7a56cff5f9ea7f7a4f5e216d19",
       "verdict": "met",
       "evidence": []
     }
