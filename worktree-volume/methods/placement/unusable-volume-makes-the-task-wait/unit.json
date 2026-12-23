@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e4824ebd326fd0e5c743b5f9b54745b3",
+      "fingerprint": "1a5d8565ab68a6e15b64846400fade90",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,12 +59,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/worktrees.rs",
-          "digest": "58a7a72972e7a6d052b3604088893194"
+          "digest": "33219dbddfa207648c4d33df60861057"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "b7514e9ddd9e7611c57960615eced3e2"
+          "digest": "176e49b422ac371bcc460d20e1bbd225"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "72d1f6f90a00df556e3f31532f7705da"
+          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
         },
         {
           "role": "runner",
@@ -89,9 +89,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "b7514e9ddd9e7611c57960615eced3e2"
+          "digest": "176e49b422ac371bcc460d20e1bbd225"
         }
       ]
+    },
+    {
+      "fingerprint": "e4824ebd326fd0e5c743b5f9b54745b3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "dd08217279708f99ffb29a6928385a5f",

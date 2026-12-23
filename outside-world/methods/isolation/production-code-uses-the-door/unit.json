@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "49029ea59a81aad5a70d7833c2d247d1",
+      "fingerprint": "e5cf492d886107144b7161c7bde0cfc0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -30,6 +30,16 @@
           "role": "implementation",
           "id": "crates/scenarios/src/lib.rs",
           "digest": "05039dd6d491eaf3cbb91dab6a77c1e0"
+        },
+        {
+          "role": "implementation",
+          "id": "tests/native/claude/lifecycle_test.py",
+          "digest": "46a6344aa0f0d998ad7e72b648c98620"
+        },
+        {
+          "role": "implementation",
+          "id": "tests/native/claude/model_double.py",
+          "digest": "5ecc6ead3022361ef022876bef95b453"
         },
         {
           "role": "implementation",
@@ -74,7 +84,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "72d1f6f90a00df556e3f31532f7705da"
+          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
         },
         {
           "role": "runner",
@@ -87,6 +97,11 @@
           "digest": "f4f5ed6ec3e8cd6ec6818491ac6c0633"
         }
       ]
+    },
+    {
+      "fingerprint": "49029ea59a81aad5a70d7833c2d247d1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "837cc69718f1e3dce657feb5ec9f7685",

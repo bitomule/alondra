@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5eab53cc8cb97536f37a5e6fd5837515",
+      "fingerprint": "71cc47a0ed5338889ab5248fe748deef",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/lib.rs",
-          "digest": "c56a5c9d7ce0427d642fb79b34cec94a"
+          "digest": "7dc7edb9d7aef37b1d31b9c9c1e31fad"
         },
         {
           "role": "meaning",
@@ -49,9 +49,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_local_release.py",
-          "digest": "49823dab1db12b3d0105a885e051dc09"
+          "digest": "0973f875563ce5add1b6264798455728"
         }
       ]
+    },
+    {
+      "fingerprint": "5eab53cc8cb97536f37a5e6fd5837515",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d7eac39978607e04a5dc3928bc66b8f9",
