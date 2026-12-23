@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "946ea0e2bd43f75c9797f64aa1278677",
+      "fingerprint": "0ac1be882bf5150e8c95c0e35c7dfac9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "bddf95d1baaa9218a07985da137e915a"
+          "digest": "adc5ec213e66a01c8a629b03bf41611a"
         },
         {
           "role": "implementation",
@@ -50,11 +50,6 @@
           "role": "implementation",
           "id": "crates/engine-live/src/antigravity_live.rs",
           "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "aa9e4615e66560612a0e5f83382c7b42"
         },
         {
           "role": "implementation",
@@ -79,17 +74,17 @@
         {
           "role": "implementation",
           "id": "crates/system/src/antigravity_account.rs",
-          "digest": "604d3166d37d481a037095227b10c3d8"
+          "digest": "c03f3cea94d2059c61e2990b0c3c0deb"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "a2ec43b1b2683c8536ad338249e8ee04"
+          "digest": "72c58a625d718c61b0309b4ddc28fda0"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "151689ea41a68b3db9d42eaf63d47cd1"
+          "digest": "132b20bd4557d63c09b86d2527144a7e"
         },
         {
           "role": "runner",
@@ -99,9 +94,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests.rs",
-          "digest": "bfeb9acca0f8872e7281da7eae5db7d9"
+          "digest": "0c931df807e915d9f54896b0cb63f61f"
         }
       ]
+    },
+    {
+      "fingerprint": "946ea0e2bd43f75c9797f64aa1278677",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4ae3807dbf9e08b63e2f41ee47bc9317",

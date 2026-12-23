@@ -2,34 +2,24 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f7fefcbbfffd307b8e93cd9195cbebd0",
+      "fingerprint": "0ebab820af1807b4da5a5e2069d5cac3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/screens.rs",
-          "digest": "28588190aa526806a29cdd8e0bcc601f"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-engine/src/wiring/metrics_tests.rs",
-          "digest": "76b311ce41a87675d3be83be127fab10"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/engine-live/src/sdk_live.rs",
-          "digest": "972564499c6bcb5de1ec981397b6879d"
+          "digest": "78c6b22c25d59266242755dda0ffc0b3"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/common.rs",
-          "digest": "70d2522f0c7bb406817fecc38e3bcd8e"
+          "digest": "b0764afc4201b761a3253ff9e5d29f72"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/task_node.rs",
-          "digest": "a3eda8383df3f22afbe724209aeeaaf4"
+          "digest": "429b2574afe40adc2b2561fcf0ae81b5"
         },
         {
           "role": "implementation",
@@ -44,7 +34,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "151689ea41a68b3db9d42eaf63d47cd1"
+          "digest": "132b20bd4557d63c09b86d2527144a7e"
         },
         {
           "role": "runner",
@@ -54,9 +44,14 @@
         {
           "role": "test",
           "id": "crates/views/src/task_screens_tests.rs",
-          "digest": "c4234a549daa6378eab4a0c8f01fa5c8"
+          "digest": "fd8ccbd3c239991038373dac447c468f"
         }
       ]
+    },
+    {
+      "fingerprint": "f7fefcbbfffd307b8e93cd9195cbebd0",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "be5b9085ef8539e63b66f3e5cd7b863e",

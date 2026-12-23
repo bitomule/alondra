@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "629c598f0b04f70344bbbfcb7da8c7f6",
+      "fingerprint": "2aa2d91ad0722b2cf842566baec4d348",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "implementation",
           "id": "crates/command-runs/src/runner.rs",
-          "digest": "7176c62fb524a3a8f245a00c86e7742d"
+          "digest": "16199dbec58a5b6bcdb9ffecfda32c9a"
         },
         {
           "role": "implementation",
           "id": "crates/command-runs/src/runs.rs",
-          "digest": "952ccb14f2efe71a0502368fd1b9f3f2"
+          "digest": "9f00ffbf4eb3814fc2252698a4c29878"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-admission/src/lib.rs",
-          "digest": "483379362632fef476d7b7aa35913981"
+          "digest": "59292203618d06e92bd55b342d975735"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "151689ea41a68b3db9d42eaf63d47cd1"
+          "digest": "132b20bd4557d63c09b86d2527144a7e"
         },
         {
           "role": "runner",
@@ -79,9 +79,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/tasks-running-commands-fill-the-working-slots/scenario.toml",
-          "digest": "7d215be73c0c95b54244aa5ca1609e7d"
+          "digest": "64a42d3137ae56dd596460b71efd1844"
         }
       ]
+    },
+    {
+      "fingerprint": "629c598f0b04f70344bbbfcb7da8c7f6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "365b3e328573328715694868c93e1d92",
