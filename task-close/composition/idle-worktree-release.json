@@ -2,104 +2,119 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4e6eed9f2c6577e5ec15fb5b738b4b74",
+      "fingerprint": "f704daee4f5e4d0e06d8970ae24cc96f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
+          "id": "task-close/idle-worktree-release/approved-specs-keep-folder",
+          "digest": "83eb7e7ca365c8d2996de8d9130570935b39bb0577c05c5913b887f75eb3e333"
+        },
+        {
+          "role": "child",
           "id": "task-close/idle-worktree-release/clean-released-when-back-in-queue",
-          "digest": "fe6da07ab8dfd3b31df9fb22419007893e2e3ffe15ae18cc64907047f335c400"
+          "digest": "078f30c93894ac09a24e4e54f471e731701fdb72134c731e6a6e5916c1797552"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/deletion-cut-short",
-          "digest": "aee1db7d69465f1f461439d22c4ff0f71abd5ff3a8a3ec86408b67440da946d5"
+          "digest": "e9cd6f3710a374252d9167575733adc452a1962546911f33fdff2f2940c22410"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/end-after-idle-release",
-          "digest": "116567542e1bbf15fc5ec274f967fa566c0d90556a0e91d7e63fb7e1755028c2"
+          "digest": "37c3dd629c346a19c230ff6f29e0422fc2048ad0492cd6871f6594b0b6661f4c"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/failed-start-keeps-no-worktree",
-          "digest": "fbfc2222397c62e5eb1b8b57cdc39ed8c1a125d73ac8da453bccfc305fb87c33"
+          "digest": "d8f2e672c585c8ba1299808edba80154abaad19a97a8507312922f86c2a8a13e"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/launching-task-kept-at-start",
-          "digest": "c87226a1bdf416f2e29b6a9ab9e9e7916b2c6a035d0ed4941745fa364ca53cd4"
+          "digest": "52f3b85834993a1bc533c15eced1b83f24960278a0eb8ed6aab7b99f7595e843"
+        },
+        {
+          "role": "child",
+          "id": "task-close/idle-worktree-release/lock-gone-released",
+          "digest": "31449f154da8eb6ba09adaec81155f659ebc483560f7cf4e0bbde8ad2ae85c4f"
+        },
+        {
+          "role": "child",
+          "id": "task-close/idle-worktree-release/locked-by-another-kept",
+          "digest": "847446504f7453ed4bbe6fafd84a86f6a68a8165bfd7356630eba0dd099660e4"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/made-when-node-starts",
-          "digest": "665d4cd559c83d2ff0a63cbd27be55e088d6a29459ef8b28771fbea2027e1b24"
+          "digest": "e357971b83f2eca480da8b66f33f3295105803f5d62565febc191e0124c657cf"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/made-when-node-starts-2",
-          "digest": "38480300d180e89ec19957eceb92ca879dbbea454b62488ade027aec1e4ff63e"
+          "digest": "5394d38c70368bedbe4a739ba332561c3d864f1d445581e6807d850704157026"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/never-started-released-at-start",
-          "digest": "c49c76017c31d5d5954ba8f76765aae2c6bc406b11863fbc40da481f4870f1ea"
+          "digest": "57c88b6a10b288f0e736cc8ab0a1e051c246ff3a41d4911c30693c0afbc7a031"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/never-started-released-at-start-2",
-          "digest": "bf9c1aeaff1de4cf22f4326a2b8a7530496d10bfbb711c9fc17413d30b672007"
+          "digest": "1b7369c9c003f6e39f29a3c478cfba0ad7dd6e12f73c6a7402dacc1b689b7e2e"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/own-work-kept",
-          "digest": "665b8f1c04b4cfa20b8a3a11e8842b3bae31cbee0e7b9eaa8ad18d277f7eb04a"
+          "digest": "eea57394d3c19f5a3e5a1298dd802f8eb02ab448b16c42abf69b4067a63d8d25"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/published-commits-released",
-          "digest": "2519d9a272599deafbee8f68f09ef465e8d3f87de42a643e007a3bccb9661d9b"
+          "digest": "5d7503a6d708d61ff95ed4fce8f0479977c613e52756f33f8fc67fdd71ab77a6"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/recreated-on-the-branch-it-had",
-          "digest": "1fffceb0821cc8fe3e3fca44623b889e3a5596dd70cb00e55dc73ddb1ddff317"
+          "digest": "c8a7dfdb165297daaacbc274f8513f297258df4941abbf1b39a165d44e3173f5"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/relaunch-recreates-and-resumes",
-          "digest": "c87f327922df84a173c5fa3106fb1e099b261c8d6021174740a949643dd9ff3e"
+          "digest": "d02f101cdb8248026b411dea73691af46085af0a425c76a34507ead9358fc287"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/release-is-logged",
-          "digest": "1bc0d816aa50ef5394cbb4a45c47c55ae048c3e23a39770d1459b5b46c518cc5"
+          "digest": "22abfe3255a04719c8d2bbc649f12a272fd31326d5de9bd32da535cfc6f0f3c2"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/released-folder-of-a-closing-task-comes-back",
-          "digest": "4aeb1bc1c1c8f2affe5426beef48fc93a372252b6284e73b662da47daf0d39d1"
+          "digest": "50134d67db26bbc559e4f15d85dbcabddd942bd0e38770696ba91ef11916f2d6"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/released-once-commands-are-told",
-          "digest": "97fda40adb48f02b541038afffef7d34a450691f15a8ef2cb0ac5c7762f9aba1"
+          "digest": "9b4e6b7679f1310274f90a26d01ebd301c1cea3de47465530df93d4b236ad56a"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/running-commands-keep-folder",
-          "digest": "092255f6bd20b7b01d766cbfdc25b7267bfeb03e1445172f1b5c9d578fefe1f5"
+          "digest": "5f2b022f1666ae90660d354a442e35ad6f3d4889886e386f248e433213d700ec"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/running-never-released",
-          "digest": "bba08a2e97481c2d36ca961cdef9f5358a02601d820f3155bef79d3d09b8ea8b"
+          "digest": "f50443191bc771d599b4a484280c500b4a92d4ad3bac65b8d6efd95ef79fbe69"
         },
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/vanished-folder-recreated",
-          "digest": "a5346908adfa787ba53fea362f9bec1153f15dd125ecf85e11aafdd209be9df1"
+          "digest": "0c2ac0802d89943a213e79bcce8fa008ef9d19be49a1ed1f8de1cb0967bbc7d9"
         },
         {
           "role": "parent",
@@ -107,6 +122,12 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "4e6eed9f2c6577e5ec15fb5b738b4b74",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
