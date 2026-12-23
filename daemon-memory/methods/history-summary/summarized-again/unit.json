@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ed7c44c1fd3750ebea55b67175fc782d",
+      "fingerprint": "810d402786a55cae15a68ced0b4b83b7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -22,6 +22,16 @@
           "digest": "1e6b26a8969bef4cd8ec1a84f0bcda52"
         },
         {
+          "role": "implementation",
+          "id": "crates/memory-budget/src/home.rs",
+          "digest": "88e0af600e0d12848ebc346a94f26463"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/provider_accounts.rs",
+          "digest": "8f04a604f9bbf75801eb02ed1e411f57"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "e07375c681a1e5ac21ac27cf4e397da1"
@@ -29,7 +39,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "a607620452196ee29d3e55d27bc55207"
+          "digest": "b83afaada207327f1fb37be7697dc597"
         },
         {
           "role": "runner",
@@ -42,6 +52,11 @@
           "digest": "8abc7cb6e74f3c7cd755764cf0c2a9d7"
         }
       ]
+    },
+    {
+      "fingerprint": "ed7c44c1fd3750ebea55b67175fc782d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1b886497187722eb2fab6bfbb53e9eb4",

@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3b2eec2736162c435f5b0614abe326e6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/auth.rs",
+          "digest": "49750e3772f5a22663bda8781827dfac"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/domain_bootstrap.rs",
+          "digest": "aba61169005fed5449a81f4003cd4440"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "4b78af2bc0da038b4473618a1987907a"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b83afaada207327f1fb37be7697dc597"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/auth.rs",
+          "digest": "49750e3772f5a22663bda8781827dfac"
+        }
+      ]
+    }
+  ]
+}

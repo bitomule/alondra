@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "24a544b6215f4dc8adb65669a675cce2",
+      "fingerprint": "cc7c18616b37302cb9beeb69287b3e68",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -302,31 +302,6 @@
           "digest": "49ff8da5a660e4472d7a04556fde89e8"
         },
         {
-          "role": "implementation",
-          "id": "tests/sandbox/BUILD.bazel",
-          "digest": "896d760e9480d6251726692a385a5a7e"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/sandbox/src/journey/sdk.rs",
-          "digest": "183d7ba83a25e9ee3abceb1ce506b422"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/sandbox/src/journey/sdk/decisions.rs",
-          "digest": "595a9d51d0f6846a75a902b9b8ead2c5"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/sandbox/src/journey/sdk/relay.rs",
-          "digest": "729294736cbb068ea52a7a2b30ccdb5d"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/sandbox/src/journey/session.rs",
-          "digest": "90a76733d2b8738c20f7e44271cdfee1"
-        },
-        {
           "role": "meaning",
           "id": "rule",
           "digest": "cd06c64b84be0ee7b44810e7e1a123a7"
@@ -334,7 +309,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "becd9f31deee9c16c9988bcf4850b453"
+          "digest": "b83afaada207327f1fb37be7697dc597"
         },
         {
           "role": "runner",
@@ -347,6 +322,11 @@
           "digest": "fa271dbcbaebe8a49212b58eb50816be"
         }
       ]
+    },
+    {
+      "fingerprint": "24a544b6215f4dc8adb65669a675cce2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6c66bb0d9242e68bb816ef82f661bf21",
@@ -655,11 +635,6 @@
     },
     {
       "fingerprint": "581ff66bdda75303ab92940a3721ed06",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "3cc56e4c85bd4bc31968222e55208cb7",
       "verdict": "met",
       "evidence": []
     }

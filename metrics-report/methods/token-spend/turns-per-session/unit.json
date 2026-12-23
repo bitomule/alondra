@@ -2,19 +2,49 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d6c51fcde1a1f0c821f2d804f626df80",
+      "fingerprint": "f63962903ce55b0124405b431aa13243",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "apple/Testing/MacSnapshots/Tests/MacWorkspaceSnapshotTests.swift",
+          "digest": "53572ac84541ea6d8111b1250cc21f39"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/MetricsSnapshotTests.swift",
+          "digest": "5af5f2f9189c44da7e0ffcfdbbca2410"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel-api/src/metrics_capture.rs",
+          "digest": "6172bb4a07977bf183d66ae6161e7fdb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel/src/domain_store/metrics_fold_tests.rs",
+          "digest": "919118e0abc16727d4fe28900ab4f834"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/metrics.rs",
+          "digest": "2acd17ae60fbc0c6a8c517f18209729a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/metrics_fold.rs",
+          "digest": "64b3315ebf11a916afc99fff2308ce5e"
+        },
+        {
+          "role": "implementation",
           "id": "crates/view-model/src/metrics.rs",
-          "digest": "868bddf84948e86ed5802bdc03f748bd"
+          "digest": "2170ce9fa75945b3427155bdd234b90c"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/metrics.rs",
-          "digest": "e2ab589a32bf5ba6a01fee42ed0e9761"
+          "digest": "f3744aed648cda7054a60a896be3ea28"
         },
         {
           "role": "meaning",
@@ -24,7 +54,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "a607620452196ee29d3e55d27bc55207"
+          "digest": "b83afaada207327f1fb37be7697dc597"
         },
         {
           "role": "runner",
@@ -34,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/views/src/metrics_report_tests.rs",
-          "digest": "e8a87417763780f8e75b981a537817e1"
+          "digest": "49efe2a9b2801c2d9a0f567a4f0b6bff"
         }
       ]
+    },
+    {
+      "fingerprint": "d6c51fcde1a1f0c821f2d804f626df80",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "308a7dfe389717eee52720239699933f",
