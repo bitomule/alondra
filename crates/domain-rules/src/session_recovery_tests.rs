@@ -542,6 +542,18 @@ fn a_refused_launch_is_recorded_on_the_task_with_its_cause_and_puts_no_card() {
     }
 }
 
+// spec: session-recovery/refused-launch/unreachable-host-counts-as-a-failure [unit]
+#[test]
+fn a_host_that_started_and_never_answered_counts_as_a_failure_and_is_no_refused_launch() {
+    let mut s = running();
+    start_fails(&mut s, "its new host could not start (the host could not be reached: connecting to the host: timed out)", None);
+    assert_eq!(in_a_row(&s), 1);
+    assert_eq!(owns_uses_queues(&s), OWNS_AND_USES);
+    assert_eq!(s.tasks[&id()].fresh_session, None, "no refused launch is recorded");
+    assert_eq!(s.next_host(&id()), NextHost::ResumesSession);
+    assert!(user_cards(&s).is_empty());
+}
+
 // spec: session-recovery/refused-launch/refused-new-session-card [unit]
 #[test]
 fn a_new_session_whose_launch_is_refused_too_stops_on_one_card_that_moves_it_to_another_account_or_cancels_it() {
