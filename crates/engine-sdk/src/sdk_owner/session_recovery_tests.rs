@@ -827,3 +827,7 @@ async fn a_launch_that_fails_for_a_cause_that_can_pass_keeps_try_again_and_recor
 #[cfg(not(feature = "real-hosts"))]
 #[path = "broken_worktree_tests.rs"]
 mod broken_worktree_tests;
+
+#[cfg(not(feature = "real-hosts"))]
+#[path = "moved_worktree_tests.rs"]
+mod moved_worktree_tests;

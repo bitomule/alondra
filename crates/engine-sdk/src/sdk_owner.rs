@@ -229,9 +229,46 @@ pub(crate) struct InHand {
 }
 
 impl InHand {
+    /// Waits while the task's worktree moves: whoever takes the execution then reads the new folder.
     fn new(domain: &Arc<dyn Runtime>, task: &TaskId) -> Self {
-        *domain.sdk_owners().in_hand.lock_or_recover("the executions in hand").entry(task.clone()).or_default() += 1;
+        let owners = domain.sdk_owners();
+        let mut held = owners.in_hand.lock_or_recover("the executions in hand");
+        while owners.worktree_moving.lock_or_recover("the tasks whose worktree moves").contains(task) {
+            held = owners.worktree_moved.wait(held).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        *held.entry(task.clone()).or_default() += 1;
         Self { domain: Arc::clone(domain), task: task.clone() }
+    }
+}
+
+/// Keeps every launch, takeover and host of a task out while its worktree moves.
+pub(crate) struct WorktreeMoving {
+    domain: Arc<dyn Runtime>,
+    task: TaskId,
+}
+
+impl WorktreeMoving {
+    /// `None` while the task's execution is in hand; whoever has it wakes the domain when it ends.
+    pub(crate) fn begin(domain: &Arc<dyn Runtime>, task: &TaskId) -> Option<Self> {
+        let owners = domain.sdk_owners();
+        let held = owners.in_hand.lock_or_recover("the executions in hand");
+        if held.contains_key(task) {
+            owners.worktree_waits.lock_or_recover("the worktrees that wait to move").insert(task.clone());
+            return None;
+        }
+        owners.worktree_moving.lock_or_recover("the tasks whose worktree moves").insert(task.clone());
+        Some(Self { domain: Arc::clone(domain), task: task.clone() })
+    }
+}
+
+impl Drop for WorktreeMoving {
+    fn drop(&mut self) {
+        let owners = self.domain.sdk_owners();
+        let held = owners.in_hand.lock_or_recover("the executions in hand");
+        owners.worktree_moving.lock_or_recover("the tasks whose worktree moves").remove(&self.task);
+        drop(held);
+        owners.worktree_moved.notify_all();
+        self.domain.wake_subscribers();
     }
 }
 
@@ -242,6 +279,10 @@ impl Drop for InHand {
             *count -= 1;
             if *count == 0 {
                 held.remove(&self.task);
+                drop(held);
+                if self.domain.sdk_owners().worktree_waits.lock_or_recover("the worktrees that wait to move").remove(&self.task) {
+                    self.domain.wake_subscribers();
+                }
             }
         }
     }
@@ -433,6 +474,12 @@ pub fn start(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launch) -> 
     start_bound(domain, backend, launch, offered, None, None)
 }
 
+/// Where the task's folder `directory` was before Alondra moved it.
+fn earlier_directories(domain: &dyn Runtime, task: &TaskId, directory: &str) -> Result<Vec<PathBuf>, Failed> {
+    let moves = domain.store().lock_or_exit("the domain store").worktree_moves(task).map_err(|error| Failed::new(format!("reading where the task's worktree was: {error:#}")))?;
+    Ok(alondra_engine_ports::worktrees::earlier(directory, &moves))
+}
+
 struct NativeRecovery {
     admission: ExecutionIdentity,
     session: SessionRef,
@@ -546,7 +593,9 @@ fn native_recovery_status(domain: &dyn Runtime, backend: &SdkBackend, task: &Tas
     let native_executable = || alondra_engine_ports::agent_host::of(domain.ports()).map_err(anyhow::Error::from)
         .and_then(|hosts| selected.for_start(&*hosts)).map(|started| started.native).map_err(|error| format!("{error:#}"));
     let accounts = domain.ports().accounts();
+    let earlier = earlier_directories(domain, task, directory)?;
     let request = RecoveryRequest {
+        earlier_directories: &earlier,
         session: &session,
         account: account.as_str(),
         directory: std::path::Path::new(directory),
@@ -1098,7 +1147,9 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
         with_forgotten_session_handoff(&*domain, &task, grant.binding(), options.model.as_deref(), &adoption.directory, profile);
     }
     let on_account = &on_account_provider(&*domain, backend, provider_of(&*domain, grant.binding())?, &account_of(grant.binding()))?;
-    let mut worker = Worker::configured(&*domain, grant.binding().clone(), configuration(&*domain, on_account, grant.binding(), &adoption.directory, stamp.instance().as_str(), false, profile)?)?;
+    let mut configuration = configuration(&*domain, on_account, grant.binding(), &adoption.directory, stamp.instance().as_str(), false, profile)?;
+    configuration.earlier_directories = earlier_directories(&*domain, &task, &adoption.directory)?;
+    let mut worker = Worker::configured(&*domain, grant.binding().clone(), configuration)?;
     let (adapter_state, _) = domain.own(scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
     let arrived = domain.take_seals(&task, &agent);
     reserved.permits.extend(arrived.permits);
@@ -1932,12 +1983,14 @@ fn has_released_worktree(task: &Task) -> bool {
 /// Whether a launch, a takeover or the driver of a host holds the task's execution: it ends in an
 /// owner or in a card, and nothing starts a host for the task meanwhile.
 pub(crate) fn execution_in_hand(domain: &dyn Runtime, task: &TaskId) -> bool {
-    domain.sdk_owners().in_hand.lock_or_recover("the executions in hand").contains_key(task)
+    let owners = domain.sdk_owners();
+    let held = owners.in_hand.lock_or_recover("the executions in hand");
+    held.contains_key(task) || owners.worktree_moving.lock_or_recover("the tasks whose worktree moves").contains(task)
 }
 
 fn unowned(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
     state.tasks.get(task).and_then(|task| task.agent_id.as_ref()).is_some_and(|agent| !domain.owns_sdk_host(agent))
-        && !domain.sdk_owners().in_hand.lock_or_recover("the executions in hand").contains_key(task)
+        && !execution_in_hand(domain, task)
         && !domain.sdk_owners().retakes.lock_or_recover("the retakes").iter().any(|(taking, retake)| taking == task && !retake.is_finished())
         && !crate::account_move::holds_execution(domain, task)
         && !crate::provider_transition::holds_execution(domain, task)
@@ -3488,6 +3541,15 @@ pub struct Owners {
     /// under way, or the driver of its host. Nothing takes over an execution in hand.
     /// A holder that panics leaves it whole, so it is recovered: one count up or down.
     pub in_hand: Mutex<BTreeMap<TaskId, usize>>,
+    /// The tasks whose worktree moves, which nothing takes in hand meanwhile: read and changed under
+    /// `in_hand`, and whoever waits does it on `worktree_moved`.
+    /// A holder that panics leaves it whole, so it is recovered: one insert or one remove.
+    worktree_moving: Mutex<BTreeSet<TaskId>>,
+    worktree_moved: std::sync::Condvar,
+    /// The tasks whose worktree could not move because their execution was in hand: its end wakes
+    /// the domain.
+    /// A holder that panics leaves it whole, so it is recovered: one insert or one remove.
+    worktree_waits: Mutex<BTreeSet<TaskId>>,
     /// The tasks whose execution a takeover is taking now: another takeover of the same task waits
     /// for it on `takeover_done`, so two never reserve an owner and start a host at once.
     /// A holder that panics leaves it whole, so it is recovered: one insert or one remove.

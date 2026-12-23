@@ -38,11 +38,12 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
     let recreated = ensure_folder(domain, task, directory)?;
     let session = resumable.then(|| session_known(domain, task)).flatten();
     let claude_task = domain.read().state().tasks.get(task).is_some_and(|task| task.provider == alondra_core::accounts::Provider::Claude);
+    let earlier = earlier_directories(&**domain, task, &conversation.directory)?;
     let facts = LaunchFacts {
         has_session: session.is_some(),
         recreated,
         cancelled: cancelled_in(domain, task),
-        transcript_found: !claude_task || session.as_deref().is_none_or(|session| claude_history::transcript(&conversation.native_environment, session, directory).is_some()),
+        transcript_found: !claude_task || session.as_deref().is_none_or(|session| claude_history::transcript_since(&conversation.native_environment, session, directory, &earlier).is_some()),
     };
     let LaunchDecision::Fresh(cause) = facts.decision() else { return Ok(Launch::Resumes) };
     if !ran_a_turn(&domain.state(), task) {

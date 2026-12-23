@@ -10,7 +10,7 @@ use alondra_domain_model::{
     Author, ChecklistMark, DeliveryTarget, DomainError, DomainState, EvidenceKind, Interaction, Scope, TaskId,
 };
 use alondra_engine_ports::worktrees::{
-    Git, Held, LaunchError, Listed, Protected, Recreated, Repository, TaskWorktree, Unregistrable, WorktreeOrigin, Workplace, Worktrees as Port,
+    Git, Held, LaunchError, Listed, Protected, Recreated, Relocated, Relocation, Repository, TaskWorktree, Unregistrable, WorktreeOrigin, Workplace, Worktrees as Port,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -56,6 +56,14 @@ struct State {
     next_commit: u64,
     /// The checkouts locked for an open task, by their key, and the task each lock names.
     locked: BTreeMap<PathBuf, String>,
+    /// Why the worktrees whose copy fails cannot be copied, by their top.
+    uncopyable: BTreeMap<PathBuf, String>,
+    /// What happens while the worktree at each top is copied.
+    during_copy: BTreeMap<PathBuf, Box<dyn FnOnce() + Send>>,
+    /// The worktrees whose original stays on disk once they moved.
+    originals_stay: BTreeSet<PathBuf>,
+    /// The worktrees copied so far, in order.
+    copied: Vec<PathBuf>,
 }
 
 /// A file of this name in a folder makes git impossible to launch anywhere under it.
@@ -234,6 +242,40 @@ pub fn repository(path: &Path) {
 /// Runs `meanwhile` while git next checks what the checkout at `top` holds.
 pub fn during_next_check(top: &Path, meanwhile: impl FnOnce() + Send + 'static) {
     state().during_check.insert(canonical(top), Box::new(meanwhile));
+}
+
+/// Runs `meanwhile` while the worktree at `top` is next copied to another folder.
+pub fn during_next_copy(top: &Path, meanwhile: impl FnOnce() + Send + 'static) {
+    state().during_copy.insert(canonical(top), Box::new(meanwhile));
+}
+
+/// Copying the worktree at `top` fails with `why` (`None`: it works again).
+pub fn copying_fails(top: &Path, why: Option<&str>) {
+    match why {
+        Some(why) => state().uncopyable.insert(canonical(top), why.to_owned()),
+        None => state().uncopyable.remove(&canonical(top)),
+    };
+}
+
+/// The original of the worktree at `top` stays on disk once it moves, as a daemon that stops before
+/// deleting it leaves it.
+pub fn original_stays(top: &Path) {
+    state().originals_stay.insert(canonical(top));
+}
+
+/// The worktrees under `root` whose copy began, in order.
+pub fn copies_under(root: &Path) -> Vec<PathBuf> {
+    let root = canonical(root);
+    state().copied.iter().filter(|top| top.starts_with(&root)).cloned().collect()
+}
+
+/// The folder of the repository at `repository` in the worktrees folder `root`, with its record.
+fn storage_of(root: &WorktreesRoot, repository: &Path) -> Result<PathBuf, String> {
+    let folder = ready(root)?.join(repository.file_name().unwrap_or_default());
+    std::fs::create_dir_all(&folder).map_err(|why| why.to_string())?;
+    let record = Repository { repository: repository.to_path_buf(), root: root.clone() };
+    std::fs::write(folder.join(RECORD), serde_json::to_vec(&record).unwrap()).map_err(|why| why.to_string())?;
+    Ok(folder)
 }
 
 /// How many times git was asked for the worktrees of the repository at `repo`.
@@ -765,6 +807,74 @@ impl Port for Worktrees {
             Ok(TaskWorktree::Removed { freed })
         })
     }
+    fn relocate<'a>(&'a self, from: &'a Path, relocation: &'a Relocation<'a>) -> Git<'a, Result<Relocated, String>> {
+        answer(async move {
+            let top = canonical(from);
+            let repository = repository_of(&top).filter(|_| top.join(".git").is_file()).ok_or_else(|| format!("{} is no linked worktree", from.display()))?;
+            let to = storage_of(relocation.root, &canonical(&repository))?.join(relocation.name);
+            if to.exists() {
+                return Err(format!("{} already exists", to.display()));
+            }
+            let freed = size_of(&top);
+            (relocation.room)(freed)?;
+            let meanwhile = {
+                let mut state = self.state();
+                state.copied.push(top.clone());
+                state.during_copy.remove(&top)
+            };
+            if let Some(meanwhile) = meanwhile {
+                meanwhile();
+            }
+            if let Some(why) = self.state().uncopyable.get(&top) {
+                return Err(why.clone());
+            }
+            let branch = self.branch_in(&top).await;
+            let key = key(&top);
+            let failed = |why: std::io::Error| format!("could not move {}: {why}", top.display());
+            std::fs::rename(&top, &to).map_err(failed)?;
+            self.state().places.insert(key.clone(), to.clone());
+            if let Err(why) = (relocation.record)(&to) {
+                std::fs::rename(&to, &top).map_err(failed)?;
+                self.state().places.insert(key, top);
+                return Err(why);
+            }
+            if std::fs::symlink_metadata(from).is_ok_and(|meta| meta.file_type().is_symlink()) {
+                std::fs::remove_file(from).map_err(failed)?;
+            }
+            let mut state = self.state();
+            state.checked_out.remove(&top);
+            if let Some(branch) = branch {
+                state.checked_out.insert(to.clone(), branch);
+            }
+            let commits = state.commits.remove(&top).unwrap_or_default();
+            state.commits.insert(to.clone(), commits);
+            let left = state.originals_stay.remove(&top).then(|| {
+                std::fs::create_dir_all(&top).unwrap();
+                std::fs::copy(to.join(".git"), top.join(".git")).unwrap();
+                "the daemon stopped".to_owned()
+            });
+            Ok(Relocated { path: to, freed, left })
+        })
+    }
+
+    fn finish_relocation<'a>(&'a self, from: &'a Path, to: &'a Path) -> Git<'a, Result<(), String>> {
+        answer(async move {
+            match (admin(from), admin(to)) {
+                (Some(old), Some(new)) if old == new => std::fs::remove_dir_all(from).map_err(|why| why.to_string()),
+                _ => Ok(()),
+            }
+        })
+    }
+
+    fn relocated_place<'a>(&'a self, from: &'a Path, root: &'a WorktreesRoot, name: &'a str) -> Git<'a, Result<PathBuf, String>> {
+        answer(async move {
+            let repository = self.stored(from).map(|record| record.repository)
+                .or_else(|| from.parent().filter(|parent| parent.ends_with(".claude/worktrees"))?.parent()?.parent().map(canonical))
+                .ok_or_else(|| format!("{} is not where Alondra keeps worktrees", from.display()))?;
+            Ok(storage_of(root, &repository)?.join(name))
+        })
+    }
+
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, _pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>> {
         answer(async move {
             if let Some(known) = known.filter(|known| known.join(".git").is_file()) {
@@ -783,11 +893,7 @@ impl Port for Worktrees {
             let inside = canonical(cwd).strip_prefix(&top).ok().filter(|inside| !inside.as_os_str().is_empty()).map(Path::to_path_buf);
             let dir = match root {
                 Some(root) => {
-                    let folder = ready(root).map_err(LaunchError::Storage)?.join(top.file_name().unwrap_or_default());
-                    std::fs::create_dir_all(&folder).map_err(|why| LaunchError::Storage(why.to_string()))?;
-                    let record = Repository { repository: top.clone(), root: root.clone() };
-                    std::fs::write(folder.join(RECORD), serde_json::to_vec(&record).unwrap()).map_err(|why| LaunchError::Storage(why.to_string()))?;
-                    folder.join(slug)
+                    storage_of(root, &top).map_err(LaunchError::Storage)?.join(slug)
                 }
                 None => top.join(".claude").join("worktrees").join(slug),
             };
@@ -1047,6 +1153,7 @@ mod tests {
     fn the_double_keeps_the_contract_of_the_macs_git() {
         let double = Worktrees::default();
         crate::contract::worktrees(&double, &repository);
+        crate::contract::relocation(&double, &repository);
         crate::contract::final_checks(&double, &repository, &slow, &alondra_domain_rules::Rules);
         crate::contract::saved_work(&double, &crate::contract::Saving {
             task_worktree: &testing::task_worktree, local_commit: &|top| { local_commit(top); }, push: &push, branch_exists: &branch_exists,

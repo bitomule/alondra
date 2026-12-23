@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! The SQLite journal behind the engine's `Journal` port.
 use super::*;
 use alondra_engine_ports::journal::account_move::Plan as AccountMovePlan;
@@ -225,6 +226,9 @@ impl Journal for DomainStore {
     fn user_push_handed(&self, interaction_ids: &[InteractionId]) -> Result<bool> { DomainStore::user_push_handed(self, interaction_ids) }
     fn user_push_history(&self, message_id: i64) -> Result<UserPushHistory> { DomainStore::user_push_history(self, message_id) }
     fn was_schedule_launch_failed(&self, request_id: &RequestId) -> Result<bool> { DomainStore::was_schedule_launch_failed(self, request_id) }
+    fn worktree_moves(&self, task_id: &TaskId) -> Result<Vec<alondra_engine_ports::worktrees::WorktreeMove>> { DomainStore::worktree_moves(self, task_id) }
+    fn worktree_moves_with_original(&self) -> Result<Vec<alondra_engine_ports::worktrees::WorktreeMove>> { DomainStore::worktree_moves_with_original(self) }
+    fn worktree_original_deleted(&mut self, step: &alondra_engine_ports::worktrees::WorktreeMove) -> Result<()> { DomainStore::worktree_original_deleted(self, step) }
     fn worktree_storage(&self, path: &str) -> Result<Option<records::Repository>> { DomainStore::worktree_storage(self, path) }
     fn worktree_storage_at(&self, path: &str) -> Result<Option<(std::path::PathBuf, records::Repository)>> { DomainStore::worktree_storage_at(self, path) }
     fn write_mark(&self) -> Result<(u64, Revision)> { DomainStore::write_mark(self) }

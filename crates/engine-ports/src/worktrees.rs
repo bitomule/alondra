@@ -136,6 +136,32 @@ impl Workplace {
 
 }
 
+/// One move of a task's worktree, kept so that what names the old folder finds the new one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorktreeMove {
+    pub path: String,
+    pub moved_to: String,
+}
+
+fn rebased(dir: &str, from: &str, to: &str) -> Option<String> {
+    let inside = Path::new(dir).strip_prefix(from).ok()?;
+    Some(if inside.as_os_str().is_empty() { to.to_owned() } else { Path::new(to).join(inside).to_string_lossy().into_owned() })
+}
+
+/// Where the folder that was `dir` is now, after `moves`, oldest first.
+pub fn moved(dir: &str, moves: &[WorktreeMove]) -> String {
+    moves.iter().fold(dir.to_owned(), |dir, step| rebased(&dir, &step.path, &step.moved_to).unwrap_or(dir))
+}
+
+/// Where the folder that is `dir` now was before each of `moves`, the last one first.
+pub fn earlier(dir: &str, moves: &[WorktreeMove]) -> Vec<PathBuf> {
+    let mut at = dir.to_owned();
+    moves.iter().rev().filter_map(|step| {
+        at = rebased(&at, &step.moved_to, &step.path)?;
+        Some(PathBuf::from(&at))
+    }).collect()
+}
+
 /// The storage folder a worktree outside its repository was made in, recorded beside it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Repository {
@@ -171,6 +197,22 @@ impl SessionWorktrees for EveryProvider {
         made.dedup();
         made
     }
+
+    fn follow(&self, conversations: &Conversations<'_>, from: &Path, to: &Path) -> Result<(), String> {
+        let providers: Vec<_> = self.0.read().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
+        providers.iter().try_for_each(|provider| provider.follow(conversations, from, to))
+    }
+}
+
+/// The worktrees `task` alone has, or gets back, where Alondra keeps worktrees and not in the folder
+/// `root`: those that have to move there.
+pub fn to_move<'a>(state: &'a DomainState, task: &'a alondra_domain_model::Task, root: &'a WorktreesRoot, worktrees: &'a dyn Worktrees) -> impl Iterator<Item = (&'a String, &'a alondra_domain_model::TaskWorktree)> {
+    task.worktrees.iter().filter(move |(path, worktree)| {
+        let dir = Path::new(path.as_str());
+        matches!(worktree.end, None | Some(alondra_domain_model::WorktreeEnd::ReleasedWhileIdle)) && !dir.starts_with(&root.path)
+            && (dir.parent().is_some_and(|parent| parent.ends_with(".claude/worktrees")) || worktrees.stored(dir).is_some())
+            && state.worktree_held_by_other(path, &task.id).is_none()
+    })
 }
 
 /// The folder name of a task's worktree, from its id or title.
@@ -209,6 +251,27 @@ impl Held {
             .into_iter().filter(|(count, _)| *count > 0).map(|(count, what)| format!("{count} {what}")).collect();
         format!("{} in {}", parts.join(" and "), top.display())
     }
+}
+
+/// Where a worktree moves, and what is asked before it is copied and once its copy is proven.
+pub struct Relocation<'a> {
+    pub root: &'a WorktreesRoot,
+    /// The name of its folder there.
+    pub name: &'a str,
+    /// Why a copy of so many bytes cannot be made now, if it cannot.
+    pub room: &'a (dyn Fn(u64) -> Result<(), String> + Send + Sync),
+    /// Records the new path, with git already pointing at it. Refused, everything goes back.
+    pub record: &'a (dyn Fn(&Path) -> Result<(), String> + Send + Sync),
+}
+
+/// A worktree that moved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Relocated {
+    pub path: PathBuf,
+    /// The space its original took.
+    pub freed: u64,
+    /// Why its original could not be deleted, if it could not: `finish_relocation` tries again.
+    pub left: Option<String>,
 }
 
 /// What the engine asks of git and the disk about task worktrees.
@@ -289,6 +352,13 @@ pub trait Worktrees: Send + Sync {
     fn recovery_directory_matches<'a>(&'a self, cwd: &'a Path, original: &'a Path) -> Git<'a, bool>;
     /// The worktree Alondra chose for the node, which it may delete with it.
     fn chosen(&self, workplace: &Workplace) -> Option<PathBuf>;
+    /// Moves the worktree at `from`, with everything in it, to another worktrees folder. One that
+    /// fails leaves the original whole and where it was.
+    fn relocate<'a>(&'a self, from: &'a Path, relocation: &'a Relocation<'a>) -> Git<'a, Result<Relocated, String>>;
+    /// Deletes what is left at `from` of the worktree recorded at `to`.
+    fn finish_relocation<'a>(&'a self, from: &'a Path, to: &'a Path) -> Git<'a, Result<(), String>>;
+    /// Where the worktree that was at `from`, whose folder is gone, is made again under `root`.
+    fn relocated_place<'a>(&'a self, from: &'a Path, root: &'a WorktreesRoot, name: &'a str) -> Git<'a, Result<PathBuf, String>>;
     /// The storage record beside a worktree made outside its repository.
     fn stored(&self, worktree: &Path) -> Option<Repository>;
     /// Puts back the record of a worktree's storage folder.

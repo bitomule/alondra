@@ -669,6 +669,13 @@ pub enum Command {
         path: String,
         end: WorktreeEnd,
     },
+    /// The worktree of the task at `path` is at `to` now, with everything it held: Alondra moved it
+    /// while no node had the task. One released while idle comes back at `to`.
+    MoveTaskWorktree {
+        task_id: TaskId,
+        path: String,
+        to: String,
+    },
     /// The node says it is still working on something after its PR merged (a deploy, a release);
     /// Alondra does not close its session while it says so. No reason ends it. `waits_for` names
     /// what that work waits on: Alondra wakes the node when it lands.

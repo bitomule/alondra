@@ -4,7 +4,7 @@ Feature: On a Mac with the worktree volume, new task worktrees are made only the
   worktree folder is configured, Alondra configures the folder "worktrees" of that volume by
   itself, when the service starts and before it creates a worktree, and never falls back to the
   repository. A Mac without the volume keeps worktrees in ".claude/worktrees" of the repository.
-  Worktrees that already exist are not moved.
+  Worktrees that open tasks already had elsewhere move there, as "existing-worktrees" says.
 
   @id:volume-is-used-without-a-setting @unit
   Scenario: A Mac with the volume and no setting uses the volume

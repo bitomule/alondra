@@ -80,7 +80,7 @@ impl AgentProvider for Claude {
     fn driver(&self) -> &'static str { "claude-agent-sdk" }
     fn instance_tag(&self) -> Option<&'static str> { None }
     fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), String> {
-        if request.require_history && !alondra_engine_ports::claude_history::available(request.native_environment, request.session.native(), request.directory) {
+        if request.require_history && alondra_engine_ports::claude_history::transcript_since(request.native_environment, request.session.native(), request.directory, request.earlier_directories).is_none() {
             return Err("The original Claude session history is unavailable in its native profile".into());
         }
         Ok(())

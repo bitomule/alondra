@@ -68,7 +68,8 @@ pub(super) fn session_of(domain: &dyn Runtime, task: &TaskId, stamp_conversation
 /// The session `conversation` records and Claude Code's transcript of it.
 fn located(domain: &dyn Runtime, task: &TaskId, stamp_conversation: &str, conversation: &Conversation) -> Result<(String, PathBuf), &'static str> {
     let session = session_of(domain, task, stamp_conversation)?;
-    let transcript = claude_history::transcript(&conversation.native_environment, &session, std::path::Path::new(&conversation.directory))
+    let earlier = super::earlier_directories(domain, task, &conversation.directory).map_err(|_| "where its folder was could not be read")?;
+    let transcript = claude_history::transcript_since(&conversation.native_environment, &session, std::path::Path::new(&conversation.directory), &earlier)
         .ok_or("Claude Code's transcript of the session was not found")?;
     Ok((session, transcript))
 }
