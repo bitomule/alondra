@@ -1,3 +1,4 @@
+// implements: outside-world
 //! A model of the Claude host: the Agent SDK host and the native Claude behind it, played in the
 //! test's own process. It speaks the daemon's wire protocol with the real codec and proofs on the
 //! connection it is given, and says what a Claude session says: the native messages the SDK

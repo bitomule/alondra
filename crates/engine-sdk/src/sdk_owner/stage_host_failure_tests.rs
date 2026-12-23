@@ -1,3 +1,4 @@
+// implements: task-close/session-change
 //! A change of role whose new execution was admitted keeps going when its host fails to start: the
 //! next look takes the host over again instead of aborting the change and leaving the execution
 //! without a host.
