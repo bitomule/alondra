@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d4bce164ad0bba7469c9f2c2b2a73744",
+      "fingerprint": "bdfdebf6044e7b14b3a106945ee4cf92",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -179,7 +179,7 @@
         {
           "role": "code",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "b493bbab53a2062fe56282b30edc1cec"
+          "digest": "3ed50a7ff9b42ea4cf35e760ea07b7ae"
         },
         {
           "role": "code",
@@ -302,6 +302,31 @@
           "digest": "3724e97f749e8cc1f6052a47b7ed42e4"
         },
         {
+          "role": "code",
+          "id": "tests/sandbox/BUILD.bazel",
+          "digest": "896d760e9480d6251726692a385a5a7e"
+        },
+        {
+          "role": "code",
+          "id": "tools/sandbox/src/journey/sdk.rs",
+          "digest": "183d7ba83a25e9ee3abceb1ce506b422"
+        },
+        {
+          "role": "code",
+          "id": "tools/sandbox/src/journey/sdk/decisions.rs",
+          "digest": "595a9d51d0f6846a75a902b9b8ead2c5"
+        },
+        {
+          "role": "code",
+          "id": "tools/sandbox/src/journey/sdk/relay.rs",
+          "digest": "729294736cbb068ea52a7a2b30ccdb5d"
+        },
+        {
+          "role": "code",
+          "id": "tools/sandbox/src/journey/session.rs",
+          "digest": "90a76733d2b8738c20f7e44271cdfee1"
+        },
+        {
           "role": "criteria",
           "id": "rule",
           "digest": "ceecab0ff45461283e095253e924cc1c"
@@ -316,7 +341,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-sonnet-5-6"
+    },
+    {
+      "fingerprint": "d4bce164ad0bba7469c9f2c2b2a73744",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "76443bf4e6fa14c501bb7807ba7a1ad2",
