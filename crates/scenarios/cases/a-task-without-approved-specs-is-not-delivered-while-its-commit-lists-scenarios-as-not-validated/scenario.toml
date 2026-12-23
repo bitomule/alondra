@@ -1,4 +1,4 @@
-# spec: task-flow/specs-without-stages/unvalidated-legacy-refused [unit]
+# implements: task-flow/specs-without-stages
 name = "in a project with specs, a task without stages and without approved specs is not delivered while the commit of its pull request lists scenarios as not validated, the refusal names them and names them again when it presents the same commit again, with the same interaction id or another, the agent validates them itself, and the delivery then goes through"
 max_virtual = "3h"
 
