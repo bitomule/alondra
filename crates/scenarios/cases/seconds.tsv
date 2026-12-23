@@ -60,6 +60,7 @@ login-expired-holds-only-its-account	1.22
 manually-opened-pr-is-never-adopted	0.89
 merge-of-resting-node-takes-over-once	13.75
 merge-waits-for-the-review-github-requires	0.57
+message-to-a-task-whose-inherited-folder-was-deleted	0.30
 moved-task-starts-without-a-relaunch-card	3.09
 moving-a-resting-task-to-another-account-leaves-no-card	2.00
 new-session-that-hit-the-limit-goes-on-itself	2.47
@@ -107,3 +108,4 @@ work-ended-nobody-woke	0.30
 bounded-api-recovery	1.22
 a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short	1.17
 a-validator-takes-what-it-could-not-run-to-the-implementer	3.0
+a-pull-request-opened-after-the-result-was-accepted-is-reviewed-and-its-task-closes	2.00

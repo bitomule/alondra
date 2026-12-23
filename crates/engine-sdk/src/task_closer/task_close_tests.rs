@@ -1648,7 +1648,7 @@ async fn closing_while_its_session_changes(slice: &crate::sdk_owner::fixtures::S
     slice.run(&crate::sdk_owner::fixtures::user(), "accept", Command::AcceptDelivery { presentation_id: "final".into(), targets });
     let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
     slice.domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, slice.domain.home(), &TASK.into(), host_directory,
-        crate::provider_transition::Anew::Fresh(alondra_domain_model::FreshSessionCause::TranscriptDeleted))).unwrap();
+        crate::provider_transition::Anew::Fresh { cause: alondra_domain_model::FreshSessionCause::TranscriptDeleted, directory: None })).unwrap();
     let title = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].title.clone();
     slice.run(&Actor::System, "cleanup-request", Command::TellNode {
         task_id: TASK.into(), text: alondra_domain_model::cleanup_request(&title, &TASK.into(), &[]), from_user: false, answers: None,
