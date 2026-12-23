@@ -1,3 +1,4 @@
+// implements: node-calls/agent-texts
 //! What a launch of a task's node is made of, below the engine's subsystems: the mission it starts
 //! with, the context a next node carries on from, the checks of the choices it was asked with, and
 //! the worktree it owns from the start.
@@ -193,7 +194,7 @@ pub fn producer_prompt(
         String::new(),
         "## Your Alondra task".into(),
         String::new(),
-        format!("This work is Alondra task {task}; pass it as task_id to the Alondra tools. Your terminal does not reach {user}: only the Alondra tools do, and {user}'s answers are typed into this session. Use `ask` for a decision and end your turn after it; {planning}. Use `request_action` for something {user} does outside Alondra, and `publish_information` for a finding {user} should read now. When you are done, deliver it with `present_result` and is_final true (the answer in body, files in attachments, a PR you registered or a document revision in targets) and end your turn: {user} accepts it in Alondra. A file or a final message left in this session is not a delivery."),
+        format!("This work is Alondra task {task}; pass it as task_id to the Alondra tools. Your terminal does not reach {user}: only the Alondra tools do, and {user}'s answers are typed into this session. Use `ask` for a decision and end your turn after it; {planning}. Use `request_action` for something {user} does outside Alondra. When you are done, deliver it with `present_result` and is_final true (the answer and your findings in body, files in attachments, a PR you registered or a document revision in targets) and end your turn: {user} accepts it in Alondra. A file or a final message left in this session is not a delivery."),
         String::new(),
     ];
     if author == MissionAuthor::Orchestrator {

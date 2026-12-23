@@ -1,3 +1,4 @@
+// implements: node-calls/agent-texts
 //! The options a user picks when asking for new work: two built in (how PRs are handled and the
 //! effort), and any number the user declares in `options.toml`, globally or per project.
 
@@ -827,7 +828,7 @@ impl Resolved {
             return note;
         }
         if self.effort == AUTO {
-            "Effort is auto: choose the model and effort per task after splitting. Opus whenever the task touches interface with interaction, a state machine, concurrency or races, session or security, a cause nobody has found or an intermittent test, design, stored data (formats or migrations), or its specification does not name the files, states and edge cases; sonnet (no effort) for an implementation phase whose approved plan names the files and the test, a mechanical rename, copy that must be checked against the code, documentation drawn from the code, or a release; opus with effort medium for everything else; opus with effort high for architecture design, a hard bug or a migration with difficult invariants; fable only after an opus node failed at the task. When in doubt, use opus. Request size or importance does not raise every task.".into()
+            "Effort is auto: once you know the tasks, choose the model and effort of each one as «Choose the model and effort for each task» in your skill says.".into()
         } else {
             format!("Effort {} was chosen by {user} and is binding: do not pass model or effort.", self.effort)
         }
@@ -1037,16 +1038,14 @@ on = "Run /review-loop before the merge."
         }
     }
 
+    // spec: node-calls/agent-texts/auto-effort-follows-the-skill [unit]
     #[test]
-    fn the_effort_note_sends_the_cases_sonnet_takes_and_the_cases_that_stay_with_opus() {
+    fn with_effort_auto_the_note_leaves_the_model_to_the_orchestrators_skill() {
         let note = OptionsFile::default().resolve(None, &BTreeMap::new()).unwrap().effort_note("Alice");
-        for sonnet in ["approved plan names the files and the test", "mechanical rename", "checked against the code", "documentation drawn from the code", "a release"] {
-            assert!(note.contains(sonnet), "{sonnet}: {note}");
+        assert!(note.contains("«Choose the model and effort for each task» in your skill"), "{note}");
+        for model in ["opus", "sonnet", "haiku", "fable"] {
+            assert!(!note.to_lowercase().contains(model), "{model}: {note}");
         }
-        for opus in ["state machine", "concurrency", "intermittent test", "design", "stored data", "When in doubt, use opus"] {
-            assert!(note.contains(opus), "{opus}: {note}");
-        }
-        assert!(!note.contains("already written down"), "{note}");
     }
 
     #[test]

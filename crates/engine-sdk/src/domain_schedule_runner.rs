@@ -925,6 +925,16 @@ mod tests {
         assert!(!prompt.contains("`report`"), "the old tool does not exist for this session: {prompt}");
     }
 
+    // spec: node-calls/agent-texts/start-text-names-usable-tools [unit]
+    #[test]
+    fn the_text_a_node_starts_with_names_only_tools_a_node_can_use() {
+        let resolved = OptionsFile::default().resolve(None, &BTreeMap::new()).unwrap();
+        let prompt = producer_prompt("Analyse the mods", MissionAuthor::Orchestrator, &resolved, &TaskId::from("t-mods"), alondra_core::options::Approach::Solo);
+        let named: std::collections::BTreeSet<&str> = prompt.split('`').skip(1).step_by(2).collect();
+        assert_eq!(named, std::collections::BTreeSet::from(["EnterPlanMode", "ExitPlanMode", "ask", "present_result", "request_action"]), "{prompt}");
+        assert!(prompt.contains("the answer and your findings in body"), "{prompt}");
+    }
+
     /// Task t-web-single-source-plan: the orchestrator's mission said «Decisión previa de David»
     /// and the node took it as David's own words.
     #[test]

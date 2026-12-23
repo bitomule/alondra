@@ -5,7 +5,7 @@ in [`AGENTS.md`](../../AGENTS.md).
 
 ## Validation
 
-- `alondra spec validate` is the done-check before committing: it must list nothing on the exact
+- `alondra spec validate` is the done-check of a delivery: it must list nothing on the exact
   commit you push, as CI sees it ("Specs" below). It also lists every changed file no spec covers, as the delivery,
   CI and a release do: passing Bazel tests do not stand in for a spec. Whoever touches a file without one
   adds it in the same pull request: a comment that names the component that answers for it
