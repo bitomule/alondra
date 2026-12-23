@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b18ec1ab16084f84c7b1e2fbfc0e8bee",
+      "fingerprint": "915e64647b01046345ecda4cfbb2c060",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/daemon-server/src/domain_delivery.rs",
-          "digest": "102d31d2c92644ff4ca372a115b1d7f9"
+          "digest": "7bb549ff6c650f06209fe82f8ebabca0"
         },
         {
           "role": "code",
@@ -49,7 +49,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/command.rs",
-          "digest": "8a799834fb5e6921a069f95eeecfc5ba"
+          "digest": "a56d5ca631ac288a5ffe51022663fe5f"
         },
         {
           "role": "code",
@@ -59,17 +59,17 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "6f131257ae2883a452ce0d68547ed11b"
+          "digest": "284f7a30c117e6d90d61822bbd415fbe"
         },
         {
           "role": "code",
           "id": "crates/domain-model/src/node_machine.rs",
-          "digest": "0ec63df1b6340720fca3acaf6c32dead"
+          "digest": "9c2c7920c44a0142c010a3214b1d5f47"
         },
         {
           "role": "code",
           "id": "crates/domain-model/src/read_index.rs",
-          "digest": "3f2658eac94c105f742630c83a28994f"
+          "digest": "cad8ca8256e336de6c20c59a91e64866"
         },
         {
           "role": "code",
@@ -79,12 +79,12 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/situation.rs",
-          "digest": "d55796dc285cd08c679dbbda9822e291"
+          "digest": "8f4a689cdbdfbdab02d9882db0ec4df4"
         },
         {
           "role": "code",
           "id": "crates/domain-model/src/slot.rs",
-          "digest": "c2453d3b726cca23e62d4be30b32a8a5"
+          "digest": "00ff1f2c5b56851a5db1dcc4efce7e66"
         },
         {
           "role": "code",
@@ -114,7 +114,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/ownership_tests.rs",
-          "digest": "49f6b1a666899fbbe150c0a2822285fc"
+          "digest": "1f9f39b33eea4c94c7188f8f7813cd97"
         },
         {
           "role": "code",
@@ -154,7 +154,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/situation_tests.rs",
-          "digest": "0796c66b74726ec109d4f90e241947d2"
+          "digest": "703d6509802b61c03ae5d1515612f2ea"
         },
         {
           "role": "code",
@@ -164,7 +164,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/transition_cost_tests.rs",
-          "digest": "5f05d4c6eb92ee80caad1643f388c0b3"
+          "digest": "cfbb83434a73aea852d1eb1ac921d354"
         },
         {
           "role": "code",
@@ -173,8 +173,18 @@
         },
         {
           "role": "code",
+          "id": "crates/engine-admission/proptest-regressions/admission/tests.txt",
+          "digest": "319ddfef6b15294f94380cda48e99412"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-admission/src/machine_hooks.rs",
+          "digest": "a1cf2c54a32a862ff12f9161bcf85d32"
+        },
+        {
+          "role": "code",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "704f54d6de20ff3a79c88b5dc30b1056"
+          "digest": "b66664ebe83bc53c9dbb798df8cf2107"
         },
         {
           "role": "code",
@@ -189,7 +199,7 @@
         {
           "role": "code",
           "id": "crates/engine-sdk/src/auto_launch/tests.rs",
-          "digest": "cb3684bd6e858d1676988e1999f6eacd"
+          "digest": "12b77151e0e5926dbf9977bede9418b5"
         },
         {
           "role": "code",
@@ -199,7 +209,7 @@
         {
           "role": "code",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "1b45a541743fb8525e049ac3c3037499"
+          "digest": "1d6d1567cd6466977fa31d5dfaf8d3ac"
         },
         {
           "role": "code",
@@ -228,8 +238,23 @@
         },
         {
           "role": "code",
+          "id": "crates/machine-model/BUILD.bazel",
+          "digest": "95ccea04b0933d61800a0de060218774"
+        },
+        {
+          "role": "code",
           "id": "crates/machine-model/src/lib.rs",
-          "digest": "677c23f276d006d9e3c28f07a4274ba8"
+          "digest": "ba9ada059f8b741aa6307cc82c132595"
+        },
+        {
+          "role": "code",
+          "id": "crates/machine-model/src/world.rs",
+          "digest": "9665694697cf0459390d6d655060c84b"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml",
+          "digest": "bde1242c5a66586130dbb3741ed94e2f"
         },
         {
           "role": "code",
@@ -259,22 +284,22 @@
         {
           "role": "code",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "c35a587e081f067baad8ed91eab2afe2"
+          "digest": "1fd1117e85038faee23392bd8b842203"
         },
         {
           "role": "code",
           "id": "crates/store-sqlite/src/repository.rs",
-          "digest": "fa1e36d0e990615ecd0eb1421971be60"
+          "digest": "b66bf26b872bbcd0dc881b3e4ca1f752"
         },
         {
           "role": "code",
           "id": "crates/store-sqlite/src/repository/schedule_tests.rs",
-          "digest": "1fb145f7e8234f9c2b97f267b6ea7060"
+          "digest": "7d549eda0f18e763053fcf0764396a7b"
         },
         {
           "role": "code",
           "id": "crates/store-sqlite/src/schedule_acceptance_tests.rs",
-          "digest": "3fb76a0f0a38668df2c52beb2ae16f5a"
+          "digest": "1928be9ee7f838c479e6401bc585e126"
         },
         {
           "role": "code",
@@ -342,6 +367,12 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "b18ec1ab16084f84c7b1e2fbfc0e8bee",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-opus-5-6"
     },
     {
