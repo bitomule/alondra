@@ -79,7 +79,7 @@ pub use validation::{DeclaringTest, DeliveredCapture, DeliveredScenario, Deliver
 pub use host_outcome::*;
 pub use session_recovery::*;
 pub use running_reason::{RunningReason, TurnHold};
-pub use slot::OverTheLimit;
+pub use slot::{CameBack, OverTheLimit, Returns};
 pub use card_contract::*;
 pub use checklist::*;
 pub use cited_files::*;

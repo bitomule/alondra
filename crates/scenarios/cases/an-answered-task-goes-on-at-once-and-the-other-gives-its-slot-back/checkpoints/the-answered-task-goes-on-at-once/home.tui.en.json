@@ -34,7 +34,7 @@
       {
         "id": "tasks",
         "label": "Tasks",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -54,7 +54,7 @@
       {
         "id": "other_waiting",
         "label": "waiting",
-        "value": 0
+        "value": 1
       }
     ],
     "gauges": [

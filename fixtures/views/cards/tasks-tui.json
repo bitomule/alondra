@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks",
   "client": "tui",
-  "version": "vbda804fee7ed70a2",
+  "version": "vd271234d043b5400",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
@@ -328,7 +328,7 @@
               },
               "icon": "task",
               "title": "Refresh the App Store screenshots",
-              "subtitle": "Starts when there is room",
+              "subtitle": "1st of 1 · Starts when there is room",
               "badges": [
                 {
                   "text": "Waiting",

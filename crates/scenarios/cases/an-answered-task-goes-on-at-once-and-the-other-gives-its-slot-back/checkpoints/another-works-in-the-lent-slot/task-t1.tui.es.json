@@ -329,7 +329,7 @@
       {
         "id": "tasks",
         "label": "Tareas",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -349,7 +349,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 0
+        "value": 1
       }
     ],
     "gauges": [

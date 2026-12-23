@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks?section=finished&after=0",
   "client": "ios",
-  "version": "v498497ba21d895c7",
+  "version": "v61d745a1625bc829",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
@@ -391,7 +391,7 @@
                 {
                   "id": "activity",
                   "icon": "notice",
-                  "title": "Arranca cuando haya sitio",
+                  "title": "1.º de 1 · Arranca cuando haya sitio",
                   "depth": 0,
                   "struck": false
                 }

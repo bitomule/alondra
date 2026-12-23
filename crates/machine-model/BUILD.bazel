@@ -26,6 +26,7 @@ incremental_rust_test(
         "//crates/engine-sdk:engine_sdk",
         "//crates/domain:domain",
         "//crates/foundation:foundation",
+        "//crates/views:views",
         "@crates//:proptest",
         "@crates//:serde_json",
     ],

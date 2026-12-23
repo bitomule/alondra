@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks?section=finished&after=0",
   "client": "ios",
-  "version": "v18e00b9d5ef0653c",
+  "version": "vb9d8d33339207259",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
@@ -391,7 +391,7 @@
                 {
                   "id": "activity",
                   "icon": "notice",
-                  "title": "Starts when there is room",
+                  "title": "1st of 1 · Starts when there is room",
                   "depth": 0,
                   "struck": false
                 }

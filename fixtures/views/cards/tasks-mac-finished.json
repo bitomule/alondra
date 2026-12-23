@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks?section=finished&after=0",
   "client": "mac",
-  "version": "vbfc0ee0d1bee9e82",
+  "version": "v411d39d0f36325d8",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
@@ -330,7 +330,7 @@
               },
               "icon": "task",
               "title": "Refresh the App Store screenshots",
-              "subtitle": "Starts when there is room",
+              "subtitle": "1st of 1 · Starts when there is room",
               "badges": [
                 {
                   "text": "Waiting",

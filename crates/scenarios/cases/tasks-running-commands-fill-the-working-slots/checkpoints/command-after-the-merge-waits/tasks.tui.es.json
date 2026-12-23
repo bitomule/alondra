@@ -200,7 +200,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Limpiando antes de cerrar · Speed up the core build",
+              "subtitle": "1.º de 1 · Limpiando antes de cerrar · Speed up the core build",
               "title": "Fix the flaky login test",
               "worktrees": [
                 "<scenario>/repos/t-b/.claude/worktrees/t-b"
