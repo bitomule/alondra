@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "707fbfeef2b4fc9111ac63c3330af968",
+      "fingerprint": "0a04946ce3ec36ae7c0381d3379c8a48",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
-          "digest": "9541f918136e149c6e905b6078a5572f"
+          "digest": "edea9fd18627472ee3d078599b9d8552"
         }
       ]
+    },
+    {
+      "fingerprint": "707fbfeef2b4fc9111ac63c3330af968",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b591c045b69e9b398c5f483d4356d7a5",
