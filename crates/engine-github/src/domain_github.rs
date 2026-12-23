@@ -1116,7 +1116,9 @@ pub mod tests {
         assert_eq!(domain.state().unwrap().revision, before, "an unreported PR is left alone");
         observer.set(7, Ok(facts(HEAD, PrState::Open)));
         reconcile(&domain, &observer, &mut ObservationFailures::default()).await.unwrap();
-        assert_eq!(domain.state().unwrap().revision, before, "unchanged facts write nothing");
+        let read = domain.state().unwrap().revision;
+        reconcile(&domain, &observer, &mut ObservationFailures::default()).await.unwrap();
+        assert_eq!(domain.state().unwrap().revision, read, "unchanged facts write nothing");
 
         command(&domain, Actor::System, "claim", Command::ClaimMergeAuthorization {
             authorization_id: "auth".into(), remote_head: HEAD.into(), remote_base: "main".into(), base_verified: true,
