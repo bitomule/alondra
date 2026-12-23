@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "af606e2c7438fd68ff27794190b98a33",
+      "fingerprint": "67a9d2408d6583e6db789091e81d3240",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "BUILD.bazel",
-          "digest": "12a40138896233a5dee56add45291237"
+          "digest": "83fcac05baac160ff0ef424fa8a64eea"
         },
         {
           "role": "implementation",
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/alondrad/src/assemble.rs",
-          "digest": "e3470ba845734a922127767567c02774"
+          "digest": "45e33d398e9f4087cae2517db242a963"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/BUILD.bazel",
-          "digest": "f343f58d2f8bffcaa26555d0a0cb2b4c"
+          "digest": "8af0508947abe839f9165c2b1c3251b0"
         },
         {
           "role": "implementation",
@@ -124,7 +124,7 @@
         {
           "role": "implementation",
           "id": "crates/github-gh/BUILD.bazel",
-          "digest": "6e2ad41a73f97e18eafdb238cbf50e81"
+          "digest": "443b43d8c80174e1dee7cd5082f6af48"
         },
         {
           "role": "implementation",
@@ -217,6 +217,11 @@
           "digest": "c344820b56341f75db4cca31cefd2704"
         }
       ]
+    },
+    {
+      "fingerprint": "af606e2c7438fd68ff27794190b98a33",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "66e63b4a3e42913baa693d8fd4217055",
@@ -525,11 +530,6 @@
     },
     {
       "fingerprint": "5572f8f8fb906e841f3b40ee1b83b493",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "e7b1f8d74962d44b7e01aeb1e85d9696",
       "verdict": "met",
       "evidence": []
     }

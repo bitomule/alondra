@@ -1,0 +1,147 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ca7f0909bce508567957a56bc1fe0c81",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "Makefile",
+          "digest": "bc4153215d65353946f491f355451d8e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/BUILD.bazel",
+          "digest": "01ab29a9a6565ac675e9d877ae1453e8"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/BUILD.bazel",
+          "digest": "206d225ee582ac88b33d8dc5ecb288ae"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Fixtures/BUILD.bazel",
+          "digest": "2b86dafbb700293190618aa113adb0e7"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/MacSnapshots/BUILD.bazel",
+          "digest": "e22d32f6955dbb28e55b0a488d7832e1"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/BUILD.bazel",
+          "digest": "56c6e62b3bd53c94db782170d910bb03"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/BUILD.bazel",
+          "digest": "6cf4f31cd866281011a8e27a0f3dc942"
+        },
+        {
+          "role": "implementation",
+          "id": "bazel/env/BUILD.bazel",
+          "digest": "aac8c3897f2037c4ff408600433e9455"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/BUILD.bazel",
+          "digest": "3d9777345bcc32872dc7ea437fae5786"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli/BUILD.bazel",
+          "digest": "fd79b038200389505f6551db02a0552a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/BUILD.bazel",
+          "digest": "9807b8e4254eefd77af98f4750a49f5d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/BUILD.bazel",
+          "digest": "457e3408b83974cdda5640e31eeeb659"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-admission/BUILD.bazel",
+          "digest": "8bac0dc76349045abebbd744593a4c3f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel-api/BUILD.bazel",
+          "digest": "4b3ce253444e7990fe4a13deb07fdb38"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel/BUILD.bazel",
+          "digest": "f96e1171f3abcef51fc826a7d84b3c21"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/BUILD.bazel",
+          "digest": "8f2fb12bc6dcdb78f8ae475a4203011f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/BUILD.bazel",
+          "digest": "fbe23418084ef73d198f16543123b915"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-worktrees/BUILD.bazel",
+          "digest": "5464b88d804238b31dadbe69b15b3980"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-claude/BUILD.bazel",
+          "digest": "f3e56caac4caad2c7a3c0b1ee56aee98"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/BUILD.bazel",
+          "digest": "5094ac299b383b935db500eebe087caa"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/BUILD.bazel",
+          "digest": "4cae7217a019aaa241214974ea204189"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "2241d4b4d82fe8050a8e9e29319ef7de"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "tools/tests/test_build_files_by_folder.py",
+          "digest": "47622ada51e140b55733128aaf53ae01"
+        }
+      ]
+    }
+  ]
+}

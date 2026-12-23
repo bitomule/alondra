@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c8ceaa89ed337a4b5d778912b5ee3255",
+      "fingerprint": "7a8a0518a98a5fd9c75f23f466296693",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-mcp/BUILD.bazel",
-          "digest": "88ce422f91c46ef6ccd720b4e0723c3e"
+          "digest": "b01d3ac9d1ef652dbb3fe57248e14c8c"
         },
         {
           "role": "implementation",
@@ -57,6 +57,11 @@
           "digest": "ab05c61099f27a45931809684afe8a72"
         }
       ]
+    },
+    {
+      "fingerprint": "c8ceaa89ed337a4b5d778912b5ee3255",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e421654775d2e5da26c8d86725c568f0",

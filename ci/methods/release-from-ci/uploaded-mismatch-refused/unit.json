@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c637387fec500f386aa833425e18e951",
+      "fingerprint": "50b4a5d03fc49cc0c719c586380b5abc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "92c48479bba95893f7b34473907722b2"
+          "digest": "4cae7217a019aaa241214974ea204189"
         },
         {
           "role": "meaning",
@@ -97,6 +97,11 @@
           "digest": "47c8694a42544927c02f2a8cf6e02f82"
         }
       ]
+    },
+    {
+      "fingerprint": "c637387fec500f386aa833425e18e951",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c1c88a74b83014d983874ca71218d890",

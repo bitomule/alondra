@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4278cad6373bd1a4cd7619e854877df1",
+      "fingerprint": "1f6d1b2c8488f015af1faeef71081a18",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/BUILD.bazel",
-          "digest": "f3aa5d66d868df9288f75a559ea29a58"
+          "digest": "a77dfd779f056a1b118146d641bee9fe"
         },
         {
           "role": "implementation",
@@ -102,6 +102,11 @@
           "digest": "f961c8de9fef9b52c3bbdb036ec99638"
         }
       ]
+    },
+    {
+      "fingerprint": "4278cad6373bd1a4cd7619e854877df1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "38829bc9b000ef1eff88b96496e719f3",
@@ -410,11 +415,6 @@
     },
     {
       "fingerprint": "3856f5d279084fdbe2ab857147ff18df",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ae6de0e6d9867403c5ec59a54322bfb6",
       "verdict": "met",
       "evidence": []
     }

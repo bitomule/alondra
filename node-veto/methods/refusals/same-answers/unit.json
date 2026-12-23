@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "93f0e3ea2572bced1a5703c4d864d5d7",
+      "fingerprint": "57f01d70cf41422bfb08ed383c10d90c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/alondrad/BUILD.bazel",
-          "digest": "1084b2f1d8f232d41667c487ee485800"
+          "digest": "f9f4395679da03e565d53ede851b6201"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/src/agent.rs",
-          "digest": "d7e5abdeb130cdac923501b3145aced1"
+          "digest": "36cab5b9ec91d44cecdebaf782d0cf5f"
         },
         {
           "role": "implementation",
@@ -87,6 +87,11 @@
           "digest": "54384e24a69b98124b0c2d1d58d3407c"
         }
       ]
+    },
+    {
+      "fingerprint": "93f0e3ea2572bced1a5703c4d864d5d7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8415a546d2b5d70ee0aa6223a207637c",
