@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6dad86404b1257736d65d748079f04ac",
+      "fingerprint": "550da5b129fed4a91aee1997e3211dad",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "5d7da43a44d1c418ae7e80cffded646f"
+          "digest": "50400aafab885576eeb60431c8c79edd"
         },
         {
           "role": "implementation",
@@ -54,17 +54,17 @@
         {
           "role": "implementation",
           "id": "deploy/brew/tests/fakes/programs.py",
-          "digest": "9a69405077edab31807f37797fa0bb3b"
+          "digest": "c4621d38359f23e066e167ab188a80e2"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/upgrade-rehearsal.py",
-          "digest": "16bc9d2488d6c0693dea34280ca95b3a"
+          "digest": "8a3d56dd637bfd1915bb9265a90d6536"
         },
         {
           "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
-          "digest": "7a22877d3e1fe81e4dc9edfd28bd777d"
+          "digest": "4f9221d8ddcd068d502f49acc2089c1a"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
+          "digest": "72d1f6f90a00df556e3f31532f7705da"
         },
         {
           "role": "runner",
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_local_release.py",
-          "digest": "49823dab1db12b3d0105a885e051dc09"
+          "digest": "0973f875563ce5add1b6264798455728"
         }
       ]
+    },
+    {
+      "fingerprint": "6dad86404b1257736d65d748079f04ac",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d79e985c0de017aeb747b3e0d5b7f4a0",

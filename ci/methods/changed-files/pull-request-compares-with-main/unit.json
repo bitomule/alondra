@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f9679141d1c2e8560e507447d2cc2e05",
+      "fingerprint": "7ac7e29755ae9cb83df3cf7489d62a11",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,12 +34,12 @@
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "5d7da43a44d1c418ae7e80cffded646f"
+          "digest": "50400aafab885576eeb60431c8c79edd"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/tests/fakes/programs.py",
-          "digest": "9a69405077edab31807f37797fa0bb3b"
+          "digest": "c4621d38359f23e066e167ab188a80e2"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "def3a7ac0eda4a1c57bc4e2b11089e23"
+          "digest": "92c48479bba95893f7b34473907722b2"
         },
         {
           "role": "meaning",
@@ -59,7 +59,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "dad07d8ded53e854aa2bbc1c9ff222ad"
+          "digest": "72d1f6f90a00df556e3f31532f7705da"
         },
         {
           "role": "runner",
@@ -69,9 +69,14 @@
         {
           "role": "test",
           "id": "tools/tests/test_ci.py",
-          "digest": "478981f7f7369921a771588eb29b3586"
+          "digest": "67d85d9f5ce4a924c702eeaa24c65191"
         }
       ]
+    },
+    {
+      "fingerprint": "f9679141d1c2e8560e507447d2cc2e05",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "76981d084fc7e788d8fb7bfc0aa91834",
