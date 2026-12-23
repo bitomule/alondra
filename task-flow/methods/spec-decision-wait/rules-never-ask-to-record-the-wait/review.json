@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7146e29103506fecbb511f7c7b6b1e6f",
+      "fingerprint": "76443bf4e6fa14c501bb7807ba7a1ad2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -94,7 +94,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "95bc184090496fc06a0aa3faa319b797"
+          "digest": "5a0b4ca25ab7855300dc63543013e3b6"
         },
         {
           "role": "code",
@@ -199,7 +199,7 @@
         {
           "role": "code",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "176e49b422ac371bcc460d20e1bbd225"
+          "digest": "1b45a541743fb8525e049ac3c3037499"
         },
         {
           "role": "code",
@@ -299,7 +299,7 @@
         {
           "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > The tools",
-          "digest": "3724e97f749e8cc1f6052a47b7ed42e4"
+          "digest": "453a55ed51f4a3e794bdbbad7a42447f"
         },
         {
           "role": "criteria",
@@ -317,6 +317,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "7146e29103506fecbb511f7c7b6b1e6f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4f2c98971bbcb2bff679d2d6a8f6f6fc",
