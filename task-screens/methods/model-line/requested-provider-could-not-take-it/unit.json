@@ -2,54 +2,39 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1942d92c565aad0f3648eb242b6692ac",
+      "fingerprint": "d499c49c45a059217f08d72ea32148d3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/screens.rs",
-          "digest": "91885d6dde89a0b24dc0e39978630740"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-engine/src/wiring/metrics_tests.rs",
-          "digest": "76b311ce41a87675d3be83be127fab10"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/engine-live/src/sdk_live.rs",
-          "digest": "972564499c6bcb5de1ec981397b6879d"
+          "digest": "78c6b22c25d59266242755dda0ffc0b3"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/common.rs",
-          "digest": "70d2522f0c7bb406817fecc38e3bcd8e"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/views/src/sidebar.rs",
-          "digest": "0111d74a1433309866401136809f5048"
+          "digest": "b0764afc4201b761a3253ff9e5d29f72"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/task_node.rs",
-          "digest": "a3eda8383df3f22afbe724209aeeaaf4"
+          "digest": "429b2574afe40adc2b2561fcf0ae81b5"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/task_state.rs",
-          "digest": "9c948f26405d82c4a974efa6ff3f528e"
+          "digest": "679eb6bc9d8179814e6ede86c4b8181a"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "6f8159c93affdc3e2c0b8f5c4d216ef2"
+          "digest": "f515c480ffbb4fdb7c4be1f36c5d6a5a"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "4f20fc8369992255617fe685a117a992"
+          "digest": "3ad050394e2ded3836b5c2b7dbc3eba4"
         },
         {
           "role": "runner",
@@ -59,9 +44,14 @@
         {
           "role": "test",
           "id": "crates/views/src/task_screens_tests.rs",
-          "digest": "2e5352534cd9e4bfba3d60c3d2920126"
+          "digest": "fd8ccbd3c239991038373dac447c468f"
         }
       ]
+    },
+    {
+      "fingerprint": "1942d92c565aad0f3648eb242b6692ac",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "642d569c3a160d046e8f5a84636c755a",

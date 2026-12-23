@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2abf359bbc6230c66edafe973f08f0cd",
+      "fingerprint": "796c54ee2dffa78b8aa1995953ee3875",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -25,11 +25,6 @@
           "role": "implementation",
           "id": "crates/spec-cli/Cargo.toml",
           "digest": "c3375705c0257ccb682c6db7601c58ea"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-cli/src/back.rs",
-          "digest": "7e6f6272759085464f5a6cb56a2c04e1"
         },
         {
           "role": "implementation",
@@ -59,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/lib.rs",
-          "digest": "9a510be8647c6f87697f5278f1b2a173"
+          "digest": "5086045cf9efafec07d93a621d5eeb13"
         },
         {
           "role": "implementation",
@@ -69,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/probata_project.rs",
-          "digest": "89cf5d7f025724b1070bebc6df1e3743"
+          "digest": "d9c62f06bc0020e80dd2809f08ad5dbb"
         },
         {
           "role": "implementation",
@@ -84,7 +79,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "4f20fc8369992255617fe685a117a992"
+          "digest": "3ad050394e2ded3836b5c2b7dbc3eba4"
         },
         {
           "role": "runner",
@@ -94,9 +89,14 @@
         {
           "role": "test",
           "id": "crates/spec-cli/src/replay_tests.rs",
-          "digest": "281f37a3b0b7d2fa345066bd34c757ab"
+          "digest": "3c2dcaf69f9ac3d45a4c5de4f67e1f10"
         }
       ]
+    },
+    {
+      "fingerprint": "2abf359bbc6230c66edafe973f08f0cd",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "21924aad141d007e0c7191b04dd5758b",

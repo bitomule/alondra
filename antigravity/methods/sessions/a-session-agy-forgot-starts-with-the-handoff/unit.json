@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "20be9f61047995aab68790fc8ec42d74",
+      "fingerprint": "87430c79a35c40b95080fc411d8f939a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "bddf95d1baaa9218a07985da137e915a"
+          "digest": "adc5ec213e66a01c8a629b03bf41611a"
         },
         {
           "role": "implementation",
@@ -50,11 +50,6 @@
           "role": "implementation",
           "id": "crates/engine-live/src/antigravity_live.rs",
           "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "aa9e4615e66560612a0e5f83382c7b42"
         },
         {
           "role": "implementation",
@@ -79,17 +74,17 @@
         {
           "role": "implementation",
           "id": "crates/system/src/antigravity_account.rs",
-          "digest": "604d3166d37d481a037095227b10c3d8"
+          "digest": "c03f3cea94d2059c61e2990b0c3c0deb"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "29dfa234349ebd56d21c6c5301c2bcf6"
+          "digest": "a6c8fd5382bc2d2b00a5ed7f0b42c3e2"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "4f20fc8369992255617fe685a117a992"
+          "digest": "3ad050394e2ded3836b5c2b7dbc3eba4"
         },
         {
           "role": "runner",
@@ -99,14 +94,19 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests.rs",
-          "digest": "bfeb9acca0f8872e7281da7eae5db7d9"
+          "digest": "0c931df807e915d9f54896b0cb63f61f"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/antigravity-forgotten-session-handoff/scenario.toml",
-          "digest": "63be4b76628749be5b21053cfc09b9ca"
+          "digest": "9bc0a53436dc8debeaeb023c277d0746"
         }
       ]
+    },
+    {
+      "fingerprint": "20be9f61047995aab68790fc8ec42d74",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "757fe7569c982107e06d7e852f918800",

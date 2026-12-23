@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b1cd8a6ae36935df4a338b129257cf17",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/activity.rs",
+          "digest": "38846010c5b14b9e79d33e286c716ce1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/auth.rs",
+          "digest": "75585c3d0928702c33f21902f92af63e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/lib.rs",
+          "digest": "882ab6b51e486d79456430032c06cff9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/operator.rs",
+          "digest": "538b9a61fc1871840005ef5760efc2cb"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/architecture/relay-operator-api.md#Relay operator API",
+          "digest": "52ed9718c060604947fc1af034de7f91"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "f565efcfd2dba02c9021e9e7bb9232c4"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "3ad050394e2ded3836b5c2b7dbc3eba4"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/relay/src/operator_tests.rs",
+          "digest": "75104ea0b3442af948f64222cd4a1813"
+        }
+      ]
+    }
+  ]
+}

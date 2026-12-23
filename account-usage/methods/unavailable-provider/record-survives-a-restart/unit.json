@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7e5f7941462daecb15fa229aa3dc3666",
+      "fingerprint": "f2cfacd665b29d9a618b419c5c9ca4b3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/usage_gauge.rs",
-          "digest": "10e236ecacf62f74cf4031635c377409"
+          "digest": "595614266339862b5714cc25d62b3c6c"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/misc.rs",
-          "digest": "a58f14f285f7e5c73a87794040c57dd6"
+          "digest": "020953f0decb7c11264c85d8ed28f00f"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "4f20fc8369992255617fe685a117a992"
+          "digest": "3ad050394e2ded3836b5c2b7dbc3eba4"
         },
         {
           "role": "runner",
@@ -62,6 +62,11 @@
           "digest": "468bfa1cd1cd2163c6cf56be08cb6167"
         }
       ]
+    },
+    {
+      "fingerprint": "7e5f7941462daecb15fa229aa3dc3666",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3bad85cd67f65ad7cd7e29a654c95d67",

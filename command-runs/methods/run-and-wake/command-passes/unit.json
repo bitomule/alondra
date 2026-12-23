@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6a5c3cffd35385ccd39bd039dbdbfe9c",
+      "fingerprint": "aba29e0969072cdc694d5b15814014ee",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "implementation",
           "id": "crates/command-runs/src/runner.rs",
-          "digest": "7176c62fb524a3a8f245a00c86e7742d"
+          "digest": "16199dbec58a5b6bcdb9ffecfda32c9a"
         },
         {
           "role": "implementation",
           "id": "crates/command-runs/src/runs.rs",
-          "digest": "952ccb14f2efe71a0502368fd1b9f3f2"
+          "digest": "9f00ffbf4eb3814fc2252698a4c29878"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-admission/src/lib.rs",
-          "digest": "483379362632fef476d7b7aa35913981"
+          "digest": "59292203618d06e92bd55b342d975735"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "4f20fc8369992255617fe685a117a992"
+          "digest": "3ad050394e2ded3836b5c2b7dbc3eba4"
         },
         {
           "role": "runner",
@@ -79,14 +79,19 @@
         {
           "role": "test",
           "id": "crates/command-runs/src/runner_tests.rs",
-          "digest": "428154ca37772a2f3c92d8770f182627"
+          "digest": "7289daf637ee29df855509fe82aef5a6"
         },
         {
           "role": "test",
           "id": "crates/domain-rules/src/command_run_tests.rs",
-          "digest": "7d06a381163e40b4be94d54cbcf52b7c"
+          "digest": "536bf00c7c4246e5fa47a9e20c1ccebf"
         }
       ]
+    },
+    {
+      "fingerprint": "6a5c3cffd35385ccd39bd039dbdbfe9c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "add3d04d2eb1f4803fba3297efef2bfa",
