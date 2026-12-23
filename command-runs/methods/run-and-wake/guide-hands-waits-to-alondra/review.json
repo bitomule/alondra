@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ae13ede736fceadcf7c7405c98511247",
+      "fingerprint": "2f01cde825e80ccd2846c1c6885b890f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "code",
           "id": "crates/engine-admission/src/admission/tests.rs",
-          "digest": "2b113c18ae8c71ab2e67fdc859ac003f"
+          "digest": "536f2414c0e41559fcd3955cb41011a6"
         },
         {
           "role": "code",
@@ -64,7 +64,7 @@
         {
           "role": "code",
           "id": "docs/architecture/admission.md",
-          "digest": "58ef2f3432cb2c2bc7d0069b2f929f56"
+          "digest": "23fdd5c1f6c1687b687e634a6fe07442"
         },
         {
           "role": "code",
@@ -96,7 +96,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "ae13ede736fceadcf7c7405c98511247",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9d9c9071b0f99ed2a89a703e4f9cf4ef",
