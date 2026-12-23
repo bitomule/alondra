@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f51dc1b4fbe470da54d942aa2c57703c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/clear-from-either-group",
+          "digest": "dbcee7728d95b6367a281042deca614a90c06fe51b0e78524bdd1b311c1abf23"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/clients-show-both-groups",
+          "digest": "de6497f88e993e616eec973263f1ec950a71553656a72b150010c836235c3215"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/ended-is-the-last-task",
+          "digest": "e3d37901ae22127055b9d821a0db5f20ded8eea1657ac2579b5d2d54c3a487c6"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/group-of-a-request",
+          "digest": "7271605a6588b3e5bea26d8893d780dd1336bac79700e613c3d00bfb7ddc4c8a"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/newest-ended-first",
+          "digest": "46c85c302b968e81a8294f41480913fcb3fa4ed10b3eacdfa55b379dc51e8d51"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/no-recorded-end",
+          "digest": "c574ebe6b5eadfbad007b67c17e9242ae8c261bc9eec844d4703ef3229727a8d"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/page-within-budget",
+          "digest": "0226eaa8de1c02f443d3a941d3af5bd624a10ebfc2dc8dcb343a4a16ae2d2480"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/pages-of-twenty",
+          "digest": "3b49038d7b3664663dd083869203e4022aaacbddf329710d7f2a7beb6fdb27c4"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/same-moment-by-id",
+          "digest": "57a5c7cc14cf8daf45905932e4be12844d645a729b9413d2be4a0f07cbc2fa72"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/titles-in-spanish",
+          "digest": "c5f648667af2313a476c3a33a1960f17e45b403ea1b87a5301c5615702c59463"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/two-folded-groups",
+          "digest": "ad7d810c3123c171c73640d6f6e42ec039052adad1d229cc6941206057ddac17"
+        },
+        {
+          "role": "child",
+          "id": "task-lists/finished-sections/unknown-group",
+          "digest": "aa43bb40096accc88915779e4aa438d93e00ca6863730e1ce77438cbeaa14a3d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
