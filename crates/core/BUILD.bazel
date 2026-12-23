@@ -6,7 +6,7 @@ load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
 
-CORE_DEPS = all_crate_deps(normal = True) + ["//crates/foundation:foundation", "//crates/domain:domain"]
+CORE_DEPS = all_crate_deps(normal = True) + ["//crates/foundation:foundation", "//crates/domain:domain", "//crates/process-group:process_group"]
 
 domain_crate(
     name = "alondra_core",

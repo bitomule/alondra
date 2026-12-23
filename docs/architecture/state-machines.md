@@ -277,7 +277,9 @@ fix; the ablation output is in the pull request.
   - F-ORCH-7: `orchestrator.json` has one writer at a time (`Orchestrator.record`); the cancel and the host's start
     read, change and write their field under that lock, so neither lands between the other's read and write.
   - F-STORE-1: the daemon holds `daemon.lock` exclusively before it opens the domain database; a second `alondrad`
-    on the same HOME is refused before its restart recovery runs. `--test-service-push` never opens the domain
+    on the same HOME is refused before its restart recovery runs. The file names its holder (pid and start time):
+    when that process is dead and a child it was starting still has the lock, the next daemon waits for the
+    kernel's unlock event instead of refusing. `--test-service-push` never opens the domain
     database: it reads the service's devices and sends (the documented default was «sent by the live daemon through
     its API»; the push needs nothing from the domain, so the diagnostic process simply no longer opens it).
   - F-STORE-2 (the part not referred): the preflight snapshot also carries `domain-capabilities.json`,
