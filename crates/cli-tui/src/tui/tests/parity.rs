@@ -1,4 +1,5 @@
 //! Views terminal contract tests against synthetic server documents.
+// implements: tui-task-lists
 
 use super::*;
 use alondra_domain_rules::Apply as _;
