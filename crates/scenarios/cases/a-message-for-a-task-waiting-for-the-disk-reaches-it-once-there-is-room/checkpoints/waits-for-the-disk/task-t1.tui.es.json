@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "neutral",
-              "value": "En espera · Espera al Mac desde las 09:01"
+              "value": "En espera · 1.º de 1 · Disco · 1,0 GB libres de 5,0 GB necesarios"
             }
           ],
           "type": "facts"

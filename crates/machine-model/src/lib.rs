@@ -18,9 +18,8 @@
 //! work declared for after the merge, a hold of a task on its
 //! provider and an aborted decision. The gate's slots, the hosts and the in-flight starts are the
 //! model's own bookkeeping around the real decisions (who owns a slot is the domain's), so a fault in the daemon's bookkeeping of
-//! them is outside it too. Only the histories of `world::history_with_commands_and_waits` hand
-//! Alondra commands to run and declare waits for other tasks, and only the property that every
-//! task in progress has its reason judges them.
+//! them is outside it too. Only the histories of `world::history_with_commands_and_waits` and
+//! `world::history_with_slot_changes` hand Alondra commands to run and declare waits for other tasks.
 use alondra_domain_rules::Apply as _;
 mod tests;
 mod world;
@@ -92,6 +91,8 @@ struct Machine {
     /// The turns the gate let go on that have not started yet.
     granted: BTreeSet<TaskId>,
     over: alondra_domain_model::OverTheLimit,
+    /// What the gate knows of the tasks that came back with every slot taken: lost at a restart.
+    returns: alondra_domain_model::Returns,
     /// The owners started so far: each host the model starts takes the next.
     owners: u64,
     wakes: BTreeMap<TaskId, u32>,
@@ -191,7 +192,7 @@ impl Machine {
     fn new(history: &History) -> Self {
         let mut machine = Self {
             domain: Arc::new(DomainState::new("machine")), world: World::new(history.script.clone(), history.slots), watch: Watch::default(),
-            granted: BTreeSet::new(), owners: 0, over: Default::default(), wakes: BTreeMap::new(), rearms: BTreeMap::new(), agents: 0, commands: 0, refused: BTreeMap::new(),
+            granted: BTreeSet::new(), owners: 0, over: Default::default(), returns: Default::default(), wakes: BTreeMap::new(), rearms: BTreeMap::new(), agents: 0, commands: 0, refused: BTreeMap::new(),
             cursors: BTreeMap::new(), messages: Vec::new(), owing: BTreeMap::new(),
             deferred: BTreeMap::new(), refused_starts: BTreeMap::new(), unadmitted: BTreeMap::new(), slots: None, rests: 0, last_rest: 0, seen: Seen::default(), trace: Vec::new(),
             answered: BTreeMap::new(),
@@ -325,7 +326,22 @@ impl Machine {
         let over = state.over_the_limit(&working, working.len(), self.world.slots);
         let task_ids = state.slots_to_return(&self.over, &over, |task| self.granted.contains(task));
         self.over = over;
+        self.returns = self.returns.seeing(&state, &working, working.len(), self.world.slots);
         !task_ids.is_empty() && self.run(Actor::System, Command::ReturnSlots { task_ids }).is_ok()
+    }
+
+    /// What the gate tells the screens and its log now.
+    fn told(&self) -> admission::Told {
+        let state = self.state();
+        let working = tests::slot_tasks(&state).into_iter()
+            .chain(self.granted.iter().filter(|task| state.waits_for_turn(task) && !state.goes_on_without_a_slot(task)).cloned()).collect::<BTreeSet<_>>();
+        let limit = self.world.slots as u32;
+        let hold = if self.world.memory_tight {
+            Some(admission::Hold::Memory { why: admission::NoRoom::Unmeasured, free: None })
+        } else {
+            admission::decide_pacing(working.len(), limit, false, None, 0, self.world.now).err()
+        };
+        admission::told(&state, self.gate_queue(&state), working, limit, &self.returns, hold)
     }
 
     /// Records since when each turn left waiting waits, the first time the gate sees it.
@@ -510,6 +526,7 @@ impl Machine {
         self.unadmitted.clear();
         self.granted.clear();
         self.over = Default::default();
+        self.returns = Default::default();
         for host in self.world.hosts.values_mut() {
             let unacknowledged: Vec<(u64, Fact)> = host.sent.drain(..).chain(host.outbox.drain(..)).collect();
             host.outbox.extend(unacknowledged);
@@ -545,6 +562,7 @@ impl Machine {
             moved |= self.hold_for_disk();
             moved |= self.start_moved();
             moved |= self.admit();
+            moved |= self.start_commands();
             self.record_turn_holds();
             moved |= self.hand_inputs();
             moved |= self.hand_decisions();
@@ -1180,6 +1198,33 @@ impl Machine {
         }
     }
 
+    fn hand_a_command(&mut self, task: &TaskId, node: Actor) {
+        let run = self.world.id("run");
+        let commands = vec![CommandToRun { arguments: ["make", "test"].map(str::to_owned).to_vec(), time_limit_minutes: None }];
+        let _ = self.run(node, Command::RunCommands { task_id: task.clone(), interaction_id: run, commands });
+    }
+
+    /// The commands that wait start once their task owns a slot or the gate gives it one, as
+    /// `Admission::may_run_commands` says.
+    fn start_commands(&mut self) -> bool {
+        let state = self.state();
+        let at_ms = i64::try_from(self.world.now).unwrap_or_default();
+        let mut moved = false;
+        for task in state.tasks.values().filter(|task| !task.over()) {
+            let given = task.owns_slot() || self.granted.contains(&task.id) && !state.goes_on_without_a_slot(&task.id);
+            if state.governed(task) && !given {
+                continue;
+            }
+            for run in task.command_runs.iter().filter(|run| run.commands[0].waits_to_start()) {
+                if self.run(Actor::System, Command::RecordCommandStarted { task_id: task.id.clone(), run: run.id.clone(), index: 0, boot: "boot-1".into(), at_ms }).is_ok() {
+                    self.world.commands.entry(task.id.clone()).or_default().push_back(run.id.clone());
+                    moved = true;
+                }
+            }
+        }
+        moved
+    }
+
     /// The running turn does what the script says next and ends, unless it waits on a decision.
     fn end_turn(&mut self, task: &TaskId) {
         let Some(running) = self.world.hosts.get(task).filter(|host| host.alive).and_then(|host| host.turn.clone()) else { return };
@@ -1192,6 +1237,9 @@ impl Machine {
         let turn = self.world.next_turn(task);
         if turn != Turn::Empty {
             self.progress(task);
+        }
+        if matches!(turn, Turn::RunCommands | Turn::RunCommandsAndAsk) {
+            self.hand_a_command(task, node.clone());
         }
         match turn {
             Turn::Deliver | Turn::DeliverPr => {
@@ -1211,8 +1259,8 @@ impl Machine {
                     });
                 }
             }
-            Turn::AskUser | Turn::AskOrchestrator => {
-                let recipient = if turn == Turn::AskUser { Recipient::User } else { Recipient::Orchestrator };
+            Turn::AskUser | Turn::RunCommandsAndAsk | Turn::AskOrchestrator => {
+                let recipient = if turn == Turn::AskOrchestrator { Recipient::Orchestrator } else { Recipient::User };
                 let id = self.world.id("question");
                 let _ = self.run(node, Command::AskQuestion {
                     attachments: vec![], interaction_id: id.into(), scope: scope(task), recipient, body: "Which way?".into(), blocking: true,
@@ -1239,21 +1287,12 @@ impl Machine {
                 host.emit(Fact::Runtime(RuntimeObservation::WorkStarted { turn: running.id.clone(), work: work.clone() }));
                 host.work.push(Work { id: work, since: now, notifies: true });
             }
-            Turn::RunCommands => {
-                let run = self.world.id("run");
-                let commands = vec![CommandToRun { arguments: ["make", "test"].map(str::to_owned).to_vec(), time_limit_minutes: None }];
-                let at_ms = i64::try_from(self.world.now).unwrap_or_default();
-                if self.run(node.clone(), Command::RunCommands { task_id: task.clone(), interaction_id: run.clone(), commands }).is_ok() {
-                    let _ = self.run(Actor::System, Command::RecordCommandStarted { task_id: task.clone(), run: run.clone(), index: 0, boot: "boot-1".into(), at_ms });
-                    self.world.commands.entry(task.clone()).or_default().push_back(run);
-                }
-            }
             Turn::WaitForTasks => {
                 let at = TASKS.iter().position(|id| *id == task.0).unwrap_or_default();
                 let other = TaskId::from(TASKS[(at + 1) % TASKS.len()]);
                 let _ = self.run(node, Command::WaitForTasks { task_id: task.clone(), tasks: BTreeSet::from([other]) });
             }
-            Turn::Empty => {}
+            Turn::Empty | Turn::RunCommands => {}
         }
         let host = self.world.host(task).expect("the host");
         host.turn = None;

@@ -345,6 +345,57 @@ impl OverTheLimit {
     }
 }
 
+/// What a task that lent its slot came back from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CameBack {
+    /// The user answered it, or sent its delivery back.
+    Answer,
+    /// A pause ended: the user's, or one for the Mac, its account's usage or its provider.
+    Pause,
+}
+
+/// Which tasks came back to their slot with every other one taken, and from what, as far as the gate
+/// saw it. Never stored: after a restart nobody knows why more tasks than the limit work.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Returns {
+    /// What the tasks that lend their slot wait for the end of.
+    lent: BTreeMap<TaskId, CameBack>,
+    /// The tasks at work that came back when no slot was free.
+    back: BTreeMap<TaskId, CameBack>,
+}
+
+impl Returns {
+    /// What the gate knows once it sees `working`, the tasks behind a count of `count`, with `limit` slots.
+    #[must_use]
+    pub fn seeing(&self, state: &DomainState, working: &BTreeSet<TaskId>, count: usize, limit: usize) -> Self {
+        let known = |task: &TaskId| self.back.get(task).or_else(|| self.lent.get(task)).copied();
+        let lent = state.tasks.values().filter(|task| task.owns_slot() && !working.contains(&task.id))
+            .filter_map(|task| Some((task.id.clone(), state.lends_for(task).or_else(|| known(&task.id))?))).collect();
+        let back = if count > limit { working.iter().filter_map(|task| Some((task.clone(), known(task)?))).collect() } else { BTreeMap::new() };
+        Self { lent, back }
+    }
+
+    /// What every task beyond the limit came back from: none while nobody knows it of all of them, or
+    /// they came back from different things.
+    pub fn cause(&self, count: usize, limit: usize) -> Option<CameBack> {
+        let over = count.checked_sub(limit).filter(|over| *over > 0)?;
+        let mut causes = self.back.values().copied();
+        let first = causes.next()?;
+        (self.back.len() >= over && causes.all(|cause| cause == first)).then_some(first)
+    }
+}
+
+impl DomainState {
+    /// What the task that lends its slot waits for the end of, when that is a pause or the user.
+    fn lends_for(&self, task: &Task) -> Option<CameBack> {
+        if self.node_is_paused(task) {
+            return Some(CameBack::Pause);
+        }
+        self.obligation_of(&task.id).is_some_and(|obligation| obligation.party == alondra_domain::Party::User).then_some(CameBack::Answer)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,5 +466,24 @@ mod tests {
         assert_eq!(slot.host(), Some(ONE));
         slot.reconcile(None);
         assert_eq!(slot.host(), None);
+    }
+
+    fn came_back(back: &[(&str, CameBack)]) -> Returns {
+        Returns { lent: BTreeMap::new(), back: back.iter().map(|(task, cause)| (TaskId::from(*task), *cause)).collect() }
+    }
+
+    #[test]
+    fn the_cause_is_told_only_when_every_task_beyond_the_limit_has_the_same() {
+        use CameBack::{Answer, Pause};
+        for (back, count, cause) in [
+            (vec![], 6, None),
+            (vec![("t-a", Answer)], 5, None),
+            (vec![("t-a", Answer)], 6, Some(Answer)),
+            (vec![("t-a", Pause), ("t-b", Pause)], 7, Some(Pause)),
+            (vec![("t-a", Answer)], 7, None),
+            (vec![("t-a", Answer), ("t-b", Pause)], 7, None),
+        ] {
+            assert_eq!(came_back(&back).cause(count, 5), cause, "{back:?} with {count} at work");
+        }
     }
 }
