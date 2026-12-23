@@ -1,4 +1,4 @@
-# implements: ci/pull-request-check
+# implements: ci/forbidden-methods, ci/pull-request-check
 startup --digest_function=blake3
 common --cache_computed_file_digests=500000
 common --noworker_sandboxing
@@ -27,14 +27,18 @@ build --@rules_rust//rust/settings:extra_rustc_flags=-Copt-level=0
 build --strategy=Rustc=worker,local
 build --strategy=Clippy=worker,local
 
-# Clippy resolves the APIs used by tests, including aliases and imported functions.
+# Clippy resolves the APIs used by tests, including aliases and imported functions. These settings
+# say what it requires when it runs; `build` and `test` do not run it.
 build --@rules_rust//rust/settings:clippy.toml=//:clippy.toml
 build --@rules_rust//rust/settings:clippy_flags=-Aclippy::all,-Dclippy::disallowed_methods
-build --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
-build --output_groups=+clippy_checks
 
-# The full lint: every clippy group and every rustc warning is an error. The aspect and output
-# group come from `build` above, so only the flags change; tests keep the narrower flags.
+# The required lint, the forbidden methods of clippy.toml: the check `lint` of the specs runs it once
+# per round, and CI and a release include it.
+build:lint --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
+build:lint --output_groups=+clippy_checks
+
+# The full lint, informative: every clippy group and every rustc warning is an error.
+build:clippy --config=lint
 build:clippy --@rules_rust//rust/settings:clippy_flags=-Dwarnings,-Dclippy::all,-Cincremental=../../rustc-incremental-clippy
 
 # BuildBuddy remote cache, opt-in: `--config=buildbuddy` reads it, `--config=upload` also writes.
@@ -66,6 +70,7 @@ common:ci --bes_backend=
 # A MODULE.bazel.lock that does not match MODULE.bazel fails here, not later in a release.
 common:ci --lockfile_mode=error
 build:ci --jobs=2
+build:ci --config=lint
 common:ci --modify_execution_info=^(Rustc|RustcLink)$=-no-cache
 # A runner starts empty and is thrown away: it compiles from scratch, like a release.
 build:ci --//bazel/incremental=false
@@ -83,6 +88,7 @@ common:warming --remote_download_minimal
 # binaries in this configuration, so it never compiles them twice.
 common:release --lockfile_mode=error
 common:release --modify_execution_info=^(Rustc|RustcLink)$=-no-cache
+build:release --config=lint
 build:release --//bazel/incremental=false
 build:release --@rules_rust//rust/settings:extra_rustc_flags=
 

@@ -1,0 +1,15 @@
+{
+  "name": "clippy",
+  "version": "1.0.0",
+  "description": "Builds every Rust target with clippy in one Bazel invocation: the check that no forbidden method is used.",
+  "protocol": "probata.methods/1",
+  "capabilities": {
+    "build": {
+      "description": "One `bazelisk build --config=lint`; every check of the method passes when it ends green.",
+      "resolve": "probata-clippy",
+      "run": "probata-clippy",
+      "evidence": "probata-clippy",
+      "selectors": ["**/BUILD.bazel", "**/*.bzl", "MODULE.bazel*", ".bazel*", "**/Cargo.toml"]
+    }
+  }
+}

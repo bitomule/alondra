@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+# implements: ci/forbidden-methods
+"""One `bazel build` with clippy over every Rust target, for the checks of the method that uses it."""
+
+import json
+import subprocess
+import sys
+
+PROTOCOL = "probata.methods/1"
+TASK = "clippy"
+DEFAULT_COMMAND = ["bazelisk"]
+CONFIG = "--config=lint"
+PATTERNS = ["//crates/...", "//tools/...", "//bazel/..."]
+BUILD_FAILED = 1
+
+
+def resolve(req):
+    checks = req.get("checks")
+    if not isinstance(checks, list) or not checks:
+        raise ValueError("checks must be a non-empty list")
+    command = (req.get("config") or {}).get("command", DEFAULT_COMMAND)
+    if not isinstance(command, list) or not command or not all(isinstance(part, str) and part for part in command):
+        raise ValueError("command must be a list of non-empty strings")
+    ids = sorted(check["id"] for check in checks)
+    return [{"id": TASK, "satisfies": ids, "inputs": [], "payload": {"command": command}}]
+
+
+def run(task, call=subprocess.run):
+    argv = task["payload"]["command"] + ["build", CONFIG, *PATTERNS]
+    result = call(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode:
+        print(result.stdout[-4096:].decode(errors="replace"), file=sys.stderr)
+    if result.returncode not in (0, BUILD_FAILED):
+        raise ValueError(f"Bazel exited {result.returncode}: nothing recorded")
+    return {"exit": result.returncode}
+
+
+def assess(task, evidence):
+    code = evidence.get("exit") if isinstance(evidence, dict) else None
+    if code not in (0, BUILD_FAILED):
+        raise ValueError("invalid build evidence")
+    detail = "no forbidden method is used" if code == 0 else "the build with clippy failed"
+    return [{"id": check, "passed": code == 0, "detail": detail, "artifacts": []} for check in task["satisfies"]]
+
+
+def main():
+    try:
+        req = json.load(sys.stdin)
+        if not isinstance(req, dict) or req.get("protocol") != PROTOCOL:
+            raise ValueError(f"expected {PROTOCOL}")
+        if req.get("request") == "evidence":
+            task = req["task"]
+            if sorted(task["satisfies"]) != sorted(check["id"] for check in req["checks"]):
+                raise ValueError("evidence does not belong to this task")
+            response = {"results": assess(task, req["evidence"])}
+        elif req.get("request") == "resolve":
+            response = {"tasks": resolve(req)}
+        elif req.get("request") == "run":
+            tasks = resolve(req)
+            if req.get("task") != tasks[0]:
+                raise ValueError("task differs from the current resolution")
+            response = {"evidence": run(tasks[0])}
+        else:
+            raise ValueError("expected resolve, run or evidence")
+    except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
+        print(json.dumps({"protocol": PROTOCOL, "error": str(exc)}))
+        return 1
+    print(json.dumps({"protocol": PROTOCOL, **response}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

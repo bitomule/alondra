@@ -1,0 +1,18 @@
+load("//bazel/rules:tree.bzl", "repo_tree")
+
+exports_files(
+    ["extension.json", "probata-clippy"],
+    visibility = [
+        "//crates/spec-cli:__pkg__",
+        "//tools:__pkg__",
+    ],
+)
+
+sh_test(
+    name = "clippy_extension_test",
+    size = "small",
+    srcs = ["test_clippy.py"],
+    data = ["probata-clippy"],
+)
+
+repo_tree()
