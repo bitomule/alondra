@@ -704,6 +704,74 @@ fn a_message_for_a_task_that_waits_for_the_user_neither_queues_it_nor_counts_it(
     assert_eq!(index.activity().needs_you, 1, "the header counts t-a once, among the tasks waiting for the user");
 }
 
+/// The daemon's gate log of 23 December, 11:14, named two tasks both as working and as waiting on the user.
+// spec: task-flow/slot/one-group-in-the-log [unit]
+#[test]
+fn the_log_names_a_task_whose_command_runs_with_its_card_open_only_as_working() {
+    let (_home, domain) = world();
+    give_their_slots_back(&domain, "t-a", &["t-b", "t-c"], |id| {
+        if id == "t-c" {
+            asks_the_user(&domain, id);
+        }
+        end_turn(&domain, id);
+    });
+    message(&domain, "t-b", "Go on with the plan");
+    hand_commands(&domain, "t-a", "call-1", 1);
+    command_starts(&domain, "t-a", "call-1", 0);
+    asks_the_user(&domain, "t-a");
+    end_turn(&domain, "t-a");
+    let state = domain.state().unwrap();
+    assert!(state.agents_waiting_on_user().contains(&AgentId("agent-t-a".into())), "the card of t-a waits for the user");
+
+    let line = domain.admission().snapshot(&*domain, BASE).unwrap().held_line(&state, 0).unwrap();
+
+    assert_eq!(line, "the admission gate holds 1 waiting (next t-b waiting for its turn, Normal): 1 of 1 working (t-a); waiting on the user, not counted: t-c");
+}
+
+// spec: task-flow/slot/next-is-the-first-position [unit]
+#[test]
+fn the_task_the_log_names_next_has_the_first_place_and_one_the_user_paused_has_none() {
+    let (_home, domain) = world();
+    give_their_slots_back(&domain, "t-x", &["t-p", "t-a", "t-b"], |id| end_turn(&domain, id));
+    let gate = &domain.admission();
+    message(&domain, "t-p", "Go on with the plan");
+    look(&domain, BASE);
+    gate.pause_by_user(&*domain, "agent-t-p", BASE).unwrap();
+    for id in ["t-a", "t-b"] {
+        message(&domain, id, "Go on with the plan");
+    }
+
+    let line = gate.snapshot(&*domain, BASE + MIN).unwrap().held_line(&domain.state().unwrap(), 1).unwrap();
+    let shown = gate.live(&*domain, BASE + MIN).unwrap();
+
+    assert!(line.starts_with("the admission gate holds 2 waiting (next t-a waiting for its turn, Normal): 1 of 1 working (t-x)"), "{line}");
+    let taken = LiveHold::Slots { working: 1, limit: 1, back: None };
+    assert_eq!(shown.queued.iter().map(|queued| (queued.task_id.as_str(), queued.position, queued.of, &queued.hold)).collect::<Vec<_>>(),
+        [("t-a", 1, 2, &taken), ("t-b", 2, 2, &taken)]);
+}
+
+/// A node that comes back by itself from a pause of Alondra's waits in the queue like any other: it has
+/// its place there, so the next task the log names is the one every screen shows first.
+#[test]
+fn the_task_the_log_names_next_is_the_first_place_the_screens_show() {
+    let (_home, domain) = world();
+    give_their_slots_back(&domain, "t-x", &["t-p", "t-a", "t-b", "t-u"], |id| end_turn(&domain, id));
+    let gate = &domain.admission();
+    assert!(gate.hold_back(&*domain, "agent-t-p", Reason::Memory, BASE - MIN));
+    gate.pause_by_user(&*domain, "agent-t-u", BASE - MIN).unwrap();
+    for id in ["t-a", "t-b"] {
+        message(&domain, id, "Go on with the plan");
+    }
+    let state = domain.state().unwrap();
+    let snapshot = gate.snapshot(&*domain, BASE + MIN).unwrap();
+    let shown = gate.live(&*domain, BASE + MIN).unwrap();
+
+    let line = snapshot.held_line(&state, 2).unwrap();
+    assert!(line.starts_with("the admission gate holds 3 waiting (next t-p coming back, Normal): 1 of 1 working (t-x)"), "{line}");
+    assert_eq!(shown.queued.iter().map(|queued| (queued.task_id.as_str(), queued.position, queued.of)).collect::<Vec<_>>(),
+        [("t-p", 1, 3), ("t-a", 2, 3), ("t-b", 3, 3)], "the task the user paused has no place");
+}
+
 // spec: task-flow/slot/stored-grants-read [unit]
 #[test]
 fn the_admission_file_of_0_3_102_gives_no_slot_and_keeps_the_time_a_turn_waits_since() {
