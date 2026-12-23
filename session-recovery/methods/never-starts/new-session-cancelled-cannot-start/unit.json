@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6f23757228416b890e1cb5a630676715",
-      "verdict": "met",
+      "fingerprint": "23cc5e0f33b6f1d09305cac4d399c990",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/session_recovery.rs",
-          "digest": "75d76e0905e4e56ab99abcabb13194e5"
+          "digest": "85a8ff7d73b4cb168c1d08b919fd47d9"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "09b745311e9e1c8aab33a99f68fe8fc2"
+          "digest": "c315f3d65020c574d570c0c92212997d"
         },
         {
           "role": "implementation",
@@ -44,22 +44,22 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "3e0b457d845021f2fee600c7b477fd77"
+          "digest": "f7c2dc38837a42232bcbde1280861a7e"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_refresh.rs",
-          "digest": "ce30d7f907d5f5c77c567715fb21e413"
+          "digest": "7f22abee9d9ba3fa7a27437383de4aaf"
         },
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "2b902bfb4165d3208722c3d4916dfa54"
+          "digest": "ba5e3a3b86bbae2de3c2bac80c9ac1db"
         },
         {
           "role": "implementation",
           "id": "crates/provider-host/src/adapter.rs",
-          "digest": "562905c77afea8a8f5f32eaf7078f597"
+          "digest": "bc0eb1b38fafb910561c4c18be2214be"
         },
         {
           "role": "implementation",
@@ -70,11 +70,6 @@
           "role": "implementation",
           "id": "crates/scenarios/cases/host-exits-cleanly-without-its-session/scenario.toml",
           "digest": "26e2b06a2fc1c54edb88ce274563979e"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/scenarios/cases/message-to-a-task-whose-inherited-folder-was-deleted/scenario.toml",
-          "digest": "d73d3f4a1fb176fd7e37d21b83b920c4"
         },
         {
           "role": "implementation",
@@ -109,14 +104,19 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/session_recovery_tests.rs",
-          "digest": "17c014e17f1f502c35092df0dff583d0"
+          "digest": "fcdd8271e8f4eeeee931b1cd122f60fe"
         },
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
-          "digest": "b9cb4136c4ff775516f86590134cbe69"
+          "digest": "ac052d1fa3298f42bfb509f4afc5742d"
         }
       ]
+    },
+    {
+      "fingerprint": "6f23757228416b890e1cb5a630676715",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b789e2d3e69976caaa4e83cddbda64d1",

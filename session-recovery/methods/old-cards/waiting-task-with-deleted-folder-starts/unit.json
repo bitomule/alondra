@@ -2,19 +2,49 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6b1917b57bcad790c0736ec14980431b",
-      "verdict": "met",
+      "fingerprint": "4af0131083e74e5d6207100822f40c47",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "crates/domain-model/src/host_outcome.rs",
+          "digest": "8a44d33851019471f48474112b9a9b3c"
+        },
+        {
+          "role": "implementation",
           "id": "crates/domain-model/src/session_recovery.rs",
-          "digest": "e76565f9e8fa6440320f80c570dc512d"
+          "digest": "85a8ff7d73b4cb168c1d08b919fd47d9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel-api/src/launches.rs",
+          "digest": "3d801e9f7576855ed654cd25b041faaa"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/orchestrator_inbox.rs",
+          "digest": "3de77466708765eb95f0ea58a04de09f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/account_move/tests.rs",
+          "digest": "72820f40d4e7e4410ac23b2ffcfa9fee"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner.rs",
+          "digest": "c315f3d65020c574d570c0c92212997d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/journal_damage_tests.rs",
+          "digest": "a76a15e15a6ff30cd250f27b2de39423"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "80b9e152bdb773adc0a14e5baebaa6f8"
+          "digest": "f7c2dc38837a42232bcbde1280861a7e"
         },
         {
           "role": "implementation",
@@ -22,14 +52,49 @@
           "digest": "7f22abee9d9ba3fa7a27437383de4aaf"
         },
         {
+          "role": "implementation",
+          "id": "crates/provider-claude/model/fake_claude_host.rs",
+          "digest": "ba5e3a3b86bbae2de3c2bac80c9ac1db"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-host/src/adapter.rs",
+          "digest": "bc0eb1b38fafb910561c4c18be2214be"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-host/src/agent.rs",
+          "digest": "e03151468e6367ae36bac617e9d666fc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/host-exits-cleanly-without-its-session/scenario.toml",
+          "digest": "26e2b06a2fc1c54edb88ce274563979e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/restart-loses-a-host-and-a-retake-brings-it-back/scenario.toml",
+          "digest": "08a1bdaedb5278a7842c04bafd28a233"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/journal.rs",
+          "digest": "df76af5e040333805145aec72c688013"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/provider_transition.rs",
+          "digest": "a368dc9d5db19462ea35b6b415945f6f"
+        },
+        {
           "role": "meaning",
           "id": "rule",
-          "digest": "ce9d1a4780a9ce3cb1d9a30e93b59d15"
+          "digest": "e185db539ac7228d4aa196dc748a73ef"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "604f6bb09ce05771dc2c3ce1507c4357"
+          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
         },
         {
           "role": "runner",
@@ -39,7 +104,7 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
-          "digest": "9885aade3e081e51d217b64051b53dcd"
+          "digest": "ac052d1fa3298f42bfb509f4afc5742d"
         },
         {
           "role": "test",
@@ -47,6 +112,11 @@
           "digest": "ab8e37023b68a542eeae87886e687090"
         }
       ]
+    },
+    {
+      "fingerprint": "6b1917b57bcad790c0736ec14980431b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "34878e76f185a5cc68f2dfdd0aad2982",
