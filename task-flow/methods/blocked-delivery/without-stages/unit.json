@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "05d3daf6666d97a8a8afef0f4bc4ed9b",
+      "fingerprint": "50f5575589e995547dc1417b4ad2c12c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -253,6 +253,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/cases/a-validator-takes-what-it-could-not-run-to-the-implementer/scenario.toml",
+          "digest": "d4c03fd63e85a0b62aa6495e1fa3389b"
+        },
+        {
+          "role": "implementation",
           "id": "crates/scenarios/cases/an-implementer-whose-ledger-holds-every-result-delivers-without-a-round/scenario.toml",
           "digest": "d6f7540feb71ce0c9823db06efb05c00"
         },
@@ -317,6 +322,11 @@
           "digest": "c6e8d50037051b4ebe60fb62954835d9"
         }
       ]
+    },
+    {
+      "fingerprint": "05d3daf6666d97a8a8afef0f4bc4ed9b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "09da0b3b0fa04ac9aefca5a30c6835a6",
@@ -625,11 +635,6 @@
     },
     {
       "fingerprint": "a59994fef689f5623e744bc6075256ff",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "fe3a0d19f60541c053bd839605c15140",
       "verdict": "met",
       "evidence": []
     }
