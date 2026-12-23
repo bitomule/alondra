@@ -60,7 +60,7 @@ impl DomainState {
             return RunningReason::Working;
         }
         let held = |otherwise| task.turn_held.map_or(otherwise, RunningReason::from);
-        if self.commands_wait_for_slot(task) && self.turn_passes_gate(&task.id) {
+        if self.commands_wait_for_slot(task) && self.waits_for_turn(&task.id) {
             return held(RunningReason::Turn);
         }
         match self.live_state(&task.id) {
