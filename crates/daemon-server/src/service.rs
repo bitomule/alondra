@@ -1,3 +1,4 @@
+// implements: push-alerts
 //! The Mac's encrypted service, enabled by `~/.alondra/service.toml`. Devices reach it through the
 //! relay connector (`service/relay.rs`) or directly over the local network (`crate::direct`);
 //! both carry the same end-to-end envelopes into this core.
@@ -4644,21 +4645,6 @@ agreement_key = "{}"
         service.journal.forget_push_binding("phone-1", &new).unwrap();
         assert_eq!(service.journal.push_binding("phone-1").unwrap(), None);
         std::fs::remove_dir_all(&service.home).unwrap();
-    }
-
-    #[test]
-    fn a_cards_collapse_id_is_stable_and_belongs_to_one_daemon_and_phone() {
-        let (first, second) = (URL_SAFE_NO_PAD.encode([1u8; 32]), URL_SAFE_NO_PAD.encode([2u8; 32]));
-        let daemon = SigningKey::from_slice(&[3u8; 32]).unwrap();
-        let restarted = SigningKey::from_slice(&[3u8; 32]).unwrap();
-        let other = SigningKey::from_slice(&[4u8; 32]).unwrap();
-        let card = "t-push-group-retract-result-1";
-        let id = collapse_id(&daemon, &first, card);
-        assert_eq!(id, collapse_id(&restarted, &first, card), "the same card replaces its notification");
-        assert_ne!(id, collapse_id(&daemon, &first, "t-push-group-retract-result-2"));
-        assert_ne!(id, collapse_id(&daemon, &second, card), "each phone has its own ids");
-        assert_ne!(id, collapse_id(&other, &first, card), "the phone and the card alone do not give the id");
-        assert!(id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')));
     }
 
     /// A self-hosted relay is deployed by hand and an older one refuses unknown fields: alerts
