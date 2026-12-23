@@ -355,7 +355,9 @@ fn the_slice_counts_its_aggregate_loads_decodes_and_index_builds() {
     let (traces, facts): (Vec<&Work>, Vec<&Work>) = observations.iter().partition(|work| work.writes == 0);
     assert_eq!(traces.len(), 4, "the native trace of the first prompt, started, its title before init and two system messages no SDK release declares: {observations:?}");
     assert!(traces.iter().all(|work| work.index_builds == 0), "an observation that changes nothing for readers builds no index: {observations:?}");
-    assert!(facts.iter().all(|work| work.index_builds == 1), "each observation with facts builds one index: {observations:?}");
+    assert_eq!(facts.iter().filter(|work| work.index_builds == 2).count(), 1,
+        "the observation that first names the model also publishes the command that keeps it: {observations:?}");
+    assert!(facts.iter().all(|work| matches!(work.index_builds, 1 | 2)), "each other observation with facts builds one index: {observations:?}");
     assert!(launch.aggregate_loads <= launch.transactions, "the launch rebuilds its one task at most once per transaction: {launch:?}");
     assert!(observations.iter().all(|work| work.aggregate_loads <= work.transactions),
         "an observation rebuilds its one task at most once per transaction: {observations:?}");

@@ -1197,7 +1197,7 @@ mod tests {
         let task = state.tasks.get_mut(&pr.task_id).unwrap();
         task.stages.staged = true;
         for role in [alondra_domain_model::ExecutionRole::Implementer, alondra_domain_model::ExecutionRole::Validator] {
-            task.stages.runs.push(alondra_domain_model::TaskRun { generation: 3, agent: "agent".into(), role: Some(role), provider: Default::default(), account: None, model: None });
+            task.stages.runs.push(alondra_domain_model::TaskRun { generation: 3, agent: "agent".into(), role: Some(role), provider: Default::default(), account: None, model: None, reported: None });
         }
         let implementer = { let mut state = state.clone(); state.tasks.get_mut(&pr.task_id).unwrap().stages.runs.pop(); state };
         assert!(super::conflicts_refusal(&implementer, &pr.task_id, &pr).message.contains("rebase"), "an implementer resolves the conflicts itself");

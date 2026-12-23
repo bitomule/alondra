@@ -4377,6 +4377,9 @@ pub(crate) fn apply(
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
         }
+        Command::RecordRunModel { task_id, agent, model } => {
+            record_run_model(domain, actor, task_id, agent, model)?;
+        }
         Command::BeginStageHandover { task_id, expected_selection, transition, pending, trial_arm } => {
             begin_stage_handover(domain, actor, task_id, expected_selection, transition, pending, trial_arm.as_ref())?;
         }

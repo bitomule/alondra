@@ -1,3 +1,4 @@
+// implements: daemon-memory
 //! A HOME of the size and shape of a real one: its domain database, written straight into the
 //! tables the domain loads from, so building 2,300 tasks does not cost 2,300 commands.
 use crate::test_support::Directory;
@@ -358,7 +359,7 @@ pub fn specs_of(bytes: usize) -> String {
 pub fn stages_of() -> String {
     use alondra_domain_model::{ExecutionRole, TaskRun, TaskStages};
     let roles = [ExecutionRole::Author, ExecutionRole::Implementer, ExecutionRole::Validator];
-    let runs = (0..10).map(|n| TaskRun { generation: n + 1, agent: "agent-1".into(), role: Some(roles[n as usize % 3]), provider: Default::default(), account: None, model: None }).collect();
+    let runs = (0..10).map(|n| TaskRun { generation: n + 1, agent: "agent-1".into(), role: Some(roles[n as usize % 3]), provider: Default::default(), account: None, model: None, reported: None }).collect();
     serde_json::to_string(&TaskStages { staged: true, runs, ..TaskStages::default() }).unwrap()
 }
 
