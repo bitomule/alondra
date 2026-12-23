@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "deef45f2c01eb942bb94b21650c905d5",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "Makefile",
+          "digest": "bc4153215d65353946f491f355451d8e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/BUILD.bazel",
+          "digest": "3d9777345bcc32872dc7ea437fae5786"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/BUILD.bazel",
+          "digest": "58d0d5439c782a9f064c5340a9b5bc00"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/ci-release.py",
+          "digest": "1f4040350f932da1692f15889e85a2b2"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/local-release.py",
+          "digest": "5d7da43a44d1c418ae7e80cffded646f"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/release.py",
+          "digest": "46c9751a61c75f296633e19b8fc0ba5a"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/release.sh",
+          "digest": "fa24d0c8a4f1feb3d90793a3c30f4a88"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/tests/fakes/programs.py",
+          "digest": "9a69405077edab31807f37797fa0bb3b"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/upgrade-rehearsal.py",
+          "digest": "8a3d56dd637bfd1915bb9265a90d6536"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
+          "digest": "4f9221d8ddcd068d502f49acc2089c1a"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/releasing.md",
+          "digest": "2044485dd2b5117fdaf44f570dc5deb3"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/BUILD.bazel",
+          "digest": "92c48479bba95893f7b34473907722b2"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "dadf29a5f3db2febaf8482aec47c5290"
+        },
+        {
+          "role": "method",
+          "id": "rehearsal",
+          "digest": "c9162350ac472163b4841ee70fb38701"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "deploy/brew/tests/test_upgrade_rehearsal.py",
+          "digest": "70a9f974f94fbabb621eb46876257318"
+        }
+      ]
+    }
+  ]
+}

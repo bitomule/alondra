@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d184e90a83e8f8112448c5ec8e643628",
+      "fingerprint": "108382ca7309880bcc5c6cfff09dee57",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/upgrade-rehearsal.py",
-          "digest": "16bc9d2488d6c0693dea34280ca95b3a"
+          "digest": "8a3d56dd637bfd1915bb9265a90d6536"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "def3a7ac0eda4a1c57bc4e2b11089e23"
+          "digest": "92c48479bba95893f7b34473907722b2"
         },
         {
           "role": "meaning",
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_upgrade_rehearsal.py",
-          "digest": "d2cd65e4bd92ad1d5f742f0c6a3fff9f"
+          "digest": "70a9f974f94fbabb621eb46876257318"
         }
       ]
+    },
+    {
+      "fingerprint": "d184e90a83e8f8112448c5ec8e643628",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6b83c66c183c6816f205119295365c04",
