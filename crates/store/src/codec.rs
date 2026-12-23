@@ -594,6 +594,8 @@ pub(super) enum FactRecord {
         unheard_card: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resume: Option<String>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        stalled: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         by_alondra: bool,
     },
@@ -680,9 +682,10 @@ impl From<&RuntimeFact> for FactRecord {
             },
             RuntimeFact::Notification => Self::Notification,
             RuntimeFact::HostStopped { unheard_card } => Self::HostStopped { unheard_card: unheard_card.0.clone() },
-            RuntimeFact::HostEnded { unheard_card, resume, by_alondra } => Self::HostEnded {
+            RuntimeFact::HostEnded { unheard_card, resume, stalled, by_alondra } => Self::HostEnded {
                 unheard_card: unheard_card.0.clone(),
                 resume: resume.as_ref().map(|input| input.as_str().to_owned()),
+                stalled: *stalled,
                 by_alondra: *by_alondra,
             },
             RuntimeFact::TakenOver => Self::TakenOver,
@@ -800,9 +803,10 @@ impl FactRecord {
             },
             FactRecord::Notification => RuntimeFact::Notification,
             FactRecord::HostStopped { unheard_card } => RuntimeFact::HostStopped { unheard_card: InteractionId(unheard_card) },
-            FactRecord::HostEnded { unheard_card, resume, by_alondra } => RuntimeFact::HostEnded {
+            FactRecord::HostEnded { unheard_card, resume, stalled, by_alondra } => RuntimeFact::HostEnded {
                 unheard_card: InteractionId(unheard_card),
                 resume: resume.map(|input| InputId::new(input).map_err(Error::from)).transpose()?,
+                stalled,
                 by_alondra,
             },
             FactRecord::TakenOver => RuntimeFact::TakenOver,
@@ -1917,7 +1921,7 @@ mod tests {
                 resend: InputId::new("again").unwrap(),
             },
         );
-        for (resume, by_alondra) in [(None, false), (Some(InputId::new("resume").unwrap()), false), (None, true)] {
+        for (resume, stalled, by_alondra) in [(None, false, false), (Some(InputId::new("resume").unwrap()), false, false), (None, false, true), (None, true, false)] {
             roundtrip(
                 &current,
                 Event::Runtime {
@@ -1926,6 +1930,7 @@ mod tests {
                     fact: RuntimeFact::HostEnded {
                         unheard_card: "session-ended".into(),
                         resume,
+                        stalled,
                         by_alondra,
                     },
                 },

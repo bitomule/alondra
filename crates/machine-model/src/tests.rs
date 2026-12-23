@@ -130,6 +130,7 @@ struct Verdicts {
     reasons: Option<String>,
     slots: Option<String>,
     stale_answers: Option<String>,
+    carry_on_only: Option<String>,
     transitions: BTreeSet<(String, String, String)>,
 }
 
@@ -222,6 +223,20 @@ fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     keep(&mut verdicts.reasons, running_without_a_reason(&state));
     keep(&mut verdicts.slots, kept_for_nothing(&state));
     keep(&mut verdicts.invariants, Some(alondra_domain_model::invariants::violations(&state).join("; ")).filter(|broken| !broken.is_empty()));
+    keep(&mut verdicts.carry_on_only, carry_on_only_card(&state));
+}
+
+/// The options of a card that end or close its task rather than move it forward.
+const ENDING_OPTIONS: [&str; 2] = [alondra_domain_model::CANCEL_TASK, alondra_domain_model::CLOSE_TASK];
+
+/// An open card for the user whose only option that moves its task forward is to carry on.
+fn carry_on_only_card(state: &DomainState) -> Option<String> {
+    state.interactions.values()
+        .filter(|card| card.recipient == Recipient::User && !card.withdrawn && !DomainState::answered_question(card))
+        .find(|card| matches!(&card.payload, InteractionPayload::Question { options, .. }
+            if options.iter().any(|option| option.id == alondra_domain_model::CARRY_ON)
+                && options.iter().all(|option| option.id == alondra_domain_model::CARRY_ON || ENDING_OPTIONS.contains(&option.id.as_str()))))
+        .map(|card| format!("card {} asks the user only to carry on: {}", card.id, card.card.effective_title()))
 }
 
 /// Runs `history` once, through its rest, and judges it by every property.
@@ -320,12 +335,13 @@ enum Histories {
     WithADependency,
     WithAnswersAgain,
     WithCommandsAndWaits,
+    WithFailedTurns,
 }
 
 impl Histories {
     fn config(self) -> ProptestConfig {
         let (cases, seed) = match self {
-            Self::Plain | Self::WithCleanups | Self::WithAnswersAgain => (256, 14),
+            Self::Plain | Self::WithCleanups | Self::WithAnswersAgain | Self::WithFailedTurns => (256, 14),
             Self::WithADependency => (128, 15),
             Self::WithCommandsAndWaits => (256, 16),
         };
@@ -333,13 +349,14 @@ impl Histories {
     }
 
     fn judged_beforehand(self) {
-        static JUDGED: [std::sync::Once; 5] = [const { std::sync::Once::new() }; 5];
+        static JUDGED: [std::sync::Once; 6] = [const { std::sync::Once::new() }; 6];
         JUDGED[self as usize].call_once(|| match self {
             Self::Plain => judge_all(history(), self.config()),
             Self::WithCleanups => judge_all(world::history_with_cleanups(), self.config()),
             Self::WithADependency => judge_all(history_with_a_dependency(), self.config()),
             Self::WithAnswersAgain => judge_all(world::history_with_answers_again(), self.config()),
             Self::WithCommandsAndWaits => judge_all(world::history_with_commands_and_waits(), self.config()),
+            Self::WithFailedTurns => judge_all(world::history_with_failed_turns(), self.config()),
         });
     }
 }
@@ -382,6 +399,20 @@ fn a_host_stopped_on_purpose_while_the_node_worked_on_what_the_user_sent_back_en
         slots: 3,
         depends: None,
         actions: vec![world::Action::TurnEnds(0), world::Action::User(world::UserAct::Return, 0), world::Action::Clock(world::PASS * 2), world::Action::StopsHost(0)],
+    };
+    if let Err(failure) = holds(&history, |verdicts| &verdicts.ends) {
+        panic!("{failure}");
+    }
+}
+
+/// A host stopped mid-turn whose facts arrive late leaves nothing running: the work they report
+/// ended with it, so the task never reads as at work with no host.
+#[test]
+fn a_host_stopped_with_late_facts_about_its_work_leaves_no_task_at_work_without_a_host() {
+    use world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::Background], slots: 1, depends: Some((0, 2)),
+        actions: vec![Action::User(UserAct::Cancel, 0), Action::FactsLate(1), Action::Usage(Some(world::MINUTE)), Action::TurnEnds(1), Action::StopsHost(1)],
     };
     if let Err(failure) = holds(&history, |verdicts| &verdicts.ends) {
         panic!("{failure}");
@@ -547,6 +578,13 @@ proptest! {
     fn a_closing_node_is_never_taken_over_asks_nothing_and_keeps_no_host(history in world::history_with_cleanups()) {
         Histories::WithCleanups.judged_beforehand();
         holds(&history, |verdicts| &verdicts.closing)?;
+    }
+
+    // spec: task-flow/no-carry-on-cards/no-history-asks-only-to-go-on [unit]
+    #[test]
+    fn no_card_asks_the_user_only_to_carry_on(history in world::history_with_failed_turns()) {
+        Histories::WithFailedTurns.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.carry_on_only)?;
     }
 
     #[test]

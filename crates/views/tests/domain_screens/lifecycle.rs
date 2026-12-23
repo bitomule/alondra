@@ -172,22 +172,15 @@ fn a_turn_that_stays_open_after_claude_accepted_its_interrupt_can_be_forced_to_s
 }
 
 #[test]
-fn a_turn_claude_ended_as_failed_asks_how_to_go_on_and_names_its_error() {
-    use alondra_core::text::Lang;
+fn a_turn_claude_ended_as_failed_wakes_the_node_and_asks_the_user_nothing() {
     let mut s = world();
     let card = sdk_turn(&mut s, "t", "a");
     let ended = must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: Some("error_max_turns".into()) });
-    let failed = &s.interactions[&InteractionId::from(card.as_str())];
-    assert_eq!(failed.card.effective_title(), "Claude's turn ended with an error (`error_max_turns`): tell it how to go on");
-    assert_eq!(options(&s, &card.as_str().into()), [CARRY_ON, CANCEL_TASK]);
-    assert!(ended.effects.iter().any(|e| matches!(e, DomainEffect::NotifyUser { interaction_id, .. } if interaction_id.0 == card)));
+    assert!(!s.interactions.contains_key(&InteractionId::from(card.as_str())), "no card asks how it goes on");
+    assert_eq!(notices(&ended), 0);
+    assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), .. }
+        if text.starts_with("Your turn ended with an error (`error_max_turns`)")));
     assert!(held(&s).is_empty(), "nothing waits for the API");
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
-    let en = turn_end_shown(&s, "t", Lang::En);
-    assert!(en.contains("Claude's turn ended with an error (`error_max_turns`): tell it how to go on"), "{en}");
-    let es = turn_end_shown(&s, "t", Lang::Es);
-    assert!(es.contains("El turno de Claude terminó con un error (`error_max_turns`): dile cómo seguir"), "{es}");
-    assert!(es.contains("Dile cómo seguir, escríbele qué hacer o cancela la tarea."), "{es}");
     assert_aggregate_rules(&s);
 
     let mut s = world();
@@ -283,7 +276,6 @@ fn native_request_rejection_keeps_its_selection_and_catalog_and_waits_for_explic
     use alondra_core::model_selection::{AccountModelCatalog, CatalogModel, ModelKey, ModelProfile, ModelSelection, TaskSelection};
     use alondra_core::text::Lang;
     for (code, why, english, spanish) in [
-        ("codex_turn_failed", NATIVE_FAILED_WHY, "Codex's turn ended with an error", "El turno de Codex terminó con un error"),
         ("codex_request_rejected", NATIVE_REQUEST_REJECTED_WHY, "Codex rejected this task's request", "Codex rechazó la solicitud de esta tarea"),
         ("codex_context_exceeded", NATIVE_CONTEXT_EXCEEDED_WHY, "exceeds the Codex model's context window", "supera la ventana de contexto del modelo de Codex"),
     ] {
@@ -540,7 +532,7 @@ pub(super) fn refused_unchanged(s: &mut DomainState, actor: Actor, command: Comm
 /// A task whose node rests on its turn card, told `text` and waiting for Claude to read it.
 fn told(s: &mut DomainState, text: &str) -> String {
     let card = failed_turn(s, "t", "a");
-    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: Some("fixture_error".into()) });
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: Some(SdkApiFailure { error: "billing_error".into(), ..Default::default() }), failed: None });
     must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.as_str().into(), option_id: CARRY_ON.into(),
         inputs: BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text(text.into()))]) });
     let Some(LifecycleRecord::Answered { input, .. }) = s.lifecycle_journal[&TaskId::from("t")].last().cloned() else { panic!("answered") };

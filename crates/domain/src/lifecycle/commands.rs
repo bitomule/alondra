@@ -72,6 +72,7 @@ impl TaskLifecycle {
                     takeover: Takeover::None,
                     held: BTreeSet::new(),
                     host_released: false,
+                    cut_turn: None,
                     inbox: match &self.state {
                         State::Unstarted { remaining, .. } | State::InProgress(Progress::Queued { remaining, .. }) => remaining.clone(),
                         State::Delivered(Delivered {

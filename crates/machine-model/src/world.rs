@@ -29,6 +29,8 @@ pub(super) enum Turn {
     /// The node delivers its pull request if it has one, its result otherwise.
     DeliverPr,
     Empty,
+    /// Claude Code ends the turn as failed.
+    Failed,
     /// The node hands Alondra a command to run with run_command and ends its turn.
     RunCommands,
     /// The node declares it waits for the next task and ends its turn.
@@ -88,6 +90,7 @@ pub(super) enum Action {
 pub(super) enum Fact {
     Runtime(RuntimeObservation),
     TurnEnded(String),
+    TurnFailed(String),
     /// The provider says it is idle.
     Idle,
 }
@@ -243,8 +246,8 @@ pub(super) fn history_with_commands_and_waits() -> impl Strategy<Value = History
     (script, 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, actions })
 }
 
-pub(super) fn script() -> impl Strategy<Value = Vec<Turn>> {
-    let turn = prop_oneof![
+fn turn() -> impl Strategy<Value = Turn> {
+    prop_oneof![
         Just(Turn::Deliver),
         Just(Turn::AskUser),
         Just(Turn::AskPermission),
@@ -253,8 +256,11 @@ pub(super) fn script() -> impl Strategy<Value = Vec<Turn>> {
         Just(Turn::OpenPr),
         Just(Turn::DeliverPr),
         Just(Turn::Empty),
-    ];
-    prop::collection::vec(turn, 1..6)
+    ]
+}
+
+pub(super) fn script() -> impl Strategy<Value = Vec<Turn>> {
+    prop::collection::vec(turn(), 1..6)
 }
 
 /// A history: the script every session follows, the slots the gate starts with, and what happens.
@@ -270,6 +276,12 @@ pub(super) struct History {
 
 pub(super) fn history() -> impl Strategy<Value = History> {
     (script(), 1..=3usize, prop::collection::vec(action(), 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, actions })
+}
+
+/// Histories whose turns also end as failed.
+pub(super) fn history_with_failed_turns() -> impl Strategy<Value = History> {
+    let script = prop::collection::vec(prop_oneof![8 => turn(), 1 => Just(Turn::Failed)], 1..6);
+    (script, 1..=3usize, prop::collection::vec(action(), 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, actions })
 }
 
 /// A history where one task waits for an earlier one.
