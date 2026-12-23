@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2fbd66fc3f3a555dcc0ce0bb8ee9a891",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/failed_views.rs",
+          "digest": "d0d9c7f1d70f6906e302cdb03bec8ae0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/search.rs",
+          "digest": "ecf1819950d8cf63d343fee104ac5c95"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/section_pages.rs",
+          "digest": "72b14e5922bee680cc268bcbed583d14"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "cd0ccf8a300bfacb3db72a2769a8a301"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "b35569b28e538258ac8fa025e3dc6d3a"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli-tui/src/tui/tests/task_lists.rs",
+          "digest": "bc53971baab8cc263c2677390fb4916d"
+        }
+      ]
+    }
+  ]
+}
