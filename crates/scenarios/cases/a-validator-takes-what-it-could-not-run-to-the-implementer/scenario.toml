@@ -1,4 +1,4 @@
-# spec: task-flow/blocked-delivery/unrun-twice-returns-to-the-implementer [unit]
+# implements: task-flow/blocked-delivery
 name = "a validator whose suite could not run because the repository's own checks are red, and the next validator the same, send the work back to an implementer instead of asking the user"
 max_virtual = "3h"
 
