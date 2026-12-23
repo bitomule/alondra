@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a1dee3c7c37dc3f79bd43c8132638f38",
+      "fingerprint": "15c0ef95c83ea3389d0792865fb5b1cf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -28,8 +28,13 @@
         },
         {
           "role": "child",
+          "id": "daemon-memory/command-cost/node-tasks-found-without-a-look-per-node",
+          "digest": "773db776ec9261c6b51a5e9bd70642c13e8acc6a1a1591ad5a058adca4be6331"
+        },
+        {
+          "role": "child",
           "id": "daemon-memory/command-cost/question-time-independent-of-domain-size",
-          "digest": "be0f6cfa19d7826fd276252a38727a2d3ad363fba16a21930559431ae9698e2a"
+          "digest": "6d5e9a787bd556b8b2c2aa090d17e7dc2e1fa0f9d28c5d82b9a02e14a356f3e4"
         },
         {
           "role": "child",
@@ -41,7 +46,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "a1dee3c7c37dc3f79bd43c8132638f38",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
