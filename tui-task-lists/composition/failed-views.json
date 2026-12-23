@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a61e8fbcbe0692d9282255b9937858d8",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "tui-task-lists/failed-views/asking-again-retries",
+          "digest": "cf35573152617298a81ec17539bd9b5ec623e4947b1c199b922d1006ba938b0d"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/failed-views/refused-page-asked-once",
+          "digest": "d5c8997fddd4c9557c69b8abd52f87358b774cf04250396a90c8920e5456ac73"
+        },
+        {
+          "role": "child",
+          "id": "tui-task-lists/failed-views/refused-search-asked-once",
+          "digest": "aec2f8ae963357a1eee613e2fc6d704d0bb8e0b5d17afec4638eca44f7f22e2a"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
