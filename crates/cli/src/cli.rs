@@ -1,3 +1,4 @@
+// implements: task-screens/waiting-group/status-command
 //! The one-shot commands that act on the domain or on a session: each resolves what the user
 //! named against the daemon's projection and sends the same command or request the TUI sends.
 
