@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e04c52b4523c95a15285a16cc24c540f",
+      "fingerprint": "c0a25455e298a7f1969695a8d66be532",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,12 +59,12 @@
         {
           "role": "implementation",
           "id": "deploy/brew/upgrade-rehearsal.py",
-          "digest": "8a3d56dd637bfd1915bb9265a90d6536"
+          "digest": "16bc9d2488d6c0693dea34280ca95b3a"
         },
         {
           "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
-          "digest": "4f9221d8ddcd068d502f49acc2089c1a"
+          "digest": "7a22877d3e1fe81e4dc9edfd28bd777d"
         },
         {
           "role": "implementation",
@@ -97,6 +97,11 @@
           "digest": "47c8694a42544927c02f2a8cf6e02f82"
         }
       ]
+    },
+    {
+      "fingerprint": "e04c52b4523c95a15285a16cc24c540f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0597bee316cb662296bf24ba35f93841",
