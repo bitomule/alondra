@@ -152,6 +152,14 @@ sh_test(
     size = "small",
 )
 
+# Fails on a filegroup that names its sources one by one instead of taking them by folder.
+sh_test(
+    name = "build_files_by_folder_test",
+    srcs = ["tests/test_build_files_by_folder.py"],
+    data = ["//:tree"],
+    timeout = "moderate",
+)
+
 sh_test(
     name = "repo_tree_exclusions_test",
     srcs = ["tests/test_repo_tree_exclusions.py"],
