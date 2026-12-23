@@ -323,9 +323,12 @@ pub trait Worktrees: Send + Sync {
     /// or was made again and still lacks files it held: `recreate` makes it whole. Always false for a
     /// folder that is not where Alondra keeps task worktrees.
     fn is_broken(&self, dir: &Path) -> bool;
-    /// Makes the work folder of the open task whose id is `slug`, deleted from `original` or broken
-    /// there, again, on `branch` or else on the task's own. Every file a broken one holds is kept.
+    /// Makes the work folder the open task whose id is `slug` recorded, its own or inherited, deleted
+    /// from `original` or broken there, again, on `branch` or else on the task's own. Every file a broken one holds is kept.
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<Recreated, LaunchError>>;
+    /// Makes a new work folder for the open task whose id is `slug` in place of `lost`, which cannot
+    /// be made again where it was: under `root`, on `branch` or else on the one the lost folder had.
+    fn replace<'a>(&'a self, lost: &'a Path, slug: &'a str, branch: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<(PathBuf, Recreated), LaunchError>>;
     /// Makes the dedicated worktree volume the place for new worktrees when it exists and the
     /// options in `home` name no folder, and gives that folder. None when there is no such volume.
     fn adopt_volume<'a>(&'a self, _home: &'a Path) -> Git<'a, Result<Option<WorktreesRoot>, String>> {

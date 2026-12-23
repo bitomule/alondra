@@ -1234,6 +1234,28 @@ pub(crate) fn withdraw_deliveries_behind_their_targets(domain: &mut DomainState,
     }
     Ok(())
 }
+/// A node that opens a pull request while it closes a task the user accepted, with nothing merged,
+/// leaves work nobody reviewed: the acceptance never covered it, and nothing would ever merge or
+/// close it. The task is in progress again until its node presents that pull request.
+pub(crate) fn go_on_with_prs_opened_after_acceptance(domain: &mut DomainState, before: &DomainState, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    let opened: Vec<(TaskId, InteractionId, String)> = domain.tasks.values()
+        .filter(|t| !t.over() && t.ending.is_none())
+        .filter_map(|t| {
+            let p = domain.interactions.get(t.final_presentation.as_ref()?)?;
+            let pr = domain.undelivered_pr(t)?;
+            (before.tasks.get(&t.id).is_some_and(|earlier| before.finished(earlier)) && !domain.merged_delivery(p))
+                .then(|| (t.id.clone(), p.id.clone(), opened_after_acceptance(pr.number)))
+        })
+        .collect();
+    for (task_id, delivery, notice) in opened {
+        domain.invalidate(&task_id);
+        domain.retire(&delivery);
+        if !domain.hand_back(&task_id, &delivery, notice.clone(), lifecycles)? {
+            notify(domain, &task_id, None, &notice, effects)?;
+        }
+    }
+    Ok(())
+}
 /// The request building the plan this delivery proposed, once the user approved it.
 pub(crate) fn approved_plan_build(domain: &DomainState, presentation_id: &InteractionId) -> Option<RequestId> {
     let build = guards::implementation_request(presentation_id);
@@ -1548,6 +1570,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     hand_back_replaced_deliveries(&mut next, &mut lifecycles)?;
     withdraw_deliveries_asked_after(&mut next, &mut effects, &mut lifecycles)?;
     withdraw_deliveries_behind_their_targets(&mut next, &mut effects, &mut lifecycles)?;
+    go_on_with_prs_opened_after_acceptance(&mut next, domain, &mut effects, &mut lifecycles)?;
     if let Command::SubmitFeedback { presentation_id, body, instruction, .. } = &envelope.command
         && approved_plan_build(&next, presentation_id).is_none()
         && let Scope::Task { task_id } = next.interactions[presentation_id].scope.clone()
@@ -3552,11 +3575,13 @@ pub(crate) fn apply(
             if allowed_methods.is_empty() {
                 return fail("invalid_input", "Merge methods required");
             }
+            let task = domain.task(task_id)?;
+            let told_as_it_goes_on = domain.finished(task) && !task.final_presentation.as_ref().is_some_and(|p| domain.merged_delivery(&domain.interactions[p]));
             let id = fresh_pr_id(domain, &hosted_pr_id(host, repository, *number));
             adopt_pr(domain, PullRequest::registered(id.clone(), task_id.clone(), host.clone(), repository.clone(), *number,
                 sha.clone(), base.clone(), *state, merged_head.clone(), allowed_methods.clone()))?;
             created.push(id.0.clone());
-            if *state == PrState::Open && domain.task(task_id)?.final_presentation.is_some() && domain.active(task_id).is_ok() {
+            if *state == PrState::Open && !told_as_it_goes_on && domain.task(task_id)?.final_presentation.is_some() && domain.active(task_id).is_ok() {
                 notify(domain, task_id, None, &opened_pr_after_delivery(repository, *number), effects)?;
             }
         }

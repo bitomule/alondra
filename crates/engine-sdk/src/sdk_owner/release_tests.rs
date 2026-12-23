@@ -1077,7 +1077,7 @@ fn a_session_whose_history_is_missing_that_never_started_a_turn_is_not_replaced(
     let host_directory = driver.worker.state_directory().to_path_buf();
     let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
     let refused = slice.domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, slice.domain.home(), &TASK.into(), host_directory,
-        crate::provider_transition::Anew::Fresh(alondra_domain_model::FreshSessionCause::TranscriptDeleted)));
+        crate::provider_transition::Anew::Fresh { cause: alondra_domain_model::FreshSessionCause::TranscriptDeleted, directory: None }));
     let Err(crate::domain_store::StoreError::Domain(refusal)) = refused else { panic!("a session that never started a turn was replaced") };
     assert!(refusal.message.contains("never started a turn"), "{}", refusal.message);
     let task = &slice.domain.state().unwrap().tasks[&TaskId::from(TASK)];

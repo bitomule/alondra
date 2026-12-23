@@ -1695,6 +1695,12 @@ pub fn take_if_unowned(domain: &dyn Runtime, task: &TaskId) {
 
 /// Records in the task's slot that one of its hosts started or ended.
 fn record_host(domain: &dyn Runtime, command: Command) {
+    if let Err(error) = record(domain, command) {
+        log!("could not record a host in its task's slot: {}", store_text(&error));
+    }
+}
+
+fn record(domain: &dyn Runtime, command: Command) -> Result<(), StoreError> {
     let state = domain.state();
     let envelope = CommandEnvelope {
         protocol_version: PROTOCOL_VERSION,
@@ -1704,9 +1710,7 @@ fn record_host(domain: &dyn Runtime, command: Command) {
         command,
     };
     drop(state);
-    if let Err(error) = domain.execute_as_system(envelope) {
-        log!("could not record a host in its task's slot: {}", store_text(&error));
-    }
+    domain.execute_as_system(envelope).map(drop)
 }
 
 /// The owner of `task` ended, as `cause` says, and nobody holds its execution: a panic of its

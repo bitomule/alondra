@@ -108,7 +108,7 @@ fn ask_for_a_new_session(slice: &Slice, cause: FreshSessionCause) -> String {
     let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
     let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
     let host_state = host_directory(slice);
-    let (id, _) = runtime.own(scope, |owner| crate::provider_transition::request_refresh(owner, runtime.home(), &task, host_state.clone(), crate::provider_transition::Anew::Fresh(cause.clone()))).unwrap();
+    let (id, _) = runtime.own(scope, |owner| crate::provider_transition::request_refresh(owner, runtime.home(), &task, host_state.clone(), crate::provider_transition::Anew::Fresh { cause: cause.clone(), directory: None })).unwrap();
     id
 }
 
@@ -1066,4 +1066,119 @@ async fn an_owner_whose_task_is_cancelled_as_it_replaces_its_ended_host_starts_n
     slice.run(&user(), "cancel-while-replaced", Command::CancelTask { task_id: TASK.into(), reason: None });
     go.send(()).unwrap();
     closes_with_no_new_host(&slice, hosts).await;
+}
+
+fn records_folder(slice: &Slice, folder: &Path, origin: WorktreeOrigin, branch: &str) {
+    slice.run(&Actor::System, "folder", Command::RecordTaskWorktree { task_id: TASK.into(), path: folder.to_str().unwrap().into(), origin, branch: Some(branch.into()) });
+}
+
+/// The folders the task has open, as it records them.
+fn folders(slice: &Slice) -> Vec<String> {
+    slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].open_worktrees().map(|(path, _)| path.clone()).collect()
+}
+
+fn last_folder(slice: &Slice) -> PathBuf {
+    slice.starts().last().unwrap()["cwd"].as_str().unwrap().into()
+}
+
+fn no_card(slice: &Slice) {
+    let state = slice.domain.state().unwrap();
+    assert!(state.interactions.values().all(|card| card.recipient != alondra_domain_model::Recipient::User || !state.open(card)), "the user has no card");
+    assert!(cannot_start(&slice.domain).is_none(), "nor has the orchestrator a case");
+}
+
+// spec: session-recovery/lost-folder/inherited-folder-recreated [unit]
+// spec: session-recovery/lost-folder/message-reaches-the-next-host [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_to_a_task_whose_inherited_folder_was_deleted_reaches_a_new_session_in_that_folder() {
+    let mut slice = Slice::new();
+    let inherited = alondra_engine_doubles::worktrees::testing::task_worktree(&slice._home.join("repository"), "t-old");
+    let session = resting_in(&mut slice, &inherited).await;
+    records_folder(&slice, &inherited, WorktreeOrigin::Inherited, "worktree-t-old");
+    std::fs::remove_dir_all(&inherited).unwrap();
+    assert!(told(&slice).await.is_none(), "no card stops the task");
+    slice.domain.stop_sdk_owners();
+    assert!(inherited.join(".git").is_file(), "the folder is back where it was");
+    started_a_new_session(&slice, &session);
+    assert_eq!(last_folder(&slice), inherited);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::WorktreeRecreatedFromBranch));
+    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+    no_card(&slice);
+}
+
+// spec: session-recovery/lost-folder/new-folder-on-the-volume [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_git_cannot_make_again_is_replaced_by_one_on_the_volume_and_the_task_goes_on_there() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    records_folder(&slice, &directory, WorktreeOrigin::Task, "worktree-t-sdk");
+    let volume = slice._home.join("volume");
+    std::fs::create_dir(&volume).unwrap();
+    let root = slice.domain.ports().worktrees().capture_root(&volume).unwrap();
+    let options = alondra_core::options::path_in(slice.domain.home());
+    let written = std::fs::read_to_string(&options).unwrap_or_default();
+    std::fs::write(&options, alondra_core::options::with_worktrees_root(&written, Some(&root)).unwrap()).unwrap();
+    std::fs::remove_dir_all(&directory).unwrap();
+    alondra_engine_doubles::worktrees::testing::recreating_fails(&directory, Some("fatal: could not create leading directories"));
+    assert!(told(&slice).await.is_none(), "no card stops the task");
+    slice.domain.stop_sdk_owners();
+    let folder = last_folder(&slice);
+    assert!(folder.starts_with(&root.path) && folder.join(".git").is_file(), "{}", folder.display());
+    assert!(!directory.exists(), "nothing is made where git refused");
+    assert_eq!(folders(&slice), [folder.to_str().unwrap()], "the task records the new folder in place of the lost one");
+    assert_eq!(slice.domain.ports().worktrees().branch_in(&folder).await.as_deref(), Some("worktree-t-sdk"));
+    started_a_new_session(&slice, &session);
+    assert_eq!(slice.starts().len(), 2, "one new session: {:?}", slice.starts());
+    let prompt = slice.prompts().last().unwrap().clone();
+    opens_with_the_handover(&prompt, TOLD);
+    assert!(prompt.contains(folder.to_str().unwrap()), "the handover names the new folder: {prompt}");
+    no_card(&slice);
+}
+
+// spec: session-recovery/lost-folder/merged-starts-from-default-branch [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_folder_whose_pull_request_is_merged_comes_back_from_main_and_its_session_is_told_so() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    let agent_id = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().expect("an agent works on the task");
+    for (id, number, head) in [("pr-notes", 7, "head-a"), ("pr-index", 8, "head-b")] {
+        slice.run(&Actor::Agent { agent_id: agent_id.clone() }, &format!("register-{id}"), Command::RegisterPr {
+            task_id: TASK.into(), pr_id: id.into(), host: "github.example.invalid".into(), repository: "synthetic/notes".into(),
+            number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
+        });
+    }
+    slice.run(&Actor::System, "merged", Command::ObservePrState {
+        pr_id: "pr-notes".into(), head: "head-a".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head-a".into()),
+    });
+    alondra_engine_doubles::worktrees::testing::branch_is_gone(&directory);
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert!(told(&slice).await.is_none(), "no card stops the task");
+    slice.domain.stop_sdk_owners();
+    started_a_new_session(&slice, &session);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::WorktreeRecreatedFromBase { base: "main".into() }));
+    let prompts = slice.prompts();
+    assert!(prompts.iter().any(|prompt| prompt.contains("/synthetic/notes/pull/7 (merged)")), "the handover says it is merged: {prompts:?}");
+}
+
+// spec: session-recovery/lost-folder/folder-back-is-used [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_came_back_before_the_next_launch_is_the_one_the_host_starts_in() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    resting_in(&mut slice, &directory).await;
+    records_folder(&slice, &directory, WorktreeOrigin::Task, "worktree-t-sdk");
+    std::fs::remove_dir_all(&directory).unwrap();
+    alondra_engine_doubles::worktrees::testing::recreating_fails(&directory, Some("fatal: nothing may be made here"));
+    alondra_engine_doubles::worktrees::make_worktree(&slice._home.join("repository/repo"), &directory).unwrap();
+    assert!(told(&slice).await.is_none());
+    slice.domain.stop_sdk_owners();
+    assert_eq!(last_folder(&slice), directory);
+    assert_eq!(folders(&slice), [directory.to_str().unwrap()], "no other folder is made");
+    no_card(&slice);
 }
