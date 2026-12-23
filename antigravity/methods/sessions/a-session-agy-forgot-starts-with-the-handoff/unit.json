@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "517abfd38083e28183589003d2c2b5c6",
+      "fingerprint": "d2ae1d9f32f2b1b922180498eaf2e3e6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "38774063caf00c644d4db050a513d23f"
+          "digest": "bddf95d1baaa9218a07985da137e915a"
         },
         {
           "role": "implementation",
@@ -50,6 +50,11 @@
           "role": "implementation",
           "id": "crates/engine-live/src/antigravity_live.rs",
           "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner.rs",
+          "digest": "aa9e4615e66560612a0e5f83382c7b42"
         },
         {
           "role": "implementation",
@@ -79,12 +84,12 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "a6c8fd5382bc2d2b00a5ed7f0b42c3e2"
+          "digest": "29dfa234349ebd56d21c6c5301c2bcf6"
         },
         {
           "role": "method",
           "id": "unit",
-          "digest": "72d1f6f90a00df556e3f31532f7705da"
+          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
         },
         {
           "role": "runner",
@@ -94,14 +99,19 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests.rs",
-          "digest": "0c931df807e915d9f54896b0cb63f61f"
+          "digest": "bfeb9acca0f8872e7281da7eae5db7d9"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/antigravity-forgotten-session-handoff/scenario.toml",
-          "digest": "9bc0a53436dc8debeaeb023c277d0746"
+          "digest": "63be4b76628749be5b21053cfc09b9ca"
         }
       ]
+    },
+    {
+      "fingerprint": "517abfd38083e28183589003d2c2b5c6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e3a6fc9c8e390a72f27dac1ceb566ac2",
