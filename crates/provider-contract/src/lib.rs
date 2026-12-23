@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 #![forbid(unsafe_code)]
 //! Technical worker execution contract. Business decisions and dispatch authority stay in the application.
 use alondra_foundation::{CommandId, ContinuationId, ExecutionStamp, InputId, TurnId, WorkId};
@@ -471,11 +472,41 @@ impl PreparedCommand {
         &self.bytes
     }
 }
+/// Why Alondra refused to start a host before any process ran: what it hands the host, its
+/// startup data, fails a check that every launch with the same session fails again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaunchRefusal {
+    StartupDataEmpty,
+    /// The startup data exceeds the 64 KiB the daemon and the host accept.
+    StartupDataTooLarge,
+}
+impl LaunchRefusal {
+    /// The error a launch fails with: its kind is `PermissionDenied`, and the refusal is its inner
+    /// error, which `of` reads back.
+    pub fn error(self) -> std::io::Error {
+        std::io::Error::new(std::io::ErrorKind::PermissionDenied, self)
+    }
+    /// The refusal `error` carries, when a launch failed for its startup data.
+    pub fn of(error: &std::io::Error) -> Option<Self> {
+        error.get_ref()?.downcast_ref::<Self>().copied()
+    }
+}
+impl std::fmt::Display for LaunchRefusal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::StartupDataEmpty => "its startup data is empty",
+            Self::StartupDataTooLarge => "its startup data exceeds 64 KiB",
+        })
+    }
+}
+impl std::error::Error for LaunchRefusal {}
 #[derive(Debug)]
 pub enum AdapterError {
     Disconnected,
     /// The host could not be reached, and why: a launch, a connection or a handshake that failed.
     Unreachable(String),
+    /// Alondra refused to launch the host before its process started, for a cause that repeats.
+    LaunchRefused(LaunchRefusal),
     InvalidObservation,
     Unsupported,
     /// The observation names an input Alondra never handed over: the native process's own.
@@ -487,6 +518,7 @@ impl std::fmt::Display for AdapterError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Unreachable(cause) => write!(formatter, "the host could not be reached: {cause}"),
+            Self::LaunchRefused(cause) => write!(formatter, "the host was not launched: {cause}"),
             other => write!(formatter, "{other:?}"),
         }
     }

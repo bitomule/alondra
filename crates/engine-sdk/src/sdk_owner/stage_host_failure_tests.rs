@@ -1,3 +1,4 @@
+// implements: task-close/session-change
 //! A change of role whose new execution was admitted keeps going when its host fails to start: the
 //! next look takes the host over again instead of aborting the change and leaving the execution
 //! without a host.
@@ -100,5 +101,31 @@ async fn an_implementer_whose_host_cannot_launch_is_taken_over_once_room_returns
     let state = slice.domain.state().unwrap();
     let agent = state.tasks[&task].agent_id.clone().unwrap();
     assert!(slice.domain.owns_sdk_host(&agent), "the implementer's host runs");
+    slice.domain.stop_sdk_owners();
+}
+
+// 23 December: a change of session whose new execution was admitted could not start its host. Each
+// failed takeover recorded its failure, which wakes the next look at the changes, and a look that
+// found the takeover finished asked for a host again at once: under the scenarios' clock the
+// daemon launched hosts back to back, with no pause, for as long as the launch failed.
+#[tokio::test]
+async fn an_admitted_change_whose_host_cannot_launch_asks_again_only_after_a_pause() {
+    let slice = Slice::new();
+    author_resting(&slice).await;
+    gate(&slice.domain, 0);
+    stopped_at(&slice, Phase::ContextReady).await;
+    slice.hosts.hosts.block_launches(true);
+    gate(&slice.domain, 6);
+    let home = slice.domain.home().to_path_buf();
+    crate::admission::pass(&*slice.domain, &home).await.unwrap();
+    for _ in 0..4 {
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+        let taking = std::mem::take(&mut *slice.domain.sdk_owners().retakes.lock().unwrap());
+        for (_, retake) in taking {
+            retake.join().expect("the takeover ends");
+        }
+    }
+    assert_eq!(admissions(&slice.domain), 2, "the implementer's execution was admitted: {:?}", stage_steps(&slice));
+    assert_eq!(slice.hosts.hosts.blocked_launches(), 2, "the change's start and one takeover try a host, and the looks within the pause try none");
     slice.domain.stop_sdk_owners();
 }

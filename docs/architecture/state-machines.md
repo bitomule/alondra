@@ -1245,7 +1245,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   only its base) × `implemented` (the commit the implementer handed over;
   only the specs' ledger and the done-check's `.musts/ledger/` may change between it and a validator's delivered commit) × `items` (each
   validation the engine lists on `head`, M-LIFE-18) × `scope` (files the branch changed outside the
-  task's components) × `state` × `generation` (its validator's execution) × `findings` × `retried`.
+  task's components) × `state` × `generation` (its validator's execution) × `findings` × `retried` × `returned` (the second validator could not run it either and an implementer took the work: once per task).
   The task keeps `records` (what validators recorded, by subject, kind and fingerprint), `failed`
   (rounds sent back in a row), `exhausted` (the card that asks the user), `delivered` (what each
   validated delivery showed of its specs) and `readings` (what Alondra read of each commit the task
@@ -1268,7 +1268,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | `Validating` | `EndValidation` [an item `Unmet`] | `Failed`; `failed + 1`; handover to `Implementer` (`ValidationFailed`), or at the third the `system:spec_change` card `ValidationExhausted`; a task without stages tells the same agent what is unmet instead of any handover |
 | `Validating` | `EndValidation` [no item `Unmet`, `head` ≠ `implemented`] | `Failed` without counting; handover to `Implementer` (`ValidationFailed`): the commits the pull request received after the implementer's are the implementer's to take |
 | `Validating` | `EndValidation` [no item `Unmet`, none owed, `head` = `implemented`] | `Blocked` with the findings, without counting: every validation is met and something outside the specs keeps the work from being delivered (the findings say what; Alondra never reads them to decide). Handover to `Implementer` (`ValidationBlocked`); what the validator recorded keeps counting, so the implementer delivers itself when the engine lists nothing after its update. A task without stages tells the same agent to fix it, commit and call `ReadyForValidation`, which opens a new round on that commit when it lists something and refuses `nothing_to_validate`, the cue to deliver, when it does not. That is also how the agent leaves a round after changing its work past the round's commit for a reason outside its specs: `ReadyForValidation` while its round is `Validating` is refused `validation_open` with that way out |
-| `Validating` | `EndValidation` [no item `Unmet`, some owed] | `Interrupted`; handover to a new `Validator` (`ValidatorRetry`, which a validator owes too), or, already retried, the card `ValidationStuck`. While that card of the round waits for its answer (`exhausted`) the call is refused `validation_stuck`; once the user answered it, the round ends `Blocked` with the findings instead, handover to `Implementer` (`ValidationBlocked`) or, without stages, the same agent is told to fix it, and no new card is raised |
+| `Validating` | `EndValidation` [no item `Unmet`, some owed] | `Interrupted`; handover to a new `Validator` (`ValidatorRetry`, which a validator owes too) and `retried`; already retried and no round of the task `returned` yet, `Blocked` with `returned` and the findings, without counting: handover to `Implementer` (`ValidationBlocked`) with what stayed unrun still owed, a task without stages tells the same agent instead; already retried and a round of the task `returned` before, the card `ValidationStuck`. While that card of the round waits for its answer (`exhausted`) the call is refused `validation_stuck`; once the user answered it, the round ends `Blocked` with the findings instead, handover to `Implementer` (`ValidationBlocked`) or, without stages, the same agent is told to fix it, and no new card is raised |
 | `Validating` | `RecordValidation` [the validator's worktree is on a commit that brought in files from the base and differs from `implemented` only by those and the ledgers, as the delivery compares them (`validation_checks::followed`)] | `head` becomes that commit, `implemented` unchanged; the fingerprint is read there and the item of the record takes it; `items` are not listed again, since that commit's ledger may already hold them; then the record applies. A commit with any change of the validator's own is never followed |
 | `Validating` | `RecordValidation` [otherwise] | `items` become what asking for validation lists on `head` as Alondra read it, keeping the state of an item at the same fingerprint; what the engine no longer lists leaves the list (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |
@@ -2460,6 +2460,17 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   (`crates/engine-sdk/src/sdk_owner.rs::move_after_card`) from a thread of the daemon; a restart between the two leaves the
   task running on the same account with the card closed, so its hosts end silent again and the card
   returns after four more, never a task nobody moves.
+- **A host launch Alondra refuses** (`AdapterError::LaunchRefused`, from `LaunchRefusal` inside the
+  launch's `io::Error`, never its text): startup data empty or over 64 KiB fails the same way on every
+  launch with the same session. A refused relaunch (`take_host_into`) or first host of an admitted
+  execution (`launch_admitted`) goes to `session_recovery::launch_refused`, under the task's recovery lock:
+  while a change of session holds the execution it steps aside; in an execution that ran a turn it asks
+  for a `Refresh` with `FreshSessionCause::HostLaunchRefused{cause}` and puts no card; in one that ran no
+  turn, as that new session's own, it gives up with `HostLostCause::LaunchRefusedAnew{cause}`, which aborts
+  the change like `SessionNeverStarts` and puts the card «its host does not start even in a new session»
+  with «Move to X» and «Cancel the task», never «Try again». A launch of a refresh's target that is
+  refused in `start_bound` leaves the change at `TargetAdmitted`, and its next look takes it over again
+  into that path.
 - **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
   it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
   the new account once it is ready and the gate admits it (`start_moved`, once). Until then `start_failures::facts` reads it as

@@ -1,0 +1,15 @@
+[
+  {
+    "delivery": "badge",
+    "device": "<phone>",
+    "payload": {
+      "alondra": {
+        "kind": "badge"
+      },
+      "aps": {
+        "badge": 2
+      }
+    },
+    "with_sound": false
+  }
+]

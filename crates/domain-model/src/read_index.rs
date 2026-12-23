@@ -1,4 +1,5 @@
 // implements: task-flow
+// implements: session-recovery/refused-launch
 //! What every screen reads of the domain, decided once for each committed revision: who holds
 //! what back, what each task asks of the user and what its node does, and Waiting for You in its
 //! order with the buttons of every card in it. Built with the same rules the state answers on
@@ -1385,7 +1386,7 @@ pub fn assert_index_matches(state: &DomainState) {
             // their kind is read from the id.
             let kind = match &card.system_card {
                 Some(super::SystemCard::ClaudeOutage { .. }) => Some(super::SystemCard::ClaudeOutage { quiet: false, detail: None, said: None }),
-                Some(super::SystemCard::HostLost { .. } | super::SystemCard::SessionNeverStarts { .. } | super::SystemCard::WorktreeUnrecoverable | super::SystemCard::NewSessionCancelled) => Some(super::SystemCard::HostLost { signed_out: false }),
+                Some(super::SystemCard::HostLost { .. } | super::SystemCard::SessionNeverStarts { .. } | super::SystemCard::WorktreeUnrecoverable | super::SystemCard::NewSessionCancelled | super::SystemCard::LaunchRefusedAnew { .. }) => Some(super::SystemCard::HostLost { signed_out: false }),
                 other => other.clone(),
             };
             assert_eq!(kind, super::SystemCard::of_stored_id(&card.id.0), "Alondra's card {} says what it is as its id does", card.id);

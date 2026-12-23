@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 use crate::provider::{HostNormalizer, HostScope, NativeProvider};
 use crate::records::{InputRecord, SessionRecord};
 use crate::wire::{Connection, ControlIdentity, LaunchedAs, ReceiptWait, execution, fence};
@@ -867,7 +868,7 @@ impl<P: NativeProvider> HostAdapter<P> {
             HostLaunch { artifact: self.configuration.artifact.clone(), state_dir: &directory, environment: &self.configuration.host_environment, confinement: self.configuration.confinement.as_deref() },
             |grant, identity| bootstrap(grant, identity, &self.control, &self.configuration, &P::HOST.sdk, &session, None, Some(continued)),
         )
-        .map_err(|error| AdapterError::Unreachable(format!("launching the host: {error}")))?;
+        .map_err(launch_failed)?;
         self.host = Some(Host::Launched(host));
         self.normalizer.scope.session = Some(session);
         self.normalizer.scope.fence = Some(expected);
@@ -1100,11 +1101,19 @@ impl<P: NativeProvider> DurableAdapter for HostAdapter<P> {
                 )
             },
         )
-        .map_err(|error| AdapterError::Unreachable(format!("launching the host: {error}")))?;
+        .map_err(launch_failed)?;
         self.host = Some(Host::Launched(host));
         self.normalizer.scope.session = Some(session);
         self.normalizer.scope.fence = Some(expected);
         self.connect(0)
+    }
+}
+/// Why a host did not launch, as the owner decides on it: a refusal of its startup data is typed,
+/// since it repeats on every launch with the same session; anything else is a host not reached.
+pub(crate) fn launch_failed(error: std::io::Error) -> AdapterError {
+    match alondra_engine_ports::agent_host::LaunchRefusal::of(&error) {
+        Some(refusal) => AdapterError::LaunchRefused(refusal),
+        None => AdapterError::Unreachable(format!("launching the host: {error}")),
     }
 }
 pub(super) fn bootstrap(
@@ -1190,6 +1199,23 @@ fn storage(error: alondra_store::Error) -> AdapterError {
 #[cfg(test)]
 #[path = "facade_tests.rs"]
 mod facade_tests;
+
+#[cfg(test)]
+mod launch_failed_tests {
+    use super::*;
+    use alondra_engine_ports::agent_host::LaunchRefusal;
+
+    // A launch refused for its startup data reaches the owner as that refusal, whatever its words;
+    // any other failure of the launch is a host that could not be reached.
+    #[test]
+    fn a_refused_startup_data_is_a_typed_refusal_and_any_other_launch_failure_an_unreached_host() {
+        for refusal in [LaunchRefusal::StartupDataEmpty, LaunchRefusal::StartupDataTooLarge] {
+            assert!(matches!(launch_failed(refusal.error()), AdapterError::LaunchRefused(cause) if cause == refusal));
+        }
+        let worded_alike = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "private bootstrap capacity");
+        assert!(matches!(launch_failed(worded_alike), AdapterError::Unreachable(_)), "an error that only reads like the refusal is not one");
+    }
+}
 
 #[cfg(test)]
 mod spec_tests {
