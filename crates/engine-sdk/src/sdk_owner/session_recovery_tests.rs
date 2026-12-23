@@ -623,7 +623,8 @@ async fn a_host_alondra_cannot_reach_yet_keeps_its_slot_and_its_folder_and_no_ot
     let mut driver = first_host_told(&mut slice, &directory, "consume-and-hold");
     slice.until_working(&mut driver);
     let agent = driver.agent().clone();
-    slice.run(&system(), "host", Command::RecordHostStarted { task_id: TASK.into(), incarnation: driver.incarnation.unwrap() });
+    assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].slot.host(), driver.incarnation, "the first host is recorded");
+    assert!(driver.incarnation.is_some());
     drop(driver);
     slice.domain = slice.restart();
     enable(&slice);

@@ -742,6 +742,7 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
         drop(driver);
         return Err(end_launched(&*runtime, &directory, failed));
     }
+    driver.record_incarnation();
     driver.awaiting = first;
     Ok(driver)
 }
@@ -2135,14 +2136,19 @@ impl Driver {
 
     fn new(domain: Arc<dyn Runtime>, worker: Worker, scope: AuthorityScope, task: TaskId, agent: AgentId) -> Self {
         let mut driver = Self::built(domain, worker, scope, task, agent);
-        driver.incarnation = driver.worker.owner_generation().ok().and_then(|owner| {
-            let generation = driver.domain.state().lifecycle_of(&driver.task).ok()?.execution()?.generation();
+        driver.record_incarnation();
+        driver
+    }
+
+    /// Records the host as the task's, once its worker has the owner that numbers it.
+    fn record_incarnation(&mut self) {
+        self.incarnation = self.worker.owner_generation().ok().and_then(|owner| {
+            let generation = self.domain.state().lifecycle_of(&self.task).ok()?.execution()?.generation();
             Some(alondra_domain_model::slot::HostIncarnation { generation, owner })
         });
-        if let Some(incarnation) = driver.incarnation {
-            record_host(&*driver.domain, Command::RecordHostStarted { task_id: driver.task.clone(), incarnation });
+        if let Some(incarnation) = self.incarnation {
+            record_host(&*self.domain, Command::RecordHostStarted { task_id: self.task.clone(), incarnation });
         }
-        driver
     }
 
     fn built(domain: Arc<dyn Runtime>, worker: Worker, scope: AuthorityScope, task: TaskId, agent: AgentId) -> Self {
