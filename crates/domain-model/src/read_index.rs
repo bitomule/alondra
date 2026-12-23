@@ -766,6 +766,7 @@ impl<'a> Builder<'a> {
             readings.unset(id);
         }
         let problems = StartProblems::new(state);
+        let nodes = super::slot::OpenNodeTasks::new(state);
         for t in self.unkept_tasks(&readings, &waiting_of_task, &moved, &unsettled) {
             let waiting = waiting_of_task.remove(&t.id).unwrap_or_default();
             let waits_for_user = waiting.iter().any(|item| item.kind != "information");
@@ -802,7 +803,7 @@ impl<'a> Builder<'a> {
                     interaction_id.clone()
                 }).collect(),
                 situation,
-                uses_slot: governed && state.takes_slot(t, situation),
+                uses_slot: governed && state.takes_slot(t, situation, &nodes),
                 off_slot: governed.then_some(if t.closing() { Tally::Waiting } else { Tally::Queued }),
                 unlisted,
                 plan_refusal: problems.plan_refusal(&t.id).map(|card| card.id.clone()),
