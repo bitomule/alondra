@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "fdcc3d5c9cd5deec20018b027892928c",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/tui-task-lists/search-en.png 2b68a4128c0913ac93599114240aedb5",
+        "docs/captures/tui-task-lists/search-es.png 72866fef8cd5be40d6a943083571e164"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "60687dde6692903a6cb6301c97b904dd"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-task-lists/search-en.png",
+          "digest": "2b68a4128c0913ac93599114240aedb5"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-task-lists/search-es.png",
+          "digest": "72866fef8cd5be40d6a943083571e164"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "6007a1c0cfd9c80ccfe899ebb42061f9"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
