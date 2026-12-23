@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a3d000e80404a5f874afc8639090fab0",
+      "fingerprint": "f5c38664545e553fee5371514843093e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/contract.rs",
-          "digest": "d16ffde2e8539a9089dbe638c8ab454e"
+          "digest": "34c82e6ee1954824ba06b3acee522de8"
         },
         {
           "role": "implementation",
@@ -64,27 +64,27 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "f99ceb753a9475f02243b3ec12f606ee"
+          "digest": "aa9e4615e66560612a0e5f83382c7b42"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "7ebfb56c006928a6fb18b9eb1c4bb45d"
+          "digest": "80b9e152bdb773adc0a14e5baebaa6f8"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_refresh.rs",
-          "digest": "9cd2ad113706ae5d0073c923d60a609f"
+          "digest": "7f22abee9d9ba3fa7a27437383de4aaf"
         },
         {
           "role": "implementation",
           "id": "crates/provider-contract/src/lib.rs",
-          "digest": "5d7ce3dc2c84d09805a654a36f48c8fd"
+          "digest": "940cc73cb827bd183b81bf6334c91422"
         },
         {
           "role": "implementation",
           "id": "crates/provider-host/src/adapter.rs",
-          "digest": "04dba328abe162ee8b9aedd2efd052af"
+          "digest": "6c8c9cb22e48f76e37c79c5e86bb5cfa"
         },
         {
           "role": "implementation",
@@ -109,19 +109,24 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e9170553c54eda72e35fb0e99143c730"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "9d2efbed12e15b0f3fcf1d0ca5e6ff0d"
         },
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
-          "digest": "4f42183511773064bcfef10426bd67d9"
+          "digest": "9885aade3e081e51d217b64051b53dcd"
         }
       ]
+    },
+    {
+      "fingerprint": "a3d000e80404a5f874afc8639090fab0",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "af1ef3f1672e40df1599602ed7bc7d73",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f614fc8cd013048b2ffc5083b4f0512b",
+      "fingerprint": "7270170a7b3d3bd7fec78e07a51d27fc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/command.rs",
-          "digest": "e920bd55f315c25b589634f6c40729fe"
+          "digest": "8a799834fb5e6921a069f95eeecfc5ba"
         },
         {
           "role": "implementation",
@@ -184,7 +184,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "ffb7cbf83ec076e3458a71222ee15ad4"
+          "digest": "704f54d6de20ff3a79c88b5dc30b1056"
         },
         {
           "role": "implementation",
@@ -269,7 +269,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "4ecd82a981d51c0581595a875b9f30de"
+          "digest": "7120f78a2068283ea61b944ea93db9bf"
         },
         {
           "role": "implementation",
@@ -334,12 +334,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e9170553c54eda72e35fb0e99143c730"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "9d2efbed12e15b0f3fcf1d0ca5e6ff0d"
         },
         {
           "role": "test",
@@ -347,6 +347,11 @@
           "digest": "3721b5ab39346ded6db77ad4a23890d6"
         }
       ]
+    },
+    {
+      "fingerprint": "f614fc8cd013048b2ffc5083b4f0512b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b105f71810491abdf1c647d11a705dee",
@@ -655,11 +660,6 @@
     },
     {
       "fingerprint": "84fc288747648ce97d692ac13e19ab04",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "01dc3192de3d8829d851650fe20df705",
       "verdict": "met",
       "evidence": []
     }

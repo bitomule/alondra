@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c3aac151bd8ab38111c11f9783814f4a",
+      "fingerprint": "0892e3336a182fc412e83d316912f66e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/alondrad/src/assemble.rs",
-          "digest": "e3470ba845734a922127767567c02774"
+          "digest": "45e33d398e9f4087cae2517db242a963"
         },
         {
           "role": "implementation",
@@ -204,12 +204,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e9170553c54eda72e35fb0e99143c730"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "9d2efbed12e15b0f3fcf1d0ca5e6ff0d"
         },
         {
           "role": "test",
@@ -217,6 +217,11 @@
           "digest": "c344820b56341f75db4cca31cefd2704"
         }
       ]
+    },
+    {
+      "fingerprint": "c3aac151bd8ab38111c11f9783814f4a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "42fa2c7d3237adb814a6445bc948543c",
@@ -525,11 +530,6 @@
     },
     {
       "fingerprint": "b44a575c0339d4c38a3b1e646cb901e8",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "92bab63bbd2e7b225bd95752ed7b108f",
       "verdict": "met",
       "evidence": []
     }

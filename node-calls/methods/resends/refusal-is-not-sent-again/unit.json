@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5b36a235d5a6c5948e0a018cfddde5c2",
+      "fingerprint": "d27c4f7ab685c6e0dd568e978ea0abea",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "e9170553c54eda72e35fb0e99143c730"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "9d2efbed12e15b0f3fcf1d0ca5e6ff0d"
         },
         {
           "role": "test",
@@ -37,6 +37,11 @@
           "digest": "5e7d63daa6e1f6c7dca55cb75b672714"
         }
       ]
+    },
+    {
+      "fingerprint": "5b36a235d5a6c5948e0a018cfddde5c2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cd155580f8c4ff4329ab59b36dcd723d",
@@ -345,11 +350,6 @@
     },
     {
       "fingerprint": "d7543d35d87427199b0609f6cacc770b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "835c023afbc72d41f3cbd736825b0e87",
       "verdict": "met",
       "evidence": []
     }

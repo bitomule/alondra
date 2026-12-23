@@ -2,19 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c79e49f7c3c30baad6fd0a5cba668954",
+      "fingerprint": "0280661c65c58b80fdf3111af288b058",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
-          "id": "crates/core/src/home_lock.rs",
-          "digest": "f99dc15aedefd9a361fd2a4e90ecf2ee"
-        },
-        {
-          "role": "implementation",
           "id": "docs/architecture/state-machines.md",
-          "digest": "749c059aa815a84780a19897b0a7b1bf"
+          "digest": "1c6c9cd71c044cfda7028c2b22131da6"
         },
         {
           "role": "implementation",
@@ -29,12 +24,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "becd9f31deee9c16c9988bcf4850b453"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "9d2efbed12e15b0f3fcf1d0ca5e6ff0d"
         },
         {
           "role": "test",
@@ -42,6 +37,11 @@
           "digest": "74a30586f8b3d11b666aa93bf5aa059b"
         }
       ]
+    },
+    {
+      "fingerprint": "c79e49f7c3c30baad6fd0a5cba668954",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7c24748340944a3cc6b539881e0a2434",
@@ -350,11 +350,6 @@
     },
     {
       "fingerprint": "69ac857610341f6a25a8bde9566a909d",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "a890aa109c965b1f87566793909b4cf8",
       "verdict": "met",
       "evidence": []
     }
