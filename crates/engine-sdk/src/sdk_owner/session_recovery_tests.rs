@@ -643,7 +643,7 @@ async fn a_host_alondra_cannot_reach_yet_keeps_its_slot_and_its_folder_and_no_ot
     tell(&slice, TASK, TOLD).await;
     let home = slice.domain.home().to_path_buf();
     crate::admission::pass(&*slice.domain, &home).await.unwrap();
-    assert_eq!(crate::engine::EngineOf::engine(&*slice.domain).release_idle_worktrees(&TASK.into()).await.unwrap().0, 0);
+    assert_eq!(crate::engine::EngineOf::engine(&*slice.domain).release_waiting_worktrees(&mut Default::default(), true).await.0, 0);
     slice.domain.join_retakes();
 
     assert_eq!(slot(), (alondra_domain_model::slot::Liveness::Unknown, true));
