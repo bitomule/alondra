@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e3d359bb5f93f200e6cfd378d8b11a6d",
+      "fingerprint": "0e1322c8a9ac57b13aea1f2a42db914e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "32896852fbb57f5d58e338da7421711c"
+          "digest": "def3a7ac0eda4a1c57bc4e2b11089e23"
         },
         {
           "role": "meaning",
@@ -14194,7 +14194,7 @@
         {
           "role": "runner-input",
           "id": "tools/BUILD.bazel",
-          "digest": "32896852fbb57f5d58e338da7421711c"
+          "digest": "def3a7ac0eda4a1c57bc4e2b11089e23"
         },
         {
           "role": "runner-input",
@@ -14934,7 +14934,7 @@
         {
           "role": "runner-input",
           "id": "tools/tests/test_ci.py",
-          "digest": "f78912dc427ec297b6529f22639e2a67"
+          "digest": "478981f7f7369921a771588eb29b3586"
         },
         {
           "role": "runner-input",
@@ -15034,7 +15034,7 @@
         {
           "role": "runner-input",
           "id": "tools/tests/test_release_config.py",
-          "digest": "7d02d58db836ebdd38312dd3aa28a69d"
+          "digest": "1384b815a5338203ef0323f213d3c706"
         },
         {
           "role": "runner-input",
@@ -16094,7 +16094,7 @@
         {
           "role": "selector",
           "id": "tools/BUILD.bazel",
-          "digest": "32896852fbb57f5d58e338da7421711c"
+          "digest": "def3a7ac0eda4a1c57bc4e2b11089e23"
         },
         {
           "role": "selector",
@@ -16162,6 +16162,11 @@
           "digest": "eeebec69e02f666fb248b4dc6a00295b"
         }
       ]
+    },
+    {
+      "fingerprint": "e3d359bb5f93f200e6cfd378d8b11a6d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "76b0bb925f0d0f5292f6ab2d16b39b4d",
