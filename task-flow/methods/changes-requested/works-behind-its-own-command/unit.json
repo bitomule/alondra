@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2e65fee4de87a394651e3738d90d0b6f",
+      "fingerprint": "2a13aa5730065b72fac5ac1f099bc423",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -229,7 +229,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/fixtures.rs",
-          "digest": "4ed0c5d84fe036f750f441137a74ec38"
+          "digest": "b06d4d72d738bb13c90eff8e8b08e130"
         },
         {
           "role": "implementation",
@@ -293,6 +293,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/test_support.rs",
+          "digest": "cedd336c8b522e48c567d01a7d0a98e3"
+        },
+        {
+          "role": "implementation",
           "id": "docs/architecture/specs.md#Specs > What is guaranteed",
           "digest": "49ff8da5a660e4472d7a04556fde89e8"
         },
@@ -314,7 +319,7 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "530c9d641d1e4196e22dea0c59734029"
+          "digest": "c6e8d50037051b4ebe60fb62954835d9"
         },
         {
           "role": "test",
@@ -322,6 +327,11 @@
           "digest": "ae5514a3be55b1fad81825806e08019b"
         }
       ]
+    },
+    {
+      "fingerprint": "2e65fee4de87a394651e3738d90d0b6f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2c1ba96e18aeefd41ad4c89784d2d614",
@@ -630,11 +640,6 @@
     },
     {
       "fingerprint": "c301a876648c567b5ef61ca713d8b28a",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "3a58c53c9f87efe612449a78797f1529",
       "verdict": "met",
       "evidence": []
     }
