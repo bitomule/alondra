@@ -257,8 +257,7 @@ impl OwnerTransaction<'_> {
         }
         if change.phase!=Phase::TargetReady{return Ok(())}
         let input=change.facts["input"].as_str().context("target input identity missing")?.to_owned();
-        let consumed=self.state().lifecycle_journal.get(stamp.task()).is_some_and(|journal|journal.iter().any(|record|matches!(record,LifecycleRecord::TurnStarted{input:seen,..}|LifecycleRecord::InputConsumed{input:seen} if seen==&input)));
-        if !consumed{return Ok(())}
+        if !self.state().took_up(stamp.task(),&input){return Ok(())}
         let mut selection=change.plan.intent.clone();selection.effective=Some(change.plan.target_model.clone());
         let envelope=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:self.state().data_epoch.clone(),command_id:format!("{}-consumed",change.plan.id).as_str().into(),expected_revision:0,command:Command::RecordTaskSelection{task_id:stamp.task().clone(),selection,pending:None}};
         self.stage_command(&Actor::System,&envelope,Attached::None)?;
