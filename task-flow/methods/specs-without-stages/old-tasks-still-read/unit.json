@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "37cb4e4fd3e7380acbf9377042caaa61",
+      "fingerprint": "edc078bca717bfc08b62c0ce1a6b45d9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "7486a348e7aa60f3f45b981e7a950192"
+          "digest": "4ab1b2503a3a91dcf7a0afbaf3f2ae8a"
         },
         {
           "role": "implementation",
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "54739dafa52b35db6c2b9d19f6bac78f"
+          "digest": "95bc184090496fc06a0aa3faa319b797"
         },
         {
           "role": "implementation",
@@ -154,7 +154,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "973510468859f6adb0dc1fdf38cca181"
+          "digest": "aa3b07d010227165fdbc511e7700ad0d"
         },
         {
           "role": "implementation",
@@ -248,6 +248,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/cases/a-task-without-approved-specs-is-not-delivered-while-its-commit-lists-scenarios-as-not-validated/scenario.toml",
+          "digest": "c300201a41fb6f8bb405cbc977c04c3d"
+        },
+        {
+          "role": "implementation",
           "id": "crates/scenarios/cases/a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself/scenario.toml",
           "digest": "825d60c820431765101e44c867b6d4d1"
         },
@@ -304,7 +309,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d2477c49cd3dea71c65134e6b6bb8adf"
+          "digest": "604f6bb09ce05771dc2c3ce1507c4357"
         },
         {
           "role": "runner",
@@ -314,9 +319,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "c6e8d50037051b4ebe60fb62954835d9"
+          "digest": "256e5cb48ef5f98f2ce7959ac7d51080"
         }
       ]
+    },
+    {
+      "fingerprint": "37cb4e4fd3e7380acbf9377042caaa61",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "67322cbe3117e1758de8df9d1d45ac5c",
@@ -625,11 +635,6 @@
     },
     {
       "fingerprint": "934f6fa5aaa560ad771ec5cb760d85b0",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "606b65018c779c638939297567aa79ea",
       "verdict": "met",
       "evidence": []
     }

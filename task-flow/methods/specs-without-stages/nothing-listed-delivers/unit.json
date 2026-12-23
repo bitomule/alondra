@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e30bc5c814ade4d0151cb37d5b33ec6d",
+      "fingerprint": "189a17218be1b7eb9e2d64b5f20ad058",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -248,6 +248,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/cases/a-task-without-approved-specs-is-not-delivered-while-its-commit-lists-scenarios-as-not-validated/scenario.toml",
+          "digest": "c300201a41fb6f8bb405cbc977c04c3d"
+        },
+        {
+          "role": "implementation",
           "id": "crates/scenarios/cases/a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself/scenario.toml",
           "digest": "825d60c820431765101e44c867b6d4d1"
         },
@@ -317,6 +322,11 @@
           "digest": "256e5cb48ef5f98f2ce7959ac7d51080"
         }
       ]
+    },
+    {
+      "fingerprint": "e30bc5c814ade4d0151cb37d5b33ec6d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f2f928aee098dfff208141adda86e942",
