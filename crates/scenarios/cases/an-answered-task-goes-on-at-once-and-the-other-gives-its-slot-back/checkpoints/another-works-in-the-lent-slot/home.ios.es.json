@@ -111,7 +111,7 @@
           {
             "id": "tasks",
             "label": "Tareas",
-            "value": 2
+            "value": 3
           },
           {
             "id": "working",
@@ -126,7 +126,7 @@
           {
             "id": "queued",
             "label": "en cola",
-            "value": 0
+            "value": 1
           }
         ],
         "gauges": [
@@ -241,7 +241,7 @@
       {
         "id": "tasks",
         "label": "Tareas",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -256,7 +256,7 @@
       {
         "id": "queued",
         "label": "en cola",
-        "value": 0
+        "value": 1
       }
     ],
     "gauges": [
