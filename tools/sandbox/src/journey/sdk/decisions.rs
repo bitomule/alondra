@@ -97,7 +97,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
         })?;
         turn_ended(report, user, "t-s7", &card)
     });
-    report.case("S8", "The user interrupts a node from its task while its command runs; the turn ends with one card", |report| {
+    report.case("S8", "The user interrupts a node from its task while its command runs; its task pauses without a card", |report| {
         let proof = tmp.join("slow-proof");
         script_tool(sandbox, INTERRUPT, "toolu_s8_bash", "Bash", json!({"command": format!("{SLOW} && echo finished > {}", proof.display()), "description": "Wait for the slow check"}))?;
         request(report, fakes, user, &task_script("req-s8", "t-s8", INTERRUPT), INTERRUPT)?;
@@ -109,15 +109,11 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
         report.snapshot("task-working", &user.view("task:t-s8")?)?;
         let interrupt = interrupt_of(user, "t-s8")?.context("the task offers no «Interrupt» on its working node")?;
         report.step("the user presses «Interrupt» on the task", || user.press(interrupt["id"].as_str().unwrap_or_default(), None, None))?;
-        let ended = wait(report, "the turn ends with a card that asks how to go on", || {
-            let inbox = user.inbox()?;
-            Ok((inbox.iter().find(|id| id.starts_with("turn-ended-t-s8-")).cloned(), format!("{inbox:?}")))
-        })?;
-        report.snapshot("card-interrupted", &user.view(&format!("card:{ended}"))?)?;
-        report.step("one card of the task is left and the node no longer offers «Interrupt»", || {
+        state(report, user, "t-s8", "Paused")?;
+        report.step("no card of the task is left and the node no longer offers «Interrupt»", || {
             let inbox = user.inbox()?;
             let cards: Vec<&String> = inbox.iter().filter(|id| id.contains("t-s8-")).collect();
-            ensure!(cards.len() == 1, "{cards:?}");
+            ensure!(cards.is_empty(), "{cards:?}");
             ensure!(interrupt_of(user, "t-s8")?.is_none(), "the task still offers «Interrupt»");
             Ok(())
         })?;
@@ -139,17 +135,14 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
             ensure!(result["is_error"] == true && result["text"].as_str().is_some_and(|text| text.contains("they act as the user")), "{result}");
             Ok(())
         })?;
-        wait(report, "the turn ends with its own card", || {
-            let inbox = user.inbox()?;
-            Ok((inbox.iter().any(|id| id.starts_with("turn-ended-t-s9-")).then_some(()), format!("{inbox:?}")))
-        })?;
+        super::rests(report, user, "t-s9", None)?;
         report.step("no permission card asked the user", || {
             let inbox = user.inbox()?;
             ensure!(!inbox.iter().any(|id| id.starts_with("decision-t-s9-")), "{inbox:?}");
             Ok(())
         })
     });
-    report.case("S10", "A command that runs for seconds finishes, and the turn ends with one card", |report| {
+    report.case("S10", "A command that runs for seconds finishes, and its stopped node asks with one card", |report| {
         let proof = tmp.join("seconds-proof");
         script_tool(sandbox, SECONDS, "toolu_s10_bash", "Bash", json!({"command": format!("sleep 4 && echo finished > {}", proof.display()), "description": "Run the four-second check"}))?;
         request(report, fakes, user, &task_script("req-s10", "t-s10", SECONDS), SECONDS)?;
@@ -215,10 +208,11 @@ pub(super) fn choose(report: &mut Report, user: &User, view: &Value, option: &st
     report.step(what, || user.press(action["id"].as_str().unwrap_or_default(), Some(option), None)).map(drop)
 }
 
-/// The decision card left Inbox and the turn ended with the card that asks how to go on.
+/// The decision card left Inbox and the node, which stops with nothing else to do, rests on the
+/// card that asks how to go on.
 pub(super) fn turn_ended(report: &mut Report, user: &User, task: &str, card: &str) -> Result<()> {
-    let prefix = format!("turn-ended-{task}-");
-    wait(report, "the turn ends: the decision card is gone and the turn's card asks how to go on", || {
+    let prefix = format!("stalled-{task}-");
+    wait(report, "the decision card is gone and the stopped node's card asks how to go on", || {
         let inbox = user.inbox()?;
         Ok((((inbox.iter().any(|id| id.starts_with(&prefix))) && !inbox.iter().any(|id| id == card)).then_some(()), format!("{inbox:?}")))
     })
