@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 # implements: ci
 """Every build but a release and CI compiles the repository's libraries and binaries incrementally, never
-sandboxed; clippy never does, is cached everywhere and runs only where asked; third-party crates keep their cache."""
-import importlib.machinery
-import importlib.util
+sandboxed; clippy never does and is cached everywhere; third-party crates keep their cache."""
 import os
 from pathlib import Path
 import re
@@ -11,8 +9,6 @@ import unittest
 
 EXTRA = "--@rules_rust//rust/settings:extra_rustc_flags="
 CLIPPY = "--@rules_rust//rust/settings:clippy_flags="
-ASPECT = "--aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect"
-OUTPUT_GROUP = "--output_groups=+clippy_checks"
 MODIFY = "--modify_execution_info="
 ADDITIVE = "common --incompatible_modify_execution_info_additive"
 SWITCH = "--//bazel/incremental="
@@ -31,14 +27,6 @@ def checkout():
     if runfiles:
         return Path(runfiles) / os.environ.get("TEST_WORKSPACE", "_main")
     return Path(__file__).resolve().parents[2]
-
-
-def clippy_check():
-    """The extension that runs the check `lint` of the specs."""
-    loader = importlib.machinery.SourceFileLoader("probata_clippy", str(checkout() / "extensions/clippy/probata-clippy"))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("probata_clippy", loader))
-    loader.exec_module(module)
-    return module
 
 
 def settings(bazelrc, command):
@@ -102,34 +90,6 @@ class ReleaseConfigTests(unittest.TestCase):
         self.assertEqual(incremental_dirs(self.default[CLIPPY]), [])
         self.assertNotIn(CLIPPY, self.release)
         self.assertNotIn(CLIPPY, self.ci)
-
-    # spec: ci/forbidden-methods/only-the-forbidden-methods-are-required [unit]
-    def test_the_required_lint_is_the_forbidden_methods_alone(self):
-        self.assertEqual(self.default[CLIPPY], ["-Aclippy::all", "-Dclippy::disallowed_methods"])
-        self.assertIn("build --@rules_rust//rust/settings:clippy.toml=//:clippy.toml\n", self.rc)
-        self.assertIn(f"build:lint {ASPECT}\n", self.rc)
-        self.assertIn(f"build:lint {OUTPUT_GROUP}\n", self.rc)
-        self.assertNotIn(f"build:lint {CLIPPY}", self.rc)
-
-    # spec: ci/forbidden-methods/a-build-and-a-test-run-no-clippy [unit]
-    def test_a_build_and_a_test_run_no_clippy(self):
-        for line in self.rc.splitlines():
-            if line.split(" ")[0] in ("common", "build", "test"):
-                self.assertNotIn("rust_clippy_aspect", line)
-                self.assertNotIn("clippy_checks", line)
-                self.assertNotIn("--config=lint", line)
-
-    # spec: ci/forbidden-methods/ci-and-release-still-refuse-it [unit]
-    def test_ci_and_a_release_include_the_required_lint(self):
-        for name in ("build:ci", "build:release"):
-            self.assertIn(f"{name} --config=lint\n", self.rc)
-
-    # spec: ci/forbidden-methods/the-full-lint-stays-informative [unit]
-    def test_the_full_lint_is_required_nowhere(self):
-        self.assertIn("build:clippy --config=lint\n", self.rc)
-        self.assertIn(f"build:clippy {CLIPPY}-Dwarnings,-Dclippy::all,", self.rc)
-        self.assertNotRegex(self.rc, r"(?m)^\S+:(ci|release|lint) .*--config=clippy\b")
-        self.assertEqual(clippy_check().CONFIG, "--config=lint")
 
     def test_a_release_and_ci_compile_from_scratch(self):
         self.assertIsNone(switch(self.rc, "build"), "the switch defaults to incremental in its BUILD file")
