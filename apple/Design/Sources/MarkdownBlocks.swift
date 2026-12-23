@@ -204,6 +204,7 @@ public enum MarkdownParser {
         text.replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .whitespaces)
     }
 
+    // implements: node-content/apps/links
     /// Only the web and mail open from a document: anything else would hand the system whatever
     /// file or app an agent named.
     public static func opens(_ url: URL) -> Bool {

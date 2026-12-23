@@ -18,6 +18,7 @@ fn submit(client: &Client, view: &View, action: &Action, option: Option<&str>, i
     client.action(&view.data_epoch, &action.id, option, input)
 }
 
+// implements: node-content/terminal/plain-lines
 /// Text from a view as one terminal line: what a node or the orchestrator wrote never moves the
 /// cursor, clears the screen or starts a line of its own.
 fn printable(text: &str) -> std::borrow::Cow<'_, str> {
@@ -516,6 +517,7 @@ mod tests {
         assert!(!text.contains("Flota") && !text.contains("Instance A"), "{text}");
     }
 
+    // spec: node-content/terminal/plain-lines [unit]
     #[test]
     fn status_writes_what_nodes_and_the_orchestrator_wrote_as_plain_lines() {
         crate::i18n::set_for_this_thread(crate::i18n::Lang::Es);

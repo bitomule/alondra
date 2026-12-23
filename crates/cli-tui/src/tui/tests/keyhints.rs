@@ -472,6 +472,25 @@ fn v_on_a_stored_file_fetches_it_to_open() {
     assert!(app.flash.as_ref().is_some_and(|flash| flash.text.contains("build.zip")));
 }
 
+// spec: node-content/terminal/attachment-opens-or-shows [unit]
+#[test]
+fn a_file_opens_with_its_app_or_shows_in_the_finder_as_its_line_says() {
+    let video = Some(alondra_view_model::AttachmentKind::Video);
+    for (name, kind, opens) in [("doc.pdf", None, true), ("clip.mov", video, true), ("build.zip", None, false), ("Notes.terminal", None, false), ("no-extension", None, false)] {
+        let mut app = reader_on(vec![Part::File { name: name.into(), route: "/files/x".into(), kind, size: Some(2048) }], 0);
+        crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+        app.files.insert("/files/x".into(), Ok(files::FileBody::Binary { bytes: 2048 }));
+        app.rebuild_reader();
+        let line = app.reader.as_ref().unwrap().blocks.iter().find(|block| !block.targets.is_empty()).unwrap().plain();
+        assert!(line.ends_with(if opens { "opens it with its app" } else { "shows it in the Finder" }), "{name}: {line}");
+
+        let path = format!("/private/copy/{name}");
+        assert_eq!(hand_to_mac(&path, Opening::App), opens, "{name}");
+        assert_eq!(opened(), vec![if opens { path } else { format!("-R {path}") }]);
+    }
+}
+
+// spec: node-content/terminal/reader-plain [unit]
 #[test]
 fn the_reader_draws_no_control_character_an_agent_wrote() {
     let written = "Fine\u{1b}[2J\u{1b}]0;spoof\u{7} and \u{9b}31mred";

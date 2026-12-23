@@ -1303,10 +1303,8 @@ fn local_path(path: &str) -> Result<std::path::PathBuf, PathProblem> {
     Ok(resolved)
 }
 
-/// A stored file handed to the Mac's app for it: always a private local copy, never a path of
-/// the daemon's, so a remote destination and the local Mac read the same bytes. A type that is
-/// not only viewed is shown in the Finder instead, as the agent that wrote it could pick any
-/// app by its name. `true` when it opened.
+/// A stored file handed to the Mac: always a private local copy, never a path of the daemon's,
+/// so a remote destination and the local Mac read the same bytes. `true` when it opened.
 #[expect(clippy::disallowed_methods, reason = "User-opened attachments must outlive the CLI process.")]
 fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Result<bool> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -1328,16 +1326,22 @@ fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Res
         .mode(0o600)
         .open(&local)?;
     std::io::Write::write_all(&mut file, &bytes)?;
-    let path = local.to_string_lossy();
+    Ok(hand_to_mac(&local.to_string_lossy(), how))
+}
+
+// implements: node-content/terminal/attachment-opens-or-shows
+/// Opens a local file, or shows it in the Finder when its type is not only viewed: the agent that
+/// named it could pick any app. `true` when it opened.
+fn hand_to_mac(path: &str, how: Opening) -> bool {
     match how {
-        Opening::QuickLook => quick_look(&path),
-        Opening::App if files::opens_in_its_app(&name.to_string_lossy()) => open_with_mac(&path),
+        Opening::QuickLook => quick_look(path),
+        Opening::App if files::opens_in_its_app(path) => open_with_mac(path),
         Opening::App => {
-            reveal_in_finder(&path);
-            return Ok(false);
+            reveal_in_finder(path);
+            return false;
         }
     }
-    Ok(true)
+    true
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
