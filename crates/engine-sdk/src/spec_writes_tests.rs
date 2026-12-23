@@ -6,8 +6,9 @@ use crate::sdk_owner::fixtures::*;
 use crate::sdk_owner::Driver;
 use alondra_engine_ports::spec_worktrees::{SpecSource, SpecWorktrees};
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 const PARTIAL_PATH: &str = "specs/billing/partial.feature";
 const PARTIAL: &str = "@spec:billing.partial\nFeature: Partial refunds\n  Part of an order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
@@ -17,7 +18,7 @@ const FULL_DISK: &str = "No space left on device";
 /// prompts the agent had got when it was.
 struct Worktree {
     root: PathBuf,
-    fails: bool,
+    fails: AtomicBool,
     writes: Mutex<Vec<FileBytes>>,
 }
 
@@ -62,7 +63,7 @@ impl SpecWorktrees for Worktree {
         Err("not read here".into())
     }
     fn write(&self, _: &Path, files: &FileBytes) -> Result<BTreeMap<String, String>, String> {
-        if self.fails {
+        if self.fails.load(Ordering::Relaxed) {
             return Err(FULL_DISK.into());
         }
         self.writes.lock().unwrap().push(files.clone());
@@ -87,7 +88,7 @@ fn presenting(fails: bool) -> (Slice, Arc<Worktree>, Driver, String) {
 
 fn presenting_in(fails: bool, root: impl FnOnce(&Slice) -> PathBuf) -> (Slice, Arc<Worktree>, Driver, String) {
     let slice = Slice::new();
-    let worktree = Arc::new(Worktree { root: root(&slice), fails, writes: Mutex::default() });
+    let worktree = Arc::new(Worktree { root: root(&slice), fails: fails.into(), writes: Mutex::default() });
     slice.domain.ports().provide::<dyn SpecWorktrees>(worktree.clone());
     slice.run(&system(), "stages", Command::RecordTaskStages { task_id: TASK.into(), staged: false, reason: "Simple work".into(), selections: BTreeMap::new() });
     let mut driver = slice.launch_with("decide:plan");
@@ -164,8 +165,28 @@ fn a_failed_write_lets_the_reminder_through() {
     assert!(worktree.written().is_empty());
     assert!(!slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].specs.due().is_empty(), "the spec is still owed");
     received(&slice, &mut driver, before, &["Your turn ended"]);
-    let error = StoreError::Domain(DomainError::new("specs_unwritten", FULL_DISK));
-    assert_eq!(failure_line(&TASK.into(), &error), format!("the approved specs of {TASK} could not be written: {FULL_DISK}"));
+    assert_eq!(failure_line(&TASK.into(), FULL_DISK), format!("the approved specs of {TASK} could not be written: {FULL_DISK}"));
+    driver.stop().unwrap();
+}
+
+// spec: task-flow/alondra-step/step-without-owner-wakes [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_whose_specs_cannot_be_written_is_woken_once_with_the_reason() {
+    let (slice, worktree, mut driver, card) = deciding_a_change();
+    let before = raw_prompts(&slice).len();
+    worktree.fails.store(true, Ordering::Relaxed);
+    slice.answer(&card, Hold::APPROVE, None).unwrap();
+    let reads_step = |slice: &Slice| slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].running_reason == Some(RunningReason::AlondraStep);
+    assert!(reads_step(&slice), "Alondra writes the specs");
+
+    for _ in 0..5 {
+        assert!(!write_owed(&*slice.domain).await, "the write fails");
+    }
+
+    assert!(!reads_step(&slice), "the step ended with the write that failed");
+    received(&slice, &mut driver, before, &[FULL_DISK, PARTIAL_PATH]);
+    assert_eq!(raw_prompts(&slice)[before..].iter().filter(|prompt| prompt.contains(FULL_DISK)).count(), 1, "it is told once: {:?}", &raw_prompts(&slice)[before..]);
+    assert!(!slice.domain.state().unwrap().interactions.values().any(|card| card.recipient == Recipient::User && slice.domain.state().unwrap().open(card)), "the user has no card");
     driver.stop().unwrap();
 }
 

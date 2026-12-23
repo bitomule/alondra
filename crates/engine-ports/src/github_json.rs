@@ -3,7 +3,7 @@
 //! GitHub that answers in `gh`'s JSON reads it the same way, the real one and a scenario's.
 use super::{PrFacts, ReadIdentity};
 use alondra_core::pr::{self as card, Check, CheckState, PullRequest as PrCard};
-use alondra_domain_model::{PrChecks, PrMergeable, PrState, ProviderLocator, ProviderPrKey};
+use alondra_domain_model::{ChecksRead, PrChecks, PrMergeable, PrState, ProviderLocator, ProviderPrKey};
 use serde_json::Value;
 
 /// What `gh pr view --json` reports of a pull request, without the merge methods its repository
@@ -32,6 +32,7 @@ pub fn pr_facts(value: &Value) -> Result<PrFacts, String> {
         allowed_methods: vec![],
         mergeable: mergeable(value),
         checks: checks(value),
+        checks_run: checks_run(value),
         identity: identity(value),
     })
 }
@@ -97,6 +98,23 @@ fn checks(value: &Value) -> PrChecks {
     } else {
         PrChecks::None
     }
+}
+
+/// Whether the latest run of each check ended, and which ones failed. A check someone cancelled, one
+/// GitHub gave up on and one that asks for someone's approval ended without failing.
+fn checks_run(value: &Value) -> ChecksRead {
+    let entries = value["statusCheckRollup"].as_array().map(|rollup| latest_entries(rollup)).unwrap_or_default();
+    let (mut failed, mut any) = (vec![], false);
+    for entry in entries {
+        let Some(check) = check(entry) else { continue };
+        any = true;
+        match check.state {
+            CheckState::Running => return ChecksRead::Running,
+            CheckState::Failed if !matches!(entry["conclusion"].as_str(), Some("ACTION_REQUIRED" | "CANCELLED" | "STALE")) => failed.push(check.name),
+            CheckState::Failed | CheckState::Passed | CheckState::Other => (),
+        }
+    }
+    if any { ChecksRead::Finished { failed } } else { ChecksRead::Unreported }
 }
 
 /// The card as GitHub describes the PR now (`gh pr view --json`) and the repo's allowed merge

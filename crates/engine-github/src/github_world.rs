@@ -14,11 +14,26 @@ use std::future::Future;
 use std::pin::Pin;
 use crate::domain_merges::{Checks, MergeState, Pending, PrMerger, Status};
 use crate::pr_images::{Failure, Fetch, GitHubImages};
-use alondra_domain_model::{MergeMethod, MergeVerdict, PrChecks, PrMergeable, PrState, ProviderLocator, ProviderPrKey, PullRequest, normalize_pr_repository};
+use alondra_domain_model::{ChecksRead, MergeBlocker, MergeMethod, MergeVerdict, PrChecks, PrMergeable, PrState, ProviderLocator, ProviderPrKey, PullRequest, normalize_pr_repository};
 use alondra_engine_ports::github::{AuthoredPr, Gh, Read};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
+
+impl Pr {
+    /// What GitHub says of merging it: a required check that failed blocks a merge nothing else does.
+    fn answered_verdict(&self) -> MergeVerdict {
+        let failed: Vec<MergeBlocker> = match &self.checks {
+            Checks::Failed(names) => names.iter().filter(|name| self.required.contains(name))
+                .map(|name| MergeBlocker::RequiredCheckFailing { name: name.clone() }).collect(),
+            _ => vec![],
+        };
+        match &self.verdict {
+            MergeVerdict::Mergeable { .. } if !failed.is_empty() => MergeVerdict::Blocked { blockers: failed },
+            verdict => verdict.clone(),
+        }
+    }
+}
 
 struct Pr {
     key: String,
@@ -451,6 +466,12 @@ impl GithubWorld {
                 Checks::Failed(names) => PrChecks::Failed { names: names.clone() },
                 Checks::ActionRequired(names) => PrChecks::ActionRequired { names: names.clone() },
             },
+            checks_run: match &github.checks {
+                Checks::None => ChecksRead::Unreported,
+                Checks::Pending => ChecksRead::Running,
+                Checks::Passed | Checks::ActionRequired(_) => ChecksRead::Finished { failed: vec![] },
+                Checks::Failed(names) => ChecksRead::Finished { failed: names.clone() },
+            },
             identity: world.identity(repository, number).ok(),
         })
     }
@@ -723,7 +744,7 @@ impl PrMerger for GithubWorld {
         if let Some(refused) = self.refused() {
             return refused;
         }
-        let verdict = self.world().lookup(&pr.repository, pr.number).map(|(_, github)| github.verdict.clone());
+        let verdict = self.world().lookup(&pr.repository, pr.number).map(|(_, github)| github.answered_verdict());
         Box::pin(async move { verdict })
     }
 
@@ -767,6 +788,10 @@ impl PrObserver for GithubWorld {
             world.closes.push((number, comment.to_owned()));
         }
         Box::pin(async move { closed })
+    }
+
+    fn verdict_of<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
+        PrMerger::verdict(self, pr)
     }
 
     /// One call for every pull request of the repository, as `gh` reads them.

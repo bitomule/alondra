@@ -77,6 +77,9 @@ const TASK_ACCOUNTS: &str = "CREATE TABLE IF NOT EXISTS task_accounts(task_id TE
 /// What GitHub last said of merging each PR, for the head it names; created on every open like task_models.
 const BRANCH_REFRESHES: &str = "CREATE TABLE IF NOT EXISTS branch_refreshes(pr_id TEXT PRIMARY KEY, from_head TEXT NOT NULL CHECK(length(from_head)>0), to_head TEXT NOT NULL CHECK(length(to_head)>0), state TEXT NOT NULL CHECK(state IN ('planned','pushed','settled','dropped')));";
 const MERGE_VERDICTS: &str = "CREATE TABLE IF NOT EXISTS merge_verdicts(pr_id TEXT PRIMARY KEY, head TEXT NOT NULL CHECK(length(head)>0), verdict TEXT NOT NULL CHECK(json_valid(verdict)));";
+/// The checks of each PR as last read for the head they name, and whether its node was told that they
+/// finished; created on every open like task_models.
+const PR_CHECKS: &str = "CREATE TABLE IF NOT EXISTS pr_checks(pr_id TEXT PRIMARY KEY, head TEXT NOT NULL CHECK(length(head)>0), checks TEXT NOT NULL CHECK(json_valid(checks)));";
 const TASK_USER_INPUTS: &str = "CREATE TABLE IF NOT EXISTS task_user_inputs(task_id TEXT PRIMARY KEY REFERENCES tasks(id), inputs TEXT NOT NULL CHECK(json_valid(inputs)));";
 /// The project each Task belongs to, set when it was created; created on every open like task_models.
 /// The task each task carries on, in the same request.
@@ -729,6 +732,7 @@ impl DomainStore {
         tx.execute_batch(TASK_CREATIONS)?;
         tx.execute_batch(TASK_USER_INPUTS)?;
         tx.execute_batch(MERGE_VERDICTS)?;
+        tx.execute_batch(PR_CHECKS)?;
         tx.execute_batch(BRANCH_REFRESHES)?;
         tx.execute_batch(NODE_LAST_WORDS)?;
         tx.execute_batch(STOPPED_NODES)?;

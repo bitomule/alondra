@@ -1256,6 +1256,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::ReviseSpecs { task_id, .. }
         | Command::RecordSpecSettings { task_id, .. }
         | Command::RecordSpecsWritten { task_id, .. }
+        | Command::RecordSpecsUnwritten { task_id, .. }
         | Command::RequestSpecChange { task_id, .. }
         | Command::ProposeAmendment { task_id, .. }
         | Command::ProposeDecision { task_id, .. }
@@ -1310,7 +1311,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
             .merge_authorizations
             .get(authorization_id)
             .map(|authorization| authorization.task_id.clone()),
-        Command::ObservePrState { pr_id, .. } | Command::ObservePrMergeMethods { pr_id, .. } | Command::ObserveMergeVerdict { pr_id, .. }
+        Command::ObservePrState { pr_id, .. } | Command::ObservePrMergeMethods { pr_id, .. } | Command::ObserveMergeVerdict { pr_id, .. } | Command::ObservePrChecks { pr_id, .. }
         | Command::RecordBranchRefresh { pr_id, .. } | Command::SettleBranchRefresh { pr_id } | Command::DropBranchRefresh { pr_id }
         | Command::ObservePrAddress { pr_id, .. } | Command::DetachPr { pr_id, .. } => {
             state.pull_requests.get(pr_id).map(|pr| pr.task_id.clone())

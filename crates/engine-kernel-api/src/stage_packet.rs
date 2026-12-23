@@ -81,6 +81,13 @@ pub fn stage_packet(state: &DomainState, task: &Task, role: ExecutionRole, workt
         lines.extend([String::new(), "Its pull requests:".to_owned()]);
         lines.extend(prs);
     }
+    if role == ExecutionRole::Implementer {
+        let checks = state.told_checks(task);
+        if !checks.is_empty() {
+            lines.push(String::new());
+            lines.extend(checks);
+        }
+    }
     if !stage_plan(state, task).is_empty() {
         lines.extend([String::new(), "## The plan the user approved".to_owned(), String::new(), format!(
             "The plan the user approved is in {folder}/{PLAN_FILE}: read it there before you start. It is already this task's approved plan, so do not plan again or send it for approval.{} Implement it, and mark every point of yours done with its evidence in your final result. If a point turns out wrong or impossible, send a revised plan with ExitPlanMode.",
@@ -129,7 +136,10 @@ pub fn spec_packet(task: &Task, role: ExecutionRole, folder: &str) -> String {
         }
         _ if approved.unwritten.is_empty() => out.push(format!(
             "Alondra wrote the approved spec files into the worktree: {}. Read them in the worktree before you start, and commit them exactly as they are, in a commit of their own if they are not committed yet.", paths.join(", "))),
-        _ => out.push(format!("Alondra writes these approved spec files into the worktree: {}. Read them in the worktree before you start.", paths.join(", "))),
+        _ => out.push(match &task.specs.write_failure {
+            Some(reason) => format!("Alondra could not write these approved spec files into the worktree yet: {} ({reason}). Fix what stops it if it is in your worktree or on your disk, and go on meanwhile with what does not need them. Alondra keeps trying and tells you once they are there.", paths.join(", ")),
+            None => format!("Alondra writes these approved spec files into the worktree: {}. Read them in the worktree before you start.", paths.join(", ")),
+        }),
     }
     let removed: Vec<&str> = approved.files.iter().filter(|(_, content)| content.is_none()).map(|(path, _)| path.as_str()).collect();
     if !removed.is_empty() {

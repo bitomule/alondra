@@ -500,9 +500,17 @@ pub struct TaskSpecs {
     /// not: nothing about the task's specs is approved or delivered until they can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<SpecProblem>,
+    /// Why the last try to write the approved files into the worktree failed, until one works.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_failure: Option<String>,
 }
 
 impl TaskSpecs {
+    /// Alondra owes the worktree approved files and nothing says it cannot write them.
+    pub fn being_written(&self) -> bool {
+        self.write_failure.is_none() && !self.due().is_empty()
+    }
+
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -526,6 +534,7 @@ impl TaskSpecs {
             card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(),
         });
         approved.merge(files, check, &check.before);
+        self.write_failure = None;
     }
 
     pub fn answered(&mut self, answer: DecisionAnswer) {
@@ -552,6 +561,9 @@ impl TaskSpecs {
             .cloned().collect();
         for path in &done {
             approved.unwritten.remove(path);
+        }
+        if approved.due().is_empty() {
+            self.write_failure = None;
         }
         done
     }

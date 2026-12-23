@@ -10,7 +10,7 @@ use crate::domain_runtime::DomainRuntime;
 use crate::domain_store::StoreError;
 use alondra_domain_model::{
     Command, CommandEnvelope, DomainState, MergeAttemptState, OpenPrPending, OpenPrStatus, OpenedPr,
-    clip, hosted_pr_id, CardSpec, PrChecks, PrId, PrMergeable, PrState, PullRequest, Scope, TaskId, PROTOCOL_VERSION,
+    clip, hosted_pr_id, CardSpec, ChecksRead, ChecksRun, MergeVerdict, PrChecks, PrId, PrMergeable, PrState, PullRequest, Scope, TaskId, PROTOCOL_VERSION,
 };
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
@@ -241,6 +241,7 @@ pub async fn reconcile(
         let state = domain.state();
         apply(domain, &state, &pr, &facts)?;
         settle(domain, &pr, &facts)?;
+        note_checks(domain, observer, &pr.id, &facts).await?;
         if facts.state == PrState::Open
             && let Some(OpenPrPending::Close { comment }) = pending(&state, &pr)
             && failures.close_due(&pr.id)
@@ -261,6 +262,44 @@ pub async fn reconcile(
     }
     relocate(domain, observer, &mut failures.2).await?;
     Ok(())
+}
+
+/// Tells the domain that the checks of `pr_id` run or ended, once each time that changes. The end of
+/// checks with failures waits until GitHub says which ones the base requires: a rate limit leaves it
+/// for the next round, and any other refusal leaves every failure as one that counts.
+async fn note_checks(domain: &dyn Runtime, observer: &impl PrObserver, pr_id: &PrId, facts: &PrFacts) -> Result<()> {
+    let state = domain.state();
+    let Some(pr) = state.pull_requests.get(pr_id).filter(|pr| pr.state == PrState::Open && pr.head == facts.head) else { return Ok(()) };
+    let known = state.pr_checks.get(pr_id).filter(|checks| checks.head == pr.head).map(|checks| &checks.run);
+    let run = match &facts.checks_run {
+        ChecksRead::Unreported if known.is_some() => return Ok(()),
+        ChecksRead::Unreported | ChecksRead::Running => ChecksRun::Running,
+        ChecksRead::Finished { failed } if known.is_some_and(|known| known.ended_with(failed)) => return Ok(()),
+        ChecksRead::Finished { failed } => {
+            let verdict = if failed.is_empty() { MergeVerdict::Unknown } else {
+                match observer.verdict_of(pr).await {
+                    Ok(verdict) => verdict,
+                    Err(limit) if limit.rate_limited() => return Ok(()),
+                    Err(reason) => {
+                        log!("GitHub did not say which checks {}#{} needs: every failed one counts: {reason}", pr.repository, pr.number);
+                        MergeVerdict::Unknown
+                    }
+                }
+            };
+            ChecksRun::finished(failed.clone(), &verdict)
+        }
+    };
+    if known == Some(&run) {
+        return Ok(());
+    }
+    match execute_system(domain, Command::ObservePrChecks { pr_id: pr_id.clone(), head: pr.head.clone(), run }) {
+        Ok(()) => Ok(()),
+        Err(StoreError::Domain(error)) => {
+            log!("the checks of {}#{} were not recorded: {error}", pr.repository, pr.number);
+            Ok(())
+        }
+        Err(StoreError::Storage(error)) => Err(error),
+    }
 }
 
 /// What Alondra still does with `pr` because its task was closed while it was open.
@@ -689,7 +728,7 @@ pub mod tests {
     const OTHER: &str = "89abcdef0123456789abcdef0123456789abcdef";
 
     pub(crate) fn facts(head: &str, state: PrState) -> PrFacts {
-        PrFacts { head: head.into(), base: "main".into(), base_head: None, state,
+        PrFacts { head: head.into(), base: "main".into(), base_head: None, checks_run: ChecksRead::Unreported, state,
             merged_head: (state == PrState::Merged).then(|| head.to_owned()), allowed_methods: vec![],
             mergeable: PrMergeable::Computing, checks: PrChecks::None, identity: None }
     }

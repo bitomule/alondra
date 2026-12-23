@@ -2,7 +2,7 @@
 //! GitHub as the engine sees it: observing, merging and reading pull requests, and the images their
 //! descriptions cite. `github-gh` implements it with the Mac's `gh`; a scenario registers a GitHub
 //! of its own in its place.
-use alondra_domain_model::{MergeMethod, MergeVerdict, OpenPrStatus, PrChecks, PrMergeable, PrState, ProviderLocator, ProviderPrKey, PullRequest};
+use alondra_domain_model::{ChecksRead, MergeMethod, MergeVerdict, OpenPrStatus, PrChecks, PrMergeable, PrState, ProviderLocator, ProviderPrKey, PullRequest};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -47,6 +47,8 @@ pub struct PrFacts {
     pub allowed_methods: Vec<MergeMethod>,
     pub mergeable: PrMergeable,
     pub checks: PrChecks,
+    /// Whether the checks of `head` still run, and which failed once none does.
+    pub checks_run: ChecksRead,
     /// Which pull request answered, when GitHub said.
     pub identity: Option<ReadIdentity>,
 }
@@ -111,6 +113,11 @@ pub trait PrObserver: Send + Sync + 'static {
     fn default_branch_of<'a>(&'a self, _host: &'a str, _repository: &'a str) -> Pending<'a, String> {
         Box::pin(async { Err(GhFailure::Unreadable("this observer cannot read a repository's default branch".to_owned())) })
     }
+    /// What keeps the pull request from merging, read when its checks end with failures: which of
+    /// them its base requires. An observer that cannot tell says it is unknown.
+    fn verdict_of<'a>(&'a self, _pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
+        Box::pin(async { Ok(MergeVerdict::Unknown) })
+    }
     /// Which pull request answers at this address, read without anything else.
     fn read_identity<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Located<'a> {
         Box::pin(async move {
@@ -163,6 +170,9 @@ impl PrObserver for Arc<dyn PrObserver> {
     fn limited(&self) -> Option<crate::github_limit::RateLimit> {
         (**self).limited()
     }
+    fn verdict_of<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
+        (**self).verdict_of(pr)
+    }
     fn close<'a>(&'a self, host: &'a str, repository: &'a str, number: u64, expected: &'a ProviderPrKey, comment: &'a str) -> Closed<'a> {
         (**self).close(host, repository, number, expected, comment)
     }
@@ -186,6 +196,9 @@ impl<T: PrObserver> PrObserver for Arc<T> {
     }
     fn limited(&self) -> Option<crate::github_limit::RateLimit> {
         (**self).limited()
+    }
+    fn verdict_of<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
+        (**self).verdict_of(pr)
     }
     fn default_branch_of<'a>(&'a self, host: &'a str, repository: &'a str) -> Pending<'a, String> {
         (**self).default_branch_of(host, repository)
