@@ -91,7 +91,7 @@ screens = ["home", "tasks", "task:t-c"]
 [[step.expect]]
 check = "view_shows"
 screen = "tasks"
-text = "Running · waits for its turn"
+text = "Queued · waits for its turn"
 
 [[step]]
 do = "command_ends"
@@ -110,7 +110,7 @@ screens = ["home", "tasks", "task:t-a"]
 [[step.expect]]
 check = "view_shows"
 screen = "tasks"
-text = "Running · waits for its turn"
+text = "Queued · waits for its turn"
 
 [[step]]
 do = "ask"

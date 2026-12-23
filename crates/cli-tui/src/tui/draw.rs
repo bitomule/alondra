@@ -442,7 +442,7 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
             .collect()
     };
     let working = tallies(&["working"]);
-    let tasks = tallies(&["working", "needs_you", "paused", "other_waiting"]);
+    let tasks = tallies(&["needs_you", "working", "queued"]);
     let fits = |spans: &[Span]| {
         lw + spans.iter().map(Span::width).sum::<usize>() + 2 <= area.width as usize
     };

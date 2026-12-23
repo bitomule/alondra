@@ -172,6 +172,7 @@ targets = [
   ["crates/scenarios/cases/a-presented-pull-request-that-is-only-behind-is-delivered-as-is/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/a-presented-pull-request-with-a-real-conflict-is-refused-as-before/scenario.toml", "//crates/scenarios:scenarios_test"],
+  ["crates/scenarios/cases/a-task-without-stages-validates-what-its-change-left-stale-before-its-first-delivery/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/a-validator-that-merges-main-delivers-the-merged-commit/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/adopted-host-has-no-turn/scenario.toml", "//crates/scenarios:scenarios_test"],
   ["crates/scenarios/cases/an-accepted-pull-request-whose-joined-ledger-still-holds-is-merged-without-the-node/scenario.toml", "//crates/scenarios:scenarios_test"],
@@ -305,6 +306,7 @@ targets = [
   ["tools/tests/test_ci.py", "//tools:ci_test"],
   ["tools/tests/test_mac_inventory.py", "//tools:mac_inventory_test"],
   ["tools/tests/test_outside_guard.py", "//tools:outside_guard_test"],
+  ["tools/tests/test_release_config.py", "//tools:release_config_test"],
   ["tools/tests/test_state_inventory.py", "//tools:state_inventory_test"],
   ["tools/tests/test_tools_tests_checked.py", "//tools:tools_tests_checked_test"],
 ]

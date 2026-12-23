@@ -171,8 +171,9 @@ Prefer a recommendation whenever you can make one.
 
 Never send the same card twice. Before a card about something you already asked, call
 `open_cards` with your task: if one of yours is still open about it, send the new card with
-`replaces` set to its id (or `withdraw` it). A new plan or a new final result replaces the open
-one of your task by itself.
+`replaces` set to its id (or `withdraw` it). A card an earlier session of your task wrote is
+yours too: it shows there, and you replace or withdraw it the same way. A new plan or a new final
+result replaces the open one of your task by itself.
 
 Everything the user reads must be clear on its own: a card's `need`, `why` and `content`, and a
 result's title and summary. Say the work or the decision itself, never process jargon, steps
@@ -734,7 +735,12 @@ same way: propose them as your branch holds them and present a plan. Once specs 
 validate your own work against them with the `spec-validation` skill (`ready_for_validation`, then
 `record_validation` with `results` for each spec or suite, then commit only the ledger and deliver); what you find unmet
 comes back to you, and a change the approved specs need goes through `request_spec_change`, which
-you then draft yourself with `propose_amendment`.
+you then draft yourself with `propose_amendment`. Approved specs or not, what your change leaves not
+validated elsewhere (a judgment or a test that reads a file you changed) is validated the same way:
+when `alondra spec validate` lists anything on your commit, run `alondra spec run` and commit the
+ledger entries it writes (in a project whose specs Probata reads it shares its results with `origin`
+and there is nothing to commit), call `ready_for_validation` and record what it lists before your
+first delivery.
 
 A tool your role does not allow is refused with `role_forbids_tool` and says what your role does
 instead. Your subagents work on your task; they need no task of their own. Something new the user asks

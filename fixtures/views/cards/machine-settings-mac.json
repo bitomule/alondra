@@ -4,11 +4,11 @@
   "view": "machine",
   "key": "machine",
   "client": "mac",
-  "version": "v126fe46b2f5f861b",
+  "version": "v568d6ce0d79e5765",
   "cursor": "cursor-1",
   "title": "Machine",
   "status": {
-    "version": "vfa7a478fd0a2f441",
+    "version": "v0fc19f081a9ec39a",
     "summary": "2 questions · 3 to read · 1 task working",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 5
       }
     ],

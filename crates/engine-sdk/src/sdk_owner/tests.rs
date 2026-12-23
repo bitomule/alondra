@@ -2817,9 +2817,22 @@ fn a_denied_command_reaches_claude_with_the_users_words() {
 /// Makes the task's worktree a repo of its own, whose settings can keep «allow always».
 #[cfg(not(feature = "real-hosts"))]
 fn repo(slice: &Slice) {
-    let git = |args: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(&slice.worktree).args(args).output().unwrap().status.success(), "{args:?}");
-    git(&["init", "-q", "-b", "main"]);
-    git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"]);
+    crate::test_support::git(&slice.worktree, &["init", "-q", "-b", "main"]);
+    crate::test_support::git(&slice.worktree, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"]);
+}
+
+// A fixture that makes a repository says why git failed, not only that it did: under load or right
+// after the developer directory changed, the `/usr/bin/git` shim is what fails, and its stderr is
+// the only trace of it.
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_git_that_fails_in_a_fixture_reports_its_command_and_what_it_printed() {
+    let folder = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&*folder).unwrap();
+    let error = crate::test_support::run_git(&folder, &["rev-parse", "--verify", "no-such-revision"]).unwrap_err();
+    assert!(error.contains("rev-parse") && error.contains("no-such-revision"), "the command is named: {error}");
+    assert!(error.contains("exit status: 128") || error.contains("exit code: 128"), "how it ended: {error}");
+    assert!(error.contains("fatal:") || error.contains("not a git repository"), "what git printed: {error}");
 }
 
 // D3: «Permitir siempre» on a command of a repo: Claude runs it, and the rule is written into the
@@ -3408,10 +3421,15 @@ async fn an_upgrade_keeps_the_background_command_of_a_host_of_the_release_before
     slice.hosts.release_background_command();
     let reader = Arc::clone(&upgraded);
     let gone = |old: &[alondra_process_group::Member]| old.iter().all(|process| !alondra_process_group::alive(process).unwrap());
-    changed.wait_for(|_| lifecycle(&*reader).activity() == ActivityView::Resting && gone(&old_host)).await.unwrap();
+    // An owner that ended (it gave up on a host that did not start) can never move the node: the
+    // waits end with it and say why, instead of leaving the test, and its hosts, to the harness.
+    let why_it_ended = || format!("the owner ended before the node moved to this release; the task's cards: {:?}", Slice::other_cards(&*reader));
+    changed.wait_for(|_| owner.ended() || lifecycle(&*reader).activity() == ActivityView::Resting && gone(&old_host)).await.unwrap();
+    assert!(!owner.ended(), "{}", why_it_ended());
     let rested = Slice::read_cards(&*upgraded).len();
     instruct(&*upgraded, "Add the tests first");
-    changed.wait_for(|_| Slice::read_cards(&*reader).len() > rested).await.unwrap();
+    changed.wait_for(|_| owner.ended() || Slice::read_cards(&*reader).len() > rested).await.unwrap();
+    assert!(!owner.ended(), "{}", why_it_ended());
     slice.assert_moved_to_this_release(&upgraded, &session, &old_host);
     upgraded.add_sdk_owner(owner);
     upgraded.stop_sdk_owners();

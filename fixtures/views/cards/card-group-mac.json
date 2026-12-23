@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:g-q2",
   "client": "mac",
-  "version": "v713eed74b0e6793a",
+  "version": "v444777b09422c127",
   "cursor": "cursor-1",
   "title": "Ship it today?",
   "status": {
-    "version": "vf4224f781997ac2a",
+    "version": "v3c449e71dad6fd68",
     "summary": "3 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

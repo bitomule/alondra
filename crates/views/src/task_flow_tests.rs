@@ -116,12 +116,12 @@ fn line(state: &DomainState, client: Client, lang: Lang) -> String {
 fn the_line_of_a_task_in_progress_says_the_reason_it_runs_with() {
     for (reason, english, spanish) in [
         (RunningReason::Working, "Running · working", "En marcha · trabajando"),
-        (RunningReason::Usage, "Running · waits for its account's usage limit", "En marcha · espera el límite de uso de su cuenta"),
-        (RunningReason::Disk, "Running · waits for room on the disk", "En marcha · espera sitio en disco"),
-        (RunningReason::Memory, "Running · waits for free memory", "En marcha · espera memoria libre"),
-        (RunningReason::Turn, "Running · waits for its turn", "En marcha · espera su turno"),
-        (RunningReason::ProviderApi, "Running · waits for its provider's API", "En marcha · espera a la API de su proveedor"),
-        (RunningReason::Paused, "Running · paused by you", "En marcha · la pausaste"),
+        (RunningReason::Usage, "Queued · waits for its account's usage limit", "En cola · espera el límite de uso de su cuenta"),
+        (RunningReason::Disk, "Queued · waits for room on the disk", "En cola · espera sitio en disco"),
+        (RunningReason::Memory, "Queued · waits for free memory", "En cola · espera memoria libre"),
+        (RunningReason::Turn, "Queued · waits for its turn", "En cola · espera su turno"),
+        (RunningReason::ProviderApi, "Queued · waits for its provider's API", "En cola · espera a la API de su proveedor"),
+        (RunningReason::Paused, "Queued · paused by you", "En cola · la pausaste"),
     ] {
         let state = running(reason);
         for (lang, expected) in [(Lang::En, english), (Lang::Es, spanish)] {
@@ -186,7 +186,7 @@ fn the_line_of_a_task_that_waits_for_another_names_it() {
     awaited.running_reason = Some(RunningReason::Working);
     state.tasks.insert(awaited.id.clone(), awaited);
     state.tasks.get_mut(&"t-1".into()).unwrap().waiting_for_tasks.insert("t-2".into());
-    assert_eq!(line(&state, Client::Tui, Lang::En), "Running · waits for «Fix refunds»");
+    assert_eq!(line(&state, Client::Tui, Lang::En), "Queued · waits for «Fix refunds»");
 }
 
 // spec: task-flow/declared-wait/reason-reaches-every-screen [unit]
@@ -195,7 +195,7 @@ fn every_client_reads_the_same_reason() {
     let state = running(RunningReason::Disk);
     for client in [Client::Tui, Client::Ios, Client::Mac] {
         let line = line(&state, client, Lang::En);
-        assert!(line.starts_with("Running · waits for room on the disk"), "{client:?}: {line:?}");
+        assert!(line.starts_with("Queued · waits for room on the disk"), "{client:?}: {line:?}");
     }
 }
 

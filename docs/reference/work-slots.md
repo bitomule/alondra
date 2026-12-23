@@ -9,8 +9,8 @@ both. Four commands of one task still take one slot. When the node ends its turn
 slot stays with the task; when the commands end, the node is woken with their outcome at once,
 without queueing again.
 
-A task without a slot waits for its turn with the state every waiting task already has
-("Running · waits for its turn"), whether what waits is a message for its node or a command. With the
+A task without a slot is queued and waits for its turn with the state every queued task has
+("Queued · waits for its turn"), whether what waits is a message for its node or a command. With the
 same priority, the waiting work of a started task goes before the start of a new task; a higher
 priority still goes first. A command that runs while its node is paused keeps the slot until it ends.
 Lowering the limit cuts nothing that runs; new work waits until fewer tasks work than the new limit.

@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:d",
   "client": "tui",
-  "version": "vc06b90928cf4c4db",
+  "version": "vbb8416d6cb2000a4",
   "cursor": "cursor-1",
   "title": "Review the result",
   "status": {
-    "version": "v1d7f43949413763a",
+    "version": "vb70a8644eed5599e",
     "summary": "1 por leer · 1 tarea trabajando",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

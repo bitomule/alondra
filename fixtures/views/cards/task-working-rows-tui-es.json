@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "tui",
-  "version": "v9532c1b1886a3a2d",
+  "version": "v6c9b1f9f0c20bd8f",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "vaedc6207395dba0c",
+    "version": "vd95b8b0bb74c81a4",
     "summary": "4 tareas trabajando",
     "summary_parts": [
       {
@@ -37,17 +37,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

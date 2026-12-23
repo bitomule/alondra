@@ -4,11 +4,11 @@
   "view": "metrics",
   "key": "metrics?period=30d&compare=model:claude-opus-5-5&model=claude-opus-5-6",
   "client": "ios",
-  "version": "v0e4dc29c9c43faa6",
+  "version": "v50e9ff1c35982a50",
   "cursor": "metrics-cursor",
   "title": "Metrics",
   "status": {
-    "version": "vd2aef62ac8039ef2",
+    "version": "v133d71ae9306a40e",
     "summary": "0 tasks working",
     "summary_parts": [
       {
@@ -37,17 +37,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

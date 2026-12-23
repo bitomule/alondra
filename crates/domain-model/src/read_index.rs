@@ -39,8 +39,6 @@ pub struct TaskReading {
     pub situation: Situation,
     /// It uses a slot of the gate, which counts it as working.
     pub uses_slot: bool,
-    /// What it counts as when it reads as working and the gate, which governs it, does not count it.
-    off_slot: Option<Tally>,
     /// The card its lifecycle waits on the user for that the inbox does not list.
     pub unlisted: Option<InteractionId>,
     /// The open card handing a refused launch plan to the orchestrator.
@@ -77,15 +75,13 @@ pub struct NodeReading {
 }
 
 /// What the status header counts and the phone's Live Activity shows: the cards in Waiting for You, and the open
-/// tasks by what each one is doing, which add up to every open task.
+/// tasks by the one group each is in, which add up to every open task.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ActivityCounts {
     pub inbox: u32,
     pub needs_you: u32,
     pub working: u32,
     pub queued: u32,
-    pub paused: u32,
-    pub waiting: u32,
 }
 
 impl ActivityCounts {
@@ -94,18 +90,16 @@ impl ActivityCounts {
     }
 
     pub fn tasks(&self) -> u32 {
-        self.needs_you + self.working + self.queued + self.paused + self.waiting
+        self.needs_you + self.working + self.queued
     }
 
     fn of_tasks<'a>(inbox: u32, readings: impl Iterator<Item = &'a TaskReading>) -> Self {
         let mut counts = Self { inbox, ..Self::default() };
         for tally in readings.filter_map(TaskReading::tally) {
             *match tally {
-                Tally::NeedsYou => &mut counts.needs_you,
+                Tally::Inbox => &mut counts.needs_you,
                 Tally::Working => &mut counts.working,
                 Tally::Queued => &mut counts.queued,
-                Tally::Paused => &mut counts.paused,
-                Tally::Waiting => &mut counts.waiting,
             } += 1;
         }
         counts
@@ -263,9 +257,10 @@ impl ReadIndex {
     pub fn put_live(&mut self, task: &TaskId, live: alondra_domain::LiveState) {
         let reading = Arc::make_mut(self.tasks.get_mut(task).expect("an indexed task"));
         reading.situation = Situation::of_live(&live);
-        reading.uses_slot = reading.situation.tally() == Some(Tally::Working);
+        reading.uses_slot = matches!(reading.situation, Situation::Working(_));
         reading.activity = Some(TaskActivity::Live(live.clone()));
         reading.live = Some(live);
+        self.activity = ActivityCounts::of_tasks(self.cards.len() as u32, self.tasks.values().map(|reading| &**reading));
     }
     pub fn node(&self, node: &AgentId) -> Option<&NodeReading> {
         self.nodes.get(node).map(|reading| &**reading)
@@ -522,18 +517,19 @@ impl ReadSnapshot {
 }
 
 impl TaskReading {
-    /// The task belongs in «For you»: a card of it the inbox lists asks the user, or its delivery
-    /// is in front of them for review and nothing it asked the orchestrator holds it.
-    /// What the task counts as, once it is known whether it waits for the user.
+    /// The group the task is counted in: in the inbox while it waits for the user, working while it uses
+    /// a slot, so the working count is the slots in use, and queued otherwise. None once it ended.
     pub fn tally(&self) -> Option<Tally> {
-        match self.situation.tally() {
-            _ if self.for_you() => Some(Tally::NeedsYou),
+        match self.situation {
+            _ if self.for_you() => Some(Tally::Inbox),
             _ if self.uses_slot => Some(Tally::Working),
-            Some(Tally::Working) => self.off_slot.or(Some(Tally::Working)),
-            other => other,
+            Situation::Finished | Situation::Cancelled => None,
+            _ => Some(Tally::Queued),
         }
     }
 
+    /// The task belongs in «For you»: a card of it the inbox lists asks the user, or its delivery
+    /// is in front of them for review and nothing it asked the orchestrator holds it.
     pub fn for_you(&self) -> bool {
         match self.situation {
             Situation::NeedsYou => true,
@@ -805,7 +801,6 @@ impl<'a> Builder<'a> {
                 }).collect(),
                 situation,
                 uses_slot: governed && state.takes_slot(t, situation, &nodes),
-                off_slot: governed.then_some(if state.node_closes(t) { Tally::Waiting } else { Tally::Queued }),
                 unlisted,
                 plan_refusal: problems.plan_refusal(&t.id).map(|card| card.id.clone()),
                 replanned_for: problems.replanned_for(t),

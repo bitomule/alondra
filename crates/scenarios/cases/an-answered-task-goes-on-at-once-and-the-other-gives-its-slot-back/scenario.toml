@@ -127,7 +127,7 @@ text = "1 task working"
 [[step.expect]]
 check = "view_shows"
 screen = "tasks"
-text = "Running · waits for its turn"
+text = "Queued · waits for its turn"
 
 [[step]]
 do = "ask"
@@ -152,7 +152,7 @@ screens = ["home", "tasks", "task:t2"]
 [[step.expect]]
 check = "view_shows"
 screen = "tasks"
-text = "Running · waits for its turn"
+text = "Queued · waits for its turn"
 present = false
 
 [[step.expect]]

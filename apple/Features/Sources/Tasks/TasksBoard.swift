@@ -83,7 +83,7 @@ public struct TasksBoard: Equatable, Sendable {
         public let note: String?
         public let requests: [Request]
         /// Waiting work asks nothing of anyone: each task is two short lines, not a card.
-        public var isCompact: Bool { id == "block:waiting" }
+        public var isCompact: Bool { id == "block:queued" }
     }
 
     public struct Schedules: Equatable, Sendable {

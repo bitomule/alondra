@@ -76,17 +76,9 @@ enum Entry<'a> {
     Group(&'a Request, Vec<&'a Task>),
 }
 
-/// The list has one block for every task that waits, whether for room to start or for something else.
-fn listed_block(tally: Tally) -> Tally {
-    match tally {
-        Tally::Queued => Tally::Waiting,
-        other => other,
-    }
-}
-
-/// The active list in three blocks, For you, In progress and Waiting: one row per task, a header only for a
-/// request that is not a message to the orchestrator and has several tasks here. A task that waits on another
-/// is in Waiting, saying what it waits for, and a block counts only tasks: the blocks add up to the Tasks tab.
+/// The active list in three blocks, Inbox, Working and Queued: one row per task, a header only for a request that
+/// is not a message to the orchestrator and has several tasks here. A task that waits on another is queued, saying
+/// what it waits for, and a block counts only tasks: the blocks add up to the Tasks tab.
 fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<'_>) -> (Vec<Item>, u32) {
     let domain = context.domain;
     let listed = listed_active(domain, buckets);
@@ -115,7 +107,7 @@ fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<
         };
         tasks.iter().map(|task| {
             let presentation = &shown[&task.id];
-            (listed_block(presentation.tally()), order_of(presentation))
+            (presentation.tally(), order_of(presentation))
         }).min().expect("an entry has a task")
     };
     let mut blocks: BTreeMap<Tally, Vec<(Entry<'_>, Order)>> = BTreeMap::new();
@@ -127,10 +119,10 @@ fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<
         };
         let mut by_block: BTreeMap<Tally, Vec<&Task>> = BTreeMap::new();
         for task in tasks {
-            by_block.entry(listed_block(shown[&task.id].tally())).or_default().push(task);
+            by_block.entry(shown[&task.id].tally()).or_default().push(task);
         }
         for (block, tasks) in by_block {
-            if tasks.len() > 1 && matches!(block, Tally::NeedsYou | Tally::Working) {
+            if tasks.len() > 1 && matches!(block, Tally::Inbox | Tally::Working) {
                 let entry = Entry::Group(request, tasks);
                 let (_, key) = lead(&entry);
                 blocks.entry(block).or_default().push((entry, key));
@@ -143,14 +135,13 @@ fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<
     for (block, mut entries) in blocks {
         entries.sort_by(|(_, left), (_, right)| left.cmp(right));
         let (id, title) = match block {
-            Tally::NeedsYou => ("block:for-you", t!(context.lang, "Waiting for you", "Esperando por ti")),
+            Tally::Inbox => ("block:inbox", t!(context.lang, "Inbox", "Bandeja")),
             Tally::Working => ("block:working", t!(context.lang, "Working", "Trabajando")),
-            Tally::Paused => ("block:paused", t!(context.lang, "Paused", "En pausa")),
-            Tally::Queued | Tally::Waiting => ("block:waiting", t!(context.lang, "Waiting", "En espera")),
+            Tally::Queued => ("block:queued", t!(context.lang, "Queued", "En cola")),
         };
         let mut row = common::row(id, "", Icon::Task, title.into(), None);
         row.link = None;
-        if block == Tally::Waiting {
+        if block == Tally::Queued {
             row.subtitle = task_state::start_hold(&listed, context);
         }
         let mut count = 0;
