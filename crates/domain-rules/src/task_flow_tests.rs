@@ -852,6 +852,23 @@ fn a_validator_whose_round_is_all_met_hands_the_work_back_to_an_implementer() {
     assert_eq!(task.validation.failed, 0);
 }
 
+// spec: task-flow/blocked-delivery/unrun-twice-returns-to-the-implementer [unit]
+#[test]
+fn work_two_validators_could_not_run_all_of_goes_to_an_implementer_without_a_card() {
+    let mut s = staged_validating();
+    must(&mut s, node("c"), judged(PART, ValidationKind::Adequate, ValidationVerdict::Met));
+    must(&mut s, node("c"), judged(UNIT, ValidationKind::Suite, ValidationVerdict::Incomplete));
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "the repository's checks fail".into() });
+    next_stage(&mut s, "d", 4);
+    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "the repository's checks still fail".into() });
+    let task = the(&s, "t");
+    assert_eq!(task.validation.current().unwrap().state.as_str(), "blocked");
+    let handover = task.stages.handover.clone().expect("an implementer takes the work");
+    assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+    assert_eq!((task.validation.failed, task.validation.exhausted.clone()), (0, None));
+    assert!(!s.interactions.keys().any(|id| id.0.ends_with("-stuck")), "no card asks the user");
+}
+
 // spec: task-flow/blocked-delivery/answer-twice [unit]
 #[test]
 fn a_second_end_of_a_blocked_round_is_refused() {
@@ -2771,6 +2788,7 @@ fn rounds_saved_by_an_earlier_build_count_the_same() {
 #[test]
 fn a_card_the_user_already_answered_does_not_refuse_the_next_end_of_the_round() {
     let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
     must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is not installed".into() });
     hand_over(&mut s, "d", 4);
     must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
