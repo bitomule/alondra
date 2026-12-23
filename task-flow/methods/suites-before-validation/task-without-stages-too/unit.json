@@ -319,7 +319,17 @@
       ]
     },
     {
+      "fingerprint": "fe4b9106771af396f4250dc7d83e7f38",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "96256118b1edf3d0118a912cde6cd2af",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
+      "fingerprint": "21afec6423f3888f121e1c22d7e0991f",
       "verdict": "met",
       "evidence": []
     },
@@ -620,16 +630,6 @@
     },
     {
       "fingerprint": "ea588be3cb680bf15e5bec45825aed73",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2a75d63443be9b3d7ad25b2171462331",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "28558cb080a49ffbd285c9cb322199c8",
       "verdict": "met",
       "evidence": []
     }

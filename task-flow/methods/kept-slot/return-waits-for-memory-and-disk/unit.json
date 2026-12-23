@@ -319,7 +319,17 @@
       ]
     },
     {
+      "fingerprint": "8059aa9e3a3ea9e0d82c1bb32e440738",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "da898e1909e7de3b1eb9bf00ed4fa9a4",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
+      "fingerprint": "3b1dd4fe11d0ec20d2be08d9462cc780",
       "verdict": "met",
       "evidence": []
     },
