@@ -6050,7 +6050,9 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
   ending. It is refused too while a command the node handed over with `run_command` runs there, or ended and the node
   may not have read how (`crates/domain-model/src/lifecycle.rs::commands_use_worktree`, derived from the task's
   `command_runs`, its journal and the outbox, and asked again right before the deletion). It is refused as well
-  while approved specs are owed to that folder. The release stops if the
+  while approved specs are owed to that folder, and while another program locks it with `git worktree lock`: its
+  record stays open, and the next look (the task comes to wait again, or the daemon starts) releases it once the lock
+  is gone. The release stops if the
   task's execution changes while git is read. The branch it was on is recorded first,
   the folder goes, the branch stays, and the log names the folder, the task and the reason. What a deletion cut short
   left is deleted by the next one. `idle_worktrees::restore` makes the folder again at the same path on that branch,

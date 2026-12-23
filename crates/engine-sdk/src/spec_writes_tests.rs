@@ -229,6 +229,7 @@ fn deciding_a_change() -> (Slice, Arc<Worktree>, Driver, String) {
 // 23 December: four tasks asked for a change of their specs and rested, and their worktrees were
 // released while the user decided. The approval found no folder to write the files in, so nothing
 // was written and nobody told the agents: each kept its slot for up to seven hours without a turn.
+// spec: spec-writes/writes/released-folder-comes-back-first [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_approved_after_the_folder_was_released_is_written_and_wakes_the_agent() {
     let (slice, worktree, mut driver, card) = deciding_a_change();
@@ -249,6 +250,7 @@ async fn a_change_approved_after_the_folder_was_released_is_written_and_wakes_th
     driver.stop().unwrap();
 }
 
+// spec: task-close/idle-worktree-release/approved-specs-keep-folder [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_approved_specs_are_about_to_be_written_in_is_not_released() {
     let (slice, worktree, mut driver, card) = deciding_a_change();
