@@ -856,7 +856,7 @@ mod tests {
         let state = private(&fixture.0);
         let hosts = InProcessHosts::default();
         let mut host = launch(&hosts, &fixture, &state);
-        assert_eq!(hosts.live(), [state.clone()]);
+        assert_eq!(hosts.live(), std::slice::from_ref(&state));
         assert_eq!(hosts.served(&state).unwrap().bootstrap(), b"bootstrap");
         let mut stream = host.wait_for_socket(Instant::now() + Duration::from_secs(10)).unwrap();
         stream.set_nonblocking(true).unwrap();

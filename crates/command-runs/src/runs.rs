@@ -7,7 +7,7 @@ use crate::runner::{self, Running, Spec};
 use alondra_domain_model::command_runs::{CommandEnd, CommandRun, RUNS_DIR};
 use alondra_domain_model::{Command, DomainState, Task, TaskId, WorktreeEnd, WorktreeOrigin};
 use alondra_foundation::clock;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Sender;

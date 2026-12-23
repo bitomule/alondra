@@ -284,7 +284,7 @@ fn a_refusal_of_a_card_names_its_type_even_when_only_a_field_is_too_long() {
     let error = refused(&mut s, agent(), Command::AskQuestion {
         attachments: vec![], interaction_id: "q".into(), scope: Scope::Task { task_id: "t".into() },
         recipient: Recipient::User, body: "Which?".into(), blocking: false,
-        card: CardSpec::new(CardKind::Decide, "Pick one").why(&"w".repeat(CardSpec::WHY_MAX + 1)),
+        card: CardSpec::new(CardKind::Decide, "Pick one").why("w".repeat(CardSpec::WHY_MAX + 1)),
         options: vec![option("a"), option("b")],
     });
     assert_eq!(error.code, "invalid_input");

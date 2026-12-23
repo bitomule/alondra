@@ -15,7 +15,9 @@ use alondra_engine_ports::sdk::LastRequest;
 use alondra_core::Millis;
 use crate::provider_transition::Anew;
 
-pub(crate) use alondra_engine_ports::sdk::REFRESH_FROM_TOKENS as FROM_TOKENS;
+#[cfg(test)]
+#[cfg(not(feature = "whole-engine"))]
+use alondra_engine_ports::sdk::REFRESH_FROM_TOKENS as FROM_TOKENS;
 
 /// What a host needs to find the conversation its session holds.
 pub(super) struct Conversation {
