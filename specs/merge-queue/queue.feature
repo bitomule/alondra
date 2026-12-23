@@ -40,6 +40,40 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     Then pull request 7 is merged at the head the node pushed
     And no branch update is recorded for it
 
+  @id:not-updatable-merges-as-pushed @unit
+  Scenario Outline: An accepted pull request that cannot be brought up to date and conflicts with nothing is merged as the node pushed it
+    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
+    And pull request 7 is behind "main" and GitHub reports no conflict between them
+    And <obstacle>
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is merged at head "N"
+    And its remote branch was at "N" until then and no update of it is left to finish
+    And the task's worktree, when there is one, holds the same commit and the same uncommitted changes as before
+    And the node got no message and the user got no card
+
+    Examples:
+      | obstacle                                                       |
+      | the task's worktree has uncommitted changes                    |
+      | the task's worktree is checked out at a commit other than "N"  |
+      | the task has no worktree of its own                            |
+      | "origin" refuses the push of the updated branch                |
+
+  @id:not-updatable-with-conflict-goes-back @unit
+  Scenario Outline: An accepted pull request that cannot be brought up to date and conflicts goes back to the node
+    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
+    And GitHub reports that pull request 7 conflicts with "main"
+    And <obstacle>
+    When Alondra looks at pull request 7 to merge it
+    Then the node is told that pull request 7 conflicts with "main" and how to update the branch
+    And pull request 7 stays open with its remote branch at head "N"
+    And no update of its branch is left to finish
+
+    Examples:
+      | obstacle                                                       |
+      | the task's worktree has uncommitted changes                    |
+      | the task's worktree is checked out at a commit other than "N"  |
+      | the task has no worktree of its own                            |
+
   @id:merged-only-at-the-head-it-checked @unit
   Scenario: GitHub is asked to merge only the head Alondra checked
     Given the user accepted pull request 7 and Alondra brought it up to date at head "H"
