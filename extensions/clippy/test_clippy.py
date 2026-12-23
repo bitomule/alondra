@@ -27,7 +27,7 @@ class ClippyCheckTests(unittest.TestCase):
     # spec: ci/forbidden-methods/a-forbidden-method-fails-the-check [unit]
     def test_one_build_of_every_rust_target_with_the_lint_config(self):
         self.bazel(0)
-        self.assertEqual(self.argv, ["bazelisk", "build", "--config=lint", "--output_groups=clippy_checks", "//crates/...", "//tools/...", "//bazel/..."])
+        self.assertEqual(self.argv, ["bazelisk", "build", "--config=lint", "--output_groups=clippy_checks", "--build_manual_tests", "//crates/...", "//tools/...", "//bazel/..."])
 
     # spec: ci/forbidden-methods/a-forbidden-method-fails-the-check [unit]
     def test_a_build_that_fails_fails_every_rule(self):
