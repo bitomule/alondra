@@ -18,8 +18,10 @@
 //! work declared for after the merge, a hold of a task on its
 //! provider and an aborted decision. The gate's slots, the hosts and the in-flight starts are the
 //! model's own bookkeeping around the real decisions (who owns a slot is the domain's), so a fault in the daemon's bookkeeping of
-//! them is outside it too. Only the histories of `world::history_with_commands_and_waits` and
-//! `world::history_with_slot_changes` hand Alondra commands to run and declare waits for other tasks.
+//! them is outside it too. Only the histories of `world::history_with_commands_and_waits`,
+//! `world::history_with_slot_changes` and `world::history_with_checks_and_roles` hand Alondra commands
+//! to run and declare waits for other tasks, and only the last finish the checks of a pull request,
+//! send specs with a plan and change the agent of a task in stages.
 use alondra_domain_rules::Apply as _;
 mod tests;
 mod world;
@@ -37,10 +39,10 @@ use alondra_domain_model::{
     Instruction, InteractionId, InteractionPayload, LaunchPlan, LifecycleRecord, NODE_PAUSE_RESUME, NodeEnd, NodeEvent,
     PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, PlanReviewOutcome, QuestionOption, ReadIndex, Recipient, RuntimeObservation, STALL_ATTEMPTS, Scope,
     StallOutcome, TaskId, TaskPriority, is_stall_case, AuthorizationId, MergeAttemptState, MergeMethod, MergeVerdict, PrAddressVerdict, PrId, PrRead, PrState,
-    ProviderLocator, ProviderPrKey,
+    ProviderLocator, ProviderPrKey, ChecksRun, ExecutionRole, SpecCheck, SpecFile, SpecLevel, SpecMode, TaskStages, ValidationItem, ValidationKind, ValidationVerdict, specs,
 };
 use alondra_core::accounts::{AccountBilling, AccountId, AccountKey, AccountState, AccountStatus, Provider};
-use alondra_core::model_selection::{AccountModelCatalog, CatalogModel, MoveRefused};
+use alondra_core::model_selection::{AccountModelCatalog, CatalogModel, ModelKey, ModelProfile, ModelSelection, MoveRefused, PendingTaskSelection, TaskSelection};
 use alondra_domain::{Capacity, Owed, Party, ResourceEvidence, TaskPhase};
 use alondra_foundation::{Millis, Revision};
 use alondra_domain_model::command_runs::{CommandEnd, CommandToRun};
@@ -50,6 +52,9 @@ use world::{Action, Fact, History, Host, MINUTE, PASS, Running, TASKS, TURN_LAST
 
 /// The head of every pull request a node opens.
 const PR_HEAD: &str = "1111111111111111111111111111111111111111";
+
+const SPEC_PATH: &str = "specs/billing/partial.feature";
+const SPEC: &str = "Feature: Partial refunds\n\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
 
 /// How long the machine rests after a history, at most.
 const REST: Millis = 2 * 60 * MINUTE;
@@ -81,6 +86,8 @@ struct Seen {
     over_the_limit: Vec<String>,
     /// An answer given again to a card already answered that changed the state.
     stale_answers: Vec<String>,
+    /// How many times the checks of each pull request finished, as the daemon recorded it.
+    finishes: BTreeMap<PrId, usize>,
     /// Each move one command made in a machine whose inventory block declares its transitions.
     moves: BTreeSet<(String, String, String)>,
 }
@@ -215,6 +222,10 @@ impl Machine {
                 dependencies, stack: None, launch: Some(LaunchPlan::new("node", "/tmp")), plan_items: None, continues: None,
             });
         }
+        if history.script.contains(&Turn::NextStep) {
+            machine.must(Actor::System, Command::RecordTaskStages { task_id: TASKS[0].into(), staged: true, reason: "Large".into(),
+                selections: TaskStages::role_selections(&TaskSelection::automatic(ModelProfile::Implementation)) });
+        }
         machine.settle();
         machine
     }
@@ -254,6 +265,8 @@ impl Machine {
         self.seen.moves.extend(alondra_domain_model::transition_table::moves(&before, &self.state()));
         let state_revision = key.0;
         match &result {
+            // A start looks at every task whatever it finds.
+            Ok(_) if self.revision() == state_revision && matches!(envelope.command, Command::RecoverStoppedTasks { .. }) => {}
             Ok(_) if self.revision() == state_revision => self.seen.unchanged.push(name.clone()),
             Ok(outcome) => {
                 for effect in &outcome.effects {
@@ -448,6 +461,13 @@ impl Machine {
                     host.outbox.extend(sent);
                 }
             }
+            Action::ChecksEnd { task: index, failed } => {
+                if let Some(pr) = self.open_pr(&task(index)) { self.world.checks.insert(pr, *failed); }
+            }
+            Action::ChecksRun(index) => {
+                if let Some(pr) = self.open_pr(&task(index)) { self.world.checks.remove(&pr); }
+            }
+            Action::SpecsFail(fail) => self.world.specs_fail = *fail,
             Action::Restart => self.restart(),
             Action::Rests(index) => self.release_host(&task(index)),
             Action::Slots(slots) => self.world.slots = *slots,
@@ -535,6 +555,7 @@ impl Machine {
             host.outbox.extend(unacknowledged);
         }
         self.reconcile_hosts();
+        let _ = self.run(Actor::System, Command::RecoverStoppedTasks { release: "model".into() });
     }
 
     /// Alondra started: the hosts that still run its tasks' executions are recorded in their slots, and
@@ -564,6 +585,8 @@ impl Machine {
             moved |= self.end_dead_hosts();
             moved |= self.hold_for_disk();
             moved |= self.start_moved();
+            moved |= self.write_specs();
+            moved |= self.change_roles();
             moved |= self.admit();
             moved |= self.start_commands();
             self.record_turn_holds();
@@ -572,6 +595,7 @@ impl Machine {
             moved |= self.consume_inputs_in_turn();
             moved |= self.close_hosts_of_ended_nodes();
             moved |= self.read_pull_requests();
+            moved |= self.read_checks();
             moved |= self.merge_authorized();
             moved |= self.close_ending();
             moved |= self.close_cleaned();
@@ -882,6 +906,7 @@ impl Machine {
         let turns = admission::waiting_turns(state).into_iter().filter(|task| !self.granted.contains(task) && state.tasks[task].queued() && !Self::waits_for_no_slot(state, task))
             .map(|task| Waiting { priority: state.tasks[&task].priority, since: state.tasks[&task].slot.waits_since().unwrap_or(self.world.now), key: Key::Turn(task), resuming: false });
         let starts = state.tasks.values().filter(|task| !task.over() && task.state != alondra_domain_model::TaskState::WaitingDependency && !self.deferred.contains_key(&task.id))
+            .filter(|task| task.stages.handover.is_none())
             .filter(|task| state.lifecycle_of(&task.id).ok().and_then(|lifecycle| lifecycle.obligation()).is_some_and(|obligation| obligation.owed == Owed::Room(Capacity::Gate))
                 && !state.waits_for_turn(&task.id))
             .map(|task| Waiting { priority: task.priority, since: since(&task.id), key: Key::Task(task.id.clone()), resuming: false });
@@ -1254,15 +1279,7 @@ impl Machine {
                     card: CardSpec::delivery("Review the result", &targets, true), targets, checklist: vec![],
                 });
             }
-            Turn::OpenPr => {
-                if self.pr_targets(task).is_none() {
-                    let number = self.world.id("pr").trim_start_matches("pr-").parse().expect("a number");
-                    let _ = self.run(node, Command::RegisterPr {
-                        task_id: task.clone(), pr_id: format!("github.com/acme/app#{number}").into(), host: "github.com".into(), repository: "acme/app".into(), number,
-                        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
-                    });
-                }
-            }
+            Turn::OpenPr => self.open_a_pr(task, node),
             Turn::AskUser | Turn::RunCommandsAndAsk | Turn::AskOrchestrator => {
                 let recipient = if turn == Turn::AskOrchestrator { Recipient::Orchestrator } else { Recipient::User };
                 let id = self.world.id("question");
@@ -1296,11 +1313,152 @@ impl Machine {
                 let other = TaskId::from(TASKS[(at + 1) % TASKS.len()]);
                 let _ = self.run(node, Command::WaitForTasks { task_id: task.clone(), tasks: BTreeSet::from([other]) });
             }
+            Turn::NextStep => {
+                if self.next_step(task, node, generation) {
+                    return;
+                }
+            }
             Turn::Empty | Turn::RunCommands => {}
         }
         let host = self.world.host(task).expect("the host");
         host.turn = None;
         host.emit(Fact::TurnEnded(running.id));
+    }
+
+    fn open_a_pr(&mut self, task: &TaskId, node: Actor) {
+        if self.pr_targets(task).is_none() {
+            let number = self.world.id("pr").trim_start_matches("pr-").parse().expect("a number");
+            let _ = self.run(node, Command::RegisterPr {
+                task_id: task.clone(), pr_id: format!("github.com/acme/app#{number}").into(), host: "github.com".into(), repository: "acme/app".into(), number,
+                head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
+            });
+        }
+    }
+
+    /// What the role of the node of `task` does next. True when its turn waits for the user on its plan.
+    fn next_step(&mut self, task: &TaskId, node: Actor, generation: u64) -> bool {
+        let state = self.state();
+        let held = &state.tasks[task];
+        let role = held.stages.role();
+        if role == Some(ExecutionRole::Validator) {
+            let round = held.validation.current().map(|round| round.items.clone()).unwrap_or_default();
+            for item in round {
+                let _ = self.run(node.clone(), Command::RecordValidation {
+                    task_id: task.clone(), subject: item.subject, check: item.kind, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
+                    output: Some("12 passed".into()), evidence: vec![], inputs: item.inputs, listed: None, head: None,
+                });
+            }
+            let _ = self.run(node, Command::EndValidation { task_id: task.clone(), findings: "The amount is never checked".into() });
+            return false;
+        }
+        if role != Some(ExecutionRole::Implementer) && held.specs.approved.is_none() {
+            return self.plan_with_specs(task, node, generation);
+        }
+        if role == Some(ExecutionRole::Author) {
+            return false;
+        }
+        if self.pr_targets(task).is_none() {
+            self.open_a_pr(task, node);
+        } else if role.is_some() {
+            let inputs = self.world.id("inputs");
+            let _ = self.run(node, Command::ReadyForValidation {
+                task_id: task.clone(), head: PR_HEAD.into(), items: vec![ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs }], scope: vec![], unpassed: vec![],
+            });
+        }
+        false
+    }
+
+    fn plan_with_specs(&mut self, task: &TaskId, node: Actor, generation: u64) -> bool {
+        let files = vec![SpecFile::of(SPEC_PATH.into(), Some(SPEC.into()))];
+        let _ = self.run(node, Command::ProposeSpecs { task_id: task.clone(), level: SpecLevel::Light, files, check: SpecCheck { mode: SpecMode::Committed, ..Default::default() } });
+        let epoch = self.world.id("epoch").trim_start_matches("epoch-").parse().expect("a number");
+        let body = "# Plan\n\n- [ ] Refund part of an order";
+        let asked = self.run(Actor::System, Command::RecordDecisionRequest {
+            task_id: task.clone(), generation, epoch, hold: Hold::Plan, tool: Some("plan".into()), input: serde_json::json!({}), mcp_server: None,
+            prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card: CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body) },
+        });
+        if asked.is_ok()
+            && let Some(turn) = self.world.host(task).and_then(|host| host.turn.as_mut()) {
+            turn.decision = Some(epoch);
+            return true;
+        }
+        false
+    }
+
+    /// The writer of approved specs writes what each task between turns is owed, or records why it
+    /// could not, as `spec_writes::write_owed` does.
+    fn write_specs(&mut self) -> bool {
+        let state = self.state();
+        let mut moved = false;
+        for task in state.tasks.values().filter(|task| !task.over() && !task.specs.due().is_empty()) {
+            let rests = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.turn().is_none() && !matches!(lifecycle.activity(), alondra_domain::ActivityView::Working | alondra_domain::ActivityView::OwnWork));
+            if !rests || self.world.hosts.get(&task.id).is_some_and(|host| host.turn.is_some()) {
+                continue;
+            }
+            let command = if !self.world.specs_fail {
+                let written = task.specs.due().iter().map(|(path, content)| (path.clone(), specs::fingerprint(content.as_ref()))).collect();
+                Command::RecordSpecsWritten { task_id: task.id.clone(), written }
+            } else if task.specs.write_failure.is_none() {
+                Command::RecordSpecsUnwritten { task_id: task.id.clone(), reason: "No space left on device".into() }
+            } else {
+                continue;
+            };
+            moved |= self.run(Actor::System, command).is_ok();
+        }
+        moved
+    }
+
+    /// A task in stages changes its agent: the change begins once its specs are written, ends the
+    /// host it leaves between turns, and starts the next role once the gate has room, as
+    /// `provider_transition::pass` does.
+    fn change_roles(&mut self) -> bool {
+        let state = self.state();
+        let mut moved = false;
+        for (task, handover) in state.tasks.values().filter(|task| !task.over()).filter_map(|task| Some((task, task.stages.handover.as_ref()?))) {
+            let id = &task.id;
+            if handover.due() {
+                let Some(expected_selection) = state.task_selection_stamp(id).filter(|_| !task.specs.being_written()) else { continue };
+                let model = ModelSelection { model: ModelKey { provider: Provider::Claude, model: "opus".into() }, reasoning_effort: None, catalog_revision: format!("{}-opus", ACCOUNTS[0]) };
+                let pending = PendingTaskSelection { account: task.account_key(), model, reason: "The next role takes the task over".into() };
+                let transition = self.world.id("stage");
+                moved |= self.run(Actor::System, Command::BeginStageHandover { task_id: id.clone(), expected_selection, transition, pending, trial_arm: None }).is_ok();
+                continue;
+            }
+            if handover.transition.is_none() || self.world.hosts.get(id).is_some_and(|host| host.runs() || !host.outbox.is_empty()) {
+                continue;
+            }
+            if let Some(host) = self.world.hosts.remove(id) {
+                if self.state().lifecycle_of(id).is_ok_and(|lifecycle| lifecycle.resource() != Some(ResourceEvidence::Released)) {
+                    let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: id.clone(), generation: host.generation, resumes: false, ended_work: vec![], by_alondra: true, end: None });
+                }
+                self.host_exited(id, &host);
+                moved = true;
+            }
+            let state = self.state();
+            let working = self.at_work(&state).len();
+            let no_room = working >= self.world.slots && !Self::owns_slot(&state, id);
+            if no_room || self.world.memory_tight || self.world.disk_full || self.world.usage_holds() || self.unadmitted.get(id) == Some(&state.revision) {
+                continue;
+            }
+            let agent = self.new_agent();
+            let admitted = self.run(Actor::System, Command::AdmitExecution {
+                provider: Provider::Claude, task_id: id.clone(), agent_id: agent,
+                conversation: format!("conversation-{id}-{}", self.agents), instance: format!("instance-{id}-{}", self.agents),
+                host: sdk_owner::HOST.into(), model: None, account: state.tasks[id].account.clone(), leaves_limit: None,
+            });
+            if admitted.is_err() {
+                self.unadmitted.insert(id.clone(), self.revision());
+                continue;
+            }
+            let selection = self.state().tasks[id].selection.clone();
+            let _ = self.run(Actor::System, Command::AbortTaskSelection { task_id: id.clone(), selection, refused: None });
+            self.note_given(&state, id, working);
+            self.granted.insert(id.clone());
+            let generation = self.generation(id).expect("an admitted execution");
+            self.replace_host(id, generation).emit(Fact::Runtime(RuntimeObservation::ResourceAvailable));
+            moved = true;
+        }
+        moved
     }
 
     /// The oldest command Alondra runs for `task` ends well.
@@ -1477,6 +1635,33 @@ impl Machine {
         let state = self.state();
         let pr = state.pull_requests.values().find(|pr| pr.task_id == *task && pr.state == PrState::Open)?;
         Some(vec![DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: pr.head.clone() }])
+    }
+
+    fn open_pr(&self, task: &TaskId) -> Option<PrId> {
+        self.state().pull_requests.values().find(|pr| pr.task_id == *task && pr.state == PrState::Open).map(|pr| pr.id.clone())
+    }
+
+    /// The daemon reads the checks of every open pull request and records what changed, as
+    /// `domain_github::note_checks` does.
+    fn read_checks(&mut self) -> bool {
+        let state = self.state();
+        let open: Vec<(PrId, String)> = state.pull_requests.values().filter(|pr| pr.is_tracked() && pr.state == PrState::Open).map(|pr| (pr.id.clone(), pr.head.clone())).collect();
+        let mut moved = false;
+        for (pr_id, head) in open {
+            let run = match self.world.checks.get(&pr_id) {
+                None => ChecksRun::Running,
+                Some(failed) => ChecksRun::Finished { failed: failed.then(|| "lint".to_owned()).into_iter().collect(), optional: vec![] },
+            };
+            if state.pr_checks.get(&pr_id).is_some_and(|known| known.head == head && known.run == run) {
+                continue;
+            }
+            let finished = run != ChecksRun::Running;
+            if self.run(Actor::System, Command::ObservePrChecks { pr_id: pr_id.clone(), head, run }).is_ok() {
+                *self.seen.finishes.entry(pr_id).or_default() += usize::from(finished);
+                moved = true;
+            }
+        }
+        moved
     }
 
     /// GitHub answers which pull request each new record is and that it can merge, as the daemon's

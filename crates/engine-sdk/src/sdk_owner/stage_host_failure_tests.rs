@@ -214,3 +214,72 @@ async fn a_look_ends_a_change_of_role_whose_new_agent_took_its_input_up_and_has_
     assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("done"), "{:?}", stage_steps(&slice));
     assert!(slice.domain.state().unwrap().tasks[&task].pending_selection.is_none(), "nothing holds the task's next change");
 }
+
+const WAITING: [&str; 2] = ["Also refund gift cards", "Keep the receipt number"];
+
+/// The change to the implementer started a host that closed before it took its first input, with
+/// the two messages of `WAITING` waiting for the implementer.
+async fn implementer_whose_host_closed_before_its_first_input(slice: &Slice) {
+    author_resting(slice).await;
+    gate(&slice.domain, 0);
+    stopped_at(slice, Phase::ContextReady).await;
+    for text in WAITING {
+        slice.run(&system(), text, Command::TellNode { task_id: TASK.into(), text: text.into(), from_user: true, answers: None });
+    }
+    slice.hosts.hosts.mute_next_host();
+    gate(&slice.domain, 6);
+    let home = slice.domain.home().to_path_buf();
+    for _ in 0..2 {
+        crate::admission::pass(&*slice.domain, &home).await.unwrap();
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    }
+    until(slice, "the start of the implementer's host", || !slice.domain.node_groups_by_agent().is_empty()).await;
+    let group = slice.domain.node_groups_by_agent().into_iter().next().unwrap().1;
+    slice.hosts.kill(group);
+}
+
+/// Looks at the change of role until it ends, and checks that one host took it with every message.
+async fn one_host_takes_the_change(slice: &Slice, starts_before: usize) {
+    let task = TaskId::from(TASK);
+    let mut changed = slice.domain.subscribe();
+    let ended = async {
+        while !(stage_steps(slice).iter().any(|step| step == "done") && WAITING.iter().all(|text| slice.prompts().iter().any(|prompt| prompt.contains(text)))) {
+            crate::provider_transition::pass(&runtime(&slice.domain)).await;
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(60), ended).await.unwrap_or_else(|_| panic!("the change of role never ended: {:?}", stage_steps(slice)));
+    let prompts = slice.prompts();
+    for text in WAITING {
+        assert_eq!(prompts.iter().map(|prompt| prompt.matches(text).count()).sum::<usize>(), 1, "«{text}» reaches the implementer once: {prompts:?}");
+    }
+    assert_eq!(slice.starts().len() - starts_before, 1, "one Claude starts for the implementer: {:?}", slice.starts());
+    let state = slice.domain.state().unwrap();
+    assert!(state.tasks[&task].pending_selection.is_none() && state.tasks[&task].stages.handover.is_none(), "{:?}", stage_steps(slice));
+    assert!(state.tasks[&task].owns_slot());
+    assert!(state.open_user_card(&task).is_none(), "the user has no card about it");
+}
+
+// spec: task-flow/alondra-step/change-of-agent-nobody-takes [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_of_role_whose_host_closes_before_its_first_input_is_taken_by_one_other_host() {
+    let slice = Slice::new();
+    let starts = slice.starts().len() + 1;
+    implementer_whose_host_closed_before_its_first_input(&slice).await;
+    one_host_takes_the_change(&slice, starts).await;
+    slice.domain.stop_sdk_owners();
+}
+
+// spec: task-flow/alondra-step/stored-stuck-tasks-go-on [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_of_role_stored_with_no_host_since_is_taken_when_alondra_starts() {
+    let slice = Slice::new();
+    let starts = slice.starts().len() + 1;
+    implementer_whose_host_closed_before_its_first_input(&slice).await;
+    slice.domain.stop_sdk_owners();
+    slice.run(&system(), "start", Command::RecoverStoppedTasks { release: "0.3.108".into() });
+    one_host_takes_the_change(&slice, starts).await;
+    slice.domain.stop_sdk_owners();
+}

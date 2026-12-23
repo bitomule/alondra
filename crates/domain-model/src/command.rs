@@ -586,6 +586,12 @@ pub enum Command {
         head: String,
         verdict: crate::MergeVerdict,
     },
+    /// What the provider says of the checks of a pull request at `head`.
+    ObservePrChecks {
+        pr_id: PrId,
+        head: String,
+        run: crate::ChecksRun,
+    },
     /// Alondra is about to push `to_head` to the branch of `pr_id`, which is at `from_head`.
     RecordBranchRefresh {
         pr_id: PrId,
@@ -1039,6 +1045,12 @@ pub enum Command {
         task_id: TaskId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         problem: Option<crate::SpecProblem>,
+    },
+    /// Alondra could not write the approved specs of the task into its worktree: it tries again, and
+    /// its node hears why meanwhile.
+    RecordSpecsUnwritten {
+        task_id: TaskId,
+        reason: String,
     },
     /// Alondra wrote these approved spec files into the task's worktree: path and fingerprint of
     /// what it wrote.

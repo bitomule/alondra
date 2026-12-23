@@ -137,6 +137,7 @@ struct Verdicts {
     slots: Option<String>,
     stale_answers: Option<String>,
     one_state: Option<String>,
+    nobody: Option<String>,
     /// Only the histories that move slots every way pay for rendering the list at each step.
     judges_screens: bool,
     transitions: BTreeSet<(String, String, String)>,
@@ -198,6 +199,110 @@ fn unowed_answer(machine: &Machine, state: &DomainState) -> Option<String> {
         let answered = state.interactions.get(card).is_some_and(|i| !i.withdrawn && DomainState::answered_question(i));
         let owed = machine.messages.iter().any(|message| message.card.as_ref() == Some(card));
         (answered && !owed).then(|| format!("{task} waits on card {card}, answered, and nothing owes its node the answer"))
+    })
+}
+
+/// The step of Alondra under way for `task`, and only while what takes it is alive. The first that
+/// applies carries the ones after it: a change of agent hands the inputs that wait to the next one.
+fn step_under_way(machine: &Machine, state: &DomainState, task: &alondra_domain_model::Task) -> Option<&'static str> {
+    let lifecycle = state.lifecycle_of(&task.id).ok()?;
+    let has_a_host = machine.world.hosts.get(&task.id).is_some_and(|host| host.alive) || machine.world.closing.contains_key(&task.id);
+    let merges = state.merge_authorizations.values().any(|authorization| authorization.valid
+        && state.pull_requests.get(&authorization.pr_id).is_some_and(|pr| pr.task_id == task.id && pr.state == alondra_domain_model::PrState::Open));
+    let orchestrator_owes = state.interactions.values().any(|card| card.recipient == alondra_domain_model::Recipient::Orchestrator && state.open(card)
+        && matches!(&card.scope, alondra_domain_model::Scope::Task { task_id } if *task_id == task.id));
+    let steps = [
+        (state.node_closing(task) || state.in_cleanup(task) || task.ending.is_some(), "the close"),
+        (merges, "the merge"),
+        (task.stages.handover.is_some() || task.pending_selection.is_some() || machine.deferred.contains_key(&task.id), "the change of agent"),
+        (task.specs.being_written(), "the writing of the specs"),
+        (orchestrator_owes, "the answer of the orchestrator"),
+        (has_a_host && (!lifecycle.pending_inputs().is_empty() || lifecycle.resource() == Some(alondra_domain::ResourceEvidence::Reserved) || lifecycle.answer_goes_on()), "the host that takes its input"),
+    ];
+    steps.into_iter().find(|(under_way, _)| *under_way).map(|(_, step)| step)
+}
+
+fn waits_for_something(state: &DomainState, task: &alondra_domain_model::Task) -> bool {
+    waits_beyond_its_stop(state, task) || state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.cards().into_iter()
+        .any(|(card, _)| state.interactions.get(card).is_some_and(|card| state.open(card))))
+}
+
+/// What `task` waits for, the case of a stop of its node aside: any news settles that one.
+fn waits_beyond_its_stop(state: &DomainState, task: &alondra_domain_model::Task) -> bool {
+    let lifecycle = state.lifecycle_of(&task.id);
+    task.queued() || task.turn_held.is_some() || task.paused_in_queue.is_some() || !task.waiting_for_tasks.is_empty()
+        || task.state == alondra_domain_model::TaskState::WaitingDependency || state.open_user_card(&task.id).is_some()
+        || task.agent_id.as_ref().is_some_and(|agent| state.node_pause(agent).is_some())
+        || task.final_presentation.is_some() && state.task_handed_back(&task.id).is_none()
+        || lifecycle.is_ok_and(|lifecycle| lifecycle.cards().iter().any(|(_, reason)| *reason != alondra_domain::WaitReason::Unheard) || lifecycle.awaits().is_some())
+}
+
+/// Whether the node of `task` stopped, or was left alone, with nothing that keeps news from it.
+fn could_hear(machine: &Machine, state: &DomainState, task: &alondra_domain_model::Task) -> bool {
+    use alondra_domain_model::{ExecutionRole, RoundState};
+    let validated = task.stages.next_role() == Some(ExecutionRole::Validator)
+        || task.validation.current().is_some_and(|round| matches!(round.state, RoundState::Requested | RoundState::Validating));
+    let stopped = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.cards().iter().any(|(_, reason)| *reason == alondra_domain::WaitReason::Unheard));
+    let step = step_under_way(machine, state, task).filter(|step| !(stopped && *step == "the answer of the orchestrator"));
+    !task.over() && !runs(machine, &task.id) && !validated && step.is_none() && !waits_beyond_its_stop(state, task)
+}
+
+/// A task that reads that Alondra takes a step, counts as working or has an open pull request, with
+/// nobody moving it and nothing it waits for.
+fn stands_still(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Option<String> {
+    let counted = admission::slot_tasks(state, index);
+    state.tasks.values().filter(|task| !task.over() && delivered(machine, &task.id)).find_map(|task| {
+        let runs = runs(machine, &task.id) || task.command_runs.iter().any(|run| run.running() > 0);
+        let step = step_under_way(machine, state, task);
+        let said = || format!("({:?}, {:?}, {:?})", task.state, task.running_reason, state.lifecycle_of(&task.id).map(|lifecycle| lifecycle.live()));
+        if task.running_reason == Some(alondra_domain_model::RunningReason::AlondraStep) && step.is_none() {
+            return Some(format!("{} reads that Alondra takes a step and nobody takes one {}", task.id, said()));
+        }
+        if counted.contains(&task.id) && !runs && step.is_none() {
+            return Some(format!("{} counts as working with nothing running and no step under way {}", task.id, said()));
+        }
+        let has_a_pr = state.open_prs(task).any(|pr| pr.is_tracked());
+        (has_a_pr && !runs && step.is_none() && !waits_for_something(state, task))
+            .then(|| format!("{} has a pull request open and stands still with nobody on it {}", task.id, said()))
+    })
+}
+
+/// News of the checks still owed after a step to a node whose session rests, with the orchestrator
+/// answering or not: only a turn, an input on its way or something the task has in hand keeps it.
+fn news_kept_from_a_resting_node(machine: &Machine, state: &DomainState) -> Option<String> {
+    state.pr_checks.iter().filter(|(_, checks)| checks.news == alondra_domain_model::ChecksNews::Owed).find_map(|(pr_id, _)| {
+        let task = &state.tasks[&state.pull_requests[pr_id].task_id];
+        let lifecycle = state.lifecycle_of(&task.id).ok()?;
+        let rests = lifecycle.activity() == alondra_domain::ActivityView::Resting && lifecycle.resource() == Some(alondra_domain::ResourceEvidence::Available)
+            && lifecycle.pending_inputs().is_empty();
+        (rests && delivered(machine, &task.id) && !task.spec_change_open() && could_hear(machine, state, task))
+            .then(|| format!("the node of {} rests and was not told that the checks of {pr_id} finished", task.id))
+    })
+}
+
+/// Once the machine rested: news of the checks still owed to a node whose task waits for nothing, an
+/// end of the checks told more than once, or an input a node took twice.
+fn unheard(machine: &Machine, state: &DomainState) -> Option<String> {
+    for (pr_id, checks) in &state.pr_checks {
+        let pr = &state.pull_requests[pr_id];
+        let task = &state.tasks[&pr.task_id];
+        if could_hear(machine, state, task) && checks.news == alondra_domain_model::ChecksNews::Owed {
+            return Some(format!("the node of {} never heard that the checks of {pr_id} finished", task.id));
+        }
+        let named = format!("The checks of your pull request {}#{} ", pr.repository, pr.number);
+        let told: usize = state.lifecycle_journal[&task.id].iter()
+            .filter_map(|record| Some(serde_json::to_value(record).ok()?.get("text")?.as_str()?.matches(&named).count())).sum();
+        let finishes = machine.seen.finishes.get(pr_id).copied().unwrap_or_default();
+        if told > finishes {
+            return Some(format!("the checks of {pr_id} finished {finishes} times and its node was told {told}"));
+        }
+    }
+    state.lifecycle_journal.iter().find_map(|(task, journal)| {
+        let mut taken = BTreeSet::new();
+        journal.iter().filter_map(|record| match record {
+            LifecycleRecord::TurnStarted { input, .. } | LifecycleRecord::InputConsumed { input } => Some(input.clone()),
+            _ => None,
+        }).find(|input| !taken.insert(input.clone())).map(|input| format!("the node of {task} took {input} twice"))
     })
 }
 
@@ -353,6 +458,8 @@ fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     keep(&mut verdicts.reasons, running_without_a_reason(&state));
     keep(&mut verdicts.slots, kept_for_nothing(&state));
     keep(&mut verdicts.one_state, slot_disagrees(machine, &state, &index));
+    keep(&mut verdicts.nobody, stands_still(machine, &state, &index));
+    keep(&mut verdicts.nobody, news_kept_from_a_resting_node(machine, &state));
     if verdicts.judges_screens {
         keep(&mut verdicts.one_state, screens_disagree(machine, &state, &index));
     }
@@ -382,6 +489,9 @@ fn judge(history: &History) -> Verdicts {
         .collect();
     if !unhanded.is_empty() {
         verdicts.unhanded = failed(format!("{unhanded:?} wait for the orchestrator to re-plan them and it was never handed them"));
+    }
+    if verdicts.nobody.is_none() {
+        verdicts.nobody = unheard(&machine, &state).and_then(failed);
     }
     let seen = &machine.seen;
     verdicts.transitions = seen.moves.clone();
@@ -456,6 +566,7 @@ enum Histories {
     WithAnswersAgain,
     WithCommandsAndWaits,
     WithSlotChanges,
+    WithChecksAndRoles,
 }
 
 impl Histories {
@@ -465,12 +576,13 @@ impl Histories {
             Self::WithADependency => (128, 15),
             Self::WithCommandsAndWaits => (256, 16),
             Self::WithSlotChanges => (256, 17),
+            Self::WithChecksAndRoles => (256, 18),
         };
         ProptestConfig { cases, failure_persistence: None, rng_seed: proptest::test_runner::RngSeed::Fixed(seed), ..ProptestConfig::default() }
     }
 
     fn judged_beforehand(self) {
-        static JUDGED: [std::sync::Once; 6] = [const { std::sync::Once::new() }; 6];
+        static JUDGED: [std::sync::Once; 7] = [const { std::sync::Once::new() }; 7];
         JUDGED[self as usize].call_once(|| match self {
             Self::Plain => judge_all(history(), self.config()),
             Self::WithCleanups => judge_all(world::history_with_cleanups(), self.config()),
@@ -478,6 +590,7 @@ impl Histories {
             Self::WithAnswersAgain => judge_all(world::history_with_answers_again(), self.config()),
             Self::WithCommandsAndWaits => judge_all(world::history_with_commands_and_waits(), self.config()),
             Self::WithSlotChanges => judge_all(world::history_with_slot_changes(), self.config()),
+            Self::WithChecksAndRoles => judge_all(world::history_with_checks_and_roles(), self.config()),
         });
     }
 }
@@ -775,6 +888,65 @@ proptest! {
         Histories::WithSlotChanges.judged_beforehand();
         holds(&history, |verdicts| &verdicts.one_state)?;
     }
+}
+
+proptest! {
+    #![proptest_config(Histories::WithChecksAndRoles.config())]
+
+    // spec: task-flow/alondra-step/nobody-on-it-is-impossible [unit]
+    #[test]
+    fn no_history_leaves_a_task_standing_still_with_nobody_on_it(history in world::history_with_checks_and_roles()) {
+        Histories::WithChecksAndRoles.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.nobody)?;
+    }
+}
+
+/// The generated histories do reach what their property is about: without these, it would hold of
+/// histories where nothing finished, changed agent or was written.
+#[test]
+fn the_histories_with_checks_and_roles_reach_every_step_the_property_judges() {
+    use super::world::{Action, Turn, UserAct};
+    let failed = History {
+        script: vec![Turn::NextStep], slots: 3, depends: None, moves_slots: false,
+        actions: vec![
+            Action::SpecsFail(true), Action::TurnEnds(0), Action::User(UserAct::Answer, 0), Action::TurnEnds(0), Action::SpecsFail(false),
+            Action::HostDies(0), Action::TurnEnds(0), Action::ChecksEnd { task: 0, failed: true }, Action::TurnEnds(0), Action::TurnEnds(0),
+            Action::TurnEnds(0),
+        ],
+    };
+    let mut machine = Machine::new(&failed);
+    for action in &failed.actions {
+        machine.act(action);
+    }
+    let ran = |command: &str| machine.trace.iter().any(|line| line.contains(command) && line.ends_with("-> ok"));
+    for command in ["RecordSpecsUnwritten", "RecordSpecsWritten", "BeginStageHandover", "ObservePrChecks", "ReadyForValidation", "EndValidation"] {
+        assert!(ran(command), "{}", with_trace(&machine, format!("{command} never ran")));
+    }
+    assert_eq!(judge(&failed).nobody, None);
+}
+
+/// The node opens a pull request and stops with nothing to say while the orchestrator answers
+/// nothing: the checks that finish then reach it, and settle the case of its stop.
+// spec: task-flow/alondra-step/nobody-on-it-is-impossible [unit]
+#[test]
+fn a_node_that_stopped_hears_of_its_checks_while_the_orchestrator_answers_nothing() {
+    use super::world::{Action, Turn};
+    let history = History { script: std::iter::once(Turn::OpenPr).chain(vec![Turn::Empty; 12]).collect(), slots: 3, depends: None, moves_slots: false, actions: vec![] };
+    let mut machine = Machine::new(&history);
+    let first = TaskId::from(TASKS[0]);
+    let stopped = |machine: &Machine| machine.state().lifecycle_of(&first).unwrap().cards().iter().any(|(_, reason)| *reason == alondra_domain::WaitReason::Unheard);
+    machine.act(&Action::OrchestratorAnswers(false));
+    for _ in 0..12 {
+        if stopped(&machine) {
+            break;
+        }
+        machine.act(&Action::TurnEnds(0));
+    }
+    assert!(stopped(&machine), "{}", with_trace(&machine, "its node never stopped".into()));
+    machine.act(&Action::ChecksEnd { task: 0, failed: true });
+    let state = machine.state();
+    assert_eq!(state.pr_checks.values().map(|checks| checks.news.clone()).collect::<Vec<_>>(), [alondra_domain_model::ChecksNews::Told], "{}", with_trace(&machine, "its node was not told".into()));
+    assert!(!stopped(&machine), "the news settles the case of the stop");
 }
 
 /// The user cancels the task another one waits for while the orchestrator fails: the task is handed

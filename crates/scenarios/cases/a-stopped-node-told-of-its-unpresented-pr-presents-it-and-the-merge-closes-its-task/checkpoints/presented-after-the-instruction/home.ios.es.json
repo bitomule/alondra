@@ -64,7 +64,7 @@
                 "key": "card:d1",
                 "kind": "view"
               },
-              "meta": "demo/app · github-port → main · 1 de 1 correctos",
+              "meta": "demo/app · github-port → main · 0 de 1 correctos, 1 en marcha",
               "more": [
                 {
                   "attachments": false,
@@ -129,8 +129,8 @@
                 "style": "secondary"
               },
               "state": {
-                "text": "Listo para merge",
-                "tone": "success"
+                "text": "Checks en marcha",
+                "tone": "info"
               },
               "timestamps": [
                 {
@@ -142,6 +142,25 @@
               "title": "Review the result",
               "title_is_separate": true,
               "type": "card"
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "checks",
+          "items": [
+            {
+              "items": [
+                {
+                  "name": "ci",
+                  "state": "pending"
+                }
+              ],
+              "summary": {
+                "text": "0 de 1 correctos, 1 en marcha",
+                "tone": "info"
+              },
+              "type": "checks"
             }
           ]
         },
