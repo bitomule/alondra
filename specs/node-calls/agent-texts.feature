@@ -1,8 +1,9 @@
 @spec:node-calls.agent-texts
 Feature: What Alondra tells its agents agrees with the tools and rules they have
-  Alondra starts a node with a text of its own and a skill, and gives the orchestrator a note about
-  the model of each request. Those texts name only tools the agent can call, send it to guides it
-  can read, and leave each rule in one place, so two texts never tell the same agent opposite things.
+  Alondra starts a node with a text of its own and gives it guides to read. The start text names only
+  tools the node can use, every guide it is sent to can be read, and no guide sends it to a tool only
+  the orchestrator has. The note about the model of a request leaves that choice to the
+  orchestrator's skill, and the node's skill keeps it away from what is not its own.
 
   @id:every-guide-can-be-read @unit
   Scenario: A node can read every guide its texts send it to
@@ -16,6 +17,12 @@ Feature: What Alondra tells its agents agrees with the tools and rules they have
     When Alondra writes the text the node starts with
     Then the tools it names are exactly ask, EnterPlanMode, ExitPlanMode, request_action and present_result
     And it says a finding goes in the result the node delivers
+
+  @id:guides-name-no-orchestrator-tool @unit
+  Scenario: The guides of a node name no tool that only the orchestrator has
+    Given the guides "alondra", "spec-design" and "spec-validation" of a node
+    When the tools they name are compared with the tools of the orchestrator
+    Then none of them is a tool the orchestrator has and a node does not
 
   @id:auto-effort-follows-the-skill @unit
   Scenario: With effort auto the orchestrator chooses the model by the rules of its skill
