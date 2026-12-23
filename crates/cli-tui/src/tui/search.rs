@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! Search in Tasks: from three letters on, the left list holds only the results, and closing the
 //! search leaves the marked task selected where the Tasks list has it.
 

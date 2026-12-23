@@ -118,7 +118,7 @@ fn searched(world: &World, text: &str) -> App {
     app
 }
 
-// spec: tui-task-lists.search/nothing-asked-under-three
+// spec: tui-task-lists/search/nothing-asked-under-three [unit]
 #[test]
 fn under_three_letters_the_list_stays_and_nothing_is_asked() {
     let world = two_matches();
@@ -128,7 +128,7 @@ fn under_three_letters_the_list_stays_and_nothing_is_asked() {
     assert!(screen.contains("Inbox cards") && screen.contains("Escribe al menos 3 letras para buscar"), "{screen}");
 }
 
-// spec: tui-task-lists.search/results-replace-the-list
+// spec: tui-task-lists/search/results-replace-the-list [unit]
 #[test]
 fn from_three_letters_the_list_shows_the_results_with_the_first_marked() {
     let world = two_matches();
@@ -142,7 +142,7 @@ fn from_three_letters_the_list_shows_the_results_with_the_first_marked() {
     assert!(screen.contains("2 RESULTADOS ENCONTRADOS") && !screen.contains("ENCONTRADOS 2"), "{screen}");
 }
 
-// spec: tui-task-lists.search/down-walks-results
+// spec: tui-task-lists/search/down-walks-results [unit]
 #[test]
 fn down_marks_the_next_result_while_the_line_keeps_taking_letters() {
     let world = two_matches();
@@ -156,7 +156,7 @@ fn down_marks_the_next_result_while_the_line_keeps_taking_letters() {
     assert_eq!(app.search.as_ref().map(Search::query).as_deref(), Some("tui s"));
 }
 
-// spec: tui-task-lists.search/up-walks-results
+// spec: tui-task-lists/search/up-walks-results [unit]
 #[test]
 fn up_marks_the_previous_result() {
     let world = two_matches();
@@ -167,7 +167,7 @@ fn up_marks_the_previous_result() {
     assert_eq!(app.selected_view_key().as_deref(), Some("task:t-pulir"));
 }
 
-// spec: tui-task-lists.search/closing-selects-the-task
+// spec: tui-task-lists/search/closing-selects-the-task [unit]
 #[test]
 fn enter_or_escape_closes_with_the_marked_task_selected() {
     for key in [KeyCode::Enter, KeyCode::Esc] {
@@ -183,7 +183,7 @@ fn enter_or_escape_closes_with_the_marked_task_selected() {
     }
 }
 
-// spec: tui-task-lists.search/selects-inside-a-folded-group
+// spec: tui-task-lists/search/selects-inside-a-folded-group [unit]
 #[test]
 fn a_task_in_a_later_page_of_a_folded_group_is_reached() {
     let mut world = World::new();
@@ -197,7 +197,7 @@ fn a_task_in_a_later_page_of_a_folded_group_is_reached() {
     assert_eq!(selected(&app), "r-hecha30");
 }
 
-// spec: tui-task-lists.search/cleared-task-keeps-the-detail
+// spec: tui-task-lists/search/cleared-task-keeps-the-detail [unit]
 #[test]
 fn a_cleared_task_stays_in_the_detail_while_the_list_keeps_its_place() {
     let mut world = two_matches();
@@ -215,7 +215,7 @@ fn a_cleared_task_stays_in_the_detail_while_the_list_keeps_its_place() {
     assert_ne!(app.selected_view_key().as_deref(), Some("task:t-old"));
 }
 
-// spec: tui-task-lists.search/no-results-esc-restores
+// spec: tui-task-lists/search/no-results-esc-restores [unit]
 #[test]
 fn without_results_escape_goes_back_to_where_the_cursor_was() {
     let world = two_matches();
@@ -231,7 +231,7 @@ fn without_results_escape_goes_back_to_where_the_cursor_was() {
     assert!(rendered(&mut app, 140, 40).contains("Inbox cards"));
 }
 
-// spec: tui-task-lists.search/typing-asks-again
+// spec: tui-task-lists/search/typing-asks-again [unit]
 #[test]
 fn typing_another_letter_asks_again_and_marks_the_first_result() {
     let mut world = two_matches();
@@ -252,7 +252,7 @@ fn delivered(count: u32) -> World {
     world
 }
 
-// spec: tui-task-lists.pages/open-shows-first-page
+// spec: tui-task-lists/pages/open-shows-first-page [unit]
 #[test]
 fn opening_delivered_shows_its_twenty_that_ended_last() {
     let world = delivered(45);
@@ -262,7 +262,7 @@ fn opening_delivered_shows_its_twenty_that_ended_last() {
     assert_eq!(group_rows(&app, "finished"), requests("hecha", 1..=20));
 }
 
-// spec: tui-task-lists.pages/down-past-the-last-loads-the-next
+// spec: tui-task-lists/pages/down-past-the-last-loads-the-next [unit]
 #[test]
 fn down_on_the_last_loaded_row_loads_the_next_page_and_moves_into_it() {
     let world = delivered(45);
@@ -295,7 +295,7 @@ fn two_ended_groups(delivered: u32, cancelled: u32) -> World {
     world
 }
 
-// spec: tui-task-lists.pages/g-on-a-folded-last-group
+// spec: tui-task-lists/pages/g-on-a-folded-last-group [unit]
 #[test]
 fn capital_g_marks_the_header_of_a_folded_last_group() {
     let world = two_ended_groups(45, 45);
@@ -306,7 +306,7 @@ fn capital_g_marks_the_header_of_a_folded_last_group() {
     assert!(app.asked_views.borrow().iter().all(|key| !key.contains("after=20")), "{:?}", app.asked_views.borrow());
 }
 
-// spec: tui-task-lists.pages/g-in-an-open-last-group
+// spec: tui-task-lists/pages/g-in-an-open-last-group [unit]
 #[test]
 fn capital_g_in_an_open_last_group_loads_its_pages_and_marks_its_last() {
     let world = two_ended_groups(0, 45);
@@ -319,7 +319,7 @@ fn capital_g_in_an_open_last_group_loads_its_pages_and_marks_its_last() {
     assert_eq!(selected(&app), "r-quitada45");
 }
 
-// spec: tui-task-lists.pages/gg-goes-to-the-top
+// spec: tui-task-lists/pages/gg-goes-to-the-top [unit]
 #[test]
 fn gg_marks_the_first_row() {
     let world = delivered(60);
@@ -347,7 +347,7 @@ fn refuse_search(app: &mut App, key: &str) {
     app.on_msg(Msg::ViewCard { key: key.to_owned(), result: Err(REFUSAL.to_owned()) });
 }
 
-// spec: tui-task-lists.failed-views/refused-search-asked-once
+// spec: tui-task-lists/failed-views/refused-search-asked-once [unit]
 #[test]
 fn a_refused_search_is_not_asked_again_when_other_data_changes() {
     let mut world = two_matches();
@@ -365,7 +365,7 @@ fn a_refused_search_is_not_asked_again_when_other_data_changes() {
     assert!(app.flash.is_none());
 }
 
-// spec: tui-task-lists.failed-views/refused-page-asked-once
+// spec: tui-task-lists/failed-views/refused-page-asked-once [unit]
 #[test]
 fn a_refused_page_is_not_asked_again_when_the_tasks_list_changes() {
     let mut world = delivered(45);
@@ -378,7 +378,7 @@ fn a_refused_page_is_not_asked_again_when_the_tasks_list_changes() {
     assert_eq!(asked(&app, key), 1);
 }
 
-// spec: tui-task-lists.failed-views/asking-again-retries
+// spec: tui-task-lists/failed-views/asking-again-retries [unit]
 #[test]
 fn folding_and_opening_a_refused_page_asks_again() {
     let world = delivered(45);
@@ -399,7 +399,7 @@ const OWNED: [(&str, &str); 3] = [
 ];
 const BOUNDARY: &str = include_str!("../../../../../specs/tui-task-lists/boundary.toml");
 
-// spec: tui-task-lists.boundary/reaches-only-views
+// spec: tui-task-lists/boundary/reaches-only-views [unit]
 #[test]
 fn the_search_and_the_pages_reach_nothing_but_views() {
     for (file, source) in OWNED {
@@ -409,10 +409,10 @@ fn the_search_and_the_pages_reach_nothing_but_views() {
     }
 }
 
-// spec: tui-task-lists.boundary/depends-only-on-task-lists
+// spec: tui-task-lists/boundary/depends-only-on-task-lists [unit]
 #[test]
 fn the_terminals_task_lists_depend_only_on_the_task_lists() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on"))
+    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends"))
         .map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
     assert_eq!(listed, [r#"["task-lists"]"#]);
 }

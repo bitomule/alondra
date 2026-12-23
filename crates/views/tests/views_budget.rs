@@ -347,13 +347,13 @@ fn assert_within_view_bytes(state: DomainState, key: &str, clients: &[Client]) {
     }
 }
 
-// spec: task-lists.finished-sections/page-within-budget
+// spec: task-lists/finished-sections/page-within-budget [speed]
 #[test]
 fn the_heaviest_page_of_delivered_fits_the_view_budget() {
     assert_within_view_bytes(delivered_work(20, 15), "tasks?section=finished&after=0", &[Client::Tui, Client::Ios, Client::Mac]);
 }
 
-// spec: task-lists.search/search-within-budget
+// spec: task-lists/search/search-within-budget [speed]
 #[test]
 fn the_largest_search_fits_the_view_budget() {
     assert_within_view_bytes(delivered_work(2200, 1), "search?q=tarea", &[Client::Tui, Client::Mac]);

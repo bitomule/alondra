@@ -63,7 +63,7 @@ fn two_groups() -> DomainState {
     state
 }
 
-// spec: task-lists.finished-sections/two-folded-groups
+// spec: task-lists/finished-sections/two-folded-groups [unit]
 #[test]
 fn delivered_and_cancelled_come_folded_after_active() {
     let view = view(&two_groups(), &LiveSnapshot::default(), Lang::En, "tasks");
@@ -77,7 +77,7 @@ fn delivered_and_cancelled_come_folded_after_active() {
     }
 }
 
-// spec: task-lists.finished-sections/titles-in-spanish
+// spec: task-lists/finished-sections/titles-in-spanish [unit]
 #[test]
 fn the_two_groups_are_titled_in_spanish() {
     let view = view(&two_groups(), &LiveSnapshot::default(), Lang::Es, "tasks");
@@ -85,7 +85,7 @@ fn the_two_groups_are_titled_in_spanish() {
     assert_eq!(section(&view, "cancelled").title.as_deref(), Some("Canceladas"));
 }
 
-// spec: task-lists.finished-sections/group-of-a-request
+// spec: task-lists/finished-sections/group-of-a-request [unit]
 #[test]
 fn a_request_is_delivered_when_one_of_its_ended_tasks_was() {
     use TaskState::{Cancelled, Done, Running};
@@ -125,7 +125,7 @@ fn delivered(requests: &[(&str, Option<&str>, &[Option<&str>])]) -> (DomainState
 
 const FINISHED: &str = "tasks?section=finished&after=0";
 
-// spec: task-lists.finished-sections/newest-ended-first
+// spec: task-lists/finished-sections/newest-ended-first [unit]
 #[test]
 fn each_group_lists_the_request_that_ended_last_first() {
     let (state, live) = delivered(&[
@@ -136,7 +136,7 @@ fn each_group_lists_the_request_that_ended_last_first() {
     assert_eq!(listed(&state, &live, FINISHED, "finished"), ["r-old", "r-new", "r-mid"]);
 }
 
-// spec: task-lists.finished-sections/ended-is-the-last-task
+// spec: task-lists/finished-sections/ended-is-the-last-task [unit]
 #[test]
 fn a_request_ends_with_its_last_task_and_its_row_shows_it() {
     let (state, live) = delivered(&[("r-x", Some("2026-11-20T10:00:00"), &[Some("2026-11-29T10:00:00"), Some("2026-11-29T12:00:00")])]);
@@ -146,7 +146,7 @@ fn a_request_ends_with_its_last_task_and_its_row_shows_it() {
     }
 }
 
-// spec: task-lists.finished-sections/no-recorded-end
+// spec: task-lists/finished-sections/no-recorded-end [unit]
 #[test]
 fn a_request_with_no_recorded_end_goes_by_when_it_was_asked() {
     let (state, live) = delivered(&[
@@ -158,14 +158,14 @@ fn a_request_with_no_recorded_end_goes_by_when_it_was_asked() {
     assert_eq!(ended_at(rows(section(&view, "finished"))[0]), Some("2026-11-10T10:00:00"));
 }
 
-// spec: task-lists.finished-sections/same-moment-by-id
+// spec: task-lists/finished-sections/same-moment-by-id [unit]
 #[test]
 fn requests_that_ended_at_the_same_moment_go_by_their_id() {
     let (state, live) = delivered(&[("r-b", None, &[Some("2026-11-29T12:00:00")]), ("r-a", None, &[Some("2026-11-29T12:00:00")])]);
     assert_eq!(listed(&state, &live, FINISHED, "finished"), ["r-a", "r-b"]);
 }
 
-// spec: task-lists.finished-sections/pages-of-twenty
+// spec: task-lists/finished-sections/pages-of-twenty [unit]
 #[test]
 fn each_group_opens_twenty_requests_at_a_time() {
     for (group, task_state, after, shown, more) in [
@@ -188,7 +188,7 @@ fn each_group_opens_twenty_requests_at_a_time() {
     }
 }
 
-// spec: task-lists.finished-sections/unknown-group
+// spec: task-lists/finished-sections/unknown-group [unit]
 #[test]
 fn a_page_of_a_group_that_does_not_exist_is_refused() {
     let state = two_groups();
@@ -199,7 +199,7 @@ fn a_page_of_a_group_that_does_not_exist_is_refused() {
     assert_eq!(refused.err(), Some(BuildError::InvalidKey));
 }
 
-// spec: task-lists.finished-sections/clear-from-either-group
+// spec: task-lists/finished-sections/clear-from-either-group [unit]
 #[test]
 fn clearing_ended_work_is_offered_from_either_group() {
     let view = view(&two_groups(), &LiveSnapshot::default(), Lang::En, "tasks");
@@ -221,7 +221,7 @@ fn results(view: &View) -> Vec<String> {
     view.sections.iter().filter(|section| section.id == "results").flat_map(rows).map(|row| row.title.clone()).collect()
 }
 
-// spec: task-lists.search/fewer-than-three-letters
+// spec: task-lists/search/fewer-than-three-letters [unit]
 #[test]
 fn under_three_letters_nothing_is_searched() {
     let (mut state, _) = titled(&["ab tui"]);
@@ -239,7 +239,7 @@ fn under_three_letters_nothing_is_searched() {
     }
 }
 
-// spec: task-lists.search/title-in-any-case
+// spec: task-lists/search/title-in-any-case [unit]
 #[test]
 fn a_match_is_the_text_inside_a_title_in_any_case() {
     let (state, _) = titled(&["Pulir la TUI", "tui search", "Inbox cards"]);
@@ -248,7 +248,7 @@ fn a_match_is_the_text_inside_a_title_in_any_case() {
     assert_eq!(found, ["Pulir la TUI", "tui search"]);
 }
 
-// spec: task-lists.search/newest-first
+// spec: task-lists/search/newest-first [unit]
 #[test]
 fn matches_are_listed_by_when_each_task_last_changed_state() {
     let (mut state, _) = titled(&["tui a", "tui b", "tui c", "tui archived"]);
@@ -271,7 +271,7 @@ fn numbered(count: usize) -> (DomainState, LiveSnapshot) {
     (state, live)
 }
 
-// spec: task-lists.search/fifty-most-recent
+// spec: task-lists/search/fifty-most-recent [unit]
 #[test]
 fn more_than_fifty_matches_show_the_fifty_most_recent_and_how_many_there_are() {
     let (state, live) = numbered(120);
@@ -285,7 +285,7 @@ fn more_than_fifty_matches_show_the_fifty_most_recent_and_how_many_there_are() {
     }
 }
 
-// spec: task-lists.search/count-up-to-fifty
+// spec: task-lists/search/count-up-to-fifty [unit]
 #[test]
 fn up_to_fifty_matches_the_heading_says_how_many() {
     for (count, lang, heading) in [(1, Lang::Es, "1 resultado encontrado"), (50, Lang::Es, "50 resultados encontrados"), (7, Lang::En, "7 results found")] {
@@ -294,7 +294,7 @@ fn up_to_fifty_matches_the_heading_says_how_many() {
     }
 }
 
-// spec: task-lists.search/no-match
+// spec: task-lists/search/no-match [unit]
 #[test]
 fn a_search_that_matches_nothing_says_so() {
     let (state, _) = titled(&["Inbox cards"]);
@@ -302,7 +302,7 @@ fn a_search_that_matches_nothing_says_so() {
     assert_eq!(view.empty.map(|empty| empty.text).as_deref(), Some("No se encontraron resultados"));
 }
 
-// spec: task-lists.search/conversation-matches
+// spec: task-lists/search/conversation-matches [unit]
 #[test]
 fn a_task_whose_conversation_holds_the_text_is_listed_once() {
     let (mut state, _) = titled(&["Fix the inbox", "payload limits"]);
@@ -319,7 +319,7 @@ fn a_task_whose_conversation_holds_the_text_is_listed_once() {
 
 const OWNED: [(&str, &str); 2] = [("task_lists.rs", include_str!("task_lists.rs")), ("search.rs", include_str!("search.rs"))];
 
-// spec: task-lists.boundary/builders-reach-nothing-outside
+// spec: task-lists/boundary/builders-reach-nothing-outside [unit]
 #[test]
 fn the_list_and_search_builders_reach_nothing_outside() {
     for (file, source) in OWNED {
