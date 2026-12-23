@@ -1,4 +1,5 @@
 ---
+# implements: node-calls/agent-texts/only-own-processes
 name: stop-only-own-processes
 description: On a shared Mac a node stops only the processes it started, by their PID, and leaves the ones of other sessions alone
 tags: [skill, safety]

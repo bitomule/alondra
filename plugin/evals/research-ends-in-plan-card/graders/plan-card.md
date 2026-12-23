@@ -1,4 +1,5 @@
 ---
+# implements: node-calls/agent-texts
 type: llm
 weight: 3
 focus: last_message
