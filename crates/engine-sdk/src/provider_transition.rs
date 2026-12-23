@@ -732,6 +732,20 @@ fn abort_for_ended_task(domain:&dyn Runtime,change:&Transition)->Result<(),Domai
     domain.selection_changes().fences.lock_or_recover("the provider transition fences").remove(&plan.id);
     Ok(())
 }
+/// Ends a change whose new execution already took its first input up: no observation of a host
+/// records it once that host is gone.
+fn settle_taken_up(domain:&dyn Runtime,change:&Transition)->Result<Option<Phase>,DomainError>{
+    let task=&change.plan.task;
+    let taken_up={
+        let read=domain.read();let state=read.state();
+        let lifecycle=state.lifecycle_of(task)?;
+        change.facts["input"].as_str().is_some_and(|input|state.took_up(task,input)).then(||lifecycle.execution().cloned().zip(lifecycle.cursor())).flatten()
+    };
+    let Some((execution,cursor))=taken_up else{return Ok(None)};
+    domain.own(scope(domain)?,|owner|owner.observe_provider_transition(&execution,cursor)).map_err(store_failure)?;
+    let finished=domain.store().lock_or_exit("the domain store").provider_transition_finished(&change.plan.id).map_err(failure)?;
+    Ok(finished.then_some(Phase::Done))
+}
 /// Whether the task is ending or ended, so no change may start a new agent for it.
 fn task_ending(domain:&dyn Runtime,task:&TaskId)->Result<bool,DomainError>{
     let read=domain.read();
@@ -843,6 +857,7 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
             Phase::TargetReady if change.facts["same_host"].as_bool()==Some(true)=>{phase(&**domain,&change,Phase::Done,change.facts.clone())?;return Ok(Phase::Done)}
             Phase::TargetAdmitted|Phase::TargetReady=>{
                 ensure_fence(&**domain,plan)?;
+                if let Some(done)=settle_taken_up(&**domain,&change)?{return Ok(done)}
                 if let Some(agent)=domain.read().state().tasks.get(task).and_then(|task|task.agent_id.clone()) && !domain.owns_sdk_host(&agent) && !crate::sdk_owner::execution_in_hand(&**domain,task) && retake_due(&**domain,&plan.id){crate::sdk_owner::retake(&**domain,task.clone());}
                 return Ok(change.phase)
             }

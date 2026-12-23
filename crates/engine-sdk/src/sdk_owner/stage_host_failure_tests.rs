@@ -1,3 +1,4 @@
+// implements: session-recovery
 // implements: task-close/session-change
 //! A change of role whose new execution was admitted keeps going when its host fails to start: the
 //! next look takes the host over again instead of aborting the change and leaving the execution
@@ -131,4 +132,85 @@ async fn an_admitted_change_whose_host_cannot_launch_stops_asking_once_the_task_
     assert!(slice.domain.state().unwrap().cannot_start(&TASK.into()), "the orchestrator has its case");
     assert!(slice.domain.store.lock().unwrap().provider_transition(&TASK.into()).unwrap().is_none(), "the change that could not start its host ended");
     slice.domain.stop_sdk_owners();
+}
+
+fn handed_inputs(slice: &Slice) -> i64 {
+    slice.observer().query_row("SELECT count(*) FROM lifecycle_dispatches WHERE task_id=?1 AND generation=2 AND status='handed'", [TASK], |row| row.get(0)).unwrap()
+}
+
+/// The id the implementer's first input was sent again under, once it was.
+fn resent(slice: &Slice) -> Option<String> {
+    slice.domain.state().unwrap().lifecycle_journal[&TaskId::from(TASK)].iter().rev().find_map(|record| match record {
+        LifecycleRecord::DoubtResent { resent, .. } => Some(resent.clone()),
+        _ => None,
+    })
+}
+
+async fn until(slice: &Slice, what: &str, done: impl Fn() -> bool) {
+    let mut changed = slice.domain.subscribe();
+    let reached = async {
+        while !done() {
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(50), changed.changed()).await;
+        }
+    };
+    if tokio::time::timeout(std::time::Duration::from_secs(60), reached).await.is_err() {
+        panic!("{what} never happened: {:?}", stage_steps(slice));
+    }
+}
+
+/// The implementer's host was handed its first input and died before Claude took it up, so the
+/// input went again under another id.
+async fn implementer_whose_first_input_went_again(slice: &Slice) {
+    author_resting(slice).await;
+    gate(&slice.domain, 0);
+    stopped_at(slice, Phase::ContextReady).await;
+    slice.hosts.hold_prompts(&slice.backend.native);
+    gate(&slice.domain, 6);
+    let home = slice.domain.home().to_path_buf();
+    for _ in 0..2 {
+        crate::admission::pass(&*slice.domain, &home).await.unwrap();
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    }
+    until(slice, "the handoff of the implementer's first input", || handed_inputs(slice) == 1).await;
+    let implementer = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
+    let session = slice.starts().last().expect("the implementer's Claude started")["session"].as_str().unwrap().to_owned();
+    slice.hosts.ran_elsewhere(&session, &["Carry on"]);
+    let group = slice.domain.node_groups_by_agent().into_iter().find(|(agent, _)| *agent == implementer).expect("the implementer's host runs").1;
+    slice.hosts.kill(group);
+    until(slice, "the resend of the implementer's first input", || resent(slice).is_some()).await;
+}
+
+// 22 December: the host of a validator died with its first input handed, so the input went again
+// under another id. The change of role waited for the first id for good: the validator ran its turn,
+// and its task then kept a slot for a night with no host, as the change still held its execution.
+#[tokio::test]
+async fn a_change_of_role_ends_when_the_new_agent_takes_up_its_first_input_sent_again() {
+    let slice = Slice::new();
+    let task = TaskId::from(TASK);
+    implementer_whose_first_input_went_again(&slice).await;
+    slice.hosts.release_prompts(&slice.backend.native);
+    until(&slice, "the handoff of the input sent again", || handed_inputs(&slice) == 2).await;
+    let group = slice.domain.node_groups_by_agent().into_iter().next().expect("the implementer's host runs").1;
+    slice.hosts.kill(group);
+    until(&slice, "the implementer's turn", || slice.domain.state().unwrap().took_up(&task, &resent(&slice).unwrap())).await;
+    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("done"), "{:?}", stage_steps(&slice));
+    assert!(slice.domain.state().unwrap().tasks[&task].pending_selection.is_none(), "nothing holds the task's next change");
+    slice.domain.stop_sdk_owners();
+}
+
+// The task a release before left that way has no host to observe: the next look ends its change.
+#[tokio::test]
+async fn a_look_ends_a_change_of_role_whose_new_agent_took_its_input_up_and_has_no_host() {
+    let slice = Slice::new();
+    let task = TaskId::from(TASK);
+    implementer_whose_first_input_went_again(&slice).await;
+    slice.domain.stop_sdk_owners();
+    let generation = Slice::lifecycle(&*slice.domain).execution().unwrap().generation();
+    slice.run(&system(), "took-up", Command::RecordRuntimeFacts {
+        task_id: task.clone(), generation, facts: vec![RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-1".into(), input: resent(&slice).unwrap() }],
+    });
+    assert_ne!(stage_steps(&slice).last().map(String::as_str), Some("done"), "nothing observed the change: {:?}", stage_steps(&slice));
+    assert_eq!(crate::provider_transition::advance(&runtime(&slice.domain), &task).await.unwrap(), Phase::Done);
+    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("done"), "{:?}", stage_steps(&slice));
+    assert!(slice.domain.state().unwrap().tasks[&task].pending_selection.is_none(), "nothing holds the task's next change");
 }

@@ -2085,6 +2085,23 @@ impl DomainState {
         self.task_handed_back(task).is_some() || delivery.is_some_and(|delivery| self.open_reply(delivery))
     }
 
+    /// Whether a turn took up `input` of `task`, or the text that was sent again in its place under
+    /// another id.
+    pub fn took_up(&self, task: &TaskId, input: &str) -> bool {
+        let Some(journal) = self.lifecycle_journal.get(task) else { return false };
+        let mut sent = BTreeSet::from([input]);
+        journal.iter().any(|record| match record {
+            LifecycleRecord::HandoffResent { input, resent, .. } | LifecycleRecord::DoubtResent { input, resent, .. } => {
+                if sent.contains(input.as_str()) {
+                    sent.insert(resent);
+                }
+                false
+            }
+            LifecycleRecord::TurnStarted { input, .. } | LifecycleRecord::InputConsumed { input } => sent.contains(input.as_str()),
+            _ => false,
+        })
+    }
+
     /// The answer to its own card the node of `task` was told last, when a turn took it up after
     /// the last delivery and nothing else was told to the node or opened a case after it. The
     /// answer may have been told before that delivery: a node that presented again without having

@@ -2439,6 +2439,13 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   the next look takes the host over again (`crates/engine-sdk/src/provider_transition.rs::target_admitted`), so an
   admitted execution is never left without a host and without a way out. Test:
   `stage_host_failure_tests::an_implementer_whose_host_cannot_launch_is_taken_over_once_room_returns`.
+  `TargetReady → Consumed` needs a turn that took up the new execution's first input, or the same text sent again
+  under another id after its host died (`crates/domain-model/src/lifecycle.rs::took_up`, which follows `HandoffResent` and
+  `DoubtResent`). The host's observations record it (`observe_provider_transition`); when the host is already gone, the next
+  look does (`crates/engine-sdk/src/provider_transition.rs::settle_taken_up`), so a change never holds an execution
+  whose agent already worked. Tests:
+  `stage_host_failure_tests::a_change_of_role_ends_when_the_new_agent_takes_up_its_first_input_sent_again` and
+  `a_look_ends_a_change_of_role_whose_new_agent_took_its_input_up_and_has_no_host`.
   `Kind::Model` in transfer phases is always rejected: transfer is disabled.
 - **`Kind::Refresh`**: a new session of the same account and model takes the task over from its
   records (`request_refresh`, `Anew`). Three kinds of cause request it. The prompt cache of a large
