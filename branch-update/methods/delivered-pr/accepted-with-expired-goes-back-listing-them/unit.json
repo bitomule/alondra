@@ -2,14 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "08e323c84fc56f8d5d9d3761215912d6",
+      "fingerprint": "845d369ecb70cd9b7b1cbd6ed15adb93",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "crates/daemon-server/src/push_gate.rs",
+          "digest": "a2432171247d24b3b19667a8a50d0745"
+        },
+        {
+          "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "030cbd1fbbb380621376de55821c714a"
+          "digest": "f07d221268bf35553cf9d283ec64fd65"
         },
         {
           "role": "implementation",
@@ -19,22 +24,22 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/branch_refresh.rs",
-          "digest": "76b1bde4628388b65362711cd8a27766"
+          "digest": "05bb2c17c62fc0b2d5081baad1117744"
         },
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "c148ed191a800121c234e8784999d498"
+          "digest": "7f82fc4d7e8f7f2b36ed19fe604cb32a"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "f18bcdeed5a35fd12cd50a0ce84ad919"
+          "digest": "3e1a0001bfeb0c7694640208b6b30f6d"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "990aab5f445b55a5e3000d9d33822ce4"
+          "digest": "32cede0c03d124f85d705550660517b4"
         },
         {
           "role": "implementation",
@@ -44,7 +49,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "8de5187b887bcac74325bc923fa723c5"
+          "digest": "b3b24d3d17502bbcbf8361fbad65e2f9"
         },
         {
           "role": "method",
@@ -59,7 +64,7 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "f2f62f71ef2cfa0b93516436b87570d8"
+          "digest": "dca8a1b358d36162f0803cd6a50c3093"
         },
         {
           "role": "test",
@@ -67,6 +72,11 @@
           "digest": "892e58e346469bd5cb8cc05a5db77a24"
         }
       ]
+    },
+    {
+      "fingerprint": "08e323c84fc56f8d5d9d3761215912d6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0d2a471c295e789ebabce44359b68a7d",

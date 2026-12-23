@@ -2,14 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "501d636f3bd70140caad8cea14ade57b",
+      "fingerprint": "565c1c455760fb354c60f1e8294f9942",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "crates/daemon-server/src/push_gate.rs",
+          "digest": "a2432171247d24b3b19667a8a50d0745"
+        },
+        {
+          "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "030cbd1fbbb380621376de55821c714a"
+          "digest": "f07d221268bf35553cf9d283ec64fd65"
         },
         {
           "role": "implementation",
@@ -19,22 +24,22 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/branch_refresh.rs",
-          "digest": "76b1bde4628388b65362711cd8a27766"
+          "digest": "05bb2c17c62fc0b2d5081baad1117744"
         },
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "c148ed191a800121c234e8784999d498"
+          "digest": "7f82fc4d7e8f7f2b36ed19fe604cb32a"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "f18bcdeed5a35fd12cd50a0ce84ad919"
+          "digest": "3e1a0001bfeb0c7694640208b6b30f6d"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "990aab5f445b55a5e3000d9d33822ce4"
+          "digest": "32cede0c03d124f85d705550660517b4"
         },
         {
           "role": "implementation",
@@ -44,7 +49,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "044a37935721c44c575be167cef6b262"
+          "digest": "9e3f1e6417945f57199b0341c3793615"
         },
         {
           "role": "method",
@@ -58,10 +63,15 @@
         },
         {
           "role": "test",
-          "id": "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date/scenario.toml",
-          "digest": "34d604c87b17cc4be8c32ab1cad7da5a"
+          "id": "crates/daemon-server/src/validation_checks.rs",
+          "digest": "6da3345a0e1ed68bb89279a408fcca9f"
         }
       ]
+    },
+    {
+      "fingerprint": "501d636f3bd70140caad8cea14ade57b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ab7c1ae92c96f99f8d55cd0cc1b977bf",

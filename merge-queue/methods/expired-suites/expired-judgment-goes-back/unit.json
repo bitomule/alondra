@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "252fd9c2f14867db130d6750b91065c6",
+      "fingerprint": "d4bb42de2ffa54ad9e02eaf6df6e2a65",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/domain_merges.rs",
-          "digest": "fa596ac992754af2c7a4d6cab6c1577c"
+          "digest": "4441c918e823b5dfd54472a68d2e199e"
         },
         {
           "role": "implementation",
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/merge_queue_tests.rs",
-          "digest": "d9e6b4aba28b5feb7740cfc8535214b0"
+          "digest": "3765b9fc094e2e24f0e4bb62593423d0"
         },
         {
           "role": "implementation",
@@ -54,19 +54,24 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "ba45ca088d8a2135c62a6265681120a8"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
           "id": "crates/engine-github/src/merge_queue_tests.rs",
-          "digest": "d9e6b4aba28b5feb7740cfc8535214b0"
+          "digest": "3765b9fc094e2e24f0e4bb62593423d0"
         }
       ]
+    },
+    {
+      "fingerprint": "252fd9c2f14867db130d6750b91065c6",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
