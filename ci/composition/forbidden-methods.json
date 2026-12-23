@@ -2,39 +2,34 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0bc07aaaa122f74212a7859df438bdb1",
+      "fingerprint": "8a03802d4d062a01d032792dfff38bdd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
-          "id": "ci/forbidden-methods/a-build-and-a-test-run-no-clippy",
-          "digest": "c4f5d323b51a684c3c753998f760a9a2a7417bc4752a33ae1834494401161097"
+          "id": "ci/forbidden-methods/a-build-runs-clippy",
+          "digest": "8b22ae0db8535726a83d61f3f39f94a1b25e9a4a0749deee889b5480e357a9bb"
         },
         {
           "role": "child",
-          "id": "ci/forbidden-methods/a-forbidden-method-fails-the-check",
-          "digest": "6358477a205270fe77ba60b2909939903ad425a6e08e445b7d622cc673f226c4"
+          "id": "ci/forbidden-methods/a-test-runs-clippy",
+          "digest": "c995663dbd1c43ba4cc17524344f04e4fc405f037e2ccce5d835976d5c15d9e0"
         },
         {
           "role": "child",
-          "id": "ci/forbidden-methods/ci-and-release-still-refuse-it",
-          "digest": "9c82e85965200179302f01caeda2b1ab31d85df2730297691392ee771df028b2"
-        },
-        {
-          "role": "child",
-          "id": "ci/forbidden-methods/no-forbidden-method-in-the-tree",
-          "digest": "18a387f316f4cf0629be01777a94f84e4606e6a4a3fae059f7404227c214ca9d"
+          "id": "ci/forbidden-methods/clippy-results-are-cached",
+          "digest": "b8c1a57eef898f7c965a08ecc0f93ade3df4a5a8f6b7f9f2cd1d3e0e78183e0f"
         },
         {
           "role": "child",
           "id": "ci/forbidden-methods/only-the-forbidden-methods-are-required",
-          "digest": "83adf5e624f9f3cbf5ee471fbe7146e640032e75c0c792c9605660e5f7fe8390"
+          "digest": "4400de1da5f4829b939547f91080a5de94b5e0ac74b28fa87edc56ae5fbba41c"
         },
         {
           "role": "child",
           "id": "ci/forbidden-methods/the-full-lint-stays-informative",
-          "digest": "6a6ec5ed5b27debe59818fd5fac711714c8dbd9aaa6a30f78bb2fdc3352a8ec6"
+          "digest": "21368bf4146b8ae4469887e11b37f4130328d56ce9683e5af2b008b041b0ef18"
         },
         {
           "role": "parent",
@@ -42,6 +37,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "0bc07aaaa122f74212a7859df438bdb1",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
