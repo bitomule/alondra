@@ -16,7 +16,7 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -330,6 +330,8 @@ struct Shared {
     probed: Mutex<Vec<Probed>>,
     descendants: Arc<Descendants>,
     launches_blocked: AtomicBool,
+    /// How many launches were refused because the doubled launches are blocked.
+    blocked_launches: AtomicUsize,
     startup_data: Mutex<Option<(LaunchRefusal, Arc<Refuses>)>>,
 }
 
@@ -398,7 +400,7 @@ pub struct InProcessHosts(Arc<Shared>);
 
 impl Default for InProcessHosts {
     fn default() -> Self {
-        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false), startup_data: Mutex::default() }))
+        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false), blocked_launches: AtomicUsize::new(0), startup_data: Mutex::default() }))
     }
 }
 
@@ -466,6 +468,11 @@ impl InProcessHosts {
         self.0.folders().iter().filter(|(_, folder)| folder.host.as_ref().is_some_and(|host| host.alive())).map(|(path, _)| path.clone()).collect()
     }
 
+    /// How many launches were refused, in any folder, while the doubled launches were blocked.
+    pub fn blocked_launches(&self) -> usize {
+        self.0.blocked_launches.load(Ordering::SeqCst)
+    }
+
     /// How many hosts were launched in `state_dir`.
     pub fn launches(&self, state_dir: &Path) -> usize {
         self.0.folders().get(state_dir).map_or(0, |folder| folder.launches)
@@ -504,6 +511,7 @@ impl AgentHost for InProcessHosts {
     fn launch(&self, launch: HostLaunch<'_>, build: &mut dyn FnMut(&LaunchIdentity) -> io::Result<Vec<u8>>) -> io::Result<Box<dyn LaunchedHost>> {
         private_directory(launch.state_dir)?;
         if self.0.launches_blocked.load(Ordering::SeqCst) {
+            self.0.blocked_launches.fetch_add(1, Ordering::SeqCst);
             return Err(refused("the doubled launches are blocked"));
         }
         let retained = self.0.host(launch.state_dir);

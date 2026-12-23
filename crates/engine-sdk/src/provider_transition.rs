@@ -29,10 +29,16 @@ pub(crate) struct Transitions {
     /// A holder that panics leaves it whole, so it is recovered: one insert or remove each.
     fences:Mutex<BTreeMap<String,EndedHost>>,
     pub(crate) crash_at:Mutex<Option<Phase>>,
+    /// When each admitted change last asked a host to take its execution over, by change: a host
+    /// that cannot start records its failure, which wakes the next look at once, so without a pause
+    /// the looks would launch hosts back to back for as long as the launch fails.
+    retaken:Mutex<BTreeMap<String,i64>>,
 }
+/// How long an admitted change waits before it asks again for a host to take its execution over.
+const RETAKE_PAUSE_MS:i64=10_000;
 impl Transitions {
     /// What a daemon that dies lets go of: the ended hosts it held as proof.
-    pub(crate) fn die(&self){*self.crash_at.lock_or_recover("the transition's crash point")=None;self.fences.lock_or_recover("the transition fences").clear();}
+    pub(crate) fn die(&self){*self.crash_at.lock_or_recover("the transition's crash point")=None;self.fences.lock_or_recover("the transition fences").clear();self.retaken.lock_or_recover("the retakes of admitted changes").clear();}
 }
 fn failure(error:impl std::fmt::Display)->DomainError{DomainError::new("selection_transition",error.to_string())}
 fn store_failure(error:StoreError)->DomainError{match error{StoreError::Domain(error)=>error,StoreError::Storage(error)=>failure(error)}}
@@ -829,7 +835,7 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
             Phase::TargetReady if change.facts["same_host"].as_bool()==Some(true)=>{phase(&**domain,&change,Phase::Done,change.facts.clone())?;return Ok(Phase::Done)}
             Phase::TargetAdmitted|Phase::TargetReady=>{
                 ensure_fence(&**domain,plan)?;
-                if let Some(agent)=domain.read().state().tasks.get(task).and_then(|task|task.agent_id.clone()) && !domain.owns_sdk_host(&agent) && !crate::sdk_owner::execution_in_hand(&**domain,task){crate::sdk_owner::retake(&**domain,task.clone());}
+                if let Some(agent)=domain.read().state().tasks.get(task).and_then(|task|task.agent_id.clone()) && !domain.owns_sdk_host(&agent) && !crate::sdk_owner::execution_in_hand(&**domain,task) && retake_due(&**domain,&plan.id){crate::sdk_owner::retake(&**domain,task.clone());}
                 return Ok(change.phase)
             }
             Phase::Consumed=>{phase(&**domain,&change,Phase::Done,change.facts.clone())?;}
@@ -848,6 +854,17 @@ pub async fn run(domain:Arc<dyn Runtime>){
         pass(&domain).await;
         tokio::select!{result=changed.changed()=>if result.is_err(){return},_=clock::sleep(std::time::Duration::from_secs(10))=>{}}
     }
+}
+
+/// Whether the admitted change `plan` may ask for a host again: never before `RETAKE_PAUSE_MS` after
+/// its last ask, whatever woke the look. A due ask is recorded as made.
+fn retake_due(domain:&dyn Runtime,plan:&str)->bool{
+    let now=alondra_core::now_millis();
+    let mut retaken=domain.selection_changes().retaken.lock_or_recover("the retakes of admitted changes");
+    retaken.retain(|_,at|now.saturating_sub(*at)<RETAKE_PAUSE_MS);
+    if retaken.contains_key(plan){return false}
+    retaken.insert(plan.to_owned(),now);
+    true
 }
 
 /// Whether the change's new execution is admitted: the task runs there already, so what failed is
