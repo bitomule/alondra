@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: card-reading
 """Joins the card gallery's pictures into its sheets: one per client, appearance and language.
 
 The pictures come from three tests that run only when asked:

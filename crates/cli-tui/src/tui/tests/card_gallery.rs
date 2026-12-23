@@ -1,3 +1,4 @@
+// implements: card-reading
 //! Every Done, Problem and Permission card of the catalog the daemon keeps in
 //! `fixtures/views/card-catalog`, opened in the reader and saved as an HTML page in a dark and a
 //! light terminal: `tools/card_gallery.py` turns the pages into the gallery's sheets.

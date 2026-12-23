@@ -1,3 +1,4 @@
+# implements: card-reading
 load("//bazel/rules:tree.bzl", "repo_tree")
 filegroup(
     name = "all",

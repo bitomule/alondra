@@ -1,3 +1,4 @@
+// implements: card-reading
 import AlondraContract
 import AlondraiOSUI
 import SnapshotTesting
