@@ -1,3 +1,4 @@
+// implements: task-flow/declared-wait
 //! Why a task in progress reads as running: exactly one reason from a closed list, derived from
 //! its lifecycle and what the admission gate holds its turn for, and stored with the task.
 use super::*;
@@ -59,7 +60,7 @@ impl DomainState {
             return RunningReason::Working;
         }
         let held = |otherwise| task.turn_held.map_or(otherwise, RunningReason::from);
-        if self.commands_wait_for_slot(task) && self.turn_passes_gate(&task.id) {
+        if self.commands_wait_for_slot(task) && self.waits_for_turn(&task.id) {
             return held(RunningReason::Turn);
         }
         match self.live_state(&task.id) {
@@ -76,7 +77,6 @@ impl DomainState {
             Some(LiveState::WaitingCapacity(Capacity::Machine)) => match task.turn_held {
                 Some(TurnHold::Disk) => RunningReason::Disk,
                 Some(TurnHold::Memory) => RunningReason::Memory,
-                _ if lifecycle.awaits() == Some(&Await::Machine) && self.held_pause(&task.id).is_none() && self.disk_short => RunningReason::Disk,
                 _ => RunningReason::Memory,
             },
             Some(LiveState::WaitingCapacity(Capacity::Disk)) => RunningReason::Disk,

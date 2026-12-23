@@ -7,6 +7,7 @@ a-delivery-with-a-pull-request-is-accepted-while-github-holds-graphql	1.50
 a-full-build-disk-holds-its-project-and-says-which	2.50
 a-message-for-a-task-waiting-for-the-disk-reaches-it-once-there-is-room	3.60
 a-node-waiting-on-a-cancelled-task-is-told-and-goes-on	3.28
+a-permission-answer-goes-on-with-no-slot-free-and-is-not-given-again-after-a-restart	1.76
 a-presented-pull-request-whose-joined-ledger-still-holds-is-delivered	4.20
 a-presented-pull-request-whose-ledger-expired-lists-it-again	3.87
 a-presented-pull-request-with-a-real-conflict-is-refused-as-before	4.06
@@ -26,9 +27,9 @@ an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it	7.00
 an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node	7.00
 an-accepted-pull-request-with-a-real-conflict-goes-back-as-before	7.00
 an-accepted-task-whose-folder-was-released-goes-on-when-told-what-it-owes	4.61
-an-implementer-who-writes-the-ledger-by-hand-cannot-deliver	6.34
+an-answered-task-goes-on-at-once-and-the-other-gives-its-slot-back	1.20
+an-implementer-whose-ledger-holds-every-result-delivers-without-a-round	6.34
 an-implementer-whose-suite-has-no-pass-cannot-ask-for-validation	2.28
-answer-waiting-for-a-slot-reaches-the-node-after-a-restart	1.76
 answering-one-pr-card-keeps-the-other	0.77
 antigravity-forgotten-session-handoff	1.04
 antigravity-signed-out-holds-its-task	0.68
@@ -104,5 +105,5 @@ a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is	4.0
 merge-queue-an-accepted-pull-request-that-is-only-behind-is-merged-at-its-new-head	5.00
 a-presented-pull-request-after-the-queue-updated-it-is-delivered-once-its-judgments-hold	8.00
 a-presented-pull-request-recorded-after-a-hand-back-with-another-suite-listed-is-refused	11.66
-written-answer-waiting-for-a-slot-reads-as-the-answer	0.48
 bounded-api-recovery	1.22
+a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short	1.17

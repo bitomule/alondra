@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A node that rests holds no process, its session goes on when its task has something to do, and a
 //! node with anything of the task in its host keeps it.
 use crate::domain_runtime::DomainRuntime;
@@ -511,6 +512,7 @@ async fn what_a_node_is_told_while_its_owner_ends_after_releasing_its_host_waits
     slice.domain.add_sdk_owner(Owner::spawn(driver));
     look_after_the_wait(&slice.domain);
     at_the_end.recv().expect("the owner never closed its host");
+    slice.give_slots_back(&[TASK]);
     crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), crate::node_push::ALONDRA, "Now the changelog.", "tell-while-the-owner-ends", false).unwrap();
     finish.send(()).unwrap();
     end_recorded.recv().expect("the owner's thread never ended");
@@ -621,6 +623,7 @@ async fn resumes_over_the_node_limit_wait_for_capacity_with_no_process_and_no_ca
         slice.domain.add_sdk_owner(Owner::spawn(driver));
     }
     close_resting_hosts(&slice.domain, &tasks).await;
+    slice.give_slots_back(&tasks);
     slice.hosts.hold();
     let limit = |slots| slice.domain.admission().tune(crate::admission::Tuning { spacing: 60_000, limit: Some(crate::admission::Limit::Fixed(slots)) });
     let working = || crate::admission::working_tasks(&*slice.domain, &slice.domain.read().state());

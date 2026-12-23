@@ -59,7 +59,7 @@ fn enter_on_a_folded_group_shows_its_tasks_on_the_list() {
     let (domain, live) = with_group(TaskState::Done);
     let mut app = app_on(Screen::Tasks, build(&domain, &live, "tasks"));
     app.open_sections.insert("finished".into());
-    app.on_msg(Msg::ViewSection { section: "finished".into(), result: Ok(build(&domain, &live, "tasks?section=finished&after=0")) });
+    app.on_msg(Msg::ViewSection { section: "finished".into(), key: "tasks?section=finished&after=0".into(), result: Ok(build(&domain, &live, "tasks?section=finished&after=0")) });
     app.sel = Some(Key("r-ship".into()));
     app.reconcile();
     let folded = rendered(&mut app, 120, 40);

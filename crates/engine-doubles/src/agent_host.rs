@@ -856,7 +856,7 @@ mod tests {
         let state = private(&fixture.0);
         let hosts = InProcessHosts::default();
         let mut host = launch(&hosts, &fixture, &state);
-        assert_eq!(hosts.live(), [state.clone()]);
+        assert_eq!(hosts.live(), std::slice::from_ref(&state));
         assert_eq!(hosts.served(&state).unwrap().bootstrap(), b"bootstrap");
         let mut stream = host.wait_for_socket(Instant::now() + Duration::from_secs(10)).unwrap();
         stream.set_nonblocking(true).unwrap();
@@ -975,7 +975,7 @@ mod tests {
     fn a_providers_command_line_is_answered_by_the_test_and_never_run() {
         let hosts = InProcessHosts::default();
         let run = || {
-            let mut command = std::process::Command::new("/usr/bin/false");
+            let mut command = alondra_foundation::outside::Command::new("/usr/bin/false");
             command.arg("--version");
             ProbeRun { command, input: b"in".to_vec(), timeout: None }
         };

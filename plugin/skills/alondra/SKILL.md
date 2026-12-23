@@ -146,6 +146,20 @@ When the repository has an end-to-end scenario harness and its instructions say 
 scenario, a fix the user could see ships with one that fails without the fix and passes with it, in
 the same pull request.
 
+Fix the value where it is made wrong, not where it is noticed: follow the wrong value back to the
+code that produces it and change that, never a guard where it shows up. Check the fix on a surface
+that can see the bug: a unit test of a view model proves nothing about a layout, a mock proves
+nothing about the real service. A check on a surface that cannot see the failure is not a pass:
+write «not verified on <surface>: <why>».
+
+## Read the history of odd code
+
+Before you change code with an odd shape (a strange order, a check that looks redundant, a
+workaround), read why it is so: `git log --follow <file>`, `git blame -C -C <file>` (follows code
+that moved or was renamed), `git log -S '<text>'` for when a line came or went, and the PR that
+brought it. Never bring back what was reverted or turned down in review unless you answer the
+reason it was.
+
 ## Cards
 
 Every card the user reads has a `need`, what you need from them: imperative, one line, at most 90
@@ -236,6 +250,9 @@ Pick the tool by what you need:
   context from your work, because the user sees one card at a time. Never write "(Recommended)" in
   a label: `recommended` is the mark. A question's `why` and the card's `content` are only context
   for answering (why each option matters), never more questions or options.
+  The `why` of a recommendation names the reason it rests on, what would turn it around, and the
+  strongest argument against it: «Keep the cache: reads are 90 % of the traffic. With more writes
+  than reads, drop it. Against: one more thing to invalidate».
 - `request_input`: a file, text or secret only the user has (`kind`: file, text or secret). The
   user writes or attaches it on the card and it comes back as their answer. A secret (a key, a
   token, a password) never comes back: give `destination`, a git-ignored file of the repository
@@ -466,6 +483,21 @@ Pick the tool by what you need:
   proposes as `plan` (its open decisions asked before), and the file, if the user needs it, as an
   attachment.
 
+## How sure each claim is
+
+Every claim in a `present_result`, a report or a PR description carries the level of what backs
+it, so the user sees at a glance what really ran:
+
+1. **Said**: stated, nothing checked.
+2. **Cited**: points at the code, `path:line` or a symbol.
+3. **Reasoned**: follows from cited code, nothing run.
+4. **Run**: a test or command ran green, and red without the change.
+5. **Reproduced**: seen working in the real app, TUI or service, with its capture or output.
+
+Write the level next to the claim with the evidence that earns it: «The retry no longer loops (4:
+the retry test fails without the fix and passes with it)». A check on a surface that cannot see the
+change earns neither 4 nor 5: write «not verified on <surface>: <why>».
+
 ## Review public content before you deliver
 
 When a delivery holds text or images the public will see (App Store screenshots and
@@ -573,10 +605,27 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   it (put the answer to a question in the report), then present the result again with
   `present_result`, for a PR with its new head: that is the only thing that brings the card
   back. If you cannot do what was asked, `ask`.
+- Every change asked in review ends in one of three ways: fixed, with the proof (a test, a
+  command and its output); disagreed, with evidence (a file and symbol, an existing test, an
+  output); or an `ask` when the call is the user's. Never weaken, delete or skip a test to silence
+  a comment or a red check: no raised tolerance or timeout, no snapshot re-recorded without
+  explaining its diff.
 - With auto-merge chosen for the work, register and present the PR the same way: Alondra merges
   it once its checks pass, without the user's review.
 - A task that builds on another names the branch to start from and to open your PR against.
   Keep the stack's retargeting and dependency checks as they are.
+
+## Improving a metric
+
+When the task is to make a number better (build time, memory, size), first freeze the bench: the
+exact command, targets, commit and cache state, unchanged for the whole loop. Run it 3 times or
+more on the unchanged commit to know its noise, and check it moves when you make a change whose
+effect you know, then revert that change. Then loop: one change, one measurement, keep it only if
+it beats the noise and breaks no test, otherwise revert it, and append one line to a
+`decision.tsv` in your scratch files (commit, change, number, noise, kept or reverted, why), never
+editing an earlier line. Each measurement is one command handed to Alondra with `run_command`:
+never a background loop of measurements and never load the machine to move a number. The
+repository's own instructions may say more.
 
 ## Waiting for another task
 <!-- implements: task-flow/task-wait/rules-name-the-domain-wait -->

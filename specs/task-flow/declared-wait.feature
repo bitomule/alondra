@@ -3,14 +3,13 @@
 Feature: A running task always says what it is doing or what it waits for
   A task in progress reads as running only together with one reason from a closed list: its node
   works, its own commands run, or the task waits for room on the disk, for free memory, for its
-  turn, for its account's usage limit, for the provider's API, for other tasks, for a step of
-  Alondra, or it is paused by the user. A task whose host rested reads the same reason it rested
-  for, so a running task with no host and no reason cannot be built. The reason is stored with the
-  task and every screen and the command line show it. State stored by an earlier version, with no
-  reason, reads with the reason its lifecycle gives. A task whose commands run is working: every
-  screen shows it as working, with the commands it runs, and never as waiting. Waiting is only for
-  what does not move: its turn, the disk or memory Alondra holds it for, other tasks, the usage
-  limit, the provider's API, a step of Alondra, or the user.
+  turn, for its account's usage limit, for other tasks, or it is paused by the user. A task whose
+  host rested reads the same reason it rested for, so a running task with no host and no reason
+  cannot be built. The reason is stored with the task and every screen and the command line show
+  it. State stored by an earlier version, with no reason, reads with the reason its lifecycle gives.
+  A task whose commands run is working: every screen shows it as working, with the commands it
+  runs, and never as waiting. Waiting is only for what does not move: its turn, the disk or memory
+  Alondra holds it for, other tasks, the usage limit, or the user.
 
   @id:rests-on-its-commands @unit
   Scenario: A task whose host rested while its commands run is working

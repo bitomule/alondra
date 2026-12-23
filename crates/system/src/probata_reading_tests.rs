@@ -197,53 +197,6 @@ fn reads_in_a_process_of_its_own() {
     std::process::exit(READ_IN_A_CHILD);
 }
 
-// spec: spec-reading/probata-commits/what-the-branch-changed [unit]
-#[test]
-fn a_check_is_of_the_branch_when_it_rests_on_something_the_branch_changed() {
-    type Change = fn(&Path);
-    let cases: [(&str, Change, bool); 5] = [
-        ("its test", |root| write(root, "tests/refund_test.rs", &format!("{TEST_MARK}fn more() {{}}\n")), true),
-        ("its rule", |root| write(root, "specs/billing/billing.feature", &BILLING.replace("receives 10 EUR", "receives the 10 EUR")), true),
-        ("its runner", |root| write(root, "specs/probata.toml", &format!("{METHODS}timeout = \"10min\"\n")), true),
-        ("another rule of its feature", |root| write(root, "specs/billing/billing.feature", &format!("{BILLING}{REFUND_TWICE}")), false),
-        ("a file no check reads", |root| write(root, "README.md", "Refunds and more\n"), false),
-    ];
-    for (what, change, counts) in cases {
-        let project = Project::new();
-        record(&project.root, "met");
-        assert!(!project.check().of_branch, "the branch has changed nothing yet");
-        change(&project.root);
-        commit(&project.root, "Change");
-        record(&project.root, "met");
-        let check = project.check();
-        assert_eq!((check.state, check.of_branch), (ProbataState::Valid, counts), "{what}");
-    }
-}
-
-#[test]
-fn a_check_is_of_the_branch_when_the_branch_took_away_something_it_rested_on() {
-    for (path, text) in [("tests/whole_refund_test.rs", TEST_MARK), ("src/rest.rs", CODE_MARK), ("state/limits.txt", "30\n")] {
-        let mut project = Project::new();
-        write(&project.root, path, text);
-        project.base = commit(&project.root, "One more file");
-        std::fs::remove_file(project.root.join(path)).unwrap();
-        commit(&project.root, "Remove it");
-        record(&project.root, "met");
-        let check = project.check();
-        assert_eq!((check.state, check.of_branch), (ProbataState::Valid, true), "{path}");
-    }
-}
-
-#[test]
-fn every_check_is_of_a_branch_whose_base_probata_does_not_read() {
-    let mut project = Project::new();
-    write(&project.root, "alondra.toml", "format = 2\n\n[specs]\nenabled = true\n");
-    project.base = commit(&project.root, "Alondra reads them");
-    write(&project.root, "alondra.toml", SETTINGS);
-    commit(&project.root, "Probata reads them");
-    assert!(project.check().of_branch);
-}
-
 #[test]
 fn a_changed_file_is_uncovered_when_the_project_says_nothing_of_it() {
     let project = Project::new();
@@ -255,6 +208,28 @@ fn a_changed_file_is_uncovered_when_the_project_says_nothing_of_it() {
     let reading = project.read();
     assert_eq!(reading.problems, []);
     assert_eq!(reading.uncovered, ["tools/report.py"]);
+}
+
+// spec: spec-cli/changed-files/same-answer-as-the-delivery [unit]
+#[test]
+fn the_command_ci_runs_and_the_delivery_name_the_same_files() {
+    let mut project = Project::new();
+    write(&project.root, "tools/old.py", "print('old')\n");
+    project.base = commit(&project.root, "A file no spec covers");
+    for (path, text) in [("tools/old.py", "print('older')\n"), ("tools/report.py", "print()\n"), ("src/tax.rs", CODE_MARK), ("Cargo.lock", "version = 4\n"), ("state/limits.txt", "30\n")] {
+        write(&project.root, path, text);
+    }
+    commit(&project.root, "Changes with and without a spec");
+
+    let mut out = vec![];
+    let command = ["alondra-spec", "validate", "--json", "--base", &project.base].map(std::ffi::OsString::from);
+    let code = alondra_spec_cli::standalone_in(command, &project.root, vec![], &mut out).unwrap();
+    ledger::store::close(&project.root);
+    let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let named: Vec<&str> = report["items"].as_array().unwrap().iter().filter(|item| item["kind"] == "file").map(|item| item["subject"].as_str().unwrap()).collect();
+
+    assert_eq!((code, named), (1, vec!["tools/old.py", "tools/report.py"]));
+    assert_eq!(project.read().uncovered, ["tools/old.py", "tools/report.py"]);
 }
 
 // spec: spec-reading/probata-commits/says-what-origin-lacks [unit]
@@ -307,7 +282,7 @@ fn an_origin_that_does_not_answer_leaves_the_ledger_unread_once_the_limit_passes
     });
     git(&project.root, &["remote", "set-url", "origin", &url]);
 
-    assert!(fetch_ledger(&project.root, Duration::from_millis(300)).is_some());
+    assert!(ask_remote(&project.root, Duration::from_millis(300)).is_err());
     asked.recv().unwrap();
     listener.join().unwrap();
 }
@@ -393,4 +368,135 @@ fn an_updated_branch_gives_back_the_checks_the_base_reopened() {
     write(&project.root, "src/refund.rs", &format!("{CODE_MARK}fn rates() {{}}\n"));
     commit(&project.root, "What the base changed");
     assert_eq!(expired().judgments, [CHECK]);
+}
+
+fn computed_for(root: &Path) -> usize {
+    COMPUTED.lock().unwrap().iter().filter(|computed| *computed == root).count()
+}
+
+#[test]
+fn the_same_commit_base_and_ledger_are_read_once() {
+    let project = Project::new();
+
+    let first = project.read();
+    let second = project.read();
+
+    assert_eq!(first, second);
+    assert_eq!(computed_for(&project.root), 1, "the second reading is the first one");
+}
+
+#[test]
+fn a_result_recorded_between_two_readings_makes_the_second_read_again() {
+    let project = Project::new();
+    assert_eq!(project.check().state, ProbataState::Pending);
+
+    project.run();
+
+    assert_eq!(project.check().state, ProbataState::Valid);
+    assert_eq!(computed_for(&project.root), 2);
+}
+
+#[test]
+fn a_call_that_comes_while_a_reading_is_under_way_waits_for_it_instead_of_reading_again() {
+    let project = Project::new();
+    let (listed, reading) = (std::sync::mpsc::channel::<()>(), std::sync::mpsc::channel::<()>());
+    let (root, commit, base) = (project.root.clone(), project.head(), project.base.clone());
+    let slow = std::thread::spawn(move || {
+        read_then(&root, &commit, Some(&base), &|| {
+            listed.0.send(()).unwrap();
+            reading.1.recv().unwrap();
+        })
+    });
+    listed.1.recv().unwrap();
+
+    let (root, commit, base) = (project.root.clone(), project.head(), project.base.clone());
+    let retry = std::thread::spawn(move || read(&root, &commit, Some(&base)));
+    reading.0.send(()).unwrap();
+
+    let (slow, retry) = (slow.join().unwrap().unwrap(), retry.join().unwrap().unwrap());
+    assert_eq!(slow, retry);
+    assert_eq!(computed_for(&project.root), 1, "the retry used the reading that was under way");
+}
+
+#[test]
+fn a_reading_against_no_base_comes_from_the_one_against_the_base() {
+    let project = Project::new();
+    write(&project.root, "src/unchecked.rs", "fn unchecked() {}\n");
+    commit(&project.root, "A file no check reads");
+    let against_base = read(&project.root, &project.head(), Some(&project.base)).unwrap();
+    assert_eq!(against_base.uncovered, ["src/unchecked.rs"]);
+
+    let alone = read(&project.root, &project.head(), None).unwrap();
+
+    assert_eq!(computed_for(&project.root), 1, "the commit was read once");
+    assert_eq!(alone, of_folder(&project.root, &project.head(), None).unwrap());
+}
+
+#[test]
+fn a_reading_is_still_kept_after_those_of_other_tasks() {
+    let key = |commit: usize| Key { root: PathBuf::from("/kept-among-other-tasks"), commit: commit.to_string(), base: Some("base".into()), ledger: String::new() };
+    for commit in (0..=16).chain([0]) {
+        kept(key(commit), || Ok(ProbataReading::default()), &|| {}).unwrap();
+    }
+
+    assert_eq!(computed_for(Path::new("/kept-among-other-tasks")), 17, "the first one was not read again");
+}
+
+/// The command of each git process that starts while a process of its own reads `project`.
+fn git_commands(project: &Project) -> Vec<String> {
+    let trace = project.dir.join("trace");
+    let child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "probata_reading::tests::reads_in_a_process_of_its_own"])
+        .env(CHILD_READS[0], &project.root).env(CHILD_READS[1], project.head()).env(CHILD_READS[2], &project.base)
+        .env("GIT_TRACE2", &trace)
+        .output().unwrap();
+
+    assert_eq!(child.status.code(), Some(READ_IN_A_CHILD), "{}\n{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
+    let traced = std::fs::read_to_string(&trace).unwrap();
+    std::fs::remove_file(trace).unwrap();
+    traced.lines().filter_map(|line| Some(line.split_once(" start ")?.1.to_owned())).collect()
+}
+
+/// How many git processes start while a project with `rules` rules whose results are looked up in
+/// the ledger is read.
+fn git_processes(rules: usize) -> usize {
+    let project = Project::new();
+    let pages: String = (0..rules).map(|i| format!("\n  @look\n  Scenario: Page {i}\n    Criteria: The page reads well\n    Evidence: shots/*.png\n    When a buyer opens page {i}\n    Then it reads well\n")).collect();
+    write(&project.root, "specs/probata.toml", &format!("{METHODS}\n[method.look]\njudged = \"capture\"\n"));
+    write(&project.root, "specs/pages/pages.feature", &format!("Feature: Pages\n{pages}"));
+    write(&project.root, "shots/page.png", "a page");
+    commit(&project.root, "Pages");
+    git_commands(&project).len()
+}
+
+#[test]
+fn a_reading_starts_as_many_git_processes_for_many_checks_as_for_one() {
+    let one = git_processes(1);
+    assert!(one > 0, "git was traced");
+    assert_eq!(git_processes(8), one);
+}
+
+#[test]
+fn a_ledger_the_clone_already_holds_is_not_fetched_again() {
+    let project = Project::new();
+    record(&project.root, "met");
+    git(&project.root, &["push", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
+    let fetches = || git_commands(&project).iter().filter(|command| command.contains(" fetch ")).count();
+    assert_eq!(fetches(), 1, "the clone does not hold what origin has yet");
+    assert_eq!(fetches(), 0);
+}
+
+#[test]
+fn a_reading_lists_the_checks_of_its_commit_and_never_those_of_its_base() {
+    for (path, text) in [
+        ("tests/refund_test.rs", format!("{TEST_MARK}fn more() {{}}\n")),
+        ("specs/billing/billing.feature", format!("{BILLING}{REFUND_TWICE}")),
+    ] {
+        let project = Project::new();
+        write(&project.root, path, &text);
+        commit(&project.root, "Change");
+        project.read();
+        let listed = LISTED.lock().unwrap().iter().filter(|listed| **listed == project.root).count();
+        assert_eq!(listed, 1, "{path}");
+    }
 }

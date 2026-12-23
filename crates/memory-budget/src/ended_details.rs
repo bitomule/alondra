@@ -294,18 +294,19 @@ fn after_a_restart_an_ended_tasks_details_stay_on_disk_and_still_reopen() {
     assert_holds(&runtime.state().unwrap(), &ended);
 }
 
-fn records(count: usize) -> (TaskValidation, Vec<LedgerEntry>) {
+fn records(count: usize) -> TaskValidation {
     let records: Vec<ValidationRecord> = (0..count).map(|n| ValidationRecord {
         subject: format!("component/suite-{n}"), kind: ValidationKind::Suite, inputs: format!("sha256:{n:064x}"), verdict: ValidationVerdict::Met,
         round: 1, generation: 1, reasoning: None, nearest_wrong: None, output: None, evidence: vec![], revision: 1,
     }).collect();
-    let ledger = records.iter().map(|record| LedgerEntry { subject: record.subject.clone(), kind: record.kind, inputs: record.inputs.clone(), verdict: record.verdict }).collect();
-    (TaskValidation { records, ..TaskValidation::default() }, ledger)
+    TaskValidation { records, ..TaskValidation::default() }
 }
 
-/// Gives "Foxtrot" approved specs and a reading of its worktree's commit whose ledger holds `ledger`.
-fn give_foxtrot(home: &Home, ledger: &[LedgerEntry]) {
+/// Gives "Foxtrot" approved specs and a reading of its worktree's commit, as an earlier version
+/// stored it with the ledger entries of `records` its branch changed.
+fn give_foxtrot(home: &Home, records: &[ValidationRecord]) {
     let specs = serde_json::json!({ "approved": { "card": "plan", "revision": 1, "level": "light", "mode": "committed", "files": {} } });
+    let ledger: Vec<serde_json::Value> = records.iter().map(|record| serde_json::json!({ "subject": record.subject, "kind": "suite", "inputs": record.inputs, "verdict": "met" })).collect();
     let reading = serde_json::json!({ "commit": "c1", "worktree": true, "specs": true, "ledger": ledger, "base": "c0" });
     let validation = serde_json::json!({ "readings": [reading] });
     let database = Connection::open(home.database()).unwrap();
@@ -325,7 +326,7 @@ fn foxtrot_delivers() -> Command {
 #[test]
 fn a_task_that_builds_on_an_ended_one_reads_its_validation_and_final_result_from_disk() {
     let home = home_with_echo();
-    let (validation, ledger) = records(12);
+    let validation = records(12);
     give_echo(&home, &serde_json::to_string(&validation).unwrap(), &specs_of(10_000), &stages_of());
     let runtime = open(&home);
     finish(&runtime, "result", LANDED);
@@ -339,20 +340,23 @@ fn a_task_that_builds_on_an_ended_one_reads_its_validation_and_final_result_from
     run(&runtime, &Actor::System, "foxtrot-node", Command::RegisterAgent { agent_id: "agent-2".into(), name: "Foxtrot's node".into(), at: 0 }).unwrap();
     run(&runtime, &orchestrator, "assign-foxtrot", Command::AssignTask { task_id: "foxtrot".into(), agent_id: "agent-2".into(), model: None }).unwrap();
     drop(runtime);
-    give_foxtrot(&home, &ledger);
+    give_foxtrot(&home, &validation.records);
     let runtime = open(&home);
     let state = runtime.state().unwrap();
     assert_echo_holds_nothing(&state);
     let (foxtrot, golf) = (TaskId::from("foxtrot"), TaskId::from("golf"));
     assert!(state.tasks[&foxtrot].gated());
     let targets = vec![DeliveryTarget::Text { text: "Foxtrot's answer".into() }];
-    assert!(matches!(state.delivery_check(&foxtrot, &targets), DeliveryCheck::Unrecorded { ref items, .. } if items.len() == 12), "without Echo's records Foxtrot's 12 ledger entries are unrecorded");
+    let counted = |state: &DomainState| validation.records.iter().filter(|record| state.validation_record(&foxtrot, &record.subject, record.kind, &record.inputs).is_some()).count();
+    assert_eq!(counted(&state), 0, "without Echo's details in memory Foxtrot's validation counts none of its records");
+    assert_eq!(counted(&*state.with_details_for(&foxtrot).unwrap()), 12, "read from disk, Echo's 12 records count for Foxtrot as with its details in memory");
+    assert_eq!(state.delivery_check(&foxtrot, &targets), DeliveryCheck::Validated, "the reading an earlier version stored, ledger and all, still reads");
     assert!(!alondra_daemon_engine::domain_orchestrator_tools::follow_up_context(&state, &state.tasks[&golf]).contains(LANDED), "without Echo's result Golf's context does not quote it");
 
     run(&runtime, &Actor::Agent { agent_id: "agent-2".into() }, "foxtrot-delivers", foxtrot_delivers()).unwrap();
     let (_, context) = alondra_daemon_engine::domain_orchestrator_tools::start_reading(runtime.state().unwrap(), &golf).unwrap();
 
-    assert!(runtime.state().unwrap().interactions.contains_key(&InteractionId::from("foxtrot-result")), "Foxtrot's delivery counted Echo's 12 records");
+    assert!(runtime.state().unwrap().interactions.contains_key(&InteractionId::from("foxtrot-result")), "Foxtrot's delivery is recorded");
     assert!(context.contains(LANDED), "Golf starts from {context:?}");
 }
 

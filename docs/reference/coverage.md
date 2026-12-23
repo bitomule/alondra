@@ -2,7 +2,8 @@
 
 What the spec engine answers for each file a branch changed, and what Alondra does with that
 answer before a delivery goes out. The specs under `specs/spec-engine/coverage.feature`,
-`specs/spec-engine/rest-owner.feature` and `specs/task-flow/uncovered-files.feature` are the source
+`specs/spec-engine/rest-owner.feature`, `specs/task-flow/uncovered-files.feature`,
+`specs/spec-cli/changed-files.feature` and `specs/ci/changed-files.feature` are the source
 of truth; where this page disagrees with one, the spec wins.
 
 ## Covered, ignored or uncovered
@@ -27,6 +28,21 @@ the scenarios that say what it does, or adds it to the ignore list when it is ge
 changes of specs, so the user approves them on a plan's card like any other. The check applies to
 every task of a project with specs, with or without stages and with or without approved specs.
 A project without `alondra.toml` is not checked.
+
+## The same rule in the command, in CI and in a release
+<!-- section: spec-cli.changed-files-overview explains: spec-cli.changed-files, ci.changed-files, decision:every-changed-file-has-a-spec -->
+
+In a project Probata reads, `alondra spec validate` also lists each changed file no spec covers,
+with the same answer as the delivery. A file is covered by a comment in it that names a component
+(`implements: billing`) or the rule it tests, by a check that reads it, by a component that exempts
+it or by the ignore list. Only what changed counts: a file without a spec that nobody touches is
+left alone, and whoever touches it adds its spec in the same pull request. A change over many files
+has no exception; it is split by component.
+
+The command compares the files as they are now, committed or not, with the point where they leave the
+default branch of `origin`, or the commit `--base` names. The pull request check compares with the
+main the pull request merges into. A release compares with the previous release, or with the commit
+that brought this rule when that is later.
 
 ## One component may own the rest
 <!-- section: spec-engine.rest-owner-overview explains: spec-engine.rest-owner, decision:one-component-owns-the-rest -->

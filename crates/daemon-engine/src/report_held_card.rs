@@ -25,7 +25,7 @@ pub async fn run(domain: Arc<dyn Runtime>, home: PathBuf, cli: Option<PathBuf>, 
     let (Some(cli), Some(hosts)) = (cli, domain.ports().port::<dyn AgentHost>()) else { return };
     let cli_home = home.clone();
     let run_cli = move |args: &[&str]| {
-        let mut command = std::process::Command::new(&cli);
+        let mut command = alondra_foundation::outside::Command::new(&cli);
         command.args(args).env("ALONDRA_HOME", &cli_home).stdin(std::process::Stdio::null());
         if let Err(error) = hosts.run(ProbeRun { command, input: Vec::new(), timeout: Some(ONE_RUN) }) {
             log!("could not run alondra {}: {error}", args.join(" "));

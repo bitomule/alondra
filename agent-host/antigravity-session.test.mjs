@@ -3,8 +3,11 @@ import { appendFileSync, chmodSync, existsSync, linkSync, lstatSync, mkdirSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { antigravityRefusal } from './antigravity-veto.js';
 import { AntigravitySession, ANTIGRAVITY_CAPABILITIES, ANTIGRAVITY_VERSION, CREDENTIAL_ENVIRONMENT, alondraMcpEnvironment, antigravityEnvironment, parseAgyVersion, agyVersionSupported, readKeyFile } from './antigravity-session.js';
 import { InputNotOffered } from './host-session.js';
+import { APP_DATA_REFUSAL, SIGNING_KEY_REFUSAL, USER_COMMANDS_REFUSAL, WALK_REFUSAL } from './node-veto.js';
+import { vetoCases } from './node-veto-cases.mjs';
 
 const ROOT = process.env.TEST_TMPDIR ?? tmpdir();
 const FAKE = resolve('agent-host/fake-agy-acp.mjs');
@@ -469,6 +472,79 @@ test('an Alondra MCP tool is allowed without a card when agy offers no auto mode
   assert.deepEqual(responseTo(f.messages(), '1').result, { outcome: { outcome: 'selected', optionId: 'allow' } });
   assert.equal(f.events.some((event) => event.type === 'decision_requested'), false);
   assert.equal(f.messages().some((message) => message.method === 'session/set_mode'), false, 'agy stays in its default mode');
+});
+
+const vetoed = (events) => events.filter((event) => event.type === 'sdk' && event.kind === 'diagnostic' && event.payload.source === 'node_veto').map((event) => event.payload.reason);
+
+// spec: antigravity/permissions/veto-refuses-a-command [unit]
+// spec: antigravity/permissions/veto-refuses-a-path [unit]
+test('what a node may never do is refused with agy\'s reject once option before anyone is asked', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
+  // assumption: agy asks permission for a call that reads or writes a file with the tool's name, its path in `rawInput` and again in `args` (`Path` for `read_file`, `write_file` and `edit_file`, `AbsolutePath` for the retired `view_file` and `TargetFile` for the retired `write_to_file`), the `kind` `read` or `edit`, and a title made of the name and the path.
+  const f = fixture(t, { script: [[
+    { permission: { command: 'alondra answer t-1 yes' } },
+    { permission: { file: { name: 'view_file', key: 'AbsolutePath', path: '/Users/ana/Library/Containers/com.example/data' } } },
+    { permission: { file: { name: 'write_to_file', key: 'TargetFile', path: '/Users/ana/.alondra/tui-key.pem' } } },
+    { permission: { file: { name: 'read_file', key: 'Path', path: '/Users/ana/Library/Group Containers/group.example/a' } } },
+    { message: 'Done' }, { end: 'end_turn' },
+  ]] });
+  await f.session.offer(input(3), 'Try them');
+  const ended = await f.next(method('alondra/promptEnded'));
+  assert.equal(ended.payload.params.stopReason, 'end_turn');
+  for (const id of ['1', '2', '3', '4']) assert.deepEqual(responseTo(f.messages(), id).result, { outcome: { outcome: 'selected', optionId: 'deny' } }, id);
+  assert.equal(f.events.some((event) => event.type === 'decision_requested'), false, 'no decision reaches the user');
+  assert.deepEqual(vetoed(f.events), [USER_COMMANDS_REFUSAL, APP_DATA_REFUSAL, SIGNING_KEY_REFUSAL, APP_DATA_REFUSAL]);
+});
+
+// spec: antigravity/permissions/veto-cancels-without-reject [unit]
+// spec: antigravity/permissions/veto-in-plan-mode [unit]
+test('a refused call without a reject once option is cancelled, and plan mode refuses the same calls', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
+  // assumption: agy accepts `session/set_mode` for a mode it offers, and refuses another with -32602.
+  const allowOnly = [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }];
+  const f = fixture(t, { script: [
+    [{ permission: { command: 'find ~ -name x', options: allowOnly } }, { end: 'end_turn' }],
+    [{ permission: { command: 'alondra send orchestrator hola' } }, { permission: { command: 'make test' } }, { end: 'end_turn' }],
+  ] });
+  await f.session.offer(input(3), 'Search everything');
+  await f.next(method('alondra/promptEnded'));
+  assert.deepEqual(responseTo(f.messages(), '1').result, { outcome: { outcome: 'cancelled' } });
+
+  await f.session.setPermissionMode('plan');
+  f.session.offer(input(4), 'Plan it');
+  const asked = await f.next((event) => event.type === 'decision_requested');
+  assert.deepEqual(responseTo(f.messages(), '2').result, { outcome: { outcome: 'selected', optionId: 'deny' } });
+  assert.equal(asked.payload.tool, 'make test', 'an ordinary call is still asked');
+  f.session.respond(request(asked, f.events), { behavior: 'deny', message: 'No' });
+  await f.next((event) => method('alondra/promptEnded')(event) && event.payload.params.inputId === input(4));
+  assert.equal(f.events.filter((event) => event.type === 'decision_requested').length, 1);
+  assert.deepEqual(vetoed(f.events), [WALK_REFUSAL, USER_COMMANDS_REFUSAL]);
+});
+
+/**
+ * Each shared case as the calls agy asks permission for: `read_file`, `write_file` and `edit_file`
+ * with their `Path` (https://antigravity.google/docs/hooks/), and the retired `view_file` and
+ * `write_to_file` with `AbsolutePath` and `TargetFile`. Searches and the self-wake tools have no agy call here.
+ */
+function agyCalls({ tool, input }) {
+  if (tool === 'Bash' || tool === 'Monitor') return [{ name: 'run_command', rawInput: { CommandLine: input.command } }];
+  if (typeof input.file_path !== 'string') return [];
+  return [
+    ...['read_file', 'write_file', 'edit_file'].map((name) => ({ name, rawInput: { Path: input.file_path } })),
+    { name: 'view_file', rawInput: { AbsolutePath: input.file_path } },
+    { name: 'write_to_file', rawInput: { TargetFile: input.file_path } },
+  ];
+}
+
+const agyVetoCases = vetoCases
+  .flatMap((entry) => agyCalls(entry).map((call) => ({ call, refusal: entry.refusal })));
+
+// spec: antigravity/permissions/veto-same-answers [unit]
+test('every shared case, as agy asks it, gets the answer the list gives', () => {
+  assert(agyVetoCases.length > 50);
+  for (const entry of agyVetoCases) assert.equal(antigravityRefusal(entry.call, '/Users/ana/Projects/app') ?? null, entry.refusal, JSON.stringify(entry));
 });
 
 // spec: antigravity/permissions/dont-ask-rejects-the-rest [unit]

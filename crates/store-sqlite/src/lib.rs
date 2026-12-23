@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Relational authority for domain v2. The legacy event store remains technical
 //! evidence only; these rows are never reconstructed by legacy event replay.
 pub use alondra_engine_ports::journal::{generation_provider, schedule_command, Attached, AutoLaunch, AutoLaunchReason, AutoLaunchState, BatchOwner, Commit, DeliveryClaim, DeliveryEvidence, DeliveryEvidenceItem, HistoryStep, PostMergeCheck, QueuedLaunch, RequestLaunch, StoreError, TaskClosing, TransportIdentity, UserPushHistory};
@@ -731,6 +732,7 @@ impl DomainStore {
         repository::add_merge_override_column(&tx)?;
         repository::add_shortened_column(&tx)?;
         repository::add_running_reason_columns(&tx)?;
+        repository::add_slot_column(&tx)?;
         typed_cards::upgrade(&tx)?;
         tx.execute_batch(STOP_BLOCKS)?;
         tx.execute_batch(API_FAILURES)?;

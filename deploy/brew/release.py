@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci/release-from-ci
 """Validate public payloads and publish without replacing an existing asset."""
 import argparse
 import base64
@@ -15,7 +16,8 @@ import tempfile
 from urllib.parse import urlencode
 
 REPO = 'bitomule/homebrew-tap'
-# What a draft left by GitHub Actions holds beside the archives: their checksums and source commit.
+FORMULA = f'repos/{REPO}/contents/Formula/alondra.rb'
+# What a release GitHub Actions uploaded holds beside the archives: their checksums and source commit.
 MANIFEST = 'manifest.json'
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TARGETS = ('aarch64-apple-darwin',)
@@ -147,21 +149,22 @@ def render(ver, directory):
     return formula
 
 
-def gh(*args, payload=None):
+def gh(*args, payload=None, token=None):
+    """`token` replaces the one `gh` would use; it goes in the environment, never in the arguments."""
     result = subprocess.run(['gh', *args], input=json.dumps(payload) if payload is not None else None,
-                            text=True, capture_output=True)
+                            text=True, capture_output=True, env={**os.environ, 'GH_TOKEN': token} if token else None)
     if result.returncode:
         raise RuntimeError(result.stderr.strip())
     return result.stdout
 
 
-def api(endpoint, payload=None, method=None):
+def api(endpoint, payload=None, method=None, token=None):
     args = ['api', '--hostname', 'github.com', endpoint]
     if payload is not None:
         args += ['--method', method or 'PUT', '--input', '-']
     elif method:
         args += ['--method', method]
-    return json.loads(gh(*args, payload=payload))
+    return json.loads(gh(*args, payload=payload, token=token))
 
 
 def optional_api(endpoint):
@@ -295,18 +298,21 @@ def upload_draft(ver, directory):
 
 def refuse_in_actions():
     if os.environ.get('GITHUB_ACTIONS') == 'true':
-        raise RuntimeError('Releases must run locally, never inside GitHub Actions')
+        raise RuntimeError('Inside GitHub Actions only deploy/brew/ci-release.py releases')
+
+
+def published_formula():
+    """The public formula's text and blob, or None for both when the tap has none."""
+    current = optional_api(FORMULA)
+    return (base64.b64decode(current['content']).decode(), current['sha']) if current else (None, None)
 
 
 def publish(ver, directory):
-    refuse_in_actions()
     formula = render(ver, directory)  # fail closed before any external mutation
     tag = f'alondra-v{ver}'
-    formula_endpoint = f'repos/{REPO}/contents/Formula/alondra.rb'
     release = lookup_release(tag)  # successful authenticated listing proves absence
-    current = optional_api(formula_endpoint)
-    if current:
-        old = base64.b64decode(current['content']).decode()
+    old, blob = published_formula()
+    if old is not None:
         match = re.search(r'^  version "([0-9.]+)"$', old, re.M)
         if not match:
             raise ValueError('Cannot determine existing formula version')
@@ -335,13 +341,13 @@ def publish(ver, directory):
             {'draft': False, 'make_latest': 'false'}, method='PATCH')
         if published.get('draft') is not False:
             raise RuntimeError('Release remains a draft; formula was not updated')
-    if current and old == formula:
+    if old == formula:
         return
     # GitHub Contents API compares the original blob SHA, preventing lost updates.
     payload = {'message': f'alondra {ver}', 'content': base64.b64encode(formula.encode()).decode()}
-    if current:
-        payload['sha'] = current['sha']
-    api(formula_endpoint, payload)
+    if blob:
+        payload['sha'] = blob
+    api(FORMULA, payload)
 
 
 def main():

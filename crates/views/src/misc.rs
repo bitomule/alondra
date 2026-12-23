@@ -1,6 +1,6 @@
 // implements: account-usage
 use super::{
-    BuildError, ChoiceItem, Client, Field, FieldKind, Form, Icon, Item, Notice, RenderContext,
+    BuildError, ChoiceItem, Field, FieldKind, Form, Icon, Item, Notice, RenderContext,
     Style, TimeFormat, Tone, Trailing, View, action_id::Verb, common, text::t,
 };
 use alondra_core::options::{Kind as OptionKind, Spec};
@@ -347,44 +347,6 @@ pub(super) fn issue_picker(key: &str, context: &RenderContext<'_>) -> Result<Vie
             tone: Tone::Neutral,
             action: None,
         });
-    }
-    Ok(view)
-}
-
-pub(super) fn search(key: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
-    let q = common::key_param(key, "search", "q")?
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let mut view = common::view(
-        "search",
-        key,
-        Some(if q.is_empty() { t!(context.lang, "Search", "Buscar").to_owned() }
-            else { format!("{}: {q}", t!(context.lang, "Search", "Buscar")) }),
-        context,
-        vec![],
-    );
-    let rows: Vec<_> = context
-        .domain
-        .tasks
-        .values()
-        .filter(|task| task.title.to_ascii_lowercase().contains(&q))
-        .chain(context.live.search_matches.iter().flatten()
-            .filter_map(|agent| common::current_task(context, &alondra_domain_model::AgentId(agent.clone()))))
-        .fold(Vec::<&alondra_domain_model::Task>::new(), |mut found, task| {
-            if !found.iter().any(|seen| seen.id == task.id) { found.push(task); }
-            found
-        })
-        .into_iter()
-        .map(|task| Item::Row(super::tasks::task_row(task, context)))
-        .collect();
-    let count = rows.len();
-    view.sections.push(common::section("results",
-        Some(if count == 1 { t!(context.lang, "1 result found", "1 resultado encontrado").into() }
-            else if context.lang == super::Lang::Es { format!("{count} resultados encontrados") }
-            else { format!("{count} results found") }), rows));
-    if count == 0 && !q.is_empty() {
-        view.empty = Some(Notice { text: t!(context.lang, "No results found", "No se encontraron resultados").into(),
-            tone: Tone::Neutral, action: None });
     }
     Ok(view)
 }

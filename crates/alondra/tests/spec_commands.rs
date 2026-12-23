@@ -9,7 +9,7 @@ use std::path::Path;
 use alondra_cli::args::{Cmd, parse};
 use alondra_cli::doctor::system::Real;
 use alondra_cli::doctor::{Env, Fix, Selection, Status, diagnose, ledger_driver_check};
-use alondra_spec_cli::{run_in, standalone_in};
+use alondra_spec_cli::{LedgerJudgment, RecordKind, RecordVerdict, record_at, run_in, standalone_in};
 
 const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
 
@@ -1066,6 +1066,33 @@ fn recording_the_composition_of_a_probata_parent_rule_cleans_it() {
     assert!(!probata_items(&report).iter().any(|(_, subject, _)| subject == "billing/refunds"), "{report}");
 }
 
+// spec: node-calls/validation-batch/probata-judgments-are-written-to-the-ledger [unit]
+#[test]
+fn a_validation_call_writes_a_probata_judgment_and_composition_that_validate_stops_listing() {
+    let methods = format!("{PROBATA_METHODS}\n[method.review]\njudged = \"agent\"\n");
+    let reviewed = BILLING_FEATURE.replace("@unit\n", "@unit @review\n").replace("    When a buyer", "    Criteria: the refund screen shows what is left\n    When a buyer");
+    let root = probata_repository_with("ok", &methods, &format!("{reviewed}{REFUNDS_PARENT}"), &["refund-what-is-left", "refunds/refund-what-is-left", "refunds/refund-in-full"]);
+    let (code, out) = inside(&root, &["run", "billing"]);
+    assert_eq!(code, 0, "{out}");
+    let (_, report) = probata_report(&root);
+    assert_eq!(probata_items(&report).len(), 2, "{report}");
+    let judged = |subject: &str, kind, nearest_wrong: Option<&str>| LedgerJudgment {
+        subject: subject.to_owned(), kind, verdict: RecordVerdict::Met, evidence: vec![],
+        reasoning: Some("Both refunds cover what was paid".to_owned()), nearest_wrong: nearest_wrong.map(str::to_owned),
+    };
+
+    for judgment in [judged("billing/refund-what-is-left [review]", RecordKind::Judged, None), judged("billing/refunds", RecordKind::Composition, Some("Refunding twice"))] {
+        let mut out = vec![];
+        let written = record_at(&root, &judgment, &mut out).unwrap();
+        assert!(written, "{}: {}", judgment.subject, String::from_utf8_lossy(&out));
+    }
+
+    assert_eq!(verdict(&root, PROBATA_REVIEW_ENTRY), "met");
+    assert_eq!(verdict(&root, "billing/composition/refunds.json"), "met");
+    let (code, report) = probata_report(&root);
+    assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
+}
+
 // spec: spec-cli/probata-projects/record-a-judged-method [unit]
 #[test]
 fn recording_the_judgment_of_a_method_an_agent_or_a_person_judges() {
@@ -1176,4 +1203,149 @@ fn the_commands_of_the_built_in_engine_say_so_on_a_probata_project() {
         assert!(out.contains("not_available_for_engine") && out.contains(&format!("`{command}`")) && out.contains("probata"), "{command}: {out}");
     }
     assert_eq!(configured(&root), "", "no merge driver is registered");
+}
+
+/// A validated Probata checkout whose commit `b1` holds `tools/old.py`, which no spec covers, with
+/// the branch `work` checked out: the scenarios of `changed-files` start here.
+fn changed_files_repository() -> (test_support::Directory, String) {
+    let root = probata_repository("ok");
+    committed(
+        &root,
+        &[
+            ("alondra.toml", format!("{PROBATA_SETTINGS}ignore = ['Cargo.lock']\n")),
+            ("specs/billing/billing.toml", "exempt = [\"fixtures/order.json\"]\n".to_owned()),
+            ("fixtures/order.json", "{}\n".to_owned()),
+            ("Cargo.lock", "version = 3\n".to_owned()),
+            ("tools/old.py", "print('old')\n".to_owned()),
+        ],
+        "b1",
+    );
+    let (code, out) = inside(&root, &["run", "billing"]);
+    assert_eq!(code, 0, "{out}");
+    let base = git(&root, &["rev-parse", "HEAD"]).trim().to_owned();
+    git(&root, &["switch", "--quiet", "-c", "work"]);
+    (root, base)
+}
+
+fn put(root: &Path, path: &str, text: &str) {
+    let file = root.join(path);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+}
+
+/// The exit code and the items of `validate --json` against `base`.
+fn against(root: &Path, base: &str) -> (i32, Vec<(String, String, String)>) {
+    let (code, out) = inside(root, &["validate", "--json", "--base", base]);
+    let report = serde_json::from_str(&out).unwrap_or_else(|error| panic!("{error}: {out}"));
+    (code, probata_items(&report))
+}
+
+fn without_spec(path: &str) -> (String, String, String) {
+    ("file".to_owned(), path.to_owned(), "uncovered".to_owned())
+}
+
+// spec: spec-cli/changed-files/uncovered-is-listed [unit]
+// spec: spec-cli/changed-files/text-says-how-to-go-on [unit]
+#[test]
+fn a_changed_file_no_spec_covers_is_left_to_validate() {
+    let (root, base) = changed_files_repository();
+    committed(&root, &[("tools/report.py", "print(1)\n".to_owned())], "report");
+
+    let (code, out) = inside(&root, &["validate", "--json", "--base", &base]);
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((code, &report["status"], &report["base"]), (1, &"pending".into(), &base.as_str().into()));
+    assert_eq!(probata_items(&report), [without_spec("tools/report.py")]);
+
+    let (code, text) = inside(&root, &["validate", "--base", &base]);
+    assert_eq!(code, 1);
+    assert!(text.lines().any(|line| line.split_whitespace().eq(["uncovered", "file", "tools/report.py"])), "{text}");
+    assert!(text.contains(concat!("`implem", "ents: <component>`")) && text.contains(concat!("`sp", "ec: <component>/<rule> [<method>]`")), "{text}");
+    assert!(!text.contains("clean"), "{text}");
+}
+
+// spec: spec-cli/changed-files/covered-files-pass [unit]
+// spec: spec-cli/changed-files/only-what-changes [unit]
+#[test]
+fn a_changed_file_the_project_answers_for_is_not_listed() {
+    let mark = concat!("// implem", "ents: billing\npub fn tax() {}\n");
+    let settings = format!("{PROBATA_SETTINGS}ignore = ['Cargo.lock', 'generated/**']\n");
+    let changes: [(&str, Option<&str>); 5] =
+        [("src/tax.rs", Some(mark)), ("fixtures/order.json", Some("[]\n")), ("Cargo.lock", Some("version = 4\n")), ("alondra.toml", Some(&settings)), ("tools/old.py", None)];
+    for (path, text) in changes {
+        let (root, base) = changed_files_repository();
+        match text {
+            Some(text) => put(&root, path, text),
+            None => std::fs::remove_file(root.join(path)).unwrap(),
+        }
+        git(&root, &["add", "--all"]);
+        git(&root, &["commit", "--quiet", "-m", "change"]);
+        assert_eq!(git(&root, &["diff", "--name-only", &base, "HEAD"]).trim(), path);
+
+        let (_, items) = against(&root, &base);
+
+        assert!(items.iter().all(|(kind, subject, _)| kind != "file" && subject != "tools/old.py"), "{path}: {items:?}");
+    }
+}
+
+// spec: spec-cli/changed-files/touching-asks-for-its-spec [unit]
+// spec: spec-cli/changed-files/work-not-committed-counts [unit]
+#[test]
+fn touching_a_file_without_a_spec_asks_for_one_committed_or_not() {
+    let (root, base) = changed_files_repository();
+    committed(&root, &[("tools/old.py", "print('older')\n".to_owned())], "touch");
+    assert_eq!(against(&root, &base), (1, vec![without_spec("tools/old.py")]));
+
+    put(&root, "tools/report.py", "print(1)\n");
+    assert_eq!(against(&root, &base), (1, vec![without_spec("tools/old.py"), without_spec("tools/report.py")]));
+}
+
+// spec: spec-cli/changed-files/base-moved-on [unit]
+#[test]
+fn what_the_base_gained_later_is_not_the_branchs() {
+    let (root, _) = changed_files_repository();
+    git(&root, &["switch", "--quiet", "main"]);
+    committed(&root, &[("tools/old.py", "print('main')\n".to_owned())], "b2");
+    git(&root, &["switch", "--quiet", "work"]);
+
+    assert_eq!(against(&root, "main"), (0, vec![]));
+}
+
+// spec: spec-cli/changed-files/default-base [unit]
+// spec: spec-cli/changed-files/nothing-to-compare-with [unit]
+#[test]
+fn without_a_base_it_compares_with_the_default_branch_of_origin_or_says_it_has_none() {
+    let (root, base) = changed_files_repository();
+    committed(&root, &[("tools/report.py", "print(1)\n".to_owned())], "report");
+
+    let (code, text) = inside(&root, &["validate"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("Changed files were not compared with any base"), "{text}");
+    let (_, report) = probata_report(&root);
+    assert!(report.as_object().unwrap().contains_key("base") && report["base"].is_null(), "{report}");
+
+    git(&root, &["update-ref", "refs/remotes/origin/main", &base]);
+    let (code, report) = probata_report(&root);
+    assert_eq!((code, probata_items(&report)), (1, vec![without_spec("tools/report.py")]), "{report}");
+}
+
+// spec: spec-cli/changed-files/unknown-base [unit]
+#[test]
+fn a_base_git_cannot_find_is_an_error() {
+    let (root, _) = changed_files_repository();
+    let missing = "0000000000000000000000000000000000000009";
+
+    let (code, out) = inside(&root, &["validate", "--json", "--base", missing]);
+
+    assert_eq!(code, 2, "{out}");
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["problems"][0]["code"], "unreadable_base");
+    assert!(report["problems"][0]["message"].as_str().unwrap().contains(missing), "{out}");
+}
+
+#[test]
+fn a_base_is_refused_in_a_project_of_the_other_engine() {
+    let root = repository(&boundary(""));
+    let (code, out) = inside(&root, &["validate", "--base", "HEAD"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("`validate --base` needs"), "{out}");
 }

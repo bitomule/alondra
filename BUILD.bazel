@@ -4,7 +4,7 @@ exports_files(["Cargo.toml", "Cargo.lock", "clippy.toml"])
 
 exports_files(["MODULE.bazel"], visibility = ["//tools:__pkg__"])
 
-exports_files(["LICENSE.md", "THIRD_PARTY_NOTICES.md", "version.bzl"], visibility = ["//deploy/brew:__pkg__"])
+exports_files(["LICENSE.md", "THIRD_PARTY_NOTICES.md", "specs/probata.toml", "version.bzl"], visibility = ["//deploy/brew:__pkg__", "//tools:__pkg__"])
 
 # What `//tools:licenses_test` reads: the license, its notices and the lockfiles they come from.
 filegroup(
@@ -30,7 +30,7 @@ exports_files(
 )
 
 exports_files(
-    ["alondra.toml", "specs/spec-engine/surface.txt"],
+    ["alondra.toml", "specs/ci/pull-request-check.toml", "specs/spec-engine/surface.txt"],
     visibility = ["//crates/spec-engine:__pkg__", "//tools:__pkg__"],
 )
 
@@ -175,6 +175,8 @@ filegroup(
         "//crates/scenarios:github_reads_files",
         "//apple/iOS/UI:github_reads_files",
         "//apple:github_reads_files",
+        "//crates/cli-tui:tui_task_lists_files",
+        "//crates/views:task_lists_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
@@ -199,6 +201,11 @@ exports_files(
 exports_files(
     ["specs/stage-handover/boundary.toml"],
     visibility = ["//crates/engine-kernel-api:__pkg__"],
+)
+
+exports_files(
+    ["specs/tui-task-lists/boundary.toml"],
+    visibility = ["//crates/cli-tui:__pkg__"],
 )
 
 exports_files(

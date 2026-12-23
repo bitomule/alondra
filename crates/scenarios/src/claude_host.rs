@@ -1,3 +1,4 @@
+// implements: outside-world
 //! The Claude of a scenario: every host the daemon starts for a task, and every run of Claude's
 //! command line or of the host's probes, goes through this one edge. The Claude host model of
 //! `provider-claude` plays each host; the edge gives each one a process, which listens on the
@@ -22,7 +23,7 @@ use std::sync::{Arc, Mutex};
 
 /// The edge itself, shared by the daemon (as its launcher) and the runner.
 #[derive(Clone)]
-pub struct ClaudeEdge(ClaudeModel, Arc<Mutex<Slowness>>, Arc<Cores>);
+pub struct ClaudeEdge(ClaudeModel, Arc<Mutex<Slowness>>, Arc<Cores>, crate::claude_peer::Hosts);
 
 /// The hosts the edge started, each played by a relay process of its own, and how it reads how many
 /// threads of a process run or wait for a core.
@@ -67,7 +68,13 @@ impl std::ops::Deref for ClaudeEdge {
 
 impl ClaudeEdge {
     pub fn new(home: &Path, leaks: Arc<Mutex<Vec<String>>>) -> Self {
-        Self(ClaudeModel::new(home, leaks), Arc::default(), Arc::default())
+        Self(ClaudeModel::new(home, leaks), Arc::default(), Arc::default(), crate::claude_peer::Hosts::default())
+    }
+
+    /// Writes the processes of every host this edge starts into `hosts`, which ends them.
+    pub fn ending_with(mut self, hosts: crate::claude_peer::Hosts) -> Self {
+        self.3 = hosts;
+        self
     }
 
     /// Reads how many threads of a process run or wait for a core with `runnable` instead of asking
@@ -280,6 +287,7 @@ impl HostLauncher for ClaudeEdge {
             .stderr(Stdio::piped())
             .process_group(0)
             .spawn()?;
+        self.3.started(&mut child)?;
         let host = match self.start_host(text.as_bytes(), child.id(), back) {
             Ok(host) => host,
             Err(error) => {

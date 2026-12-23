@@ -281,7 +281,7 @@ fn handoff_refusal(error:alondra_store::HandoffError)->String{
     }
 }
 fn branch_of(directory:&str)->Option<String>{
-    let output=std::process::Command::new("git").arg("-C").arg(directory).args(["rev-parse","--abbrev-ref","HEAD"]).output().ok()?;
+    let output=alondra_foundation::outside::Command::new("git").arg("-C").arg(directory).args(["rev-parse","--abbrev-ref","HEAD"]).output().ok()?;
     let name=String::from_utf8(output.stdout).ok()?.trim().to_owned();
     (output.status.success() && !name.is_empty()).then_some(name)
 }

@@ -1,4 +1,5 @@
 //! Views terminal contract tests against synthetic server documents.
+// implements: tui-task-lists
 
 use super::*;
 use alondra_domain_rules::Apply as _;
@@ -385,13 +386,11 @@ fn tasks_search_shows_pending_and_uses_the_typed_query() {
     app.screen = Screen::Tasks;
     app.on_msg(Msg::home(Ok(serde_json::from_value(view_fixture("tasks-tui.json")).unwrap())));
     press(&mut app, KeyCode::Char('/'));
-    assert!(app.search.as_ref().is_some_and(|search| search.editing));
+    assert!(app.search.is_some());
     press(&mut app, KeyCode::Char('N'));
     press(&mut app, KeyCode::Char('o'));
-    assert_eq!(
-        app.view_navigation.last().map(String::as_str),
-        Some("search?q=no")
-    );
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(app.asked_views.borrow().last().map(String::as_str), Some("search?q=nod"));
     assert!(screen(&mut app, 100, 24).contains("Searching"));
 }
 
@@ -402,14 +401,7 @@ fn tasks_search_paste_loads_the_pasted_query() {
     app.screen = Screen::Tasks;
     press(&mut app, KeyCode::Char('/'));
     app.on_paste("Issue 42");
-    assert_eq!(
-        app.view_navigation.last().map(String::as_str),
-        Some("search?q=issue+42")
-    );
-    assert!(matches!(
-        app.search.as_ref().map(|search| &search.remote),
-        Some(Remote::Pending)
-    ));
+    assert_eq!(app.asked_views.borrow().last().map(String::as_str), Some("search?q=issue+42"));
 }
 
 #[test]
@@ -494,7 +486,7 @@ fn views_home_fixture_renders_server_rows_and_selected_card() {
 }
 
 #[test]
-fn tasks_search_key_opens_the_server_search_view() {
+fn tasks_search_key_opens_the_search_line_and_asks_nothing() {
     let (tx, _rx) = std::sync::mpsc::sync_channel(8);
     let mut app = App::new(tx);
     app.screen = Screen::Tasks;
@@ -502,11 +494,8 @@ fn tasks_search_key_opens_the_server_search_view() {
 
     press(&mut app, KeyCode::Char('/'));
 
-    assert_eq!(
-        app.view_navigation.last().map(String::as_str),
-        Some("search")
-    );
-    assert_eq!(app.card_view_asked.as_deref(), Some("search"));
+    assert!(app.search.is_some());
+    assert!(app.asked_views.borrow().iter().all(|key| !key.starts_with("search")));
 }
 
 #[test]

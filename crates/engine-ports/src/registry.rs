@@ -23,7 +23,6 @@ use alondra_view_model::Screens;
 use crate::worktrees::Worktrees;
 use alondra_provider_contract::SessionWorktrees;
 use std::any::{Any, TypeId};
-use crate::runtime::Runtime;
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 

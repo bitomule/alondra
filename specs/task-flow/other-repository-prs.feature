@@ -5,8 +5,9 @@ Feature: A task delivers the pull requests it opens in other repositories
   request there. The task that opened it owns it and delivers it, whether it goes in stages or
   not: there is never an open pull request that its owner cannot deliver. Alondra reads the
   commit of a pull request of another repository in the task's worktree of that repository.
-  If that commit turns specs on, its suites must pass there, as they must in the task's own
-  repository; if it does not, nothing more is asked. The specs the task approved are of its own
+  If that commit turns specs on, everything Probata lists as not validated there must be
+  validated, tests, judgments and compositions, as in the task's own repository; if it does not,
+  nothing more is asked. The specs the task approved are of its own
   repository: they are compared only with its worktrees of that repository, and the spec files of
   another repository are that repository's own. A pull request of another repository closed
   without merging is no longer read: its worktree stays the task's, read by no check, until the
@@ -53,6 +54,14 @@ Feature: A task delivers the pull requests it opens in other repositories
     And its ledger holds no pass of the suite "lib/unit" at the fingerprint of that commit
     When "t1" presents its final result with the targets "owner/app#5" and "owner/lib#2"
     Then the result is refused with "suites_not_passed" naming "owner/lib#2" and the suite "lib/unit"
+    And no card is created
+
+  @id:other-repository-with-specs-judgment-owed @unit
+  Scenario: A pull request of another repository with a judgment not recorded is refused
+    Given the commit of "owner/lib#2" has an "alondra.toml" that turns specs on
+    And its ledger holds no verdict of the judgment "lib/looks-right" at the fingerprint of that commit
+    When "t1" presents its final result with the targets "owner/app#5" and "owner/lib#2"
+    Then the result is refused with "validation_pending" naming "owner/lib#2" and the judgment "lib/looks-right"
     And no card is created
 
   @id:no-worktree-of-that-repository @unit

@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "neutral",
-              "value": "En espera · 1.º de 1 · tu mensaje espera hueco"
+              "value": "En espera · Espera al Mac desde las 09:01"
             },
             {
               "kind": "request",
@@ -175,17 +175,18 @@
             },
             {
               "attachments": false,
+              "description": "En cuanto haya hueco",
               "enabled": true,
-              "id": "pause:<node>@<revision>",
+              "id": "resume:<node>@<revision>",
               "input": {
                 "kind": "none"
               },
-              "label": "Pausar",
+              "label": "Reanudar",
               "presentation": "button",
               "resolves_card": false,
-              "role": "neutral",
-              "stamp": "En pausa",
-              "style": "secondary"
+              "role": "advance",
+              "stamp": "Reanudando…",
+              "style": "primary"
             },
             {
               "attachments": false,
