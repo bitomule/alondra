@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9e6adfed7d992483b26674ad8e0dff45",
+      "fingerprint": "a1f05de165042e29371a82d356bb2bdc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -144,7 +144,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/task-states.md",
-          "digest": "d390f840e59b09c81c3369473914aec6"
+          "digest": "0901791c761435f10544d2a6f2d29669"
         },
         {
           "role": "implementation",
@@ -159,7 +159,7 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d2477c49cd3dea71c65134e6b6bb8adf"
+          "digest": "e24646a53a53bdc707fac5968a6dc6d9"
         },
         {
           "role": "runner",
@@ -172,6 +172,11 @@
           "digest": "b1227d03c9c300403022bffdc0aa05d5"
         }
       ]
+    },
+    {
+      "fingerprint": "9e6adfed7d992483b26674ad8e0dff45",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3aa4ca358110ce8b4090203478ed4e15",
