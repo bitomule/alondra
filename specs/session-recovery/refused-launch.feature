@@ -9,8 +9,8 @@ Feature: A host launch Alondra refuses for a cause that repeats goes on in a new
   card and without trying the same launch again. Only when the launch of that new session is
   refused too does the user get a card: it says in plain words what failed and offers to move the
   task to another signed-in account of the same provider, which the user picks, or to cancel it.
-  It never offers "Try again". A launch that fails for a cause that can pass by itself, such as a
-  host that does not answer, keeps its card with "Try again".
+  It never offers "Try again". A host that started and does not answer is not a refused launch: it
+  counts as one more failure in a row, as `session-recovery.host-outcome` says, and raises no card.
 
   @id:refused-launch-goes-anew @unit
   Scenario: A launch refused for startup data over the limit goes on in a new session without a card
@@ -59,12 +59,14 @@ Feature: A host launch Alondra refuses for a cause that repeats goes on in a new
     Then the lifecycle records the fact "host_launch_refused" with the cause "startup_data_empty" for "s1"
     And the next host starts a session other than "s1" and the user has no new card
 
-  @id:unreachable-host-keeps-try-again @unit
-  Scenario: A host that started and does not answer keeps the card with "Try again"
-    Given task "t1" titled "Publicar la versión" whose new host started and never answered on its socket
+  @id:unreachable-host-counts-as-a-failure @unit
+  Scenario: A host that started and never answers counts as one more failure, without a card
+    Given task "t1" that owns a slot, with no failure in a row, whose new host started and never answered on its socket
     When Alondra gives up taking "t1" over
     Then the lifecycle records no fact "host_launch_refused"
-    And its card offers "Reintentar" and "Cancelar la tarea"
+    And 1 failure in a row is counted for "t1" and it still owns its slot
+    And another host starts for "t1" once that one is proved dead
+    And the user has no card about "t1"
 
   @id:two-launches-one-new-session @unit
   Scenario: Two launches refused at once for the same task start one new session
