@@ -182,6 +182,7 @@ impl Journal for DomainStore {
     fn record_release(&mut self, version: &str, at: Millis) -> Result<()> { DomainStore::record_release(self, version, at) }
     fn record_spend(&mut self, spent: &Spent<'_>) -> Result<()> { DomainStore::record_spend(self, spent) }
     fn record_session_start(&mut self, started: &alondra_engine_ports::journal::metrics::SessionStarted<'_>) -> Result<()> { DomainStore::record_session_start(self, started) }
+    fn record_answer_request(&mut self, task: &str, written: u64, read: u64) -> Result<()> { DomainStore::record_answer_request(self, task, written, read) }
     fn session_starts(&self, task_id: &str) -> Result<Vec<alondra_engine_ports::journal::metrics::RecordedStart>> { DomainStore::session_starts(self, task_id) }
     fn refused_move(&self, task:&TaskId) ->Result<Option<Transition>> { DomainStore::refused_move(self, task) }
     fn refused_moves(&self) ->Result<Vec<Transition>> { DomainStore::refused_moves(self) }

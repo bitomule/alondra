@@ -3,6 +3,7 @@
 //! ask of it (`OrchestratorEngine`, `AdmissionEngine`, `SdkEngine`) and the subsystems of the engine
 //! that hear of its commits. `alondrad` puts the whole engine together; the engine's own tests open
 //! a runtime with only its part.
+// implements: metrics-report
 use crate::domain_runtime::CommitObserver;
 #[cfg(test)]
 use crate::domain_runtime::DomainRuntime;
@@ -366,6 +367,11 @@ impl SdkEngine for Engine {
 
     fn context_observed(&self, runtime: &dyn Runtime, task: &TaskId, provider: Provider, observation: &alondra_provider_contract::OrderedObservation, at: Millis) -> Option<SessionStart> {
         let event = read(context_event(runtime.ports(), provider, observation))?;
+        if let alondra_provider_contract::ContextEvent::Answered { tokens: 1.., cached, .. } = &event
+            && let Err(error) = runtime.store().lock_or_exit("the domain store")
+                .record_answer_request(&task.0, cached.written_1h.saturating_add(cached.written_5m), cached.read) {
+            log!("could not record what the first request of {task} after an answer cost: {error:#}");
+        }
         crate::reports(runtime).context_observed(runtime, task, event, at)
     }
 
