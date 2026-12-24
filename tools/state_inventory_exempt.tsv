@@ -53,6 +53,7 @@ table	pull_requests_copy	scratch copy made and dropped inside one migration tran
 table	review_findings	immutable log of review findings for the metrics report; no lifecycle
 table	session_starts	record of session starts for the metrics report; append-only
 table	session_steps	step counts per session for the metrics report; no lifecycle
+table	task_answers	when each answer of the user was followed by the task's next turn and what it cost in cache, for the metrics report; no lifecycle
 table	task_metrics	per-task outcome and cost record for the metrics report; written once when the task ends
 table	task_model_usage	token and cost totals per task and model for the metrics report; no lifecycle
 table	usage_days	daily token and cost totals for the metrics report; derived, no lifecycle
