@@ -2563,6 +2563,7 @@ fn model_permission_mode_and_mcp_status_controls_reach_claude_and_the_status_is_
 // an input: the answer of the control it took waited unread, Connect gave up, and the sign-in
 // reached the domain only when the resting host closed again. A replacement's answer to a control
 // is read as it comes.
+// spec: mcp-sign-in/woken-host/answer-read-before-input [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_host_taken_back_for_a_control_has_its_answer_read_before_any_input() {

@@ -872,6 +872,7 @@ fn a_returned_sign_in_has_the_node_connect_the_server_again(watcher_starts_after
 // start and its Claude resume before it could open the sign-in, which took longer than Connect
 // waited, so Connect failed while Claude went on to open it for nobody. Connect now says Claude is
 // still opening it, and the next Connect waits for that same sign-in instead of asking again.
+// spec: mcp-sign-in/connect-while-opening/still-opening-answer [unit]
 #[test]
 fn connect_waits_for_the_sign_in_claude_is_still_opening_and_asks_for_no_other() {
     use crate::mcp_waits::{Opened, connect};

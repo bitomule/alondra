@@ -1,3 +1,5 @@
+// implements: mcp-sign-in/woken-host
+// implements: mcp-sign-in/connect-while-opening
 //! What the MCP servers screen and the cards that wait for a server speak in: the checks and
 //! deletions this daemon ran, what Connect, Reconnect and Sign out act on, and why a server is not
 //! deleted. The engine runs them; the server only reads and words them.
@@ -192,4 +194,24 @@ pub trait McpServers: Send + Sync {
 /// The registry's MCP servers, which the provider of the agent the nodes run gives; `None` without one.
 pub fn servers_of(registry: &crate::Registry) -> Option<std::sync::Arc<dyn McpServers>> {
     registry.port::<dyn McpServers>()
+}
+
+#[cfg(test)]
+mod openings_tests {
+    use super::*;
+    use alondra_domain_model::TaskId;
+
+    // spec: mcp-sign-in/woken-host/opening-host-stays-open [unit]
+    #[test]
+    fn a_sign_in_being_opened_holds_its_node_until_connect_sees_it_answered() {
+        let openings = Openings::default();
+        let (task, other) = (TaskId::from("t-1"), TaskId::from("t-2"));
+        openings.begin(&task, "linear", 7);
+        assert!(openings.opening(&task), "its node is opening a sign-in");
+        assert!(!openings.opening(&other), "another node is not");
+        assert_eq!(openings.pending(&[other.clone(), task.clone()], "linear"), Some((task.clone(), 7)), "the next Connect waits for the same sign-in");
+        assert_eq!(openings.pending(&[task.clone()], "notion"), None);
+        openings.end(&task, "linear");
+        assert!(!openings.opening(&task), "once Connect saw it answered, nothing holds the node for it");
+    }
 }

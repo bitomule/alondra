@@ -191,6 +191,7 @@ final class McpSignInFeatureTests: XCTestCase {
     /// 24 Dec: Connect woke a node that rested, and its first press did nothing: Claude took longer to
     /// open the sign-in than one reply waits. The Mac says Claude is still opening it, and Connect
     /// asks again until it has the page.
+    // spec: mcp-sign-in/connect-while-opening/apps-ask-again [unit]
     @MainActor
     func testConnectAsksAgainWhileClaudeIsStillOpeningTheSignIn() async {
         let asked = LockIsolated(0)

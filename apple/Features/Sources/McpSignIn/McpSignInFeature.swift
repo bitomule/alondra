@@ -1,3 +1,4 @@
+// implements: mcp-sign-in/connect-while-opening
 import AlondraContract
 import AlondraFeed
 import AlondraTransport

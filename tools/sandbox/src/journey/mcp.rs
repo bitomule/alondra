@@ -1,3 +1,4 @@
+// implements: mcp-sign-in/woken-host
 //! Tasks whose nodes need an MCP server that is not connected wait on one card per server, and go
 //! on once the user signs in, or without it. The sandbox's Claude has three servers that need a
 //! sign-in (`fake::oauth`); its sign-in page sends the browser straight back with a code.

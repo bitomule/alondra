@@ -1,3 +1,4 @@
+// implements: mcp-sign-in/connect-while-opening
 //! The tasks that wait for an MCP server, from the daemon's side. A card stands for every task
 //! that waits for one server: Connect opens one sign-in, on the node of the oldest that can, and
 //! hands the user its page; where the browser came back to reaches that node's Claude in memory
@@ -424,11 +425,7 @@ pub async fn run(domain: Arc<dyn Runtime>) {
         for (sign_in, port) in &open {
             if !ended.contains(sign_in) && !domain.ports().sign_in_returns().listening(*port) {
                 ended.insert(sign_in.clone());
-                // A listener that closed with its host was cut, not answered: no node owes a
-                // reconnect for it, and a resting node is not woken for nothing.
-                if live(state, &sign_in.0) {
-                    over.push(sign_in.clone());
-                }
+                over.push(sign_in.clone());
             }
         }
         ended.retain(|sign_in| still.contains(sign_in));

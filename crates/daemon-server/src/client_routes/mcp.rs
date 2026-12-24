@@ -1,3 +1,4 @@
+// implements: mcp-sign-in/connect-while-opening
 //! The routes of the card that tasks waiting for an MCP server wait on, and of a server the MCP
 //! servers screen lists: Connect, where the browser came back to, Reconnect and, for the card, Go
 //! on without it. They reach the daemon on this Mac or inside the

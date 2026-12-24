@@ -638,6 +638,7 @@ fn connect_on_the_daemon_s_mac_opens_the_browser_and_the_return_needs_nothing_mo
 // 24 Dec: Connect woke a node that rested, and its first press did nothing: Claude took longer to
 // open the sign-in than one reply waits. The daemon says Claude is still opening it, and Connect
 // asks again until it has the page.
+// spec: mcp-sign-in/connect-while-opening/tui-asks-again [unit]
 #[test]
 fn connect_asks_again_while_claude_is_still_opening_the_sign_in() {
     use super::mcp_sign_in::connect_until_opened;

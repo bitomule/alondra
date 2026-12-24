@@ -1,3 +1,4 @@
+// implements: mcp-sign-in/connect-while-opening
 import ComposableArchitecture
 import Foundation
 

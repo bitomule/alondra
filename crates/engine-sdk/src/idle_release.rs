@@ -1,3 +1,4 @@
+// implements: mcp-sign-in/woken-host
 //! Closes the host and native process of a node that rests with nothing in them, and resumes the
 //! session when the task has something to do. A resting node spends memory for nothing: on an 18 GB
 //! Mac, 33 of them held 12.8 GB, nearly all of it compressed or swapped.
@@ -244,6 +245,7 @@ mod tests {
     /// for the browser's return. Two minutes later its host closed as resting, the listener with
     /// it, and the browser that came back from the provider found nothing on that port. A host stays
     /// open while its Claude listens, and its rest begins when the listener closes.
+    // spec: mcp-sign-in/woken-host/listening-host-stays-open [unit]
     #[test]
     fn a_host_whose_claude_listens_for_a_sign_in_stays_open_until_the_listener_closes() {
         let mut rests = Rests::default();
@@ -256,6 +258,7 @@ mod tests {
 
     /// Something else may take the port once Claude gave it up: no listener keeps a host open for
     /// longer than Claude waits for a return.
+    // spec: mcp-sign-in/woken-host/hold-ends-with-claude-wait [unit]
     #[test]
     fn a_host_stays_open_for_a_listener_no_longer_than_claude_waits_for_the_browser() {
         let mut rests = Rests::default();

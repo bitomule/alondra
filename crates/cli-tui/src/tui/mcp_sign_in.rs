@@ -1,3 +1,4 @@
+// implements: mcp-sign-in/connect-while-opening
 //! Connect on the card of the tasks that wait for an MCP server. On the daemon's Mac the sign-in
 //! opens in its browser, which comes back to Claude on the same Mac by itself. Elsewhere the
 //! browser opens here and comes back to a page that does not load: the user pastes its address,
