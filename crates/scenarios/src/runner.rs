@@ -1045,7 +1045,8 @@ impl Context<'_> {
                 })?;
                 self.worktrees.insert(task.clone(), path);
             }
-            Step::Worktree { task, files, outside_link, from: None, base, images, ledger, origin } => {
+            Step::Worktree { task, beside: Some(other), .. } => self.worktree_beside(index, task, other)?,
+            Step::Worktree { task, files, outside_link, from: None, beside: None, base, images, ledger, origin } => {
                 self.worktree(index, task, files, outside_link.as_deref(), base, *ledger, *origin)?;
                 self.write_files(index, task, images)?;
             }
@@ -1267,6 +1268,11 @@ impl Context<'_> {
             }
             Step::CleanupDone { task } => {
                 self.node_command(index, task, &format!("/tasks/{task}/cleanup"), None, Command::ConfirmCleanup { task_id: task.clone().into(), discard: Vec::new() }).await?;
+            }
+            Step::PostMergeWork { task, reason } => {
+                self.node_command_with(index, task, "PUT", &format!("/tasks/{task}/post-merge-work"), None, Command::DeclarePostMergeWork {
+                    task_id: task.clone().into(), reason: reason.clone(), waits_for: Vec::new(),
+                }).await?;
             }
             Step::NodeEnd { task } => {
                 self.command(index, Actor::System, Command::RecordNodeEnd { task_id: task.clone().into(), end: NodeEnd::Closed, agent_id: Some(agent_of(task).into()) })?;
@@ -1624,6 +1630,9 @@ impl Context<'_> {
         for file in base {
             let path = place.join(&file.path);
             std::fs::create_dir_all(path.parent().unwrap_or(&place)).and_then(|()| std::fs::write(&path, &file.text)).map_err(|e| failed(&e))?;
+            if file.text.starts_with("#!") {
+                std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).map_err(|e| failed(&e))?;
+            }
         }
         if ledger {
             for file in owed_ledger(&place, Owed::Everything).map_err(|e| failed(&e))? {
@@ -1664,6 +1673,23 @@ impl Context<'_> {
         self.command(index, Actor::System, Command::RecordTaskWorktree {
             task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Task, branch: Some(branch),
         })?;
+        self.worktrees.insert(task.to_owned(), top);
+        Ok(())
+    }
+
+    fn worktree_beside(&mut self, index: usize, task: &str, other: &str) -> Result<(), ScenarioError> {
+        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
+        let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(other);
+        let top = place.join(".claude").join("worktrees").join(task);
+        let branch = format!("worktree-{task}");
+        let origin = self.origins.get(other).cloned().ok_or_else(|| failed(&format!("the repository of task {other} has no remote")))?;
+        git_output(&place, &["fetch", "-q", "origin", "main"]).map_err(|e| failed(&e))?;
+        git_output(&place, &["worktree", "add", "-q", "--no-track", "-b", &branch, &top.display().to_string(), "origin/main"]).map_err(|e| failed(&e))?;
+        let top = top.canonicalize().map_err(|e| failed(&e))?;
+        self.command(index, Actor::System, Command::RecordTaskWorktree {
+            task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Task, branch: Some(branch),
+        })?;
+        self.origins.insert(task.to_owned(), origin);
         self.worktrees.insert(task.to_owned(), top);
         Ok(())
     }
@@ -1729,11 +1755,26 @@ impl Context<'_> {
 
     fn spec_run(&mut self, index: usize, task: &str, message: &str) -> Result<(), ScenarioError> {
         let top = self.worktrees.get(task).cloned().ok_or_else(|| Self::failed(index, format!("task {task} has no worktree")))?;
+        let settings = std::fs::read_to_string(top.join("alondra.toml")).ok().and_then(|text| toml::from_str::<toml::Table>(&text).ok());
+        if settings.as_ref().and_then(|settings| settings.get("specs")?.get("engine")?.as_str()) == Some("probata") {
+            return self.probata_run(index, task, top);
+        }
         let files = owed_ledger(&top, Owed::Suites).map_err(|e| Self::failed(index, e))?;
         if files.is_empty() {
             return Ok(());
         }
         self.commit(index, task, &files, message)
+    }
+
+    /// A Probata project keeps its results outside the branches, so there is nothing to commit.
+    fn probata_run(&mut self, index: usize, task: &str, worktree: PathBuf) -> Result<(), ScenarioError> {
+        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
+        let head = self.git_output(index, task, &["rev-parse", "HEAD"])?.trim().to_owned();
+        let runs = self.daemon().domain.ports().suite_runs().ok_or_else(|| failed(&"nothing runs tests"))?;
+        match runs.run(&alondra_engine_ports::suite_runs::RunRequest { worktree, head }) {
+            alondra_engine_ports::suite_runs::Ran::Tested(untested) if untested.is_empty() => Ok(()),
+            other => Err(failed(&format!("the tests of {task} did not all pass: {other:?}"))),
+        }
     }
 
     /// Someone else commits `files` on `main` of the remote of the repository of `task`, from a

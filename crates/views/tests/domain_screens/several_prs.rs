@@ -381,7 +381,10 @@ fn a_pr_merged_by_hand_on_github_counts_as_merged_wherever_the_task_is() {
     read(&mut after_delivery);
     assert!(!after_delivery.finished(&after_delivery.tasks[&TASK.into()]), "the PR is still open");
     merged(&mut after_delivery, CLOUD, CLOUD_HEAD);
-    assert!(after_delivery.finished(&after_delivery.tasks[&TASK.into()]), "merged by hand, it never needed a delivery");
+    assert!(!after_delivery.finished(&after_delivery.tasks[&TASK.into()]), "its node is in the turn that registered it");
+    must(&mut after_delivery, node(), result("result-2", text(), true));
+    assert!(after_delivery.delivery_shown(&after_delivery.interactions[&InteractionId::from("result-2")]),
+        "the task waits on a delivery the user sees, never in review unseen");
 }
 
 #[test]

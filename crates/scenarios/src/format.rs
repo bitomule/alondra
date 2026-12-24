@@ -338,6 +338,9 @@ pub enum Step {
     ReadMessage { task: String },
     /// The node of `task` says it cleaned up after its task, as `cleanup_done` does.
     CleanupDone { task: String },
+    /// The node of `task` declares the work it runs after its pull request merges, as
+    /// `post_merge_work` does with `reason`; without it, the node says that work ended.
+    PostMergeWork { task: String, #[serde(default)] reason: Option<String> },
     /// The node of `task` ended and Alondra recorded it.
     NodeEnd { task: String },
     /// The daemon goes as a crash takes it and starts again over the same home: the SDK hosts
@@ -401,10 +404,11 @@ pub enum Step {
     WriteHome { #[serde(rename = "file")] files: Vec<HomeFile> },
     /// The worktree Alondra makes for `task`: a linked worktree of a new repository, in its
     /// `.claude/worktrees`, holding `files`, and `outside_link`, a link to a folder outside it.
-    /// With `from`, the node of `task` enters the worktree of that other task instead.
+    /// With `from`, the node of `task` enters the worktree of that other task instead. With
+    /// `beside`, the worktree is another one of that task's repository, from its `main` there.
     /// With `base`, those files are committed on the repository's `main` before the worktree
     /// branches from it.
-    Worktree { task: String, #[serde(default)] files: Vec<String>, #[serde(default)] outside_link: Option<String>, #[serde(default)] from: Option<String>,
+    Worktree { task: String, #[serde(default)] files: Vec<String>, #[serde(default)] outside_link: Option<String>, #[serde(default)] from: Option<String>, #[serde(default)] beside: Option<String>,
         #[serde(default)] base: Vec<HomeFile>,
         /// `main` also holds the ledger entries the spec engine owes for `base`, as a validated
         /// `main` does.

@@ -408,3 +408,36 @@ fn the_scope_is_always_the_last_approved_plan_and_a_final_delivery_stands_only_w
     }
     result.unwrap();
 }
+
+// spec: task-flow/merged-delivery/idle-turn-with-unproven-points-keeps-post-merge-work [unit]
+#[test]
+fn a_node_that_stops_after_the_merge_with_points_of_its_plan_unproven_still_owes_its_work_after_the_merge() {
+    use super::lifecycle_tests as lt;
+    let mut s = lt::world();
+    lt::sdk_turn(&mut s, "t", "a");
+    approved(&mut s, "release-plan", RELEASE_PLAN);
+    ok(&mut s, agent(), Command::RegisterPr {
+        task_id: "t".into(), pr_id: "release-pr".into(), host: "github.com".into(), repository: "acme/build-tool".into(), number: 49,
+        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
+    });
+    ok(&mut s, agent(), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Publish after merge".into()), waits_for: vec![] });
+    ok(&mut s, agent(), release_delivery());
+    ok(&mut s, user(), Command::AcceptDelivery { presentation_id: "release-review".into(), targets: release_pr() });
+    ok(&mut s, Actor::System, Command::ObservePrState {
+        pr_id: "release-pr".into(), head: "abcdef0".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("abcdef0".into()),
+    });
+    ok(&mut s, agent(), Command::RequestAction { attachments: vec![], interaction_id: "secrets".into(), scope: Scope::Task { task_id: "t".into() },
+        recipient: Recipient::User, body: "Create the secrets".into(), blocking: false,
+        options: vec![QuestionOption { id: "done".into(), label: "Done".into(), description: Some("They exist".into()) },
+            QuestionOption { id: "help".into(), label: "Help".into(), description: Some("Explain more".into()) }],
+        card: CardSpec { verify: Some("I read them from the release environment".into()), ..CardSpec::new(CardKind::Do, "Create the secrets").why("The release needs them") } });
+    ok(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+    ok(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "secrets".into(), option_id: "help".into(), inputs: Default::default() });
+    ok(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "The user chose Help".into(), from_user: true, answers: Some("secrets".into()) });
+    let answer = s.lifecycle_of(&"t".into()).unwrap().pending_inputs()[0].as_str().to_owned();
+    ok(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::TurnStarted { turn: "turn-2".into(), input: answer }] });
+    ok(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
+    assert!(s.post_merge_owed(&s.tasks[&"t".into()]), "the work after the merge is still owed: {:?}", lt::last(&s, "t"));
+    assert!(matches!(lt::last(&s, "t"), LifecycleRecord::TurnEnded { wake: Some(_), .. } | LifecycleRecord::Unfinished { wake: Some(_), .. }),
+        "the node is woken: {:?}", lt::last(&s, "t"));
+}
