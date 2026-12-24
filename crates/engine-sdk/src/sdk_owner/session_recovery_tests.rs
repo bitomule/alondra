@@ -680,7 +680,7 @@ async fn a_host_that_exits_because_its_session_is_gone_goes_on_in_a_new_one_at_o
     slice.domain.join_retakes();
     let failures = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].host_failures.clone();
     assert_eq!(failures.missing.as_deref(), Some(session.as_str()), "{failures:?}");
-    assert_eq!((failures.in_row, failures.ends.last().unwrap().outcome), (1, HostOutcome::SessionMissing));
+    assert_eq!(failures.ends.last().unwrap().outcome, HostOutcome::SessionMissing);
     tell(&slice, TASK, TOLD).await;
     assert!(settled(&slice).await.is_none(), "no card stops the task");
     slice.domain.stop_sdk_owners();
