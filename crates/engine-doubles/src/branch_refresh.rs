@@ -1,7 +1,7 @@
 // implements: branch-update
 //! Bringing a branch up to date in a test: each plan answers the next scripted outcome, and every
 //! request and publication is kept for the test to read. No git runs.
-use alondra_engine_ports::branch_refresh::{BranchRefresher, Planned, Refresh, RefreshRequest};
+use alondra_engine_ports::branch_refresh::{BranchRefresher, Owed, Planned, Refresh, RefreshRequest};
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -14,7 +14,7 @@ pub struct ScriptedRefresher {
 struct State {
     planned: VecDeque<Planned>,
     published: VecDeque<Result<(), String>>,
-    expired: Option<Result<Vec<String>, String>>,
+    expired: Option<Result<Owed, String>>,
     after_publish: Option<std::sync::Arc<dyn Fn(&Refresh) + Send + Sync>>,
     plans: Vec<RefreshRequest>,
     publications: Vec<(RefreshRequest, Refresh)>,
@@ -41,7 +41,7 @@ impl ScriptedRefresher {
     }
 
     /// What every reading of a commit lists as expired; with nothing scripted, nothing expired.
-    pub fn expires(&self, expired: Result<Vec<String>, String>) {
+    pub fn expires(&self, expired: Result<Owed, String>) {
         self.state().expired = Some(expired);
     }
 
@@ -72,7 +72,7 @@ impl BranchRefresher for ScriptedRefresher {
         published
     }
 
-    fn expired(&self, _: &std::path::Path, _: &str) -> Result<Vec<String>, String> {
-        self.state().expired.clone().unwrap_or(Ok(vec![]))
+    fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> {
+        self.state().expired.clone().unwrap_or(Ok(Owed::default()))
     }
 }

@@ -6,14 +6,16 @@ use std::collections::BTreeMap;
 
 /// A fake `agy` written for the test: it answers `--version`, the ACP methods a check sends, and
 /// `-p /usage`, as `FAKE_AGY` (a JSON object in its environment) says, and records every request
-/// to `FAKE_AGY_TRACE`. A prompt fails the test.
+/// to `FAKE_AGY_TRACE`. A prompt fails the test. `silent` names a call it never answers: a fault a
+/// test injects, not something `agy` is known to do.
 const FAKE_AGY: &str = r#"#!/usr/bin/python3
-import json, os, sys
+import json, os, signal, sys
 behaviour = json.loads(os.environ.get('FAKE_AGY', '{}'))
 trace = os.environ['FAKE_AGY_TRACE']
 def record(entry):
     with open(trace, 'a') as out: out.write(json.dumps(entry) + '\n')
 record({'argv': sys.argv[1:], 'env': {k: v for k, v in os.environ.items() if k not in ('FAKE_AGY', 'FAKE_AGY_TRACE')}})
+if behaviour.get('silent') == sys.argv[1]: signal.pause()
 if sys.argv[1:] == ['--version']:
     print(behaviour.get('version', '1.5.14')); sys.exit(0)
 if sys.argv[1:3] == ['-p', '/usage']:
@@ -53,6 +55,20 @@ for line in sys.stdin:
     else:
         record({'unexpected': method}); answer(error=-32601)
 "#;
+
+/// The time a fake `agy` has to answer when the test is not about that time: one that is late
+/// because the machine is busy is still read.
+const PATIENT: Limits = Limits { version: Duration::from_secs(300), probe: Duration::from_secs(300), close: Duration::from_secs(300) };
+/// The time a fake `agy` that never answers has.
+const BRIEF: Duration = Duration::from_millis(1);
+
+fn check(probe: &ProbeSpec) -> CheckReport {
+    check_within(probe, &PATIENT)
+}
+
+fn usage(probe: &ProbeSpec) -> Result<UsageOutcome, String> {
+    usage_within(probe, &PATIENT)
+}
 
 struct Fake {
     _root: Directory,
@@ -254,6 +270,17 @@ fn the_check_reports_signed_out_too_old_missing_and_another_agent() {
     let mut missing = fake.probe(Access::Google, json!({}), None, None);
     missing.executable = fake.root.join("not-installed");
     assert_eq!(check(&missing).check, Check::Unavailable(Unavailable::NotInstalled));
+}
+
+#[test]
+fn an_agy_that_does_not_answer_in_time_cannot_be_checked() {
+    let fake = Fake::new();
+    let mute = check_within(&fake.probe(Access::Google, json!({"silent": "--version"}), None, None), &Limits { version: BRIEF, ..PATIENT });
+    assert_eq!((mute.version, mute.check), (None, Check::Unavailable(Unavailable::Failed)));
+    let stuck = check_within(&fake.probe(Access::Google, json!({"silent": "acp"}), None, None), &Limits { probe: BRIEF, ..PATIENT });
+    assert_eq!((stuck.version, stuck.check), (Some(Version(1, 5, 14)), Check::Unavailable(Unavailable::Failed)));
+    let unread = usage_within(&fake.probe(Access::Google, json!({"silent": "-p"}), None, None), &Limits { probe: BRIEF, ..PATIENT });
+    assert!(unread.is_err_and(|why| why.contains("timed out")));
 }
 
 /// The check itself, run on an agy giving each version and name of `fixtures/antigravity-agents.json`,

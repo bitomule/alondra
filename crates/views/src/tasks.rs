@@ -572,7 +572,7 @@ fn now_line(task: &Task, context: &RenderContext<'_>) -> Option<super::Row> {
             NodeEnd::KeptByUser => Some(t!(lang, "node left open: you chose to keep it", "nodo abierto: elegiste dejarlo")),
             NodeEnd::UsersOwn => Some(t!(lang, "node left open: it is your own session", "nodo abierto: es tu propia sesión")),
         }).and_then(|text| line(text.into(), None)),
-        Situation::Working(Doing::Turn | Doing::OwnWork | Doing::AfterMerge | Doing::Commands) | Situation::Paused | Situation::Waiting(_) => None,
+        Situation::Working(Doing::Turn | Doing::OwnWork | Doing::AfterMerge | Doing::Commands | Doing::Step(_)) | Situation::Paused | Situation::Waiting(_) => None,
     }
 }
 

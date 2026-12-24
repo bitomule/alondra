@@ -13,7 +13,7 @@ The user decided on 21 December 2026: a launch Alondra refuses before starting t
 
 ## Consequences
 
-A refused launch costs the task its native conversation but not its work, and nobody is asked unless the new session fails too. A failure that can pass by itself, such as a host that does not answer, keeps its "Try again". Cards written by the previous version keep their "Try again", which now runs the same path and starts the new session.
+A refused launch costs the task its native conversation but not its work, and nobody is asked unless the new session fails too. This is the only card about a host that does not start: a host that started and does not answer counts as one more failure in a row and follows `a-host-never-ends-silent`, with no card. Cards written by the previous version keep their "Try again", which now runs the same path and starts the new session.
 
 ## Confirmation
 

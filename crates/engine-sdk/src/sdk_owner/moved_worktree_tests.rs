@@ -151,6 +151,33 @@ async fn a_worktree_moves_once_its_turn_ends_and_the_conversation_goes_on_there(
     world.slice.domain.stop_sdk_owners();
 }
 
+// spec: worktree-volume/existing-worktrees/moves-when-the-turn-ends [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_whose_work_after_the_merge_waits_moves_and_one_that_only_cleans_up_stays() {
+    use alondra_domain_model::{CardSpec, DeliveryTarget};
+    for (owed, moved) in [(true, 1), (false, 0)] {
+        let mut world = with_folder();
+        let from = world.own_worktree();
+        resting_in(&mut world.slice, &from).await;
+        let agent = world.slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
+        if owed {
+            world.slice.run(&Actor::Agent { agent_id: agent.clone() }, "post-merge", Command::DeclarePostMergeWork { task_id: TASK.into(), reason: Some("Record Apple's answer".into()), waits_for: vec![] });
+        }
+        let targets = vec![DeliveryTarget::Text { text: "The notes".into() }];
+        world.slice.run(&Actor::Agent { agent_id: agent }, "deliver", Command::PresentResult {
+            checklist: vec![], attachments: vec![], task_id: TASK.into(), interaction_id: "notes".into(), body: "The notes are written.".into(),
+            targets: targets.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the notes", &targets, true),
+        });
+        world.slice.run(&user(), "accept", Command::AcceptDelivery { presentation_id: "notes".into(), targets });
+        let state = world.slice.domain.state().unwrap();
+        assert!(state.in_cleanup(&state.tasks[&TaskId::from(TASK)]), "its delivery is accepted");
+        drop(state);
+        world.configure();
+        assert_eq!(world.look(&mut Moves::default()).await, moved, "work owed after the merge: {owed}");
+        assert_eq!((is_gone(&from), world.own_there().join("draft.txt").is_file()), (owed, owed));
+    }
+}
+
 // spec: worktree-volume/existing-worktrees/message-during-the-move-waits [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_that_arrives_during_the_move_is_read_in_the_new_folder() {

@@ -315,7 +315,8 @@ Pick the tool by what you need:
   (`commit` sha in your branch, `test` or `command` you ran, `screenshot` attachment id, `pr`,
   `file`, `link`). An open PR with `post_merge_work` declared first may leave points pending for
   after its merge: send only completed points with evidence, then prove every point in a later
-  final result before ending that work. All other final results are refused while a point is
+  final result before ending that work. A delivery that leaves out the upper PRs of a stack may leave
+  pending the points those bring. All other final results are refused while a point is
   missing. A point that no longer applies needs a revised plan approved by the user.
   When the result needs the user to choose anything (a design's open decisions, a default to
   pick), ask it with `ask` before you deliver: each choice a question with the option you
@@ -549,7 +550,11 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   phase but yours.
 - Present your PRs with `present_result` as your final result: `{"kind": "pull_request"}` in
   `targets` takes every open PR of your task. Leave `head` out and Alondra uses the commit each PR
-  is at, or give that full commit sha. A PR you opened after an earlier delivery goes in a new
+  is at, or give that full commit sha. When your PRs are stacked, each on the branch of the one
+  below, and only the lower ones are finished, give in `head` the commit of the highest one you
+  deliver: Alondra takes it, the ones below it and any PR outside the stack, and leaves out the
+  ones above. Your task stays open with those, so go on with them and deliver them in a later final
+  result. A PR you opened after an earlier delivery goes in a new
   final result the same way. The user reviews each PR on its own card, with its title, its
   description, the captures you attached, its diff and its own merge, so write each PR's description
   for that PR alone, and never ask about merging, to authorize a merge, or to merge one by hand.
@@ -694,7 +699,9 @@ same worktree and PR. Your mission says your role when it has one:
   boundary or decision. When the work needs a change to them, ask for it with
   `request_spec_change` (`task_id`, and `reason`: what the approved specs miss and why the work
   needs it, in plain words) and end your turn; a delivery whose spec files differ from what the user
-  approved is refused with `specs_differ`. When the spec engine lists something to validate on your
+  approved is refused with `specs_differ`, naming the pull request that holds them. With several
+  pull requests of the repository each approved file goes in the one that needs it; the refusal
+  also names one that none of them carries. When the spec engine lists something to validate on your
   work, you do not deliver it: commit everything, push, open and register its pull request, then
   call `ready_for_validation` (`task_id`) and end your turn; a delivery is refused with `validation_required` while something is listed. When
   the validator sends the work back, your context says what failed: fix it and call

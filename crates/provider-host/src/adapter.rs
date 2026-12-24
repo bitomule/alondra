@@ -1,4 +1,4 @@
-// implements: session-recovery/refused-launch
+// implements: session-recovery
 use crate::provider::{HostNormalizer, HostScope, NativeProvider};
 use crate::records::{InputRecord, SessionRecord};
 use crate::wire::{Connection, ControlIdentity, LaunchedAs, ReceiptWait, execution, fence};
@@ -306,6 +306,11 @@ impl<P: NativeProvider> HostWorker<P> {
         self.adapter.continuing = Some(MessageUuid::new(session).map_err(|_| AdapterError::InvalidObservation)?);
         Ok(())
     }
+    /// The first input of the host launched next goes after `context`: the session it opens takes
+    /// over from an earlier one.
+    pub fn hand_over(&mut self, context: String) {
+        self.adapter.handover = Some(context);
+    }
     pub fn stage_input(&mut self, metadata: InputMetadata<'_, '_>) -> Result<(), AdapterError> {
         if metadata.binding().map_err(storage)? != *self.binding() {
             return Err(AdapterError::InvalidObservation);
@@ -365,8 +370,12 @@ impl<P: NativeProvider> HostWorker<P> {
             .take()
             .ok_or(AdapterError::InvalidObservation)?;
         self.adapter.native_expected = true;
-        self.adapter
-            .submit(invocation(committed.attempt()), &prepared.command)
+        let handed = self.adapter
+            .submit(invocation(committed.attempt()), &prepared.command)?;
+        if handed != Handoff::RefusedBeforeOffer {
+            self.adapter.handover = None;
+        }
+        Ok(handed)
     }
     /// Where the last relaunch kept the folder of the host it replaced, once.
     pub fn retired_host(&mut self) -> Option<std::path::PathBuf> {
@@ -627,6 +636,8 @@ pub struct HostAdapter<P: NativeProvider> {
     /// The folder the ended host of this execution worked in, when Alondra moved it since: the next
     /// input the native session takes says so.
     moved_from: Option<std::path::PathBuf>,
+    /// What the first input of a relaunched host goes after, until the host took one.
+    handover: Option<String>,
     native_expected: bool,
     native_process: Option<alondra_process_group::Member>,
     native_lost: bool,
@@ -671,6 +682,7 @@ impl<P: NativeProvider> HostAdapter<P> {
             ended: None,
             retired: None,
             continuing: None, moved_from: None,
+            handover: None,
             native_expected: false,
             native_process: None,
             native_lost: false,
@@ -884,6 +896,10 @@ impl<P: NativeProvider> HostAdapter<P> {
     }
 }
 
+fn after_handover(context: Option<&str>, text: &str) -> String {
+    context.map_or_else(|| text.to_owned(), |context| format!("{context}\n\nCurrent input:\n{text}"))
+}
+
 /// What a daemon that takes an execution over finds of its host.
 pub enum Found {
     /// A host still runs: adopt it.
@@ -975,12 +991,12 @@ impl<P: NativeProvider> Adapter for HostAdapter<P> {
                 Action::Start {
                     cwd: directory.clone(),
                     input_id: native.message_id,
-                    prompt: self.configuration.worker.as_ref().and_then(|profile|profile.handoff_context.as_ref()).map_or_else(||text.clone(),|context|format!("{context}\n\nCurrent input:\n{text}")),
+                    prompt: after_handover(self.handover.as_deref().or_else(|| self.configuration.worker.as_ref().and_then(|profile| profile.handoff_context.as_deref())), &text),
                 }
             }
             Operation::Input => Action::Offer {
                 input_id: native.message_id,
-                prompt: text,
+                prompt: after_handover(self.handover.as_deref(), &text),
             },
         };
         self.command(invocation.command, action)

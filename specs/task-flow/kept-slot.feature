@@ -4,11 +4,13 @@ Feature: A task keeps its working slot until it ends or waits for another task
   A task that got a working slot owns it until it ends or waits for another task. While the task or
   Alondra does something for it (a turn, its own commands, continuous integration, a validation, the
   reading of its commit, a merge, a step Alondra takes), it uses the slot and counts as working.
-  While it waits for the user, or is stopped with nobody able to move it (its account's usage limit,
+  While it waits for the user with nothing of its own running, or is stopped with nobody able to move
+  it (its account's usage limit,
   a pause, the Mac's memory or disk, its provider's service), it lends the slot: it does not count as
   working, another task may work meanwhile, and the slot is still its own. When what stopped it ends,
   it goes on at once, ahead of everything that waits, even if more tasks than the limit work for a
-  while. With more tasks working than the limit, a task that owns a slot beyond the limit, counting
+  while; how that is read on the screens is the subject of `task-flow.slot`. With more tasks working
+  than the limit, a task that owns a slot beyond the limit, counting
   from the task that has owned its slot the longest, gives it back at its next pause: its turn ended
   and nothing of its own runs. Nothing that runs is cut. Whether a task uses its slot or lends it is
   read from the same situation every screen reads, so the gate and the screens count the same tasks.
@@ -73,14 +75,14 @@ Feature: A task keeps its working slot until it ends or waits for another task
     And task "t-h" of high priority waits for a slot
     When the user answers "t-a"
     Then "t-a" takes its turn in that same decision of the gate
-    And the gate counts 2 of 1 working and "t-h" gets no slot
+    And the gate counts 2 working tasks with a limit of 1 and "t-h" gets no slot
 
   @id:resumed-task-goes-on-at-once @unit
   Scenario: A task whose stop ended goes on at once
     Given the limit of working tasks is 1
     And task "t-a" lends its slot because the user paused it, and task "t-b" works
     When the user resumes "t-a"
-    Then "t-a" goes on in the next decision of the gate and the gate counts 2 of 1 working
+    Then "t-a" goes on in the next decision of the gate and the gate counts 2 working tasks with a limit of 1
 
   @id:return-waits-for-memory-and-disk @unit
   Scenario: A task whose host rested needs room on the Mac to go on
@@ -93,7 +95,7 @@ Feature: A task keeps its working slot until it ends or waits for another task
   @id:borrower-gives-the-slot-back @unit
   Scenario: The task that worked meanwhile gives the slot back at its next pause
     Given the limit of working tasks is 1
-    And the gate counts 2 of 1 working: "t-a", which came back from the user's answer, and "t-b", which got its slot after "t-a"
+    And the gate counts 2 working tasks: "t-a", which came back from the user's answer, and "t-b", which got its slot after "t-a"
     When the turn of "t-b" ends and Alondra owes it a message
     Then "t-b" owns no slot and the gate counts 1 of 1 working
     And that message waits for its turn
@@ -101,7 +103,7 @@ Feature: A task keeps its working slot until it ends or waits for another task
   @id:borrower-is-not-cut @unit
   Scenario: Nothing the borrower runs is cut
     Given the limit of working tasks is 1
-    And the gate counts 2 of 1 working: "t-a", which came back from the user's answer, and "t-b", which got its slot after "t-a"
+    And the gate counts 2 working tasks: "t-a", which came back from the user's answer, and "t-b", which got its slot after "t-a"
     When the turn of "t-b" ends while a command it handed Alondra runs
     Then that command keeps running and "t-b" owns its slot until the command ends
 
@@ -164,4 +166,4 @@ Feature: A task keeps its working slot until it ends or waits for another task
     Given the same generated histories
     When each step of each history is applied
     Then the tasks with an agent that the gate counts as working are the ones the header counts as working
-    And no task that waits for the user is counted as working
+    And no task that waits for the user with nothing of its own running is counted as working

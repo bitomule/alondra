@@ -34,7 +34,12 @@ pub(crate) fn settle_stall(domain: &mut DomainState, actor: &Actor, case_id: &In
         _ if domain.work_after_merge(task, domain.lifecycle(lifecycles, task)?).is_some() => Some(UNSETTLED_AFTER_MERGE.into()),
         _ => Some(UNSETTLED_DELIVERY.into()),
     };
-    let record = LifecycleRecord::Answered { card: case_id.clone(), input: domain.next_input(task), text };
+    let input = domain.next_input(task);
+    let record = if domain.cannot_start(task) {
+        LifecycleRecord::Resumed { card: case_id.clone(), input, text }
+    } else {
+        LifecycleRecord::Answered { card: case_id.clone(), input, text }
+    };
     domain.decide(lifecycles, task, record)
 }
 /// A delivery, a card of the node to the user or the user's word on its task means the task

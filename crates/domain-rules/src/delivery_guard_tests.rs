@@ -104,7 +104,7 @@ fn run(s: &mut DomainState, step: &Step, n: usize) {
         Step::TakeOver if task(s).stages.handover.is_some() => {
             let current = generation(s);
             if begin(s, &format!("stage-{n}")).is_ok() {
-                let _ = exec(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: current, resumes: false, ended_work: vec![], by_alondra: true });
+                let _ = exec(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: current, resumes: false, ended_work: vec![], by_alondra: true, end: None });
                 admit(s, &format!("agent-{n}"), current + 1);
             }
         }
@@ -137,7 +137,7 @@ fn run(s: &mut DomainState, step: &Step, n: usize) {
                 since, changed: if *changed { vec!["crates/billing/src/lib.rs".into()] } else { vec![] },
                 base: based.map(|apart| if apart { BASE.into() } else { HEADS[*head].into() }),
                 tip: tipped.then(|| BASE.into()), pr_base: Some(if *side { "side" } else { "main" }.into()), default_branch: Some("main".into()),
-                spec_changes: drift.iter().map(|approved| crate::SpecFileChange { path: "alondra.toml".into(), approved: *approved }).collect(),
+                spec_changes: drift.iter().map(|approved| crate::SpecFileChange { path: "alondra.toml".into(), approved: *approved, missing: false }).collect(),
                 uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
             };
             let _ = exec(s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
@@ -292,7 +292,7 @@ fn the_lifecycle_records_no_delivery_the_guard_refuses_whatever_path_asks_for_it
 fn a_branch_that_turns_specs_off_is_never_delivered_by_the_node_nor_for_it() {
     let mut s = with_pr();
     let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: false, owed: vec![], problems: vec![], since: None, changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()),
-        spec_changes: vec![crate::SpecFileChange { path: "alondra.toml".into(), approved: false }], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None };
+        spec_changes: vec![crate::SpecFileChange { path: "alondra.toml".into(), approved: false, missing: false }], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None };
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
     present(&mut s, "r1", vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEADS[0].into() }]);
     assert!(task(&s).final_presentation.is_none(), "the node's delivery is refused");

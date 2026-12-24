@@ -64,7 +64,7 @@
                 "key": "card:d1",
                 "kind": "view"
               },
-              "meta": "demo/app · github-port → main · 1 of 1 passed",
+              "meta": "demo/app · github-port → main · 0 of 1 passed, 1 running",
               "more": [
                 {
                   "attachments": false,
@@ -129,8 +129,8 @@
                 "style": "secondary"
               },
               "state": {
-                "text": "Ready to merge",
-                "tone": "success"
+                "text": "Checks running",
+                "tone": "info"
               },
               "timestamps": [
                 {
@@ -142,6 +142,25 @@
               "title": "Review the result",
               "title_is_separate": true,
               "type": "card"
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "checks",
+          "items": [
+            {
+              "items": [
+                {
+                  "name": "ci",
+                  "state": "pending"
+                }
+              ],
+              "summary": {
+                "text": "0 of 1 passed, 1 running",
+                "tone": "info"
+              },
+              "type": "checks"
             }
           ]
         },

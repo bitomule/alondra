@@ -1,5 +1,24 @@
 [
   {
+    "delivery": "background",
+    "device": "<phone>",
+    "payload": {
+      "alondra": {
+        "data_epoch": "<data_epoch>",
+        "kind": "retract",
+        "open": [
+          "d1",
+          "d2"
+        ],
+        "protocol": 1
+      },
+      "aps": {
+        "badge": 2
+      }
+    },
+    "with_sound": false
+  },
+  {
     "delivery": "badge",
     "device": "<phone>",
     "payload": {

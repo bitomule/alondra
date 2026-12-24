@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 
 pub(crate) const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 
-pub(crate) struct Home(crate::test_support::Directory);
+pub(crate) struct Home(pub(crate) crate::test_support::Directory);
 impl Drop for Home {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);

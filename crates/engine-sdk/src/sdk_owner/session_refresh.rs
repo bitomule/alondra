@@ -152,7 +152,7 @@ pub(super) fn refresh(domain: &dyn Runtime, task: &TaskId, provider: Provider, h
     if resumes && let Some(cause) = missing_history(domain, task, &stamp_conversation, host_directory, conversation) {
         let cause: alondra_domain_model::FreshSessionCause = cause.into();
         let why = format!("its session cannot open ({})", cause.key());
-        return renew(domain, task, host_directory, Anew::Fresh(cause), &why);
+        return renew(domain, task, host_directory, Anew::Fresh { cause, directory: None }, &why);
     }
     let now = alondra_core::now_millis();
     let mut found = None;

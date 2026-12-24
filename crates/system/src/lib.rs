@@ -12,6 +12,7 @@ extern crate alondra_foundation;
 
 pub mod antigravity_account;
 pub mod branch_refresh;
+pub mod suite_runs;
 pub mod broken_worktree;
 pub mod claude_account;
 pub mod claude_trust;
@@ -63,6 +64,7 @@ pub fn wire_with(registry: &Registry, claude_home: fn() -> PathBuf, rehearsal: b
     registry.provide::<dyn Worktrees>(Arc::new(GitWorktrees { claude_home }));
     registry.provide::<dyn alondra_engine_ports::spec_worktrees::SpecWorktrees>(Arc::new(spec_worktree::GitSpecWorktrees));
     registry.provide::<dyn alondra_engine_ports::branch_refresh::BranchRefresher>(Arc::new(branch_refresh::GitBranchRefresher));
+    registry.provide::<dyn alondra_engine_ports::suite_runs::SuiteRuns>(Arc::new(suite_runs::ProbataRuns));
     if rehearsal {
         registry.provide::<dyn Disk>(Arc::new(rehearsal::RoomyDisk));
         registry.provide::<dyn MachineProbe>(Arc::new(rehearsal::RoomyMac));
@@ -277,6 +279,9 @@ impl Worktrees for GitWorktrees {
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<alondra_engine_ports::worktrees::Recreated, LaunchError>> {
         Box::pin(launch_worktree::recreate(original, slug, branch))
     }
+    fn replace<'a>(&'a self, lost: &'a Path, slug: &'a str, branch: Option<&'a str>, root: Option<&'a alondra_core::options::WorktreesRoot>) -> Git<'a, Result<(PathBuf, alondra_engine_ports::worktrees::Recreated), LaunchError>> {
+        Box::pin(launch_worktree::replace(lost, slug, branch, root))
+    }
     fn is_broken(&self, dir: &Path) -> bool {
         broken_worktree::is_broken(dir)
     }
@@ -286,11 +291,17 @@ impl Worktrees for GitWorktrees {
     fn unlock<'a>(&'a self, dir: &'a Path) -> Git<'a, ()> {
         Box::pin(worktree::unlock(dir))
     }
+    fn locked_by_another(&self, dir: &Path) -> bool {
+        worktree::locked_by_another(dir)
+    }
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {
         Box::pin(worktree::remove_linked(top))
     }
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>> {
         Box::pin(launch_worktree::isolate_in(cwd, slug, known, pr_head, root))
+    }
+    fn isolate_subagent<'a>(&'a self, cwd: &'a Path, task: &'a str, name: &'a str, from_head: bool, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<PathBuf, LaunchError>> {
+        Box::pin(launch_worktree::isolate_subagent(cwd, task, name, from_head, root))
     }
     fn reopen<'a>(&'a self, cwd: &'a Path, slug: &'a str, original: &'a Path, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<(Workplace, bool), LaunchError>> {
         Box::pin(launch_worktree::reopen_in(cwd, slug, original, pr_head, root))

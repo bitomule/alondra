@@ -1086,32 +1086,32 @@ async fn checked_producer_command<H: DomainHost>(
         }
         steps.step("checking the presented pull requests on GitHub", client.verify_presentation(&envelope.command)).await?;
     }
-    if let (Principal::Agent { .. }, Command::PresentResult { task_id, interaction_id, is_final: true, .. }) = (&principal, &envelope.command)
+    if let (Principal::Agent { .. }, Command::PresentResult { task_id, interaction_id, targets, is_final: true, .. }) = (&principal, &envelope.command)
         && !host.domain().state().interactions.contains_key(interaction_id)
     {
-        let (checking, task) = (host.clone(), task_id.clone());
+        let (checking, task, targets) = (host.clone(), task_id.clone(), targets.clone());
         let refusal = steps.step("checking the task's specs", alondra_core::clock::spawn_blocking(move || {
             let state = checking.domain().state();
-            crate::spec_checks::delivery_refusal(checking.domain(), &state, &task)
+            crate::spec_checks::delivery_refusal(checking.domain(), &state, &task, &targets)
         })).await.unwrap_or_else(|_| Some(storage()));
         if let Some(refusal) = refusal {
             return Err(refusal);
         }
     }
     let mut delivered = None;
-    if let (Principal::Agent { .. }, Command::PresentResult { task_id, interaction_id, is_final: true, .. }) = (&principal, &envelope.command)
+    if let (Principal::Agent { .. }, Command::PresentResult { task_id, interaction_id, targets, is_final: true, .. }) = (&principal, &envelope.command)
         && !host.domain().state().interactions.contains_key(interaction_id)
     {
         let tips = match host.new_work_client() {
             Some(client) => steps.step("reading the base branches of the task's pull requests on GitHub", async { Ok::<_, DomainError>(client.base_heads(task_id).await) }).await?,
             None => Default::default(),
         };
-        let (checking, task, delivery) = (host.clone(), task_id.clone(), interaction_id.clone());
+        let (checking, task, delivery, targets) = (host.clone(), task_id.clone(), interaction_id.clone(), targets.clone());
         let read = alondra_core::clock::spawn_blocking(move || {
             let state = checking.domain().state();
             std::thread::scope(|scope| {
                 let shown = scope.spawn(|| crate::validation_checks::delivered(checking.domain(), &state, &task, &delivery));
-                let readings = crate::validation_checks::read_delivery(checking.domain(), &state, &task, &tips)?;
+                let readings = crate::validation_checks::read_delivery(checking.domain(), &state, &task, &targets, &tips)?;
                 Ok::<_, alondra_engine_ports::spec_reading::DeliveryUnread>((readings, shown.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))))
             })
         });

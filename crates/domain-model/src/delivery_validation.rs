@@ -7,7 +7,7 @@
 //! request for it), the lifecycle records the delivery only when [`DomainState::delivery_check`]
 //! says every delivered commit is read and holds a valid result of every check in its ledger,
 //! whoever recorded it, and the open round, if any, is recorded.
-use crate::specs::{drift_by_lines, Files, LineDrift};
+use crate::specs::{drift_by_lines, untouched, Files, LineDrift};
 use crate::validation::{RoundState, ValidationItem, ValidationRound, ValidationKind, ValidationState, MAX_SCOPE_FILES};
 use crate::{AmendmentState, DeliveryTarget, DomainError, DomainState, ExecutionRole, PrState, Task, TaskId};
 use serde::{Deserialize, Serialize};
@@ -29,6 +29,10 @@ pub struct SpecFileChange {
     /// The user approved a version of it, and the commit holds another.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub approved: bool,
+    /// The commit holds the approved file as its base does, and no pull request of the task carries
+    /// the change the user approved.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub missing: bool,
 }
 
 /// The ledger of a project Probata reads, which lives in git outside every branch, and what
@@ -189,10 +193,18 @@ impl Deliverer {
     }
 }
 
-/// What a delivery whose branch holds spec files the user did not approve is told, by whether its
-/// task has stages.
-pub fn specs_differ_text(unapproved: &[String], other: &[String], staged: bool) -> String {
+/// What a delivery whose branch holds spec files the user did not approve, or lacks approved ones,
+/// is told, by whether its task has stages.
+pub fn specs_differ_text(unapproved: &[String], other: &[String], missing: &[String], staged: bool) -> String {
     let mut parts = vec![];
+    if !missing.is_empty() {
+        parts.push(format!(
+            "no pull request of this task carries these approved spec files, whose change still applies over the base branch: {}. Commit each as approved in one of the task's pull requests, or ask for a change of specs that leaves it out",
+            listed(missing)));
+    }
+    if unapproved.is_empty() && other.is_empty() {
+        return format!("Nothing was presented: {}.", parts.join("; "));
+    }
     if !unapproved.is_empty() {
         parts.push(format!("these spec files changed without the user's approval: {}", listed(unapproved)));
     }
@@ -208,20 +220,35 @@ pub fn specs_differ_text(unapproved: &[String], other: &[String], staged: bool) 
 }
 
 /// A worktree of a task as its delivery reads it: the files of its head and those where it leaves
-/// its base branch.
-pub type DeliveredTree = (Box<dyn Files + Send + Sync>, Box<dyn Files + Send + Sync>);
+/// its base branch, and the pull request (`owner/repo#N`) at that head, if any.
+pub struct DeliveredTree {
+    pub head: Box<dyn Files + Send + Sync>,
+    pub base: Box<dyn Files + Send + Sync>,
+    pub pull_request: Option<String>,
+}
+
+/// `file` as a refusal names it, with the pull request that holds it when it is known.
+fn held_by(file: String, pull_request: Option<&str>) -> String {
+    match pull_request {
+        Some(pull_request) => format!("{file} in pull request {pull_request}"),
+        None => file,
+    }
+}
 
 impl DomainState {
     /// Why the final delivery of `task` cannot be taken for the spec files of `trees`, if it
     /// cannot: a tree cannot be read, its settings cannot, or it changed a spec, boundary or
-    /// decision the user never approved, or holds an approved one otherwise than approved.
-    pub fn specs_delivery_refusal(&self, task: &Task, trees: impl IntoIterator<Item = Result<DeliveredTree, DomainError>>) -> Option<DomainError> {
+    /// decision the user never approved, or holds an approved one otherwise than approved. An
+    /// approved file a tree holds as its base does is refused only when it is `owed`, given its path
+    /// and that base.
+    pub fn specs_delivery_refusal(&self, task: &Task, trees: impl IntoIterator<Item = Result<DeliveredTree, DomainError>>, owed: &dyn Fn(&str, &dyn Files) -> bool) -> Option<DomainError> {
         let allowed = self.allowed_specs(task);
         let before = self.allowed_before(task);
         let mut unapproved = vec![];
         let mut other = vec![];
+        let mut missing = std::collections::BTreeSet::new();
         for tree in trees {
-            let (head, base) = match tree {
+            let DeliveredTree { head, base, pull_request } = match tree {
                 Ok(tree) => tree,
                 Err(refusal) => return Some(refusal),
             };
@@ -230,18 +257,24 @@ impl DomainState {
                     "Nothing was presented: the project's alondra.toml cannot be read ({}). Fix it and present the result again: a broken settings file never turns specs off.",
                     problem.located()))),
                 Ok((found, lines)) => {
+                    let pull_request = pull_request.as_deref();
+                    let untouched = untouched(&*head, &*base, &found);
+                    missing.extend(untouched.iter().filter(|path| owed(path, &*base))
+                        .map(|path| lines.iter().find(|line| line.path == *path).map_or_else(|| path.clone(), LineDrift::named)));
                     for drift in found {
-                        if lines.iter().any(|line| line.path == drift.path) {
+                        if untouched.contains(&drift.path) || lines.iter().any(|line| line.path == drift.path) {
                             continue;
                         }
-                        if drift.approved { other.push(drift.path) } else { unapproved.push(drift.path) }
+                        let named = held_by(drift.path, pull_request);
+                        if drift.approved { other.push(named) } else { unapproved.push(named) }
                     }
-                    other.extend(lines.iter().map(LineDrift::described));
+                    other.extend(lines.iter().filter(|line| !untouched.contains(&line.path)).map(LineDrift::described).map(|line| held_by(line, pull_request)));
                 }
             }
         }
-        (!unapproved.is_empty() || !other.is_empty())
-            .then(|| DomainError::new("specs_differ", specs_differ_text(&unapproved, &other, task.stages.staged)))
+        let missing: Vec<String> = missing.into_iter().collect();
+        (!unapproved.is_empty() || !other.is_empty() || !missing.is_empty())
+            .then(|| DomainError::new("specs_differ", specs_differ_text(&unapproved, &other, &missing, task.stages.staged)))
     }
 }
 
@@ -302,13 +335,16 @@ pub enum DeliveryCheck {
     /// Alondra has no current reading of these commits.
     Unread(Vec<String>),
     /// A pull request targets a base branch other than the one a task in stages delivers to: the
-    /// repository's default branch, or the branch of the task it is stacked on.
+    /// repository's default branch, the branch of the task it is stacked on, or that of another
+    /// pull request of its own.
     UnexpectedBase { number: u64, base: String, expected: Vec<String> },
     /// A delivered commit is already on its pull request's base branch: nothing in it is the
     /// task's work, and nothing in it was compared with anything.
     OnBase(Vec<String>),
-    /// A delivered commit holds spec files otherwise than its base or the user approved them.
-    SpecsDiffer { unapproved: Vec<String>, other: Vec<String> },
+    /// A delivered commit holds spec files otherwise than its base or the user approved them, each
+    /// named with its pull request, or no pull request of the task carries the approved ones of
+    /// `missing`.
+    SpecsDiffer { unapproved: Vec<String>, other: Vec<String>, missing: Vec<String> },
     /// A delivered commit changes files no spec covers.
     FilesWithoutSpec { paths: Vec<String>, total: u32 },
     /// A decision about the specs still waits for its author or the user: a change of them, or how the
@@ -347,6 +383,12 @@ const LISTED_IN_REFUSAL: usize = 20;
 const SHARED_WAY_OUT: &str = "`alondra spec run` runs the tests and record_validation writes each judgment to the ledger; ask the user with `ask` and `judges` for the ones a person gives. \
     Record the results of each component together in one call of record_validation with `results` and deliver again: nothing of the ledger is committed.";
 
+/// Where a task in stages delivers, given the branches Alondra knows it may target.
+pub fn bases_text(expected: &[String]) -> String {
+    let known = if expected.is_empty() { "the repository's default branch".to_owned() } else { expected.join(" or ") };
+    format!("{known}, or to the branch of another pull request of the same task, open or merged")
+}
+
 fn named(items: &[ValidationItem]) -> Vec<String> {
     items.iter().map(|item| format!("{} ({})", item.subject, item.kind.as_str())).collect()
 }
@@ -375,11 +417,11 @@ impl DeliveryCheck {
                 "Nothing was presented: Alondra has not read the delivered commit ({}) with the spec engine yet. Present the result again: Alondra reads it first.", listed(commits))),
             Self::UnexpectedBase { number, base, expected } => ("pr_base_unexpected", format!(
                 "Nothing was presented: pull request #{number} targets {base}, and a task in stages delivers to {}. Point the pull request at that branch and present it again.",
-                if expected.is_empty() { "the repository's default branch".to_owned() } else { expected.join(" or ") })),
+                bases_text(expected))),
             Self::OnBase(commits) => ("commit_on_base", format!(
                 "Nothing was presented: the delivered commit ({}) is already on its pull request's base branch as GitHub reports it, so nothing in it is the task's work. Push the task's commits to its pull request and present it again.",
                 listed(commits))),
-            Self::SpecsDiffer { unapproved, other } => ("specs_differ", specs_differ_text(unapproved, other, who.staged)),
+            Self::SpecsDiffer { unapproved, other, missing } => ("specs_differ", specs_differ_text(unapproved, other, missing, who.staged)),
             Self::FilesWithoutSpec { paths, total } => ("files_without_spec", files_without_spec_text(paths, *total, who.shared_ledger)),
             Self::SpecChangeOpen => ("spec_change_open",
                 "Nothing was presented: a decision about the specs still waits for its author or the user. The work is delivered once it is settled.".to_owned()),
@@ -538,6 +580,26 @@ impl DomainState {
         })
     }
 
+    /// The spec files the delivered commits hold unlike their base or the approved ones, each with
+    /// the pull request of its commit, and the approved ones no pull request of the task carries.
+    fn specs_differ(&self, commits: &[(String, Option<crate::PrId>)], read: &[&CommitReading]) -> Option<DeliveryCheck> {
+        let (mut unapproved, mut other, mut missing) = (vec![], vec![], std::collections::BTreeSet::new());
+        for reading in read {
+            let pr = commits.iter().find(|(commit, _)| *commit == reading.commit).and_then(|(_, pr)| self.pull_requests.get(pr.as_ref()?));
+            let pr = pr.map(|pr| format!("{}#{}", pr.repository, pr.number));
+            for change in &reading.spec_changes {
+                if change.missing {
+                    missing.insert(change.path.clone());
+                } else {
+                    let list = if change.approved { &mut other } else { &mut unapproved };
+                    list.push(held_by(change.path.clone(), pr.as_deref()));
+                }
+            }
+        }
+        (!unapproved.is_empty() || !other.is_empty() || !missing.is_empty())
+            .then(|| DeliveryCheck::SpecsDiffer { unapproved, other, missing: missing.into_iter().collect() })
+    }
+
     /// Where a delivery of `task_id` carrying `targets` stands against its validation.
     pub fn delivery_check(&self, task_id: &TaskId, targets: &[DeliveryTarget]) -> DeliveryCheck {
         let Some(task) = self.tasks.get(task_id) else { return DeliveryCheck::NotGated };
@@ -565,7 +627,7 @@ impl DomainState {
                 continue;
             }
             let expected = self.expected_bases(task);
-            if !expected.contains(&pr.base) {
+            if !expected.contains(&pr.base) && !self.on_own_stack(task, &pr.host, &pr.repository, &pr.base) {
                 return DeliveryCheck::UnexpectedBase { number: pr.number, base: pr.base.clone(), expected };
             }
         }
@@ -581,10 +643,8 @@ impl DomainState {
         if !on_base.is_empty() {
             return DeliveryCheck::OnBase(on_base);
         }
-        let (unapproved, other): (Vec<&SpecFileChange>, Vec<&SpecFileChange>) = read.iter().flat_map(|reading| &reading.spec_changes).partition(|change| !change.approved);
-        if !unapproved.is_empty() || !other.is_empty() {
-            let paths = |changes: Vec<&SpecFileChange>| changes.into_iter().map(|change| change.path.clone()).collect();
-            return DeliveryCheck::SpecsDiffer { unapproved: paths(unapproved), other: paths(other) };
+        if let Some(check) = self.specs_differ(&commits, &read) {
+            return check;
         }
         if let Some(check) = Self::files_without_spec(task, targets) {
             return check;
@@ -739,6 +799,14 @@ impl DomainState {
         expected.sort();
         expected.dedup();
         expected
+    }
+
+    /// Whether `base`, in the repository `repository` of `host`, is the branch of another pull
+    /// request of `task` that was not closed without merging: a task stacks its own pull requests.
+    pub fn on_own_stack(&self, task: &Task, host: &str, repository: &str, base: &str) -> bool {
+        let normalized = crate::normalize_pr_repository;
+        self.task_prs(task).any(|pr| pr.state != PrState::Closed && pr.branch.as_deref() == Some(base)
+            && pr.host == host && normalized(&pr.repository) == normalized(repository))
     }
 
     /// The spec files the user approved for `task`, and for the task it is stacked on: what its
