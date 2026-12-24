@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "45e3109d00617b7a9ab93bc68fa14b7b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "direct-connection/hello/late-hello-is-not-answered",
+          "digest": "9c5f05eaa5230a3e5e24874ac2567ff5ce9fdbdba85cbfae18844bee02118eeb"
+        },
+        {
+          "role": "child",
+          "id": "direct-connection/hello/paired-device-is-served",
+          "digest": "930c606af55f328855a4a56f7830c3c2c09839b4909ea2cd30b48e6cbcaac903"
+        },
+        {
+          "role": "child",
+          "id": "direct-connection/hello/silent-connection-is-closed",
+          "digest": "cc966f93b67588d9d460f9cdb061ceffa216250286700659e16dcbaad20d8052"
+        },
+        {
+          "role": "child",
+          "id": "direct-connection/hello/silent-connections-leave-room",
+          "digest": "8ab8c97988b3d2effc8217c61c64503d237157b826876a4b15544568b95d32d5"
+        },
+        {
+          "role": "child",
+          "id": "direct-connection/hello/unproven-hello-is-refused",
+          "digest": "58ae535f06f020602729d686b2cc7a05ac4226fc57417d9a145a3a6fbacb1145"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
