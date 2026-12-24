@@ -4,7 +4,7 @@
 use crate::Runtime;
 use crate::hosts::Launched;
 use crate::node_close::{Answer, CloseOutcome, Sessions};
-use alondra_core::accounts::{AccountId, Provider};
+use alondra_core::accounts::{AccountId, AccountKey, Provider};
 use alondra_core::model_selection::{SelectionDecision, TaskSelection};
 use alondra_core::{Millis, Node};
 use alondra_domain_model::{AgentId, DomainError, DomainState, StartFacts, TaskId};
@@ -138,5 +138,7 @@ pub trait SdkEngine: Send + Sync {
     fn context_observed(&self, runtime: &dyn Runtime, task: &TaskId, provider: Provider, observation: &OrderedObservation, at: Millis) -> Option<SessionStart>;
     fn forget_context(&self, runtime: &dyn Runtime, task: &TaskId);
     fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<LastRequest>;
+    /// The last context window a session of `account` asked to run `model` reported for it.
+    fn reported_window(&self, runtime: &dyn Runtime, account: &AccountKey, model: &str) -> Option<u64>;
 
 }

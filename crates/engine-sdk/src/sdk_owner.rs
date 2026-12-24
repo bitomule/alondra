@@ -685,10 +685,11 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     let binding = binding_for(&*rules_of(&*domain, provider)?, backend, capabilities, &launch.account, crate::domain_store::generation_provider(&state, &AccountKey { provider, account: launch.account.clone() }))?;
     let mut configuration = configuration(&*domain, backend, &binding, &launch.directory, &agent.0, true, Some(worker_profile(&launch.plugin, &launch.options, &launch.directory)?))?;
     let mut resumed = None;
+    let mut handover = None;
     if let Some(Continuation::Transition { id }) = &continuation {
         let (prepared, conversation, session) = crate::provider_transition::retained_handoff(&*domain, &launch.task, id).map_err(|error|Failed::new(error.message))?;
         let profile = configuration.worker.as_mut().ok_or_else(||Failed::new("The transfer has no worker profile".into()))?;
-        if session.is_none() { profile.handoff_context = Some(prepared.context); }
+        if session.is_none() { handover = Some(prepared.context); }
         if let Some(folder) = conversation.as_deref().and_then(std::path::Path::parent) {
             read_also(&mut profile.settings, folder);
         }
@@ -706,6 +707,10 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
     configuration.native_environment.extend(node_environment(domain.home(), &agent, capability.expose_for_child_environment()));
     let mut worker = Worker::configured(&*domain, binding.clone(), configuration)?;
+    if let Some(context) = handover {
+        // With the first input, never in the host's startup data, which takes 64 KiB at most.
+        worker.hand_over(context);
+    }
     if let Some(session) = continuation.as_ref().and_then(Continuation::session).or(resumed.as_deref()) {
         worker.continue_session(session).map_err(adapter("continuing the node's session"))?;
     }

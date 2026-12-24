@@ -303,6 +303,8 @@ pub trait LiveReports: Send + Sync {
     fn context_observed(&self, runtime: &dyn Runtime, task: &TaskId, event: alondra_provider_contract::ContextEvent, at: Millis) -> Option<crate::sdk::SessionStart>;
     fn forget_context(&self, runtime: &dyn Runtime, task: &TaskId);
     fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<crate::sdk::LastRequest>;
+    /// The last context window a session of `account` asked to run `model` reported for it.
+    fn reported_window(&self, runtime: &dyn Runtime, account: &alondra_core::accounts::AccountKey, model: &str) -> Option<u64>;
     fn context_used(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<crate::live_view::Used>;
     /// How far the contexts the tasks used changed, counted.
     fn contexts_version(&self, runtime: &dyn Runtime) -> u64;

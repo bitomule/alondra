@@ -179,7 +179,7 @@ pub(crate) fn resume_elsewhere(domain:&dyn Runtime,task:&TaskId)->bool{
 
 /// What a resumed session starts from: the conversation it resumes, and nothing Alondra writes.
 fn resumed_context()->PreparedHandoff{
-    PreparedHandoff{context:String::new(),new_input:alondra_domain_model::MOVED_ON.into(),digest:vec![],references:vec![],coverage:Default::default(),omitted_items:0,estimated_context_tokens:0,destination_window_known:false}
+    PreparedHandoff{context:String::new(),new_input:alondra_domain_model::MOVED_ON.into(),digest:vec![],references:vec![],coverage:Default::default(),omitted_items:0,estimated_context_tokens:0,destination_window_known:false,destination_window:None}
 }
 
 /// Whether a move holds the task: no node but the one it moves to may start for it.
@@ -312,12 +312,12 @@ fn branch_of(directory:&str)->Option<String>{
 /// task's complete records and the plan written beside the conversation file to read on demand.
 fn refresh_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path,canonical:&str,entries:&[ContextEntry],window:Option<u64>)->Result<PreparedHandoff,StoreError>{
     let task=state.tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
-    let from=FilesHandoff{directory:&plan.source.directory,conversation_file:plan.conversation_file.as_deref(),returned:plan.conversation_file.is_none() && task.stages.returned};
+    let from=FilesHandoff{directory:&plan.source.directory,conversation_file:plan.conversation_file.as_deref(),returned:plan.conversation_file.is_none() && task.stages.returned,moved:false};
     files_handoff(state,task,home,&from,canonical,entries,"Continue this Alondra task.",window)
 }
 /// Where a handoff that names files starts: the worktree, the conversation file of the session
-/// before when there is one, and whether delivered work came back.
-struct FilesHandoff<'a>{directory:&'a str,conversation_file:Option<&'a std::path::Path>,returned:bool}
+/// before when there is one, and whether delivered work came back or the task moved.
+struct FilesHandoff<'a>{directory:&'a str,conversation_file:Option<&'a std::path::Path>,returned:bool,moved:bool}
 /// A handoff of bounded size that names the task's records and its approved plan, written to the
 /// task's private folder (or beside the conversation file), instead of carrying them.
 #[allow(clippy::too_many_arguments)]
@@ -346,22 +346,51 @@ fn files_handoff(state:&DomainState,task:&alondra_domain_model::Task,home:&std::
         last_assistant_message:entries.iter().rev().find(|entry|entry.item.source==alondra_store::ContextSource::Assistant).map(|entry|entry.item.content.clone()),
         records_file,conversation_file:from.conversation_file.map(|conversation|conversation.display().to_string()),
         returned:from.returned,
+        moved:from.moved,
     };
     let through=entries.last().map(|entry|entry.reference.clone());
     alondra_store::prepare_refresh_handoff(&parts,new_input,through,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
 }
-/// The context the new execution of `plan` starts from: the task's canonical context and its
-/// retained public records, within the window of the model it starts with.
-fn handoff(owner:&mut dyn OwnerJournal,plan:&Plan,home:&std::path::Path)->Result<PreparedHandoff,StoreError>{
+/// The context window of `model` on `account`: the one the account's catalog gives or, when it
+/// gives none, the last one a session of that account reported for that model.
+fn window(domain:&dyn Runtime,state:&DomainState,account:&AccountKey,model:&str)->Option<u64>{
+    state.model_catalogs.iter().find(|catalog|&catalog.account==account)
+        .and_then(|catalog|catalog.models.iter().find(|candidate|candidate.model==model)).and_then(|model|model.context_window)
+        .or_else(||domain.engine().reported_window(account,model))
+}
+/// What of a record goes with the first input of a moved task: a host takes an input of 1 MiB once
+/// encoded, so a longer record goes to a file though the model would hold it.
+const INLINE_RECORD_BYTES:usize=512*1024;
+/// The context the new execution of `plan` starts from, within the window of the model it starts
+/// with: the packet of a role for a change of role and for every session of a validator; for any
+/// other, the task's canonical context and its retained public records, or files that hold them
+/// when they do not fit.
+fn handoff(owner:&mut dyn OwnerJournal,plan:&Plan,domain:&dyn Runtime)->Result<PreparedHandoff,StoreError>{
     let whole=owner.state().with_details_for(&plan.task)?.into_owned();
     let task=whole.tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
-    if plan.kind==Kind::Stage{return stage_handoff(&whole,plan,home)}
+    let home=domain.home();
+    let window=window(domain,&whole,&plan.target_account,&plan.target_model.model.model);
+    let role=if plan.kind==Kind::Stage{Some(plan.role.ok_or_else(||failure("A change of role names the role it hands over to"))?)}else{validating(task)};
+    if let Some(role)=role{return role_handoff(&whole,task,role,&plan.source.directory,window,home)}
     let canonical=critical_context(&whole,task)?;
     let (entries,coverage)=retained_entries(&*owner,&plan.task)?;
     if plan.source.selection.as_ref().and_then(|selection|selection.effective.as_ref()).is_none(){return Err(failure("This older execution has no complete retained public history; continue its current native session").into())}
-    let window=whole.model_catalogs.iter().find(|catalog|catalog.account==plan.target_account).and_then(|catalog|catalog.models.iter().find(|model|model.model==plan.target_model.model.model)).and_then(|model|model.context_window);
     if plan.kind==Kind::Refresh{return refresh_handoff(&whole,plan,home,&canonical,&entries,window)}
-    alondra_store::prepare_context_handoff(&canonical,"Continue this Alondra task from its public records. The user changed its provider or model. Preserve completed work and answer through Alondra.",&entries,&coverage,None,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
+    let new_input="Continue this Alondra task from its public records. The user changed its provider or model. Preserve completed work and answer through Alondra.";
+    let prepared=alondra_store::prepare_context_handoff(&canonical,new_input,&entries,&coverage,None,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS});
+    match prepared{
+        Ok(prepared) if prepared.context.len()<=INLINE_RECORD_BYTES=>Ok(prepared),
+        Ok(_)|Err(alondra_store::HandoffError::CriticalContextTooLarge{..})=>{
+            let from=FilesHandoff{directory:&plan.source.directory,conversation_file:None,returned:false,moved:true};
+            files_handoff(&whole,task,home,&from,&canonical,&entries,new_input,window)
+        }
+        Err(error)=>Err(failure(handoff_refusal(error)).into()),
+    }
+}
+/// The validator's role when the task's current execution plays it: every session of it starts
+/// from its packet, never from the task's record or a conversation.
+fn validating(task:&alondra_domain_model::Task)->Option<ExecutionRole>{
+    task.stages.role().filter(|role|*role==ExecutionRole::Validator)
 }
 /// Every public record the task retains, in order, and how complete they are.
 fn retained_entries(owner:&dyn OwnerJournal,task:&TaskId)->Result<(Vec<ContextEntry>,alondra_store::HistoryCoverage),StoreError>{
@@ -379,35 +408,35 @@ fn retained_entries(owner:&dyn OwnerJournal,task:&TaskId)->Result<(Vec<ContextEn
 /// What a node starts from when its provider no longer holds its native session: as after a reset,
 /// the task's records and approved plan written to the task's private folder and a handoff of
 /// bounded size that names them, so it fits the host's startup data however long the task's
-/// history is.
+/// history is. A validator starts from its packet, as in every other start.
 pub(crate) fn forgotten_session_handoff(domain:&dyn Runtime,task:&TaskId,account:&AccountKey,model:Option<&str>,directory:&str)->Result<String,DomainError>{
     let home=domain.home().to_path_buf();
     domain.own(scope(domain)?,|owner|{
         let whole=owner.state().with_details_for(task)?;
         let state=whole.as_ref();
         let task=state.tasks.get(task).ok_or_else(||failure("Task missing"))?;
+        let window=model.and_then(|model|window(domain,state,account,model));
+        if let Some(role)=validating(task){
+            let prepared=role_handoff(state,task,role,directory,window,&home)?;
+            return Ok(format!("{}\n{}",prepared.context,prepared.new_input))
+        }
         let canonical=critical_context(state,task)?;
         let (entries,_)=retained_entries(&*owner,&task.id)?;
-        let window=state.model_catalogs.iter().find(|catalog|&catalog.account==account)
-            .and_then(|catalog|catalog.models.iter().find(|candidate|Some(candidate.model.as_str())==model)).and_then(|model|model.context_window);
-        let from=FilesHandoff{directory,conversation_file:None,returned:false};
+        let from=FilesHandoff{directory,conversation_file:None,returned:false,moved:false};
         let prepared=files_handoff(state,task,&home,&from,&canonical,&entries,"Continue this Alondra task. The provider no longer holds the session this node ran in. Preserve completed work and answer through Alondra.",window)?;
         Ok(format!("{}\n{}",prepared.context,prepared.new_input))
     }).map_err(store_failure).map(|(value,_)|value)
 }
-/// What a stage's new execution starts from: the packet Alondra writes for its role, never the
-/// conversation before it. The approved plan, the task's record and the specs a project keeps out
-/// of the repository go to the task's folder in `home`, written again on every attempt, and the
-/// packet names them.
-fn stage_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path)->Result<PreparedHandoff,StoreError>{
+/// What a new execution that plays `role` in `directory` starts from: the packet Alondra writes for
+/// it, never the conversation before it. The files the packet names go to the task's folder in
+/// `home`, written again on every attempt.
+fn role_handoff(state:&DomainState,task:&alondra_domain_model::Task,role:ExecutionRole,directory:&str,window:Option<u64>,home:&std::path::Path)->Result<PreparedHandoff,StoreError>{
     use alondra_engine_kernel_api::stage_packet::{self,StageFileBody};
-    let task=state.tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
-    let role=plan.role.ok_or_else(||failure("A change of role names the role it hands over to"))?;
     let missing=|missing:Vec<String>|failure(format!("Critical task context is missing: {}",missing.join(", ")));
     let folder=alondra_engine_ports::files_retention::task_scratch(home,&task.id.0).ok_or_else(||failure("The task has no folder of its own"))?;
-    let packet=stage_packet::stage_packet(state,task,role,&plan.source.directory,branch_of(&plan.source.directory).as_deref(),&folder.display().to_string()).map_err(missing)?;
+    let packet=stage_packet::stage_packet(state,task,role,directory,branch_of(directory).as_deref(),&folder.display().to_string()).map_err(missing)?;
     let images=alondra_engine_ports::kept_images::HomeImages::new(home);
-    for file in stage_packet::stage_files(state,task).map_err(missing)?{
+    for file in stage_packet::stage_files(state,task,role).map_err(missing)?{
         let bytes=match file.body{
             StageFileBody::Text(text)=>text.into_bytes(),
             StageFileBody::Spec(alondra_domain_model::specs::SpecContent::Text(text))=>text.clone().into_bytes(),
@@ -421,8 +450,7 @@ fn stage_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path)->Result<Pr
         if let Some(parent)=path.parent(){std::fs::create_dir_all(parent).map_err(|error|failure(format!("The task's folder could not be made: {error}")))?;}
         alondra_foundation::save::atomic(&path,&bytes).map_err(|error|failure(format!("{} could not be written: {error}",file.path)))?;
     }
-    let window=state.model_catalogs.iter().find(|catalog|catalog.account==plan.target_account).and_then(|catalog|catalog.models.iter().find(|model|model.model==plan.target_model.model.model)).and_then(|model|model.context_window);
-    alondra_store::prepare_context_handoff(&packet,&stage_input(role),&[],&alondra_store::HistoryCoverage::default(),None,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS})
+    alondra_store::prepare_packet_handoff(&packet,&stage_input(role),HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS})
         .map_err(|error|failure(handoff_refusal(error)).into())
 }
 /// Starts, when it is due, the change of role the staged task owes: the account and model of its
@@ -498,7 +526,7 @@ fn stage_drained(domain:&dyn Runtime,plan:&Plan)->Result<bool,DomainError>{
 }
 fn prepare_context(domain:&dyn Runtime,plan:&Plan)->Result<PreparedHandoff,DomainError>{
     domain.own(scope(domain)?,|owner|{
-        let prepared=handoff(owner,plan,domain.home())?;
+        let prepared=handoff(owner,plan,domain)?;
         if let Some(through)=&prepared.coverage.through{owner.pin_context(&plan.id,through)?;}
         owner.provider_transition_phase(&plan.id,Phase::SourceFenced,Phase::ContextReady,serde_json::to_value(&prepared).map_err(failure)?)?;
         Ok(prepared)
@@ -516,20 +544,21 @@ pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},Fresh{ca
 /// change holds it meanwhile, and keeps why Claude lost its session's history. Nothing is
 /// requested when the handoff could not be prepared now, nor in place of a session whose history
 /// is missing that never started a turn: a new one would not start either.
-pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,task:&TaskId,host_directory:std::path::PathBuf,anew:Anew)->Result<String,StoreError>{
+pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,domain:&dyn Runtime,task:&TaskId,host_directory:std::path::PathBuf,anew:Anew)->Result<String,StoreError>{
     let (reason,conversation_file,missing,moved_to)=match anew{
         Anew::CacheExpired{conversation_file}=>("The prompt cache of the conversation expired",Some(conversation_file),None,None),
         Anew::Fresh{cause,directory}=>(fresh_reason(&cause),None,Some(cause),directory),
         Anew::WorkReturned=>("Delivered work came back: its new round starts in a new session",None,None,None),
     };
     if missing.is_some() && moved_to.is_none() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
+    let conversation_file=conversation_file.filter(|_|owner.state().tasks.get(task).is_none_or(|held|validating(held).is_none()));
     let mut source=owner.selection_source(task,host_directory)?;
     if let Some(folder)=moved_to{source.directory=folder;}
     let intent=source.selection.clone().ok_or_else(||failure("The task has no model selection"))?;
     let target_model=intent.effective.clone().ok_or_else(||failure("The execution's model is unknown"))?;
     let plan=Plan{id:format!("refresh-{}",alondra_foundation::random_hex(16)),kind:Kind::Refresh,task:task.clone(),expected_selection:owner.state().task_selection_stamp(task).unwrap_or_default(),
         target_account:source.account.clone(),target_model,intent,reason:reason.into(),conversation_file,role:None,resume_session:None,source};
-    handoff(owner,&plan,home)?;
+    handoff(owner,&plan,domain)?;
     owner.validate_selection_source(&plan)?;
     if let Some(cause)=missing{
         let command=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:owner.state().data_epoch.clone(),command_id:format!("{}-fresh",plan.id).as_str().into(),expected_revision:0,

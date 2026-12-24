@@ -116,11 +116,11 @@ fn ask_for_a_new_session(slice: &Slice, cause: FreshSessionCause) -> String {
     let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
     let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
     let host_state = host_directory(slice);
-    let (id, _) = runtime.own(scope, |owner| crate::provider_transition::request_refresh(owner, runtime.home(), &task, host_state.clone(), crate::provider_transition::Anew::Fresh { cause: cause.clone(), directory: None })).unwrap();
+    let (id, _) = runtime.own(scope, |owner| crate::provider_transition::request_refresh(owner, &*runtime, &task, host_state.clone(), crate::provider_transition::Anew::Fresh { cause: cause.clone(), directory: None })).unwrap();
     id
 }
 
-fn lose_the_transcript(slice: &Slice, directory: &Path, session: &str) {
+pub(in crate::sdk_owner::tests) fn lose_the_transcript(slice: &Slice, directory: &Path, session: &str) {
     let transcript = alondra_engine_ports::claude_history::transcript(&slice.backend.native_environment, session, directory).expect("the session's transcript");
     std::fs::remove_file(transcript).unwrap();
     slice.hosts.forget(session);
@@ -779,7 +779,7 @@ fn refuse_launches(slice: &Slice, refusal: alondra_engine_ports::agent_host::Lau
 
 /// The Claude account "Work", signed in beside the task's own, with a model the task can run there.
 #[cfg(not(feature = "real-hosts"))]
-fn work_account_too(slice: &Slice) {
+pub(in crate::sdk_owner::tests) fn work_account_too(slice: &Slice) {
     std::fs::write(alondra_core::options::path_in(&slice._home), "[[accounts.claude]]\nid = \"work\"\nname = \"Work\"\n").unwrap();
     std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(slice._home.join("accounts/work")).unwrap();
     slice.accounts_seen("accounts-with-a-second-one", alondra_core::accounts::AccountState::SignedIn);
