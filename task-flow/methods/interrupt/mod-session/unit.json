@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4c55e374e8f22ac8056fdecdcbf20d49",
+      "fingerprint": "e02319022a02ed4d69760743655158dc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_delivery.rs",
-          "digest": "ee1883df90179ed9c82bd159e5c27174"
+          "digest": "d470f4ef609748c7aa7946d2289db4b9"
         },
         {
           "role": "implementation",
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "f4ea0489c51b86fc394fe15cd8377e81"
+          "digest": "5a0b4ca25ab7855300dc63543013e3b6"
         },
         {
           "role": "implementation",
@@ -179,7 +179,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/validation_tests.rs",
-          "digest": "49ed9ea9c31ad16044adff5c934024cf"
+          "digest": "1b7ebc9b3c055343429d975b1bfb5c61"
         },
         {
           "role": "implementation",
@@ -194,7 +194,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "bff0e9abb2e7e3da0584302824779170"
+          "digest": "fbdcfa38af097294414a032779bd72df"
         },
         {
           "role": "implementation",
@@ -234,7 +234,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
-          "digest": "6ab4e60b15abae866b699969a2f466ae"
+          "digest": "11bf31da4368add5df385b785d02c19b"
         },
         {
           "role": "implementation",
@@ -244,7 +244,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/release_tests.rs",
-          "digest": "a023167218e3ca822d805a1449e5a37e"
+          "digest": "42ed66e0088b430b4f10f895e3e8151f"
         },
         {
           "role": "implementation",
@@ -372,6 +372,11 @@
           "digest": "27960f29147fdb5ab1edefdfc0275eea"
         }
       ]
+    },
+    {
+      "fingerprint": "4c55e374e8f22ac8056fdecdcbf20d49",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ae5c292512c09e2e2e2b48177c6b64c7",
@@ -680,11 +685,6 @@
     },
     {
       "fingerprint": "e8aaefd0983294d548b3f7cd2cfea9ae",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "217eda52b1785554429fd81d2662e9a4",
       "verdict": "met",
       "evidence": []
     }

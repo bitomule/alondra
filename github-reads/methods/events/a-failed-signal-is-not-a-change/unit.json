@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1d733a9b2803eaa74ff85dbf7349c804",
+      "fingerprint": "40ca0b56e7aa54a4f3814114dc2f112b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/TriageSnapshotTests.swift",
-          "digest": "c5b865f5c0e3039825e3c5b7be4fb531"
+          "digest": "1c4c7195f0905a7347734ee5de17fdbf"
         },
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
-          "digest": "7c81584c016cf9eedb6b82f6418067ae"
+          "digest": "305d423d72585a5944cb87b64a45248d"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "3fd1d2dd8497e9d6ad92d423851b929f"
+          "digest": "4ca3f284e2069e44bbd7205b73ce7c72"
         },
         {
           "role": "implementation",
@@ -79,12 +79,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/feed.rs",
-          "digest": "e6a39ae74cc3813d754ab65b5ae894c5"
+          "digest": "7e5a69f164945309705566ebfb3ef2a3"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "32504cf5cbc5a183afbdb9a203dab275"
+          "digest": "bca41cead4fa38498d77a6c4a3df7e02"
         },
         {
           "role": "implementation",
@@ -99,7 +99,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/domain_merges/tests.rs",
-          "digest": "d26b7bee119ccc1b1a819482819337bf"
+          "digest": "389a628f02fedc953a7f0f9c89a6dba9"
         },
         {
           "role": "implementation",
@@ -134,12 +134,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/github_limit.rs",
-          "digest": "1f0c29a954cd327181df9e3ae37cacef"
+          "digest": "485eca3d831372ab2b806e778413f596"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/github_reads.rs",
-          "digest": "75114e992205d8e104fdfd5c9739127c"
+          "digest": "8ff1d6c05bec196a95f97bdeab1536cf"
         },
         {
           "role": "implementation",
@@ -154,12 +154,12 @@
         {
           "role": "implementation",
           "id": "crates/github-gh/src/batch.rs",
-          "digest": "13536d8dcd8ad475505c2bb25e1821fc"
+          "digest": "03c16e924c244fa913ef26b2a75a64d4"
         },
         {
           "role": "implementation",
           "id": "crates/github-gh/src/cli.rs",
-          "digest": "20fa6b3c1af6126a71a28fef2b7ed6b9"
+          "digest": "0a822ef7b2efe11be529c40cde947774"
         },
         {
           "role": "implementation",
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "crates/github-gh/src/merges.rs",
-          "digest": "735349b709e67b7e9987dbccf5c9ad00"
+          "digest": "d8a6c2bd189792d3264d3bc726bc50d4"
         },
         {
           "role": "implementation",
@@ -184,7 +184,7 @@
         {
           "role": "implementation",
           "id": "crates/github-gh/src/signal.rs",
-          "digest": "eb4374161837cb275776ea5ee44a8648"
+          "digest": "e9be03b109f5b9cd55799cbe0f580f11"
         },
         {
           "role": "implementation",
@@ -214,7 +214,7 @@
         {
           "role": "implementation",
           "id": "crates/view-model/src/live.rs",
-          "digest": "91441f7266d5be08be38aa9a42ad6f67"
+          "digest": "440893274bde4ceff990eda115c9041b"
         },
         {
           "role": "implementation",
@@ -239,9 +239,14 @@
         {
           "role": "test",
           "id": "crates/github-gh/src/signal_tests.rs",
-          "digest": "b9a11908958469bb5d4b7c412c360249"
+          "digest": "7eb153ddd1eac82811f81abdb1466e30"
         }
       ]
+    },
+    {
+      "fingerprint": "1d733a9b2803eaa74ff85dbf7349c804",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "de5ebb9f24dd2465416f06c7ee225aad",
@@ -550,11 +555,6 @@
     },
     {
       "fingerprint": "285d4a5c0805727809be3a38bcec1801",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "9dfe366cb794ed7940d34940466eb804",
       "verdict": "met",
       "evidence": []
     }
