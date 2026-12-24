@@ -68,7 +68,7 @@ async fn settled(slice: &Slice) -> Option<Interaction> {
     let mut changed = slice.domain.subscribe();
     loop {
         let open = slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_some();
-        if !open && slice.prompts().last().is_some_and(|prompt| prompt.ends_with(TOLD)) {
+        if !open && slice.prompts().iter().any(|prompt| prompt.ends_with(TOLD)) {
             return None;
         }
         if let Some(card) = open_card(&slice.domain, HOST_LOST_PREFIX) {
@@ -93,6 +93,14 @@ fn opens_with_the_handover(prompt: &str, told: &str) {
     let (handover, input) = prompt.split_once("Current input:\n").expect("the handover comes before the input");
     assert!(handover.contains("Alondra task context") && handover.contains("task-records.md"), "the handover of the task: {handover}");
     assert!(input.ends_with(told), "what the user told it: {input}");
+}
+
+/// The new session opened with the handover of the task, and took what the user told it then or later.
+fn took_the_handover_before(slice: &Slice, told: &str) {
+    let prompts = slice.prompts();
+    let handovers: Vec<usize> = prompts.iter().enumerate().filter(|(_, prompt)| prompt.contains("Alondra task context") && prompt.contains("task-records.md")).map(|(at, _)| at).collect();
+    let told: Vec<usize> = prompts.iter().enumerate().filter(|(_, prompt)| prompt.ends_with(told)).map(|(at, _)| at).collect();
+    assert!(handovers.len() == 1 && told.len() == 1 && handovers[0] <= told[0], "handovers {handovers:?}, told {told:?}: {prompts:#?}");
 }
 
 /// The folder of the host the task's execution ran in: the one a change of session takes the task from.
@@ -669,17 +677,17 @@ async fn a_host_that_exits_because_its_session_is_gone_goes_on_in_a_new_one_at_o
     slice.domain = slice.restart();
     enable(&slice);
     adopt_all(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    slice.domain.join_retakes();
+    let failures = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].host_failures.clone();
+    assert_eq!(failures.missing.as_deref(), Some(session.as_str()), "{failures:?}");
+    assert_eq!((failures.in_row, failures.ends.last().unwrap().outcome), (1, HostOutcome::SessionMissing));
     tell(&slice, TASK, TOLD).await;
     assert!(settled(&slice).await.is_none(), "no card stops the task");
     slice.domain.stop_sdk_owners();
-    let state = slice.domain.state().unwrap();
     assert!(cannot_start(&slice.domain).is_none());
     started_a_new_session(&slice, &session);
     assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it: {:?}", slice.starts());
-    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
-    let failures = &state.tasks[&TaskId::from(TASK)].host_failures;
-    assert!(failures.ends.iter().any(|end| end.outcome == HostOutcome::SessionMissing && end.session.as_deref() == Some(session.as_str())), "{:?}", failures.ends);
-    assert!(failures.in_row <= 1);
+    took_the_handover_before(&slice, TOLD);
 }
 
 /// The host's process died with the daemon, which recorded nothing of it.
@@ -735,6 +743,8 @@ async fn a_task_an_earlier_release_stopped_on_its_lost_folder_gets_one_and_a_new
     slice.domain = slice.restart();
     assert_eq!(options_of(&open_card(&slice.domain, HOST_LOST_PREFIX).unwrap()), [alondra_domain_model::CANCEL_TASK]);
     enable(&slice);
+    claude_ready(&slice);
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_some(), "an account that is signed in does not close it");
     adopt_all(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
     assert!(slice.domain.state().unwrap().interactions[&card].withdrawn);
     let home = slice.domain.home().to_path_buf();
@@ -745,7 +755,7 @@ async fn a_task_an_earlier_release_stopped_on_its_lost_folder_gets_one_and_a_new
     assert!(directory.join(".git").is_file(), "the folder is back");
     assert!(cannot_start(&slice.domain).is_none());
     started_a_new_session(&slice, &session);
-    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+    took_the_handover_before(&slice, TOLD);
     assert!(slice.domain.state().unwrap().open_user_card(&TASK.into()).is_none(), "the user has no new card");
 }
 
