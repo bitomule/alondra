@@ -208,6 +208,7 @@ pub trait Journal: Send {
     fn record_release(&mut self, version: &str, at: Millis) -> Result<()>;
     fn record_spend(&mut self, spent: &Spent<'_>) -> Result<()>;
     fn record_session_start(&mut self, started: &SessionStarted<'_>) -> Result<()>;
+    fn record_answer_request(&mut self, task: &str, written: u64, read: u64) -> Result<()>;
     fn session_starts(&self, task_id: &str) -> Result<Vec<metrics::RecordedStart>>;
     fn refused_move(&self, task:&TaskId) ->Result<Option<Transition>>;
     fn refused_moves(&self) ->Result<Vec<Transition>>;
