@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5a36832f6bf4bb44c3e841a01ce8996b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/approved-specs-across-prs/approval-without-object",
+          "digest": "264e117df4423b4f0115b13312b786c653bc61fc1c4d6d4c79d090310557fa3b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approved-specs-across-prs/merged-then-changed-on-main",
+          "digest": "b80c8dcbc0a76e91b343e9b2f41b401acf09866cd7668b465dfa4983a58f08c4"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approved-specs-across-prs/no-pull-request-carries-it",
+          "digest": "b08e54ebc30328d73db5880fdbb970e9b87a9ccca6eada0835938b6129457170"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approved-specs-across-prs/only-one-needs-the-file",
+          "digest": "2a54ae632438c677549a3938e5ec06ab8e07d6da8c16d8dd84f19c8f03efdb02"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approved-specs-across-prs/refusal-names-the-pull-request",
+          "digest": "b4dac501a4ab8ff601e9b37ba73479eb15476df8216857735515b665d321ace4"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/approved-specs-across-prs/result-without-pull-request",
+          "digest": "22647fb853018944aa8fbfe0aaabd46e933f35f57a7cd470d082d30caf5ff98d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "3f59f0fc7ba325ea9d3421eec7a6ff4dca4e7e5bc60b866404772938664796e6"
+        }
+      ]
+    }
+  ]
+}
