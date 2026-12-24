@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "233c7b2c63b7034b98353d57f3195481",
+      "fingerprint": "1fc78d19fa18a35ddefd20d6547af0ce",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -23,6 +23,16 @@
         },
         {
           "role": "child",
+          "id": "worktree-volume/placement/plugin-hands-claude-codes-worktrees-to-alondra",
+          "digest": "906a2772796e141d186987f0ce8cb81e0cc93580d53154e32de4cbb822f4040a"
+        },
+        {
+          "role": "child",
+          "id": "worktree-volume/placement/subagent-worktree-is-made-in-the-folder",
+          "digest": "749ae4c175f04f7082507d384e14fd1a7014326772a05a43d03c58550e2374ae"
+        },
+        {
+          "role": "child",
           "id": "worktree-volume/placement/unusable-volume-makes-the-task-wait",
           "digest": "9009accf81a582d0aabcfe3d15bf79e8095dc5168077fcd1ba664f489c32a5c2"
         },
@@ -37,6 +47,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "233c7b2c63b7034b98353d57f3195481",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
