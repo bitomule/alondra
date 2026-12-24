@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e66ce9f51bf763ef2b1d1b68c1bf7b0a",
+      "fingerprint": "b1a99b54e70b44dc0076811fbdc45b24",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/MetricsSnapshotTests.swift",
           "digest": "5af5f2f9189c44da7e0ffcfdbbca2410"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/wiring.rs",
+          "digest": "d4d686f416090db8733a45ea38bb3c50"
         },
         {
           "role": "implementation",
@@ -67,6 +72,11 @@
           "digest": "ff0b795db8a2f19b8cd870f03d82df6d"
         }
       ]
+    },
+    {
+      "fingerprint": "e66ce9f51bf763ef2b1d1b68c1bf7b0a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7d4c0f7e5c5e95c235e38cae34c321a1",
