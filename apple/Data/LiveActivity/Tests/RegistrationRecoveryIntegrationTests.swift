@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraLiveActivity
 @testable import AlondraNotifications
 import AlondraTransport
@@ -11,8 +12,8 @@ import Testing
     let transport = RecoveringRegistrationTransport()
     let api = AlondraAPIClient(serviceURL: URL(string: "https://example.test")!, deviceID: "test-phone", operations: transport)
     let binding = try #require(NotificationPayload.Binding(String(repeating: "A", count: 43)))
-    let notifications = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("preferences.json")), pause: { _ in })
-    let activity = ActivityRegistrar(phoneID: { "phone-install-0123456789" }, environment: "sandbox", pause: { _ in })
+    let notifications = PushRegistrationCoordinator(preferences: PushPreferencesLedger(file: directory.appendingPathComponent("preferences.json")))
+    let activity = ActivityRegistrar(phoneID: { "phone-install-0123456789" }, environment: "sandbox")
     var failures: [RegistrationFailure] = []
     notifications.onChange = { failures += $0.failures }
     activity.onChange = { failures += activity.relayState.failures + activity.keyState.failures }
@@ -26,6 +27,8 @@ import Testing
     activity.set([ActivityRelayPairing(id: "test-mac", register: { try await api.registerActivity($0) }, unregister: { _ in },
         publicKey: "test-key", giveKey: { try await api.giveActivityKey($0) })])
     await notifications.waitForPendingRegistration()
+    await activity.settled()
+    activity.retry()
     await activity.settled()
     #expect(notifications.state == .registered)
     #expect(activity.relayState == .registered)

@@ -1,3 +1,4 @@
+// implements: app-resend
 @testable import AlondraTransport
 import AlondraTestSupport
 import Foundation
@@ -603,7 +604,7 @@ extension MutationDeadlineTests {
     @Test func retainedPOSTEvidenceSurvivesEveryPriorOwnersRelease() async throws {
         let store = MutationEvidenceStore()
         let first = store.acquire("retained-operation", owner: UUID())
-        let initial = MutationBudget(clock: .continuous, duration: .seconds(120), knownDispatched: false,
+        let initial = MutationBudget(clock: .running, duration: .seconds(120), knownDispatched: false,
             dispatchEvidence: first.evidence, ownerID: first.ownerID)
         try initial.markPossibleDispatch()
         store.retain(first.requestID)

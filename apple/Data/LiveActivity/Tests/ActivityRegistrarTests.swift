@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraLiveActivity
 import AlondraTransport
 import Foundation
@@ -37,7 +38,7 @@ private final class Forgetful: Sendable {
     init() {
         let forgetful = forgetful
         registrar = ActivityRegistrar(phoneID: { "phone-install-0123456789" }, forgetPhoneID: { forgetful.forgotten.withLock { $0 = true } },
-                                      environment: "sandbox", pause: { _ in throw CancellationError() })
+                                      environment: "sandbox")
         registrar.handle(.ready)
     }
 
