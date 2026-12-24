@@ -41,3 +41,9 @@ Feature: A cancelled task starts no host and offers no crash report for its own 
     Given task "t1" whose session ended on its own, which offers a crash report
     When the user cancels "t1"
     Then "t1" offers the crash report of the session that ended on its own
+
+  @id:reopened-task-reports-again @unit
+  Scenario: A cancelled task opened again offers the report of its next failure
+    Given task "t1" that the user cancelled and opened again, with a new host running
+    When the session of "t1" ends on its own
+    Then "t1" offers the crash report of the session that ended on its own
