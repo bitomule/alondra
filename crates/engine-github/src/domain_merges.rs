@@ -20,7 +20,7 @@ use alondra_engine_ports::Runtime;
 use alondra_engine_ports::github_limit::{Origin, counted_as};
 use alondra_domain_model::{MergeNote, 
     AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
-    MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Revision, Scope, clip,
+    MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Revision, Scope, Task, clip,
 };
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};

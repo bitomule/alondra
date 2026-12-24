@@ -1164,7 +1164,8 @@ fn command_kind(command: &Command) -> String {
 
 
 fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
-    match command.taken() {
+    match command {
+        Command::DroppingRequestedChanges { take } => command_task(state, take),
         Command::CreateTask { task_id, .. }
         | Command::AssignTask { task_id, .. }
         | Command::RetitleTask { task_id, .. }
