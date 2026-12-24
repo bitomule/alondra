@@ -128,20 +128,13 @@ def refuse_files_without_spec(listing):
 
 
 def unvalidated_suites():
-    """The commands of the suites the spec ledger does not give as passed on this commit, each once.
-    Whatever the ledger lists is run as the suite declares it; nothing it already validated runs again."""
+    """The commands that run the tests Probata lists as not valid on this commit: one `alondra spec run`,
+    which runs each expired test once and records it. Compositions and judgments are recorded by a
+    session that judges them, never by a release."""
     listing = json.loads(run('alondra', 'spec', 'validate', '--json', capture=True, check=False))
-    components = {item['component'] for item in listing['items'] if item['kind'] == 'passes' and item['state'] != 'valid'}
-    if not components:
-        return []
-    boundaries = json.loads(run('alondra', 'spec', 'list', capture=True))['components']
-    commands = []
-    for component in boundaries:
-        if component['id'] in components:
-            for suite in component['suites']:
-                if suite['run'] not in commands:
-                    commands.append(suite['run'])
-    return commands
+    if any(item['kind'] == 'test' and item['state'] != 'valid' for item in listing['items']):
+        return [['alondra', 'spec', 'run']]
+    return []
 
 
 def release_checks():
