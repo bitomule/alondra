@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "da5d0a89c9521eb8540ed4dae8c2b528",
+      "fingerprint": "27667c3e8a55594918d0a98307f09374",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,17 +19,17 @@
         {
           "role": "implementation",
           "id": "apple/Data/Account/Sources/Connection/Connection.swift",
-          "digest": "005e579d120bce874be3be07113b0c5a"
+          "digest": "eb7a0617a351162b39bca1ced4c2fb5b"
         },
         {
           "role": "implementation",
           "id": "apple/Data/Feed/ProcessFixtures/ActionJournalProcessClient.swift",
-          "digest": "b08d0531c1b0249557d921b427894bdd"
+          "digest": "5492eafddefcce616cf76a99d3738048"
         },
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/FeedSession.swift",
-          "digest": "b88ae93d1a7643c2ec634a212638e468"
+          "digest": "9dd85fa3e7ce246727f29f651fe905bc"
         },
         {
           "role": "implementation",
@@ -45,6 +45,11 @@
           "role": "implementation",
           "id": "apple/Data/Feed/Tests/NotificationAnswerTests.swift",
           "digest": "b3d98def1de0661cffbdb0b17ee92bf8"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Feed/Tests/ViewObservationTests.swift",
+          "digest": "d813c983756209fa3c3d2b6238c690cf"
         },
         {
           "role": "implementation",
@@ -84,7 +89,7 @@
         {
           "role": "implementation",
           "id": "apple/Data/Notifications/Sources/NotificationRoutingCoordinator.swift",
-          "digest": "54963b84a24673dea863246ca043af71"
+          "digest": "81ec1fb46eb6bbd313db710f8d75ca33"
         },
         {
           "role": "implementation",
@@ -139,7 +144,7 @@
         {
           "role": "implementation",
           "id": "apple/Data/Transport/Sources/Iroh/IrohCarrier.swift",
-          "digest": "9a484a3be30d6b52c163051cafb26707"
+          "digest": "1614155a6b3dc776c2c7cfd46232826e"
         },
         {
           "role": "implementation",
@@ -159,7 +164,7 @@
         {
           "role": "implementation",
           "id": "apple/Data/Transport/Tests/IrohCarrierTests.swift",
-          "digest": "554a1c3e0ca7d8962f64b8dc5456ff39"
+          "digest": "79afd5835924de472df4f2a45334b828"
         },
         {
           "role": "implementation",
@@ -194,12 +199,12 @@
         {
           "role": "implementation",
           "id": "apple/Features/Tests/Shared/ConnectionRecoveryTests.swift",
-          "digest": "9ecd8c7021f163dbb7e7c7d625fe34b7"
+          "digest": "4807bccf1b439503b43bfe759d08c56b"
         },
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/AppScene.swift",
-          "digest": "13d8a26be5218b9bc7747fd5a87cc2b3"
+          "digest": "0cacf1a6e60d349ae9b1891ba9852d77"
         },
         {
           "role": "implementation",
@@ -234,9 +239,14 @@
         {
           "role": "test",
           "id": "apple/Data/Transport/Tests/DirectSessionTests.swift",
-          "digest": "7f6600153aba12e5a15ebbdcaf2f3ffa"
+          "digest": "8dfd9b16c36f311fe253c1416f17f003"
         }
       ]
+    },
+    {
+      "fingerprint": "da5d0a89c9521eb8540ed4dae8c2b528",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ffc6c685e797ad8bb25704b1b3ff0071",
