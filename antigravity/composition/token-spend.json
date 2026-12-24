@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "44ffe6461282f0decb2088a6d5607c7f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity/token-spend/each-model-apart",
+          "digest": "4b8731faf95af3a33b08d4d9d83708ca9dacefc12570707d04cd13c5ebbc9aa8"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/token-spend/each-turn-adds",
+          "digest": "3c18bffb900a8c4ca3c4b5778b2bda05b3032d72f804da6953197ef26ffb054c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/token-spend/nothing-said",
+          "digest": "294720ffaabebeb49459401328d0e53da7b41fa5b74d39a767abdeca722de045"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/token-spend/read-twice-counts-once",
+          "digest": "735467383557cd3cb49faecf2fe62b02d70786507931d68fa3e3d6a2646bdd71"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/token-spend/thinking-counts-once",
+          "digest": "79fd1e317362bdf5a4ce819802cd1dd95b90f2ab9cb87ac5626f1b799ef7fa08"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
