@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0a291f195f46dcdaec41f573617acf1c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/md.rs",
+          "digest": "2a3375041206a7d616faa9e897bdb64c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/spec_map.rs",
+          "digest": "bb6f92dd31e76291b92b7f054ac00467"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/client-port/src/client.rs",
+          "digest": "cf1045fec6fd0156411ffba599ef1e95"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/spec_actions.rs",
+          "digest": "d4863d1f2f5e706b4dcd2cf1372582a3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/spec_map.rs",
+          "digest": "e24aaf6236236b57523a336b03c8e5c4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/probata_map.rs",
+          "digest": "8eb5566d816a9f62890d92790ebf9aee"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/spec_map.rs",
+          "digest": "be2f1b2477eb98e3945d0d6a58a292fd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/specs.rs",
+          "digest": "0ad6322e25050daa12750c48db2798dd"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/mod.rs",
+          "digest": "c407b34fa176226d093e5a0cc4b6b32b"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/specs.rs",
+          "digest": "8f354cf4fef0b5fd2e6f9f78d9d25fbb"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/specs_big.rs",
+          "digest": "2000beb4493986c9068aeedc81b9fc05"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "125d45e06b3a64cfadc787909bfc7ce9"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/views/spec_requests_tests.rs",
+          "digest": "12368fdfb2a90c5de0e2430203f911ec"
+        }
+      ]
+    }
+  ]
+}
