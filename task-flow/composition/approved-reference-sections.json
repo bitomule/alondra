@@ -2,96 +2,101 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c6569074eca603bfd9d36b027b3ef394",
+      "fingerprint": "54384fc2c4415f1ee8eb921643ba98cf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/approved-change-already-on-main",
-          "digest": "2db1780825eec47fc0d4d876b78501de3ae992ca0590ccb8901e588dde4bf26e"
+          "digest": "fe0b08a2d9c015bf58b98235b3b7570f70d873ea146666e9705ccc4cdcb12219"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/approved-section-not-as-approved",
-          "digest": "457e35f3cf59737303261aed8f84ce06e7e70c6cc3a7c63a79a829aceba25d6b"
+          "digest": "cc851b4483067c18948123c336e31fed97d8719368ed8e71c157210eed757cc1"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/bringing-main-in-twice",
-          "digest": "710a913ef4d18de5e828fcbf5a6032499d22d4a34f0134741df7f5601bc2fa9a"
+          "digest": "9ab2c520b8c8e98559e3b680f60ed61edbd894410cba27031f7dfa6ee7b8278e"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/other-lines-from-main",
-          "digest": "b92cf5a3315fe0216df2aeee6698e3e97a79b60f3a144398abfdfb25645e2340"
+          "digest": "8f699d3ac0f844c89ddcd4dc8d2529e47025c1710662bb32ae9c444974e9f287"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/other-section-from-main",
-          "digest": "c4effc53411ebc88c1797cf1eaaa645ee94025191cbab887894f8417f903cf46"
+          "digest": "82dd187ae2b02f9efe7101b0f42dae9386d17d9fa1234bf9e17f2759e206dae5"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/pull-request-edited-after-merge",
-          "digest": "9daf9a89a0daf504a2a9511b2bbd9c83004001349bc9e3b763770a5af53cbbc7"
+          "digest": "efba90afdfbdbf258988250bccf81579b5c657b73490c96e282928d62a51f9f6"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/pull-request-merged-main-cleanly",
-          "digest": "b2da2459c26eb6deb4ccce8a9ba3c2f28639b92eaca922bb11661dbd8bac2c4f"
+          "digest": "0d9985d93b443d6760b3456e7ccd4a2b1b55d773f76245f948f361c165b33782"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/removed-and-added-sections",
-          "digest": "7e7c1954bbd92b90415c0fa338c729219636dee9d7ec247290e6572d1438cf1c"
+          "digest": "c48f144ac2d9835b70e86dc54e166a853a36fa8cde25e1f72eca330184147f77"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/removed-file-already-gone-on-main",
-          "digest": "12712a85b0e27158ec44dfee0601c8580ebe64456caf19a71ea697cea5878e9e"
+          "digest": "865346246e37e1c1d90cdc278f0f43911606a4959bb9963b0697dc3a4d715bf3"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/removed-file-changed-on-main",
-          "digest": "e1d9a4acfa56097a77cd796d939d5dc633c7ac2ed5b34cc924aa358bf8a25aa0"
+          "digest": "e17fbbeaf8c65b6be1ee72d3b471d019984b69e4564585210656c03234001956"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/removed-section-already-gone-on-main",
-          "digest": "0fcd35ebcedf7be464b5365721926605bfae922d6b78ebb1ad0e1360e4fabe48"
+          "digest": "65586c720847bc871d46f0b52ded2c48810b84eb2bedd564d89afbe27e480b2a"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/same-lines-changed-on-main",
-          "digest": "c2e59ecee1d6aa4662d90447b86c70700dcc6a5ade0dc7460a94ddce14a543e2"
+          "digest": "77641c869a1fd6abce90b5f172f2043a9ab59f59b11dd7fa4ff5db37117e6cdc"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/same-section-already-as-approved-on-main",
-          "digest": "7839133b64aff5de12756e6278728f5c263164251e22460f402f50efa3355e1f"
+          "digest": "0560a5d726ea78ac9b4b0b9f93bc9f5cc38fd0ea0ed44d9773e68baf444d4326"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/same-section-changed-on-main",
-          "digest": "f1a00773818eff2fd805ea689e57472eb3cec2a43b7e0a2ea00d91fcda9e744d"
+          "digest": "0281fc43a0e645d8cdffc0111f6da83f7e524e6a63ffe14cf34a2ce43e329a95"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/unapproved-change-by-the-task",
-          "digest": "979719a0ea1fd9375493666190f7fde6b7f5633b4eca01f72429c61eabca1a63"
+          "digest": "59c8985e54d7fa9d823e279f7844d45316441d98819a70ebf2bce116b08ce378"
         },
         {
           "role": "child",
           "id": "task-flow/approved-reference-sections/unapproved-change-elsewhere-on-the-page",
-          "digest": "88a7f446a54bcd3b233d3c9dbaeece337b69439e2be49e8d791bddcc4c8aad81"
+          "digest": "97d17d15e20c1f5418ca7b3100947ce92308bed4cd2f3f2f3208c588cc94874b"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "c6569074eca603bfd9d36b027b3ef394",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
