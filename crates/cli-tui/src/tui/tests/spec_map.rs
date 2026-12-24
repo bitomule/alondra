@@ -637,6 +637,7 @@ fn on_a_narrow_tree_the_notes_give_way_before_the_title_of_a_node_with_a_request
 }
 
 // spec: task-specs-screen/requested-changes/shown-on-its-node [unit]
+// spec: task-specs-screen/requested-changes/marked-in-the-tree [unit]
 #[test]
 fn the_tree_line_of_a_node_with_a_requested_change_holds_the_pencil_and_its_word() {
     let mut map = plan_map(Lang::Es);
@@ -649,6 +650,6 @@ fn the_tree_line_of_a_node_with_a_requested_change_holds_the_pencil_and_its_word
     let screen = rendered(&mut app, 160, 40);
     let marked = lines_with(&screen, "Two refunds at the same time");
     assert!(marked.iter().any(|line| line.contains("✎ pedido")), "the scenario's tree line holds the pencil:\n{screen}");
-    assert!(!lines_with(&screen, "Part of an order").iter().any(|line| line.contains('✎')), "only the node with a request holds it:\n{screen}");
+    assert_eq!(screen.matches('✎').count(), 2, "the tree marks that line and no other; the second pencil heads its detail:\n{screen}");
     assert!(screen.contains("✎ Tu petición") && screen.contains("What if a partial refund already exists?"), "the detail holds the request:\n{screen}");
 }

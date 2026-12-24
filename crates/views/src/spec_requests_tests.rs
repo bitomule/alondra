@@ -33,7 +33,7 @@ fn requested_blocks(node: &MapNode) -> Vec<(&str, &str, bool, Vec<&str>)> {
     }).collect()
 }
 
-// spec: task-specs-screen.requested-changes/action-on-every-node
+// spec: task-specs-screen/requested-changes/action-on-every-node [unit]
 #[test]
 fn every_node_of_a_waiting_card_can_carry_a_requested_change() {
     for (state, key) in [(planned(), "task_specs:t-1"), (delivery(), "card:i-3")] {
@@ -49,7 +49,7 @@ fn every_node_of_a_waiting_card_can_carry_a_requested_change() {
     }
 }
 
-// spec: task-specs-screen.requested-changes/none-once-answered
+// spec: task-specs-screen/requested-changes/none-once-answered [unit]
 #[test]
 fn an_answered_cards_map_carries_no_requested_change() {
     let mut answered_plan = holding(planned(), three());
@@ -78,7 +78,7 @@ fn an_answered_cards_map_carries_no_requested_change() {
     assert!(map.actions.is_empty());
 }
 
-// spec: task-specs-screen.requested-changes/shown-on-its-node
+// spec: task-specs-screen/requested-changes/shown-on-its-node [unit]
 #[test]
 fn a_requested_change_shows_on_its_node_and_in_the_summary() {
     let state = holding(planned(), three()[..1].to_vec());
@@ -96,7 +96,7 @@ fn a_requested_change_shows_on_its_node_and_in_the_summary() {
     assert_eq!(send.key.as_deref(), Some("s"));
 }
 
-// spec: task-specs-screen.requested-changes/passage-of-the-text
+// spec: task-specs-screen/requested-changes/passage-of-the-text [unit]
 #[test]
 fn a_passage_of_the_cards_text_is_listed_under_in_the_plan() {
     let state = holding(planned(), three()[2..].to_vec());
@@ -112,7 +112,7 @@ fn a_passage_of_the_cards_text_is_listed_under_in_the_plan() {
     assert!(requested_blocks(summary).iter().any(|(_, text, _, actions)| *text == "Split this point in two" && actions.len() == 2), "it can be edited and removed from the summary");
 }
 
-// spec: task-specs-screen.requested-changes/send-together
+// spec: task-specs-screen/requested-changes/send-asks-first [unit]
 #[test]
 fn sending_asks_first_and_names_every_change() {
     let state = holding(planned(), three());
@@ -130,7 +130,7 @@ fn approve_of(view: &View) -> Action {
     }).expect("an approve action")
 }
 
-// spec: task-specs-screen.requested-changes/approve-asks-first
+// spec: task-specs-screen/requested-changes/approve-asks-first [unit]
 #[test]
 fn approving_with_unsent_changes_becomes_a_menu() {
     let state = holding(planned(), three());
@@ -143,7 +143,7 @@ fn approving_with_unsent_changes_becomes_a_menu() {
     assert_eq!(clean.presentation, Presentation::Button);
 }
 
-// spec: task-specs-screen.requested-changes/orphan-marked
+// spec: task-specs-screen/requested-changes/orphan-marked [unit]
 #[test]
 fn a_change_whose_element_is_gone_is_listed_marked_and_can_still_be_edited_and_removed() {
     let mut gone = change("c1", "scenario:billing.partial/gone", "Two refunds at the same time", "What if a partial refund already exists?");
@@ -162,7 +162,7 @@ fn a_change_whose_element_is_gone_is_listed_marked_and_can_still_be_edited_and_r
     assert!(requested_action(&map.actions, "send").is_some(), "it can still be sent");
 }
 
-// spec: task-specs-screen.requested-changes/client-without-map-asks-too
+// spec: task-specs-screen/requested-changes/client-without-map-asks-too [unit]
 #[test]
 fn a_client_without_the_map_also_asks_before_approving() {
     let state = holding(planned(), three());
@@ -170,4 +170,5 @@ fn a_client_without_the_map_also_asks_before_approving() {
     let approve = approve_of(&view);
     assert_eq!(approve.presentation, Presentation::Menu);
     assert_eq!(approve.description.as_deref(), Some("Tienes 3 cambios pedidos sin enviar"));
+    assert_eq!(approve.options.iter().map(|option| option.label.as_str()).collect::<Vec<_>>(), ["Enviarlos en vez de aprobar", "Aprobar y descartarlos"]);
 }

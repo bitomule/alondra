@@ -1,4 +1,4 @@
-// spec: task-specs-screen.requested-changes/send-together
+// spec: task-specs-screen/requested-changes/send-together [unit]
 #[tokio::test]
 async fn sending_the_requested_changes_answers_the_card_once_with_all_of_them_and_leaves_none() {
     let (home, domain, client) = action_home();
@@ -29,7 +29,7 @@ async fn sending_the_requested_changes_answers_the_card_once_with_all_of_them_an
     assert_eq!(feedback_of(&*domain).len(), 1, "sending again answers nothing");
 }
 
-// spec: task-specs-screen.requested-changes/passage-of-the-text
+// spec: task-specs-screen/requested-changes/passage-of-the-text [unit]
 #[tokio::test]
 async fn a_passage_of_more_than_200_characters_waits_cut_to_its_first_200() {
     let (home, domain, client, _) = waiting_plan_home();
@@ -42,7 +42,7 @@ async fn a_passage_of_more_than_200_characters_waits_cut_to_its_first_200() {
     assert_eq!(change.text, "Split this point in two");
 }
 
-// spec: task-specs-screen.requested-changes/approve-asks-first
+// spec: task-specs-screen/requested-changes/approve-asks-first [unit]
 #[tokio::test]
 async fn approving_with_unsent_changes_sends_them_instead_or_approves_dropping_them() {
     let (home, domain, client, card) = waiting_plan_home();

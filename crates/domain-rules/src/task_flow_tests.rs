@@ -59,7 +59,7 @@ pub(super) fn proposed() -> DomainState {
     s
 }
 /// `proposed`, with the plan approved and its specs written into the worktree.
-fn approved() -> DomainState {
+pub(super) fn approved() -> DomainState {
     let mut s = proposed();
     answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
@@ -3606,6 +3606,34 @@ fn validations_stored_by_version_0_3_97_read_with_the_same_kind_state_and_finger
     let items: Vec<_> = validation(&read).current().unwrap().items.iter().map(|item| (item.subject.clone(), item.kind, item.state, item.inputs.clone())).collect();
     assert_eq!(items, kinds.map(|(name, kind)| (format!("billing/{name}"), kind, ValidationState::Met, format!("sha256:{name}"))));
     assert!(!validation(&read).by_probata());
+}
+
+// spec: task-flow/probata-map/older-tasks-read [unit]
+#[test]
+fn a_task_stored_before_the_probata_map_reads_with_its_files_and_is_approved_and_accepted() {
+    let read = |state: &DomainState| {
+        let stored = serde_json::to_value(state).unwrap();
+        let specs = stored["tasks"]["t"]["specs"].to_string();
+        for field in ["\"probata\":{", "probata_joined", "requested"] {
+            assert!(!specs.contains(field), "{field} is not part of what 0.3.109 stored: {specs}");
+        }
+        let read: DomainState = serde_json::from_value(stored).expect("the state stored by 0.3.109 still reads");
+        assert_eq!(the(&read, "t").specs, the(state, "t").specs);
+        read
+    };
+    let mut waiting = read(&proposed());
+    let draft = the(&waiting, "t").specs.draft.expect("proposed specs");
+    assert!(!draft.files.is_empty() && draft.check.probata.is_none());
+    answer(&mut waiting, plan_id(), Hold::APPROVE, None).expect("the plan can be approved");
+
+    let mut delivering = world();
+    task(&mut delivering, "t", Some("a"));
+    deliver(&mut delivering, "t", "a", "d1");
+    delivering.tasks.get_mut(&TaskId::from("t")).unwrap().specs = approved().tasks[&TaskId::from("t")].specs.clone();
+    let mut delivering = read(&delivering);
+    let kept = the(&delivering, "t").specs.approved.expect("approved specs");
+    assert!(!kept.files.is_empty() && kept.probata.is_none());
+    must(&mut delivering, user(), Command::AcceptDelivery { presentation_id: "d1".into(), targets: vec![DeliveryTarget::Text { text: "Done".into() }] });
 }
 
 // ---- A card a task's node writes belongs to the task ----

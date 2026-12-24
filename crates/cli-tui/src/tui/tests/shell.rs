@@ -46,6 +46,7 @@ fn enter_opens_a_card_with_tabs_on_its_first_tab_and_marks_it() {
 }
 
 // spec: tui-shell/tabs/tab-switches [unit]
+// spec: tui-shell/tabs/selection-kept [unit]
 #[test]
 fn tab_moves_between_tabs_and_keeps_the_selection_of_the_map() {
     let mut app = opened(Lang::Es);
@@ -121,6 +122,8 @@ fn written(app: &App) -> Vec<(String, serde_json::Value)> {
 }
 
 // spec: tui-shell/tabs/changes-on-every-tab [unit]
+// spec: task-specs-screen/requested-changes/passage-of-the-text [unit]
+// spec: task-specs-screen/requested-changes/send-asks-first [unit]
 #[test]
 fn changes_asked_for_on_either_tab_are_kept_and_sent_together() {
     let mut app = opened(Lang::Es);

@@ -2,7 +2,7 @@
 //! task until they are sent together or dropped by approving.
 use super::lifecycle_tests::{deliver, exec, must, node, task, user, world};
 use super::spec_tests::answer;
-use super::task_flow_tests::{plan_card, plan_id, proposal, proposed, refunds, the, FULL};
+use super::task_flow_tests::{approved, plan_card, plan_id, proposal, proposed, refunds, the, FULL};
 use super::*;
 use crate::requested_changes::MAX_REQUESTED_CHANGES;
 
@@ -42,7 +42,7 @@ fn delivered() -> DomainState {
     s
 }
 
-// spec: task-flow.requested-changes/kept
+// spec: task-flow/requested-changes/kept [unit]
 #[test]
 fn a_requested_change_is_kept_with_its_element_and_survives_a_restart() {
     let mut s = proposed();
@@ -53,7 +53,7 @@ fn a_requested_change_is_kept_with_its_element_and_survives_a_restart() {
     assert_eq!(held(&restarted), vec![change]);
 }
 
-// spec: task-flow.requested-changes/older-state-reads
+// spec: task-flow/requested-changes/older-state-reads [unit]
 #[test]
 fn a_state_written_before_requested_changes_existed_reads_with_none() {
     let s = proposed();
@@ -65,7 +65,8 @@ fn a_state_written_before_requested_changes_existed_reads_with_none() {
     answer(&mut older, plan_id(), Hold::APPROVE, None).expect("the plan can be approved as before");
 }
 
-// spec: task-flow.requested-changes/edit-and-remove
+// spec: task-flow/requested-changes/edited [unit]
+// spec: task-flow/requested-changes/removed [unit]
 #[test]
 fn a_waiting_change_can_be_edited_and_removed() {
     let mut s = proposed();
@@ -76,7 +77,7 @@ fn a_waiting_change_can_be_edited_and_removed() {
     assert!(held(&s).is_empty());
 }
 
-// spec: task-flow.requested-changes/several-at-once
+// spec: task-flow/requested-changes/several-at-once [unit]
 #[test]
 fn two_clients_add_changes_to_the_same_element_and_neither_replaces_the_other() {
     let mut s = proposed();
@@ -86,7 +87,7 @@ fn two_clients_add_changes_to_the_same_element_and_neither_replaces_the_other() 
     assert_eq!(the(&s, "t").specs.requested.on(ELEMENT).count(), 2);
 }
 
-// spec: task-flow.requested-changes/sent-together
+// spec: task-flow/requested-changes/sent-together [unit]
 #[test]
 fn sending_answers_the_card_once_with_every_change() {
     let mut s = proposed();
@@ -99,7 +100,7 @@ fn sending_answers_the_card_once_with_every_change() {
     assert!(held(&s).is_empty());
 }
 
-// spec: task-flow.requested-changes/sent-once
+// spec: task-flow/requested-changes/sent-once [unit]
 #[test]
 fn sending_twice_answers_once() {
     let mut s = proposed();
@@ -112,7 +113,7 @@ fn sending_twice_answers_once() {
     assert_eq!(answered_text(&s, &plan_id()), answer_after_one);
 }
 
-// spec: task-flow.requested-changes/kept-across-a-new-plan
+// spec: task-flow/requested-changes/kept-across-a-new-plan [unit]
 #[test]
 fn a_new_plan_of_the_task_keeps_the_waiting_changes() {
     let mut s = proposed();
@@ -127,7 +128,7 @@ fn a_new_plan_of_the_task_keeps_the_waiting_changes() {
     assert!(matches!(s.interactions[&card].payload, InteractionPayload::Question { answer: None, .. }), "the new plan waits");
 }
 
-// spec: task-flow.requested-changes/orphaned
+// spec: task-flow/requested-changes/orphaned [unit]
 #[test]
 fn a_change_whose_element_is_gone_is_kept_marked_and_sent_with_its_title() {
     let mut s = proposed();
@@ -135,9 +136,7 @@ fn a_change_whose_element_is_gone_is_kept_marked_and_sent_with_its_title() {
     ask(&mut s, "c2", "scenario:billing.refunds/stands-alone", "Billing uses no other component", "Keep it").unwrap();
     answer(&mut s, plan_id(), Hold::REQUEST_CHANGES, Some("Changes")).unwrap();
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
-    let without_full = refunds().replace("  @id:full\n  Scenario: Full refund\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 40 EUR\n\n", "");
-    assert_ne!(without_full, refunds(), "the proposal drops the scenario");
-    must(&mut s, node("a"), proposal(&without_full));
+    must(&mut s, node("a"), proposal(&without_full()));
     let marked: Vec<(String, bool)> = held(&s).into_iter().map(|change| (change.id, change.orphaned)).collect();
     assert_eq!(marked, [("c1".to_owned(), true), ("c2".to_owned(), false)]);
     assert_eq!(held(&s)[0].title, TITLE);
@@ -149,7 +148,26 @@ fn a_change_whose_element_is_gone_is_kept_marked_and_sent_with_its_title() {
     assert!(text.contains("“Full refund”"), "{text}");
 }
 
-// spec: task-flow.requested-changes/approve-with-unsent
+fn without_full() -> String {
+    let without = refunds().replace("  @id:full\n  Scenario: Full refund\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 40 EUR\n\n", "");
+    assert_ne!(without, refunds(), "the proposal drops the scenario");
+    without
+}
+
+// spec: task-flow/requested-changes/orphan-found-again [unit]
+#[test]
+fn an_orphaned_change_whose_element_comes_back_is_no_longer_orphaned() {
+    let mut s = proposed();
+    ask(&mut s, "c1", ELEMENT, TITLE, "What if a partial refund already exists?").unwrap();
+    answer(&mut s, plan_id(), Hold::REQUEST_CHANGES, Some("Changes")).unwrap();
+    must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    must(&mut s, node("a"), proposal(&without_full()));
+    assert!(held(&s)[0].orphaned);
+    must(&mut s, node("a"), proposal(&refunds()));
+    assert_eq!(held(&s).into_iter().map(|change| (change.id, change.orphaned)).collect::<Vec<_>>(), [("c1".to_owned(), false)]);
+}
+
+// spec: task-flow/requested-changes/approve-with-unsent [unit]
 #[test]
 fn approving_with_unsent_changes_needs_the_choice_to_drop_them() {
     let mut s = proposed();
@@ -170,10 +188,11 @@ fn answered_text_option(s: &DomainState, card: &InteractionId) -> String {
     answer.option_id.clone()
 }
 
-// spec: task-flow.requested-changes/delivery-has-its-own
+// spec: task-flow/requested-changes/delivery-has-its-own [unit]
 #[test]
 fn a_final_delivery_keeps_its_own_changes() {
     let mut s = delivered();
+    s.tasks.get_mut(&"t".into()).unwrap().specs = approved().tasks[&"t".into()].specs.clone();
     ask(&mut s, "c1", "scenario:billing.refunds/full", TITLE, "What if a partial refund already exists?").unwrap();
     send(&mut s).unwrap();
     let InteractionPayload::Delivery { feedback, .. } = &s.interactions[&InteractionId::from("d1")].payload else { panic!("a delivery") };
@@ -181,10 +200,10 @@ fn a_final_delivery_keeps_its_own_changes() {
     assert_eq!(sent.instruction, Instruction::Changes);
     assert!(sent.body.contains("What if a partial refund already exists?"), "{}", sent.body);
     assert!(held(&s).is_empty());
-    assert!(the(&s, "t").specs.draft.is_none(), "no plan of the task is touched");
+    assert!(the(&s, "t").specs.draft.is_none() && the(&s, "t").specs.approved.is_some(), "the approved plan stays approved");
 }
 
-// spec: task-flow.requested-changes/limits
+// spec: task-flow/requested-changes/limits [unit]
 #[test]
 fn requested_changes_have_limits() {
     let mut s = proposed();
@@ -200,7 +219,7 @@ fn requested_changes_have_limits() {
     ask(&mut empty, "c", ELEMENT, TITLE, &"x".repeat(4_000)).unwrap();
 }
 
-// spec: task-flow.requested-changes/dropped-when-the-task-ends
+// spec: task-flow/requested-changes/dropped-when-the-task-ends [unit]
 #[test]
 fn a_task_that_ends_drops_its_waiting_changes() {
     let mut s = proposed();
