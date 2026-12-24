@@ -117,6 +117,7 @@ test('the host announces its own version and capabilities and agy versions are r
 // spec: antigravity/sessions/close-is-orderly [unit]
 test('a node opens a new session, streams its prompt and observes the contract sequence', { timeout: 30000 }, async (t) => {
   // assumption: agy reports a step's reasoning as `agent_thought_chunk` updates before its answer.
+  // assumption: agy runs a `run_command` whose `BypassSandbox` is false without asking, reports it `in_progress`, then `completed` with its output and exit code in `rawOutput` and the output again as text content.
   const f = fixture(t, { script: [[{ thought: 'Thinking about it' }, { message: 'Hello from Antigravity' }, { tool: 'echo hi' }, { end: 'end_turn' }]], worker: { handoff_context: 'Handoff the daemon already gave this launch' }, config: { processGeneration: 'first-host' } });
   await f.session.offer(input(3), 'Fix the parser');
   const ended = await f.next(method('alondra/promptEnded'));

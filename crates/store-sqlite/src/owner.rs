@@ -1,3 +1,4 @@
+// implements: antigravity/quota
 //! The one SQL transaction that stages domain commands, provider observations and the lifecycle
 //! journal, and commits them together. Only `LifecycleTransaction::commit` commits it, and only
 //! that commit issues the store's seals.

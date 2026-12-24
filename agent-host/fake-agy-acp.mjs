@@ -97,11 +97,12 @@ function executeCall(command, { bypass, summary } = {}) {
   const args = { ...(bypass === undefined ? {} : { BypassSandbox: bypass }), CommandLine: command, ...(summary ? { toolSummary: summary } : {}) };
   return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'run_command', args, status: 'in_progress', kind: 'execute', title: command, rawInput: args };
 }
-// agy calls a tool of an MCP server through its own tool `call_mcp_tool`, titled with the tool's name, as measured.
+// agy calls a tool of an MCP server through its own tool `call_mcp_tool` of kind `execute`, titled with the
+// tool's name, as measured on agy 1.6.1 (recordings/agy-mcp-tool-and-bypass-command.jsonl).
 function mcpCall(server, tool) {
   if (server === undefined) inject('agy asks for a `call_mcp_tool` without `ServerName`');
   const args = { ...(server === undefined ? {} : { ServerName: server }), ToolName: tool, Arguments: {} };
-  return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'call_mcp_tool', args, status: 'in_progress', kind: 'other', title: `MCP Tool ${tool}`, rawInput: args };
+  return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'call_mcp_tool', args, status: 'in_progress', kind: 'execute', title: `MCP Tool ${tool}`, rawInput: args };
 }
 // agy's `write_file` names its file in `Path` and in its locations, as measured. The other file tools
 // take the names https://antigravity.google/docs/hooks/ gives, and `view_file` and `write_to_file` are retired.
@@ -111,7 +112,7 @@ function fileCall({ name, key, path }) {
     const args = { [key]: path };
     return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name, args, status: 'in_progress', kind: name === 'read_file' || name === 'view_file' ? 'read' : 'edit', title: `File ${path}`, locations: [{ path }], rawInput: args };
   }
-  const args = { Content: '*\n', Overwrite: true, Path: path };
+  const args = { Content: '*\n', Path: path };
   return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'write_file', args, status: 'in_progress', kind: 'edit', title: `File ${path}`, locations: [{ path }], rawInput: args, content: [{ type: 'diff', path, newText: '*\n' }] };
 }
 /** agy's log of the session, `conversations/<session>.db` in its folder, that holds Google's errors, as measured. */
@@ -151,9 +152,10 @@ async function runPrompt(id) {
       update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: step.thought } });
     }
     if (step.message) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.message.repeat(step.repeat ?? 1) } });
-    // A command agy runs without asking is reported `in_progress`, then `completed` with its output
-    // and exit code in `rawOutput` and the output again as text content, as measured.
+    // A command agy runs inside its sandbox without asking. Every recorded `run_command` left the
+    // sandbox and was asked, so this one is an assumption.
     if (step.tool) {
+      assume("agy runs a `run_command` whose `BypassSandbox` is false without asking, reports it `in_progress`, then `completed` with its output and exit code in `rawOutput` and the output again as text content.");
       const call = executeCall(step.tool, { bypass: false });
       update(call);
       update({ ...call, sessionUpdate: 'tool_call_update', status: 'completed', rawOutput: { output: 'Command output:\nhi\n', exit_code: 0 }, content: [{ type: 'content', content: { type: 'text', text: 'Command output:\nhi\n' } }] });
@@ -255,6 +257,7 @@ function request(message) {
       if (env.ALONDRA_FAKE_AGY_SYSTEM_PROMPT === '0') inject('agy does not advertise appending to its system prompt');
       if (env.ALONDRA_FAKE_AGY_PROTOCOL !== undefined) inject('agy answers with another protocol version');
       if ((env.ALONDRA_FAKE_AGY_AGENT_NAME ?? 'Antigravity ACP Server') !== 'Antigravity ACP Server') inject('another agent answers in place of agy');
+      if (env.ALONDRA_FAKE_AGY_VERSION !== undefined) inject('agy reports the version a test gives it');
       if (!/\d/.test(version)) inject('agy reports no version Alondra can read');
       const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, list: {}, additionalDirectories: {} };
       reply(id, {
@@ -317,8 +320,8 @@ function request(message) {
       reply(id, { configOptions: configOptions() });
       return;
     case 'session/set_mode':
-      // agy accepts `session/set_mode` for a mode it offers and refuses `auto` with -32602, as measured on agy 1.6.1.
-      if (!MODES.includes(params.modeId)) { refuse(id, -32602, 'Invalid params'); return; }
+      // agy accepts `session/set_mode` for a mode it offers, as measured on agy 1.6.1.
+      if (!MODES.includes(params.modeId)) { assume("agy refuses `session/set_mode` for a mode it does not offer with -32602."); refuse(id, -32602, 'Invalid params'); return; }
       state.mode = params.modeId;
       reply(id, {});
       return;

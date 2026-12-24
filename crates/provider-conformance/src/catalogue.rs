@@ -1,3 +1,4 @@
+// implements: antigravity/conformance
 //! The scenarios and the divergences between adapters known today.
 use crate::Provider;
 use alondra_provider_contract::Capability;
