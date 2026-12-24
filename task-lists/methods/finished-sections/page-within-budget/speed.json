@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4ea23acf4ce0b326ec766c04a363059e",
+      "fingerprint": "2d6e74dc04a2da9edc38d2a35ef5c6df",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -2844,7 +2844,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/BUILD.bazel",
-          "digest": "c63d541fa5ae69d152dd800330c6fd0e"
+          "digest": "83a7d08754e1200d0bb359452ba3243b"
         },
         {
           "role": "runner-input",
@@ -2888,8 +2888,23 @@
         },
         {
           "role": "runner-input",
+          "id": "crates/views/src/card_catalog_tests.rs",
+          "digest": "bd9850af09871100919ff097baab3c4b"
+        },
+        {
+          "role": "runner-input",
           "id": "crates/views/src/card_contract_tests.rs",
           "digest": "a67a06d2674040fd014c18281adcc411"
+        },
+        {
+          "role": "runner-input",
+          "id": "crates/views/src/card_reading_known.txt",
+          "digest": "e882245f1a83026e592fb42772d079cc"
+        },
+        {
+          "role": "runner-input",
+          "id": "crates/views/src/card_reading_tests.rs",
+          "digest": "200c9d564e47ad4a9c842146f41cf60a"
         },
         {
           "role": "runner-input",
@@ -3004,7 +3019,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/problem_card_language_tests.rs",
-          "digest": "dfe1df8a74402c7b28b0abcbd3a6a7e6"
+          "digest": "4c539383423319786eee06d12088df2b"
         },
         {
           "role": "runner-input",
@@ -3129,7 +3144,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/tests.rs",
-          "digest": "b58c14c1d297ea320a7b90dcc471b601"
+          "digest": "b1e59e1541c477e279fb72b59ac5f819"
         },
         {
           "role": "runner-input",
@@ -3232,6 +3247,11 @@
           "digest": "79b774a9bdd1d7ea700b4be5c7472e1c"
         }
       ]
+    },
+    {
+      "fingerprint": "4ea23acf4ce0b326ec766c04a363059e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "dd7994f3c0934cb7891c8129b416c747",
@@ -3540,11 +3560,6 @@
     },
     {
       "fingerprint": "a98ef3724f6e18ffd386323079cbcc1f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "4ba15713a0d9f55b60a5e4ccd816255f",
       "verdict": "met",
       "evidence": []
     }
