@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e9378de96306379f7dfa99d96d8ac850",
+      "fingerprint": "2b2a7ac735e4f29b9435a66fa3fce137",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
-          "digest": "385a810ef2f9a0051c9c53ffba6707fc"
+          "digest": "3ded5de061f22929660dba15e57738f0"
         },
         {
           "role": "implementation",
@@ -39,12 +39,12 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/TasksSnapshotTests.swift",
-          "digest": "958ef893d59568bae46cb07d4eba8475"
+          "digest": "01c818cd2642eb34a36ac0014b5d39c4"
         },
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Tasks/TasksView.swift",
-          "digest": "a9ba26ba5aa5d7793c4b81c7bfc61b24"
+          "digest": "558c83d2edd94ae501f7412e77682eb6"
         },
         {
           "role": "implementation",
@@ -92,6 +92,11 @@
           "digest": "fb960a7d37b9b15bf2b54672e1780b87"
         }
       ]
+    },
+    {
+      "fingerprint": "e9378de96306379f7dfa99d96d8ac850",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9f4be4e227f59df5d6258bc253eb2df7",

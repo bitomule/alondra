@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "48081f208e0fb00f09b5be9eed5a2b9a",
+      "fingerprint": "9d110600f64fbba57eb16b9b2b49932a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -189,7 +189,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
-          "digest": "b6a79a52360105b547080d944c2468cd"
+          "digest": "7c81584c016cf9eedb6b82f6418067ae"
         },
         {
           "role": "implementation",
@@ -227,6 +227,11 @@
           "digest": "554a1c3e0ca7d8962f64b8dc5456ff39"
         }
       ]
+    },
+    {
+      "fingerprint": "48081f208e0fb00f09b5be9eed5a2b9a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "744c3ab8c7ffe36bdc22288a27e77e8a",
