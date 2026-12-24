@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b1151dc9685722941e7789ff18b8624d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/asks-without-personal-data",
+          "digest": "84ca341c2e7dd3b855b72d086e98d1a9e632e868af0adb51a96f362ef69f7180"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/cut-while-saving",
+          "digest": "ce2fe2098e18ffcc62be4cb12614168110620a867e6d0a56ce1b023296b7dbee"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/first-start-without-network",
+          "digest": "bfe2733807a8ea0b68a5a964d4eb056434efc83aae4c4fc6c7f5a0f582d5be0b"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/invalid-catalog-is-refused",
+          "digest": "bfe8c7ec037f81d51ac266fed96b26d7a848c26d95948eecf65aea00cf41463a"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/last-good-copy-stays",
+          "digest": "5c4a371e930383d49b418c4df42b4cb658a11b6f75234958f44107cbfaabc720"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/later-fields-are-ignored",
+          "digest": "d8b5950c9f730c9c051b22e2d2547cb454ef5c28b13028984fa5fa6646565dfa"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/new-model-without-a-release",
+          "digest": "19ec7c3d004f9b0fb35f58ade6fc3de714515ffff9da4cd68b2de3d52374ac9e"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/newer-of-saved-and-shipped",
+          "digest": "f036ab6cdd4f6537889011d0240596d0de59a8dfc8398bc797a4c98dcbf2f25a"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/one-check-at-a-time",
+          "digest": "1bb107b2e7e18dce966f7df51538d1876bd7f4c311736680ec1be3c6392d2132"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/published-file-is-valid",
+          "digest": "577122702b8cc0167513d930fa5d0886d649cb18faa7a61d5ec4722707682c05"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/special-name-first",
+          "digest": "632b7cdddcf42b10255d7ff00c3e301c9324a7b5010bdda38a7fb8131b956c86"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/switched-off",
+          "digest": "af15a2bb9bb711ca9307f24dcfb5018f658684bc74f405db8945f1c46482c76a"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/unchanged-sends-nothing",
+          "digest": "ab9ae63bbd90e62ad61df30e28b4b6da252952371bdca16588d9a1e13315a6be"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/catalog/unreadable-saved-copy",
+          "digest": "bf81c62ff655a99a9f49a6073cc5a540d65cbe59e704b18761a3c906e63d02cc"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
