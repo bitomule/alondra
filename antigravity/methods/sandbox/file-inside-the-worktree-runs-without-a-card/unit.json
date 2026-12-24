@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d093857c1dc3c618a841903129b1c7ed",
+      "fingerprint": "28aa4d72c7cab13dc1331db95108b6c4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/BUILD.bazel",
-          "digest": "2b4942da698bf8c01c4814eafa6c5430"
+          "digest": "ac88ab8d9357b8534ee3f32474527400"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "d9b194a419fd6867b7f9159b49a4d2ba"
+          "digest": "593916463c325b5d092fc10775ad3a8b"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/antigravity_account.rs",
-          "digest": "c03f3cea94d2059c61e2990b0c3c0deb"
+          "digest": "7adb66bc6905355a7a3a5e4995ceff8d"
         },
         {
           "role": "meaning",
@@ -84,19 +84,24 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "b1fb6c10b09779cb95944f240b9e88ef"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
           "id": "agent-host/antigravity-session.test.mjs",
-          "digest": "841f4ffb67803315898364e5f59f3b27"
+          "digest": "25b4e79c0ece55c3e64e9ab7ead691cb"
         }
       ]
+    },
+    {
+      "fingerprint": "d093857c1dc3c618a841903129b1c7ed",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c3155628255975e2466af08851037923",
