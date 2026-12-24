@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "30f46ebb766ad5a2c18c4c1d9388848b",
-      "verdict": "met",
+      "fingerprint": "6d4a10b118f70cc9f50a230e3e41b619",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "d10e385cb40c231c9b1e6730531a2ba9"
+          "digest": "38fdc111e58455ef4d9e672030115a74"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "12ed3e9da3094d6707f482f1109fc119"
+          "digest": "0b857f77eebe69c7a16a308fd7b7da0f"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-live/src/antigravity_live.rs",
-          "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
+          "digest": "11fc347f1b958d6e5c7044803bd4d1b1"
         },
         {
           "role": "implementation",
@@ -59,12 +59,22 @@
         {
           "role": "implementation",
           "id": "crates/provider-antigravity/BUILD.bazel",
-          "digest": "ba769e73da8b32e0a2dea5301cc88e54"
+          "digest": "5b2ac2540fe7ab4712bb23da05acb6b0"
         },
         {
           "role": "implementation",
           "id": "crates/provider-antigravity/Cargo.toml",
           "digest": "2917fa500d8a2c35d213095243f7c0aa"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-antigravity/recordings/synthetic.txt",
+          "digest": "180f4d2b5a897701f5ba2de4d3737e79"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-conformance/src/catalogue.rs",
+          "digest": "a25a723d54e7eaaf5fdda1d61b96614c"
         },
         {
           "role": "implementation",
@@ -79,7 +89,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "0fa131f75520737752a61be8893c55d2"
+          "digest": "392a4a7e88e1038e6dc1e5c2d7d29504"
         },
         {
           "role": "method",
@@ -94,9 +104,14 @@
         {
           "role": "test",
           "id": "agent-host/antigravity-session.test.mjs",
-          "digest": "87d79cc73dba91c90e2be1fe10f9f514"
+          "digest": "b5847d1d57995efed90ed3260649e4a0"
         }
       ]
+    },
+    {
+      "fingerprint": "30f46ebb766ad5a2c18c4c1d9388848b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c7d59277ebfddd29ed5b222ccb3c8df0",
@@ -405,11 +420,6 @@
     },
     {
       "fingerprint": "ed82e4d179f4457f881ffb32ac58fb97",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "f9c0d822df131a9fd19a20160dcc75c8",
       "verdict": "met",
       "evidence": []
     }

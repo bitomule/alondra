@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ea071e64c96db942b7c3911fb1be417c",
+      "fingerprint": "8b48c7309b49838eba58062f5cea12a9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "d10e385cb40c231c9b1e6730531a2ba9"
+          "digest": "38fdc111e58455ef4d9e672030115a74"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "12ed3e9da3094d6707f482f1109fc119"
+          "digest": "0b857f77eebe69c7a16a308fd7b7da0f"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-live/src/antigravity_live.rs",
-          "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
+          "digest": "11fc347f1b958d6e5c7044803bd4d1b1"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-antigravity/BUILD.bazel",
-          "digest": "ba769e73da8b32e0a2dea5301cc88e54"
+          "digest": "5b2ac2540fe7ab4712bb23da05acb6b0"
         },
         {
           "role": "implementation",
@@ -97,6 +97,11 @@
           "digest": "7e31d7b09840c4a8a7681fa504f0c008"
         }
       ]
+    },
+    {
+      "fingerprint": "ea071e64c96db942b7c3911fb1be417c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "75899afa43dcf78f7bc112fdb8dccccf",
@@ -405,11 +410,6 @@
     },
     {
       "fingerprint": "fb826c24ddb0b02b583a2c61456d555c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b76515a89246b69b57402d7a68352f38",
       "verdict": "met",
       "evidence": []
     }

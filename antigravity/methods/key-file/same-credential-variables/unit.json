@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8118fef06b0c0c671ad60fbdf54b9aa9",
-      "verdict": "met",
+      "fingerprint": "e1a1a81267f717f333f54da70667c1af",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "d10e385cb40c231c9b1e6730531a2ba9"
+          "digest": "38fdc111e58455ef4d9e672030115a74"
         },
         {
           "role": "implementation",
@@ -34,12 +34,12 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "12ed3e9da3094d6707f482f1109fc119"
+          "digest": "0b857f77eebe69c7a16a308fd7b7da0f"
         },
         {
           "role": "implementation",
           "id": "crates/core/BUILD.bazel",
-          "digest": "fc61174ca62537f1d57ddd67f4f5affe"
+          "digest": "adf5111955a74cb101190a52aa254762"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/core/src/lib.rs",
-          "digest": "f748b03ba79dd5162e763a0a873244ae"
+          "digest": "8d3d47104036c8244bb8aaeb85e9b577"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-live/src/antigravity_live.rs",
-          "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
+          "digest": "11fc347f1b958d6e5c7044803bd4d1b1"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-antigravity/BUILD.bazel",
-          "digest": "ba769e73da8b32e0a2dea5301cc88e54"
+          "digest": "5b2ac2540fe7ab4712bb23da05acb6b0"
         },
         {
           "role": "implementation",
@@ -104,7 +104,7 @@
         {
           "role": "test",
           "id": "agent-host/antigravity-session.test.mjs",
-          "digest": "87d79cc73dba91c90e2be1fe10f9f514"
+          "digest": "b5847d1d57995efed90ed3260649e4a0"
         },
         {
           "role": "test",
@@ -112,6 +112,11 @@
           "digest": "de7ab205bbf667210bc96c3bf033a95e"
         }
       ]
+    },
+    {
+      "fingerprint": "8118fef06b0c0c671ad60fbdf54b9aa9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3f2dfd840f2d754d32bef4948163b795",
@@ -420,11 +425,6 @@
     },
     {
       "fingerprint": "a7f24aaa265b7756112a224d174ce0ed",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "e3c54d7c620d4fa42d8e9b36091d6803",
       "verdict": "met",
       "evidence": []
     }
