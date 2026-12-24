@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 //! A project with specs (`SANDBOX` opt-in `specs`): its repository turns specs on, a task in stages
 //! starts as its author, which proposes the specs of its plan. What follows is the user's, on the
 //! plan's card: the author presents its plan with `alondra-sandbox fake node t-specs --step

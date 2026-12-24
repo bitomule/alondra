@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 //! The daemon client every adapter uses: requests, views, the feed, actions, domain commands and
 //! files, and how a failure reads. Which route a request takes is the installed transport's.
 use std::sync::{Arc, Mutex, OnceLock};

@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 //! The map of a task's specs as the terminal draws it: the stage and the summary line over a tree
 //! of components, specs and scenarios on the left and the detail of the selected node on the right.
 //! The daemon decides every count, word, mark and action; this only draws the map and moves through
