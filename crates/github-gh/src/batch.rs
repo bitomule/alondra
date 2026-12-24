@@ -6,7 +6,7 @@ use serde_json::Value;
 
 /// What `gh pr view --json` reads of a pull request, the details the apps show included.
 const PR_FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid mergeable mergeStateStatus fullDatabaseId id url \
-    title body additions deletions changedFiles isDraft reviewDecision viewerCanMergeAsAdmin \
+    title body additions deletions changedFiles isDraft isInMergeQueue reviewDecision viewerCanMergeAsAdmin \
     commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename \
     ...on StatusContext{context state targetUrl createdAt} \
     ...on CheckRun{name status conclusion startedAt completedAt detailsUrl}}}}}}}";
@@ -14,7 +14,7 @@ const PR_FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid mer
 /// One alias per pull request, `p<number>`, beside the repository's merge settings.
 pub fn query(numbers: &[u64]) -> String {
     let prs: String = numbers.iter().map(|number| format!("p{number}:pullRequest(number:{number}){{{PR_FIELDS}}} ")).collect();
-    format!("query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerPermission {prs}}}}}")
+    format!("query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerPermission defaultBranchRef{{name}} {prs}}}}}")
 }
 
 /// What one batch read answered: the repository's merge settings, and each pull request asked for
@@ -30,6 +30,11 @@ impl Batch {
     pub fn of(&self, numbers: &[u64]) -> Option<Batch> {
         let prs = numbers.iter().map(|number| self.prs.iter().find(|(read, _)| read == number).cloned()).collect::<Option<Vec<_>>>()?;
         Some(Batch { repository: self.repository.clone(), prs })
+    }
+
+    /// The pull requests this read found open: the ones a later read of the repository brings too.
+    pub fn open(&self) -> impl Iterator<Item = u64> + '_ {
+        self.prs.iter().filter(|(_, view)| view.as_ref().is_ok_and(|view| view["state"].as_str() == Some("OPEN"))).map(|(number, _)| *number)
     }
 
     /// The commits whose checks are still running, of the open pull requests of this read.

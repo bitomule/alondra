@@ -53,7 +53,8 @@ pub async fn run(domain: Arc<DomainRuntime>) {
             Err(error) => log!("could not run the store's retention: {error}"),
         }
         if let Some(github) = domain.ports().port::<alondra_engine_ports::github::GitHub>() {
-            crate::metrics_capture::pr_sizes(&*domain, &*github.reads, alondra_core::now_millis()).await;
+            let sizes = crate::metrics_capture::pr_sizes(&*domain, &*github.reads, alondra_core::now_millis());
+            alondra_engine_ports::github_limit::counted_as(alondra_engine_ports::github_limit::Origin::Sizes, sizes).await;
         }
         clock::sleep(EVERY).await;
     }

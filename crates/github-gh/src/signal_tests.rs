@@ -14,7 +14,7 @@ const NEW_HEAD: &str = "fedcba9876543210fedcba9876543210fedcba98";
 fn pull(number: u64, head: &str, running: bool) -> serde_json::Value {
     let status = if running { "IN_PROGRESS" } else { "COMPLETED" };
     serde_json::json!({"state": "OPEN", "headRefOid": head, "baseRefName": "main", "fullDatabaseId": format!("{number}00"), "id": format!("PR_{number}"),
-        "url": format!("https://github.com/owner/site/pull/{number}"), "headRefName": format!("branch-{number}"),
+        "url": format!("https://github.com/owner/site/pull/{number}"), "headRefName": format!("branch-{number}"), "isDraft": false, "isInMergeQueue": false,
         "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
             {"__typename": "CheckRun", "name": "build", "status": status, "conclusion": "SUCCESS"}]}}}}]}})
 }
@@ -51,7 +51,7 @@ impl World {
             "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\ncase \"$*\" in\n\
              *graphql*) cat {graphql};;\n\
              *check-runs*) case \"$*\" in *\"If-None-Match: $(cat {runs_etag})\"*) cat {not_modified};; *) cat {runs};; esac;;\n\
-             *rules/branches*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n[]';;\n\
+             *rules/branches*) case \"$*\" in *If-None-Match*) cat {not_modified};; *) printf 'HTTP/2.0 200 OK\\r\\nETag: \"rules\"\\r\\n\\r\\n[]';; esac;;\n\
              *protection*) printf 'HTTP/2.0 404 Not Found\\r\\n\\r\\n{{\"message\":\"Not Found\"}}';;\n\
              *pulls*) case \"$*\" in *\"If-None-Match: $(cat {etag})\"*) cat {not_modified};; *) cat {listing};; esac;;\n\
              *\"pr view\"*) cat {view};;\n\
@@ -223,10 +223,42 @@ async fn the_rules_of_a_branch_are_asked_once_however_often_the_merger_looks() {
             }).await;
         }
     }
-    assert_eq!(world.calls_to("rules/branches"), 2, "once to require and once to bypass, for the three pull requests");
+    assert_eq!(world.calls_to("rules/branches"), 1, "one answer serves what is required and what may be bypassed, for the three pull requests");
     world.gh.invalidate("github.com", "owner/site");
+    world.spent();
     counted_as(Origin::Merger, PrMerger::required_checks(&world.gh, &followed(1, HEAD), "main")).await.unwrap();
-    assert_eq!(world.calls_to("rules/branches"), 3, "asked again after a change");
+    let spent = world.spent();
+    assert_eq!(world.calls_to("If-None-Match: \"rules\""), 1, "asked after a change with the ETag of the last answer");
+    assert_eq!(spent.not_modified, 1, "and the unchanged rules cost nothing");
+}
+
+// spec: github-reads/events/a-change-reads-its-repository-once [unit]
+#[tokio::test]
+async fn after_a_change_the_first_part_to_read_one_pull_request_reads_the_others_with_it() {
+    let world = World::new();
+    world.follow().await;
+    world.gh.invalidate("github.com", "owner/site");
+    counted_as(Origin::Verdicts, PrMerger::verdicts(&world.gh, &[followed(1, HEAD)])).await.unwrap();
+    let numbers: Vec<u64> = (1..=10).collect();
+    counted_as(Origin::Watcher, world.gh.observe_many("github.com", "owner/site", &numbers)).await.unwrap();
+    assert_eq!(world.calls_to("graphql"), 2, "the read of one pull request brought the other nine");
+}
+
+// spec: github-reads/events/the-merger-uses-the-snapshot [unit]
+#[tokio::test]
+async fn the_merger_answers_status_draft_and_queue_from_the_grouped_read() {
+    let world = World::new();
+    world.follow().await;
+    world.spent();
+    counted_as(Origin::Merger, async {
+        for _ in 0..20 {
+            let pr = followed(1, HEAD);
+            assert_eq!(PrMerger::status(&world.gh, &pr).await.unwrap().head, HEAD);
+            assert!(!PrMerger::is_draft(&world.gh, &pr).await.unwrap());
+            assert!(!PrMerger::in_queue(&world.gh, &pr).await.unwrap());
+        }
+    }).await;
+    assert_eq!(total(&world.spent()), 0);
 }
 
 #[tokio::test]
