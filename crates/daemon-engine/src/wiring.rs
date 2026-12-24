@@ -2,6 +2,7 @@
 //! ask of it (`OrchestratorEngine`, `AdmissionEngine`, `SdkEngine`) and the subsystems of the engine
 //! that hear of its commits. `alondrad` puts the whole engine together; the engine's own tests open
 //! a runtime with only its part.
+// implements: metrics-report
 use crate::domain_runtime::CommitObserver;
 #[cfg(test)]
 use crate::domain_runtime::DomainRuntime;
