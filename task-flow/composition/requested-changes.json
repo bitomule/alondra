@@ -2,79 +2,114 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c6972647f3926c189e8cc922644c3d91",
-      "verdict": "unmet",
+      "fingerprint": "502d8bd86306faa8c9ee551b82c03c99",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/requested-changes/approve-with-unsent",
-          "digest": "00c3c8087b6312981a4ca7bded024c3823b5f871df1746d1bd8130060caa2f5b"
+          "digest": "bfc45642f796a14ced91f3d017c301dced30f89573ff205df787ee1657499dd3"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/auto-merge-goes-on",
+          "digest": "0fa104c9a9cb1740d1ccd53a9434d889524e3a2cfae3b2d578392e9b862361f5"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/auto-merge-waits",
+          "digest": "bf51b83af7c735b4528a07b4d308dbb968d81dbcbd4deb56a775674258041535"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/delivery-dropping-unsent",
+          "digest": "072b1ecab9c61f22cab9bc5254f855c0611df7a35f102ce901b1513399e52928"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/delivery-has-its-own",
-          "digest": "5cad8bb182236730f89efef8767d6223d24b7a32cbac3dfa9f78697136a9c673"
+          "digest": "6c90dcb319b69dc372cdef2bdf2f3513b7b2219f46e62cc4436493d9e2acc187"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/delivery-refused-with-unsent",
+          "digest": "f9510ada118a6dea7866c829d6d328914022c3e39178dd31fd1f474f0e03affa"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/dropped-for-every-pull-request",
+          "digest": "76a272d31d7a18c449b0fbce982223678c635f1d0bd6db8b8a50477b1c97daec"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/dropped-when-the-task-ends",
-          "digest": "967d7c43b410782f97d463ed10d7245c2ebf1b8b061799b9db7dd7422d5285eb"
+          "digest": "59205a9d59ce6436937186b6c89dfbd2df0aadf40ad837a68cef5c63d83236d7"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/edited",
-          "digest": "90b60f39e9b0a9447dc4ccf6484361d91704065ee9ae1c4fd5ddfb585621c384"
+          "digest": "a015ac07d42681376a82da5d04a19825541e756fe57f1dee54d5ae7b15c2b1f7"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/kept",
-          "digest": "23cb0810f1d42d53f47d4cd0f7e205d3e9ff098ebbf65e08e0be7177ad3b2057"
+          "digest": "89651cc9c6e1fe50ca4537be30be9e3b9a722963a86fc79f30298e0f614787b1"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/kept-across-a-new-plan",
-          "digest": "c9048b4138633ad157c12ad942056cdf08887bee4344d03a939419fbb928006a"
+          "digest": "812dc02099310d3f99048bd7efe68afe46807744d6ac5f2dfa102e0fa827cc0f"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/limits",
-          "digest": "e47b8e61ae8efebc4201666b0835bc68a59aec9b335c5482ae6670327a7e2588"
+          "digest": "95de9c13403269b68e8a469a151514da7e83bc804b5808029bfa685e5b8af36d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/merged-on-github",
+          "digest": "0f13c9fe65baf70ec82a03d6e1222e14e7c537930eca931b508d2209dac2ab57"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/merged-on-github-one-of-several",
+          "digest": "9d8fceca21a98fa45d3bcfdf1b1bc82610f912a3b7e7132d509c6c08a660ea31"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/older-state-reads",
-          "digest": "1d43655573aad0affe6973aaddf405ce711ca347c7932f7f46fe613da8acb0e2"
+          "digest": "69b6468a079fb1ed3f1f142925e27f9bc93f873eeb3becf3a16bca1f8560dd0e"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/orphan-found-again",
-          "digest": "7ac4d9ebfff12f98abe14e431e6864a4b29e6a294842e937db5604c680064e7a"
+          "digest": "97cd4bfbebfbd9c871919e9bcd293d10c96aa15c1cc408c75219dec220b447d8"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/orphaned",
-          "digest": "6f2fe29722320023a9e1010e50b8a35d437e2a8bbe691a655ae0f508127bfac7"
+          "digest": "9fc67c10174c0427289dd2fd0a4a2512fcc0ab660fc860c96ea4a8b8772a4016"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/removed",
-          "digest": "9f083fcee978ee9c1ca5991dd1adae3c033d3dc5fab67921bf4f361ec40f8f71"
+          "digest": "c1c085a2e712d01e79e99ae0ace0449e0791d947458554c94daa6e6254a31ceb"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/sent-once",
-          "digest": "45d5f05761839f800bc1c7fa328fe12a1a0ad112dc22ca92271845d11717d2ae"
+          "digest": "560c6348cd28a8609b3d36bb08682c404613c825bb4d655b1566ab73c7c2ede3"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/sent-together",
-          "digest": "e5ea5d60139a969ba5588abe63f4b8cf3505031cf926c0470370236d6c52086f"
+          "digest": "8bd1d3f29cd0605948ea65ac68ac3c9bdd54efe906d3ebbb63346bd97f00d074"
         },
         {
           "role": "child",
           "id": "task-flow/requested-changes/several-at-once",
-          "digest": "93503906f3b4e45b2d103eb19929a06dc20778366861a296f0e03ebd596f12ac"
+          "digest": "af1c882c7673d42db1f91af8e7531ebe564b0c7e105f0b86d8720361fe4237c4"
         },
         {
           "role": "parent",
@@ -82,6 +117,11 @@
           "digest": "4630352bf7032c8c62c0e46916276996e84a751e3151dfa264472e571732208a"
         }
       ]
+    },
+    {
+      "fingerprint": "c6972647f3926c189e8cc922644c3d91",
+      "verdict": "unmet",
+      "evidence": []
     }
   ]
 }
