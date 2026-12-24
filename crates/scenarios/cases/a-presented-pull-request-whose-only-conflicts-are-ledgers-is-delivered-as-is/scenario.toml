@@ -1,5 +1,5 @@
-# spec: branch-update/presented-pr/joined-entry-that-holds-is-delivered [unit]
-name = "a task without stages presented a pull request, and main moved on recording the ledger entry of a suite at a fingerprint of its own that the branch changed too: Alondra joins both versions, so the branch's fingerprint still holds and presenting the pull request again at the new head is delivered without validating anything again"
+# spec: branch-update/presented-pr/only-ledgers-brought-up-to-date [unit]
+name = "a task without stages presents a pull request that conflicts with main only in the ledger entry of a suite, which main recorded at the same fingerprint: Alondra leaves the branch as the node pushed it and delivers it at that head"
 max_virtual = "3h"
 
 [[step]]
@@ -156,36 +156,7 @@ moved = false
 do = "origin_commit"
 task = "t1"
 message = "Record the billing suite"
-ledger = "own"
-
-[[step]]
-do = "present"
-task = "t1"
-id = "result-conflict"
-prs = [7]
-body = "Partial refunds work."
-scenarios = ["billing.partial/part"]
-refused = "pr_branch_updated"
-naming_head = 7
-says = ["specs/ledger/billing/suites/unit.toml", "were resolved with main"]
-
-[[step]]
-do = "checkpoint"
-name = "brought-up-to-date"
-
-[[step.expect]]
-check = "pr_head"
-pr = 7
-task = "t1"
-moved = true
-
-[[step.expect]]
-check = "no_cards"
-task = "t1"
-
-[[step]]
-do = "rest"
-max = "5m"
+ledger = "task"
 
 [[step]]
 do = "present"
@@ -201,9 +172,19 @@ max = "5m"
 
 [[step]]
 do = "checkpoint"
-name = "delivered-at-the-new-head"
+name = "delivered-as-is"
+
+[[step.expect]]
+check = "pr_head"
+pr = 7
+task = "t1"
+moved = false
 
 [[step.expect]]
 check = "task_state"
 task = "t1"
 state = "for_your_review"
+
+[[step.expect]]
+check = "no_branch_update"
+pr = 7

@@ -12,6 +12,7 @@ extern crate alondra_foundation;
 
 pub mod antigravity_account;
 pub mod branch_refresh;
+pub mod suite_runs;
 pub mod broken_worktree;
 pub mod claude_account;
 pub mod claude_trust;
@@ -63,6 +64,7 @@ pub fn wire_with(registry: &Registry, claude_home: fn() -> PathBuf, rehearsal: b
     registry.provide::<dyn Worktrees>(Arc::new(GitWorktrees { claude_home }));
     registry.provide::<dyn alondra_engine_ports::spec_worktrees::SpecWorktrees>(Arc::new(spec_worktree::GitSpecWorktrees));
     registry.provide::<dyn alondra_engine_ports::branch_refresh::BranchRefresher>(Arc::new(branch_refresh::GitBranchRefresher));
+    registry.provide::<dyn alondra_engine_ports::suite_runs::SuiteRuns>(Arc::new(suite_runs::ProbataRuns));
     if rehearsal {
         registry.provide::<dyn Disk>(Arc::new(rehearsal::RoomyDisk));
         registry.provide::<dyn MachineProbe>(Arc::new(rehearsal::RoomyMac));

@@ -1,5 +1,5 @@
-# spec: branch-update/presented-pr/expired-are-listed [unit]
-name = "a task without stages presents a pull request that conflicts with main only in the ledger entry of a suite, which main recorded for its own inputs: Alondra brings the branch up to date with main taking main's entry, and presenting again at the new head lists that suite, and only it, to validate again"
+# spec: branch-update/presented-pr/behind-delivered-as-is [unit]
+name = "a task without stages presents a pull request whose base gained a commit that conflicts with nothing: Alondra leaves the branch as the node pushed it and delivers it at that head"
 max_virtual = "3h"
 
 [[step]]
@@ -155,36 +155,11 @@ moved = false
 [[step]]
 do = "origin_commit"
 task = "t1"
-message = "Round amounts to cents"
-ledger = "owed"
+message = "Write the release notes"
 
 [[step.files]]
-path = "crates/billing/src/money.rs"
-text = "pub fn cents(amount: u32) -> u32 { amount * 100 }\n"
-
-[[step]]
-do = "present"
-task = "t1"
-id = "result-conflict"
-prs = [7]
-body = "Partial refunds work."
-scenarios = ["billing.partial/part"]
-refused = "pr_branch_updated"
-naming_head = 7
-
-[[step]]
-do = "checkpoint"
-name = "brought-up-to-date"
-
-[[step.expect]]
-check = "pr_head"
-pr = 7
-task = "t1"
-moved = true
-
-[[step]]
-do = "rest"
-max = "5m"
+path = "docs/notes.md"
+text = "Notes\n"
 
 [[step]]
 do = "present"
@@ -193,6 +168,26 @@ id = "result-1"
 prs = [7]
 body = "Partial refunds work."
 scenarios = ["billing.partial/part"]
-refused = "validation_pending"
-says = ["billing/unit"]
-omits = ["billing.partial/part", "billing.partial/alone"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "delivered-as-is"
+
+[[step.expect]]
+check = "pr_head"
+pr = 7
+task = "t1"
+moved = false
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "for_your_review"
+
+[[step.expect]]
+check = "no_branch_update"
+pr = 7

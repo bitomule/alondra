@@ -2567,6 +2567,12 @@ impl Context<'_> {
                     return Err(failed(format!("task {task} holds {records} open records of pull request {pr}"), actual.to_string()));
                 }
             }
+            Expect::NoBranchUpdate { pr } => {
+                let domain_state = self.daemon().domain.state().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+                if let Some(refresh) = domain_state.branch_refreshes.get(&self.pr_id(*pr)) {
+                    return Err(failed(format!("no update of the branch of pull request {pr} is recorded"), format!("{} to {} ({})", refresh.from_head, refresh.to_head, refresh.state.as_str())));
+                }
+            }
             Expect::PrHead { pr, task, moved } => {
                 let origin = self.origins.get(task).ok_or_else(|| ScenarioError::Invalid(format!("the repository of task {task} has no remote")))?;
                 let git = |args: &[&str]| -> Result<(bool, String), ScenarioError> {

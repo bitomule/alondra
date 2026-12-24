@@ -3339,6 +3339,39 @@ mod tests {
             assert_refused(deliver(&repo, round_at(&c1, &all_valid(), &[]), &c1), "ledger_not_shared", &[LEFT, REVIEW, "`alondra spec run`", "shares them again", "ask the user"]);
         }
 
+        /// A task without stages, validating its own work, presents the head the merge queue made of its
+        /// pull request, read as `found`.
+        fn presented_at_the_updated_head(found: ProbataReading) -> Result<(), DomainError> {
+            let (repo, head) = at_c1(found);
+            let mut state = round_at(&head, &all_valid(), &[]);
+            state.tasks.get_mut(&TaskId::from("t")).unwrap().stages = Default::default();
+            deliver(&repo, state, &head)
+        }
+
+        // spec: branch-update/presented-pr/presenting-again-is-delivered [unit]
+        #[test]
+        fn the_updated_head_is_delivered_once_the_judgment_asked_for_is_recorded() {
+            assert_eq!(presented_at_the_updated_head(all_valid()), Ok(()));
+        }
+
+        // spec: branch-update/presented-pr/recorded-judgment-with-more-listed-refused [unit]
+        #[test]
+        fn the_updated_head_is_refused_naming_only_what_is_left_after_the_judgment_asked_for() {
+            let refused = presented_at_the_updated_head(of(vec![left(ProbataState::Unmet), review(ProbataState::Valid)]));
+
+            assert!(!refused.as_ref().unwrap_err().message.contains(REVIEW), "{refused:?}");
+            assert_refused(refused, "validation_pending", &[LEFT]);
+        }
+
+        // spec: branch-update/presented-pr/expired-are-listed [unit]
+        #[test]
+        fn a_judgment_that_expired_in_the_update_and_was_not_recorded_again_is_named() {
+            let refused = presented_at_the_updated_head(of(vec![left(ProbataState::Valid), review(ProbataState::Pending)]));
+
+            assert!(!refused.as_ref().unwrap_err().message.contains(LEFT), "{refused:?}");
+            assert_refused(refused, "validation_pending", &[REVIEW]);
+        }
+
         // spec: task-flow/probata-delivery/origin-cannot-be-read [unit]
         #[test]
         fn a_ledger_origin_does_not_give_holds_the_delivery_and_keeps_what_was_recorded() {

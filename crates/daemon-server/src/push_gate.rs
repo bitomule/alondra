@@ -1,3 +1,4 @@
+// implements: branch-update
 //! The last look before a user push leaves: a push only ever announces a card the user can act
 //! on when it arrives.
 use crate::client_routes::{Client, Merge};
@@ -37,6 +38,7 @@ pub(crate) async fn check(
         let Some(pr) = state.pull_requests.get(pr_id).filter(|pr| pr.state == PrState::Open) else { continue };
         match client.merge_state(pr, head, SEND_ATTEMPTS, SEND_PAUSE).await {
             Merge::Clean => {}
+            Merge::Conflicts if client.conflicts_only_in_derived_files(&state, &pr.task_id, pr).await => {}
             Merge::Conflicts => {
                 crate::client_routes::hand_back_conflicts(
                     &*client.domain,

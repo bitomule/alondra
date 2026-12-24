@@ -1,5 +1,5 @@
 # spec: branch-update/delivered-pr/awaiting-review-is-brought-up-to-date [unit]
-name = "a task without stages delivered a pull request the user has not decided on, and main moved on changing only the ledger entry of a suite that the branch changed too: Alondra brings the branch up to date and the delivery stays on their screen for review"
+name = "a task without stages delivered a pull request the user has not decided on, and main moved on changing only the ledger entry of a suite that the branch changed too: Alondra leaves the branch at the head the node pushed and the delivery stays on their screen for review"
 max_virtual = "3h"
 
 [[step]]
@@ -180,13 +180,13 @@ max = "10m"
 
 [[step]]
 do = "checkpoint"
-name = "brought-up-to-date"
+name = "left-as-it-was"
 
 [[step.expect]]
 check = "pr_head"
 pr = 7
 task = "t1"
-moved = true
+moved = false
 
 [[step.expect]]
 check = "task_state"
@@ -195,24 +195,10 @@ state = "for_your_review"
 
 [[step.expect]]
 check = "node_told"
-text = "it has conflicts with"
+text = "Alondra could not merge pull request"
 times = 0
 
-[[step]]
-do = "press"
-presentation = "result-1"
-action = "merge"
-
-[[step]]
-do = "rest"
-max = "10m"
-
-[[step]]
-do = "checkpoint"
-name = "merged"
-
 [[step.expect]]
-check = "pr_state_in"
-repository = "demo/app"
-pr = 7
-state = "merged"
+check = "node_told"
+text = "conflicts with main"
+times = 0

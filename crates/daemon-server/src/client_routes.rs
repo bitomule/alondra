@@ -407,8 +407,8 @@ impl Client {
             let state = self.domain.state();
             self.details.refresh(&state, &*source).await;
             self.bring_pr_images(&state).await;
-            let taken = self.bring_delivered_up_to_date().await;
-            pr_details::hand_back_conflicts_except(&*self.domain, &self.details, &alondra_core::config::user_name(), &taken);
+            let only_derived = self.derived_only_conflicts().await;
+            pr_details::hand_back_conflicts_except(&*self.domain, &self.details, &alondra_core::config::user_name(), &only_derived);
             alondra_core::clock::sleep(alondra_engine_ports::github::DETAILS_INTERVAL).await;
         }
     }

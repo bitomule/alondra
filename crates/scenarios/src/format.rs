@@ -575,6 +575,8 @@ pub enum Expect {
     PrOwner { pr: u64, task: String },
     /// `task` holds `records` open records of pull request `pr`.
     OpenRecords { pr: u64, task: String, records: usize },
+    /// Alondra recorded no update of pull request `pr`'s branch with its base.
+    NoBranchUpdate { pr: u64 },
     /// Each start-problem decision pass reads at most this many times the card population.
     StartProblemReads { max_passes: u64 },
     /// Building the committed read index scans card history at most this many times.
