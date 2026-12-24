@@ -282,6 +282,7 @@ pub(super) fn stage(
             }
         }
         let at = alondra_core::now_millis();
+        super::metrics_fold::note_answers(conn, actor, &envelope.command, &next, at).context("answers")?;
         let command = String::from_utf8(canonical::bytes(&envelope.command)?).context("command encoding")?;
         repository::exec(
             conn,
