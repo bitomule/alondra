@@ -162,6 +162,7 @@ crates/cli-report/src/report/templates.rs	message[at..].starts_with(text.as_str(
 crates/cli-report/src/report/templates.rs	(message.len() >= at + text.len() && message.ends_with(text.as_str())).then(|| message.len() - text.len())	security-parse	privacy check of a failure report before it is sent
 crates/daemon-server/src/domain_api.rs	.and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_api.rs	let Some(token) = header.to_str().ok().and_then(|value| value.strip_prefix("Bearer ")) else {	security-parse	Authorization header scheme (RFC 6750)
+crates/daemon-server/src/subagent_worktrees.rs	let bearer = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	.and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	let bearer=headers.get("authorization").and_then(|header|header.to_str().ok()).and_then(|header|header.strip_prefix("Bearer ")).unwrap_or_default();	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	let Some(bearer) = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer ")) else {	security-parse	Authorization header scheme (RFC 6750)
@@ -204,12 +205,14 @@ crates/views/src/search.rs	.to_lowercase();	user-search	search or sort over text
 crates/views/src/search.rs	let titled = context.domain.tasks.values().filter(|task| task.title.to_lowercase().contains(&q));	user-search	search or sort over text the user filters
 crates/cli-report/src/report/github.rs	.map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned())).collect();	format	HTTP header names from gh api --include, case-insensitive by RFC 9110
 crates/engine-ports/src/github.rs	.map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned())).collect();	format	HTTP header names from gh api --include, case-insensitive by RFC 9110
-crates/engine-sdk/src/launch_profile/node_environment.rs	WITHHELD.contains(&name) || name.starts_with(WITHHELD_PREFIX)	format	Environment variable names are a documented format, not prose.
+crates/engine-sdk/src/launch_profile/node_environment.rs	WITHHELD.contains(&name) || name.starts_with(WITHHELD_PREFIX) || alondra_engine_kernel_api::sdk_backend::selects_account(provider, name)	format	Environment variable names are a documented format, not prose.
 crates/domain-model/src/checks.rs	if need.is_empty() || card.need.contains(['\n', '\r']) {	format	a card's request is one line: a field shape check, not an interpretation of what it says
 crates/daemon-server/src/public_content.rs	let lower = text.to_lowercase();	security-parse	case-insensitive matching of configured private identifiers before a public PR delivery
 crates/daemon-server/src/public_content.rs	if findings.len() < MAX_FINDINGS && lower.contains(&name.trim().to_lowercase()) {	security-parse	literal configured private identifiers are forbidden content, not interpreted error or model prose
 crates/daemon-server/src/public_content.rs	if let Some(header) = line.strip_prefix("diff --git ") {	format	Git unified diff file header
 crates/daemon-server/src/public_content.rs	} else if line.starts_with("@@ ") {	format	Git unified diff hunk header
+crates/system/src/suite_runs.rs	let why = if detail.starts_with("no answer within") {	own-grammar	the line Probata, at its pinned commit, writes for a stopped runner; it gives no typed reason, and suite_runs_tests runs the real library against it
+crates/scenarios/src/runner.rs	if file.text.starts_with("#!") {	format	the shebang line that makes a file a script, to mark a scenario's file executable
 apple/Data/Transport/Sources/Errors/RegistrationFailure.swift	if status == 410, decoded?.kind == "outcome_unknown", decoded?.reason == "expired" {	own-grammar	HTTP 410 and documented JSON kind/reason tokens identify an expired registration outcome
 crates/system/src/worktree.rs	if !listed.lines().filter_map(|line| line.strip_prefix("worktree ")).any(|dir| Path::new(dir).canonicalize().ok().as_ref() == Some(&canonical)) {	format	git worktree list --porcelain
 crates/host/src/claude_update.rs	if text.contains("/.local/share/claude/versions/") {	format	installation pathname components select the existing updater; no provider prose is read

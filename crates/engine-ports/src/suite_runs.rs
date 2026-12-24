@@ -23,10 +23,19 @@ pub enum Ran {
     Unavailable(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unmet {
+    TimedOut,
+    Failed,
+    /// The runner ran no check.
+    NotRun,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FailedTest {
     /// `component/rule [method]`, or `method` or `method/task` when its runner ran no check.
     pub check: String,
+    pub why: Unmet,
     /// What the runner said.
     pub detail: String,
 }

@@ -9,7 +9,7 @@ use alondra_engine_ports::branch_refresh::{BranchRefresher, DIRTY_WORKTREE, Owed
 use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataReading, ProbataUnread};
 use alondra_engine_ports::github::{GhFailure, GitHub, Observed, Pending, PrFacts, PrObserver};
 use alondra_engine_ports::spec_worktrees::{FileBytes, SpecSource, SpecWorktrees};
-use alondra_engine_ports::suite_runs::{FailedTest, Ran, RunRequest, SuiteRuns};
+use alondra_engine_ports::suite_runs::{FailedTest, Ran, RunRequest, SuiteRuns, Unmet};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -388,8 +388,8 @@ fn passed() -> Ran {
     Ran::Tested(vec![])
 }
 
-fn not_passed(check: &str, detail: &str) -> Ran {
-    Ran::Tested(vec![FailedTest { check: check.into(), detail: detail.into() }])
+fn not_passed(check: &str, why: Unmet, detail: &str) -> Ran {
+    Ran::Tested(vec![FailedTest { check: check.into(), why, detail: detail.into() }])
 }
 
 /// The only thing the node hears is that its task closed after the merge, never that its branch was updated or a test ran.
@@ -683,21 +683,21 @@ async fn back_to_the_node(ran: Ran, after: Owed) -> (World, String) {
 // spec: merge-queue/expired-suites/failed-suite-goes-back [unit]
 #[tokio::test]
 async fn a_failed_test_goes_back_to_the_node_with_what_its_runner_said() {
-    let (_world, told) = back_to_the_node(not_passed(UNIT, "refunds::partial failed"), owes_test(UNIT)).await;
+    let (_world, told) = back_to_the_node(not_passed(UNIT, Unmet::Failed, "refunds::partial failed"), owes_test(UNIT)).await;
     assert!(told.contains("billing/refund-in-part [unit] failed after its branch was brought up to date with main") && told.contains("refunds::partial failed"), "{told}");
 }
 
 // spec: merge-queue/expired-suites/timed-out-suite-goes-back [unit]
 #[tokio::test]
 async fn a_test_that_ran_out_of_time_goes_back_to_the_node_naming_its_method() {
-    let (_world, told) = back_to_the_node(not_passed("unit/tests", "no answer within 1800s: stopped"), owes_test(UNIT)).await;
+    let (_world, told) = back_to_the_node(not_passed("unit/tests", Unmet::TimedOut, "no answer within 1800s: stopped"), owes_test(UNIT)).await;
     assert!(told.contains("tests of the method unit ran out of their time limit after its branch was brought up to date with main"), "{told}");
 }
 
 // spec: merge-queue/expired-suites/unstartable-suite-goes-back [unit]
 #[tokio::test]
 async fn a_test_whose_runner_cannot_start_goes_back_to_the_node_naming_the_program() {
-    let (_world, told) = back_to_the_node(not_passed("unit", "cannot run extensions/unit: No such file"), owes_test(UNIT)).await;
+    let (_world, told) = back_to_the_node(not_passed("unit", Unmet::NotRun, "cannot run extensions/unit: No such file"), owes_test(UNIT)).await;
     assert!(told.contains("tests of the method unit could not be run") && told.contains("extensions/unit"), "{told}");
 }
 
