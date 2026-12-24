@@ -1,0 +1,117 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "30bc2d4470493365b7213abf27036c18",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/assets",
+          "digest": "02edaf92f2801a96644206dada414a06c1564cca53a0446b8d3c70339570d465"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/changed-scenario",
+          "digest": "32eac17e2542141c99e7a686c0483b80fbe623bec46964b500c1ca23b4bcc763"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/component-node",
+          "digest": "89cccbff1509db671b002907808550f64d541d2fa7854a80e61d5d50d56a95ad"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/decision-node",
+          "digest": "411b5de9a632b190092109374a75a5bd949b8247e274504b8c6ac618362f6cfb"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/delivery-reasons",
+          "digest": "54e01fe90bd3f36c559b09d8329f108e4b9b842d038d945c7b91de2b31ed0e64"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/delivery-states",
+          "digest": "161747fec58f1c3bbbf74d255bcf72cb473090389c511c0f1b49d2f3478c66c3"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/files",
+          "digest": "83298148867e15417636c7cb1cee8d56cbc8960945f107ec93659526a537346e"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/marks",
+          "digest": "8fab3da9cba2d7cb027110aee36db1dd1daccc423e5a95b127fe5b83dfeb2389"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/moved-scenario",
+          "digest": "c89916642d408b472abf7fa70e8a70c9fa69c9d4d2bb928e2a72c240fdd002c8"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/only-for-clients-that-draw-it",
+          "digest": "b6ea5ea6d0d8b910cd669123eded93a54b6a32e37df6735aa8138073e8a0ef9a"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/previous-engine",
+          "digest": "11ccaddfb64f553a7c5ecb1e5cab23dba04ec92776430ffb76787cd918fac290"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/read-only",
+          "digest": "5359bffb91933a446561eaae2d3ce42bffe17554ff40f402c1da26813c6e6bef"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/removed-scenario",
+          "digest": "1ebb50335acca4276a49ceac2bab537bc15fd5b8a61ee00c316909fd9e05a989"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/scenario-node",
+          "digest": "0e26cc80590e6956a60f341eeaf048663385b08449abf9a726ef00fe8fe10da5"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/spec-node",
+          "digest": "bb818c5813616d1e3e35ed8b8f4bb6467f27645e5dd862d7492507b4f6c1a9fb"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/stored-before",
+          "digest": "aabc70a1d01defea4c37ceaf9d82ee87e9e58888ef5116016e12935b677d10f6"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/summary",
+          "digest": "60d499a2221345335a6ee9c55cb9ee8769755413ee4b33723e5e1b639ea8a246"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/tabs",
+          "digest": "8f3ffff5fd35ac888ca9557f2f5e9732774124307d10970bc0cef533da98e802"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/task-detail",
+          "digest": "e5866bf682b8282bd163a2b02f24a393c1dfe5d0ef7088d5264f304051fa3b7b"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/tree",
+          "digest": "a9c0d46e485274316444f17b7d3b89c18ce3713ebc9c2a98cba5a65fa4be0398"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "bba43c927148ede99bb976d883c6dc29e688297397acd05e716ae13f72e2ac4c"
+        }
+      ]
+    }
+  ]
+}
