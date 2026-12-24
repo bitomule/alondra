@@ -34,7 +34,7 @@ application_crate(
 incremental_rust_test(
     name = "views_test",
     timeout = "moderate",
-    compile_data = ["//crates/cli-tui:files", "//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//crates/view-model:files"],
+    compile_data = ["src/card_reading_known.txt", "//crates/cli-tui:files", "//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:card_catalog", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//crates/view-model:files"],
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_views",
     crate_root = "src/lib.rs",

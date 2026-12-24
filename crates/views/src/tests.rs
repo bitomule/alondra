@@ -15,6 +15,10 @@ mod command_runs_tests;
 mod client_language_tests;
 #[path = "problem_card_language_tests.rs"]
 mod problem_card_language_tests;
+#[path = "card_reading_tests.rs"]
+mod card_reading_tests;
+#[path = "card_catalog_tests.rs"]
+mod card_catalog_tests;
 #[path = "session_recovery_language_tests.rs"]
 mod session_recovery_language_tests;
 #[path = "disk_gate_tests.rs"]

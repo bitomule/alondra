@@ -30,6 +30,11 @@ pub(super) enum Turn {
     OpenPr,
     /// The node delivers its pull request if it has one, its result otherwise.
     DeliverPr,
+    /// The node delivers a pull request, opening it if it has none, with a point of its approved
+    /// plan left for the work it declares for after the merge.
+    DeliverLeavingWork,
+    /// The node proves every point of its plan and ends the work it declared for after the merge.
+    FinishWork,
     Empty,
     /// The node hands Alondra a command to run with run_command and ends its turn.
     RunCommands,
@@ -328,6 +333,29 @@ pub(super) fn history_with_checks_and_roles() -> impl Strategy<Value = History> 
         1 => Just(Action::Restart),
     ];
     (script, 1..=3usize, prop::collection::vec(action, 1..50)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: false, actions })
+}
+
+/// Histories whose nodes deliver pull requests that merge, with work left for after the merge or
+/// without it, open another one later, and stop, ask or finish that work.
+pub(super) fn history_with_merges() -> impl Strategy<Value = History> {
+    let turn = prop_oneof![
+        3 => Just(Turn::DeliverLeavingWork),
+        2 => Just(Turn::DeliverPr),
+        2 => Just(Turn::OpenPr),
+        2 => Just(Turn::Empty),
+        1 => Just(Turn::FinishWork),
+        1 => Just(Turn::AskUser),
+        1 => Just(Turn::Background),
+    ];
+    let script = prop::collection::vec(turn, 1..6);
+    let action = prop_oneof![
+        4 => action(),
+        3 => task().prop_map(Action::TurnEnds),
+        3 => task().prop_map(|task| Action::User(UserAct::Accept, task)),
+        1 => task().prop_map(|task| Action::User(UserAct::Tell, task)),
+        1 => Just(Action::Restart),
+    ];
+    (script, 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: false, actions })
 }
 
 /// The same history after the user accepted the delivery of the second task over a lowered limit, and

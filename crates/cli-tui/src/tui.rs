@@ -103,6 +103,9 @@ mod card_audit;
 #[path = "tui/tests/task_lists.rs"]
 mod task_lists_tests;
 #[cfg(test)]
+#[path = "tui/tests/card_gallery.rs"]
+mod card_gallery;
+#[cfg(test)]
 mod views_tests;
 
 /// The card an action came from and what it says while it runs.

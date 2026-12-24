@@ -1387,19 +1387,22 @@ pub(crate) fn retire_cards_of_ended_tasks(domain: &mut DomainState, before: &Dom
     Ok(())
 }
 /// Asks the node of every task whose delivery just settled to clean up, and forgets the
-/// request of one whose delivery is no longer settled.
-pub(crate) fn wrap_up_step(domain: &mut DomainState, effects: &mut Vec<DomainEffect>) {
+/// request of one whose delivery is no longer settled. A task a move left without a node is asked
+/// too: the request waits for the node it starts next.
+pub(crate) fn wrap_up_step(domain: &mut DomainState, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     let revision = domain.revision + 1;
     let cards = TaskCards::new(domain);
     let ids: Vec<TaskId> = domain.tasks.values()
         .filter(|t| !t.over() && !cards.blockers(&t.id) && !cards.unanswered(&t.id))
         .map(|t| t.id.clone())
         .collect();
+    let mut told = false;
     for id in ids {
         let t = &domain.tasks[&id];
         let finished = domain.finished(t);
-        if finished && domain.wraps_up(t) && t.wrap_up.asked_at.is_none() {
-            let agent_id = t.agent_id.clone().expect("a task that wraps up has a node");
+        let moved = finished && owes_work_with_no_node(domain, t, lifecycles)?;
+        if moved || (finished && domain.wraps_up(t) && t.wrap_up.asked_at.is_none()) {
+            let agent_id = t.agent_id.clone();
             let message = match &t.wrap_up.post_merge_work {
                 Some(work) => post_merge_reminder(&t.title, &t.id, &work.reason),
                 None => match domain.require_checklist_proof(t) {
@@ -1410,7 +1413,13 @@ pub(crate) fn wrap_up_step(domain: &mut DomainState, effects: &mut Vec<DomainEff
             let wrap_up = &mut domain.tasks.get_mut(&id).unwrap().wrap_up;
             wrap_up.asked_at = Some(revision);
             wrap_up.cleanup_turn = None;
-            effects.push(DomainEffect::NotifyAgent { agent_id, task_id: Some(id), interaction_id: None, message });
+            match agent_id {
+                Some(agent_id) => effects.push(DomainEffect::NotifyAgent { agent_id, task_id: Some(id), interaction_id: None, message }),
+                None => {
+                    domain.tell_task(&id, message, lifecycles)?;
+                    told = true;
+                }
+            }
         } else if !finished && (t.wrap_up.asked_at.is_some() || t.wrap_up.cleaned_at.is_some()) {
             let wrap_up = &mut domain.tasks.get_mut(&id).unwrap().wrap_up;
             wrap_up.asked_at = None;
@@ -1418,6 +1427,21 @@ pub(crate) fn wrap_up_step(domain: &mut DomainState, effects: &mut Vec<DomainEff
             wrap_up.cleanup_turn = None;
         }
     }
+    if told {
+        domain.derive_states();
+    }
+    Ok(())
+}
+/// Whether the settled task `t` still owes work and nothing would start a node for it: a move ended
+/// its execution, no input waits for the next one, and no card or other task holds it.
+fn owes_work_with_no_node(domain: &DomainState, t: &Task, lifecycles: &mut Lifecycles) -> Result<bool> {
+    if t.agent_id.is_some() || t.paused_in_queue.is_some() || domain.waiting_after_merge(t).is_some()
+        || (t.wrap_up.post_merge_work.is_none() && domain.checklist_owed(t).is_empty()) {
+        return Ok(false);
+    }
+    let lifecycle = domain.lifecycle(lifecycles, &t.id)?;
+    Ok(lifecycle.phase() == alondra_domain::TaskPhase::Delivered && lifecycle.execution().is_none()
+        && lifecycle.pending_inputs().is_empty() && lifecycle.cards().is_empty())
 }
 /// A reviewer whose blocked tasks are all over (cancelled, merged outside, finished) has
 /// nothing left to review: it is cancelled, its node told, and its delivery never reaches the
@@ -1635,7 +1659,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
         },
     );
     resume_waiting_nodes(&mut next, domain, told.as_ref(), &mut effects);
-    wrap_up_step(&mut next, &mut effects);
+    wrap_up_step(&mut next, &mut effects, &mut lifecycles)?;
     next.tell_finished_checks(domain, &mut lifecycles)?;
     let hears: BTreeSet<TaskId> = effects.iter().filter_map(|effect| match effect {
         DomainEffect::NotifyAgent { task_id: Some(task), .. } => Some(task.clone()),

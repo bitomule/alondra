@@ -1,0 +1,128 @@
+# spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
+name = "a task the user moves off an account with no quota left while its delivery waits for them, with work its node left for after the merge, asks nothing about the session it left, and once the delivery is accepted and merged that work starts on the account it moved to instead of the task closing for ever"
+max_virtual = "2h"
+
+[world]
+accounts = ["default", "work"]
+
+[[step]]
+do = "request"
+text = "Publish the release from CI"
+task = "t1"
+title = "Publish the release from CI"
+
+[[step]]
+do = "node"
+task = "t1"
+account = "default"
+model = "demo-model"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "release-ci"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "post_merge_work"
+task = "t1"
+reason = "Publish the release"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The release workflow builds and signs in CI."
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+# The app offers the move once Alondra reads that the account of the task has no quota left.
+[[step]]
+do = "weekly_limit"
+account = "default"
+resets_in = "72h"
+
+[[step]]
+do = "advance"
+by = "20m"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "move_task"
+task = "t1"
+account = "work"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-move-asks-nothing-and-starts-nothing"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "session-ended-t1"
+present = false
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 1
+running = 0
+sessions = 1
+last_account = "default"
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-work-after-the-merge-starts-on-the-new-account"
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 7
+branch = "main"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 1
+sessions = 2
+last_account = "work"
+
+[[step.expect]]
+check = "node_told"
+text = "you said work remains after the merge: Publish the release"
+times = 1
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "session-ended-t1"
+present = false

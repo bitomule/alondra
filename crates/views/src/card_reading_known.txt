@@ -1,0 +1,245 @@
+# The failures of the card catalog today, one per card, language and rule. The check fails on a
+# new one and on one fixed and still listed: remove its line when a change fixes it.
+batch_problem en: generic line
+batch_problem en: option without description
+batch_problem es: generic line
+batch_problem es: option without description
+capability_capacity en: generic line
+capability_capacity en: option without description
+capability_capacity es: generic line
+capability_capacity es: option without description
+claude_outage en: generic line
+claude_outage en: option without description
+claude_outage es: generic line
+claude_outage es: option without description
+claude_signed_out en: generic line
+claude_signed_out en: option without description
+claude_signed_out es: generic line
+claude_signed_out es: option without description
+claude_signed_out es: same words twice
+claude_usage en: generic line
+claude_usage en: option without description
+claude_usage es: generic line
+claude_usage es: option without description
+close_problem en: cut text
+close_problem en: generic line
+close_problem en: option without description
+close_problem en: same words twice
+close_problem es: cut text
+close_problem es: generic line
+close_problem es: option without description
+close_problem es: same words twice
+decision_cancelled en: generic line
+decision_cancelled en: option without description
+decision_cancelled en: same words twice
+decision_cancelled es: generic line
+decision_cancelled es: option without description
+decision_cancelled es: same words twice
+discard_worktrees en: cut text
+discard_worktrees en: generic line
+discard_worktrees en: option without description
+discard_worktrees en: same words twice
+discard_worktrees es: cut text
+discard_worktrees es: generic line
+discard_worktrees es: option without description
+discard_worktrees es: same words twice
+dropped en: generic line
+dropped en: option without description
+dropped es: generic line
+dropped es: option without description
+ended_unanswered en: cut text
+ended_unanswered en: generic line
+ended_unanswered en: same words twice
+ended_unanswered es: cut text
+ended_unanswered es: generic line
+ended_unanswered es: same words twice
+handoff_doubt en: generic line
+handoff_doubt en: option without description
+handoff_doubt es: generic line
+handoff_doubt es: option without description
+host_lost en: generic line
+host_lost en: option without description
+host_lost en: same words twice
+host_lost es: generic line
+host_lost es: option without description
+host_lost es: same words twice
+host_lost.signed_out en: generic line
+host_lost.signed_out en: option without description
+host_lost.signed_out es: generic line
+host_lost.signed_out es: option without description
+inbox en: generic line
+inbox en: option without description
+inbox en: same words twice
+inbox es: generic line
+inbox es: option without description
+inbox es: same words twice
+launch_problem en: generic line
+launch_problem en: option without description
+launch_problem en: same words twice
+launch_problem es: generic line
+launch_problem es: option without description
+launch_problem es: same words twice
+launch_refused_anew en: generic line
+launch_refused_anew en: option without description
+launch_refused_anew en: same words twice
+launch_refused_anew es: generic line
+launch_refused_anew es: option without description
+launch_refused_anew es: same words twice
+local_network en: generic line
+local_network en: option without description
+local_network es: generic line
+local_network es: option without description
+machine en: generic line
+machine en: option without description
+machine es: generic line
+machine es: option without description
+mcp_wait en: generic line
+mcp_wait en: option without description
+mcp_wait en: same words twice
+mcp_wait es: generic line
+mcp_wait es: option without description
+mcp_wait es: same words twice
+merged_unproven en: generic line
+merged_unproven en: option without description
+merged_unproven en: same words twice
+merged_unproven es: generic line
+merged_unproven es: option without description
+merged_unproven es: same words twice
+new_session_cancelled en: generic line
+new_session_cancelled en: option without description
+new_session_cancelled en: same words twice
+new_session_cancelled es: generic line
+new_session_cancelled es: option without description
+new_session_cancelled es: same words twice
+permission en: generic line
+permission en: option without description
+permission en: same words twice
+permission es: generic line
+permission es: option without description
+permission es: same words twice
+permission.destructive en: generic line
+permission.destructive en: option without description
+permission.destructive en: same words twice
+permission.destructive es: generic line
+permission.destructive es: option without description
+permission.destructive es: same words twice
+post_merge_problem en: generic line
+post_merge_problem en: option without description
+post_merge_problem en: same words twice
+post_merge_problem es: generic line
+post_merge_problem es: option without description
+post_merge_problem es: same words twice
+report_held en: generic line
+report_held en: option without description
+report_held es: generic line
+report_held es: option without description
+request_done en: generic line
+request_done es: generic line
+request_tasks en: cut text
+request_tasks en: generic line
+request_tasks en: same words twice
+request_tasks es: cut text
+request_tasks es: generic line
+request_tasks es: same words twice
+session_ended en: generic line
+session_ended en: option without description
+session_ended es: generic line
+session_ended es: option without description
+session_ended es: same words twice
+session_never_starts en: generic line
+session_never_starts en: option without description
+session_never_starts en: same words twice
+session_never_starts es: generic line
+session_never_starts es: option without description
+session_never_starts es: same words twice
+start_problem.api_failed en: cut text
+start_problem.api_failed en: generic line
+start_problem.api_failed en: option without description
+start_problem.api_failed en: same words twice
+start_problem.api_failed es: cut text
+start_problem.api_failed es: generic line
+start_problem.api_failed es: option without description
+start_problem.api_failed es: same words twice
+start_problem.dependency_cancelled en: cut text
+start_problem.dependency_cancelled en: generic line
+start_problem.dependency_cancelled en: option without description
+start_problem.dependency_cancelled en: same words twice
+start_problem.dependency_cancelled es: cut text
+start_problem.dependency_cancelled es: generic line
+start_problem.dependency_cancelled es: option without description
+start_problem.dependency_cancelled es: same words twice
+start_problem.launch_failed en: cut text
+start_problem.launch_failed en: generic line
+start_problem.launch_failed en: option without description
+start_problem.launch_failed en: same words twice
+start_problem.launch_failed es: cut text
+start_problem.launch_failed es: generic line
+start_problem.launch_failed es: option without description
+start_problem.launch_failed es: same words twice
+start_problem.move_start_refused en: cut text
+start_problem.move_start_refused en: generic line
+start_problem.move_start_refused en: option without description
+start_problem.move_start_refused en: same words twice
+start_problem.move_start_refused es: cut text
+start_problem.move_start_refused es: generic line
+start_problem.move_start_refused es: option without description
+start_problem.move_start_refused es: same words twice
+start_problem.node_closed en: cut text
+start_problem.node_closed en: generic line
+start_problem.node_closed en: option without description
+start_problem.node_closed en: same words twice
+start_problem.node_closed es: cut text
+start_problem.node_closed es: generic line
+start_problem.node_closed es: option without description
+start_problem.node_closed es: same words twice
+start_problem.plan_refused en: cut text
+start_problem.plan_refused en: generic line
+start_problem.plan_refused en: option without description
+start_problem.plan_refused en: same words twice
+start_problem.plan_refused es: cut text
+start_problem.plan_refused es: generic line
+start_problem.plan_refused es: option without description
+start_problem.plan_refused es: same words twice
+start_problem.stage_start_refused.implementer en: cut text
+start_problem.stage_start_refused.implementer en: generic line
+start_problem.stage_start_refused.implementer en: option without description
+start_problem.stage_start_refused.implementer en: same words twice
+start_problem.stage_start_refused.implementer es: cut text
+start_problem.stage_start_refused.implementer es: generic line
+start_problem.stage_start_refused.implementer es: option without description
+start_problem.stage_start_refused.implementer es: same words twice
+start_problem.stage_start_refused.validator en: cut text
+start_problem.stage_start_refused.validator en: generic line
+start_problem.stage_start_refused.validator en: option without description
+start_problem.stage_start_refused.validator en: same words twice
+start_problem.stage_start_refused.validator es: cut text
+start_problem.stage_start_refused.validator es: generic line
+start_problem.stage_start_refused.validator es: option without description
+start_problem.stage_start_refused.validator es: same words twice
+start_problem.untrusted en: cut text
+start_problem.untrusted en: generic line
+start_problem.untrusted en: option without description
+start_problem.untrusted en: same words twice
+start_problem.untrusted es: cut text
+start_problem.untrusted es: generic line
+start_problem.untrusted es: option without description
+start_problem.untrusted es: same words twice
+stuck_problem en: generic line
+stuck_problem en: option without description
+stuck_problem es: generic line
+stuck_problem es: option without description
+turn_ended en: generic line
+turn_ended en: option without description
+turn_ended es: generic line
+turn_ended es: option without description
+turn_ended es: same words twice
+unheard en: generic line
+unheard en: option without description
+unheard en: same words twice
+unheard es: generic line
+unheard es: option without description
+unheard es: same words twice
+worktree_unrecoverable en: generic line
+worktree_unrecoverable en: option without description
+worktree_unrecoverable es: generic line
+worktree_unrecoverable es: option without description
