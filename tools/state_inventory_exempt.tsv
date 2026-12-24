@@ -1,3 +1,4 @@
+# implements: state-machines
 # What the state inventory guard (//tools:state_inventory_test) reads that is not state, with why.
 # kind<TAB>name<TAB>reason; kind is file (a literal file name), table, timer (path::CONST) or enum (path::Enum).
 # Never exempt real state to make the guard pass: declare it in docs/architecture/state-machines.md.
