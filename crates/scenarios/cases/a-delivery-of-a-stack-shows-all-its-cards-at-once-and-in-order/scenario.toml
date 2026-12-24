@@ -1,4 +1,4 @@
-# spec: task-flow.stacked-delivery/all-cards-at-once
+# spec: task-flow/stacked-delivery/all-cards-at-once [unit]
 name = "a delivery of two pull requests, the second on the branch of the first, gives both cards at once in stack order and one push, and the second waits in line once accepted"
 max_virtual = "1h"
 

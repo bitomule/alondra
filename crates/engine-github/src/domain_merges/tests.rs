@@ -1089,7 +1089,7 @@ fn feedback_bodies(domain: &DomainRuntime, delivery: &str) -> Vec<String> {
     feedback.iter().map(|f| f.body.clone()).collect()
 }
 
-// spec: task-flow.stacked-delivery/accepted-above-waits-in-line
+// spec: task-flow/stacked-delivery/accepted-above-waits-in-line [unit]
 #[tokio::test]
 async fn a_pull_request_accepted_above_an_open_one_waits_without_going_back_and_merges_after_it() {
     let (_home, domain, github) = stacked_open("main");
@@ -1109,7 +1109,7 @@ async fn a_pull_request_accepted_above_an_open_one_waits_without_going_back_and_
     assert_eq!(*github.merged.lock().unwrap(), vec![(8, "2".repeat(40), MergeMethod::Squash)], "it merges once everything below has");
 }
 
-// spec: task-flow.stacked-delivery/closed-below-holds-above
+// spec: task-flow/stacked-delivery/closed-below-holds-above [unit]
 #[tokio::test]
 async fn a_pull_request_above_one_closed_without_merging_is_never_merged_and_its_node_is_told() {
     let (_home, domain, github) = stacked_open("main");

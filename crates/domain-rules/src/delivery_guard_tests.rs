@@ -399,7 +399,7 @@ fn delivered_above(below_branch: &str) -> DomainState {
     s
 }
 
-// spec: task-flow.stacked-delivery/accepted-above-waits-in-line
+// spec: task-flow/stacked-delivery/accepted-above-waits-in-line [unit]
 #[test]
 fn a_delivery_survives_the_move_onto_the_branch_the_one_below_merged_into() {
     let mut s = delivered_above("feature-below");

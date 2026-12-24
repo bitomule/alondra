@@ -4352,7 +4352,7 @@ fn recording_the_end_of_a_node_the_task_no_longer_has_changes_nothing() {
     assert_eq!(s.tasks[&"t".into()].agent_id, Some("b".into()), "the new node was not unassigned");
 }
 
-// spec: task-flow.stacked-delivery/stacked-task-card-at-once
+// spec: task-flow/stacked-delivery/stacked-task-card-at-once [unit]
 #[test]
 fn a_delivery_stacked_on_an_open_pr_is_a_card_and_a_push_at_once_and_never_a_second_push() {
     let mut s = fixture();

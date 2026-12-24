@@ -510,7 +510,7 @@ fn text_of(view: &View) -> String {
     serde_json::to_string(view).unwrap()
 }
 
-// spec: delivery-card.stack-cards/depends-on-line
+// spec: delivery-card/stack-cards/depends-on-line [unit]
 #[test]
 fn the_card_of_a_stacked_pull_request_names_what_it_depends_on_and_its_place() {
     let (state, live) = stack();
@@ -522,7 +522,7 @@ fn the_card_of_a_stacked_pull_request_names_what_it_depends_on_and_its_place() {
     assert!(english.contains("2 of 3 in the stack"), "{english}");
 }
 
-// spec: delivery-card.stack-cards/bottom-card-has-no-dependency
+// spec: delivery-card/stack-cards/bottom-card-has-no-dependency [unit]
 #[test]
 fn the_card_at_the_bottom_of_a_stack_names_no_dependency() {
     let (state, live) = stack();
@@ -531,7 +531,7 @@ fn the_card_at_the_bottom_of_a_stack_names_no_dependency() {
     assert!(!bottom.contains("Depends on"), "{bottom}");
 }
 
-// spec: delivery-card.stack-cards/queued-line
+// spec: delivery-card/stack-cards/queued-line [unit]
 #[test]
 fn an_accepted_card_that_waits_for_the_one_below_says_so() {
     let (mut state, live) = stack();
@@ -545,7 +545,7 @@ fn an_accepted_card_that_waits_for_the_one_below_says_so() {
     assert!(!text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-3", "")).contains("Queued: merges"), "only the accepted card waits in line");
 }
 
-// spec: delivery-card.stack-cards/no-checks-line
+// spec: delivery-card/stack-cards/no-checks-line [unit]
 #[test]
 fn a_pull_request_with_no_checks_says_github_checked_nothing() {
     let (state, mut live) = stack();
@@ -566,7 +566,7 @@ fn merge_labels(state: &DomainState, live: &LiveSnapshot, lang: Lang, pr: &str) 
         .collect()
 }
 
-// spec: delivery-card.stack-cards/merge-after-the-one-below
+// spec: delivery-card/stack-cards/merge-after-the-one-below [unit]
 #[test]
 fn the_merge_of_a_pull_request_above_an_open_one_is_pressable_and_says_it_merges_after() {
     let (state, live) = stack();
@@ -577,7 +577,7 @@ fn the_merge_of_a_pull_request_above_an_open_one_is_pressable_and_says_it_merges
     assert_eq!(merge_labels(&state, &live, Lang::Es, "pr-1"), [("Squash y merge".to_owned(), true)]);
 }
 
-// spec: delivery-card.stack-cards/queued-card-offers-no-second-merge
+// spec: delivery-card/stack-cards/queued-card-offers-no-second-merge [unit]
 #[test]
 fn once_accepted_the_card_that_waits_in_line_offers_no_second_merge() {
     let (state, live) = captured_stack();
@@ -597,7 +597,7 @@ fn captured_stack() -> (DomainState, LiveSnapshot) {
     (state, live)
 }
 
-// spec: delivery-card.stack-cards/stack-cards-in-every-client
+// spec: delivery-card/stack-cards/stack-cards-in-every-client [look]
 #[test]
 fn the_three_cards_of_a_stack_the_captures_show_match_their_goldens() {
     macro_rules! golden {
