@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6131b5840896271f9cdc427a11244954",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/action-on-every-node",
+          "digest": "529a179f15fa9bbd8ba5efb582c515045721b930ae4ff66f3aea6b0b3be612b5"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/approve-asks-first",
+          "digest": "8c3bd9b391aa412d8046b4952ceaff4e30eaa16603a197abc0bf4b57d3791bf9"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/client-without-map-asks-too",
+          "digest": "055a97902f91f1296dcb224f8ca4d3f2505fb85199e32427b26d6a04bfb020cd"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/marked-in-the-tree",
+          "digest": "beb2a8af15f45f9c2f95a4c39277bda74b0cc953e3d041736afbe53495115bb1"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/none-once-answered",
+          "digest": "f2ee4b99049e398640492d7e43afa98d18ddb7fe4890ef043fa55424db8b7612"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/orphan-marked",
+          "digest": "7b93e9caa8027252f769faab931fcd0086440984e764c67777c41be4555ae560"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/passage-of-the-text",
+          "digest": "47a641114ad1509ba119bd1a8fdc6d10ebd491762ab242ec80bc40b88666f459"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/send-asks-first",
+          "digest": "c83341a6e661eac8fc1e25aa0b0044ed1e459a1bfa622c2aaf54372899d1128b"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/send-together",
+          "digest": "4835d4bb3c06367e3751f93d9a78a9c838bf791d5d252d61cd0bbd36b3552e10"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/shown-on-its-node",
+          "digest": "5a62b2f0aff85ec22fdb3b32c30a80e6a10174fe8c7c40f68969b746f5c95e1d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
