@@ -104,7 +104,7 @@ fn run(s: &mut DomainState, step: &Step, n: usize) {
         Step::TakeOver if task(s).stages.handover.is_some() => {
             let current = generation(s);
             if begin(s, &format!("stage-{n}")).is_ok() {
-                let _ = exec(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: current, resumes: false, ended_work: vec![], by_alondra: true });
+                let _ = exec(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: current, resumes: false, ended_work: vec![], by_alondra: true, end: None });
                 admit(s, &format!("agent-{n}"), current + 1);
             }
         }

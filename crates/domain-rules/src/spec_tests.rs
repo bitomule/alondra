@@ -50,7 +50,7 @@ fn plan_card_of(generation: u64, epoch: u64) -> Command {
     let body = "# Plan\n\n- [ ] Add partial refunds\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
     Command::RecordDecisionRequest { task_id: "t".into(), generation, epoch, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}), mcp_server: None,
-        prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card } }
+        prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card: card.into() } }
 }
 fn plan_id() -> InteractionId {
     decision_card_id(&"t".into(), 1, 7)
@@ -62,7 +62,7 @@ pub(super) fn answer(s: &mut DomainState, card: InteractionId, option: &str, wor
 pub(super) fn specs_of(s: &DomainState) -> &TaskSpecs {
     &s.tasks[&TaskId::from("t")].specs
 }
-fn pending() -> PendingTaskSelection {
+pub(super) fn pending() -> PendingTaskSelection {
     PendingTaskSelection { account: AccountKey::native(Provider::Claude),
         model: ModelSelection { model: ModelKey { provider: Provider::Claude, model: "sonnet".into() }, reasoning_effort: None, catalog_revision: "catalog".into() },
         reason: "The next role takes the task over".into() }
@@ -96,7 +96,7 @@ pub(super) fn implementing() -> DomainState {
     let record = written(&s);
     must(&mut s, Actor::System, record);
     begin(&mut s, "stage-1").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "b", 2);
     s
 }
@@ -225,7 +225,7 @@ pub(super) fn ready_to_draft() -> (DomainState, String) {
     assert_eq!((handover.to, handover.cause), (ExecutionRole::Author, HandoverCause::SpecChangeRequested { amendment: "a1".into() }));
     assert_eq!(exec(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: "Again".into() }).unwrap_err().code, "spec_change_pending");
     begin(&mut s, "stage-2").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "c", 3);
     assert_eq!(s.tasks[&TaskId::from("t")].stages.role(), Some(ExecutionRole::Author));
     let zero = PARTIAL.replace("    Then the customer receives 10 EUR\n", "    Then the customer receives 10 EUR\n\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
@@ -276,7 +276,7 @@ fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_
     assert_eq!(SpecCard::from_body(&raised.body), Some(SpecCard::Amendment { task: "t".into(), id: "a1".into() }));
     assert_eq!(s.tasks[&TaskId::from("t")].stages.handover.as_ref().map(|h| h.to), Some(ExecutionRole::Implementer), "the implementer carries on while the user decides");
     begin(&mut s, "stage-3").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "d", 4);
     let again = exec(&mut s, node("d"), Command::RequestSpecChange { task_id: "t".into(), reason: "Another case".into() }).unwrap_err();
     assert_eq!(again.code, "spec_change_pending", "one change of the specs at a time, so none undoes another");
@@ -297,7 +297,7 @@ fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_
 fn a_change_whose_card_closed_unanswered_never_blocks_the_task_and_can_be_asked_again() {
     let (mut s, card, _) = drafted();
     begin(&mut s, "stage-3").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "d", 4);
     s.retire(&card);
     must(&mut s, node("d"), Command::RequestSpecChange { task_id: "t".into(), reason: "A refund of zero is still not covered".into() });
@@ -307,7 +307,7 @@ fn a_change_whose_card_closed_unanswered_never_blocks_the_task_and_can_be_asked_
     let handover = s.tasks[&TaskId::from("t")].stages.handover.clone().expect("the task changes role to draft it");
     assert_eq!((handover.to, handover.cause), (ExecutionRole::Author, HandoverCause::SpecChangeRequested { amendment: "a2".into() }), "the author drafts the new request");
     begin(&mut s, "stage-4").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 4, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 4, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "e", 5);
     assert_eq!(s.tasks[&TaskId::from("t")].stages.role(), Some(ExecutionRole::Author), "the next agent is its author");
     assert_aggregate_rules(&s);
@@ -327,7 +327,7 @@ fn drafting() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: "A refund of zero is not covered".into() });
     begin(&mut s, "stage-2").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "c", 3);
     s
 }
@@ -342,7 +342,7 @@ fn approving_a_new_plan_of_the_author_drops_the_change_it_did_not_draft() {
     assert_eq!((a1.state, a1.words.as_deref()), (AmendmentState::Rejected, Some(UNDRAFTED)), "nobody is left to draft it");
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 3, epoch: 9 });
     begin(&mut s, "stage-3").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "d", 4);
     assert_eq!(s.tasks[&TaskId::from("t")].stages.role(), Some(ExecutionRole::Implementer));
     assert!(!delivery_held(&s), "the new implementer's delivery is not held by the dropped change");
@@ -462,7 +462,7 @@ fn the_author_may_find_no_change_is_needed_and_the_implementer_carries_on() {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: "Is a refund of zero covered?".into() });
     begin(&mut s, "stage-2").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "c", 3);
     must(&mut s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![], check: SpecCheck::default(), summary: None });
     assert_eq!(specs_of(&s).amendment("a1").unwrap().state, AmendmentState::Rejected, "the request is settled, so a new one can be made");

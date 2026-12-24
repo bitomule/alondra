@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! The Agent SDK nodes and the launching of tasks: the owners of the SDK hosts (`sdk_owner`), the
 //! moves of a task to another provider or account (`provider_transition`, `account_move`) and of
 //! `claude --bg` nodes to the SDK (`bg_handover`), the automatic launch, its retries and the
@@ -88,3 +89,4 @@ pub mod start_retries;
 pub mod task_closer;
 pub mod sdk_api;
 pub mod wiring;
+pub mod worktree_moves;

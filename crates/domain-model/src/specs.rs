@@ -376,6 +376,24 @@ impl ApprovedSpecs {
             .map(|(path, text)| (path.clone(), text.clone())).collect()
     }
 
+    /// What of `allowed` to read over `head`: each approved change over the text `head` holds. A
+    /// file `head` holds with its change is left out, and so is one a commit of `merged`, the pull
+    /// requests of the task already merged, held with it: what `head` holds then came after it. A
+    /// `head` that still holds the text from before the change gets it either way. A change that
+    /// clashes with the lines of `head` is read whole, as it was approved.
+    pub fn over(&self, head: &dyn Files, merged: &[Box<dyn Files + Send + Sync>], images: &dyn KeptImages) -> SpecFiles {
+        self.allowed().into_iter().filter_map(|(path, approved)| {
+            let before = self.before.get(&path);
+            let held = content_of(head, &path, images);
+            let already = |held: &Option<SpecContent>| *held == approved || before.is_some_and(|before| changed_over(before, &approved, held).as_ref() == Some(held));
+            if already(&held) || (before != Some(&held) && merged.iter().any(|commit| already(&content_of(&**commit, &path, images)))) {
+                return None;
+            }
+            let read = before.and_then(|before| changed_over(before, &approved, &held)).unwrap_or(approved);
+            Some((path, read))
+        }).collect()
+    }
+
     /// `base` is what the base branch held of each file when the change was read: what each file
     /// held before this approval, and what the delivery is compared against from now on.
     pub fn merge(&mut self, files: &SpecFiles, check: &SpecCheck, base: &SpecFiles) {
@@ -482,9 +500,17 @@ pub struct TaskSpecs {
     /// not: nothing about the task's specs is approved or delivered until they can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<SpecProblem>,
+    /// Why the last try to write the approved files into the worktree failed, until one works.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_failure: Option<String>,
 }
 
 impl TaskSpecs {
+    /// Alondra owes the worktree approved files and nothing says it cannot write them.
+    pub fn being_written(&self) -> bool {
+        self.write_failure.is_none() && !self.due().is_empty()
+    }
+
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -508,6 +534,7 @@ impl TaskSpecs {
             card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(),
         });
         approved.merge(files, check, &check.before);
+        self.write_failure = None;
     }
 
     pub fn answered(&mut self, answer: DecisionAnswer) {
@@ -534,6 +561,9 @@ impl TaskSpecs {
             .cloned().collect();
         for path in &done {
             approved.unwritten.remove(path);
+        }
+        if approved.due().is_empty() {
+            self.write_failure = None;
         }
         done
     }
@@ -908,6 +938,16 @@ fn expected_file(before: Option<&str>, approved: Option<&str>, current: Option<&
         Ok(merged) => Expected::File(Some(merged)),
         Err(clash) => Expected::Clash(clash),
     })
+}
+
+/// `held` with the change from `before` to `approved` over it. `None` when they clash or cannot be
+/// merged as text.
+fn changed_over(before: &Option<SpecContent>, approved: &Option<SpecContent>, held: &Option<SpecContent>) -> Option<Option<SpecContent>> {
+    let [before, approved, held] = [before, approved, held].map(|content| content_text(content.as_ref()));
+    match expected_file(before?.as_deref(), approved?.as_deref(), held?.as_deref())? {
+        Expected::File(text) => Some(text.map(SpecContent::Text)),
+        Expected::Clash(_) => None,
+    }
 }
 
 /// How the approved file `path` that `head` holds differs from the change the user approved to it

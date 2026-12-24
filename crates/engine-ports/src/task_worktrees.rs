@@ -26,6 +26,11 @@ pub trait TaskWorktrees: Send + Sync {
     /// Makes again, at the same paths, the worktrees of `task` released while it waited. The base
     /// one was made from when its branch was gone.
     fn restore_idle<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId) -> Work<'a, anyhow::Result<Option<String>>>;
+    /// Moves to the worktrees folder `root` the worktrees of `task` that are not in it. The caller
+    /// keeps every agent process of the task out until it ends. How many moved.
+    fn relocate<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId, root: &'a alondra_core::options::WorktreesRoot) -> Work<'a, anyhow::Result<usize>>;
+    /// Deletes the originals of moved worktrees that a daemon stopped before deleting.
+    fn finish_relocations<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
     /// Locks the worktree of each open task that is not locked yet.
     fn lock_open<'a>(&'a self, _runtime: &'a dyn Runtime) -> Work<'a, ()> {
         Box::pin(async {})

@@ -105,6 +105,17 @@ impl Journal {
     pub fn to_vec(&self) -> Vec<LifecycleRecord> {
         self.iter().cloned().collect()
     }
+    /// Adds `more` to the words of `input`, one this journal gained in the step still being decided:
+    /// whether a record tells it.
+    pub(crate) fn say_more(&mut self, input: &str, more: &str) -> bool {
+        let found = self.0.iter().enumerate().rev().find_map(|(at, record)| {
+            let mut record = record.clone();
+            record.say_more(input, more).then_some((at, record))
+        });
+        let Some((at, record)) = found else { return false };
+        Arc::make_mut(&mut self.0).set_mut(at, record);
+        true
+    }
     /// The records keep no text for `inputs`, as a journal read back from a store that let go of
     /// those texts reads. Whether any record changed.
     pub fn forget_texts(&mut self, inputs: &BTreeSet<InputId>) -> bool {

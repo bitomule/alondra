@@ -1,0 +1,430 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "metrics",
+  "key": "metrics?period=30d&compare=model:claude-opus-5-5&model=claude-opus-5-6",
+  "client": "ios",
+  "version": "v50e9ff1c35982a50",
+  "cursor": "metrics-cursor",
+  "title": "Metrics",
+  "status": {
+    "version": "v133d71ae9306a40e",
+    "summary": "0 tasks working",
+    "summary_parts": [
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 0,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 0
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 0
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "in inbox",
+        "value": 0
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "period",
+      "title": "Period",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "period:7d",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=7d&compare=model:claude-opus-5-5&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "Last 7 days",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "period:30d",
+          "icon": "history",
+          "title": "Last 30 days",
+          "badges": [
+            {
+              "text": "Shown",
+              "tone": "accent"
+            }
+          ],
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "period:90d",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=90d&compare=model:claude-opus-5-5&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "Last 90 days",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "period:all",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=all&compare=model:claude-opus-5-5&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "All time",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "compare",
+      "title": "Compare with",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "compare:previous",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=previous&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "The period before",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "compare:release:0.3.5",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=release:0.3.5&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "Since version 0.3.5, against as long before",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "compare:release:0.3.4",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=release:0.3.4&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "Since version 0.3.4, against as long before",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "compare:model:claude-opus-5-5",
+          "icon": "history",
+          "title": "Opus 5.5, same period",
+          "badges": [
+            {
+              "text": "Shown",
+              "tone": "accent"
+            }
+          ],
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "compare:none",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=none&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "Nothing",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "filter",
+      "title": "Filter",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "filter:model",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=previous"
+          },
+          "icon": "node",
+          "title": "Only Opus 5.6",
+          "subtitle": "Show every model",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "title": "Summary",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Tasks ended",
+              "value": "2 · Opus 5.5: 2"
+            },
+            {
+              "label": "Done with no rework",
+              "value": "100% · Opus 5.5: 100%"
+            },
+            {
+              "label": "Change rounds per task (average)",
+              "value": "0.0 · Opus 5.5: 0.0"
+            },
+            {
+              "label": "Validation rounds sent back per validated task (average)",
+              "value": "—"
+            },
+            {
+              "label": "Sent back with a failing suite",
+              "value": "—"
+            },
+            {
+              "label": "Scenarios that failed twice",
+              "value": "—"
+            },
+            {
+              "label": "Your interventions per task (average)",
+              "value": "1.0 · Opus 5.5: 1.0"
+            },
+            {
+              "label": "Reopened",
+              "value": "0 · Opus 5.5: 0"
+            },
+            {
+              "label": "Relaunched",
+              "value": "0 · Opus 5.5: 0"
+            },
+            {
+              "label": "Cancelled",
+              "value": "0 · Opus 5.5: 0"
+            },
+            {
+              "label": "Tokens per merged task (average)",
+              "value": "25.8M · Opus 5.5: 25.8M"
+            },
+            {
+              "label": "Turns per validation round (average)",
+              "value": "—"
+            },
+            {
+              "label": "Turns per session (median)",
+              "value": "—"
+            },
+            {
+              "label": "Sessions over 300 turns",
+              "value": "—"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cost",
+      "title": "Cost",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Total",
+              "value": "$4.00 · Opus 5.5: $8.00 (-50%)"
+            },
+            {
+              "label": "Per task (average)",
+              "value": "$2.00 · Opus 5.5: $4.00 (-50%)",
+              "tone": "success"
+            },
+            {
+              "label": "Per task (median)",
+              "value": "$2.00 · Opus 5.5: $4.00 (-50%)",
+              "tone": "success"
+            },
+            {
+              "label": "Per merged PR (average)",
+              "value": "$2.00 · Opus 5.5: $4.00 (-50%)",
+              "tone": "success"
+            },
+            {
+              "label": "Per changed line (average)",
+              "value": "$0.0083 · Opus 5.5: $0.0167 (-50%)",
+              "tone": "success"
+            },
+            {
+              "label": "Per session (average)",
+              "value": "$1.00 · Opus 5.5: $2.00 (-50%)",
+              "tone": "success"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tokens_and_steps",
+      "title": "Tokens and steps",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Input",
+              "value": "18k · Opus 5.5: 18k"
+            },
+            {
+              "label": "Output",
+              "value": "120k · Opus 5.5: 120k"
+            },
+            {
+              "label": "Cache read",
+              "value": "50.0M · Opus 5.5: 50.0M"
+            },
+            {
+              "label": "Cache written",
+              "value": "1.4M · Opus 5.5: 1.4M"
+            },
+            {
+              "label": "Steps per task (average)",
+              "value": "170.0 · Opus 5.5: 170.0"
+            },
+            {
+              "label": "Steps per task (median)",
+              "value": "170 · Opus 5.5: 170"
+            },
+            {
+              "label": "Steps that only look or wait",
+              "value": "39% · Opus 5.5: 39%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "time",
+      "title": "Time",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Time per task (median)",
+              "value": "1.5 h · Opus 5.5: 1.5 h"
+            },
+            {
+              "label": "Working, per task (average)",
+              "value": "50 min · Opus 5.5: 50 min"
+            },
+            {
+              "label": "Waiting for you, per task (average)",
+              "value": "20 min · Opus 5.5: 20 min"
+            },
+            {
+              "label": "Queued, per task (average)",
+              "value": "2 min · Opus 5.5: 2 min"
+            },
+            {
+              "label": "Blocked, per task (average)",
+              "value": "0 min · Opus 5.5: 0 min"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "by_model",
+      "title": "By model",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "model:claude-opus-5-6:medium",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=model:claude-opus-5-5&model=claude-opus-5-6&effort=medium"
+          },
+          "icon": "node",
+          "title": "Opus 5.6 · Medium",
+          "subtitle": "2 tasks · 100% no rework · $2.00 per task on average",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "by_project",
+      "title": "By project",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "project:alondra:",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=model:claude-opus-5-5&project=alondra&model=claude-opus-5-6"
+          },
+          "icon": "project",
+          "title": "alondra",
+          "subtitle": "2 tasks · 100% no rework · $2.00 per task on average",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    }
+  ],
+  "notices": [
+    {
+      "text": "Provider's estimate, not your bill · measured in 2 of 2 tasks",
+      "tone": "info"
+    }
+  ]
+}

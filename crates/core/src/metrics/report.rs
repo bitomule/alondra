@@ -3,6 +3,7 @@
 //! approach and project, beside another period.
 use super::fold::{Outcome, ValidationCounts};
 use crate::Millis;
+use crate::model_label::{is_unversioned, model_family, model_name, version_key};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -46,7 +47,11 @@ pub struct Spend {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskRow {
     pub project: Option<String>,
+    /// The name it was launched with.
     pub model: Option<String>,
+    /// The exact model that wrote most of its output; unknown when no session of it was measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     pub effort: Option<String>,
     pub approach: Option<String>,
     /// Of the attempt that ended it; unknown for tasks folded before it was kept.
@@ -465,6 +470,8 @@ pub enum Compare {
     Release(String),
     /// From this day (UTC) until now, beside as long before it.
     Date(String),
+    /// Another version of a model over the same period.
+    Model(String),
     None,
 }
 
@@ -474,6 +481,7 @@ impl Compare {
             Compare::Previous => "previous".into(),
             Compare::Release(version) => format!("release:{version}"),
             Compare::Date(day) => format!("date:{day}"),
+            Compare::Model(model) => format!("model:{model}"),
             Compare::None => "none".into(),
         }
     }
@@ -484,6 +492,8 @@ impl Compare {
             "none" => Some(Compare::None),
             _ => if let Some(version) = text.strip_prefix("release:").filter(|v| !v.is_empty()) {
                 Some(Compare::Release(version.into()))
+            } else if let Some(model) = text.strip_prefix("model:").filter(|model| !model.is_empty()) {
+                Some(Compare::Model(model.into()))
             } else {
                 let day = text.strip_prefix("date:")?;
                 day_millis(day).map(|_| Compare::Date(day.into()))
@@ -552,14 +562,22 @@ impl Query {
         let split = match &self.compare {
             Compare::Release(version) => releases.iter().find(|r| &r.version == version).map(|r| r.first_seen_at),
             Compare::Date(day) => day_millis(day),
-            Compare::Previous | Compare::None => None,
+            Compare::Previous | Compare::Model(_) | Compare::None => None,
         };
         if let Some(split) = split.filter(|split| *split < now) {
             let length = now - split;
             return (Window { from: Some(split), until }, Some(Window { from: Some(split - length), until: split }));
         }
-        let Some(days) = self.period.days() else { return (Window { from: None, until }, None) };
+        let beside_model = matches!(self.compare, Compare::Model(_));
+        let Some(days) = self.period.days() else {
+            let all = Window { from: None, until };
+            return (all, beside_model.then_some(all));
+        };
         let from = now - days * DAY_MS;
+        if beside_model {
+            let same = Window { from: Some(from), until };
+            return (same, Some(same));
+        }
         let previous = (self.compare == Compare::Previous).then(|| Window { from: Some(from - days * DAY_MS), until: from });
         (Window { from: Some(from), until }, previous)
     }
@@ -635,10 +653,9 @@ pub fn provider_of(provider: Option<&str>, model: Option<&str>) -> Option<crate:
 }
 
 /// What a row is split by.
-#[derive(Clone, Copy)]
 struct Keys<'a> {
     project: Option<&'a str>,
-    model: Option<&'a str>,
+    model: Option<String>,
     effort: Option<&'a str>,
     approach: Option<&'a str>,
     provider: Option<&'static str>,
@@ -648,19 +665,19 @@ struct Keys<'a> {
 impl<'a> Keys<'a> {
     fn of_task(task: &'a TaskRow) -> Self {
         let model = task.model.as_deref();
-        Keys { project: task.project.as_deref(), model, effort: task.effort.as_deref(), approach: task.approach.as_deref(),
-            provider: provider_of(task.provider.as_deref(), model).map(|provider| provider.as_str()), kind: task.kind.as_deref() }
+        Keys { project: task.project.as_deref(), model: task.version.as_deref().or(model).map(version_key), effort: task.effort.as_deref(),
+            approach: task.approach.as_deref(), provider: provider_of(task.provider.as_deref(), model).map(|provider| provider.as_str()), kind: task.kind.as_deref() }
     }
 
     fn of_week(week: &'a WeekRow) -> Self {
         let model = known(&week.model);
-        Keys { project: known(&week.project), model, effort: known(&week.effort), approach: known(&week.approach),
+        Keys { project: known(&week.project), model: model.map(version_key), effort: known(&week.effort), approach: known(&week.approach),
             provider: provider_of(None, model).map(|provider| provider.as_str()), kind: None }
     }
 
-    fn name(&self, split: Split) -> Option<&'a str> {
+    fn name(&self, split: Split) -> Option<&str> {
         match split {
-            Split::Model => self.model,
+            Split::Model => self.model.as_deref(),
             Split::Approach => self.approach,
             Split::Project => self.project,
             Split::Provider => self.provider,
@@ -671,15 +688,32 @@ impl<'a> Keys<'a> {
     fn in_split(&self, split: Option<(Split, &str, Option<&str>)>) -> bool {
         match split {
             None => true,
-            Some((Split::Model, name, effort)) => self.model.unwrap_or("") == name && self.effort == effort,
+            Some((Split::Model, name, effort)) => self.model.as_deref().unwrap_or("") == name && self.effort == effort,
             Some((split, name, _)) => self.name(split).unwrap_or("") == name,
         }
     }
 
     fn matches(&self, query: &Query) -> bool {
-        matches(query, self.project, self.model, self.effort)
+        matches(query, self.project, self.model.as_deref(), self.effort)
     }
 }
+
+/// What a `--model` filter keeps: a version by its id or its name, a whole family by its own, and
+/// with `unrecorded:` only the tasks of a family whose version nobody measured.
+pub fn model_matches(filter: &str, key: &str) -> bool {
+    if let Some(family) = filter.strip_prefix(UNRECORDED) {
+        return key == family;
+    }
+    let wanted = version_key(filter);
+    let family = wanted.to_ascii_lowercase();
+    key == wanted
+        || model_name(key).eq_ignore_ascii_case(&wanted)
+        || key.split_once('/').is_some_and(|(_, bare)| bare == wanted)
+        || (is_unversioned(&family) && model_family(key) == family)
+}
+
+/// The prefix of a model filter that keeps a family's tasks with no recorded version.
+pub const UNRECORDED: &str = "unrecorded:";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Group {
@@ -725,6 +759,9 @@ pub struct MetricsReport {
     pub by_kind: Vec<Group>,
     /// The releases the period can be set beside, newest first.
     pub releases: Vec<Release>,
+    /// The model versions the period can be set beside.
+    #[serde(default)]
+    pub versions: Vec<String>,
 }
 
 impl MetricsReport {
@@ -735,7 +772,8 @@ impl MetricsReport {
 
 fn matches(query: &Query, project: Option<&str>, model: Option<&str>, effort: Option<&str>) -> bool {
     let wanted = |filter: &Option<String>, value: Option<&str>| filter.as_deref().is_none_or(|filter| value == Some(filter));
-    wanted(&query.project, project) && wanted(&query.model, model) && wanted(&query.effort, effort)
+    wanted(&query.project, project) && wanted(&query.effort, effort)
+        && query.model.as_deref().is_none_or(|filter| model.is_some_and(|model| model_matches(filter, model)))
 }
 
 fn known(text: &str) -> Option<&str> {
@@ -776,7 +814,7 @@ fn figures(inputs: &MetricsInputs, query: &Query, window: Window, split: Option<
         figures.sums.add(&week.sums);
     }
     if split.is_none() && query.project.is_none() && query.effort.is_none() {
-        for day in inputs.days.iter().filter(|day| window.holds(day.day) && matches(query, None, Some(&day.model), None)) {
+        for day in inputs.days.iter().filter(|day| window.holds(day.day) && matches(query, None, Some(&version_key(&day.model)), None)) {
             let u = &mut figures.unattributed;
             u.cost_micros += day.cost_micros;
             u.costed += day.costed;
@@ -814,11 +852,25 @@ fn groups(inputs: &MetricsInputs, query: &Query, window: Window, split: Split) -
     groups
 }
 
+/// Every version that ended a task of the window, whatever model the query keeps to.
+fn versions(inputs: &MetricsInputs, query: &Query, window: Window) -> Vec<String> {
+    let every = Query { model: None, ..query.clone() };
+    let mut found: Vec<String> = groups(inputs, &every, window, Split::Model).into_iter().map(|group| group.name)
+        .filter(|name| !name.is_empty() && !is_unversioned(name)).collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
 /// The report `query` asks for.
 pub fn report(inputs: &MetricsInputs, query: &Query) -> MetricsReport {
     let (window, previous_window) = query.windows(inputs.now, &inputs.releases);
     let current = figures(inputs, query, window, None);
-    let previous = previous_window.map(|window| figures(inputs, query, window, None));
+    let beside = match &query.compare {
+        Compare::Model(model) => Query { model: Some(model.clone()), ..query.clone() },
+        _ => query.clone(),
+    };
+    let previous = previous_window.map(|window| figures(inputs, &beside, window, None));
     let values = Metric::ALL.iter().map(|&metric| {
         let value = current.value(metric);
         let before = previous.as_ref().and_then(|previous| previous.value(metric));
@@ -841,6 +893,7 @@ pub fn report(inputs: &MetricsInputs, query: &Query) -> MetricsReport {
         by_provider: groups(inputs, query, window, Split::Provider),
         by_kind: groups(inputs, query, window, Split::Kind),
         releases: inputs.releases.iter().rev().take(RELEASES_OFFERED).cloned().collect(),
+        versions: versions(inputs, query, window),
     }
 }
 

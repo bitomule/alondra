@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! The catalog of every card Alondra can put in front of someone, and the contract each type
 //! keeps: who creates it, who reads it, what it carries, what its reader can do with it, what it
 //! refers to and when it goes away by itself. A card is checked against its contract before it
@@ -60,6 +61,7 @@ pub enum SystemCardKind {
     SessionNeverStarts,
     WorktreeUnrecoverable,
     NewSessionCancelled,
+    LaunchRefusedAnew,
     TurnEnded,
     Stalled,
     SessionEnded,
@@ -86,10 +88,10 @@ pub enum SystemCardKind {
 }
 
 impl SystemCardKind {
-    pub const ALL: [SystemCardKind; 38] = {
+    pub const ALL: [SystemCardKind; 39] = {
         use SystemCardKind::*;
         [NodePause, OverPace, PaceResume, Machine, LocalNetwork, ReportHeld, CapabilityCapacity, McpWait, ClaudeSignedOut, ClaudeOutage, ClaudeUsage,
-            HostLost, SessionNeverStarts, WorktreeUnrecoverable, NewSessionCancelled, TurnEnded, Stalled, SessionEnded, HandoffDoubt, DecisionCancelled, Dropped, Unheard, EndedUnanswered,
+            HostLost, SessionNeverStarts, WorktreeUnrecoverable, NewSessionCancelled, LaunchRefusedAnew, TurnEnded, Stalled, SessionEnded, HandoffDoubt, DecisionCancelled, Dropped, Unheard, EndedUnanswered,
             StartProblem, PostMergeProblem, CloseProblem, MergedUnproven, DiscardWorktrees, OpenPrDelivery, LaunchProblem, BatchProblem,
             StuckProblem, RequestDone, RequestTasks, Inbox, RefusedCards, SpecChange, Unknown]
     };
@@ -113,6 +115,7 @@ impl SystemCard {
             Self::HostLost { .. } => K::HostLost,
             Self::SessionNeverStarts { .. } => K::SessionNeverStarts,
             Self::WorktreeUnrecoverable => K::WorktreeUnrecoverable,            Self::NewSessionCancelled => K::NewSessionCancelled,
+            Self::LaunchRefusedAnew { .. } => K::LaunchRefusedAnew,
             Self::TurnEnded => K::TurnEnded,
             Self::Stalled => K::Stalled,
             Self::SessionEnded => K::SessionEnded,
@@ -363,7 +366,7 @@ impl CardType {
                     }
                     S::McpWait => alondra(to_user, &[K::Problem], Decides, McpServer, &[Answered, Resolved, TaskEnded]),
                     S::ClaudeSignedOut | S::ClaudeOutage | S::ClaudeUsage => alondra(to_user, &[K::Problem], Decides, Task, &[Answered, Resolved, TaskEnded]),
-                    S::HostLost | S::SessionNeverStarts | S::WorktreeUnrecoverable | S::NewSessionCancelled => alondra(to_user, &[K::Problem], Decides, Task, ASKED),
+                    S::HostLost | S::SessionNeverStarts | S::WorktreeUnrecoverable | S::NewSessionCancelled | S::LaunchRefusedAnew => alondra(to_user, &[K::Problem], Decides, Task, ASKED),
                     S::TurnEnded | S::SessionEnded | S::HandoffDoubt | S::DecisionCancelled | S::Dropped => {
                         alondra(to_user, &[K::Decide, K::Problem], Decides, Task, ASKED)
                     }

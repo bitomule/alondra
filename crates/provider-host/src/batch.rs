@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! One orchestrator batch through a provider's host: one prompt, one turn, and every SDK message
 //! the turn produced, in order, until its native process exits. The batch's own claim owns the
 //! host. What the batch achieved is decided by the caller from these messages, never here.
@@ -87,7 +88,7 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
             HostLaunch { artifact: configuration.artifact.clone(), state_dir: &configuration.state_directory, environment: &configuration.host_environment, confinement: configuration.confinement.as_deref() },
             |owner, identity| bootstrap(owner, identity, &control, configuration, &P::HOST.sdk, &session, Some(profile), None),
         )
-        .map_err(|error| AdapterError::Unreachable(format!("launching the host: {error}")))?;
+        .map_err(crate::adapter::launch_failed)?;
         let deadline = deadline(configuration.io_timeout)?;
         let stream = host.wait_for_socket(deadline).map_err(|error| AdapterError::Unreachable(format!("connecting to the host: {error}")))?;
         let connection = Connection::attach(stream, host.owner(), &P::HOST, &crate::wire::LaunchedAs::this_release(host.identity().artifact(), &P::HOST.sdk), &control, 0, deadline)?;

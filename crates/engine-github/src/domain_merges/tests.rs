@@ -121,7 +121,7 @@ pub(crate) fn accepted(domain: &DomainRuntime) -> bool {
 }
 
 pub(crate) fn problems(domain: &DomainRuntime) -> Vec<Interaction> {
-    domain.state().unwrap().interactions.values().cloned().filter(|card| card.card.kind == CardKind::Problem).collect()
+    domain.state().unwrap().interactions.values().filter(|&card| card.card.kind == CardKind::Problem).cloned().collect()
 }
 
 #[tokio::test]

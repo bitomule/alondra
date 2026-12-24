@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! The values of an owner transaction: what it stages, commits and takes over.
 use super::{Commit, StoreError};
 use alondra_agent_application::{InputMetadata};
@@ -149,7 +150,7 @@ impl DiscardReason {
             ObservationRefusal::Unrecordable(_) | ObservationRefusal::Provider(Error::RequiresDomainCommand) => Self::Unrecordable,
             ObservationRefusal::Provider(Error::ObservationCapacity) => Self::Capacity,
             ObservationRefusal::Provider(Error::Adapter(adapter)) => Self::AdapterRefused(match adapter {
-                AdapterError::Disconnected | AdapterError::Unreachable(_) => return None,
+                AdapterError::Disconnected | AdapterError::Unreachable(_) | AdapterError::LaunchRefused(_) => return None,
                 AdapterError::InvalidObservation => AdapterRefusal::InvalidObservation,
                 AdapterError::Unsupported => AdapterRefusal::Unsupported,
                 AdapterError::UnknownInput => AdapterRefusal::UnknownInput,

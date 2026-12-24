@@ -181,6 +181,14 @@ Feature: GitHub Actions makes a whole release, and the maintainer only approves 
     Then it runs the cases "empty-legacy-stores", "tableless-legacy-store", "outdated-launcher", "fresh-previous", "previous-doctor", "sdk-upgrade", "sdk-upgrade-delivered", "to-launchd" and "fresh-sdk", each on a home the previous or the new release wrote inside the rehearsal's folder
     And every daemon and command of a case gets the same "ALONDRA_LANG", the language its cards declare
 
+  @id:previous-doctor-reads-settled-settings @rehearsal
+  Scenario: The previous doctor reads the settings once the new daemon has written all of them
+    Given the case "previous-doctor" starts the new daemon on an "options.toml" that has only "projects_root"
+    And the new daemon writes its accounts and, on a Mac with the worktree volume, the volume's folder, in either order
+    When the previous release's "alondra doctor" runs
+    Then it runs only after both are in the file
+    And the case fails only when that doctor changes what the new daemon wrote
+
   @id:live-case-on-request @rehearsal
   Scenario: The case on a copy of the real home runs only when it is named
     Given a Mac with a "~/.alondra"

@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! A task's move to another account through the real owner: the daemon's store and commands, the
 //! pinned Node host with the official SDK, and the fake native Claude, which records every start
 //! with the session it resumed, its folder and the account folder it ran with, and refuses a turn
@@ -307,6 +308,7 @@ async fn historical_unstarted_destinations_are_parked_before_startup_or_explicit
         std::fs::write(world.backend.state_root.join(life.execution().unwrap().instance().as_str()).join("host.lock"),b"").unwrap();
         *world.domain.moves().crash_after.lock().unwrap()=None;world.restart().await;
         assert!(crate::sdk_owner::launch_admitted(world.domain.clone(),&world.backend,TASK.into(),&world.home.join(crate::plugins::NODE)).err().unwrap().to_string().contains("never positively observed"));
+        world.domain.join_retakes();
         tick(&(world.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>)).await;
         assert_eq!(world.step(),Some(step));assert_eq!(world.node(),destination);
         assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()),AccountId::default_account(),"no silent account rollback");

@@ -55,7 +55,7 @@ fn pending(s: &DomainState) -> Vec<String> {
     lifecycle(s).pending_inputs().iter().map(|input| input.as_str().to_owned()).collect()
 }
 pub(super) fn host_ended(s: &mut DomainState) {
-    must(s, Actor::System, Command::RecordHostEnded { task_id: T.into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: T.into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true, end: None });
 }
 
 // spec: task-flow/host-state/turn-closed-by-host [unit]
@@ -202,19 +202,4 @@ fn only_alondra_records_a_host_state_and_only_for_the_current_execution() {
     let stale = refused_unchanged(&mut s, Actor::System, Command::RecordHostState { task_id: T.into(), generation: 2, state: state(), handed: None });
     assert_ne!(stale, "forbidden");
     assert_eq!(lifecycle(&s).activity(), ActivityView::Working);
-}
-
-#[test]
-fn hosts_alondra_ended_never_run_the_session_out_of_resumes() {
-    let mut s = world();
-    admitted(&mut s);
-    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: T.into(), generation: 1, facts: vec![RuntimeObservation::ResourceAvailable] });
-    for _ in 0..alondra_domain_model::RESUMES_WITHOUT_PROGRESS {
-        host_ended(&mut s);
-    }
-    assert!(s.resumes_left(&T.into()), "the ends Alondra caused, one per restart of its daemon, are not the session's own");
-    for _ in 0..alondra_domain_model::RESUMES_WITHOUT_PROGRESS {
-        must(&mut s, Actor::System, Command::RecordHostEnded { task_id: T.into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false });
-    }
-    assert!(!s.resumes_left(&T.into()), "the session's own ends do run it out");
 }

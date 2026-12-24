@@ -83,7 +83,7 @@ sh_test(
         "//crates:workspace_manifests",
         "//crates/alondrad:Info.plist",
     ],
-    tags = ["no-sandbox"],
+    tags = ["no-sandbox", "probata-data-tests"],
 )
 
 sh_test(
@@ -123,7 +123,7 @@ sh_test(
         "//.github:tree",
         "//agent-host:host-entitlements.plist",
     ],
-    tags = ["no-sandbox"],
+    tags = ["no-sandbox", "probata-data-tests"],
 )
 
 # Read by the guard that keeps every Bazel call of a release in the release configuration.

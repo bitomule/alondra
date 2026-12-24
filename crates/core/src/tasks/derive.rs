@@ -4,7 +4,6 @@
 //! of sessions first seen before then (older logs) are still read from the session's events by
 //! the same rules: each session is one request with one task.
 
-use std::collections::BTreeSet;
 
 use crate::event::{Event, ReviewVerdict};
 use crate::model::{MessageAbout, MessageFrom, Millis, Question, QuestionOrigin, Report, ReportKind, TurnSignal};

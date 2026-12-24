@@ -214,6 +214,9 @@ pub struct Task {
     /// Since which revision a working slot is its own: until it ends or waits for another task.
     #[serde(default)]
     pub slot_since: Option<Revision>,
+    /// Its host, and the turn it waits for in the gate.
+    #[serde(default, skip_serializing_if = "crate::slot::TaskSlot::is_empty")]
+    pub slot: crate::slot::TaskSlot,
     /// How the task is ending while its state is Closing: read from its lifecycle, which holds
     /// Done or Cancelled back until every receipt of the ending is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -253,6 +256,9 @@ pub struct Task {
     /// started in it; it holds only while the task is still in that session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cancelled_new_session: Option<crate::CancelledNewSession>,
+    /// Its hosts that failed since one of them last gave the result of a turn.
+    #[serde(default, skip_serializing_if = "crate::HostFailures::is_empty")]
+    pub host_failures: crate::HostFailures,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -407,6 +413,9 @@ pub enum WorktreeEnd {
     /// Its folder was removed while the task waited with no node, with no work of its own in it;
     /// its branch stays and the folder comes back at the same path when the task gets a node.
     ReleasedWhileIdle,
+    /// Its task ended while another program had it locked, so it stays as it is until that lock is
+    /// gone: not final, each start of the daemon tries to release it again.
+    LeftLocked,
 }
 impl Task {
     /// The ids of every PR of the task, the first one first.
@@ -1618,6 +1627,10 @@ pub struct DomainState {
     /// Whether the provider would let each open PR merge, as last read for the head it names.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub merge_verdicts: BTreeMap<PrId, crate::ObservedVerdict>,
+    /// The checks of each pull request as last read for the head they name, and whether the node of
+    /// its task was told that they finished.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pr_checks: BTreeMap<PrId, crate::ObservedChecks>,
     /// The update of each pull request with its base that Alondra made itself, the last one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub branch_refreshes: BTreeMap<PrId, crate::BranchRefresh>,
@@ -1723,6 +1736,7 @@ impl DomainState {
             interactions: crate::PersistentMap::new(),
             merge_authorizations: crate::PersistentMap::new(),
             merge_verdicts: BTreeMap::new(),
+            pr_checks: BTreeMap::new(),
             branch_refreshes: BTreeMap::new(),
             stack_readiness: BTreeMap::new(),
             schedule: ScheduleState::default(),

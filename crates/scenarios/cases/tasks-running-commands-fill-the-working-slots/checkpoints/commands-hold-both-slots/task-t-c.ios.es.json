@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "neutral",
-              "value": "En espera · 1.º de 1 · tu mensaje espera hueco"
+              "value": "En espera · 1.º de 1 · 2 de 2 huecos ocupados · tu mensaje espera hueco"
             },
             {
               "kind": "request",
@@ -301,17 +301,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 1
       }
     ],

@@ -155,7 +155,7 @@
       {
         "id": "tasks",
         "label": "Tasks",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -164,18 +164,13 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
-        "value": 0
+        "id": "queued",
+        "label": "queued",
+        "value": 1
       }
     ],
     "gauges": [

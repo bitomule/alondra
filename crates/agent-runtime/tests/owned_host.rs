@@ -1,4 +1,5 @@
-use alondra_agent_runtime::owned_host::{AdoptedHost, OwnedHost, VerifiedArtifact};
+// implements: session-recovery/refused-launch
+use alondra_agent_runtime::owned_host::{AdoptedHost, LaunchRefusal, OwnedHost, VerifiedArtifact};
 use alondra_process_group::Member;
 use sha2::{Digest, Sha256};
 use std::fs::{self, OpenOptions};
@@ -296,6 +297,36 @@ fn failed_spawn_clears_only_fresh_material_and_releases_all_lock_copies() {
     assert!(file.try_lock().is_ok());
     drop(file);
     assert!(!directory.join("s").exists());
+}
+// A host's startup data that is empty or over 64 KiB is refused before any process starts, with
+// the cause as the error's type: the owner decides on it, never on the error's words.
+#[test]
+fn startup_data_empty_or_over_the_limit_is_refused_by_its_type_before_any_process_starts() {
+    for (bootstrap, expected) in [(Vec::new(), LaunchRefusal::StartupDataEmpty), (vec![b'x'; 65_537], LaunchRefusal::StartupDataTooLarge)] {
+        let directory = support::directory();
+        let executable = directory.join("not-executable");
+        fs::write(&executable, b"not executable").unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o600)).unwrap();
+        let hash = format!("{:x}", Sha256::digest(fs::read(&executable).unwrap()));
+        let verified = VerifiedArtifact::verify(&executable, &executable, &hash, &hash).unwrap();
+        let result = OwnedHost::launch(support::owner(&directory, 0), verified, &directory, &support::environment(&directory), |_, _| Ok(bootstrap.clone()));
+        let error = match result {
+            Err(error) => error,
+            Ok(_) => panic!("a host started with startup data of {} bytes", bootstrap.len()),
+        };
+        assert_eq!(LaunchRefusal::of(&error), Some(expected), "{error}");
+        assert_eq!(error.raw_os_error(), None, "refused before the process was spawned: {error}");
+        assert_eq!(fs::read(directory.join("host.lock")).unwrap(), b"", "no startup data is left for a host");
+    }
+    let exact = vec![b'x'; 65_536];
+    let directory = support::directory();
+    let executable = directory.join("not-executable");
+    fs::write(&executable, b"not executable").unwrap();
+    fs::set_permissions(&executable, fs::Permissions::from_mode(0o600)).unwrap();
+    let hash = format!("{:x}", Sha256::digest(fs::read(&executable).unwrap()));
+    let verified = VerifiedArtifact::verify(&executable, &executable, &hash, &hash).unwrap();
+    let error = OwnedHost::launch(support::owner(&directory, 0), verified, &directory, &support::environment(&directory), |_, _| Ok(exact.clone())).err().expect("the fixture cannot be executed");
+    assert_eq!(LaunchRefusal::of(&error), None, "64 KiB exactly is accepted, and the launch goes on to the spawn: {error}");
 }
 fn identity(directory: &support::Directory) -> (i32, i32) {
     let line = message(&directory.join("s"), b"identity\n").unwrap();

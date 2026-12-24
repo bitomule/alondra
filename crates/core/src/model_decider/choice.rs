@@ -39,12 +39,11 @@ fn clearly_better(c: &RankedModel, d: &RankedModel, input: &DeciderInput) -> boo
         (Some(c.estimate.global), Some(d.estimate.global)),
     ];
     for (c, d) in candidates {
-        if let (Some(c), Some(d)) = (c, d) {
-            if c.own >= input.rules.minimum_samples && d.own >= input.rules.minimum_samples {
+        if let (Some(c), Some(d)) = (c, d)
+            && c.own >= input.rules.minimum_samples && d.own >= input.rules.minimum_samples {
                 return probability(beta(c), beta(d), input.rules.beta_tolerance)
                     >= input.rules.probability;
             }
-        }
     }
     false
 }

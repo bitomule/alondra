@@ -332,7 +332,7 @@ otherwise. Problems are ordered by path, line and code.
 ## The command
 
 ```
-alondra spec validate [--json] [--junit <file>] [--why]   0 clean, 1 pending, 2 unreadable
+alondra spec validate [--json] [--junit <file>] [--why] [--base <commit>]   0 clean, 1 pending, 2 unreadable
 alondra spec replay <from>..<to> | --merge <ours> <theirs> [--json]
 alondra spec lint [--json] [--max-owned-files <n>] [--max-document-lines <n>] [--max-shared-inputs <n>]   0 read, 1 a line cited, 2 unreadable
 alondra spec run [<component> [--suite <id>]] [--commit]  0 recorded, 1 a suite failed, 2 not runnable
@@ -342,6 +342,11 @@ alondra spec packet <component>
 alondra spec merge-ledger <common> <ours> <theirs> <path>  0 joined into <ours>, 1 a side cannot be read
 alondra spec register-merge-driver <program>        0 registered, 1 the program does not answer `spec merge-ledger`
 ```
+
+In a project Probata reads, `validate` also lists each file changed since the checkout left `--base`
+(without it, the default branch of `origin`) that no spec covers, as an item of kind `file` in state
+`uncovered`. The delivery reads a commit with the same function (`crates/spec-cli/src/changed_files.rs`),
+so the command, continuous integration and the delivery name the same files.
 
 `validate` never runs a command, starts an agent or writes a file.
 
@@ -620,7 +625,7 @@ again and commits its record before it delivers, or CI would find it pending:
 | The round holds | What follows |
 |---|---|
 | an item `unmet` | the work goes back to the implementer with the findings; the third round in a row asks the user: go on with the author's model, change the specs, or cancel |
-| only items it could not run | a new validator tries once more; then the user decides: validate again or cancel |
+| only items it could not run | a new validator tries once more; then an implementer takes the work with the findings, once; if a later round ends the same way, the user decides: validate again or cancel |
 
 What comes after a validated delivery (the user asks for changes, the pull request has conflicts)
 goes back to an implementer. A commit the pull request receives after the delivery withdraws it and
@@ -635,7 +640,9 @@ task without stages whose specs the user approved, is
 read on its commit before it reaches the user, within the time the delivery review gives git. A
 task without stages and without approved specs delivers as before, refused only by `specs_differ`
 when its branch changes a spec, boundary or decision. In a task without stages,
-`validation_required` tells its agent to call `ready_for_validation` and validate the work itself:
+`validation_required` tells its agent to call `ready_for_validation` and validate the work itself.
+That agent may call it before its first delivery: a commit Alondra reads as one of a project with
+specs is enough to open its own round, whatever a delivery read before:
 
 | Refusal | When |
 |---|---|

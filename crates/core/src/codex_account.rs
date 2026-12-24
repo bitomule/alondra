@@ -3,7 +3,7 @@ pub fn supported_cli_version(output: &str) -> bool { output.split_whitespace().a
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::process::Command;
+use alondra_foundation::outside::Command;
 
 use serde_json::Value;
 

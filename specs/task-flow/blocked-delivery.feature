@@ -121,3 +121,12 @@ Feature: A validator hands back validated work it cannot deliver
     Then the call is refused with "base_missing"
     And the refusal tells the agent to run "git fetch origin main" and rebase
     And no round opens
+
+  @id:unrun-twice-returns-to-the-implementer @unit
+  Scenario: Work two validators could not run all of goes to an implementer, not to the user
+    Given a task in stages whose validator recorded "billing.partial/part" as met and "billing/unit" as incomplete in round 1 and ended it
+    And a second validator took the round, owed "billing/unit" again and ended it too
+    When the second validator's end is accepted
+    Then round 1 ends with state "blocked" and the task hands over to a new implementer
+    And the task's count of failed rounds is 0
+    And no card asks the user how the task goes on

@@ -1,3 +1,4 @@
+// implements: metrics-report
 //! What sessions spend, recorded as their turns end, and each ended task folded into one row of
 //! `task_metrics` that stays when the samples it came from are pruned (`model_metrics.sql`).
 pub use alondra_engine_ports::journal::metrics::{RecordedStart, SessionStarted, Spent};
@@ -484,6 +485,13 @@ const WEEK_SUMS: [(&str, &str); 40] = [
     ("long_sessions", "COALESCE(sum((SELECT count(*) FROM json_each(m.session_steps) WHERE json_extract(value,'$[1]')>300)),0)"),
 ];
 
+/// The exact model that wrote most of the output of the task of `m`, a provider other than Claude
+/// kept in front of its id; null when no session of it was measured.
+pub(super) const MAIN_MODEL: &str = "(SELECT CASE WHEN min(provider)='claude' THEN '' ELSE min(provider)||'/' END
+  ||max(CASE WHEN instr(model,'[')>0 THEN substr(model,1,instr(model,'[')-1) ELSE model END)
+ FROM task_model_usage WHERE task_id=m.task_id GROUP BY CASE WHEN instr(model,'[')>0 THEN substr(model,1,instr(model,'[')-1) ELSE model END
+ ORDER BY sum(output) DESC,sum(cost_micros) DESC,1 LIMIT 1)";
+
 /// Tasks that ended over 90 days ago, added into their week, and what each model spent on them
 /// into the day they ended, before their rows go.
 pub(super) fn tasks_into_weeks(tx: &Transaction<'_>, now: i64, limit: i64) -> rusqlite::Result<usize> {
@@ -501,7 +509,7 @@ pub(super) fn tasks_into_weeks(tx: &Transaction<'_>, now: i64, limit: i64) -> ru
     tx.execute(
         &format!(
             "INSERT INTO metric_weeks(week,project,model,effort,approach,{})
-             SELECT date(m.finished_at/1000,'unixepoch','weekday 0','-6 days'),COALESCE(m.project,''),COALESCE(m.model,''),COALESCE(m.effort,''),COALESCE(m.approach,''),{}
+             SELECT date(m.finished_at/1000,'unixepoch','weekday 0','-6 days'),COALESCE(m.project,''),COALESCE({MAIN_MODEL},m.model,''),COALESCE(m.effort,''),COALESCE(m.approach,''),{}
              FROM task_metrics m JOIN metric_batch b ON b.task_id=m.task_id
              LEFT JOIN (SELECT task_id,sum(cost_micros) cost,sum(input) input,sum(output) output,sum(cache_read) cache_read,sum(cache_write) cache_write
                FROM task_model_usage WHERE task_id IN(SELECT task_id FROM metric_batch) GROUP BY task_id) u ON u.task_id=m.task_id

@@ -12,7 +12,8 @@ use alondra_engine_ports::branch_refresh::{
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
+use alondra_foundation::outside::Command;
 use std::sync::mpsc;
 use std::time::Duration;
 

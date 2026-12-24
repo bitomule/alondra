@@ -299,9 +299,8 @@ fn acknowledge_messages(
         if let Some(message) = messages.get_mut(id) {
             message.handed_at = Some(at);
             message.delivered_at = Some(at);
-            if let Some(question) = message.answers_question.and_then(|id| questions.get_mut(&id)) {
-                if question.status == crate::model::QuestionStatus::Answered { question.status = crate::model::QuestionStatus::Delivered; }
-            }
+            if let Some(question) = message.answers_question.and_then(|id| questions.get_mut(&id))
+                && question.status == crate::model::QuestionStatus::Answered { question.status = crate::model::QuestionStatus::Delivered; }
         }
     }
 }

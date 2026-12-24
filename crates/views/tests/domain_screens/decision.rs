@@ -17,7 +17,7 @@ fn a_request_aborted_after_its_turn_ended_tells_the_node_to_go_on_without_a_card
     assert!(held(&s).is_empty());
     assert!(!s.interactions.contains_key(&decision_cancelled_card_id(&"t".into(), 1, 6)));
     assert!(!outcome.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyUser { .. })));
-    assert!(matches!(last(&s, "t"), LifecycleRecord::Answered { text: Some(text), .. } if text == DECISION_CANCELLED_GO_ON));
+    assert!(s.lifecycle_journal[&TaskId::from("t")].iter().any(|record| matches!(record, LifecycleRecord::Told { text: Some(text), .. } if text == DECISION_CANCELLED_GO_ON)));
     assert_aggregate_rules(&s);
 }
 

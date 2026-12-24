@@ -152,7 +152,7 @@ pub(super) fn perform(s: &mut DomainState, act: &Act, n: usize) {
         }
         Act::HostEnded => {
             let Ok(generation) = s.lifecycle_of(&SDK.into()).map(|lifecycle| lifecycle.generation()) else { return };
-            exec(s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![] }).map(drop)
+            exec(s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![], end: None }).map(drop)
         }
         Act::Interrupt => exec(s, Actor::System, Command::InterruptTurn { agent_id: NODE.into() }).map(drop),
     };
@@ -180,7 +180,7 @@ fn agree(s: &DomainState) -> Result<(), String> {
         return Err(format!("the orchestrator's node reads {node:?}, the task says {live:?}"));
     }
     let slot = s.slots().contains(&agent);
-    if slot != (task.agent_id.as_ref() == Some(&agent) && !task.state.terminal() && task_holds_slot(&s, &task.id)) {
+    if slot != (task.agent_id.as_ref() == Some(&agent) && !task.state.terminal() && task_holds_slot(s, &task.id)) {
         return Err(format!("the gate counts a slot ({slot}) its task does not ({live:?})"));
     }
     let delivered_turn = matches!(&live, Some(LiveState::WaitingUser(cards)) if cards.iter().all(|card| task.final_presentation.as_ref() == Some(card)));
@@ -345,7 +345,7 @@ fn a_disk_pause_the_node_rested_through_ends_by_telling_it_to_carry_on_in_the_sa
                 }
                 if host_ended {
                     let generation = s.lifecycle_of(&SDK.into()).unwrap().generation();
-                    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![] });
+                    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![], end: None });
                 }
                 let lifecycle = s.lifecycle_of(&SDK.into()).unwrap();
                 let card = s.lifecycle_journal[&TaskId::from(SDK)].iter().rev().find_map(|record| match record {

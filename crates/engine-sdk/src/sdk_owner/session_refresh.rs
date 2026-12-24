@@ -15,7 +15,9 @@ use alondra_engine_ports::sdk::LastRequest;
 use alondra_core::Millis;
 use crate::provider_transition::Anew;
 
-pub(crate) use alondra_engine_ports::sdk::REFRESH_FROM_TOKENS as FROM_TOKENS;
+#[cfg(test)]
+#[cfg(not(feature = "whole-engine"))]
+use alondra_engine_ports::sdk::REFRESH_FROM_TOKENS as FROM_TOKENS;
 
 /// What a host needs to find the conversation its session holds.
 pub(super) struct Conversation {
@@ -66,7 +68,8 @@ pub(super) fn session_of(domain: &dyn Runtime, task: &TaskId, stamp_conversation
 /// The session `conversation` records and Claude Code's transcript of it.
 fn located(domain: &dyn Runtime, task: &TaskId, stamp_conversation: &str, conversation: &Conversation) -> Result<(String, PathBuf), &'static str> {
     let session = session_of(domain, task, stamp_conversation)?;
-    let transcript = claude_history::transcript(&conversation.native_environment, &session, std::path::Path::new(&conversation.directory))
+    let earlier = super::earlier_directories(domain, task, &conversation.directory).map_err(|_| "where its folder was could not be read")?;
+    let transcript = claude_history::transcript_since(&conversation.native_environment, &session, std::path::Path::new(&conversation.directory), &earlier)
         .ok_or("Claude Code's transcript of the session was not found")?;
     Ok((session, transcript))
 }
@@ -149,7 +152,7 @@ pub(super) fn refresh(domain: &dyn Runtime, task: &TaskId, provider: Provider, h
     if resumes && let Some(cause) = missing_history(domain, task, &stamp_conversation, host_directory, conversation) {
         let cause: alondra_domain_model::FreshSessionCause = cause.into();
         let why = format!("its session cannot open ({})", cause.key());
-        return renew(domain, task, host_directory, Anew::Fresh(cause), &why);
+        return renew(domain, task, host_directory, Anew::Fresh { cause, directory: None }, &why);
     }
     let now = alondra_core::now_millis();
     let mut found = None;

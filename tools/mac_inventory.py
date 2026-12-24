@@ -30,7 +30,7 @@ spec.loader.exec_module(state)
 
 
 def inputs(listing):
-    globs = [line.strip() for line in listing.splitlines() if line.strip()]
+    globs = [line.strip() for line in listing.splitlines() if line.strip() and not line.startswith("#")]
     if not globs:
         raise SystemExit(f"{INPUTS}: no inputs")
     return globs

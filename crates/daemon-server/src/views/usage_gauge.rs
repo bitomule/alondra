@@ -60,7 +60,7 @@ fn headline(providers: &[ProviderUsage]) -> Option<Headline<'_>> {
     if state != UsageState::WithRoom {
         return Some(Headline::Standing(worst, state));
     }
-    Some(match providers.iter().filter(|provider| measured(provider)).next_back() {
+    Some(match providers.iter().rfind(|provider| measured(provider)) {
         Some(provider) => Headline::Standing(provider, UsageState::WithRoom),
         None => Headline::Unmeasured(worst),
     })

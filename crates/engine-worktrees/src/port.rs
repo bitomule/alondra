@@ -40,6 +40,14 @@ impl TaskWorktrees for Port {
         Box::pin(crate::idle_worktrees::restore(runtime, task))
     }
 
+    fn relocate<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId, root: &'a alondra_core::options::WorktreesRoot) -> Work<'a, anyhow::Result<usize>> {
+        Box::pin(crate::relocation::relocate(runtime, task, root))
+    }
+
+    fn finish_relocations<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        Box::pin(crate::relocation::finish(runtime))
+    }
+
     fn lock_open<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, ()> {
         Box::pin(crate::ended_worktrees::lock_open(runtime))
     }

@@ -59,11 +59,10 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Vec<(String, bool)>, Problem> {
                 let name = local_name(&element);
                 if name == "testcase" {
                     case = Some(Case { name: case_name(&element)?, depth, passed: true });
-                } else if spoils_case(&name) {
-                    if let Some(open) = case.as_mut() {
+                } else if spoils_case(&name)
+                    && let Some(open) = case.as_mut() {
                         open.passed = false;
                     }
-                }
             }
             Event::Empty(element) => {
                 if depth == 0 {
@@ -74,11 +73,10 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Vec<(String, bool)>, Problem> {
                     if let Some(found) = case_name(&element)? {
                         cases.push((found, true));
                     }
-                } else if spoils_case(&name) {
-                    if let Some(open) = case.as_mut() {
+                } else if spoils_case(&name)
+                    && let Some(open) = case.as_mut() {
                         open.passed = false;
                     }
-                }
             }
             Event::End(_) => {
                 if depth == 0 {

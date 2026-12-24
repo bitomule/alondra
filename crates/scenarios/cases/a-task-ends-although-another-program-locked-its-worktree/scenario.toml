@@ -1,0 +1,181 @@
+# implements: task-close
+name = "a task ends although another program locked its worktree: the folder stays with its files and no card, also after a restart, and the first restart after the lock is gone removes it"
+max_virtual = "3h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t1"
+base = [{ path = "report.csv", text = "a\n" }]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Separate the columns with semicolons"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+text = "The report exports as CSV"
+body = "The report exports as CSV"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "lock_worktree"
+task = "t1"
+
+[[step]]
+do = "cleanup_done"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "advance"
+by = "1h"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "ended-while-locked"
+screens = ["home", "tasks"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "done"
+
+[[step.expect]]
+check = "no_card_opened"
+prefix = "problem-close"
+
+[[step.expect]]
+check = "no_card_opened"
+prefix = "problem-discard-worktrees-"
+
+[[step.expect]]
+check = "worktree_file"
+path = "report.csv"
+task = "t1"
+text = "a\n"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "advance"
+by = "2m"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "still-locked-after-a-restart"
+screens = ["home", "tasks"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "done"
+
+[[step.expect]]
+check = "no_card_opened"
+prefix = "problem-close"
+
+[[step.expect]]
+check = "no_card_opened"
+prefix = "problem-discard-worktrees-"
+
+[[step.expect]]
+check = "worktree_file"
+path = "report.csv"
+task = "t1"
+text = "a\n"
+
+[[step]]
+do = "lock_worktree"
+task = "t1"
+locked = false
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "advance"
+by = "2m"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "removed-once-unlocked"
+screens = ["home", "tasks"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "done"
+
+[[step.expect]]
+check = "no_card_opened"
+prefix = "problem-close"
+
+[[step.expect]]
+check = "no_card_opened"
+prefix = "problem-discard-worktrees-"
+
+[[step.expect]]
+check = "worktree_removed"
+task = "t1"

@@ -539,6 +539,21 @@ def start_new(rehearsal, launch_path, home, log, keg, new, port=None):
     return {'answered_ms': answered_ms}
 
 
+WORKTREE_VOLUME = '/Volumes/AlondraWorktrees'
+
+
+def worktree_volume_mounted():
+    return os.path.ismount(WORKTREE_VOLUME)
+
+
+def settings_written(text, volume_mounted):
+    """The new daemon writes a legacy options.toml in separate steps, in no fixed order: its accounts
+    always, and the worktree volume's folder on a Mac that has the volume. The previous doctor reads
+    the file once both are there; a file read between them would blame it for the daemon's second write."""
+    tables = set(re.findall(r'^\[([^\]]+)\]', text, re.MULTILINE))
+    return 'accounts' in tables and (not volume_mounted or 'worktrees_root' in tables)
+
+
 def previous_doctor(rehearsal, old, new):
     """The old updater's doctor must read the settings the new daemon writes, even when the
     upgrade itself succeeds. Only config/projects run: unrelated sandbox setup is not a fault."""
@@ -553,7 +568,8 @@ def previous_doctor(rehearsal, old, new):
     daemon = Daemon(rehearsal, new['binary'], home, root / 'alondrad.log')
     try:
         daemon.wait_for_version(new['version'], SERVE_WITHIN)
-        until('the new daemon to write options.toml', lambda: (options.read_text() != legacy, options.read_text()))
+        until('the new daemon to write all of options.toml',
+              lambda: (settings_written(options.read_text(), worktree_volume_mounted()), options.read_text()))
         written = checksum(options)
         cli = old['binary'].with_name('alondra')
         result = rehearsal.run([cli, 'doctor', '--json', '--only', 'config,projects'],
@@ -945,9 +961,10 @@ class HandoverWorld:
         has no provider connected, and no request runs until one is."""
         listing = self.settings('GET', '/settings/accounts')
         config = listing['config']
-        connected = config.get('connected') or []
-        config['connected'] = connected if 'claude' in connected else [*connected, 'claude']
-        self.settings('PUT', '/settings/accounts', {'version': listing['version'], 'accounts': config})
+        connected = config.get('connected', ['claude'])
+        if 'claude' not in connected:
+            config['connected'] = [*connected, 'claude']
+            self.settings('PUT', '/settings/accounts', {'version': listing['version'], 'accounts': config})
         self.settings('POST', '/settings/accounts/check')
 
     def connect_claude_where_asked(self):

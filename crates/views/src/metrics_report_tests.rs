@@ -1,6 +1,6 @@
 //! How each figure of the metrics report and its change read.
 use alondra_core::metrics::fold::{Outcome, validation_counts};
-use alondra_core::metrics::report::{DAY_MS, Figures, Group, Metric, MetricsInputs, Query, SessionSteps, Spend, Sums, TaskRow, Tokens, Unit, Value, WeekRow, change, report};
+use alondra_core::metrics::report::{Compare, DAY_MS, Figures, Group, Metric, MetricsInputs, Query, SessionSteps, Spend, Sums, TaskRow, Tokens, Unit, Value, WeekRow, change, report};
 use alondra_domain_model::{RoundItem, RoundState, TaskValidation, ValidationKind, ValidationRound, ValidationState};
 
 use crate::Lang;
@@ -23,14 +23,14 @@ fn a_share_moves_by_the_difference_of_the_two_figures_as_shown_in_points() {
         (30.0, 0.0, Lang::En, "30% · before 0% (+30 points)"),
     ];
     for (now, before, lang, text) in cases {
-        assert_eq!(compared(&value(Metric::Clean, now, before), lang), text);
+        assert_eq!(compared(&value(Metric::Clean, now, before), &Compare::Previous, lang), text);
     }
 }
 
 // spec: metrics-report/figures/other-units-move-in-percent [unit]
 #[test]
 fn every_other_unit_moves_as_a_percentage_of_the_figure_before() {
-    assert_eq!(compared(&value(Metric::CostPerTask, 2_000_000.0, 4_000_000.0), Lang::Es), "2,00 $ · antes 4,00 $ (-50 %)");
+    assert_eq!(compared(&value(Metric::CostPerTask, 2_000_000.0, 4_000_000.0), &Compare::Previous, Lang::Es), "2,00 $ · antes 4,00 $ (-50 %)");
 }
 
 // spec: metrics-report/figures/average-or-median [unit]
@@ -92,14 +92,14 @@ fn item(kind: ValidationKind, subject: &str) -> RoundItem {
 }
 
 fn round(number: u32, state: RoundState, items: Vec<RoundItem>) -> ValidationRound {
-    ValidationRound { number, head: "head".into(), implemented: "head".into(), items, scope: vec![], state, generation: None, findings: None, retried: false }
+    ValidationRound { number, head: "head".into(), implemented: "head".into(), items, scope: vec![], state, generation: None, findings: None, retried: false, returned: false }
 }
 
 /// A task that ended `days_ago` with the rounds of validation it went through, as its fold keeps them.
 fn ended(days_ago: i64, rounds: Vec<ValidationRound>) -> TaskRow {
     let validation = TaskValidation { rounds, ..TaskValidation::default() };
     TaskRow {
-        project: Some("alondra".into()), model: Some("sonnet".into()), effort: None, approach: None, provider: None, kind: None,
+        project: Some("alondra".into()), model: Some("sonnet".into()), version: None, effort: None, approach: None, provider: None, kind: None,
         outcome: Outcome::Done, started_at: None, finished_at: NOW - days_ago * DAY_MS, clean: true, change_rounds: 0, reviewer_rounds: 0,
         interventions: 0, reopened: false, relaunched: false, work_ms: 0, waiting_user_ms: 0, queued_ms: 0, blocked_ms: 0, sessions: 0,
         steps: 0, subagent_steps: 0, looks: 0, polls: 0, pr_merged: false, pr_lines: None, spend: None,
@@ -113,7 +113,7 @@ fn ended(days_ago: i64, rounds: Vec<ValidationRound>) -> TaskRow {
 fn read(tasks: Vec<TaskRow>, weeks: Vec<WeekRow>, query: &str, lang: Lang) -> Vec<(&'static str, String)> {
     let inputs = MetricsInputs { now: NOW, tasks, weeks, ..MetricsInputs::default() };
     let report = report(&inputs, &Query::parse(query).unwrap());
-    VALIDATION_FIGURES.iter().map(|metric| (label(*metric, lang), compared(report.value(*metric).unwrap(), lang))).collect()
+    VALIDATION_FIGURES.iter().map(|metric| (label(*metric, lang), compared(report.value(*metric).unwrap(), &report.query.compare, lang))).collect()
 }
 
 // spec: metrics-report/validation-rounds/sent-back-per-task [unit]
@@ -218,7 +218,7 @@ fn millions(total: i64) -> Tokens {
 fn figure(tasks: Vec<TaskRow>, metric: Metric, lang: Lang) -> (&'static str, String) {
     let inputs = MetricsInputs { now: NOW, tasks, ..MetricsInputs::default() };
     let report = report(&inputs, &Query::parse("period=7d&compare=none").unwrap());
-    (label(metric, lang), compared(report.value(metric).unwrap(), lang))
+    (label(metric, lang), compared(report.value(metric).unwrap(), &report.query.compare, lang))
 }
 
 // spec: metrics-report/token-spend/tokens-per-merged-task [unit]

@@ -1,8 +1,6 @@
 use super::*;
 use super::fake::*;
 use crate::test_support::Directory;
-use std::collections::BTreeSet;
-use std::sync::Mutex;
 
 const JPG: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, b'j', b'p', b'g'];
 const HEAD: &str = "8d0e5fb7edcc190633b9fc0b868f7051e48bc0f9";

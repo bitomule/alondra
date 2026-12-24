@@ -1,7 +1,9 @@
+// implements: task-close
 //! A worker of the Agent SDK from launch to close: a scheduled task starts through the SDK host; a
 //! message sent while the node's turn runs reaches its native Claude; a node plans, delivers with
 //! its checklist, is accepted, cleans up and closes; and a subagent's isolated worktree with work
-//! left holds the close until the node gives it up, after which nothing of the task is left.
+//! left holds the close until the node gives it up, after which nothing of the task is left. That
+//! worktree goes in the worktrees folder, or without one where Claude Code puts its own.
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
@@ -21,6 +23,9 @@ const SPLIT: &str = "Split the parser work";
 const SPLIT_ASK: &str = "Split the parser work with a subagent";
 const DELIVER_SPLIT: &str = "Deliver the parser split now";
 const SUBAGENT: &str = "Write the parser draft file in your worktree";
+const LEX: &str = "Split the lexer work";
+const LEX_ASK: &str = "Split the lexer work with a subagent";
+const LEX_SUBAGENT: &str = "Write the lexer draft file in your worktree";
 
 pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
     // S4 commits the project's memory on the repository's main branch; the tasks below deliver from
@@ -32,7 +37,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
     }).is_err() {
         return;
     }
-    report.case("W1", "A scheduled task starts through the Agent SDK host and its turn ends with one card", |report| {
+    report.case("W1", "A scheduled task starts through the Agent SDK host and its stopped node asks with one card", |report| {
         report.step("the Mac's projects are the sandbox's folder, whose repository the native Claude may work in", || {
             let root = std::fs::canonicalize(&sandbox.dir)?;
             let options = sandbox.dir.join("mac-1/options.toml");
@@ -55,22 +60,23 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
             let requests = model_requests(sandbox)?;
             Ok((requests.iter().any(|request| request["user"].as_str().is_some_and(|text| text.contains(SCHEDULED))).then_some(()), format!("{} requests", requests.len())))
         })?;
-        let card = wait(report, "its turn ends with one card in Inbox", || {
+        let card = wait(report, "its node stops and one card waits in Inbox", || {
             let inbox = user.inbox()?;
-            for id in inbox.iter().filter(|id| id.starts_with("turn-ended-")) {
+            for id in inbox.iter().filter(|id| id.starts_with("stalled-")) {
                 if mentions(&user.view(&format!("card:{id}"))?, "Weekly notes") {
                     return Ok((Some(id.clone()), String::new()));
                 }
             }
             Ok((None, format!("{inbox:?}")))
         })?;
-        report.snapshot("card-scheduled-turn-ended", &user.view(&format!("card:{card}"))?)?;
+        report.snapshot("card-scheduled-stopped", &user.view(&format!("card:{card}"))?)?;
         report.step("its node runs through the SDK", || {
-            ensure!(node_of(user, "Weekly notes")?.is_some_and(|node| node.starts_with("sdk-")), "the scheduled task's node is not an SDK node");
+            let (task, _) = card.trim_start_matches("stalled-").split_once("-1-claude-run-").with_context(|| format!("{card} names no first execution of a task"))?;
+            ensure!(!super::host_events(sandbox, task)?.is_empty(), "no SDK host kept an event of {task}");
             Ok(())
         })
     });
-    report.case("W2", "What the user tells a node while its turn runs reaches its native Claude inside that turn, which ends with one card", |report| {
+    report.case("W2", "What the user tells a node while its turn runs reaches its native Claude inside that turn, and one card asks once it stops", |report| {
         let proof = sandbox.dir.join("sdk/tmp/mid-turn-proof");
         script_tool(sandbox, MID_TURN, "toolu_w2_bash", "Bash", json!({"command": format!("sleep 6 && echo checked > {}", proof.display()), "description": "Run the migration check"}))?;
         request(report, fakes, user, &task_script("req-w2", "t-w2", MID_TURN), MID_TURN)?;
@@ -92,9 +98,9 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
                 && line.to_string().contains("The user sent a new message while you were working") && line.to_string().contains(TOLD));
             Ok(((queued && sent).then_some(()), format!("queued: {queued}, sent to the model: {sent}; dispatches of t-w2: {}", dispatches(sandbox, "t-w2")?)))
         })?;
-        wait(report, "the turn ends with one card, not two", || {
+        wait(report, "the stopped node asks with one card, not two", || {
             let inbox = user.inbox()?;
-            let cards = inbox.iter().filter(|id| id.starts_with("turn-ended-t-w2-")).count();
+            let cards = inbox.iter().filter(|id| id.starts_with("stalled-t-w2-")).count();
             Ok(((cards == 1).then_some(()), format!("{inbox:?}")))
         })
     });
@@ -151,7 +157,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
             Ok(())
         })?;
         script_tool(sandbox, SPLIT_ASK, "toolu_w4_1_agent", "Agent", json!({
-            "description": "Parser draft", "prompt": SUBAGENT, "subagent_type": "general-purpose", "isolation": "worktree",
+            "description": "Parser draft", "prompt": SUBAGENT, "subagent_type": "general-purpose", "isolation": "worktree", "run_in_background": false,
         }))?;
         script_tool_after(sandbox, "toolu_w4_1_agent", "toolu_w4_1_ready", "AskUserQuestion", json!({"questions": [{
             "question": "The isolated parser draft is ready. When should it be delivered?", "header": "Delivery", "multiSelect": false,
@@ -185,29 +191,32 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
         })?;
         let subagent = wait(report, "the subagent kept its worktree and Alondra records it as the task's", || {
             allow_held(user, "decision-t-w4-")?;
-            let listed: Vec<String> = std::fs::read_dir(sandbox.dir.join("repo/.claude/worktrees")).map(|entries| entries.filter_map(|entry| entry.ok())
+            let listed: Vec<String> = std::fs::read_dir(storage.join("repo")).map(|entries| entries.filter_map(|entry| entry.ok())
                 .map(|entry| entry.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
             let seen = format!("worktrees: {listed:?}; the subagent's result: {:?}; its command: {:?}",
                 tool_result(sandbox, "toolu_w4_1_agent")?, tool_result(sandbox, "toolu_w4_sub_write")?);
-            let worktrees = subagent_worktrees(sandbox)?;
+            let worktrees = worktrees_named(&storage.join("repo"), "t-w4--agent-")?;
             Ok((worktrees.into_iter().find(|dir| dir.join("parser-draft.txt").exists()), seen))
         })?;
-        report.step("native Claude creates the subagent under the Git repository, outside the task folder", || {
-            let expected = sandbox.dir.join("repo/.claude/worktrees").canonicalize()?;
+        report.step("native Claude works in the subagent's worktree, beside the task's in the configured folder", || {
+            let expected = storage.join("repo").canonicalize()?;
             ensure!(subagent.parent().context("subagent has no parent")?.canonicalize()? == expected, "subagent location: {}", subagent.display());
+            ensure!(!storage.join("repo/t-w4/parser-draft.txt").exists(), "the draft was written in the task's worktree");
+            ensure!(worktrees_named(&sandbox.dir.join("repo/.claude/worktrees"), "agent-")?.is_empty(), "Claude Code made a worktree inside the repository");
             Ok(())
         })?;
         report.snapshot("worktree-storage", &json!({
             "task": "sdk/tmp/worktrees/repo/t-w4",
-            "subagent": format!("repo/.claude/worktrees/{}", subagent.file_name().unwrap().to_string_lossy()),
+            "subagent": format!("sdk/tmp/worktrees/repo/{}", subagent.file_name().unwrap().to_string_lossy()),
             "task_is_git_worktree": storage.join("repo/t-w4/.git").is_file(),
             "subagent_draft_exists": subagent.join("parser-draft.txt").is_file(),
         }))?;
         let ready = wait(report, "the node asks explicitly when to deliver after its subagent returns", || {
             allow_held(user, "decision-t-w4-")?;
-            let (card, seen) = hold_card(user, "decision-t-w4-")?;
-            let card = card.filter(|id| user.view(&format!("card:{id}")).ok().is_some_and(|view| user.action_labeled(&view, DELIVER_SPLIT).is_some()));
-            Ok((card, format!("{seen}; ready result: {:?}; offered tools: {:?}", tool_result(sandbox, "toolu_w4_1_ready")?, offered_tools(sandbox, SPLIT)?)))
+            let inbox = user.inbox()?;
+            let card = inbox.iter().filter(|id| id.starts_with("decision-t-w4-"))
+                .find(|id| user.view(&format!("card:{id}")).ok().is_some_and(|view| user.action_labeled(&view, DELIVER_SPLIT).is_some())).cloned();
+            Ok((card, format!("{inbox:?}; ready result: {:?}; offered tools: {:?}", tool_result(sandbox, "toolu_w4_1_ready")?, offered_tools(sandbox, SPLIT)?)))
         })?;
         let view = user.view(&format!("card:{ready}"))?;
         let action = user.action_labeled(&view, DELIVER_SPLIT).context("the ready question has no delivery option")?;
@@ -240,6 +249,20 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
             ensure!(output.status.success(), "config unset failed: {}", String::from_utf8_lossy(&output.stderr));
             Ok(())
         })
+    });
+    report.case("W5", "Without a worktrees folder, a subagent's worktree is where Claude Code puts its own", |report| {
+        script_tool(sandbox, LEX_ASK, "toolu_w5_agent", "Agent", json!({
+            "description": "Lexer draft", "prompt": LEX_SUBAGENT, "subagent_type": "general-purpose", "isolation": "worktree",
+        }))?;
+        script_tool(sandbox, LEX_SUBAGENT, "toolu_w5_sub_write", "Bash", json!({"command": "echo draft > lexer-draft.txt", "description": "Save the draft"}))?;
+        request(report, fakes, user, &task_script("req-w5", "t-w5", LEX), LEX_ASK)?;
+        wait(report, "the subagent works in a worktree under the repository", || {
+            allow_held(user, "decision-t-w5-")?;
+            let made = worktrees_named(&sandbox.dir.join("repo/.claude/worktrees"), "agent-")?;
+            let seen = format!("worktrees: {made:?}; the subagent's result: {:?}", tool_result(sandbox, "toolu_w5_agent")?);
+            Ok((made.into_iter().find(|dir| dir.join("lexer-draft.txt").exists()), seen))
+        })
+        .map(drop)
     });
 }
 
@@ -278,9 +301,9 @@ fn observations(sandbox: &Sandbox, task: &str) -> Result<String> {
     Ok(seen.join(" "))
 }
 
-/// Allows the permission the node of the task holds on a card whose id starts with `prefix`, if any.
+/// Allows every permission the node of the task holds on a card whose id starts with `prefix`.
 fn allow_held(user: &User, prefix: &str) -> Result<()> {
-    if let (Some(card), _) = hold_card(user, prefix)? {
+    for card in user.inbox()?.into_iter().filter(|id| id.starts_with(prefix)) {
         let view = user.view(&format!("card:{card}"))?;
         if let Some(allow) = option_action(&view, "allow") {
             user.press(allow["id"].as_str().unwrap_or_default(), Some("allow"), None)?;
@@ -303,15 +326,14 @@ fn session_transcript(sandbox: &Sandbox, task: &str) -> Result<Vec<Value>> {
     Ok(lines)
 }
 
-/// The worktrees Claude Code made for subagents in the sandbox's repository.
-fn subagent_worktrees(sandbox: &Sandbox) -> Result<Vec<std::path::PathBuf>> {
-    let folder = sandbox.dir.join("repo/.claude/worktrees");
-    let entries = match std::fs::read_dir(&folder) {
+/// The worktrees in `folder` whose name starts with `prefix`.
+fn worktrees_named(folder: &std::path::Path, prefix: &str) -> Result<Vec<std::path::PathBuf>> {
+    let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
         Err(error) => return Err(error).with_context(|| format!("reading {}", folder.display())),
     };
     Ok(entries.filter_map(|entry| entry.ok()).map(|entry| entry.path())
-        .filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("agent-")))
+        .filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with(prefix)))
         .collect())
 }

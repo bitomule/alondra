@@ -5,14 +5,13 @@ use crate::spec_worktree::{Commit, GitSpecWorktrees};
 use alondra_domain_model::specs::{self, engine, Files, SpecContent, SpecFiles};
 use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
-use probata::{coverage, impact, ledger, model::Model, rules, verify, Source, Workspace};
+use alondra_spec_cli::changed_files::{files_of, uncovered};
+use probata::{ledger, model::Model, rules, verify, Source, Workspace};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use crate::branch_refresh::{failure, run_git};
 
-/// The roles of a fingerprint's inputs whose id is the path of a file.
-const FILE_ROLES: &[&str] = &["test", "implementation", "runner-input", "runner", "package", "selector", "contract", "evidence", "code"];
 /// The diagnostic of a proposed file Probata would never read.
 const NOT_A_SPEC: &str = "W114";
 /// Probata's ledger on the remote.
@@ -181,11 +180,8 @@ fn of_folder(root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataRea
         (Listed::of(root, &workspace.model), changed.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
     });
     let (Listed { checks, marks }, changed) = (listed?, changed?);
-    let read: BTreeSet<&str> = checks.iter().flat_map(files_of).collect();
-    let uncovered = changed.iter()
-        .filter(|path| !read.contains(path.as_str()))
-        .filter(|path| !covered(root, &workspace, &settings, path))
-        .cloned().collect();
+    let read = || Ok(checks.iter().flat_map(files_of).map(str::to_owned).collect());
+    let uncovered = uncovered(root, &workspace, &settings, &changed, read)?;
     Ok(ProbataReading {
         rules: rules_of(root, &workspace, &marks),
         uncovered,
@@ -292,10 +288,6 @@ fn relative(root: &Path, file: &str) -> String {
     Path::new(file).strip_prefix(root).map(|path| path.display().to_string()).unwrap_or_else(|_| file.to_owned())
 }
 
-fn files_of(check: &verify::Check) -> impl Iterator<Item = &str> {
-    check.inputs.iter().filter(|input| FILE_ROLES.contains(&input.role.as_str())).map(|input| input.id.as_str())
-}
-
 fn named(check: &verify::Check) -> String {
     match &check.method {
         Some(method) => format!("{} [{method}]", check.subject),
@@ -328,25 +320,6 @@ fn as_check(check: &verify::Check) -> Result<ProbataCheck, String> {
         evidence: check.evidence.clone(),
         shared: check.shared,
     })
-}
-
-/// What the marks of a file name: a rule and its method for a test, a component or a rule for code.
-fn marks(path: &str, bytes: Option<Vec<u8>>) -> Vec<(String, Option<String>)> {
-    let Some(text) = bytes.and_then(|bytes| String::from_utf8(bytes).ok()) else { return vec![] };
-    let tests = coverage::scan_marks(path, &text).0.into_iter().map(|mark| (mark.reference, mark.method));
-    tests.chain(impact::scan(path, &text).into_iter().map(|mark| (mark.reference, None))).collect()
-}
-
-/// Whether the project says what `path` is: a spec, a file that carries a mark, one no component
-/// answers for, or one the settings ignore. A file that is gone needs no one to say it.
-fn covered(root: &Path, workspace: &Workspace, settings: &engine::Settings, path: &str) -> bool {
-    let specs = format!("{}/", settings.specs.dir);
-    path == specs::SETTINGS_PATH
-        || path.starts_with(&specs)
-        || [&settings.decisions, &settings.reference].into_iter().any(|folder| folder.enabled && path.starts_with(&format!("{}/", folder.dir)))
-        || settings.specs.ignore.iter().any(|pattern| engine::matches(pattern, path))
-        || workspace.model.components.values().flat_map(|component| &component.exempt).any(|exempt| coverage::path_matches(&exempt.path, path))
-        || std::fs::read(root.join(path)).map_or(true, |bytes| !marks(path, Some(bytes)).is_empty())
 }
 
 fn rules_in(model: &Model) -> impl Iterator<Item = (String, &probata::model::Rule)> {

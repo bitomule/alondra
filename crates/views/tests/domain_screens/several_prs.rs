@@ -4,7 +4,6 @@
 //! delivery is its own card, and the task closes once none is open and one merged: a delivery of
 //! nine PRs on one card is `a_delivery_of_several_prs_is_one_card_per_pr_each_with_only_its_merge`.
 use alondra_domain_model::*;
-use alondra_views as views;
 use crate::inbox_items;
 use alondra_views::{Client, Lang, LiveSnapshot, RenderContext, Transport};
 use std::collections::BTreeSet;
@@ -437,7 +436,7 @@ fn work_waiting_after_a_merge_reads_waiting_on_every_client_and_in_the_header() 
                     assert_eq!(found.len(), 1, "{client:?}/{lang:?}: {} appears once", task.id);
                 }
                 let block = active.items.iter().find_map(|item| match item {
-                    Item::Row(row) if row.id == "block:waiting" => Some(row), _ => None,
+                    Item::Row(row) if row.id == "block:queued" => Some(row), _ => None,
                 }).unwrap();
                 let mut found = Vec::new();
                 collect(block, TASK, &mut found);
@@ -486,7 +485,7 @@ fn a_confirmed_merge_retires_the_review_card_and_its_for_you_label_on_every_clie
                 if key == "tasks" {
                     let shown = serde_json::to_value(&view).unwrap();
                     let active = find_section(&shown, "active").unwrap();
-                    assert!(!active.to_string().contains("block:for-you"), "{active}");
+                    assert!(!active.to_string().contains("block:inbox"), "{active}");
                 }
             }
         }
@@ -606,7 +605,7 @@ fn replying_to_a_second_pr_keeps_both_replies_with_the_working_node() {
         let active = view.sections.iter().find(|section| section.id == "active").unwrap();
         let places: Vec<_> = active.items.iter().filter_map(|item| match item {
             alondra_views::Item::Row(row) => Some(row), _ => None,
-        }).flat_map(|block| std::iter::repeat(block.id.as_str()).take(count(block))).collect();
+        }).flat_map(|block| std::iter::repeat_n(block.id.as_str(), count(block))).collect();
         assert_eq!(places, ["block:working"], "{client:?}: the task belongs to exactly one working block");
         assert_eq!(active.count, Some(1));
     }

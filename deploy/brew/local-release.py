@@ -27,6 +27,8 @@ _REHEARSAL = importlib.util.spec_from_file_location('upgrade_rehearsal', pathlib
 rehearsal = importlib.util.module_from_spec(_REHEARSAL)
 _REHEARSAL.loader.exec_module(rehearsal)
 
+# implements: ci/changed-files
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 IDENTITY = '137E48D7AF54AAA3DFC56B9820DACC897C20AF15'
 TEAM = '658YBSK6MG'
@@ -61,6 +63,8 @@ RELEASE_TARGETS = {
     'alondra-codex-host': '//agent-host:codex_release_host',
     'alondra-antigravity-host': '//agent-host:antigravity_release_host',
 }
+SPEC_VALIDATOR = '//crates/alondra:alondra-spec'
+CHANGED_FILES_RULE = 'specs/ci/changed-files.feature'
 HOST_IDENTIFIER = 'com.bitomule.alondra-host'
 CODEX_HOST_IDENTIFIER = 'com.bitomule.alondra-codex-host'
 ANTIGRAVITY_HOST_IDENTIFIER = 'com.bitomule.alondra-antigravity-host'
@@ -94,21 +98,43 @@ def bazel(command, *args, capture=False):
     return run('bazelisk', *CACHE.startup, command, RELEASE_CONFIG, *CACHE.configs, *args, *CACHE.last, capture=capture, env=environment)
 
 
+def changed_since():
+    """The commit a release compares its files with: the previous release, or the commit that brought
+    the rule that every changed file has a spec when that one is later."""
+    rule = run('git', 'log', '--first-parent', '--diff-filter=A', '--format=%H', '-1', '--', CHANGED_FILES_RULE, capture=True).strip()
+    tag = run('git', 'describe', '--tags', '--abbrev=0', '--match', 'alondra-v*', 'HEAD', capture=True, check=False).strip()
+    if not rule:
+        raise RuntimeError(f'No commit of this history adds {CHANGED_FILES_RULE}: the checkout is not complete')
+    if tag:
+        common = run('git', 'merge-base', rule, tag, capture=True).strip()
+        if common == rule:
+            return tag
+    return rule
+
+
+def spec_listing():
+    """What `alondra-spec`, built from this commit, lists as left to validate since the last release."""
+    bazel('build', SPEC_VALIDATOR)
+    listing = json.loads(run(bazel_file(SPEC_VALIDATOR), 'validate', '--json', '--base', changed_since(), capture=True, check=False))
+    if listing.get('status') == 'unreadable':
+        raise RuntimeError(f'The specs of this commit cannot be read: {"; ".join(problem["message"] for problem in listing["problems"])}')
+    return listing
+
+
+def refuse_files_without_spec(listing):
+    files = [item['subject'] for item in listing['items'] if item['kind'] == 'file']
+    if files:
+        raise RuntimeError(f'These changed files have no spec: {", ".join(files)}')
+
+
 def unvalidated_suites():
-    """The commands of the suites the spec ledger does not give as passed on this commit, each once.
-    Whatever the ledger lists is run as the suite declares it; nothing it already validated runs again."""
+    """The commands that run the tests Probata lists as not valid on this commit: one `alondra spec run`,
+    which runs each expired test once and records it. Compositions and judgments are recorded by a
+    session that judges them, never by a release."""
     listing = json.loads(run('alondra', 'spec', 'validate', '--json', capture=True, check=False))
-    components = {item['component'] for item in listing['items'] if item['kind'] == 'passes' and item['state'] != 'valid'}
-    if not components:
-        return []
-    boundaries = json.loads(run('alondra', 'spec', 'list', capture=True))['components']
-    commands = []
-    for component in boundaries:
-        if component['id'] in components:
-            for suite in component['suites']:
-                if suite['run'] not in commands:
-                    commands.append(suite['run'])
-    return commands
+    if any(item['kind'] == 'test' and item['state'] != 'valid' for item in listing['items']):
+        return [['alondra', 'spec', 'run']]
+    return []
 
 
 def release_checks():
@@ -476,6 +502,7 @@ def prepare(ver, source, output):
     discard_unfinished_preparation(ver, output)
     output.mkdir(parents=True, exist_ok=True)
     output.chmod(0o700)
+    refuse_files_without_spec(spec_listing())
     release_checks()
     built = release_build(ver)
     package_targets(ver, built, output, DEVELOPER_ID, credentials)
@@ -500,6 +527,32 @@ def publish(ver, source, output, retry=False):
     release.publish(ver, output)
 
 
+def worktree_lock_state():
+    """Whether this checkout is a linked worktree, and whether something locked it already."""
+    listing = run('git', 'worktree', 'list', '--porcelain', capture=True)
+    root = os.path.realpath(ROOT)
+    for index, block in enumerate(listing.strip().split('\n\n')):
+        lines = block.splitlines()
+        if lines and os.path.realpath(lines[0].removeprefix('worktree ')) == root:
+            return index > 0, any(line == 'locked' or line.startswith('locked ') for line in lines)
+    return False, False
+
+
+@contextlib.contextmanager
+def locked_worktree(ver):
+    """Locks the linked worktree the release runs in until it ends, however it ends, so no sweep
+    removes it once its branch is pushed. A lock someone else holds stays theirs."""
+    linked, locked = worktree_lock_state()
+    if not linked or locked:
+        yield
+        return
+    run('git', 'worktree', 'lock', '--reason', f'the release of Alondra {ver} runs here', ROOT)
+    try:
+        yield
+    finally:
+        run('git', 'worktree', 'unlock', ROOT, check=False)
+
+
 def main():
     local_guard()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -516,19 +569,20 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError('Another local release of this version is running') from None
-        retry_source = None
-        if args.retry_publish:
-            retry_source = json.loads((output / MANIFEST).read_text())['source']
-            verify_prepared(ver, retry_source, output)
-        source = preflight(ver, retry_source=retry_source)
-        tag_state(ver, source, args.retry_publish)
-        if not args.retry_publish:
-            if finished_preparation(ver, source, output):
-                print(f'Reusing the verified artifacts already prepared: {output}')
-            else:
-                prepare(ver, source, output)
-        if not args.prepare:
-            publish(ver, source, output, retry=args.retry_publish)
+        with locked_worktree(ver):
+            retry_source = None
+            if args.retry_publish:
+                retry_source = json.loads((output / MANIFEST).read_text())['source']
+                verify_prepared(ver, retry_source, output)
+            source = preflight(ver, retry_source=retry_source)
+            tag_state(ver, source, args.retry_publish)
+            if not args.retry_publish:
+                if finished_preparation(ver, source, output):
+                    print(f'Reusing the verified artifacts already prepared: {output}')
+                else:
+                    prepare(ver, source, output)
+            if not args.prepare:
+                publish(ver, source, output, retry=args.retry_publish)
 
 
 if __name__ == '__main__':

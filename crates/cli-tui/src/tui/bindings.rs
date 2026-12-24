@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! The keys of the state on screen, in one table: the key bar, the reader's panel, the help screen
 //! and the key handler all read it, so a key is shown exactly when it does something.
 
@@ -299,7 +300,7 @@ impl App {
     fn typing_in_a_box(&self) -> bool {
         let finding = self.reader.as_ref().is_some_and(|r| r.find.as_ref().is_some_and(|find| find.editing));
         let searching = self.screen == Screen::Tasks && self.reader.is_none() && !self.schedules_open
-            && self.search.as_ref().is_some_and(|search| search.editing);
+            && self.search.is_some();
         (self.composer.is_some() || self.cmdline.is_some() || finding || searching) && self.modal.is_none()
     }
 
@@ -845,15 +846,7 @@ impl App {
             Act::Metrics => self.open_metrics(),
             Act::MetricsOpen => self.metrics_open_row(),
             Act::MetricsBack => self.metrics_back(),
-            Act::Search => {
-                self.search = Some(super::Search {
-                    input: super::TextInput::default(),
-                    editing: true,
-                    typed_at: alondra_core::now_millis(),
-                    remote: super::Remote::Idle,
-                });
-                self.navigate_view("search");
-            }
+            Act::Search => self.open_search(),
             Act::Quit => return Flow::Quit,
             Act::Help => {
                 self.help = true;

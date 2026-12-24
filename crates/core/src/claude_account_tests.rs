@@ -103,3 +103,25 @@ printf '{"loggedIn":false}'; exit 1"#);
     assert_eq!(vars.len(), 4, "{vars:?}");
 }
 
+
+/// The hash of the long path below by the rule that gave the name Claude Code 2.1.354 made for one.
+const HASH: &str = "2109zc";
+
+#[test]
+fn a_project_folder_is_named_as_claude_code_names_it() {
+    assert_eq!(project_folder(Path::new("/Users/ana/repo/.claude/worktrees/t_1.x")), "-Users-ana-repo--claude-worktrees-t-1-x");
+    let long = format!("/w/{}/{}", "long".repeat(40), "deep".repeat(40));
+    let name = project_folder(Path::new(&long));
+    assert_eq!(name.len(), 200 + 1 + HASH.len());
+    assert!(name.starts_with(&format!("-w-{}-deep", "long".repeat(40))) && name.ends_with(&format!("-{HASH}")), "{name}");
+}
+
+#[test]
+fn a_folder_is_resolved_as_claude_code_names_it_whether_or_not_it_is_there() {
+    let root = crate::test_support::Directory::new();
+    std::fs::create_dir_all(root.join("real")).unwrap();
+    std::os::unix::fs::symlink(root.join("real"), root.join("link")).unwrap();
+    let real = root.canonicalize().unwrap().join("real");
+    assert_eq!(resolved(&root.join("link")).as_os_str(), real.as_os_str(), "with no slash at its end");
+    assert_eq!(resolved(&root.join("link/gone/t1")).as_os_str(), real.join("gone/t1").as_os_str());
+}

@@ -101,7 +101,7 @@ impl Push {
         let mut accepted = 0;
         for reg in self.registrations() {
             attempted += 1;
-            let mut body = payload_for_registration(payload, &reg);
+            let body = payload_for_registration(payload, &reg);
             let quiet = in_quiet_hours(reg.quiet_start.as_deref(), reg.quiet_end.as_deref(), local_minutes());
             let (body, priority) = for_device(body, quiet, with_sound);
             match apns.send(&reg.token, &reg.environment, &body, priority).await {
@@ -153,7 +153,7 @@ impl Apns {
     fn load(cfg: ApnsConfig) -> Result<Self> {
         let pem = std::fs::read_to_string(&cfg.key_path).with_context(|| format!("cannot read {}", cfg.key_path.display()))?;
         let key = SigningKey::from_pkcs8_pem(&pem).map_err(|e| anyhow::anyhow!("invalid .p8 key: {e}"))?;
-        let client = reqwest::Client::builder().http2_prior_knowledge().timeout(Duration::from_secs(15)).build()?;
+        let client = alondra_engine_ports::web::client().http2_prior_knowledge().timeout(Duration::from_secs(15)).build()?;
         Ok(Apns { key, key_id: cfg.key_id, team_id: cfg.team_id, topic: cfg.topic, client, jwt: Mutex::new(None) })
     }
 

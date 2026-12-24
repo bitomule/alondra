@@ -1,3 +1,4 @@
+// implements: task-screens
 //! What a task's detail shows of its node of the Agent SDK while it works: its steps, the call it
 //! runs, what it and its subagent do right now, its shell and subagent in the background, what it
 //! said last, its context and its cost. The phone allows each of its commands. Alondra reads all
@@ -53,7 +54,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
             ensure!(mentions(&now, CALL) && mentions(&now, SUBAGENT_CALL), "{now}");
             let subagents = section(&detail, "subagents").context("no «Subagents» section")?;
             ensure!(mentions(&subagents, SUBAGENT), "{subagents}");
-            ensure!(mentions(&detail, "1 subagent · 1 shell"), "the readings do not count them: {detail}");
+            ensure!(mentions(&detail, "1 subagent · 1 command"), "the readings do not count them: {detail}");
             Ok(())
         })?;
 
@@ -77,10 +78,11 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
             ensure!(stopped.success(), "{SHELL} was not running");
             Ok(())
         })?;
-        wait(report, "the detail no longer shows the shell", || {
+        wait(report, "the detail shows the shell as ended and no longer counts it", || {
             let detail = user.view("task:t-s14")?;
-            let gone = section(&detail, "background").is_none_or(|background| !mentions(&background, SHELL_ROW));
-            Ok((gone.then_some(()), detail.to_string()))
+            let readings = section(&detail, "readings").context("no readings section")?;
+            let ended = section(&detail, "background").is_none_or(|background| !mentions(&background, "Running"));
+            Ok(((ended && !mentions(&readings, "1 command")).then_some(()), detail.to_string()))
         })
     });
 }

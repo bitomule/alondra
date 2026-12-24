@@ -38,7 +38,7 @@ PLUGIN_PRESENTATION_FILES = (
 PUBLIC_FILES = {
     'alondra', 'alondrad', 'alondrad-launcher', 'alondra-spec', HOST, HOST_MANIFEST, CODEX_HOST, CODEX_MANIFEST,
     ANTIGRAVITY_HOST, ANTIGRAVITY_MANIFEST, '.claude-plugin/marketplace.json',
-    'plugin/bin/alondra', 'plugin/.mcp.json',
+    'plugin/bin/alondra', 'plugin/.mcp.json', 'plugin/hooks/hooks.json',
     *PLUGIN_PRESENTATION_FILES,
     'plugin/.claude-plugin/plugin.json', 'plugin/skills/alondra/SKILL.md', 'plugin/skills/spec-design/SKILL.md', 'plugin/skills/spec-validation/SKILL.md',
     'plugin-orchestrator/.mcp.json', 'plugin-orchestrator/.claude-plugin/plugin.json',
@@ -55,7 +55,10 @@ ASSET_SOURCES = {
     'antigravity/NODE_LICENSE': 'deploy/brew/node/LICENSE',
 }
 SPEC_FILES = {'alondra-spec', 'plugin/skills/spec-design/SKILL.md', 'plugin/skills/spec-validation/SKILL.md'}
-PRE_PRESENTATION_FILES = PUBLIC_FILES - set(PLUGIN_PRESENTATION_FILES)
+# The plugin's worktree hooks: 0.3.90 to 0.3.92 shipped no hook at all.
+HOOK_FILES = {'plugin/hooks/hooks.json'}
+PRE_WORKTREE_HOOK_FILES = PUBLIC_FILES - HOOK_FILES
+PRE_PRESENTATION_FILES = PRE_WORKTREE_HOOK_FILES - set(PLUGIN_PRESENTATION_FILES)
 PRE_SPEC_FILES = PRE_PRESENTATION_FILES - SPEC_FILES
 PRE_ANTIGRAVITY_FILES = PRE_SPEC_FILES - {ANTIGRAVITY_HOST, ANTIGRAVITY_MANIFEST, 'antigravity/NODE_LICENSE'}
 PRE_LICENSE_FILES = PRE_ANTIGRAVITY_FILES - LICENSE_FILES
@@ -63,10 +66,9 @@ PRE_CODEX_FILES = PRE_LICENSE_FILES - {CODEX_HOST, CODEX_MANIFEST}
 PRE_SDK_FILES = PRE_CODEX_FILES - {HOST, HOST_MANIFEST}
 PRE_LAUNCHER_FILES = PRE_SDK_FILES - {'alondrad-launcher'}
 # Every release published before the node veto moved into the host (0.3.89 and older) shipped the
-# plugin's hook, and those before the node mod was removed (0.3.87 and older) shipped the mod too.
-HOOK_FILES = {'plugin/hooks/hooks.json'}
+# plugin's veto hook, and those before the node mod was removed (0.3.87 and older) shipped the mod too.
 MOD_FILES = {'plugin/hooks/register.ts', 'plugin/tests/register.test.ts', 'plugin/tests/holds.test.ts'}
-PUBLISHED_FILES = (PUBLIC_FILES, PRE_PRESENTATION_FILES, PRE_PRESENTATION_FILES | HOOK_FILES) + tuple(files | HOOK_FILES | MOD_FILES for files in (
+PUBLISHED_FILES = (PUBLIC_FILES, PRE_WORKTREE_HOOK_FILES, PRE_PRESENTATION_FILES, PRE_PRESENTATION_FILES | HOOK_FILES) + tuple(files | HOOK_FILES | MOD_FILES for files in (
     PRE_PRESENTATION_FILES, PRE_SPEC_FILES, PRE_ANTIGRAVITY_FILES, PRE_LICENSE_FILES, PRE_CODEX_FILES, PRE_SDK_FILES, PRE_LAUNCHER_FILES))
 
 

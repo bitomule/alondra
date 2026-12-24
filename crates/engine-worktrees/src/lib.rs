@@ -17,6 +17,7 @@ pub mod ended_worktrees;
 pub mod home_renames;
 pub mod idle_worktrees;
 pub mod port;
+pub mod relocation;
 pub mod task_worktrees;
 
 /// Gives the registry the task worktrees.

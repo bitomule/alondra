@@ -5,6 +5,7 @@ use alondra_domain_model::command_runs::{CommandStart, CommandToRun};
 use alondra_domain_model::{Actor, CommandEnvelope, CommandOutcome, DomainEffect, NodeEvent, Pause, PauseCleanup, PauseReason, RuntimeObservation};
 use alondra_domain_rules::Apply as _;
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::sync::mpsc;
 
 pub(crate) fn state_with(dir: &Directory, commands: &[Vec<String>], started_by: Option<&str>) -> DomainState {

@@ -1,3 +1,5 @@
+// implements: session-recovery
+// implements: outside-world
 //! A model of the Claude host: the Agent SDK host and the native Claude behind it, played in the
 //! test's own process. It speaks the daemon's wire protocol with the real codec and proofs on the
 //! connection it is given, and says what a Claude session says: the native messages the SDK
@@ -137,8 +139,13 @@ struct World {
     weekly_used: BTreeMap<String, f64>,
     /// Tasks no new host can start for.
     unstartable: BTreeSet<String>,
-    /// The tasks whose hosts' Claude exits as soon as it starts, in any session.
-    broken: BTreeSet<String>,
+    /// Tasks whose every host launch Alondra refuses for its startup data.
+    launch_refused: BTreeSet<String>,
+    /// Tasks no host that starts a new session can start for.
+    new_session_unstartable: BTreeSet<String>,
+    /// The tasks whose hosts' Claude exits as soon as it starts, in any session, with how many more
+    /// starts end that way; no number when they all do.
+    broken: BTreeMap<String, Option<u32>>,
     /// How many tokens each session's conversation holds, for the tasks whose answers report what
     /// their requests cost; the hosts of other tasks report nothing.
     conversations: BTreeMap<String, u64>,
@@ -152,6 +159,20 @@ struct World {
     hold: bool,
     /// The context window Claude's catalog gives its model; none, as Claude's catalog gives today.
     context_window: Option<u64>,
+}
+
+impl World {
+    /// Whether the start of Claude for `task` happening now ends as soon as it begins.
+    fn breaks(&mut self, task: &str) -> bool {
+        match self.broken.get_mut(task) {
+            None | Some(Some(0)) => false,
+            Some(None) => true,
+            Some(Some(left)) => {
+                *left -= 1;
+                true
+            }
+        }
+    }
 }
 
 /// What went wrong between the daemon and the hosts, or something a host was asked it does not do.
@@ -489,10 +510,15 @@ impl ClaudeModel {
     pub fn set_claude_broken(&self, task: &str, broken: bool) {
         let mut world = lock(&self.0.world);
         if broken {
-            world.broken.insert(task.to_owned());
+            world.broken.insert(task.to_owned(), None);
         } else {
             world.broken.remove(task);
         }
+    }
+
+    /// Claude exits as soon as a host of `task` starts it the next `starts` times, and works after.
+    pub fn break_claude_starts(&self, task: &str, starts: u32) {
+        lock(&self.0.world).broken.insert(task.to_owned(), Some(starts));
     }
 
     pub fn set_startable(&self, task: &str, startable: bool) {
@@ -568,6 +594,38 @@ impl ClaudeModel {
     /// Whether no new host can start for `task`.
     pub fn unstartable(&self, task: &str) -> bool {
         lock(&self.0.world).unstartable.contains(task)
+    }
+
+    /// Alondra refuses every launch of a host of `task` for its startup data, as one over the
+    /// host's limit is, from now on and as long as `refused`.
+    pub fn set_launch_refused(&self, task: &str, refused: bool) {
+        let mut world = lock(&self.0.world);
+        if refused {
+            world.launch_refused.insert(task.to_owned());
+        } else {
+            world.launch_refused.remove(task);
+        }
+    }
+
+    /// Whether Alondra refuses to launch a host of `task` for its startup data.
+    pub fn launch_refused(&self, task: &str) -> bool {
+        lock(&self.0.world).launch_refused.contains(task)
+    }
+
+    /// No host of `task` that starts a new session can start from now
+    /// on, as long as `unstartable`.
+    pub fn set_new_session_unstartable(&self, task: &str, unstartable: bool) {
+        let mut world = lock(&self.0.world);
+        if unstartable {
+            world.new_session_unstartable.insert(task.to_owned());
+        } else {
+            world.new_session_unstartable.remove(task);
+        }
+    }
+
+    /// Whether no host of `task` that starts a new session can start.
+    pub fn new_session_unstartable(&self, task: &str) -> bool {
+        lock(&self.0.world).new_session_unstartable.contains(task)
     }
 
     /// Every native Claude the hosts started, in order.
@@ -765,19 +823,19 @@ impl ClaudeModel {
     }
 
     /// The host starts its native Claude: on the session's transcript so far when it resumes it. A
-    /// session Claude lost cannot be resumed: Claude exits at once and says why.
+    /// session Claude lost cannot be resumed: Claude says why and exits at once with code 0.
     fn open_native(&self, host: &Host, state: &mut State) {
         state.native = true;
         state.turns = Some(lock(&self.0.world).turns);
         let session = host.session.to_lowercase();
         let history = lock(&self.0.sessions).get(&session).copied().unwrap_or_default();
-        let broken = lock(&self.0.world).broken.contains(&host.task);
+        let broken = lock(&self.0.world).breaks(&host.task);
         if broken || (host.resumes && lock(&self.0.forgotten).contains(&session)) {
             state.native_ended = true;
             let said = if broken { "RuntimeError: Claude exited before it started\n".to_owned() } else { format!("RuntimeError: No conversation found with session ID: {session}\n") };
             host.write_errors(&said);
             self.event(host, state, json!({"type": "sdk", "kind": "diagnostic", "native": {}, "payload": {"source": "stderr", "text": said, "truncated_at_bytes": 16_384}, "failures": []}));
-            self.event(host, state, json!({"type": "process_exited", "exit_code": 1, "signal": null}));
+            self.event(host, state, json!({"type": "process_exited", "exit_code": i32::from(broken), "signal": null}));
             return;
         }
         lock(&self.0.starts).push(NativeStart {

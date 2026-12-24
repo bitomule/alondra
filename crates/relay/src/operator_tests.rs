@@ -1,3 +1,4 @@
+// implements: relay
 mod operator_api {
     use super::iroh_access::IrohKey;
     use super::*;
@@ -80,6 +81,7 @@ mod operator_api {
                 pairing: pairing::Mailbox::default(),
                 requests: Arc::new(Semaphore::new(128)),
                 device_gate: Arc::new(RwLock::new(())),
+                budgets: Default::default(),
                 iroh_relay: Some(TEST_IROH_RELAY.into()),
                 iroh_access_token: Some(TEST_IROH_ACCESS_TOKEN.into()),
                 report_repo: None,

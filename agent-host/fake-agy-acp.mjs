@@ -120,7 +120,7 @@ async function runPrompt(id) {
       assume("agy reports a step's reasoning as `agent_thought_chunk` updates before its answer.");
       update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: step.thought } });
     }
-    if (step.message) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.message } });
+    if (step.message) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.message.repeat(step.repeat ?? 1) } });
     if (step.tool) {
       const call = executeCall(step.tool);
       assume("agy reports a command it runs as `pending`, then `in_progress`, then `completed` with the output and exit code in `rawOutput` and the output again as text content.");
@@ -148,7 +148,6 @@ async function runPrompt(id) {
       update(call);
       const answered = answerRequest(request);
       send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall: call, options } });
-      if (step.permission.wait === false) continue;
       await answered;
       if (step.permission.repeat) {
         assume("agy asks again for a permission with the same id and question, and takes the answer it gets.");
@@ -189,6 +188,7 @@ function request(message) {
       if (env.ALONDRA_FAKE_AGY_SYSTEM_PROMPT === '0') inject('agy does not advertise appending to its system prompt');
       if (env.ALONDRA_FAKE_AGY_PROTOCOL !== undefined) inject('agy answers with another protocol version');
       if ((env.ALONDRA_FAKE_AGY_AGENT_NAME ?? 'Antigravity ACP Server') !== 'Antigravity ACP Server') inject('another agent answers in place of agy');
+      if (!/\d/.test(version)) inject('agy reports no version Alondra can read');
       const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, list: {}, additionalDirectories: {} };
       reply(id, {
         protocolVersion: Number(env.ALONDRA_FAKE_AGY_PROTOCOL ?? 1),

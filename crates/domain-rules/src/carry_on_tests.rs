@@ -16,7 +16,7 @@ fn stall_case(s: &DomainState) -> &Interaction {
 }
 
 fn host_ended(s: &mut DomainState, resumes: bool) -> CommandOutcome {
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes, ended_work: vec![], by_alondra: false })
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes, ended_work: vec![], by_alondra: false, end: None })
 }
 
 fn start_turn(s: &mut DomainState, turn: &str, input: String) {
@@ -112,11 +112,11 @@ fn a_decision_claude_code_stops_waiting_for_tells_the_node_to_go_on() {
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
     must(&mut s, Actor::System, Command::RecordDecisionAborted { task_id: "t".into(), generation: 1, epoch: 6 });
     assert!(!s.open(&s.interactions[&asked]), "the question's card is closed");
-    let told = s.lifecycle_journal[&TaskId::from("t")].iter().rev().find_map(|record| match record {
-        LifecycleRecord::Answered { text, .. } => text.clone(),
-        _ => None,
-    });
-    assert_eq!(told.as_deref(), Some(DECISION_CANCELLED_GO_ON));
+    let journal: Vec<&LifecycleRecord> = s.lifecycle_journal[&TaskId::from("t")].iter().collect();
+    let [.., LifecycleRecord::Told { text: Some(told), .. }, LifecycleRecord::DecisionAborted { .. }] = journal.as_slice() else {
+        panic!("the node is told before the decision ends, so no card nobody wrote is ever held: {journal:?}")
+    };
+    assert_eq!(told, DECISION_CANCELLED_GO_ON);
     assert_eq!(DECISION_CANCELLED_GO_ON, "Claude Code stopped waiting for the decision you asked the user for. Go on with your task; if you still need the user's decision, ask it again.");
     assert_eq!(user_cards(&s), Vec::<String>::new());
     assert_aggregate_rules(&s);

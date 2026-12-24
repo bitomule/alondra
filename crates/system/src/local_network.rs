@@ -1,7 +1,7 @@
 //! The local network probe the daemon watches its permission with (`engine-ports`'
 //! `local_network`): one datagram to the router, which macOS refuses at once with "No route to
 //! host" while the Local Network permission is denied.
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 /// `allowed`, `denied`, or `unknown` when there is no router to try or the send failed otherwise.
 pub fn classify(sent: std::io::Result<usize>) -> &'static str {
@@ -14,7 +14,7 @@ pub fn classify(sent: std::io::Result<usize>) -> &'static str {
 
 fn send_to(gateway: IpAddr) -> std::io::Result<usize> {
     let unspecified: IpAddr = if gateway.is_ipv4() { Ipv4Addr::UNSPECIFIED.into() } else { Ipv6Addr::UNSPECIFIED.into() };
-    UdpSocket::bind(SocketAddr::new(unspecified, 0))?.send_to(&[0], SocketAddr::new(gateway, 9))
+    alondra_foundation::outside::udp_send(SocketAddr::new(unspecified, 0), SocketAddr::new(gateway, 9), &[0])
 }
 
 pub fn probe() -> (&'static str, String) {

@@ -71,6 +71,10 @@ or puts the card to try again or cancel the task when that fails.
 A task owns the slot it got (`Task::slot_since`) until it ends or waits for another task. Only
 `DomainState::settle_slots` says so, at the end of every command, and it is stored with the task, so a
 restart or an update takes no slot away. A task stored before slots had an owner gets one when it works.
+What the task keeps beside that (`Task::slot`) is its host, and the turn it waits for with the time it
+started waiting. A task that waits for a turn and owns no slot is in the queue (`Task::queued`). The end
+of a host is recorded in one step, and a start of Alondra records in one step the hosts that are gone;
+neither takes a slot away.
 Whether it uses its slot or lends it is never stored: `DomainState::takes_slot` reads it from the
 situation every screen reads, so the gate and the lists count the same.
 
@@ -90,7 +94,7 @@ So more tasks than the limit work only after a task came back to its own slot, o
 lowered. A command of a task that holds no slot does not start (`Runs::reconcile` asks
 `Admission::may_run_commands`): the task waits for its turn in the same queue as resumes, as a started
 task, ahead of new starts of the same priority, and the command starts once the gate gives the slot.
-Specs: `task-flow.kept-slot`, `command-runs.slot`.
+Specs: `task-flow.kept-slot`, `task-flow.slot`, `command-runs.slot`.
 
 A node in the background keeps its process and its memory, and it wakes without passing the gate,
 so it keeps its slot. A delivered node whose leftover work still runs waits for the user and lends
@@ -117,8 +121,7 @@ its owner is looking, and asking only lets it go on in the same look when its ta
 is room. The gate gives a slot to a task without one when one frees, by priority and then age, in the same queue as starts and
 resumes, and wakes the owner; a task with no owner in this daemon is taken over. The slot counts from
 then until what waited reaches the node; something that waits after it queues again. The age lives
-in `admission.json`, also for a turn given a slot whose owner had not taken it when the daemon
-restarted: it waits again from when it first waited.
+in the task (`Task::slot`), stored with it, so a restart of the daemon keeps its place.
 
 A turn of a live host only needs a slot. Neither memory nor the spacing of starts holds it: its process exists or
 costs little to resume, and the user's answers do not go out one a minute. The first start of the

@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//bazel/rules:tree.bzl", "repo_tree")
 filegroup(
     name = "sources",
@@ -9,13 +10,6 @@ filegroup(
 exports_files(
     ["RequestedFormCard.swift", "SpanishTestData.swift", "SpecSheetFixtures.swift"],
     visibility = ["//apple:__subpackages__"],
-)
-
-# What the component delivery-card owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "delivery_card_files",
-    srcs = ["SpecSheetFixtures.swift"],
-    visibility = ["//:__pkg__"],
 )
 
 repo_tree()

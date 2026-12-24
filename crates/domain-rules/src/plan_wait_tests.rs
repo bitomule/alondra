@@ -16,7 +16,7 @@ fn sdk_plan(epoch: u64) -> Command {
         task_id: "t".into(), generation: 1, epoch, hold: Hold::Plan, tool: Some("ExitPlanMode".into()), input: json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card {
             body: PLAN.into(), options: Hold::Plan.options(),
-            card: CardSpec::new(CardKind::Review, "Offer Pause").content(ContentKind::Plan, PLAN),
+            card: CardSpec::new(CardKind::Review, "Offer Pause").content(ContentKind::Plan, PLAN).into(),
         },
     }
 }

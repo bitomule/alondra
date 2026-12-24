@@ -43,7 +43,7 @@ pub(super) fn handover(s: &DomainState) -> Option<StageHandover> {
 /// The change of role the task owes runs: the current execution ends and `agent` takes over.
 pub(super) fn hand_over(s: &mut DomainState, agent: &str, generation: u64) {
     begin(s, &format!("stage-{generation}")).unwrap();
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(s, agent, generation);
 }
 /// `implementing`, with the implementer's work ready and a validator at work on round 1.
@@ -217,7 +217,7 @@ fn after_three_failed_rounds_the_user_may_change_the_specs_instead() {
 }
 
 #[test]
-fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
+fn what_could_not_run_goes_to_one_new_validator_then_to_an_implementer() {
     let mut s = validating();
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Incomplete));
     must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is not installed".into() });
@@ -229,7 +229,20 @@ fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
     let round = validation(&s).current().unwrap();
     assert_eq!((round.state, round.generation), (RoundState::Validating, Some(4)));
     assert!(round.items.iter().all(|item| item.state == ValidationState::Running), "what could not run is owed again");
-    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
+    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "the done-check glob misses the captures".into() });
+    assert_eq!(validation(&s).exhausted, None, "the user is not asked: an implementer can fix what blocks the run");
+    let back = handover(&s).unwrap();
+    assert_eq!((back.to, back.cause.clone()), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+    assert_eq!((validation(&s).current().unwrap().state, validation(&s).failed), (RoundState::Blocked, 0));
+    assert_aggregate_rules(&s);
+}
+
+#[test]
+fn what_could_not_run_after_an_implementer_took_it_back_asks_the_user() {
+    let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().retried = true;
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
     let card = validation(&s).exhausted.clone().expect("the stuck task asks the user");
     assert_eq!(SpecCard::from_body(&s.interactions[&card].body), Some(SpecCard::ValidationStuck { task: "t".into(), round: 1 }));
     answer(&mut s, card, VALIDATE_AGAIN, None).unwrap();
@@ -241,7 +254,7 @@ fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
 fn a_lost_validator_keeps_what_it_recorded_and_owes_the_rest_once_taken_over() {
     let mut s = validating();
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "The host stopped".into(), quiet: false, signed_out: false, node: None, cause: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Its account is not signed in".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
     let round = validation(&s).current().unwrap();
     assert_eq!(round.state, RoundState::Interrupted);
     assert_eq!(round.items.iter().map(|item| item.state).collect::<Vec<_>>(), [ValidationState::Met, ValidationState::Incomplete]);
