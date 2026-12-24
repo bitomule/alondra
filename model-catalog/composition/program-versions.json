@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e5642f937726d85440b220082c06f1d6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "model-catalog/program-versions/below-the-minimum-first",
+          "digest": "1068948bb773b467f12d57ddcfcaffe880d73c28e7dac5dba05b5f1d4ada24b5"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/program-versions/codex-waits-for-alondra",
+          "digest": "9786025270924ae3eaf5183a6129ec2653d5e8d3cbb47760e482525e3684e007"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/program-versions/doctor-names-what-is-missing",
+          "digest": "bf9c0145e62f69738da805b7a740ab9e89b664dea82f6c1eb4ab21bf08649483"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/program-versions/doctor-with-every-model",
+          "digest": "157e48b6a4f98306cb58af807cda7b6330edd31c6346eec73e82ae16bf9b1dab"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/program-versions/failed-read-is-tried-again",
+          "digest": "2e1b0eee08971dcff7794c483668783c5d1e7f9336ba63fb62b3c17f4d644562"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/program-versions/only-connected-providers",
+          "digest": "58146e902d57c3575ad2949adacb1e8ea046d3e876561503b9621f87bef4367d"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/program-versions/read-again-on-a-new-version",
+          "digest": "baf78bd4d9df04164755fa93e40394040e6cb3856d50ffd51cdf8903c6122f61"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/program-versions/same-version-starts-nothing",
+          "digest": "1361e2c6210a21c84299dcb78996116a126d88e33eefd957c70e79ce1d81bf4d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
