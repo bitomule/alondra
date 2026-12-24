@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fcec12c1d96c33e2e0510e6583e119c2",
+      "fingerprint": "6dc0f5cfdfe6e6cebb5fd2f2c70aa447",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/idle_release.rs",
-          "digest": "9a8b3e01ab3ce4b012df31bf787bb1cc"
+          "digest": "58f1651571ecd90be0a003cc68781511"
         },
         {
           "role": "implementation",
@@ -39,9 +39,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/idle_release.rs",
-          "digest": "9a8b3e01ab3ce4b012df31bf787bb1cc"
+          "digest": "58f1651571ecd90be0a003cc68781511"
         }
       ]
+    },
+    {
+      "fingerprint": "fcec12c1d96c33e2e0510e6583e119c2",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
