@@ -1,3 +1,4 @@
+// implements: github-reads
 //! What the store keeps only while a reader needs it: raw SDK observations, and the rows of each
 //! table retention policy. This loop releases the rest and gives the disk back the space, away from
 //! startup.
