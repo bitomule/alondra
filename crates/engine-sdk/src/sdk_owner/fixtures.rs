@@ -934,10 +934,15 @@ pub fn claude_ready<H: Hosts>(slice: &Slice<H>) {
 }
 /// The context window Claude's catalog gives its model, as measured at `measured_at`.
 pub fn claude_window<H: Hosts>(slice: &Slice<H>, window: Option<u64>, measured_at: alondra_core::Millis) {
+    claude_models(slice, window, measured_at, &["claude-fixture"]);
+}
+/// Claude's catalog read again at `measured_at`, as after an update: a new revision that offers
+/// `models`, the first of them its default, each with the context window `window`.
+pub fn claude_models<H: Hosts>(slice: &Slice<H>, window: Option<u64>, measured_at: alondra_core::Millis, models: &[&str]) {
     use alondra_core::model_selection::{AccountModelCatalog,CatalogModel};
+    let models=models.iter().enumerate().map(|(at,model)|CatalogModel{model:(*model).into(),display_name:format!("Claude {model}"),reasoning_efforts:vec!["high".into()],default_reasoning_effort:Some("high".into()),context_window:window,input_modalities:vec!["text".into()],is_default:at==0,hidden:false}).collect::<Vec<_>>();
     slice.run(&system(),&format!("claude-fixture-catalog-{measured_at}-{}",slice.domain.state().unwrap().revision),Command::RecordModelCatalog{catalog:AccountModelCatalog{
-        account:AccountKey::native(Provider::Claude),revision:format!("claude-catalog-{measured_at}"),measured_at,native_default:Some("claude-fixture".into()),
-        models:vec![CatalogModel{model:"claude-fixture".into(),display_name:"Claude fixture".into(),reasoning_efforts:vec!["high".into()],default_reasoning_effort:Some("high".into()),context_window:window,input_modalities:vec!["text".into()],is_default:true,hidden:false}],
+        account:AccountKey::native(Provider::Claude),revision:format!("claude-catalog-{measured_at}"),measured_at,native_default:models.first().map(|model|model.model.clone()),models,
     }});
 }
 pub fn system() -> Actor {

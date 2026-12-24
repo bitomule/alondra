@@ -274,6 +274,28 @@ async fn a_resumed_session_claude_never_starts_in_is_replaced_by_a_new_one_witho
     assert!(std::fs::read_to_string(records).unwrap().contains(&mission), "the records the new session reads name its mission");
 }
 
+// spec: session-recovery/never-starts/new-catalog-same-model-goes-anew [unit]
+// 24 December: an update of Alondra read the account's models again, with a new revision that still
+// offered the task's model; the session Claude never started in could not be replaced, because the
+// new session's model came from the older revision, and the task could not start any more.
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_claude_never_starts_in_after_the_models_were_read_again_is_replaced_on_the_same_model() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    claude_window(&slice, Some(200_000), 2);
+    slice.hosts.forget(&session);
+    assert!(told(&slice).await.is_none(), "no card stops the task");
+    slice.domain.stop_sdk_owners();
+    assert!(cannot_start(&slice.domain).is_none(), "the task goes on");
+    started_a_new_session(&slice, &session);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::ResumedSessionNeverStarted));
+    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+    let effective = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].selection.as_ref().and_then(|selection| selection.effective.clone()).expect("the new session's model");
+    assert_eq!((effective.model.model.as_str(), effective.catalog_revision.as_str()), ("claude-fixture", "claude-catalog-2"));
+}
+
 // spec: session-recovery/never-starts/new-session-never-starts-cannot-start [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]

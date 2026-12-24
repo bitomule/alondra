@@ -252,6 +252,47 @@ fn a_hung_process_that_wrote_nothing_is_given_up_for_a_host_that_resumes_the_ses
     queued.stop().unwrap();
 }
 
+// spec: session-recovery/host-outcome/input-behind-a-users-answer [unit]
+// 24 December: a node's turn ended on a blocking question to the user, and the orchestrator then
+// told it something. The task lends no slot while its question waits, so the input was never handed
+// to the host, yet the task owed it as Alondra's step: after 300 s the watch took the idle host for
+// a hung one and stopped it, three times, and the session was given up as one Claude never started
+// in. An input held behind the user's answer is the user's to unblock: nothing gives the host up.
+#[test]
+fn an_input_held_behind_a_users_answer_never_gives_the_host_up() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("Write the release notes");
+    let task: TaskId = TASK.into();
+    slice.run(&Actor::Agent { agent_id: driver.agent().clone() }, "node-asks", Command::AskQuestion {
+        attachments: vec![], interaction_id: "q-sign-in".into(), scope: Scope::Task { task_id: task.clone() }, recipient: Recipient::User,
+        body: "Sign in to the issue tracker again".into(), blocking: true,
+        options: vec![QuestionOption { id: "done".into(), label: "Signed in".into(), description: None },
+            QuestionOption { id: "skip".into(), label: "Go on without it".into(), description: None }],
+        card: CardSpec::new(CardKind::Decide, "Sign in to the issue tracker").why("The review reads its issues"),
+    });
+    slice.settle(&mut driver);
+    crate::domain_messages::tell_sdk_node(&*slice.domain, &task, "the orchestrator", "Your suggestion is a new task", "tell-orchestrator", false).unwrap();
+    for _ in 0..4 {
+        driver.step(&|| false).unwrap();
+    }
+    drive_by_hand(&slice, &driver);
+    assert_eq!(told(&slice, "Your suggestion is a new task"), 0, "the input waits for the user's answer");
+    assert_eq!(slice.domain.state().unwrap().obligation_of(&task).map(|obligation| (obligation.party, obligation.owed)), Some((Party::User, Owed::User)), "the task waits for the user");
+    wrote_at(&slice, 0);
+    let mut watch = enforcing_every_deadline();
+    pass(&*slice.domain, &mut watch, 0);
+    pass(&*slice.domain, &mut watch, 3_600 * S);
+    assert!(!slice.domain.sdk_owners().requeues.lock().unwrap().contains(&task), "the host is not given up");
+    driver.step(&|| false).unwrap();
+    assert!(!driver.host_to_replace(), "the task keeps its host");
+    assert_eq!(slice.domain.state().unwrap().tasks[&task].host_failures.in_row, 0, "no failure is counted");
+    slice.run(&user(), "answer-sign-in", Command::AnswerQuestion {
+        attachments: vec![], interaction_id: "q-sign-in".into(), option_id: "done".into(), inputs: BTreeMap::new(),
+    });
+    until_prompted(&slice, &mut driver, "Your suggestion is a new task", 1);
+    driver.stop().unwrap();
+}
+
 #[test]
 fn a_replacement_the_watch_gives_up_is_replaced_with_no_card() {
     let slice = Slice::new();

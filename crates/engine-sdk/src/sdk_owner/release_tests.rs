@@ -720,6 +720,9 @@ enum Measured {
     /// In the reading it kept, after which Claude lost the session's history: its transcript is
     /// gone from the profile, and Claude refuses to resume the session.
     HistoryGone,
+    /// In the reading it kept, after which the account's catalog was read again with a new
+    /// revision that still offers the task's model, as after an update of Alondra.
+    StoredThenNewCatalog,
 }
 
 async fn went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_core::Millis, selected: bool, standing: Standing) -> Resumption {
@@ -766,7 +769,7 @@ async fn measured_went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_cor
                     let empty = serde_json::json!({TASK: {"tokens": 0, "requested_at": alondra_core::now_millis() - ago / 2, "cache_ms": 3_600_000, "compactable": false}});
                     std::fs::write(readings, empty.to_string()).unwrap();
                 }
-                Measured::Stored | Measured::StoredThenLimited | Measured::HistoryGone => {}
+                Measured::Stored | Measured::StoredThenLimited | Measured::HistoryGone | Measured::StoredThenNewCatalog => {}
             }
             slice.domain = slice.restart();
             enable(slice);
@@ -777,7 +780,7 @@ async fn measured_went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_cor
     let slice: &Slice = slice;
     let (task, requested_at) = (TaskId::from(TASK), alondra_core::now_millis() - ago);
     match measured {
-        Measured::Stored | Measured::StoredThenLimited | Measured::HistoryGone => {
+        Measured::Stored | Measured::StoredThenLimited | Measured::HistoryGone | Measured::StoredThenNewCatalog => {
             slice.domain.contexts().handed(&task, requested_at);
             slice.domain.contexts().observed(&task, alondra_provider_contract::ContextEvent::Answered {
                 tokens, cache: Some(std::time::Duration::from_secs(3600)), model: None, cached: Default::default(),
@@ -788,6 +791,9 @@ async fn measured_went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_cor
                 slice.domain.contexts().observed(&task, alondra_provider_contract::ContextEvent::Answered {
                     tokens: 0, cache: None, model: Some("<synthetic>".into()), cached: Default::default(),
                 }, limited_at);
+            }
+            if measured == Measured::StoredThenNewCatalog {
+                claude_window(slice, Some(200_000), 2);
             }
             if measured == Measured::HistoryGone {
                 let transcript = alondra_engine_ports::claude_history::transcript(&slice.backend.native_environment, &session, &slice.worktree).expect("the session's transcript");
@@ -859,6 +865,25 @@ async fn a_large_conversation_whose_cache_expired_goes_on_in_a_new_session_that_
     assert!(!resumed.prompt.contains("## Turn 1 · "), "the conversation itself is not in the prompt: {}", resumed.prompt);
     assert_eq!(resumed.settings["permissions"]["additionalDirectories"], serde_json::json!([folder]), "the new session reads its task's folder: {}", resumed.settings);
     assert!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_none(), "the task keeps its own selection, with nothing pending");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// 24 December: an update of Alondra read the account's models again, with a new revision that still
+// offered the task's model. The new session that should have taken over a large conversation whose
+// cache expired was refused because its model came from the older revision, and the conversation
+// was resumed whole. The model is resolved again in the catalog read since, and the new session
+// starts on it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_conversation_whose_cache_expired_after_its_models_were_read_again_goes_on_in_a_new_session() {
+    let mut slice = Slice::new();
+    let resumed = measured_went_on_after(&mut slice, 250_403, HOURS_AGO, true, Standing::Released, Measured::StoredThenNewCatalog).await;
+    slice.domain.stop_sdk_owners();
+    let last = resumed.starts.last().unwrap();
+    assert!(last["resume"].is_null() && last["session"].as_str() != Some(resumed.session.as_str()), "a new session, not the old one resumed: {:?}", resumed.starts);
+    assert!(resumed.prompt.contains("Current input:\n") && resumed.prompt.ends_with("Now the changelog."), "{}", resumed.prompt);
+    let state = slice.domain.state().unwrap();
+    let effective = state.tasks[&TaskId::from(TASK)].selection.as_ref().and_then(|selection| selection.effective.clone()).expect("the model the new session runs");
+    assert_eq!((effective.model.model.as_str(), effective.catalog_revision.as_str()), ("claude-fixture", "claude-catalog-2"), "the same model, from the catalog read since");
 }
 
 #[cfg(not(feature = "real-hosts"))]

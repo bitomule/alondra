@@ -358,6 +358,11 @@ impl DomainState {
         if works_on_what_was_sent_back {
             return Some(alondra_domain::Obligation { party: alondra_domain::Party::Provider, owed: alondra_domain::Owed::OwnWork, ..obligation });
         }
+        let held_for_the_user = (obligation.party, obligation.owed) == (alondra_domain::Party::Alondra, alondra_domain::Owed::HandInput)
+            && self.input_waits_for_the_user(task);
+        if held_for_the_user {
+            return Some(alondra_domain::Obligation { party: alondra_domain::Party::User, owed: alondra_domain::Owed::User, ..obligation });
+        }
         let replans = self.tasks.get(task).is_some_and(|t| !t.over() && !t.archived && !t.started && t.agent_id.is_none()
             && matches!(t.state, TaskState::NotStarted | TaskState::WaitingDependency) && needs_replan(t));
         Some(if replans { alondra_domain::Obligation { party: alondra_domain::Party::Alondra, owed: alondra_domain::Owed::Replan, ..obligation } } else { obligation })

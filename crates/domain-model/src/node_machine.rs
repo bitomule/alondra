@@ -429,8 +429,7 @@ impl DomainState {
         if lifecycle.answer_goes_on() {
             return Demand::Turn;
         }
-        let held_by_its_turn = lifecycle.cards();
-        if index.blocked_on_user.get(&task.id).is_some_and(|cards| cards.iter().any(|card| held_by_its_turn.iter().all(|(held, _)| held != card))) {
+        if Self::blocked_on_user_in(index, task, &lifecycle) {
             return Demand::Nothing;
         }
         if commands_wait || lifecycle.waits_for_slot() {
@@ -445,6 +444,22 @@ impl DomainState {
                 if lifecycle.host_released() || task.slot.host_is_gone() => Demand::Turn,
             _ => Demand::Nothing,
         }
+    }
+
+    /// Whether a blocking card of `task`'s node waits for the user's answer and its turn no longer
+    /// holds it: the task asks the gate for nothing until the user answers.
+    fn blocked_on_user_in(index: &FactIndex<'_>, task: &Task, lifecycle: &alondra_domain::TaskLifecycle) -> bool {
+        let held_by_its_turn = lifecycle.cards();
+        index.blocked_on_user.get(&task.id).is_some_and(|cards| cards.iter().any(|card| held_by_its_turn.iter().all(|(held, _)| held != card)))
+    }
+
+    /// Whether the input `task` owes its node waits for the user's answer to a blocking card of
+    /// that node: the gate gives the task no slot for it, so no host is handed it until the user
+    /// answers.
+    pub fn input_waits_for_the_user(&self, task: &TaskId) -> bool {
+        let (Some(t), Ok(lifecycle)) = (self.tasks.get(task), self.lifecycle_of(task)) else { return false };
+        let index = self.fact_index();
+        self.passes_gate_in(&index, t) && self.slot_demand_in(&index, t) == super::slot::Demand::Nothing && Self::blocked_on_user_in(&index, t, &lifecycle)
     }
 
     #[doc(hidden)]
