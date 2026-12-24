@@ -131,7 +131,6 @@ memory and restart fresh with the daemon. See
 [detector thresholds](../crates/daemon-support/src/silent_work.rs).
 
 See [the process table and its signals](../crates/system/src/lib.rs),
-[what a paused node still runs](../crates/engine-admission/src/process_watch.rs),
 [machine measurements](../crates/system/src/machine.rs),
 [disk measurements](../crates/system/src/disk.rs),
 [the disks builds write to](../crates/engine-admission/src/build_volumes.rs),

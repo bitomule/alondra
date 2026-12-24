@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! What keeps every open task in someone's hands once its start goes wrong, carried out: a task whose
 //! start failed is put in front of the user or started again, as the domain decides
 //! (`DomainState::react`). The failures themselves are recorded by `start_failures`.
@@ -47,7 +48,7 @@ fn settle_api_failure_cards(domain: &dyn Runtime) -> Result<()> {
                 _ => alondra_engine_ports::api::resume_text("unknown", None),
             };
             log!("the user asked to try {} again after its Claude API errors", agent.0);
-            domain.engine().tell_session(&agent.0, &text, true);
+            domain.engine().tell_session(&agent.0, &text);
         }
         domain.store().lock_or_exit("the domain store").set_api_failures(&agent, None)?;
     }

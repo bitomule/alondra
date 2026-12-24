@@ -97,8 +97,8 @@ pub async fn close_node(
     removed
 }
 
-/// `claude rm` until `claude agents` no longer lists the session. Its connection drops on the way,
-/// so the caller holds the session's watch: the revival must not restart what is being closed.
+/// `claude rm` until `claude agents` no longer lists the session. The caller holds the session's
+/// watch meanwhile, so no other close starts on it.
 async fn remove(domain: &dyn Runtime, sessions: &dyn Sessions, agent_id: &str, short: &str) -> anyhow::Result<CloseOutcome> {
     let short = short.to_owned();
     let job = std::fs::read_to_string(crate::watcher::claude_home().join("jobs").join(&short).join("state.json"))
