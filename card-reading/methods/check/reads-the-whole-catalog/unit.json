@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "60d30d843ba8c987e456c93946e6b99f",
-      "verdict": "met",
+      "fingerprint": "3041f96cca2bf03f6c24eaec1ed3990b",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "fixtures/views/BUILD.bazel",
-          "digest": "4dce1377dd90f0224fc1d35deb40594a"
+          "digest": "db3e9382f212c971c13ff0fd4fee3e26"
         },
         {
           "role": "implementation",
@@ -52,6 +52,11 @@
           "digest": "bd9850af09871100919ff097baab3c4b"
         }
       ]
+    },
+    {
+      "fingerprint": "60d30d843ba8c987e456c93946e6b99f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4c86411df2c7d35f8fdc173bf97913b8",

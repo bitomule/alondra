@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d95bea701e105348e054b2da8a794b1f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/delivery_captures.rs",
+          "digest": "51e4ace2d1ca3bc3d35d27e87cc348d3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/engine_tests.rs",
+          "digest": "0637aec00db4a281098f0c265de1fd04"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/lib.rs",
+          "digest": "aa82f539afbbd107bda9b1290cb39e12"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/delivery_captures.rs",
+          "digest": "895648aa731da98c6967c97a7e5b0560"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-doubles/src/github.rs",
+          "digest": "a990bb62fbf6f9989b38f7bffa0300cb"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "97e2aa31ca8939efa419b1f57211ae8f"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/delivery_captures.rs",
+          "digest": "51e4ace2d1ca3bc3d35d27e87cc348d3"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/engine_tests/delivery_captures_arrival_tests.rs",
+          "digest": "34b2b540fc93b41ad8bf0ad326b2ab05"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-model/src/delivery_captures_tests.rs",
+          "digest": "892e3f8fe21a2daef7b5062c0cca56d5"
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4551239f72e709347df50595f5d8b1cb",
+      "fingerprint": "07602712b634e27f294b053445720fbd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "41c50dc6b5b4c11b50fd7db24e205d4b"
+          "digest": "bc4153215d65353946f491f355451d8e"
         },
         {
           "role": "implementation",
@@ -39,12 +39,12 @@
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/BUILD.bazel",
-          "digest": "6e9af5d98b5cb4ef7427157c04f9eafc"
+          "digest": "c337b028700e98ba32ea3b8ff942f6b2"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/BUILD.bazel",
-          "digest": "11362780ec4ab258730f2069f7ca4e38"
+          "digest": "75a9c1de826375a82475e9838c68aed0"
         },
         {
           "role": "implementation",
@@ -118,18 +118,8 @@
         },
         {
           "role": "implementation",
-          "id": "docs/architecture/build-graph.md#Build graph",
-          "digest": "9aeb5758a79a627a62681a11c8b59cb1"
-        },
-        {
-          "role": "implementation",
-          "id": "docs/architecture/layers.md#Crate layers",
-          "digest": "aaab53f2df6ce7b88c069fb9e02ffadb"
-        },
-        {
-          "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "565995ae1a4b6e466095f9e284cd771c"
+          "digest": "4cae7217a019aaa241214974ea204189"
         },
         {
           "role": "meaning",
@@ -152,6 +142,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "4551239f72e709347df50595f5d8b1cb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b02ffc3e42b7c644f5e699aa95dde968",
