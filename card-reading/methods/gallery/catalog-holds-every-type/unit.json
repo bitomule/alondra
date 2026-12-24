@@ -2,24 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "093b54a510401d6d6c061c162c0dae81",
+      "fingerprint": "44451109d3da510f889b239dd6b58699",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
-          "id": "apple/Testing/MacSnapshots/BUILD.bazel",
-          "digest": "700d9306abae00cbea4b5b0c2a45929d"
-        },
-        {
-          "role": "implementation",
           "id": "apple/Testing/MacSnapshots/Tests/MacCardGalleryTests.swift",
           "digest": "5f567b1cef78f59f67409279e763c302"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Testing/Snapshots/BUILD.bazel",
-          "digest": "8ac4a025cc8c86bd2e57156ad81c69c1"
         },
         {
           "role": "implementation",
@@ -49,12 +39,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "4f20fc8369992255617fe685a117a992"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -62,6 +52,11 @@
           "digest": "bd9850af09871100919ff097baab3c4b"
         }
       ]
+    },
+    {
+      "fingerprint": "093b54a510401d6d6c061c162c0dae81",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a72fc6c8a08f3e299eb89c974ff3fb4c",
