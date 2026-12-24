@@ -3331,9 +3331,14 @@ fn variant_index(c: &Command) -> usize {
         Command::RecoverStoppedTasks { .. } => 186,
         Command::ObservePrChecks { .. } => 187,
         Command::RecordSpecsUnwritten { .. } => 188,
+        Command::AskRequestedChange { .. } => 189,
+        Command::EditRequestedChange { .. } => 190,
+        Command::RemoveRequestedChange { .. } => 191,
+        Command::SendRequestedChanges { .. } => 192,
+        Command::DroppingRequestedChanges { .. } => 193,
     }
 }
-const COMMAND_KINDS: usize = 189;
+const COMMAND_KINDS: usize = 194;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3587,6 +3592,11 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordTaskSelection { task_id: ids.task.into(), selection: alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation), pending: None }, false),
         (Command::RecordModelProfiles { profiles: Default::default(), version: "fixture".into() }, true),
         (Command::RecordImplementerTrial { trial: None }, true),
+        (Command::AskRequestedChange { task_id: ids.task.into(), change_id: "c1".into(), element: "summary".into(), title: "Summary".into(), text: "Change it".into(), at: 1 }, false),
+        (Command::EditRequestedChange { task_id: ids.task.into(), change_id: "c1".into(), text: "Change it again".into() }, false),
+        (Command::RemoveRequestedChange { task_id: ids.task.into(), change_id: "c1".into() }, false),
+        (Command::SendRequestedChanges { task_id: ids.task.into(), change_ids: vec!["c1".into()] }, false),
+        (Command::DroppingRequestedChanges { take: Box::new(Command::AcceptDelivery { presentation_id: ids.interaction.into(), targets: vec![] }) }, false),
         (Command::SetModelProfile { provider: alondra_core::accounts::Provider::Codex, profile: alondra_core::model_selection::ModelProfile::Orchestrator,
             policy: alondra_core::model_selection::RoleModelPolicy::NativeDefault, expected_config_version: "fixture".into() }, false),
         (Command::ReplaceAccountConfiguration { accounts: alondra_core::accounts::AccountsConfig::fresh().to_toml(), expected_config_version: "fixture".into() }, false),
@@ -4884,7 +4894,7 @@ fn guards_refuse_what_the_commands_refuse() {
         authorization_id: authorization.into(), presentation_id: "d".into(), pr_id: "pr".into(),
         expected_head: head.into(), method, despite_pending_message: false,
     };
-    let commands = [
+    let commands = vec![
         Command::SnoozeCard { interaction_id: "d".into(), until: 200, now: 100 },
         Command::SnoozeCard { interaction_id: "d".into(), until: 100, now: 100 },
         Command::SnoozeCard { interaction_id: "missing".into(), until: 200, now: 100 },

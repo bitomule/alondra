@@ -69,7 +69,7 @@ impl crate::DomainState {
 
     fn observations_for(&self, command: &crate::Command, presenting: bool) -> Vec<crate::Command> {
         use crate::{Command, DeliveryTarget, PrState};
-        let wanted: Vec<(crate::PrId, String)> = match command {
+        let wanted: Vec<(crate::PrId, String)> = match command.taken() {
             Command::AuthorizeMerge { pr_id, expected_head, .. } => vec![(pr_id.clone(), expected_head.clone())],
             Command::AcceptDelivery { targets, .. } => targets.iter().filter_map(|target| match target {
                 DeliveryTarget::PullRequest { pr_id, head } => Some((pr_id.clone(), head.clone())),

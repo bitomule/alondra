@@ -14,52 +14,52 @@ const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 const BASE: &str = "1111111111111111111111111111111111111111";
 const PR: &str = "github.com/example/repo#7";
 const WORKTREE: &str = "/repo/.claude/worktrees/t";
-const FULL: &str = "billing.refunds/full";
+pub(super) const FULL: &str = "billing.refunds/full";
 
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
 }
-fn the(s: &DomainState, id: &str) -> Task {
+pub(super) fn the(s: &DomainState, id: &str) -> Task {
     s.tasks[&TaskId::from(id)].clone()
 }
 
 // ---- A task without stages proposes and validates its own specs ----
 
 /// What the agent writes of refunds: a full refund now pays 40 EUR.
-fn refunds() -> String {
+pub(super) fn refunds() -> String {
     REFUNDS.replace("receives 30 EUR", "receives 40 EUR")
 }
 /// Task `t` without stages, its first agent `a` at work.
-fn unstaged() -> DomainState {
+pub(super) fn unstaged() -> DomainState {
     let mut s = world();
     task(&mut s, "t", None);
     must(&mut s, Actor::System, Command::RecordTaskStages { task_id: "t".into(), staged: false, reason: "Simple work".into(), selections: BTreeMap::new() });
     admit(&mut s, "a", 1);
     s
 }
-fn proposal(text: &str) -> Command {
+pub(super) fn proposal(text: &str) -> Command {
     let entries = [(REFUNDS_PATH, Some(text))];
     let check = specs::check(&Mem::project(), &changes(&entries), &specs::NoImages);
     Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.into()))], check }
 }
-fn plan_card() -> Command {
+pub(super) fn plan_card() -> Command {
     let body = "# Refunds pay 40 EUR\n\n- [ ] Pay 40 EUR on a full refund (billing.refunds/full)\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
     Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: serde_json::json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card } }
 }
-fn plan_id() -> InteractionId {
+pub(super) fn plan_id() -> InteractionId {
     decision_card_id(&"t".into(), 1, 7)
 }
 /// `unstaged`, whose agent proposed the refunds it wrote and presented its plan.
-fn proposed() -> DomainState {
+pub(super) fn proposed() -> DomainState {
     let mut s = unstaged();
     must(&mut s, node("a"), proposal(&refunds()));
     must(&mut s, Actor::System, plan_card());
     s
 }
 /// `proposed`, with the plan approved and its specs written into the worktree.
-fn approved() -> DomainState {
+pub(super) fn approved() -> DomainState {
     let mut s = proposed();
     answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
@@ -1717,9 +1717,11 @@ fn a_staged_original_never_changes_role_while_a_task_continues_it() {
 // ---- What the rules may reach ----
 
 /// Each file the component owns, by its path in the repository.
-const OWNED: [(&str, &str); 18] = [
+const OWNED: [(&str, &str); 20] = [
     ("crates/domain-rules/src/rules/pr_identity.rs", include_str!("rules/pr_identity.rs")),
     ("crates/domain-model/src/specs.rs", include_str!("../../domain-model/src/specs.rs")),
+    ("crates/domain-model/src/requested_changes.rs", include_str!("../../domain-model/src/requested_changes.rs")),
+    ("crates/domain-rules/src/rules/requested_changes.rs", include_str!("rules/requested_changes.rs")),
     ("crates/domain-rules/src/rules/spec_rules.rs", include_str!("rules/spec_rules.rs")),
     ("crates/domain-rules/src/rules/validation_rules.rs", include_str!("rules/validation_rules.rs")),
     ("crates/domain-rules/src/rules/continuation_rules.rs", include_str!("rules/continuation_rules.rs")),
@@ -3604,6 +3606,34 @@ fn validations_stored_by_version_0_3_97_read_with_the_same_kind_state_and_finger
     let items: Vec<_> = validation(&read).current().unwrap().items.iter().map(|item| (item.subject.clone(), item.kind, item.state, item.inputs.clone())).collect();
     assert_eq!(items, kinds.map(|(name, kind)| (format!("billing/{name}"), kind, ValidationState::Met, format!("sha256:{name}"))));
     assert!(!validation(&read).by_probata());
+}
+
+// spec: task-flow/probata-map/older-tasks-read [unit]
+#[test]
+fn a_task_stored_before_the_probata_map_reads_with_its_files_and_is_approved_and_accepted() {
+    let read = |state: &DomainState| {
+        let stored = serde_json::to_value(state).unwrap();
+        let specs = stored["tasks"]["t"]["specs"].to_string();
+        for field in ["\"probata\":{", "probata_joined", "requested"] {
+            assert!(!specs.contains(field), "{field} is not part of what 0.3.109 stored: {specs}");
+        }
+        let read: DomainState = serde_json::from_value(stored).expect("the state stored by 0.3.109 still reads");
+        assert_eq!(the(&read, "t").specs, the(state, "t").specs);
+        read
+    };
+    let mut waiting = read(&proposed());
+    let draft = the(&waiting, "t").specs.draft.expect("proposed specs");
+    assert!(!draft.files.is_empty() && draft.check.probata.is_none());
+    answer(&mut waiting, plan_id(), Hold::APPROVE, None).expect("the plan can be approved");
+
+    let mut delivering = world();
+    task(&mut delivering, "t", Some("a"));
+    deliver(&mut delivering, "t", "a", "d1");
+    delivering.tasks.get_mut(&TaskId::from("t")).unwrap().specs = approved().tasks[&TaskId::from("t")].specs.clone();
+    let mut delivering = read(&delivering);
+    let kept = the(&delivering, "t").specs.approved.expect("approved specs");
+    assert!(!kept.files.is_empty() && kept.probata.is_none());
+    must(&mut delivering, user(), Command::AcceptDelivery { presentation_id: "d1".into(), targets: vec![DeliveryTarget::Text { text: "Done".into() }] });
 }
 
 // ---- A card a task's node writes belongs to the task ----

@@ -4,9 +4,9 @@
 //! shows of its specs. Everything is read from git's objects of a commit, never from what an agent
 //! says; the decisions are the domain's (`alondra_domain_model::delivery_validation`).
 use alondra_engine_ports::Runtime;
-use alondra_engine_ports::probata_reading::{ProbataKind, ProbataReading, ProbataState, ProbataUnread};
+use alondra_engine_ports::probata_reading::{ProbataKind, ProbataMapAsk, ProbataReading, ProbataState, ProbataUnread};
 use alondra_engine_ports::spec_reading::{self, load, owed_items, problems_text};
-use alondra_domain_model::specs::{self, engine, Files, KeptImages};
+use alondra_domain_model::specs::{self, engine, Files, KeptImages, SpecFiles};
 use alondra_domain_model::DeliveredCapture;
 use alondra_domain_model::person_judgment::JudgedRule;
 use alondra_engine_ports::kept_images::HomeImages;
@@ -575,7 +575,16 @@ fn shown_at(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainSta
         if !found.problems.is_empty() {
             return Err(found.problems_text());
         }
-        return Ok(Some(shown_by_probata(&found, &*files, images, state, task, delivery, head)).filter(|shown| !task.validation.rounds.is_empty() || !shown.specs.is_empty()));
+        let mut shown = shown_by_probata(&found, &*files, images, state, task, delivery, head);
+        if task.validation.rounds.is_empty() && shown.specs.is_empty() {
+            return Ok(None);
+        }
+        let ask = ProbataMapAsk { head: head.clone(), base: base.clone(), states: true, ..Default::default() };
+        match crate::spec_checks::read_map(port, images, root, &ask, &SpecFiles::new(), &SpecFiles::new()) {
+            Ok(map) => shown.probata = Some(Box::new(map)),
+            Err(error) => return Err(error.message),
+        }
+        return Ok(Some(shown));
     }
     let Some(project) = load(&*files).map_err(|problems| problems_text(&problems))? else { return Ok(None) };
     let report = project.report(None);
@@ -644,7 +653,7 @@ fn shown_by_probata(found: &ProbataReading, files: &dyn Files, images: &dyn Kept
             }
         }
     }
-    DeliveredValidation { delivery: delivery.clone(), head: head.to_owned(), specs, suites: vec![], outside: vec![], ignored: 0, sections: vec![] }
+    DeliveredValidation { delivery: delivery.clone(), head: head.to_owned(), specs, suites: vec![], outside: vec![], ignored: 0, sections: vec![], probata: None }
 }
 
 /// The standing deliveries whose card has nothing of their specs to show although there is
@@ -876,7 +885,7 @@ fn snapshot(project: &engine::Project, report: &engine::Report, state: &DomainSt
         .map(|section| DeliveredSection { id: section.id.clone(), path: section.path.clone(), text: section.text.clone() })
         .collect();
     let ignored = changed.iter().filter(|path| project.classify(path) == engine::Coverage::Ignored).count() as u32;
-    DeliveredValidation { delivery: delivery.clone(), head: head.to_owned(), specs, suites, outside: vec![], ignored, sections }
+    DeliveredValidation { delivery: delivery.clone(), head: head.to_owned(), specs, suites, outside: vec![], ignored, sections, probata: None }
 }
 
 /// Keeps what Alondra read of a commit of the task, for the domain's guard of its delivery.
@@ -1101,6 +1110,13 @@ mod tests {
         fn probata_proposal(&self, _: &Path, changes: &SpecFiles) -> Result<Vec<alondra_engine_ports::probata_reading::ProbataProblem>, String> {
             let head = self.tree(&self.head.lock().unwrap().clone());
             Ok(self.proposal.lock().unwrap().map(|read| read(&head, changes)).unwrap_or_default())
+        }
+        fn probata_map(&self, _: &Path, ask: &ProbataMapAsk) -> Result<alondra_engine_ports::probata_reading::ProbataMapRead, String> {
+            let paths = |over: &[(String, Option<String>)]| over.iter().map(|(path, _)| path.clone()).collect::<Vec<_>>();
+            Ok(alondra_engine_ports::probata_reading::ProbataMapRead {
+                views: serde_json::json!({ "head": ask.head, "proposed": paths(&ask.proposed), "base": ask.base, "base_over": paths(&ask.base_over), "states": ask.states }),
+                ..Default::default()
+            })
         }
         fn settings(&self, _: &Path) -> Result<Option<Vec<u8>>, String> { Ok(None) }
         fn file(&self, _: &Path, path: &str, _: usize) -> Result<Vec<u8>, String> { Err(format!("{path} is not read here")) }
@@ -3486,7 +3502,8 @@ mod tests {
 
         fn sending(repo: &Repo, state: &mut DomainState, agent: &str, files: Vec<SpecFile>, amendment: bool) -> Result<(), DomainError> {
             let changes = specs::proposal(SpecLevel::Light, &files).unwrap();
-            let check = spec_checks::read_with(repo, &NoImages, state, &TASK.into(), &changes)?;
+            let compared = if amendment { spec_checks::Compared::WithTheApproved } else { spec_checks::Compared::WithTheBase };
+            let check = spec_checks::with_probata_map(repo, &NoImages, state, &TASK.into(), &changes, compared, spec_checks::read_with(repo, &NoImages, state, &TASK.into(), &changes)?)?;
             let command = if amendment { Command::ProposeAmendment { task_id: TASK.into(), amendment_id: "a1".into(), files, check, summary: serde_json::from_value(serde_json::json!({ "headline": "Refunds give back what is left", "why": "A refund never gives back more than the order cost", "language": "en", "blocks": [{ "kind": "text", "text": "A refund can be partial" }] })).ok() } } else { Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files, check } };
             let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "c-proposal".into(), expected_revision: state.revision, command };
             state.execute(&node(agent), &envelope).map(|_| ())
@@ -3505,6 +3522,47 @@ mod tests {
             hand_over(&mut s, "a3", 3);
             proposing(&repo, &mut s, "a3", &[(BILLING, REFUNDS)], true).unwrap();
             assert_eq!(s.tasks[&TaskId::from(TASK)].specs.amendments[0].files, SpecFiles::from([(BILLING.to_owned(), Some(REFUNDS.into()))]));
+        }
+
+        // spec: task-flow/probata-map/kept-with-the-proposal [unit]
+        // spec: task-flow/probata-map/approved-change-joins [unit]
+        #[test]
+        fn a_proposal_keeps_what_probata_reads_of_it_against_what_its_card_compares_with() {
+            let repo = Repo::new(project());
+            let mut s = authoring();
+            proposing(&repo, &mut s, "a", &[(BILLING, REFUNDS)], false).unwrap();
+            let draft = s.tasks[&TaskId::from(TASK)].specs.draft.as_ref().unwrap();
+            let plan = &draft.check.probata.as_ref().expect("the plan keeps Probata's reading").views;
+            assert_eq!((&plan["base"], &plan["proposed"], &plan["base_over"], &plan["states"]), (&serde_json::json!(sha('0')), &serde_json::json!([BILLING]), &serde_json::json!([]), &serde_json::json!(false)));
+            assert_eq!(draft.check.probata_joined, None);
+
+            let mut s = implementing();
+            must(&mut s, node("i2"), Command::RequestSpecChange { task_id: TASK.into(), reason: "A refund of zero is not covered".into() });
+            hand_over(&mut s, "a3", 3);
+            proposing(&repo, &mut s, "a3", &[(BILLING, REFUNDS)], true).unwrap();
+            let amendment = s.tasks[&TaskId::from(TASK)].specs.amendments[0].check.as_deref().unwrap();
+            let shown = &amendment.probata.as_ref().unwrap().views;
+            let joined = &amendment.probata_joined.as_ref().unwrap().views;
+            assert_eq!(shown["base"], shown["head"], "the change is marked against the specs the user approved: {shown}");
+            assert_eq!(joined["base"], sha('0'), "what the task keeps once approved, against where the branch left its base: {joined}");
+
+            answer_change(&mut s, "approve");
+            let approved = s.tasks[&TaskId::from(TASK)].specs.approved.as_ref().expect("the change joins what was approved");
+            let kept = &approved.probata.as_ref().expect("the task keeps Probata's reading").views;
+            assert_eq!(kept["base"], sha('0'), "what the task keeps is compared against where the branch left its base: {kept}");
+        }
+
+        // spec: task-flow/probata-map/kept-with-the-delivery [unit]
+        #[test]
+        fn a_delivery_keeps_what_probata_reads_of_its_commit_with_the_states() {
+            let (repo, c1) = at_c1(all_valid());
+            let state = with_pr(round_at(&c1, &all_valid(), &[]), "ana/app", 12, &c1);
+
+            let shown = super::super::delivered_with(&repo, &alondra_domain_model::specs::NoImages, &state, &"t".into(), &delivery()).unwrap().expect("its card shows the specs");
+
+            let kept = shown.probata.expect("the delivery keeps Probata's reading");
+            assert_eq!(kept.commit.as_deref(), Some(c1.as_str()));
+            assert_eq!((&kept.views["head"], &kept.views["base"], &kept.views["states"]), (&serde_json::json!(c1), &serde_json::json!(sha('0')), &serde_json::json!(true)));
         }
 
         // spec: task-flow/probata-proposals/a-proposal-with-errors [unit]

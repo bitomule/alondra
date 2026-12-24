@@ -45,6 +45,10 @@ mod task_screens_tests;
 mod task_specs_screen_tests;
 #[path = "spec_map_tests.rs"]
 mod spec_map_tests;
+#[path = "probata_map_tests.rs"]
+mod probata_map_tests;
+#[path = "spec_requests_tests.rs"]
+mod spec_requests_tests;
 #[path = "usage_hold_tests.rs"]
 mod usage_hold_tests;
 #[path = "github_limit_tests.rs"]
