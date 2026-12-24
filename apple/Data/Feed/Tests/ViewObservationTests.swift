@@ -1,5 +1,6 @@
 import AlondraContract
 @testable import AlondraFeed
+import AlondraTransport
 import Foundation
 import XCTest
 
@@ -77,6 +78,26 @@ final class ViewObservationTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? ViewsClientError, .missingView)
         }
+        await session.stop()
+    }
+
+    /// The Mac says a view it cannot draw has changed in every answer that names it, so naming it
+    /// again would make each poll return at once.
+    func testAnOpenCardTheMacNoLongerHasLeavesThePoll() async throws {
+        let transport = GoneCardTransport()
+        let session = FeedSession(transport: transport, client: .ios, lang: "en", restartCoalescing: .zero)
+        _ = try await session.open("home")
+        _ = try await session.open("card:gone")
+        var polls = transport.polls.makeAsyncIterator()
+        let snapshots = await session.snapshots()
+
+        let before = await polls.next()
+        XCTAssertEqual(before, ["card:gone", "home"])
+        await transport.removeCard()
+        let after = await polls.next()
+        XCTAssertEqual(after, ["home"])
+
+        withExtendedLifetime(snapshots) {}
         await session.stop()
     }
 
@@ -165,5 +186,55 @@ private actor Changes {
     private func cancelWaiting(_ id: UUID) {
         guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }
         waiting.remove(at: index).continuation.resume(returning: nil)
+    }
+}
+
+/// Answers a poll at once when it names a card that is gone, and holds it otherwise, as the Mac does.
+private actor GoneCardTransport: ViewTransport {
+    nonisolated let polls: AsyncStream<[String]>
+    private nonisolated let polled: AsyncStream<[String]>.Continuation
+    private nonisolated let removal: AsyncStream<Void>
+    private nonisolated let removed: AsyncStream<Void>.Continuation
+    private var hasCard = true
+
+    init() {
+        (polls, polled) = AsyncStream<[String]>.makeStream()
+        (removal, removed) = AsyncStream<Void>.makeStream()
+    }
+
+    func removeCard() {
+        hasCard = false
+        removed.yield()
+    }
+
+    func fetchView(key: String, client: ViewClient, lang: String, known: String?) async throws -> ViewFetch {
+        guard key == "home" || hasCard else {
+            throw APIError.server(status: 404, kind: "not_found", detail: nil, reasons: [])
+        }
+        let json = """
+        {"protocol":1,"view":"\(key)","key":"\(key)","client":"ios","version":"v1",
+        "cursor":"c","data_epoch":"epoch","status":{"version":"s","summary":"Ready","badge":0,
+        "counts":[],"gauges":[],"orchestrator":{"text":"idle","tone":"neutral"}},"sections":[]}
+        """
+        return try ContractCodec.decode(ViewFetch.self, from: Data(json.utf8))
+    }
+
+    func fetchChanges(client: ViewClient, lang: String, wait: UInt, cursor: String?, views: [OpenViewVersion]) async throws -> ViewFeed {
+        let named = views.map(\.key).sorted()
+        polled.yield(named)
+        if hasCard || !named.contains("card:gone") {
+            for await _ in removal { break }
+            try Task.checkCancellation()
+        }
+        let json = """
+        {"protocol":1,"cursor":"c","data_epoch":"epoch","status":{"version":"s","summary":"Ready","badge":0,
+        "counts":[],"gauges":[],"orchestrator":{"text":"idle","tone":"neutral"}},
+        "stale":["card:gone"],"reset":false,"superseded":false}
+        """
+        return try ContractCodec.decode(ViewFeed.self, from: Data(json.utf8))
+    }
+
+    func submitAction(_ request: ActionRequest, body: Data) async throws -> ActionResponse {
+        throw FeedError.unknownCommand
     }
 }

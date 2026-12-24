@@ -1456,9 +1456,17 @@ fn an_answer_that_did_not_arrive_goes_again_when_the_daemon_answers_not_before()
     assert_eq!(app.optimistic.due(i64::MAX).len(), 1, "the daemon answering again sends it");
 }
 
+/// What the fake daemon answers when its card is read.
+#[derive(Clone, Copy)]
+enum CardRead {
+    Served,
+    Refused(u16, &'static str),
+}
+
 /// A daemon whose home and card are at one version each: it answers `polls` questions about what
-/// changed and every view asked for between them, and returns the views it was asked for.
-fn daemon_at(home: ViewDocument, card: ViewDocument, polls: usize) -> (Client, std::thread::JoinHandle<Vec<String>>) {
+/// changed and every view asked for between them, and returns the views it was asked for. A card it
+/// refuses has always changed, as in the real one.
+fn daemon_at(home: ViewDocument, card: ViewDocument, card_read: CardRead, polls: usize) -> (Client, std::thread::JoinHandle<Vec<String>>) {
     use std::io::{BufRead, BufReader, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let client = crate::test_client(format!("http://{}", listener.local_addr().unwrap()));
@@ -1474,9 +1482,10 @@ fn daemon_at(home: ViewDocument, card: ViewDocument, polls: usize) -> (Client, s
                 line.clear();
                 assert!(reader.read_line(&mut line).unwrap() > 0);
             }
+            let mut status = 200;
             let body = if url.path() == "/changes" {
                 asked += 1;
-                let open = url.query_pairs().find(|(name, _)| name == "views").unwrap().1.into_owned();
+                let open = url.query_pairs().find(|(name, _)| name == "views").map(|(_, open)| open.into_owned()).unwrap_or_default();
                 let stale: Vec<&str> = open.split(',').filter_map(|view| view.split_once('@'))
                     .filter(|(key, version)| *version != if *key == home.key { &home.version } else { &card.version })
                     .map(|(key, _)| key).collect();
@@ -1487,9 +1496,15 @@ fn daemon_at(home: ViewDocument, card: ViewDocument, polls: usize) -> (Client, s
                 pending -= 1;
                 let view = if url.path() == "/views/home" { &home } else { &card };
                 read.push(view.key.clone());
-                serde_json::to_value(view).unwrap()
+                match card_read {
+                    CardRead::Refused(refused, code) if view.key == card.key => {
+                        status = refused;
+                        json!({"code": code, "message": "refused", "current_revision": null, "subject": null})
+                    }
+                    _ => serde_json::to_value(view).unwrap(),
+                }
             }.to_string();
-            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            write!(stream, "HTTP/1.1 {status} Answered\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
         }
         read
     });
@@ -1497,7 +1512,7 @@ fn daemon_at(home: ViewDocument, card: ViewDocument, polls: usize) -> (Client, s
 }
 
 /// A terminal with a card open whose content then changed once on the Mac.
-fn terminal_behind_by_one_card(polls: usize) -> (App, Client, std::thread::JoinHandle<Vec<String>>) {
+fn terminal_behind_by_one_card(card_read: CardRead, polls: usize) -> (App, Client, std::thread::JoinHandle<Vec<String>>) {
     let home: ViewDocument = serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap();
     let mut app = app();
     app.on_msg(Msg::home(Ok(home.clone())));
@@ -1507,26 +1522,44 @@ fn terminal_behind_by_one_card(polls: usize) -> (App, Client, std::thread::JoinH
     app.on_msg(Msg::ViewCard { key: card.key.clone(), result: Ok(card.clone()) });
     app.sync_open_views();
     card.version = "v-after".into();
-    let (client, server) = daemon_at(home, card, polls);
+    let (client, server) = daemon_at(home, card, card_read, polls);
     (app, client, server)
+}
+
+/// Asks `polls` times what changed without the screen drawing anything between: how many times the
+/// card was read, and how many of those questions were followed by a wait.
+fn card_reads(card_read: CardRead, polls: usize) -> (usize, usize) {
+    let (app, mut client, server) = terminal_behind_by_one_card(card_read, polls);
+    let (tx, _rx) = std::sync::mpsc::sync_channel(4 * polls);
+    let (mut cursor, mut waits) = (None, 0);
+    for _ in 0..polls {
+        let pause;
+        (client, pause) = super::view_feed::poll(&tx, &app.open_views, &app.view_tickets, &Default::default(), client, &mut cursor);
+        waits += usize::from(!pause.is_zero());
+    }
+    let read = server.join().unwrap();
+    assert!(read.iter().all(|key| *key == app.selected_view_key().unwrap()), "{read:?}");
+    (read.len(), waits)
 }
 
 #[test]
 fn an_open_card_that_changed_once_is_read_once_however_late_the_screen_draws_it() {
-    let polls = 20;
-    let (app, mut client, server) = terminal_behind_by_one_card(polls);
-    let card = app.selected_view_key().unwrap();
-    let (tx, _rx) = std::sync::mpsc::sync_channel(4 * polls);
-    let mut cursor = None;
-    for _ in 0..polls {
-        client = super::view_feed::poll(&tx, &app.open_views, &app.view_tickets, &Default::default(), client, &mut cursor);
-    }
-    assert_eq!(server.join().unwrap(), vec![card]);
+    assert_eq!(card_reads(CardRead::Served, 20), (1, 0));
+}
+
+#[test]
+fn an_open_card_the_mac_no_longer_has_is_asked_for_once() {
+    assert_eq!(card_reads(CardRead::Refused(404, "not_found"), 20), (1, 0));
+}
+
+#[test]
+fn a_card_the_mac_cannot_send_now_is_asked_for_again_only_after_a_wait() {
+    assert_eq!(card_reads(CardRead::Refused(503, "storage_unavailable"), 3), (3, 3));
 }
 
 #[test]
 fn a_card_that_arrives_is_the_one_the_next_poll_asks_about() {
-    let (mut app, _client, server) = terminal_behind_by_one_card(0);
+    let (mut app, _client, server) = terminal_behind_by_one_card(CardRead::Served, 0);
     server.join().unwrap();
     let mut card = app.card_view.clone().unwrap();
     card.version = "v-after".into();
