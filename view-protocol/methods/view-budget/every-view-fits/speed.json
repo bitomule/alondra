@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f33257d2215da46c219ffe89382ca137",
+      "fingerprint": "e3ff721fbd63e52dffaa71886834aa25",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -619,7 +619,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "030cbd1fbbb380621376de55821c714a"
+          "digest": "f07d221268bf35553cf9d283ec64fd65"
         },
         {
           "role": "runner-input",
@@ -1684,7 +1684,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "f18bcdeed5a35fd12cd50a0ce84ad919"
+          "digest": "3e1a0001bfeb0c7694640208b6b30f6d"
         },
         {
           "role": "runner-input",
@@ -1839,7 +1839,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/lib.rs",
-          "digest": "a50c180ab0ee5708602cde498fb55531"
+          "digest": "5e3bcc09e10bab2393d6e875ce6f2f2d"
         },
         {
           "role": "runner-input",
@@ -1934,7 +1934,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "3ed50a7ff9b42ea4cf35e760ea07b7ae"
+          "digest": "b493bbab53a2062fe56282b30edc1cec"
         },
         {
           "role": "runner-input",
@@ -1944,7 +1944,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/registry.rs",
-          "digest": "4329285bef8b0d9ae70b2a6c03893412"
+          "digest": "1db7d55aa0b16ac95c82b9b33840e407"
         },
         {
           "role": "runner-input",
@@ -1989,12 +1989,17 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/spec_worktrees.rs",
-          "digest": "cedf4641c709493e912b343314e7553c"
+          "digest": "40d2a70005d89dcabdf32566114481ac"
         },
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/stored_files.rs",
           "digest": "417ebfb3993c05136bcc8a62286a5521"
+        },
+        {
+          "role": "runner-input",
+          "id": "crates/engine-ports/src/suite_runs.rs",
+          "digest": "31b618ef2149c8dedf72ad36349bc365"
         },
         {
           "role": "runner-input",
@@ -3154,6 +3159,11 @@
       ]
     },
     {
+      "fingerprint": "f33257d2215da46c219ffe89382ca137",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "6b636c3825fd72698d9e1c896127b14c",
       "verdict": "met",
       "evidence": []
@@ -3460,11 +3470,6 @@
     },
     {
       "fingerprint": "8ab4ba6bb40257e196856f3aceb04e93",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b8cfe3e8b0d07b785ad6a4d0ab61bcd3",
       "verdict": "met",
       "evidence": []
     }
