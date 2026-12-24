@@ -1235,13 +1235,13 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
 
 ```toml state-machine
 id = "M-LIFE-17"
-code = ["crates/domain-model/src/validation.rs::TaskValidation", "crates/domain-rules/src/rules/validation_rules.rs::ready_for_validation", "crates/domain-rules/src/rules/validation_rules.rs::end_validation", "crates/domain-rules/src/rules/validation_rules.rs::settle_validation_card", "crates/domain-model/src/delivery_validation.rs::delivery_check", "crates/domain-model/src/delivery_validation.rs::hold_unvalidated_delivery"]
+code = ["crates/domain-model/src/validation.rs::TaskValidation", "crates/domain-rules/src/rules/validation_rules.rs::ready_for_validation", "crates/domain-rules/src/rules/validation_rules.rs::end_validation", "crates/domain-rules/src/rules/validation_rules.rs::end_round_of_closed_pr", "crates/domain-rules/src/rules/validation_rules.rs::settle_validation_card", "crates/domain-model/src/delivery_validation.rs::delivery_check", "crates/domain-model/src/delivery_validation.rs::hold_unvalidated_delivery"]
 truth = ["sqlite:task_validations"]
 states = "crates/domain-model/src/validation.rs::RoundState"
 variants = ["Requested", "Validating", "Interrupted", "Failed", "Delivered", "Blocked"]
 terminals = ["Failed", "Delivered", "Blocked"]
 initial = ["Requested", "Validating"]
-transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrupted -> Validating", "Validating -> Failed", "Validating -> Delivered", "Delivered -> Validating", "Validating -> Blocked"]
+transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrupted -> Validating", "Validating -> Failed", "Validating -> Delivered", "Delivered -> Validating", "Validating -> Blocked", "Requested -> Blocked", "Interrupted -> Blocked"]
 ```
 
 - **Kind**: explicit, product. In a project with specs, the implementer of a task in stages never
@@ -1280,6 +1280,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | `Validating` | `RecordValidation` [the validator's worktree is on a commit that brought in files from the base and differs from `implemented` only by those and the ledgers, as the delivery compares them (`validation_checks::followed`)] | `head` becomes that commit, `implemented` unchanged; the fingerprint is read there and the item of the record takes it; `items` are not listed again, since that commit's ledger may already hold them; then the record applies. A commit with any change of the validator's own is never followed |
 | `Validating` | `RecordValidation` [otherwise] | `items` become what asking for validation lists on `head` as Alondra read it, keeping the state of an item at the same fingerprint; what the engine no longer lists leaves the list (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |
+| `Requested`, `Validating`, `Interrupted` | `ObservePrState` Closed, not merged [the pull request is at `head` or `implemented`, or was the last open one of the task's repository] | `Blocked` with findings that name it, without counting; a `Running` item is `Incomplete`. In a task in stages, a validator on it or coming for it is replaced by an `Implementer` (`ValidationBlocked`) |
 | `Delivered` | the delivery is withdrawn because its pull request moved (`validated_head_moved`) [a staged task in the validator's role, no handover] | `Validating` on the new head with no `generation`, `implemented` unchanged; handover to a new `Validator` (`HeadMoved`), which the validator that delivered owes too: the new one validates again what changed, or ends the round when the commit changed anything but the ledger. A round `Validating` with no `generation` is no validator's to record or end (`open_validation_round`) until the new validator is admitted (`validation_admitted`) |
 | no open round | Alondra delivers the task's open pull request for its node [the guard finds what the engine lists as not valid on the pull request's commit] | a new round `Requested` on that commit with those items; handover to `Validator` (`ReadyForValidation`); nothing reaches the user |
 | `Delivered` | the user asks for changes, the PR has conflicts, or its merge fails | handover to a new `Implementer` (`WorkReturned`, M-LIFE-15); without stages the task is `returned` |

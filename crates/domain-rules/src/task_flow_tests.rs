@@ -3002,6 +3002,21 @@ fn a_validator_of_a_closed_pull_request_hands_the_work_to_an_implementer() {
     assert_eq!((owed.to, owed.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
 }
 
+// spec: task-flow/round-of-a-closed-pr/validator-hands-back [unit]
+#[test]
+fn a_round_whose_validator_has_not_started_ends_and_brings_an_implementer_instead() {
+    let mut s = implementing();
+    must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![] });
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Requested);
+
+    ends(&mut s, &"pr".into(), PrState::Closed);
+
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
+    assert_eq!(handover(&s).expect("a new implementer takes over").to, ExecutionRole::Implementer);
+}
+
 // spec: task-flow/round-of-a-closed-pr/another-round-goes-on [unit]
 #[test]
 fn closing_another_pull_request_leaves_the_round_open() {
