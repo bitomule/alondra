@@ -6,7 +6,7 @@
 //crates/engine-sdk:engine_sdk_host_test
 //crates/memory-budget:command_time_test_at_opt
 //crates/memory-budget:memory_budget_test_at_opt
-//crates/spec-engine:repository_test_at_opt
+//crates/views:views_budget_test
 //crates/views:views_budget_test_at_opt
 //tests/native/claude:accounts_test
 //tests/native/claude:mcp_sign_in_test

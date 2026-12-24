@@ -1,8 +1,9 @@
+// implements: spec-engine
 use serde::Deserialize;
 
 use crate::pattern::{folder, is_inside};
 use crate::problem::{TOML_MAX_BYTES, finish, key_line, problem, table_key_line, toml_line, too_large};
-use crate::{Code, FolderSettings, Format, Problem, Settings, SpecsSettings};
+use crate::{Code, Engine, FolderSettings, Format, Problem, Settings, SpecsSettings};
 
 pub(crate) const PATH: &str = "alondra.toml";
 
@@ -26,6 +27,7 @@ struct RawSpecs {
     dir: Option<String>,
     #[serde(default)]
     ignore: Vec<String>,
+    engine: Option<Engine>,
 }
 
 #[derive(Deserialize, Default)]
@@ -38,7 +40,7 @@ struct RawFolder {
 fn defaults() -> Settings {
     Settings {
         format: Format::One,
-        specs: SpecsSettings { enabled: false, committed: true, dir: "specs".to_string(), ignore: Vec::new() },
+        specs: SpecsSettings { enabled: false, committed: true, dir: "specs".to_string(), ignore: Vec::new(), engine: Engine::Alondra },
         decisions: FolderSettings { enabled: false, dir: "docs/decisions".to_string() },
         reference: FolderSettings { enabled: false, dir: "docs/reference".to_string() },
     }
@@ -87,6 +89,7 @@ pub(crate) fn read(bytes: Option<&[u8]>) -> Result<Settings, Vec<Problem>> {
             committed: raw.specs.committed.unwrap_or(true),
             dir: specs_dir,
             ignore,
+            engine: raw.specs.engine.unwrap_or(Engine::Alondra),
         },
         decisions: FolderSettings { enabled: raw.decisions.enabled.unwrap_or(false), dir: decisions_dir },
         reference: FolderSettings { enabled: raw.reference.enabled.unwrap_or(false), dir: reference_dir },

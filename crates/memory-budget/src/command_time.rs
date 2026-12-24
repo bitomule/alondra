@@ -7,7 +7,7 @@ use crate::home::{Home, REALISTIC, SMALL, Shape};
 use crate::runtime::{agent, open, run, user};
 use alondra_domain_model::{
     Actor, CardKind, CardSpec, Command, CommandEnvelope, CommandOutcome, DomainError, DomainRules, DomainState, QuestionOption,
-    ReadIndex, Recipient, Scope, TaskId, TaskState, TaskWorktree, WorktreeOrigin,
+    ReadIndex, Recipient, Scope, TaskId, TaskState, TaskWorktree, WorktreeOrigin, measure,
 };
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::Sqlite;
@@ -15,11 +15,15 @@ use std::time::Instant;
 
 /// How much more a command may cost on the realistic HOME than on the small one. A ratchet: each
 /// change that takes a walk over the whole domain out of a command lowers it, towards 3.
-const MOST_TIMES: f64 = 8.0;
+const MOST_TIMES: f64 = 4.0;
 
 /// How many more bytes a TellNode may allocate for each task the domain holds. Bytes allocated are
 /// counted, so the check gives the same answer whatever else the Mac is doing.
 const MOST_BYTES_PER_EXTRA_TASK: u64 = 2_500;
+
+/// How many times a command and the read index after it may look at each task of the domain to find
+/// the task of a node, however many nodes run.
+const MOST_LOOKS_PER_TASK: u64 = 10;
 
 /// A HOME between the small and the realistic one, with `tasks` tasks and the realistic HOME's
 /// proportions.
@@ -90,7 +94,7 @@ struct Opened {
 
 impl Opened {
     fn new(shape: &Shape) -> Self {
-        let home = if shape.tasks == REALISTIC.tasks { Home::realistic() } else { Home::built(shape) };
+        let home = if shape.tasks == REALISTIC.tasks && !shape.sdk_nodes { Home::realistic() } else { Home::built(shape) };
         let runtime = open(&home);
         Self { _home: home, runtime, given: 0 }
     }
@@ -147,7 +151,7 @@ fn report(times: &[(f64, f64)], commands_per_round: usize) -> String {
     times.iter().map(|(small, large)| format!("{:.2} ms against {:.2} ms", small * 1000.0 / commands_per_round as f64, large * 1000.0 / commands_per_round as f64)).collect::<Vec<_>>().join("; ")
 }
 
-// spec: daemon-memory.command-cost/tell-time-independent-of-domain-size
+// spec: daemon-memory/command-cost/tell-time-independent-of-domain-size [unit]
 #[test]
 fn telling_a_running_node_allocates_at_most_2_5_kb_more_per_extra_task_on_the_realistic_home() {
     let (mut small, mut large) = (Opened::new(&SMALL), Opened::new(&REALISTIC));
@@ -170,9 +174,9 @@ fn telling_a_running_node_allocates_at_most_2_5_kb_more_per_extra_task_on_the_re
     );
 }
 
-// spec: daemon-memory.command-cost/question-time-independent-of-domain-size
+// spec: daemon-memory/command-cost/question-time-independent-of-domain-size [unit]
 #[test]
-fn asking_and_answering_a_question_costs_at_most_eight_times_more_on_the_realistic_home() {
+fn asking_and_answering_a_question_costs_at_most_four_times_more_on_the_realistic_home() {
     let (mut small, mut large) = (Opened::new(&SMALL), Opened::new(&REALISTIC));
 
     let (ratio, times) = median_ratio(&mut small, &mut large, 10, |opened| opened.ask_and_answer(10));
@@ -181,7 +185,26 @@ fn asking_and_answering_a_question_costs_at_most_eight_times_more_on_the_realist
     assert!(ratio <= MOST_TIMES, "asking and answering costs {ratio:.1} times more on 2,300 tasks than on 100; per command, small against realistic: {}", report(&times, 20));
 }
 
-// spec: daemon-memory.command-cost/every-invariant-still-checked
+// spec: daemon-memory/command-cost/node-tasks-found-without-a-look-per-node [unit]
+#[test]
+fn telling_one_of_60_sdk_nodes_looks_at_each_task_at_most_10_times_to_find_the_task_of_a_node() {
+    let opened = Opened::new(&Shape { sdk_nodes: true, ended_events: 3 * (REALISTIC.tasks - REALISTIC.running), busiest_events: 3, running_events: 4 * REALISTIC.running, outputs: 0, ..REALISTIC });
+    let tasks = opened.runtime.state().unwrap().tasks.len() as u64;
+    assert_eq!(tasks, REALISTIC.tasks as u64);
+
+    let before = measure::tasks_read();
+    run(&opened.runtime, &Actor::System, "tell", tell(7)).unwrap();
+    let after_command = measure::tasks_read();
+    let index = ReadIndex::build(opened.runtime.read().state());
+    let looks = measure::tasks_read() - before;
+    eprintln!("TellNode on {} SDK nodes: {} looks for the command and {} for the read index", REALISTIC.running, after_command - before, looks - (after_command - before));
+
+    assert_eq!(index.slots().len(), REALISTIC.running, "every node of its own works");
+    assert!(after_command - before >= tasks, "the command settles the slots on this thread, where the looks are counted");
+    assert!(looks <= MOST_LOOKS_PER_TASK * tasks, "{looks} looks at {tasks} tasks to find the task of a node, at most {MOST_LOOKS_PER_TASK} per task");
+}
+
+// spec: daemon-memory/command-cost/every-invariant-still-checked [unit]
 #[test]
 fn every_command_on_the_realistic_home_leaves_a_domain_that_passes_the_whole_check() {
     let opened = Opened::new(&REALISTIC);
@@ -232,7 +255,7 @@ fn cancel_running_7(state: &mut DomainState) {
     state.tasks.get_mut(&running(7)).unwrap().state = TaskState::Cancelled;
 }
 
-// spec: daemon-memory.command-cost/breaking-an-invariant-still-refused
+// spec: daemon-memory/command-cost/breaking-an-invariant-still-refused [unit]
 #[test]
 fn a_change_that_breaks_an_invariant_is_refused_on_the_realistic_home() {
     static RULES: Breaking = Breaking(std::sync::Mutex::new(None));

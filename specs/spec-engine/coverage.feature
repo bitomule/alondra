@@ -10,13 +10,13 @@ Feature: Every changed file is covered by a spec or ignored
   "uncovered": no spec says what it does. Ignore patterns are the same path patterns
   boundaries use, relative to the root of the repository.
 
-  @id:owned-file-is-covered
+  @id:owned-file-is-covered @unit
   Scenario: A file a component owns
     Given a project whose component "billing" owns "crates/billing/**"
     When the changed path "crates/billing/src/lib.rs" is classified
     Then it is "covered" by "billing"
 
-  @id:boundary-paths-cover
+  @id:boundary-paths-cover @unit
   Scenario Outline: Every path a boundary names covers
     Given a project whose component "billing" declares "<pattern>" as its <field>
     When the changed path "<path>" is classified
@@ -30,13 +30,13 @@ Feature: Every changed file is covered by a spec or ignored
       | suite tests    | tests/billing_test.rs      | tests/billing_test.rs            |
       | surface        | specs/billing/surface.txt  | specs/billing/surface.txt        |
 
-  @id:spec-folders-are-covered
+  @id:spec-folders-are-covered @unit
   Scenario: The files of the specs themselves
     Given a project with specs in "specs", decisions enabled in "docs/decisions" and reference enabled in "docs/reference"
     When "specs/billing/refunds.feature", "docs/decisions/refunds.md", "docs/reference/billing.md" and "alondra.toml" are classified
     Then each of them is "covered"
 
-  @id:ignored-by-pattern
+  @id:ignored-by-pattern @unit
   Scenario: Files an ignore pattern matches
     Given an "alondra.toml" whose "[specs]" table has ignore = [".musts/**", "Cargo.lock"]
     And no component names those files
@@ -44,26 +44,26 @@ Feature: Every changed file is covered by a spec or ignored
     Then ".musts/ledger/a1.json" and "Cargo.lock" are "ignored"
     And "crates/billing/Cargo.lock" is "uncovered"
 
-  @id:owned-beats-ignored
+  @id:owned-beats-ignored @unit
   Scenario: A file a component owns and a pattern ignores
     Given a project whose component "billing" owns "crates/billing/**" and whose ignore is ["crates/**/generated.rs"]
     When "crates/billing/src/generated.rs" is classified
     Then it is "covered" by "billing"
 
-  @id:uncovered-file
+  @id:uncovered-file @unit
   Scenario: A file nothing names
     Given a project whose only component "billing" owns "crates/billing/**" and whose ignore is [".musts/**"]
     When "tools/report.py" is classified
     Then it is "uncovered"
 
-  @id:no-ignore-key
+  @id:no-ignore-key @unit
   Scenario: Settings without an ignore list
     Given an "alondra.toml" with "format = 1" and "[specs] enabled = true" only
     When the settings are read
     Then the ignore list is empty
     And ".musts/ledger/a1.json" is classified "uncovered"
 
-  @id:ignore-pattern-outside-repository
+  @id:ignore-pattern-outside-repository @unit
   Scenario Outline: An ignore pattern that is not a path of the repository
     Given an "alondra.toml" whose "[specs]" table has ignore = <value>
     When the settings are read
@@ -75,7 +75,7 @@ Feature: Every changed file is covered by a spec or ignored
       | ["/etc/**"]    | path_outside_repository |
       | ".musts/**"    | invalid_settings        |
 
-  @id:classifying-reads-no-file
+  @id:classifying-reads-no-file @unit
   Scenario: Classifying many paths reads nothing more
     Given a project already loaded through its caller
     When 5000 changed paths are classified

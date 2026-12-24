@@ -118,7 +118,7 @@ fn assert_echo_holds_nothing(state: &DomainState) {
     assert!(validation.is_default() && specs.is_default() && stages.is_default(), "Echo keeps its validation, specs or stages in memory");
 }
 
-// spec: daemon-memory.ended-details/ended-details-hold-no-memory
+// spec: daemon-memory/ended-details/ended-details-hold-no-memory [unit]
 #[test]
 fn ended_tasks_cards_validations_specs_and_stages_take_no_memory_once_loaded() {
     let realistic = Home::realistic();
@@ -131,7 +131,7 @@ fn ended_tasks_cards_validations_specs_and_stages_take_no_memory_once_loaded() {
     assert!(kept <= kept_cut + 2 * 1024 * 1024, "the realistic HOME keeps {kept} bytes, the one without the details of its ended tasks {kept_cut}");
 }
 
-// spec: daemon-memory.ended-details/task-ending-releases-details
+// spec: daemon-memory/ended-details/task-ending-releases-details [unit]
 #[test]
 fn a_task_that_ends_releases_its_details() {
     let with = home_with_echo();
@@ -151,7 +151,7 @@ fn a_task_that_ends_releases_its_details() {
     assert!(held - after >= weight * 9 / 10, "ending Echo freed {} of the {weight} bytes its details took", held - after);
 }
 
-// spec: daemon-memory.ended-details/waiting-card-stays
+// spec: daemon-memory/ended-details/waiting-card-stays [unit]
 #[test]
 fn a_card_of_an_ended_task_that_still_waits_stays_in_memory_and_in_the_inbox() {
     let home = home_with_echo();
@@ -190,7 +190,7 @@ fn screen(state: &DomainState, index: &ReadIndex, key: &str) -> serde_json::Valu
 
 const SCREENS: [&str; 3] = ["task:running-0", "task_specs:running-0", "card:result"];
 
-// spec: daemon-memory.ended-details/screens-read-disk
+// spec: daemon-memory/ended-details/screens-read-disk [unit]
 #[test]
 fn the_screens_of_an_ended_task_show_what_they_showed_with_it_in_memory() {
     let (home, in_memory_echo) = ended_echo(12);
@@ -209,7 +209,7 @@ fn the_screens_of_an_ended_task_show_what_they_showed_with_it_in_memory() {
     assert!(kept <= 64 * 1024, "building the screens left {kept} bytes allocated");
 }
 
-// spec: daemon-memory.ended-details/command-on-ended-card
+// spec: daemon-memory/ended-details/command-on-ended-card [unit]
 #[test]
 fn a_command_that_names_a_card_of_an_ended_task_gets_the_outcome_it_got_with_the_card_in_memory() {
     let home = home_with_echo();
@@ -263,7 +263,7 @@ fn assert_holds(state: &DomainState, ended: &(Vec<Interaction>, TaskValidation, 
     assert_eq!((&validation, &specs, &stages), (&ended.1, &ended.2, &ended.3));
 }
 
-// spec: daemon-memory.ended-details/reopened-task-has-its-details
+// spec: daemon-memory/ended-details/reopened-task-has-its-details [unit]
 #[test]
 fn a_reopened_task_goes_on_with_all_its_details() {
     let (home, kept) = ended_echo(30);
@@ -280,7 +280,7 @@ fn a_reopened_task_goes_on_with_all_its_details() {
     assert_echo_holds_nothing(&runtime.state().unwrap());
 }
 
-// spec: daemon-memory.ended-details/restart-keeps-details-on-disk
+// spec: daemon-memory/ended-details/restart-keeps-details-on-disk [unit]
 #[test]
 fn after_a_restart_an_ended_tasks_details_stay_on_disk_and_still_reopen() {
     let (home, kept) = ended_echo(30);
@@ -294,18 +294,19 @@ fn after_a_restart_an_ended_tasks_details_stay_on_disk_and_still_reopen() {
     assert_holds(&runtime.state().unwrap(), &ended);
 }
 
-fn records(count: usize) -> (TaskValidation, Vec<LedgerEntry>) {
+fn records(count: usize) -> TaskValidation {
     let records: Vec<ValidationRecord> = (0..count).map(|n| ValidationRecord {
         subject: format!("component/suite-{n}"), kind: ValidationKind::Suite, inputs: format!("sha256:{n:064x}"), verdict: ValidationVerdict::Met,
         round: 1, generation: 1, reasoning: None, nearest_wrong: None, output: None, evidence: vec![], revision: 1,
     }).collect();
-    let ledger = records.iter().map(|record| LedgerEntry { subject: record.subject.clone(), kind: record.kind, inputs: record.inputs.clone(), verdict: record.verdict }).collect();
-    (TaskValidation { records, ..TaskValidation::default() }, ledger)
+    TaskValidation { records, ..TaskValidation::default() }
 }
 
-/// Gives "Foxtrot" approved specs and a reading of its worktree's commit whose ledger holds `ledger`.
-fn give_foxtrot(home: &Home, ledger: &[LedgerEntry]) {
+/// Gives "Foxtrot" approved specs and a reading of its worktree's commit, as an earlier version
+/// stored it with the ledger entries of `records` its branch changed.
+fn give_foxtrot(home: &Home, records: &[ValidationRecord]) {
     let specs = serde_json::json!({ "approved": { "card": "plan", "revision": 1, "level": "light", "mode": "committed", "files": {} } });
+    let ledger: Vec<serde_json::Value> = records.iter().map(|record| serde_json::json!({ "subject": record.subject, "kind": "suite", "inputs": record.inputs, "verdict": "met" })).collect();
     let reading = serde_json::json!({ "commit": "c1", "worktree": true, "specs": true, "ledger": ledger, "base": "c0" });
     let validation = serde_json::json!({ "readings": [reading] });
     let database = Connection::open(home.database()).unwrap();
@@ -321,11 +322,11 @@ fn foxtrot_delivers() -> Command {
     }
 }
 
-// spec: daemon-memory.ended-details/related-tasks-read-ended-details
+// spec: daemon-memory/ended-details/related-tasks-read-ended-details [unit]
 #[test]
 fn a_task_that_builds_on_an_ended_one_reads_its_validation_and_final_result_from_disk() {
     let home = home_with_echo();
-    let (validation, ledger) = records(12);
+    let validation = records(12);
     give_echo(&home, &serde_json::to_string(&validation).unwrap(), &specs_of(10_000), &stages_of());
     let runtime = open(&home);
     finish(&runtime, "result", LANDED);
@@ -339,24 +340,27 @@ fn a_task_that_builds_on_an_ended_one_reads_its_validation_and_final_result_from
     run(&runtime, &Actor::System, "foxtrot-node", Command::RegisterAgent { agent_id: "agent-2".into(), name: "Foxtrot's node".into(), at: 0 }).unwrap();
     run(&runtime, &orchestrator, "assign-foxtrot", Command::AssignTask { task_id: "foxtrot".into(), agent_id: "agent-2".into(), model: None }).unwrap();
     drop(runtime);
-    give_foxtrot(&home, &ledger);
+    give_foxtrot(&home, &validation.records);
     let runtime = open(&home);
     let state = runtime.state().unwrap();
     assert_echo_holds_nothing(&state);
     let (foxtrot, golf) = (TaskId::from("foxtrot"), TaskId::from("golf"));
     assert!(state.tasks[&foxtrot].gated());
     let targets = vec![DeliveryTarget::Text { text: "Foxtrot's answer".into() }];
-    assert!(matches!(state.delivery_check(&foxtrot, &targets), DeliveryCheck::Unrecorded { ref items, .. } if items.len() == 12), "without Echo's records Foxtrot's 12 ledger entries are unrecorded");
+    let counted = |state: &DomainState| validation.records.iter().filter(|record| state.validation_record(&foxtrot, &record.subject, record.kind, &record.inputs).is_some()).count();
+    assert_eq!(counted(&state), 0, "without Echo's details in memory Foxtrot's validation counts none of its records");
+    assert_eq!(counted(&*state.with_details_for(&foxtrot).unwrap()), 12, "read from disk, Echo's 12 records count for Foxtrot as with its details in memory");
+    assert_eq!(state.delivery_check(&foxtrot, &targets), DeliveryCheck::Validated, "the reading an earlier version stored, ledger and all, still reads");
     assert!(!alondra_daemon_engine::domain_orchestrator_tools::follow_up_context(&state, &state.tasks[&golf]).contains(LANDED), "without Echo's result Golf's context does not quote it");
 
     run(&runtime, &Actor::Agent { agent_id: "agent-2".into() }, "foxtrot-delivers", foxtrot_delivers()).unwrap();
     let (_, context) = alondra_daemon_engine::domain_orchestrator_tools::start_reading(runtime.state().unwrap(), &golf).unwrap();
 
-    assert!(runtime.state().unwrap().interactions.contains_key(&InteractionId::from("foxtrot-result")), "Foxtrot's delivery counted Echo's 12 records");
+    assert!(runtime.state().unwrap().interactions.contains_key(&InteractionId::from("foxtrot-result")), "Foxtrot's delivery is recorded");
     assert!(context.contains(LANDED), "Golf starts from {context:?}");
 }
 
-// spec: daemon-memory.ended-details/ended-cards-keep-their-text
+// spec: daemon-memory/ended-details/ended-cards-keep-their-text [unit]
 #[test]
 fn a_card_of_an_ended_task_keeps_its_whole_text() {
     let home = home_with_echo();

@@ -207,7 +207,10 @@ pub fn render(home: &std::path::Path, state: &DomainState, message: &OutboxMessa
         }
         Author::Agent { .. } if matches!(interaction.recipient, Recipient::Orchestrator) =>
             format!("{} answered your card {} ({}): {said}{}", answerer(interaction), interaction.id, interaction.card.effective_title(), attribution(interaction)),
-        Author::Agent { .. } => format!("Answer to your card {} ({}): {said}", interaction.id, interaction.card.effective_title()),
+        Author::Agent { .. } => {
+            let judged = state.judgment_told(interaction).map(|told| format!("\n{told}")).unwrap_or_default();
+            format!("Answer to your card {} ({}): {said}{judged}", interaction.id, interaction.card.effective_title())
+        }
         _ => said,
     }
 }
@@ -484,6 +487,30 @@ mod tests {
         assert_eq!(rendered_for(&domain, "text", "agent"), "Answer to your card text (Answer the question): Blue");
     }
 
+
+    #[test]
+    fn the_answer_to_a_judgment_says_what_it_recorded_and_how_to_write_it_to_the_ledger() {
+        use alondra_domain_model::person_judgment::{AskedJudgment, JudgedRule, JudgmentAnswer};
+        let fixture = Fixture::new();
+        let domain = fixture.open();
+        node_with_task(&domain);
+        command(&domain, agent_actor(), "ask-judgment", Command::AskQuestion {
+            attachments: vec![], interaction_id: "judge".into(), scope: task_scope(), recipient: Recipient::User,
+            body: "Does it hold?".into(), blocking: false, options: JudgedRule::options(alondra_core::text::Lang::En),
+            card: alondra_domain_model::CardSpec::derived(alondra_domain_model::CardKind::Decide, "The total is whole"),
+        });
+        command(&domain, user_actor(), "answer-judgment", Command::AnswerQuestion {
+            attachments: vec![], interaction_id: "judge".into(), option_id: "holds".into(), inputs: Default::default(),
+        });
+        let Scope::Task { task_id } = task_scope() else { unreachable!() };
+        let mut state = (*domain.state()).clone();
+        state.tasks.get_mut(&task_id).unwrap().validation.push_judgment_card(AskedJudgment { card: "judge".into(), subject: "billing/refund-screen [look]".into(), inputs: "sha256:look".into(), answered: Some(JudgmentAnswer::Met) });
+
+        let told = render(domain.home(), &state, &outbox_message(&domain, "judge", "agent"));
+
+        assert!(told.starts_with("Answer to your card judge (The total is whole): It holds"), "{told}");
+        assert!(told.contains("alondra spec record billing/refund-screen --kind judged --method look --verdict met --by person"), "{told}");
+    }
 
     #[test]
     fn a_free_text_answer_to_the_orchestrator_names_the_question_its_card_and_request() {

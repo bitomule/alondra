@@ -1,8 +1,8 @@
+// implements: task-flow
 use super::*;
 pub use crate::testing::{Fixture, agent, execute, seeded};
 use crate::testing::envelope;
 use std::collections::BTreeSet;
-use std::os::unix::fs::DirBuilderExt;
 use std::{fs, path::PathBuf};
 use alondra_domain_rules::Apply as _;
 fn attachment(id: &str) -> AttachmentRef {
@@ -93,7 +93,7 @@ fn feedback_targets_roundtrip_and_older_databases_default_to_the_whole_delivery(
     let head = "1".repeat(40);
     execute(&mut store, &agent(), "register", Command::RegisterPr {
         task_id: "task-1".into(), pr_id: pr.clone(), host: "github.com".into(), repository: "acme/widgets".into(), number: 7,
-        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
     });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: pr.clone(), head: head.clone() }];
     execute(&mut store, &agent(), "present", Command::PresentResult {
@@ -139,7 +139,7 @@ fn a_pr_noted_from_a_commands_output_is_dropped_once_and_the_real_pr_is_delivere
     let head = "1".repeat(40);
     execute(&mut store, &agent(), "register", Command::RegisterPr {
         task_id: "task-1".into(), pr_id: pr.clone(), host: "github.com".into(), repository: "acme/widgets".into(), number: 7,
-        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
     });
     execute(&mut store, &Actor::System, "fixture-pr", Command::NotePrOpened {
         task_id: "task-1".into(), host: "github.com".into(), repository: "acme/app".into(), number: 12,
@@ -410,7 +410,7 @@ fn lifetime_pr_sql_constraints_reject_a_repeated_pr_reparent_delete_and_bad_targ
             number: 1,
             head: "aaa".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None,
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         },
     );
     store
@@ -676,7 +676,7 @@ fn an_unsupported_schema_is_refused_without_replacing_the_database() {
             assert_eq!(fs::read(fixture.path()).unwrap(), bytes);
             assert!(!fixture.0.read_dir().unwrap().any(|entry|
                 entry.unwrap().file_name().to_string_lossy().contains(".old-")));
-            let preserved = Connection::open(&fixture.path()).unwrap();
+            let preserved = Connection::open(fixture.path()).unwrap();
             assert_eq!(preserved.pragma_query_value(None, "user_version", |row|
                 row.get::<_, i64>(0)).unwrap(), other);
             assert_eq!(preserved.query_row("SELECT body FROM requests", [], |row|
@@ -751,7 +751,7 @@ fn crash_recovery_preserves_committed_work_and_receipts_before_schema_admission(
             let after = fs::metadata(fixture.path()).unwrap();
             assert_eq!((after.dev(), after.ino()), (before.dev(), before.ino()));
             assert!(!fixture.0.read_dir().unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().contains(".old-")));
-            let preserved = Connection::open(&fixture.path()).unwrap();
+            let preserved = Connection::open(fixture.path()).unwrap();
             assert_eq!(preserved.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), committed_schema);
             assert_eq!(preserved.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0)).unwrap(), "ok");
             assert_eq!(preserved.query_row("SELECT body FROM requests WHERE id='retained'", [], |r| r.get::<_, String>(0)).unwrap(), "Committed work");
@@ -945,6 +945,31 @@ fn work_declared_after_the_merge_survives_a_restart_and_leaves_no_row_once_it_en
     assert_eq!((count(&store, "task_post_merge_work"), count(&store, "task_post_merge_turns")), (0, 0));
 }
 
+// spec: task-flow/finished-checks/restart-neither-loses-nor-repeats [unit]
+#[test]
+fn what_alondra_read_and_told_of_a_pull_requests_checks_survives_a_restart() {
+    use alondra_domain_model::{ChecksNews, ChecksRun, MergeVerdict};
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let head = "1a2b3c4000000000000000000000000000000000";
+    execute(&mut store, &agent(), "pr", Command::RegisterPr { task_id: "task-1".into(), pr_id: "pr-7".into(), host: "github.com".into(), repository: "example/repo".into(),
+        number: 7, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    let failed = ChecksRun::finished(vec!["lint".into()], &MergeVerdict::Unknown);
+    let observe = |run: ChecksRun| Command::ObservePrChecks { pr_id: "pr-7".into(), head: head.into(), run };
+    execute(&mut store, &Actor::System, "running", observe(ChecksRun::Running));
+    execute(&mut store, &Actor::System, "finished", observe(failed.clone()));
+    let before = store.load().unwrap().pr_checks.clone();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let after = store.load().unwrap().pr_checks.clone();
+    assert_eq!(after, before);
+    let checks = &after[&"pr-7".into()];
+    assert_eq!((checks.head.as_str(), &checks.run), (head, &failed));
+    assert_ne!(checks.news, ChecksNews::Nothing, "the end of the checks is news until its node hears it");
+    assert_eq!(count(&store, "pr_checks"), 1);
+}
+
 #[test]
 fn a_cancelled_new_session_survives_a_restart_and_leaves_no_row_once_it_is_asked_for_again() {
     let fixture = Fixture::new();
@@ -1063,7 +1088,7 @@ fn restart_preserves_decisions_documents_and_relations() {
             number: 1,
             head: "aaa".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None,
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         },
     );
     execute(
@@ -1352,7 +1377,7 @@ fn a_cleared_request_its_ended_task_takes_back_loads_open_after_a_restart() {
     let (pr, head) = ("github.com/acme/widgets#7".to_owned(), "a".repeat(40));
     execute(&mut store, &agent(), "register", Command::RegisterPr {
         task_id: "task-1".into(), pr_id: pr.as_str().into(), host: "github.com".into(), repository: "acme/widgets".into(), number: 7,
-        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
     });
     execute(&mut store, &user(), "cancel", Command::CancelTask { task_id: "task-1".into(), reason: None });
     execute(&mut store, &user(), "close", Command::CloseRequest { covered_by: vec![], outcome: None, request_id: "request-1".into(), answer: None, withdrawn: false, title: None, headline: None, folded_into: None });
@@ -1410,7 +1435,7 @@ fn document_package(store: &mut DomainStore, pr: bool) -> Vec<DeliveryTarget> {
                 number: 1,
                 head: "aaa".into(),
                 base: "main".into(),
-                allowed_methods: vec![MergeMethod::Squash, MergeMethod::Rebase], branch: None,
+                allowed_methods: vec![MergeMethod::Squash, MergeMethod::Rebase], branch: None, worktree: None
             },
         );
         targets.push(DeliveryTarget::PullRequest {
@@ -2440,7 +2465,7 @@ fn the_lifecycle_journal_is_persisted_append_only_and_read_back_on_restart() {
     assert_eq!(state.tasks[&TaskId::from("task-1")].state, TaskState::Cancelled);
     let kept = count(&restarted, "lifecycle_events");
     assert_eq!(kept + 1, state.lifecycle_journal.records(&TaskId::from("task-1")) as i64);
-    restarted.conn.execute("UPDATE tasks SET state='running' WHERE id='task-1'", []).unwrap();
+    restarted.conn.execute("UPDATE tasks SET state='running', running_reason='working' WHERE id='task-1'", []).unwrap();
     drop(restarted);
 
     let error = match DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules) {
@@ -2655,6 +2680,24 @@ fn launched_tasks_answers_for_every_task_in_one_statement() {
 }
 
 #[test]
+fn the_slot_of_a_task_is_stored_and_a_store_of_before_opens_with_none() {
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    let open = || DomainStore::open(&path, &alondra_domain_rules::Rules).unwrap();
+    let mut store = open();
+    seeded(&mut store);
+    store.conn.execute("UPDATE tasks SET slot_since=3 WHERE id='task-1'", []).unwrap();
+    drop(store);
+
+    let mut store = open();
+    assert_eq!(store.load().unwrap().tasks[&TaskId::from("task-1")].slot_since, Some(3));
+    store.conn.execute_batch("ALTER TABLE tasks DROP COLUMN slot_since;").unwrap();
+    drop(store);
+
+    assert_eq!(open().load().unwrap().tasks[&TaskId::from("task-1")].slot_since, None);
+}
+
+#[test]
 fn snooze_survives_reopening_an_old_store_and_clears_its_sql_column_on_return() {
     let fixture = Fixture::new();
     let path = fixture.path();
@@ -2840,28 +2883,35 @@ fn a_checklist_cannot_disappear_without_one_new_matching_continuation() {
 }
 
 #[test]
-fn worktree_records_kept_before_a_worktree_could_be_handed_over_keep_their_rows_and_take_that_end() {
+fn worktree_records_of_earlier_releases_keep_their_rows_and_take_every_end() {
+    keep_their_rows_and_take("'removed','kept_by_user','users_own'", "handed_over");
+    keep_their_rows_and_take("'removed','kept_by_user','users_own','handed_over','released_while_idle'", "left_locked");
+}
+
+fn keep_their_rows_and_take(ends: &str, new: &str) {
     let fixture = Fixture::new();
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     seeded(&mut store);
-    store.conn.execute_batch("DROP TABLE task_worktree_records; CREATE TABLE task_worktree_records(\
+    store.conn.execute_batch(&format!("DROP TABLE task_worktree_records; CREATE TABLE task_worktree_records(\
  task_id TEXT NOT NULL REFERENCES tasks(id),\
  path TEXT NOT NULL CHECK(substr(path,1,1)='/'),\
  origin TEXT NOT NULL CHECK(origin IN('task','inherited','subagent','entered')),\
  branch TEXT,\
  discard INTEGER NOT NULL CHECK(discard IN(0,1)),\
- end TEXT CHECK(end IS NULL OR end IN('removed','kept_by_user','users_own')),\
+ end TEXT CHECK(end IS NULL OR end IN({ends})),\
  PRIMARY KEY(task_id,path));\
- INSERT INTO task_worktree_records(task_id,path,origin,branch,discard,end) VALUES('task-1','/synthetic/app/.claude/worktrees/one','task','worktree-one',0,'removed');").unwrap();
-    assert!(store.conn.execute("UPDATE task_worktree_records SET end='handed_over'", []).is_err(), "the old table refuses the new end");
+ INSERT INTO task_worktree_records(task_id,path,origin,branch,discard,end) VALUES('task-1','/synthetic/app/.claude/worktrees/one','task','worktree-one',0,'removed');")).unwrap();
+    assert!(store.conn.execute("UPDATE task_worktree_records SET end=?1", [new]).is_err(), "the old table refuses {new}");
     drop(store);
     let store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     let row: (String, String, Option<String>, i64, Option<String>) = store.conn.query_row(
         "SELECT task_id,path,branch,discard,end FROM task_worktree_records", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).unwrap();
     assert_eq!(row, ("task-1".into(), "/synthetic/app/.claude/worktrees/one".into(), Some("worktree-one".into()), 0, Some("removed".into())));
-    store.conn.execute("UPDATE task_worktree_records SET end='handed_over'", []).unwrap();
+    store.conn.execute("UPDATE task_worktree_records SET end=?1", [new]).unwrap();
     drop(store);
-    DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let state = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap().load().unwrap();
+    let end = state.tasks[&TaskId::from("task-1")].worktrees["/synthetic/app/.claude/worktrees/one"].end;
+    assert_eq!(end.map(|end| serde_json::to_value(end).unwrap()), Some(new.into()));
 }
 
 #[test]
@@ -2902,7 +2952,7 @@ fn reply_windows_roundtrip_and_legacy_rows_keep_the_last_reply_only() {
         execute(&mut store, &agent(), &format!("register-{index}"), Command::RegisterPr {
             task_id: "task-1".into(), pr_id: pr.clone(), host: "github.com".into(), repository: "acme/widgets".into(),
             number: 7 + index as u64, head: head.clone(), base: "main".into(),
-            allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+            allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
         });
     }
     execute(&mut store, &agent(), "present", Command::PresentResult {

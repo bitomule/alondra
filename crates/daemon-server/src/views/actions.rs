@@ -930,12 +930,20 @@ async fn execute_external(
             }
         }
         Verb::McpCheck => {
-            let (_, projects, _) = client.project_list();
+            let (root, projects, _) = client.project_list();
             let Some(project) = projects.into_iter().find(|entry| alondra_view_model::mcp::project_target(&entry.name) == action.subject) else {
                 return Ok(no_longer_available(lang, "This project is no longer listed"));
             };
             if !client.api.runtime.sdk_enabled(domain) || alondra_engine_ports::agent_host::of(domain.ports()).is_err() {
                 return Ok(error_value_lang(lang, "conflict", "This Alondra has no Agent SDK host to check with"));
+            }
+            if let Some(repository) = domain.ports().accounts().ensure_trusted(None, &project.path, Some(&root)) {
+                let folder = super::live::home_relative(&repository.to_string_lossy());
+                return Ok(error_value("workspace_untrusted", &if lang == Lang::Es {
+                    format!("Claude Code no confía en {folder}. Ejecuta `claude` en esa carpeta en el Mac, acepta confiar en ella y vuelve a comprobar.")
+                } else {
+                    format!("Claude Code does not trust {folder}. Run `claude` in that folder on the Mac, accept to trust it, and check again.")
+                }));
             }
             let shared = std::sync::Arc::downgrade(&client.shared());
             let woken = move || if let Some(client) = shared.upgrade() {
@@ -2149,6 +2157,16 @@ fn sdk_message_stamp(reaches: Option<&str>, es: bool) -> &'static str {
         (Some("turn"), true) => "Mensaje enviado: el nodo lo lee durante su turno actual",
         (Some("pause"), false) => "Message kept: the node gets it when you resume it",
         (Some("pause"), true) => "Mensaje guardado: el nodo lo recibe cuando lo reanudes",
+        (Some("disk"), false) => "Message kept: the task waits for room on the disk and gets it as soon as there is room; you need not do anything",
+        (Some("disk"), true) => "Mensaje guardado: la tarea espera sitio en disco y lo recibe en cuanto lo haya; no tienes que hacer nada",
+        (Some("memory"), false) => "Message kept: the task waits for free memory and gets it as soon as there is some; you need not do anything",
+        (Some("memory"), true) => "Mensaje guardado: la tarea espera memoria libre y lo recibe en cuanto la haya; no tienes que hacer nada",
+        (Some("usage"), false) => "Message kept: the task waits for its account's usage limit and gets it when the limit renews; you need not do anything",
+        (Some("usage"), true) => "Mensaje guardado: la tarea espera el límite de uso de su cuenta y lo recibe cuando se renueve; no tienes que hacer nada",
+        (Some("provider_api"), false) => "Message kept: the task waits for its provider's API and gets it when it answers again; you need not do anything",
+        (Some("provider_api"), true) => "Mensaje guardado: la tarea espera a la API de su proveedor y lo recibe cuando vuelva a responder; no tienes que hacer nada",
+        (Some("slot"), false) => "Message kept: the task waits for its turn and gets it as soon as a slot frees up; you need not do anything",
+        (Some("slot"), true) => "Mensaje guardado: la tarea espera su turno y lo recibe en cuanto quede un hueco libre; no tienes que hacer nada",
         (Some("doubt"), false) => "Message kept: the node gets it once you settle the message in doubt",
         (Some("doubt"), true) => "Mensaje guardado: el nodo lo recibe cuando resuelvas el mensaje en duda",
         (Some("start"), false) => "Message kept: the task's node reads it when it starts",
@@ -2592,6 +2610,46 @@ for line in sys.stdin:
         assert!(!user.join("calls").exists(), "Codex was never run to sign in");
     }
 
+    /// Turning the Antigravity account off from Settings answers before the accounts are checked
+    /// again, shows it off at once, and holds after the daemon starts again.
+    #[tokio::test]
+    async fn an_antigravity_account_turned_off_in_settings_answers_at_once_and_stays_off_after_a_restart() {
+        use alondra_core::accounts::{AccountChange, Provider};
+        let directory = crate::test_support::Directory::new();
+        let home = directory.join("alondra");
+        std::fs::create_dir_all(&home).unwrap();
+        let mut config = alondra_core::accounts::AccountsConfig::fresh();
+        config.connect(Provider::Claude);
+        config.connect(Provider::Antigravity);
+        let config = config.changed(Provider::Antigravity, &AccountChange::Add { name: "Second".into(), antigravity: None }).unwrap();
+        std::fs::write(alondra_core::options::path_in(&home), config.to_toml()).unwrap();
+        let domain = std::sync::Arc::new(crate::engine_tests::open(&home).unwrap());
+        let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+        alondra_daemon_engine::accounts::check_now(&*domain, &home);
+        let second = domain.state().unwrap().accounts.iter().find(|status| status.provider == Provider::Antigravity).expect("the account is listed").clone();
+        let state = domain.state().unwrap();
+        let request = ActionRequest { action_id: ActionId::new(Verb::AccountDisable, second.id.as_str(), state.revision, Some("antigravity".into())).unwrap().to_string(),
+            option_id: None, ..pacing_request(&state, Verb::AccountDisable, second.id.as_str(), "", "en") };
+        let checks = &domain.live().account_check;
+        while tokio::time::timeout(std::time::Duration::ZERO, checks.notified()).await.is_ok() {}
+        let reply = execute_action(&*domain, &client, &home, "test-device", request, None, || Ok(())).await.unwrap();
+        assert_eq!(reply["outcome"], "applied", "{reply}");
+        assert!(tokio::time::timeout(std::time::Duration::ZERO, checks.notified()).await.is_ok(),
+            "the answer does not wait for the probes of every account: the daemon's own check runs next");
+        let off = |config: &alondra_core::accounts::AccountsConfig| !config.accounts(Provider::Antigravity).iter().find(|account| account.id == second.id).unwrap().enabled;
+        let shown = |state: &alondra_domain_model::DomainState| state.accounts.iter()
+            .find(|status| status.provider == Provider::Antigravity && status.id == second.id).unwrap().state;
+        assert!(off(&crate::accounts::config(&home).unwrap()));
+        assert_eq!(shown(&domain.state().unwrap()), alondra_core::accounts::AccountState::Disabled);
+
+        drop(client);
+        drop(domain);
+        let domain = crate::engine_tests::open(&home).unwrap();
+        alondra_daemon_engine::accounts::check_now(&domain, &home);
+        assert!(off(&crate::accounts::config(&home).unwrap()), "it stays off after a restart");
+        assert_eq!(shown(&domain.state().unwrap()), alondra_core::accounts::AccountState::Disabled);
+    }
+
     #[tokio::test]
     async fn the_limit_chosen_in_an_app_is_written_to_options_and_a_task_priority_changes_from_its_detail() {
         use std::fs;
@@ -2819,6 +2877,23 @@ for line in sys.stdin:
         assert!(es["message"].as_str().unwrap().starts_with("El nodo no está conectado a Alondra"), "{es}");
         assert_eq!(reply(Lang::En, 409, json!({"code": "conflict", "message": "stale"}))["outcome"], "no_longer_available");
         assert_eq!(applied(Verb::Reply, Lang::En, "Reply sent", 7, 200, json!({"delivery_state": "handed"}))["stamp"], "Reply sent");
+    }
+
+    // spec: task-flow/held-input/send-names-the-disk [unit]
+    // spec: task-flow/held-input/send-names-memory [unit]
+    // spec: task-flow/held-input/send-names-usage [unit]
+    // spec: task-flow/held-input/send-asks-only-when-paused-by-user [unit]
+    #[test]
+    fn a_kept_message_names_the_wait_of_its_task() {
+        for (reaches, lang, stamp) in [
+            ("disk", Lang::En, "Message kept: the task waits for room on the disk and gets it as soon as there is room; you need not do anything"),
+            ("memory", Lang::Es, "Mensaje guardado: la tarea espera memoria libre y lo recibe en cuanto la haya; no tienes que hacer nada"),
+            ("usage", Lang::En, "Message kept: the task waits for its account's usage limit and gets it when the limit renews; you need not do anything"),
+            ("pause", Lang::En, "Message kept: the node gets it when you resume it"),
+        ] {
+            let told = json!({"delivery_state": "dispatching", "reaches": reaches});
+            assert_eq!(applied(Verb::Msg, lang, "Message sent", 7, 200, told)["stamp"], stamp, "{reaches}");
+        }
     }
 
     #[test]
@@ -3739,7 +3814,7 @@ for line in sys.stdin:
         });
         apply_seed_command(domain, agent.clone(), "register-pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(),
-            number: 7, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number: 7, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         apply_seed_command(domain, agent, "present", Command::PresentResult {
             checklist: Vec::new(),
@@ -4011,7 +4086,7 @@ for line in sys.stdin:
         for (id, repository, number, head) in [("app", "me/app", 7, "0123456789abcdef"), ("site", "me/site", 6, "fedcba9876543210")] {
             apply_seed_command(domain, agent.clone(), id, Command::RegisterPr {
                 task_id: "task".into(), pr_id: alondra_domain_model::hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-                number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+                number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
             });
         }
         let site = alondra_domain_model::hosted_pr_id("github.com", "me/site", 6);
@@ -4069,7 +4144,7 @@ for line in sys.stdin:
         let agent = Actor::Agent { agent_id: "agent-a".into() };
         apply_seed_command(&*domain, agent.clone(), "docs", Command::RegisterPr {
             task_id: "task".into(), pr_id: docs.clone(), host: "github.com".into(), repository: "me/docs".into(),
-            number: 3, head: "abcdefabcdefabcd".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number: 3, head: "abcdefabcdefabcd".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         apply_seed_command(&*domain, agent, "present-again", Command::PresentResult {
             checklist: Vec::new(), attachments: vec![], task_id: "task".into(), interaction_id: "result-2".into(), body: "Ready".into(),
@@ -4134,7 +4209,7 @@ for line in sys.stdin:
         for (pr, repository, number) in prs {
             commands.push((agent.clone(), Command::RegisterPr {
                 task_id: "task".into(), pr_id: (*pr).clone(), host: "github.com".into(), repository: (*repository).into(),
-                number: *number, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None }));
+                number: *number, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None }));
         }
         commands.push((agent, Command::PresentResult {
             checklist: Vec::new(), attachments: vec![], task_id: "task".into(), interaction_id: "result".into(), body: "Ready".into(),
@@ -4547,15 +4622,55 @@ for line in sys.stdin:
         assert_eq!(files_holding(&home.0, SECRET.as_bytes()), Vec::<std::path::PathBuf>::new(), "the value is in no file of Alondra's");
     }
 
+    /// Checking a project's MCP servers starts Claude there, which runs the project's own hooks and
+    /// servers: like a launch, it needs Claude Code to trust the repository.
+    #[tokio::test]
+    async fn mcp_servers_are_checked_only_in_a_repository_claude_code_trusts() {
+        use alondra_core::accounts::Provider;
+        let directory = crate::test_support::Directory::new();
+        let (home, user, root) = (directory.join("alondra"), directory.join("user"), directory.join("projects"));
+        let project = root.join("app");
+        for folder in [&home, &user, &project.join(".git")] { std::fs::create_dir_all(folder).unwrap(); }
+        let options = format!("projects_root = {:?}\n{}", root.display().to_string(), alondra_core::accounts::AccountsConfig::fresh().to_toml());
+        std::fs::write(alondra_core::options::path_in(&home), options).unwrap();
+        let domain = std::sync::Arc::new(crate::engine_tests::open(&home).unwrap());
+        domain.enable_sdk(alondra_daemon_engine::sdk_backend::SdkBackend { provider: Provider::Claude, origin: None, native: directory.join("unused-claude"),
+            node: directory.join("unused-node"), host: directory.join("unused-host"), node_sha256: String::new(), host_sha256: String::new(), native_sha256: String::new(),
+            host_environment: Default::default(), native_environment: crate::test_support::fixture_environment(&user),
+            confinement: None, state_root: directory.join("host-state"), io_timeout_seconds: 30, installed_native: false, release: alondra_daemon_engine::sdk_backend::this_release() });
+        let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+        let repository = project.canonicalize().unwrap();
+        let accounts = alondra_engine_doubles::accounts::of(domain.ports());
+        accounts.set_trust(None, &[(&repository, false)]);
+        accounts.refuse_trust_saves(true);
+        let target = alondra_view_model::mcp::project_target("app");
+        let check = |lang: &str| {
+            let state = domain.state().unwrap();
+            ActionRequest { option_id: None, ..pacing_request(&state, Verb::McpCheck, &target, "", lang) }
+        };
+
+        for (lang, said) in [("en", "accept to trust it, and check again."), ("es", "acepta confiar en ella y vuelve a comprobar.")] {
+            let reply = execute_action(&*domain, &client, &home, "test-device", check(lang), None, || Ok(())).await.unwrap();
+            assert_eq!(reply["code"], "workspace_untrusted", "{reply}");
+            assert!(reply["message"].as_str().unwrap().ends_with(said), "{reply}");
+        }
+        assert!(alondra_engine_doubles::agent_host::of(domain.ports()).probed().is_empty(), "Claude never starts in a repository it does not trust");
+
+        accounts.refuse_trust_saves(false);
+        let reply = execute_action(&*domain, &client, &home, "test-device", check("en"), None, || Ok(())).await.unwrap();
+        assert_eq!(reply["outcome"], "applied", "{reply}");
+        assert!(accounts.trusts(None, &repository), "inside the projects folder the repository is trusted on the spot, as for a launch");
+    }
+
     /// A Gemini API key typed in an app reaches the account's `0600` file and that account's `agy`
     /// alone: the reply, the action's receipt, the domain, every file of the test's folders
     /// (Alondra's home with its journal and logs, the user's home, the hosts' state) and the
     /// accounts screen hold no trace of it. One that comes through the relay waits, as a local one
     /// does, for the account settings another change holds. Removing it removes the file.
-    // spec: antigravity.apps/route-saves-the-key-to-its-file-only
-    // spec: antigravity.apps/route-removes-the-key
-    // spec: antigravity.apps/route-refuses-a-key-for-the-default-account
-    // spec: antigravity.key-file/key-reaches-only-its-agy
+    // spec: antigravity/apps/route-saves-the-key-to-its-file-only [unit]
+    // spec: antigravity/apps/route-removes-the-key [unit]
+    // spec: antigravity/apps/route-refuses-a-key-for-the-default-account [unit]
+    // spec: antigravity/key-file/key-reaches-only-its-agy [unit]
     #[tokio::test]
     async fn an_antigravity_key_goes_to_its_file_and_its_own_agy_only() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -4872,7 +4987,7 @@ async fn replaying_changes_from_an_older_pr_card_applies_once_to_the_current_del
     let head = "1".repeat(40);
     apply_seed_command(&*domain, node.clone(), "register-pr", Command::RegisterPr {
         task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "acme/widgets".into(),
-        number: 7, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 7, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     let present = |interaction: &str, text: &str| Command::PresentResult {
         checklist: vec![], attachments: vec![], task_id: "task".into(), interaction_id: interaction.into(), body: text.into(),

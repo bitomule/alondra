@@ -80,7 +80,7 @@ fn state(report: &Value, subject: &str, kind: &str) -> String {
 }
 
 fn validated(root: &Path, paths: &[String]) -> (i32, Value) {
-    let (code, out) = run(root, paths, SpecCmd::Validate { junit: None, why: false }, true);
+    let (code, out) = run(root, paths, SpecCmd::Validate { junit: None, why: false, base: None }, true);
     (code, serde_json::from_str(&out).unwrap())
 }
 
@@ -101,7 +101,7 @@ fn validating_lists_what_is_missing_and_writes_nothing() {
 fn validating_in_words_names_each_missing_validation() {
     let (root, paths) = checkout(&passing());
 
-    let (code, out) = run(&root, &paths, SpecCmd::Validate { junit: None, why: false }, false);
+    let (code, out) = run(&root, &paths, SpecCmd::Validate { junit: None, why: false, base: None }, false);
 
     assert_eq!(code, PENDING);
     assert!(out.lines().any(|line| line.split_whitespace().collect::<Vec<_>>() == ["missing", "suite", "billing/unit"]), "{out}");
@@ -111,7 +111,7 @@ fn validating_in_words_names_each_missing_validation() {
 fn a_suite_that_ends_well_is_recorded() {
     let (root, mut paths) = checkout(&passing());
 
-    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
+    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false, force: false }, false);
 
     assert_eq!(code, CLEAN);
     let entry = "specs/ledger/billing/suites/unit.toml";
@@ -126,7 +126,7 @@ fn a_suite_that_ends_well_is_recorded() {
 fn a_suite_that_fails_records_nothing() {
     let (root, paths) = checkout(&failing());
 
-    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
+    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false, force: false }, false);
 
     assert_eq!(code, PENDING);
     assert!(!root.join("specs/ledger").exists(), "a failed suite was recorded");
@@ -136,7 +136,7 @@ fn a_suite_that_fails_records_nothing() {
 fn a_command_that_cannot_start_is_not_runnable() {
     let (root, paths) = checkout(&["no-such-program-in-this-checkout".to_owned()]);
 
-    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
+    let (code, _) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false, force: false }, false);
 
     assert_eq!(code, UNREADABLE);
     assert!(!root.join("specs/ledger").exists());
@@ -146,7 +146,7 @@ fn a_command_that_cannot_start_is_not_runnable() {
 fn an_unknown_component_is_not_runnable() {
     let (root, paths) = checkout(&passing());
 
-    let (code, out) = run(&root, &paths, SpecCmd::Run { component: Some("ledger".into()), suite: None, commit: false }, false);
+    let (code, out) = run(&root, &paths, SpecCmd::Run { component: Some("ledger".into()), suite: None, commit: false, force: false }, false);
 
     assert_eq!(code, UNREADABLE);
     assert_eq!(out.split(':').next(), Some("unknown_component"));
@@ -180,9 +180,10 @@ fn is_running(process: i32) -> bool {
 #[test]
 #[ignore = "only run by `the_time_limit_stops_what_the_command_started`, which stops it"]
 fn starts_a_child_and_waits() {
-    let child = std::process::Command::new(std::env::current_exe().unwrap()).args(&this_test("waits_until_it_is_stopped")[1..]).spawn().unwrap();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap()).args(&this_test("waits_until_it_is_stopped")[1..]).spawn().unwrap();
     std::fs::write("started", child.id().to_string()).unwrap();
     std::thread::sleep(Duration::from_secs(600));
+    child.wait().unwrap();
 }
 
 #[test]
@@ -236,7 +237,7 @@ fn a_ledger_folder_that_is_a_link_is_not_written_through() {
     std::fs::create_dir_all(&*outside).unwrap();
     std::os::unix::fs::symlink(&*outside, root.join("specs/ledger")).unwrap();
 
-    let (code, out) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
+    let (code, out) = run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false, force: false }, false);
 
     assert_eq!(code, UNREADABLE);
     assert!(out.lines().any(|line| line.starts_with("path_outside_repository: specs/ledger/billing/suites/unit.toml")), "{out}");
@@ -252,7 +253,7 @@ fn a_ledger_entry_that_is_a_link_is_not_written_through() {
     let folder = root.join("specs/ledger/billing/scenarios/billing.refunds");
     std::fs::create_dir_all(&folder).unwrap();
     std::os::unix::fs::symlink(outside.join("kept"), folder.join("full.toml")).unwrap();
-    let record = SpecCmd::Record { subject: "billing.refunds/full".into(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: vec![] };
+    let record = SpecCmd::Record { subject: "billing.refunds/full".into(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
 
     let (code, out) = run(&root, &paths, record, false);
 
@@ -266,7 +267,7 @@ fn a_verdict_is_written_to_the_ledger() {
     let (root, mut paths) = checkout(&passing());
     let capture = root.join("receipt.png");
     std::fs::write(&capture, b"capture").unwrap();
-    let record = || SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![capture.clone()] };
+    let record = || SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![capture.clone()], reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
 
     let (code, out) = run(&root, &paths, record(), false);
 
@@ -281,7 +282,7 @@ fn a_verdict_is_written_to_the_ledger() {
 #[test]
 fn a_judgment_without_its_evidence_is_refused() {
     let (root, paths) = checkout(&passing());
-    let record = SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![] };
+    let record = SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
 
     let (code, out) = run(&root, &paths, record, false);
 
@@ -329,12 +330,12 @@ fn the_packet_of_a_component_opens_with_the_rule() {
 #[test]
 fn test_results_are_read_from_a_junit_file() {
     let (root, mut paths) = checkout(&passing());
-    run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false }, false);
+    run(&root, &paths, SpecCmd::Run { component: Some("billing".into()), suite: None, commit: false, force: false }, false);
     paths.push("specs/ledger/billing/suites/unit.toml".to_owned());
     let results = root.join("results.xml");
     std::fs::write(&results, "<testsuites><testsuite><testcase name=\"refunds_in_full\"><failure/></testcase></testsuite></testsuites>").unwrap();
 
-    let (_, out) = run(&root, &paths, SpecCmd::Validate { junit: Some(results), why: false }, true);
+    let (_, out) = run(&root, &paths, SpecCmd::Validate { junit: Some(results), why: false, base: None }, true);
 
     let report: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(state(&report, "billing.refunds/full", "passes"), "failed");
@@ -362,7 +363,7 @@ fn planned(component: &str, suite: &str, arguments: &[&str], timeout_minutes: u3
     alondra_spec_engine::Run { component: component.to_owned(), suite: suite.to_owned(), arguments: arguments.iter().map(|word| (*word).to_owned()).collect(), timeout_minutes }
 }
 
-// spec: spec-cli.run-pending/shared-command-takes-the-longest-limit
+// spec: spec-cli/run-pending/shared-command-takes-the-longest-limit [unit]
 #[test]
 fn a_shared_command_runs_with_the_longest_time_limit_of_its_suites() {
     let runs = vec![
@@ -410,11 +411,11 @@ fn add_component(root: &Path, paths: &mut Vec<String>, id: &str, owns: &str, sui
 }
 
 fn run_pending(root: &Path, paths: &[String]) -> (i32, Vec<String>) {
-    let (code, out) = run(root, paths, SpecCmd::Run { component: None, suite: None, commit: false }, false);
+    let (code, out) = run(root, paths, SpecCmd::Run { component: None, suite: None, commit: false, force: false }, false);
     (code, out.lines().map(str::to_owned).collect())
 }
 
-// spec: spec-cli.run-pending/rest-owner-runs-last
+// spec: spec-cli/run-pending/rest-owner-runs-last [unit]
 #[test]
 fn the_component_that_owns_the_rest_runs_after_the_entries_of_the_others_are_written() {
     let (root, mut paths) = checkout(&passing());
@@ -427,7 +428,7 @@ fn the_component_that_owns_the_rest_runs_after_the_entries_of_the_others_are_wri
     assert!(root.join("specs/ledger/all/suites/tests.toml").is_file());
 }
 
-// spec: spec-cli.run-pending/shared-command-of-the-rest-owner-runs-last
+// spec: spec-cli/run-pending/shared-command-of-the-rest-owner-runs-last [unit]
 #[test]
 fn a_command_the_owner_of_the_rest_shares_runs_last() {
     let (root, mut paths) = checkout(&passing());
@@ -438,4 +439,89 @@ fn a_command_the_owner_of_the_rest_shares_runs_last() {
 
     assert_eq!(lines, ["billing/unit: met", "accounts/unit: met", "all/tests: met"]);
     assert_eq!(code, CLEAN);
+}
+
+fn run_billing(root: &Path, paths: &[String], suite: Option<&str>, force: bool) -> (i32, Vec<String>) {
+    let (code, out) = run(root, paths, SpecCmd::Run { component: Some("billing".into()), suite: suite.map(str::to_owned), commit: false, force }, false);
+    (code, out.lines().map(str::to_owned).collect())
+}
+
+/// A checkout whose suite "billing/unit" is recorded, and the paths git would list with its entry.
+fn recorded_unit() -> (Directory, Vec<String>) {
+    let (root, mut paths) = checkout(&passing());
+    run_billing(&root, &paths, None, false);
+    paths.push("specs/ledger/billing/suites/unit.toml".to_owned());
+    (root, paths)
+}
+
+fn add_contract_suite(root: &Path) {
+    let command: Vec<String> = passing().iter().map(|argument| format!("{argument:?}")).collect();
+    let mut boundary = std::fs::read_to_string(root.join("specs/billing/boundary.toml")).unwrap();
+    boundary.push_str(&format!("\n[[suite]]\nid = \"contract\"\nrun = [{}]\ntests = []\n", command.join(", ")));
+    std::fs::write(root.join("specs/billing/boundary.toml"), boundary).unwrap();
+}
+
+// spec: spec-cli/run-component/validated-suite-is-skipped [unit]
+#[test]
+fn a_suite_already_validated_does_not_run_again() {
+    let (root, paths) = recorded_unit();
+    add_contract_suite(&root);
+
+    let (code, lines) = run_billing(&root, &paths, None, false);
+
+    assert_eq!(code, CLEAN);
+    assert!(lines.contains(&"billing/unit: already validated".to_owned()), "{lines:?}");
+    assert!(lines.contains(&"billing/contract: recorded".to_owned()), "{lines:?}");
+    assert!(!lines.iter().any(|line| line.starts_with("billing/unit: ") && line.ends_with("--list")), "{lines:?}");
+}
+
+// spec: spec-cli/run-component/all-validated-runs-nothing [unit]
+#[test]
+fn a_component_with_every_suite_validated_runs_nothing() {
+    let (root, paths) = recorded_unit();
+
+    let (code, lines) = run_billing(&root, &paths, None, false);
+
+    assert_eq!(code, CLEAN);
+    assert_eq!(lines, ["billing/unit: already validated"]);
+}
+
+// spec: spec-cli/run-component/one-validated-suite-is-skipped [unit]
+#[test]
+fn naming_one_suite_already_validated_runs_nothing() {
+    let (root, paths) = recorded_unit();
+
+    let (code, lines) = run_billing(&root, &paths, Some("unit"), false);
+
+    assert_eq!(code, CLEAN);
+    assert_eq!(lines, ["billing/unit: already validated"]);
+}
+
+// spec: spec-cli/run-component/force-runs-again [unit]
+#[test]
+fn force_runs_a_validated_suite_again_and_records_it() {
+    let (root, paths) = recorded_unit();
+
+    let (code, lines) = run_billing(&root, &paths, None, true);
+
+    assert_eq!(code, CLEAN);
+    assert!(lines[0].starts_with("billing/unit: ") && lines[0].ends_with("--list"), "{lines:?}");
+    assert_eq!(lines.last().map(String::as_str), Some("billing/unit: recorded"));
+    assert!(!lines.contains(&"billing/unit: already validated".to_owned()), "{lines:?}");
+}
+
+// spec: spec-cli/migrate/dry-run [unit]
+#[test]
+fn a_dry_run_reads_its_extensions_while_another_dry_run_ends() {
+    let checkout = super::Checkout { root: Directory::new().to_path_buf(), paths: vec![], remembered: Default::default() };
+    let mut migration = crate::migrate::Migration::default();
+    migration.writes.insert("extensions/bazel/probata-bazel".into(), b"#!/bin/sh\n".to_vec());
+
+    let seen = super::with_extensions(&checkout, &migration, |root| {
+        super::with_extensions(&checkout, &migration, |_| ()).expect("the other dry run");
+        root.join("extensions/bazel/probata-bazel").is_file()
+    })
+    .expect("the dry run");
+
+    assert!(seen, "the extension a dry run installs is still there after another dry run ends");
 }

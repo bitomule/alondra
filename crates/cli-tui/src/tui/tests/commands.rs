@@ -36,7 +36,7 @@ fn shows(app: &App, screen: &str) -> bool {
     }
 }
 
-// spec: tui-commands.names/both-names-open-the-screen
+// spec: tui-commands/names/both-names-open-the-screen [unit]
 #[test]
 fn the_spanish_and_the_english_name_open_the_same_screen() {
     for (lang, name, screen) in [
@@ -60,7 +60,7 @@ fn the_spanish_and_the_english_name_open_the_same_screen() {
     }
 }
 
-// spec: tui-commands.names/help-in-one-language
+// spec: tui-commands/names/help-in-one-language [unit]
 #[test]
 fn the_help_lists_the_commands_of_one_language() {
     for (lang, entry) in [
@@ -74,11 +74,3 @@ fn the_help_lists_the_commands_of_one_language() {
     }
 }
 
-const BOUNDARY: &str = include_str!("../../../../../specs/tui-commands/boundary.toml");
-
-// spec: tui-commands.boundary/depends-on-no-component
-#[test]
-fn the_command_line_depends_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}

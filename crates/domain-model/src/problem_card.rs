@@ -1,3 +1,5 @@
+// implements: problem-cards
+// implements: problem-cards/one-card/folded-card-closes-with-a-host
 //! One breakdown of a task leaves the user one card: while a card says the task cannot start, the
 //! card that says its session stopped is folded into it, still held by the task's records.
 

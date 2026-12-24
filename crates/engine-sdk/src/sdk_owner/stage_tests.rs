@@ -4,7 +4,6 @@
 use crate::domain_runtime::DomainRuntime;
 use crate::domain_store::provider_transition::Phase;
 use crate::provider_transition::TransitionsOf as _;
-use alondra_engine_admission::AdmissionOf as _;
 use alondra_core::model_selection::{ModelKey, ModelProfile, TaskSelection};
 use alondra_domain_model::{SpecLevel, SpecMode, ValidationItem, ValidationKind, ValidationVerdict};
 use super::*;
@@ -123,7 +122,7 @@ fn implementer_prompt(slice: &Slice) -> String {
 
 /// The last packet an implementer of the task started from, with its first input.
 fn last_implementer_prompt(slice: &Slice) -> String {
-    slice.prompts().into_iter().filter(|prompt| prompt.contains("You are the implementer of this task")).last()
+    slice.prompts().into_iter().rfind(|prompt| prompt.contains("You are the implementer of this task"))
         .unwrap_or_else(|| panic!("an implementer is told its stage: {:?}", slice.prompts().iter().map(|prompt| prompt.chars().take(200).collect::<String>()).collect::<Vec<_>>()))
 }
 
@@ -285,27 +284,30 @@ async fn a_change_of_role_reads_as_done_only_once_its_selection_is_published() {
     slice.domain.stop_sdk_owners();
 }
 
-/// The owner that takes over the author's host hands it the user's approval only once the gate
-/// gives its turn a slot: with none, the author's turn stays open for as long as the test looks.
+/// The change of role waits for the author's turn to end, and the owner that takes over the
+/// author's host then hands it the user's approval so it can. The test drives the author's host by
+/// hand while it looks, so the approval reaches nobody and the turn stays open for as long as it
+/// looks, whatever the machine does meanwhile. The gate cannot hold it back: an approval goes on
+/// with the slot its turn kept, though none is free
+/// (`an_approved_plan_reaches_claude_with_no_slot_free`).
 #[tokio::test]
 async fn an_author_still_in_its_turn_keeps_its_host_and_hands_over_once_it_rests() {
     let slice = Slice::new();
     let (driver, author) = approved_author(&slice);
+    slice.domain.sdk_owners().driven_by_hand.lock().unwrap().insert(author.clone());
     assert!(request_stage(&slice.domain));
-    gate(&slice.domain, 0);
     for _ in 0..2 {
         assert_eq!(look(&slice.domain).await.unwrap(), Phase::Draining, "the author has not ended its turn");
     }
     let lifecycle = Slice::lifecycle(&*slice.domain);
     assert!(lifecycle.turn().is_some());
-    assert!(lifecycle.answer_goes_on(), "the approval waits for a slot of the gate");
+    assert!(lifecycle.answer_goes_on(), "the approval has not reached the author's turn");
     assert_eq!(stage_steps(&slice), ["requested", "draining"]);
     assert!(!ended_since_admitted(&slice.domain), "its host is not stopped");
-    assert!(slice.domain.owns_sdk_host(&author), "the change of role takes over the author's host so its turn can end");
+    slice.domain.sdk_owners().driven_by_hand.lock().unwrap().remove(&author);
     drop(driver);
-    gate(&slice.domain, 6);
-    let home = slice.domain.home().to_path_buf();
-    crate::admission::pass(&*slice.domain, &home).await.unwrap();
+    assert_eq!(look(&slice.domain).await.unwrap(), Phase::Draining);
+    assert!(slice.domain.owns_sdk_host(&author), "the change of role takes over the author's host so its turn can end");
     handed_over(&slice, &slice.domain).await;
     assert_eq!(admissions(&slice.domain), 2);
     slice.domain.stop_sdk_owners();
@@ -590,7 +592,7 @@ async fn an_author_that_rested_before_its_change_of_role_started_hands_the_imple
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover.packet/record-by-path
+// spec: stage-handover/packet/record-by-path [unit]
 #[tokio::test]
 async fn the_implementer_starts_from_the_tasks_record_without_a_word_of_the_authors_conversation() {
     let slice = Slice::new();
@@ -661,8 +663,8 @@ async fn handed_over_nth(slice: &Slice, nth: usize) {
     changes.until("the publication of the change of role's end", || slice.domain.read().state().revision >= ended).await;
 }
 
-// spec: stage-handover.packet/large-task-hands-over
-// spec: stage-handover.packet/uncommitted-specs-in-task-folder
+// spec: stage-handover/packet/large-task-hands-over [unit]
+// spec: stage-handover/packet/uncommitted-specs-in-task-folder [unit]
 #[tokio::test]
 async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_implementer() {
     let slice = Slice::new();
@@ -709,8 +711,8 @@ async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_im
     assert_eq!(state.tasks[&task].selection.as_ref().and_then(|selection| selection.effective.as_ref()).map(|model| model.model.model.as_str()), Some("claude-fixture"),
         "the implementer starts on the model with no window in its catalog");
     let prompt = last_implementer_prompt(&slice);
-    for at in 0..11 {
-        assert!(prompt.contains(&items[at].subject) && prompt.contains(&reasoning(at)), "unmet validation {at} reaches the implementer whole: {}", prompt.chars().take(4000).collect::<String>());
+    for (at, item) in items.iter().enumerate().take(11) {
+        assert!(prompt.contains(&item.subject) && prompt.contains(&reasoning(at)), "unmet validation {at} reaches the implementer whole: {}", prompt.chars().take(4000).collect::<String>());
     }
     assert!(prompt.len() < 60_000, "the packet no longer holds the plan or the specs: {} bytes", prompt.len());
     for spec in &specs {
@@ -723,7 +725,7 @@ async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_im
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover.packet/retry-after-size-refusal
+// spec: stage-handover/packet/retry-after-size-refusal [unit]
 #[tokio::test]
 async fn trying_again_a_handover_refused_for_its_size_starts_the_implementer() {
     let slice = Slice::new();
@@ -770,7 +772,7 @@ fn untouched_while_continued(slice: &Slice, steps: &[String]) {
     assert_eq!(stage_steps(slice), steps, "no step of a change of role ran");
 }
 
-// spec: task-flow.continuation/no-change-of-role-while-continued
+// spec: task-flow/continuation/no-change-of-role-while-continued [unit]
 #[tokio::test]
 async fn the_look_for_owed_changes_of_role_skips_a_continued_original() {
     let slice = Slice::new();
@@ -819,7 +821,7 @@ async fn died_after(slice: &Slice, died: Phase) {
     *slice.domain.selection_changes().crash_at.lock().unwrap() = None;
 }
 
-// spec: task-flow.cancel/started-change-aborted
+// spec: task-flow/cancel/started-change-aborted [unit]
 #[tokio::test]
 async fn a_cancel_aborts_a_change_of_role_in_any_phase_before_the_new_agent_is_admitted() {
     for reached in [Phase::Requested, Phase::Draining, Phase::SourceFenced, Phase::ContextReady] {
@@ -857,7 +859,7 @@ async fn a_cancel_aborts_a_change_of_role_in_any_phase_before_the_new_agent_is_a
     }
 }
 
-// spec: task-flow.cancel/admitted-agent-stopped
+// spec: task-flow/cancel/admitted-agent-stopped [unit]
 #[tokio::test]
 async fn a_cancel_after_the_new_agent_was_admitted_closes_the_new_agent() {
     let slice = Slice::new();
@@ -880,7 +882,7 @@ async fn a_cancel_after_the_new_agent_was_admitted_closes_the_new_agent() {
     slice.domain.stop_sdk_owners();
 }
 
-// spec: task-flow.cancel/restart-keeps-cancel
+// spec: task-flow/cancel/restart-keeps-cancel [unit]
 #[tokio::test]
 async fn a_cancel_before_a_restart_still_aborts_the_change_of_role_once_alondra_resumes_it() {
     let slice = Slice::new();
@@ -898,3 +900,287 @@ async fn a_cancel_before_a_restart_still_aborts_the_change_of_role_once_alondra_
 }
 #[path = "implementer_trial_tests.rs"]
 mod implementer_trial_tests;
+
+// ---- A new session for every round ----
+
+const HEAD1: &str = "1111111111111111111111111111111111111111";
+const HEAD2: &str = "2222222222222222222222222222222222222222";
+
+/// The implementer the author handed over to, at work in session `s1` of the scenarios.
+async fn implementing(slice: &Slice) -> AgentId {
+    handing_over(slice).await;
+    handed_over(slice, &slice.domain).await;
+    slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().expect("the implementer holds the task")
+}
+
+/// The session `agent` ran in ended for good: another agent holds the task, and no host of it
+/// is left to take a message.
+fn left(slice: &Slice, agent: &AgentId) {
+    let state = slice.domain.state().unwrap();
+    let task = &state.tasks[&TaskId::from(TASK)];
+    assert_ne!(task.agent_id.as_ref(), Some(agent), "a new session holds the task");
+    assert!(!slice.domain.owns_sdk_host(agent), "no host of {agent} is left to take a message");
+    assert!(task.stages.runs.last().is_some_and(|run| &run.agent != agent));
+    let starts = slice.starts();
+    let (newest, earlier) = starts.split_last().expect("a host started");
+    assert!(newest["resume"].is_null() && earlier.iter().all(|start| start["session"] != newest["session"]),
+        "the new agent starts a conversation of its own instead of resuming an earlier one: {starts:?}");
+}
+
+async fn within<T>(expected: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(std::time::Duration::from_secs(60), expected).await.expect("it happens within a minute")
+}
+
+/// The last packet a validator of the task started from, with its first input.
+fn last_validator_prompt(slice: &Slice) -> String {
+    slice.prompts().into_iter().rfind(|prompt| prompt.contains("You are the validator of this task"))
+        .unwrap_or_else(|| panic!("a validator is told its stage: {:?}", slice.prompts().iter().map(|prompt| prompt.chars().take(200).collect::<String>()).collect::<Vec<_>>()))
+}
+
+/// Every point of the fixture's plan, done.
+fn plan_done() -> Vec<ChecklistMark> {
+    ["1", "2"].into_iter().map(|item| ChecklistMark { item: item.into(), evidence: vec![Evidence { kind: EvidenceKind::Commit, value: HEAD1.into(), detail: None }] }).collect()
+}
+
+fn present_pr(slice: &Slice, by: &Actor, id: &str, head: &str) -> Vec<DeliveryTarget> {
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr-notes".into(), head: head.into() }];
+    slice.run(by, id, Command::PresentResult {
+        checklist: plan_done(), attachments: vec![], task_id: TASK.into(), interaction_id: id.into(), body: "The release notes are renamed".into(),
+        targets: targets.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the renamed notes", &[], true),
+    });
+    targets
+}
+
+/// What Alondra read of `commit` before its delivery: nothing left to validate on it.
+fn read(slice: &Slice, commit: &str) {
+    slice.run(&system(), &format!("reading-{commit}"), Command::RecordCommitReading { task_id: TASK.into(), reading: alondra_domain_model::CommitReading {
+        commit: commit.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![],
+        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
+}
+
+fn register_pr(slice: &Slice, head: &str) {
+    slice.run(&assigned(slice), "register", Command::RegisterPr {
+        task_id: TASK.into(), pr_id: "pr-notes".into(), host: "github.com".into(), repository: "example/notes".into(),
+        number: 7, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
+    });
+}
+
+// spec: stage-handover/fresh-session/sent-back-new-implementer [unit]
+#[tokio::test]
+async fn work_a_validator_sent_back_starts_a_new_implementer_session_with_the_failed_validations_whole() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    let s1 = implementing(&slice).await;
+    let item = ValidationItem { subject: "notes.rename/title".into(), kind: ValidationKind::Adequate, inputs: "sha256:title".into() };
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { task_id: task.clone(), head: HEAD.into(), items: vec![item.clone()], scope: vec![], unpassed: vec![] });
+    assert!(request_stage(&slice.domain), "a validator takes over");
+    handed_over_nth(&slice, 2).await;
+    let validator = assigned(&slice);
+    let reasoning = "The test never reads the renamed file's title";
+    slice.run(&validator, "unmet", Command::RecordValidation { task_id: task.clone(), subject: item.subject.clone(), check: item.kind, verdict: ValidationVerdict::Unmet,
+        reasoning: Some(reasoning.into()), nearest_wrong: None, output: None, evidence: vec![], inputs: item.inputs.clone(), listed: None, head: None });
+    slice.run(&validator, "send-back", Command::EndValidation { task_id: task.clone(), findings: "The title of the notes is not checked".into() });
+    assert!(request_stage(&slice.domain), "the work goes back to an implementer");
+    handed_over_nth(&slice, 3).await;
+    left(&slice, &s1);
+    let state = slice.domain.state().unwrap();
+    assert_eq!(state.tasks[&task].stages.role(), Some(ExecutionRole::Implementer));
+    assert_eq!(state.tasks[&task].stages.runs.iter().filter(|run| run.agent == s1).count(), 1, "session s1 never runs again");
+    let prompt = last_implementer_prompt(&slice);
+    for whole in ["The validator sent your work back (round 1)", "notes.rename/title", reasoning, "The title of the notes is not checked"] {
+        assert!(prompt.contains(whole), "{whole}: {prompt}");
+    }
+    slice.domain.stop_sdk_owners();
+}
+
+// spec: stage-handover/fresh-session/returned-after-delivery-new-implementer [unit]
+#[tokio::test]
+async fn work_that_comes_back_after_its_implementer_delivered_it_starts_a_new_implementer_session() {
+    let back = "Name the release in the title";
+    for (instruction, merge_failure, came) in [
+        (Instruction::Changes, None, "The user asked for changes on the delivered work."),
+        (Instruction::Conflicts, None, "Alondra found conflicts between the delivered pull request and its base branch."),
+        (Instruction::Conflicts, Some(MergeFailure { number: 7, reason: "review required".into() }), "Alondra could not merge pull request #7: review required."),
+    ] {
+        let slice = Slice::new();
+        let task: TaskId = TASK.into();
+        let s1 = implementing(&slice).await;
+        register_pr(&slice, HEAD1);
+        read(&slice, HEAD1);
+        let targets = present_pr(&slice, &assigned(&slice), "final", HEAD1);
+        let by = if instruction == Instruction::Changes { user() } else { system() };
+        slice.run(&by, "back", Command::SubmitFeedback { attachments: vec![], presentation_id: "final".into(), targets, body: back.into(), instruction, merge_failure: merge_failure.clone() });
+        assert!(request_stage(&slice.domain), "a new implementer takes what came back: {came}");
+        handed_over_nth(&slice, 2).await;
+        left(&slice, &s1);
+        let state = slice.domain.state().unwrap();
+        assert_eq!(state.tasks[&task].stages.role(), Some(ExecutionRole::Implementer));
+        assert_eq!(state.tasks[&task].stages.handover, None);
+        let prompt = last_implementer_prompt(&slice);
+        assert!(prompt.contains("## Delivered work came back") && prompt.contains(came) && prompt.contains(back), "the packet says what came back: {prompt}");
+        slice.domain.stop_sdk_owners();
+    }
+}
+
+// spec: stage-handover/fresh-session/moved-head-new-validator [unit]
+#[tokio::test]
+async fn a_validator_whose_delivered_pull_request_moved_is_replaced_by_a_new_session_on_the_new_commit() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    implementing(&slice).await;
+    register_pr(&slice, HEAD1);
+    let item = ValidationItem { subject: "notes.rename/title".into(), kind: ValidationKind::Suite, inputs: "sha256:title".into() };
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { task_id: task.clone(), head: HEAD.into(), items: vec![item.clone()], scope: vec![], unpassed: vec![] });
+    assert!(request_stage(&slice.domain), "a validator takes over");
+    handed_over_nth(&slice, 2).await;
+    let v1 = slice.domain.state().unwrap().tasks[&task].agent_id.clone().unwrap();
+    let validator = assigned(&slice);
+    slice.run(&validator, "met", Command::RecordValidation { task_id: task.clone(), subject: item.subject.clone(), check: item.kind, verdict: ValidationVerdict::Met,
+        reasoning: None, nearest_wrong: None, output: Some("test result: ok. 3 passed".into()), evidence: vec![], inputs: item.inputs.clone(), listed: None, head: None });
+    read(&slice, HEAD1);
+    present_pr(&slice, &validator, "validated", HEAD1);
+    slice.run(&system(), "moved", Command::ObservePrState { pr_id: "pr-notes".into(), head: HEAD2.into(), base: "main".into(), state: PrState::Open, merged_head: None });
+    assert!(request_stage(&slice.domain), "a new validator takes the moved commit");
+    handed_over_nth(&slice, 3).await;
+    left(&slice, &v1);
+    let state = slice.domain.state().unwrap();
+    assert_eq!(state.tasks[&task].stages.role(), Some(ExecutionRole::Validator));
+    let round = state.tasks[&task].validation.current().unwrap();
+    assert_eq!((round.state, round.head.as_str()), (RoundState::Validating, HEAD2), "the new validator validates commit c2");
+    let prompt = last_validator_prompt(&slice);
+    assert!(prompt.contains(&format!("received commit {HEAD2}")) && prompt.contains(&format!("Validate commit {HEAD2}")), "{prompt}");
+    slice.domain.stop_sdk_owners();
+}
+
+// spec: stage-handover/fresh-session/unstaged-returned-new-session [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn delivered_work_that_comes_back_to_a_task_without_stages_starts_a_new_session_from_its_records() {
+    use crate::sdk_owner::step_fixtures::release::{enable, tell};
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    enable(&slice);
+    claude_ready(&slice);
+    slice.run(&system(), "stages", Command::RecordTaskStages { task_id: task.clone(), staged: false, reason: "Simple work".into(), selections: BTreeMap::new() });
+    let mut driver = start_bound(slice.domain.clone(), &slice.backend, Launch {
+        task: task.clone(), name: "Release notes".into(), directory: slice.worktree.to_str().unwrap().into(), prompt: TOLD.into(), plugin: slice.plugin.clone(),
+        options: LaunchOptions { provider: Provider::Claude, model: Some("claude-fixture".into()), effort: Some("high".into()), selection: Some(super::release_tests::claude_selection()), ..LaunchOptions::default() },
+        model: None, account: AccountId::default_account(),
+    }, capabilities(), None, None).unwrap();
+    slice.settle(&mut driver);
+    let s1 = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
+    let node = Actor::Agent { agent_id: driver.agent().clone() };
+    let targets = vec![DeliveryTarget::Text { text: "The notes".into() }];
+    slice.run(&node, "deliver", Command::PresentResult {
+        checklist: vec![], attachments: vec![], task_id: task.clone(), interaction_id: "final".into(), body: "The release notes are renamed".into(),
+        targets: targets.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the renamed notes", &[], true),
+    });
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    let back = "Mention the new settings too";
+    slice.run(&user(), "send-back", Command::SubmitFeedback { attachments: vec![], presentation_id: "final".into(), targets, body: back.into(), instruction: Instruction::Changes, merge_failure: None });
+    assert!(slice.domain.state().unwrap().tasks[&task].stages.returned, "the changes owe a new session");
+    tell(&slice, TASK, back).await;
+    let mut changed = slice.domain.subscribe();
+    let reached = async {
+        loop {
+            let open = slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_some();
+            let pending = slice.domain.state().unwrap().tasks[&task].pending_selection.is_some();
+            if !open && !pending && slice.prompts().last().is_some_and(|prompt| prompt.ends_with(back)) { break }
+            if open {
+                match crate::provider_transition::advance(&runtime(&slice.domain), &task).await {
+                    Ok(_) => {}
+                    Err(error) if error.code == "selection_transition" => {}
+                    Err(error) => panic!("advancing the new session: {error:?}"),
+                }
+            }
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+        }
+    };
+    if tokio::time::timeout(std::time::Duration::from_secs(60), reached).await.is_err() {
+        panic!("the changes never reached a session: {:?}", slice.prompts());
+    }
+    slice.domain.stop_sdk_owners();
+    let starts = slice.starts();
+    let last = starts.last().unwrap();
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    assert!(last["resume"].is_null() && last["session"].as_str() != Some(s1.as_str()), "a new session, not s1 resumed: {starts:?}");
+    let prompt = slice.prompts().last().unwrap().clone();
+    assert!(prompt.contains("Work you delivered came back, so this round starts in a new session"), "{prompt}");
+    assert!(prompt.contains(&task_file(&slice, "task-records.md").display().to_string()), "the new session goes on from the task's records: {prompt}");
+    let state = slice.domain.state().unwrap();
+    assert!(!state.tasks[&task].stages.returned, "the new session's turn took it");
+}
+
+/// The one message `outcome` tells `agent`.
+fn told_to(outcome: &alondra_domain_model::CommandOutcome, agent: &AgentId) -> String {
+    let told: Vec<_> = outcome.effects.iter().filter_map(|effect| match effect {
+        alondra_domain_model::DomainEffect::NotifyAgent { agent_id, message, .. } if agent_id == agent => Some(message.clone()),
+        _ => None,
+    }).collect();
+    let [message] = told.try_into().unwrap_or_else(|told| panic!("{agent} is told one message: {told:?}"));
+    message
+}
+
+/// Delivers to the task's node what the domain told it, as Alondra does with a notification.
+async fn deliver(slice: &Slice, id: &str, message: &str) {
+    crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), crate::node_push::ALONDRA, message, id, false).unwrap();
+    crate::sdk_owner::step_fixtures::release::gate_look(slice).await;
+}
+
+// spec: stage-handover/fresh-session/same-round-same-session [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn inside_a_round_answers_messages_and_a_resume_after_a_pause_reach_the_same_session() {
+    use crate::sdk_owner::step_fixtures::release::{close_resting_hosts, tell};
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    let s1 = implementing(&slice).await;
+    let mut changes = Changes::of(&slice.domain);
+    changes.until("the implementer's rest", || rests(&slice.domain)).await;
+    let session = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
+    let generation = Slice::lifecycle(&*slice.domain).generation();
+    let same = |what: &str| {
+        let state = slice.domain.state().unwrap();
+        assert_eq!(state.tasks[&task].agent_id.as_ref(), Some(&s1), "{what} reaches s1");
+        assert!(state.tasks[&task].stages.handover.is_none() && !state.tasks[&task].stages.returned, "{what} owes no new session");
+        assert_eq!(Slice::lifecycle(&*slice.domain).generation(), generation, "{what} starts no new execution");
+        assert!(slice.starts().iter().skip(2).all(|start| start["session"].as_str() == Some(session.as_str())), "{what} goes on in session s1: {:?}", slice.starts());
+        assert!(!request_stage(&slice.domain), "{what} owes no change of role");
+    };
+
+    slice.run(&Actor::Agent { agent_id: s1.clone() }, "implementer-asks", Command::AskQuestion {
+        attachments: vec![], interaction_id: "q-notes-name".into(), scope: Scope::Task { task_id: task.clone() }, recipient: Recipient::User,
+        body: "Which name do the release notes take?".into(), blocking: true,
+        options: vec![QuestionOption { id: "changes".into(), label: "CHANGES.md".into(), description: None },
+            QuestionOption { id: "history".into(), label: "HISTORY.md".into(), description: None }],
+        card: CardSpec::new(CardKind::Decide, "Choose the release notes name").why("The plan leaves it open"),
+    });
+    slice.run(&user(), "answer-name", Command::AnswerQuestion { attachments: vec![], interaction_id: "q-notes-name".into(), option_id: "history".into(), inputs: BTreeMap::new() });
+    tell(&slice, TASK, "The user answered: HISTORY.md").await;
+    within(super::until_last_prompt_ends_with(&slice.domain, &slice.hosts, "The user answered: HISTORY.md")).await;
+    same("the user's answer to its card");
+
+    slice.task("t-other");
+    slice.run(&Actor::Agent { agent_id: s1.clone() }, "implementer-waits", Command::WaitForTasks { task_id: task.clone(), tasks: BTreeSet::from(["t-other".into()]) });
+    let ended = slice.try_run(&Actor::Orchestrator { generation: 0 }, "other-cancelled", Command::CancelTask { task_id: "t-other".into(), reason: Some("No longer needed".into()) }).unwrap();
+    let wait_ended = told_to(&ended, &s1);
+    deliver(&slice, "wait-ended", &wait_ended).await;
+    within(super::until_last_prompt_ends_with(&slice.domain, &slice.hosts, &wait_ended)).await;
+    same("the end of a wait");
+
+    slice.run(&Actor::Agent { agent_id: s1.clone() }, "implementer-runs", Command::RunCommands { task_id: task.clone(), interaction_id: "t-run-1".into(),
+        commands: vec![alondra_domain_model::command_runs::CommandToRun { arguments: vec!["make".into(), "lint".into()], time_limit_minutes: None }] });
+    slice.run(&system(), "command-started", Command::RecordCommandStarted { task_id: task.clone(), run: "t-run-1".into(), index: 0, boot: "boot-1".into(), at_ms: 1_000 });
+    let ended = slice.try_run(&system(), "command-ended", Command::RecordCommandEnded { task_id: task.clone(), run: "t-run-1".into(), index: 0,
+        end: alondra_domain_model::command_runs::CommandEnd::Exited { code: 0, millis: 60_000, tail: "clean".into(), output: String::new() } }).unwrap();
+    let commands_ended = told_to(&ended, &s1);
+    assert!(commands_ended.contains("`make lint`: exit 0"), "{commands_ended}");
+    deliver(&slice, "commands-ended", &commands_ended).await;
+    within(super::until_last_prompt_ends_with(&slice.domain, &slice.hosts, &commands_ended)).await;
+    same("the end of the commands it handed to Alondra");
+
+    close_resting_hosts(&slice.domain, &[TASK]).await;
+    tell(&slice, TASK, "Go on: the Mac has room again.").await;
+    within(super::until_last_prompt_ends_with(&slice.domain, &slice.hosts, "Go on: the Mac has room again.")).await;
+    assert_eq!(slice.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()), "the host after the pause resumes s1: {:?}", slice.starts());
+    same("the resume after a pause");
+    slice.domain.stop_sdk_owners();
+}

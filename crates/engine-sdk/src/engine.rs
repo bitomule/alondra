@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! What the owners of the SDK hosts and the launching of tasks ask of the rest of the engine,
 //! through the ports the daemon wires, each bound to the runtime they run in: `SdkEngine`, and what
 //! they share with the gate (`AdmissionEngine`), the orchestrator (`OrchestratorEngine`) and the task
@@ -233,6 +234,14 @@ impl<'a> Engine<'a> {
         self.worktrees().release_idle(self.runtime, task).await
     }
 
+    pub async fn relocate_worktrees(&self, task: &TaskId, root: &alondra_core::options::WorktreesRoot) -> anyhow::Result<usize> {
+        self.worktrees().relocate(self.runtime, task, root).await
+    }
+
+    pub async fn finish_worktree_relocations(&self) -> anyhow::Result<()> {
+        self.worktrees().finish_relocations(self.runtime).await
+    }
+
     pub async fn restore_idle_worktrees(&self, task: &TaskId) -> anyhow::Result<Option<String>> {
         self.worktrees().restore_idle(self.runtime, task).await
     }
@@ -287,8 +296,12 @@ impl<'a> Engine<'a> {
     }
 }
 
-/// Whether no Claude process of `task` can be reading its worktree until something wakes it.
+/// Whether no Claude process of `task`, nor a command of its node, can be using its worktree until
+/// something wakes it.
 fn waits_without_agent(state: &DomainState, task: &Task, at_start: bool) -> bool {
+    if state.commands_use_worktree(&task.id) {
+        return false;
+    }
     let Some(agent) = &task.agent_id else { return at_start || task.started };
     if at_start && state.paused_nodes().contains_key(agent) {
         return true;

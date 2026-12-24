@@ -25,14 +25,14 @@ async fn locked_task_worktree(task: &str) -> (tempfile::TempDir, std::path::Path
     (root, worktree)
 }
 
-// spec: task-close.open-task-lock/new-worktree-locked
+// spec: task-close/open-task-lock/new-worktree-locked [unit]
 #[tokio::test]
 async fn the_macs_git_lists_the_worktree_of_an_open_task_locked_with_its_reason() {
     let (_root, worktree) = locked_task_worktree("t-a").await;
     assert!(shows_lock(&repository_of(&worktree), "t-a"), "{}", listing(&repository_of(&worktree)));
 }
 
-// spec: task-close.open-task-lock/new-worktree-locked
+// spec: task-close/open-task-lock/new-worktree-locked [unit]
 #[tokio::test]
 async fn a_worktree_made_for_a_task_is_locked_by_the_command_that_makes_it() {
     let root = tempfile::tempdir().unwrap();
@@ -45,7 +45,7 @@ async fn a_worktree_made_for_a_task_is_locked_by_the_command_that_makes_it() {
     assert!(made.dir().join(".git").is_file());
 }
 
-// spec: task-close.open-task-lock/new-worktree-locked
+// spec: task-close/open-task-lock/new-worktree-locked [unit]
 #[tokio::test]
 async fn a_worktree_made_for_a_task_with_no_branch_yet_is_locked_with_its_reason() {
     let root = tempfile::tempdir().unwrap();
@@ -56,7 +56,7 @@ async fn a_worktree_made_for_a_task_with_no_branch_yet_is_locked_with_its_reason
     assert!(made.dir().join(".git").is_file());
 }
 
-// spec: task-close.open-task-lock/lock-refuses-forced-remove
+// spec: task-close/open-task-lock/lock-refuses-forced-remove [unit]
 #[tokio::test]
 async fn a_locked_worktree_refuses_a_forced_removal_and_stays_on_disk() {
     let (_root, worktree) = locked_task_worktree("t-a").await;
@@ -67,7 +67,7 @@ async fn a_locked_worktree_refuses_a_forced_removal_and_stays_on_disk() {
     assert!(shows_lock(&repository, "t-a"));
 }
 
-// spec: task-close.open-task-lock/lock-refuses-forced-remove
+// spec: task-close/open-task-lock/lock-refuses-forced-remove [unit]
 #[tokio::test]
 async fn pruning_keeps_the_record_of_a_locked_worktree_whose_folder_is_gone() {
     let (_root, worktree) = locked_task_worktree("t-a").await;
@@ -77,7 +77,7 @@ async fn pruning_keeps_the_record_of_a_locked_worktree_whose_folder_is_gone() {
     assert!(listing(&repository).contains("t-a"), "{}", listing(&repository));
 }
 
-// spec: task-close.open-task-lock/existing-worktrees-locked
+// spec: task-close/open-task-lock/existing-worktrees-locked [unit]
 #[tokio::test]
 async fn locking_a_worktree_the_previous_version_made_locks_it_once_and_leaves_another_lock_alone() {
     let root = tempfile::tempdir().unwrap();
@@ -95,7 +95,7 @@ async fn locking_a_worktree_the_previous_version_made_locks_it_once_and_leaves_a
     assert!(listing(&repository).lines().any(|line| line == "locked my own reason"), "{}", listing(&repository));
 }
 
-// spec: task-close.open-task-lock/recreated-worktree-locked
+// spec: task-close/open-task-lock/recreated-worktree-locked [unit]
 #[tokio::test]
 async fn a_worktree_made_again_after_its_folder_was_deleted_is_locked_even_when_git_kept_the_old_locked_record() {
     let (_root, worktree) = locked_task_worktree("t-a").await;
@@ -109,7 +109,7 @@ async fn a_worktree_made_again_after_its_folder_was_deleted_is_locked_even_when_
     assert_eq!(listing(&repository).matches("worktree ").count(), 2, "{}", listing(&repository));
 }
 
-// spec: task-close.open-task-lock/end-unlocks-and-removes
+// spec: task-close/open-task-lock/end-unlocks-and-removes [unit]
 #[tokio::test]
 async fn unlocking_a_locked_worktree_lets_git_remove_it() {
     let (_root, worktree) = locked_task_worktree("t-a").await;
@@ -127,7 +127,7 @@ fn gone_for_good(repository: &std::path::Path, worktree: &std::path::Path) {
     assert!(!repository.join(".git/worktrees/t-a").exists(), "git kept the record of the worktree");
 }
 
-// spec: task-close.open-task-lock/end-unlocks-and-removes
+// spec: task-close/open-task-lock/end-unlocks-and-removes [unit]
 #[tokio::test]
 async fn alondra_removes_a_locked_worktree_it_found_through_the_lock() {
     let (_root, worktree) = locked_task_worktree("t-a").await;
@@ -137,7 +137,7 @@ async fn alondra_removes_a_locked_worktree_it_found_through_the_lock() {
     gone_for_good(&repository, &worktree);
 }
 
-// spec: task-close.open-task-lock/end-unlocks-and-removes
+// spec: task-close/open-task-lock/end-unlocks-and-removes [unit]
 #[tokio::test]
 async fn cancelling_a_task_removes_its_locked_worktree_and_git_forgets_it() {
     let (_root, worktree) = locked_task_worktree("t-a").await;
@@ -148,7 +148,7 @@ async fn cancelling_a_task_removes_its_locked_worktree_and_git_forgets_it() {
     gone_for_good(&repository, &worktree);
 }
 
-// spec: task-close.open-task-lock/end-unlocks-and-removes
+// spec: task-close/open-task-lock/end-unlocks-and-removes [unit]
 #[tokio::test]
 async fn accepting_a_merged_delivery_removes_the_locked_worktree_the_task_made() {
     let (_root, worktree) = locked_task_worktree("t-a").await;
@@ -159,7 +159,7 @@ async fn accepting_a_merged_delivery_removes_the_locked_worktree_the_task_made()
     gone_for_good(&repository, &worktree);
 }
 
-// spec: task-close.open-task-lock/end-unlocks-and-removes
+// spec: task-close/open-task-lock/end-unlocks-and-removes [unit]
 #[tokio::test]
 async fn a_task_that_ends_because_its_work_is_merged_removes_the_locked_worktree_it_recorded() {
     let (_root, worktree) = locked_task_worktree("t-a").await;
@@ -170,7 +170,7 @@ async fn a_task_that_ends_because_its_work_is_merged_removes_the_locked_worktree
     gone_for_good(&repository, &worktree);
 }
 
-// spec: task-close.open-task-lock/kept-worktree-unlocked
+// spec: task-close/open-task-lock/kept-worktree-unlocked [unit]
 #[tokio::test]
 async fn unlocking_a_worktree_the_user_keeps_leaves_it_on_disk_without_a_lock() {
     let (_root, worktree) = locked_task_worktree("t-a").await;

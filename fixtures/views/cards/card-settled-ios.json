@@ -4,10 +4,10 @@
   "view": "settled_card",
   "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
   "client": "ios",
-  "version": "vfb3f7c35ddfc368c",
+  "version": "ve5dd335e427c4592",
   "cursor": "cursor-1",
   "status": {
-    "version": "va93a56b0970e0c1d",
+    "version": "v9d11dc352e108840",
     "summary": "1 question · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -48,17 +48,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

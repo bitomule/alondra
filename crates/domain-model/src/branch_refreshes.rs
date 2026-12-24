@@ -1,3 +1,4 @@
+// implements: branch-update
 //! A pull request brought up to date with its base by Alondra itself (machine M-GH-14). The update
 //! is recorded before it is pushed so that the first reading of the provider that reports the new
 //! head recognizes it and carries the delivery and the authorization to merge to it.
@@ -126,11 +127,25 @@ impl DomainState {
 
 /// What a node is told when Alondra brought its pull request up to date with `base` at `head` and
 /// `what` no longer holds there: no conflict is left, only what to validate again.
-pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str, what: &str) -> String {
+pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str, what: &str, shared_ledger: bool) -> String {
+    let validate = if shared_ledger {
+        "Run `alondra spec run` there and validate only that again with ready_for_validation: there is nothing to commit. Then"
+    } else {
+        "Validate only that again with ready_for_validation, commit the ledger, and"
+    };
     format!(
-        "Alondra brought pull request #{number} ({url}) up to date with {base} itself, taking {base}'s version of the derived files: its branch \
-         is now at {head}, and there is nothing to resolve. If your worktree is not there, run `git fetch origin` and check that commit out. {what} Validate only that again with ready_for_validation, commit the \
-         ledger, and present the result again with present_result and head {head}."
+        "Alondra brought pull request #{number} ({url}) up to date with {base} itself: its branch \
+         is now at {head}, and there is nothing to resolve. If your worktree is not there, run `git fetch origin` and check that commit out. {what} {validate} \
+         present the result again with present_result and head {head}."
+    )
+}
+
+/// What a node is told when Alondra brought its pull request up to date with `base` at `head`, ran the
+/// tests that update left without a result, and they did not pass: `what` says how they ended.
+pub fn refreshed_but_tests_failed_text(number: u64, url: &str, base: &str, head: &str, what: &str) -> String {
+    format!(
+        "Alondra brought pull request #{number} ({url}) up to date with {base} itself: its branch and your worktree are now at {head}, and there is \
+         nothing to resolve.\n{what}\nFix what the tests found, commit, run them with alondra spec run, and present the result again with present_result."
     )
 }
 

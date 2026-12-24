@@ -815,3 +815,15 @@ async fn a_read_never_waits_for_a_writer_but_a_write_does() {
     let written = tokio::time::timeout(Duration::from_secs(5), write).await.unwrap().unwrap();
     assert_eq!(f.phone.opened(&written["response"])["body"]["outcome"], "applied");
 }
+
+#[test]
+fn a_relay_that_was_connected_and_is_not_any_more_is_logged_as_lost() {
+    use iroh_endpoint::{RelayChange, relay_change};
+    let was_connected = (true, None);
+    let was_not_connected = (false, None);
+    assert_eq!(relay_change(Some(&was_connected), false, None), Some(RelayChange::Lost));
+    assert_eq!(relay_change(Some(&was_not_connected), false, None), None);
+    assert_eq!(relay_change(None, false, None), None);
+    assert_eq!(relay_change(Some(&was_not_connected), true, None), Some(RelayChange::Connected));
+    assert_eq!(relay_change(Some(&was_connected), false, Some("denied")), Some(RelayChange::Refused("denied")));
+}

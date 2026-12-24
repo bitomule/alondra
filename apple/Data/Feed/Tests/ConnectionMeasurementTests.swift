@@ -55,6 +55,28 @@ struct ConnectionMeasurementTests {
         #expect(ConnectionMeasurement.macReference(nil) == "this-mac")
     }
 
+    @Test func aRefusalKeepsTheReasonTheMacGave() async throws {
+        let body = Data(#"{"status":413,"body":{"error":"payload_too_large"}}"#.utf8)
+        let (operations, observed) = make([.success(.completed(status: 413, body: body))], route: .irohRelay)
+        let request = try APIRequest(endpoint: Endpoint<Data>.data(.get, path: ["capabilities"]), operationID: "read-1")
+        _ = try await operations.perform(request)
+        let only = try #require(observed.withLock { $0 }.first)
+        #expect(only.screen == nil)
+        #expect(only.reason == "payload_too_large")
+        #expect(only.status == 413)
+    }
+
+    @Test func onlyAPlainWordIsKeptAsAScreenOrAReason() {
+        #expect(RequestObservation.screen(of: "/views/home?protocol=1") == "home")
+        #expect(RequestObservation.screen(of: "/views/card:i-1?x=1") == "card")
+        #expect(RequestObservation.screen(of: "/actions") == "action")
+        #expect(RequestObservation.screen(of: "/views/Secret Name") == nil)
+        #expect(RequestObservation.screen(of: "/changes") == nil)
+        #expect(RequestObservation.reason(inBody: Data(#"{"error":"busy"}"#.utf8)) == "busy")
+        #expect(RequestObservation.reason(inBody: Data(#"{"error":"Disk /Users/ana full"}"#.utf8)) == nil)
+        #expect(RequestObservation.reason(inBody: Data("not json".utf8)) == nil)
+    }
+
     @Test func theStoreKeepsTheLatestAndReopensThem() async throws {
         let file = try TestFiles.directory().appending(path: "connection-measurements.jsonl")
         let store = ConnectionMeasurements(file: file, limit: 3, writesLog: false)

@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! The worktrees Claude Code made for the isolated subagents of a task's sessions, from the note it
 //! keeps of each: `projects/<folder>/<session>/subagents/agent-<id>.meta.json` in its config
 //! folder, with `worktreePath`, `worktreeBranch` and `spawnedWithWorktree`, nested subagents under
@@ -15,16 +16,31 @@ pub struct SubagentNotes {
 impl SessionWorktrees for SubagentNotes {
     fn made_by(&self, conversations: &Conversations<'_>) -> Vec<SessionWorktree> {
         let home = (self.claude_home)();
-        let mut sessions: Vec<String> = conversations.agent.map(str::to_owned).into_iter()
-            .chain(conversations.records.iter().filter_map(|record| crate::conversation_session(record)))
-            .collect();
-        sessions.sort();
-        sessions.dedup();
-        let mut made: Vec<_> = sessions.iter().flat_map(|session| noted(&home, session)).collect();
+        let mut made: Vec<_> = sessions_of(conversations).iter().flat_map(|session| noted(&home, session)).collect();
         made.sort();
         made.dedup();
         made
     }
+
+    fn follow(&self, conversations: &Conversations<'_>, from: &Path, to: &Path) -> Result<(), String> {
+        follow_conversations(&(self.claude_home)(), conversations, from, to)
+    }
+}
+
+/// Takes what the config folder `claude_home` keeps of `conversations`, which ran in `from`, to where
+/// it keeps those of `to`.
+pub fn follow_conversations(claude_home: &Path, conversations: &Conversations<'_>, from: &Path, to: &Path) -> Result<(), String> {
+    crate::session_folders::follow(claude_home, &sessions_of(conversations), from, to)
+}
+
+fn sessions_of(conversations: &Conversations<'_>) -> Vec<String> {
+    let mut sessions: Vec<String> = conversations.agent.map(str::to_owned).into_iter()
+        .chain(conversations.records.iter().filter_map(|record| crate::conversation_session(record)))
+        .filter(|session| !session.is_empty() && session.len() <= 64 && session.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        .collect();
+    sessions.sort();
+    sessions.dedup();
+    sessions
 }
 
 /// What Claude Code noted of the isolated subagents session `session` ran. Links and anything but

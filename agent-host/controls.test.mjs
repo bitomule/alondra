@@ -19,7 +19,7 @@ try {
     assert.deepEqual(owner.hello.capabilities, [...HOST_CAPABILITIES]);
     assert.deepEqual(owner.hello.capabilities, ['streaming_input', 'exact_decisions', 'owner_attach', 'commit_ack', 'interrupt', 'force_stop', 'set_model', 'set_permission_mode', 'mcp_status', 'mcp_reconnect', 'mcp_sign_in', 'mcp_clear_auth', 'host_state']);
 
-    // spec: task-flow.host-state/reports-on-attach-and-when-asked
+    // spec: task-flow/host-state/reports-on-attach-and-when-asked [unit]
     const attached = await owner.event('host_state');
     assert.deepEqual(attached.body.observation, { type: 'host_state', turn_open: false, native: 'unstarted', outstanding_inputs: [], offered_inputs: [], open_decisions: [], idle: false }, 'the host says its state as soon as its owner attaches');
     const asked = await owner.command({ type: 'report' });
@@ -29,6 +29,9 @@ try {
 
     assert.deepEqual((await owner.command({ type: 'mcp_status' })).outcome, { status: 'rejected', code: 'session_absent', message: 'No Claude session is running on this host' }, 'a control before the launch is refused');
     assert.deepEqual(controls(host), [], 'and never reaches Claude');
+
+    assert.deepEqual((await owner.command({ type: 'interrupt' })).outcome, { status: 'rejected', code: 'session_absent', message: 'No Claude session is running on this host' }, 'an interrupt that reaches a host whose session never opened has no turn to stop and never ends the host');
+    assert.deepEqual(controls(host), [], 'and never reaches Claude either');
 
     const launch = await owner.command({ type: 'start', cwd: host.config.native.cwd, input_id: input(1), prompt: 'first prompt' });
     assert.deepEqual(launch.outcome, { status: 'accepted', phase: 'offered' }, host.stderr());
@@ -92,6 +95,25 @@ try {
     await sdk(owner, 'status', (payload) => payload.subtype === 'compact_boundary');
     await sdk(owner, 'result', (payload) => payload.subtype === 'success' && payload.user_message_uuids?.includes(input(3)));
     assert.equal(lines(host.capture + '.prompts').at(-1), '/compact', 'compaction is an ordinary input');
+  }
+  {
+    // A control that reaches a resting node starts its Claude anew, which lists its servers
+    // connecting at first: the host answers how they are once they settle, or a server that
+    // signed in meanwhile would read as never connected.
+    for (const control of [{ type: 'mcp_status' }, { type: 'mcp_reconnect', server: 'fixture' }]) {
+      const host = startHost(`connecting-${control.type}`, { nativeEnv: { FIXTURE_MCP_CONNECTING: '2' } });
+      const owner = await own(host);
+      assert.deepEqual((await owner.command({ type: 'start', cwd: host.config.native.cwd, input_id: input(1), prompt: 'first prompt' })).outcome, { status: 'accepted', phase: 'offered' }, host.stderr());
+      await sdk(owner, 'result');
+      const command = await owner.command(control);
+      assert.deepEqual(command.outcome, applied, control.type);
+      const result = await sdk(owner, 'control_result', (payload) => payload.command_id === command.id);
+      assert.deepEqual(result.body.observation.payload.servers, [
+        { name: 'fixture', status: 'connected' },
+        { name: 'linear', status: 'needs-auth', transport: 'http', url: 'https://mcp.linear.app/mcp' },
+      ], control.type);
+      assert.equal(controls(host).filter((asked) => asked.subtype === 'mcp_status').length, 3, 'read again while a server was still connecting');
+    }
   }
   for (const refusal of ['typed', 'untyped']) {
     const host = startHost(`control-${refusal}`, { nativeEnv: { FIXTURE_CONTROL_REFUSAL: refusal } });

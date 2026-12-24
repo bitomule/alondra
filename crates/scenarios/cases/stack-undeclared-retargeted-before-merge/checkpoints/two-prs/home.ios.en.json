@@ -225,17 +225,12 @@
           },
           {
             "id": "needs_you",
-            "label": "waiting for you",
+            "label": "in inbox",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "paused",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "waiting",
+            "id": "queued",
+            "label": "queued",
             "value": 0
           }
         ],
@@ -533,17 +528,12 @@
           },
           {
             "id": "needs_you",
-            "label": "waiting for you",
+            "label": "in inbox",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "paused",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "waiting",
+            "id": "queued",
+            "label": "queued",
             "value": 0
           }
         ],
@@ -668,17 +658,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

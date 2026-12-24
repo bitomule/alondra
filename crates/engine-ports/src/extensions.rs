@@ -7,7 +7,7 @@ use std::any::Any;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const SLOTS: usize = 16;
+const SLOTS: usize = 24;
 static TAKEN: AtomicUsize = AtomicUsize::new(0);
 
 pub trait Extension: Any + Send + Sync + Sized {

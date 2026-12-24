@@ -67,7 +67,7 @@ fn engine_alone(home: &Path, database: &Path, files: &dyn JournalFiles) -> Resul
     let runtime = open_engine_at(home, database, files)?;
     alondra_engine_doubles::machine::wire(runtime.ports(), alondra_daemon_support::watcher::claude_home);
     runtime.ports().provide::<dyn alondra_engine_ports::admission::AdmissionGate>(Arc::new(alondra_engine_doubles::gate::OpenGate::default()));
-    runtime.ports().provide::<dyn crate::hosts::SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts));
+    runtime.ports().provide::<dyn crate::hosts::SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts::default()));
     alondra_agent_runtime::wire(runtime.ports(), Default::default());
     alondra_provider_claude::wire(runtime.ports());
     alondra_provider_codex::wire(runtime.ports());
@@ -330,7 +330,12 @@ impl SdkEngine for Engine {
 
     fn feed(&self, runtime: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &alondra_provider_contract::OrderedObservation) {
         let Some(message) = read(live_message(runtime.ports(), provider, observation)) else { return };
-        crate::reports(runtime).host_said(runtime, provider, agent, &message);
+        let reports = crate::reports(runtime);
+        let before = reports.session(runtime, &agent.0).map_or(0, |session| session.successful_turns);
+        reports.host_said(runtime, provider, agent, &message);
+        if reports.session(runtime, &agent.0).is_some_and(|session| session.successful_turns > before) {
+            runtime.live().api_watch.network_answered(provider);
+        }
         if provider == Provider::Antigravity && matches!(message.get("method").and_then(serde_json::Value::as_str), Some("alondra/promptEnded" | "alondra/promptFailed")) {
             let account = runtime.read().state().tasks.values().find(|task| task.agent_id.as_ref() == Some(agent)).map(|task| task.account_key());
             if let Some(account) = account.filter(|account| account.provider == Provider::Antigravity) {

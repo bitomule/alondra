@@ -1,3 +1,4 @@
+// implements: task-close
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 #[path = "account_login.rs"]
@@ -21,7 +22,7 @@ use recheck::{Recheck, chosen};
 pub mod contradiction;
 pub use contradiction::{ContradictionRecord, HostReport, NativeRecord, OwnerEndCause, RecoveryRecord, UnappliedEvidence};
 pub use stall::{STALL_ATTEMPTS, STALL_CLOSE, STALL_INSTRUCT, STALL_TEXT_MAX, STALLED_PREFIX, UNSETTLED_RESPONDER, StallOutcome, UNSETTLED_AFTER_MERGE, UNSETTLED_DELIVERY, UNSETTLED_INSTRUCT, NOT_VALIDATED_RESULT, REVIEWED_AS_IS, STOPPED_CANCEL, STOPPED_GO_ON, STOPPED_REVIEW_AS_IS, is_stall_case, is_stopped_card, stalled_card_id};
-pub(in crate) use stall::{stalled_before, stalled_in_place_of};
+pub(in crate) use stall::{stall_case, stalled_before, stalled_in_place_of};
 pub mod turn_result;
 pub use turn_result::TurnResult;
 pub use plan_review::{PLAN_REVIEW_KEEP_PLANS, PLAN_REVIEW_PROBLEM_PREFIX, PLAN_REVIEW_REMIND, PlanReviewProblem};
@@ -412,6 +413,10 @@ and the task is in progress again. When the work is ready, present your result a
 pub fn delivery_withdrawn_base_moved(number: u64, base: &str) -> String {
     format!("Pull request #{number} now targets {base}, a branch your final delivery was not validated against, so that delivery was withdrawn \
 and the task is in progress again. Present your result again so its commit is read against that branch.")
+}
+pub fn opened_after_acceptance(number: u64) -> String {
+    format!("You opened pull request #{number} after the user accepted your result, so nobody reviewed it and the task \
+is in progress again. Present your final result with that pull request, or close it on GitHub if the work does not need it.")
 }
 pub fn delivery_replaced() -> String {
     "Your new final delivery replaces the one you presented before, which was withdrawn. Nothing else is needed \
@@ -912,7 +917,7 @@ impl DomainState {
             return Ok(());
         }
         let pending = self.interactions.values().find(|i| {
-            &i.author == author
+            self.acts_for(author, i)
                 && i.clarification.is_some()
                 && self.open(i)
                 && match (&i.scope, task) {
@@ -936,7 +941,7 @@ impl DomainState {
             return Ok(());
         }
         let open = self.interactions.values().find(|i| {
-            &i.author == author && i.blocking && i.card.kind.one_at_a_time() && self.open(i)
+            self.acts_for(author, i) && i.blocking && i.card.kind.one_at_a_time() && self.open(i)
                 && card.replaces.as_ref() != Some(&i.id)
                 && !(card.group.is_some() && card.group.as_ref().map(|g| &g.id) == i.card.group.as_ref().map(|g| &g.id))
         });
@@ -949,12 +954,25 @@ impl DomainState {
             None => Ok(()),
         }
     }
-    /// R6: only an open card of the same author is replaced.
+    /// Whether `author` acts on `card` as its author: it wrote it, or the card is a node's card of
+    /// a task `author` is the node of now. A node's card belongs to its task, so the session that
+    /// holds the task now lists, withdraws and replaces what an earlier session of it wrote, and is
+    /// held to the rules that card puts on its author. A card of another task, the orchestrator's
+    /// and Alondra's stay out of a node's reach.
+    pub fn acts_for(&self, author: &Author, card: &Interaction) -> bool {
+        &card.author == author
+            || match (author, &card.author, &card.scope) {
+                (Author::Agent { agent_id }, Author::Agent { .. }, Scope::Task { task_id }) =>
+                    self.tasks.get(task_id).is_some_and(|t| t.agent_id.as_ref() == Some(agent_id)),
+                _ => false,
+            }
+    }
+    /// R6: only an open card of the same author, or of the task its node holds now, is replaced.
     pub fn replaceable(&self, author: &Author, old: &InteractionId) -> Result<()> {
         let Some(x) = self.interactions.get(old) else {
             return refuse("not_found", "card.replaces", &format!("Card {old} does not exist: replace one of your open cards"));
         };
-        if &x.author != author {
+        if !self.acts_for(author, x) {
             return refuse("forbidden", "card.replaces", &format!("Card {old} is not yours: replace only your own cards"));
         }
         if self.holds.contains_key(old) {
@@ -986,13 +1004,13 @@ impl DomainState {
             .map(|i| i.id.clone())
             .collect()
     }
-    /// The open cards a reader may replace: the node's on its Task, or the orchestrator's own,
-    /// oldest first.
+    /// The open cards a reader may replace: the node's on its Task, whichever of the Task's sessions
+    /// wrote them, or the orchestrator's own, oldest first.
     pub fn open_cards(&self, reader: &Actor, task: Option<&TaskId>) -> Vec<&Interaction> {
         let mut cards: Vec<&Interaction> = self.interactions.values()
             .filter(|i| self.open(i))
             .filter(|i| match reader {
-                Actor::Agent { agent_id } => matches!(&i.author, Author::Agent { agent_id: a } if a == agent_id),
+                Actor::Agent { agent_id } => self.acts_for(&Author::Agent { agent_id: agent_id.clone() }, i),
                 Actor::Orchestrator { .. } => matches!(i.author, Author::Orchestrator { .. }),
                 _ => false,
             })
@@ -1076,13 +1094,47 @@ impl DomainState {
         }
         Ok(())
     }
-    /// A delivery of a PR carries every open PR of its task.
+    /// A delivery of a PR carries every open PR of its task. One that names each of its PRs by its
+    /// commit leaves out the open ones stacked above them.
     pub fn with_open_prs(&self, task: &TaskId, targets: &[DeliveryTarget]) -> Vec<DeliveryTarget> {
+        let names_each = targets.iter().all(|target| !matches!(target, DeliveryTarget::PullRequest { head, .. } if head.is_empty()));
+        let left_out = if names_each { self.stacked_above(task, &self.with_current_heads(targets)) } else { BTreeSet::new() };
+        self.carrying_open_prs(task, targets, &left_out)
+    }
+    /// The delivery Alondra makes for the node: every open PR of the task, whatever `targets` names.
+    pub fn with_every_open_pr(&self, task: &TaskId, targets: &[DeliveryTarget]) -> Vec<DeliveryTarget> {
+        self.carrying_open_prs(task, targets, &BTreeSet::new())
+    }
+    /// The open PRs of `task` stacked above the ones `targets` carries, each through the branch it
+    /// targets, that none of these needs below it.
+    pub fn stacked_above(&self, task: &TaskId, targets: &[DeliveryTarget]) -> BTreeSet<PrId> {
+        let Some(t) = self.tasks.get(task) else { return BTreeSet::new() };
+        let prs: Vec<&PullRequest> = self.task_prs(t).collect();
+        let on = |above: &PullRequest, below: &PullRequest| above.id != below.id && below.branch.as_deref() == Some(above.base.as_str())
+            && above.host == below.host && normalize_pr_repository(&above.repository) == normalize_pr_repository(&below.repository);
+        let carried: BTreeSet<PrId> = targets.iter().filter_map(|t| match t { DeliveryTarget::PullRequest { pr_id, .. } => Some(pr_id.clone()), _ => None }).collect();
+        let reached = |next: &dyn Fn(&PullRequest, &PullRequest) -> bool| {
+            let mut reached = carried.clone();
+            while let Some(pr) = prs.iter().find(|pr| !reached.contains(&pr.id) && prs.iter().any(|from| reached.contains(&from.id) && next(pr, from))) {
+                reached.insert(pr.id.clone());
+            }
+            reached
+        };
+        let (above, below) = (reached(&|pr, from| on(pr, from)), reached(&|pr, from| on(from, pr)));
+        prs.iter().filter(|pr| pr.state == PrState::Open && above.contains(&pr.id) && !below.contains(&pr.id)).map(|pr| pr.id.clone()).collect()
+    }
+    /// The open PRs of `task` a delivery of `targets` leaves for a later one. A delivery without a
+    /// PR leaves none.
+    pub fn left_out_prs(&self, task: &TaskId, targets: &[DeliveryTarget]) -> BTreeSet<PrId> {
+        let all = self.with_open_prs(task, targets);
+        self.stacked_above(task, &all)
+    }
+    fn carrying_open_prs(&self, task: &TaskId, targets: &[DeliveryTarget], left_out: &BTreeSet<PrId>) -> Vec<DeliveryTarget> {
         let mut all = self.with_current_heads(targets);
         let carried = |all: &[DeliveryTarget], pr: &PullRequest| all.iter().any(|t| matches!(t, DeliveryTarget::PullRequest { pr_id, .. } if *pr_id == pr.id));
         if let (true, Some(t)) = (all.iter().any(|t| matches!(t, DeliveryTarget::PullRequest { .. })), self.tasks.get(task)) {
             for pr in self.open_prs(t) {
-                if !carried(&all, pr) {
+                if !carried(&all, pr) && !left_out.contains(&pr.id) {
                     all.push(DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: pr.head.clone() });
                 }
             }
@@ -1438,7 +1490,7 @@ impl DomainState {
             t.pending_selection = None;
         }
         let closing_cards: Vec<InteractionId> = self.interactions.values().filter(|i| {
-            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable | SystemCard::NewSessionCancelled | SystemCard::HandoffDoubt))
+            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable | SystemCard::NewSessionCancelled | SystemCard::LaunchRefusedAnew { .. } | SystemCard::HandoffDoubt))
                 && i.scope == (Scope::Task { task_id: task_id.clone() })
                 && !i.withdrawn && matches!(&i.payload, InteractionPayload::Question { answer: None, .. })
         }).map(|i| i.id.clone()).collect();
@@ -1653,6 +1705,7 @@ impl DomainState {
                 task.state = TaskState::WaitingDependency;
             }
         }
+        self.record_running_reasons();
     }
     /// Waiting and activity states are always recomputed from the facts; an
     /// import runs this once so the first live command never rewrites every Task.
@@ -1663,6 +1716,7 @@ impl DomainState {
                 break;
             }
         }
+        self.record_running_reasons();
     }
     /// The open tasks whose pull requests are all merged or closed, at least one merged: what the
     /// daemon's start asks `Command::ReviewWaits` about.
@@ -1736,6 +1790,7 @@ impl DomainState {
             | Command::RecordOpenedPr { task_id, .. }
             | Command::AskToRegisterPr { task_id }
             | Command::ReleaseTaskWorktree { task_id, .. }
+            | Command::MoveTaskWorktree { task_id, .. }
             | Command::DeclarePostMergeWork { task_id, .. }
             | Command::RecordNodeEnd { task_id, .. }
             | Command::RecordTaskCleanup { task_id }
@@ -1749,10 +1804,12 @@ impl DomainState {
             | Command::RecordCancelledNewSession { task_id, .. }
             | Command::AbortTaskSelection { task_id, .. }
             | Command::RecordTaskStages { task_id, .. }
+            | Command::RecordRunModel { task_id, .. }
             | Command::ProposeSpecs { task_id, .. }
             | Command::ReviseSpecs { task_id, .. }
             | Command::RecordSpecSettings { task_id, .. }
             | Command::RecordSpecsWritten { task_id, .. }
+            | Command::RecordSpecsUnwritten { task_id, .. }
             | Command::RequestSpecChange { task_id, .. }
             | Command::ProposeAmendment { task_id, .. }
             | Command::ProposeDecision { task_id, .. }
@@ -1772,6 +1829,9 @@ impl DomainState {
             | Command::RecordUnappliedEvidence { task_id, .. }
             | Command::RecordHostState { task_id, .. }
             | Command::RecordOwnerEnded { task_id, .. }
+            | Command::RecordHostStarted { task_id, .. }
+            | Command::RecordHostExited { task_id, .. }
+            | Command::GrantSlot { task_id }
             | Command::RecordForceUnapplied { task_id, .. }
             | Command::RecordProviderIdle { task_id, .. }
             | Command::RecordInterruptAccepted { task_id, .. }
@@ -1805,6 +1865,7 @@ impl DomainState {
             Command::PublishInformation { scope, .. }
             | Command::AskQuestion { scope, .. }
             | Command::AskQuestions { scope, .. }
+            | Command::AskJudgment { scope, .. }
             | Command::RequestAction { scope, .. }
             | Command::RaiseProblem { scope, .. } => match scope {
                 Scope::Task { task_id } => task(task_id),
@@ -1848,6 +1909,7 @@ impl DomainState {
             ),
             Command::ObservePrState { pr_id, .. }
             | Command::ObserveMergeVerdict { pr_id, .. }
+            | Command::ObservePrChecks { pr_id, .. }
             | Command::RecordBranchRefresh { pr_id, .. }
             | Command::SettleBranchRefresh { pr_id }
             | Command::DropBranchRefresh { pr_id }

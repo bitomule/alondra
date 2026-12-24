@@ -30,6 +30,7 @@ impl Drop for ShortFolder {
 }
 
 fn main() {
+    alondra_scenarios::fake_command::serve_if_asked();
     let code = run();
     if code != 0 {
         std::process::exit(code);

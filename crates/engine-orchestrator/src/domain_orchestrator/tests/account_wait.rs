@@ -19,7 +19,7 @@ fn status(key: &AccountKey, name: &str, state: AccountState) -> AccountStatus {
         native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None }
 }
 
-// spec: usage-hold.signed-out-account-keeps-its-work/orchestrator-waits-for-its-account
+// spec: usage-hold/signed-out-account-keeps-its-work/orchestrator-waits-for-its-account [unit]
 #[tokio::test]
 async fn the_orchestrator_waits_for_the_sign_in_of_its_conversation_account_while_another_has_a_session() {
     let f = fixture();

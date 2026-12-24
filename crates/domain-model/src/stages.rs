@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A task worked in stages: an author plans it, an implementer builds the approved plan and a
 //! validator checks it, each a new agent instance with the model of its own role, one at a time.
 //! A task without stages runs as a single execution, with no role.
@@ -43,10 +44,11 @@ pub fn stage_input(role: ExecutionRole) -> String {
 }
 
 /// What the agent of a task without stages is told when it starts in a project with specs: it
-/// may change specs, and the user approves them on its plan before it validates its work itself.
+/// may change specs, and the user approves them on its plan before it validates its work itself,
+/// as it validates whatever its change leaves not validated.
 pub const SPECS_WITHOUT_STAGES: &str = "## Specs in this project
 
-This project keeps specs (its alondra.toml turns them on), and this task goes without stages: you plan, build and check it yourself. A spec, boundary or decision changes only with the user's approval: write the files, send them with propose_specs and present a plan through plan mode; approving the plan approves those exact files, and you go on in this same task. Without that approval a delivery that changes them is refused with specs_differ. Once specs are approved, validate your work against them yourself before delivering: commit, call ready_for_validation, run and judge what it lists and record the results of each spec or suite together in one call of record_validation with `results`, commit only the ledger and deliver. A change the approved specs need goes through request_spec_change.";
+This project keeps specs (its alondra.toml turns them on), and this task goes without stages: you plan, build and check it yourself. A spec, boundary or decision changes only with the user's approval: send the files with propose_specs and present a plan through plan mode; approving the plan approves those exact files, Alondra writes them into your worktree for you to commit, and you go on in this same task. Without that approval a delivery that changes them is refused with specs_differ. Once specs are approved, validate your work against them yourself before delivering: commit, call ready_for_validation, run and judge what it lists and record the results of each spec or suite together in one call of record_validation with `results`, commit the ledger if this project keeps it in the branch, and deliver. The same goes, approved specs or not, for what your change leaves not validated elsewhere in the repository (a judgment or a test that reads a file you changed): when alondra spec validate lists anything on your commit, validate it that way before your first delivery. A change the approved specs need goes through request_spec_change.";
 
 /// The input an agent of a task starts from, for a task that has no stages: its mission, and when
 /// it is the task's first agent in a project whose alondra.toml (`settings`, its bytes) turns
@@ -147,12 +149,18 @@ pub enum HandoverCause {
     /// The user asked for changes, or the work needs something after its delivery: the validator
     /// delivered it, and an implementer does that work.
     DeliveryReturned,
+    /// Delivered work came back (the user asked for changes on its pull request, Alondra found
+    /// conflicts with its base, or its merge failed): a new implementer does it in a new round.
+    WorkReturned,
+    /// The pull request a validator delivered in this round received a commit after it: a new
+    /// validator validates that commit.
+    HeadMoved { round: u32 },
 }
 
 impl HandoverCause {
     /// A new execution starts even when the one working already plays the role it hands over to.
     pub fn renews(&self) -> bool {
-        matches!(self, Self::ValidatorRetry { .. })
+        matches!(self, Self::ValidatorRetry { .. } | Self::WorkReturned | Self::HeadMoved { .. })
     }
 }
 
@@ -217,6 +225,9 @@ pub struct TaskRun {
     pub account: Option<AccountId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<TaskModel>,
+    /// The exact id its node last reported running on; none until it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported: Option<String>,
 }
 
 /// The most executions a task keeps for its detail; the oldest go first.
@@ -246,6 +257,11 @@ pub struct TaskStages {
     /// The arm of the implementer trial the task took, whose model its implementers run on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trial_arm: Option<alondra_core::model_selection::TrialArm>,
+    /// Delivered work came back to this task without stages: the input that brings it starts a
+    /// new session from the task's records instead of resuming the one that delivered it. A turn
+    /// that starts, in either, or a new delivery ends it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub returned: bool,
 }
 
 impl TaskStages {

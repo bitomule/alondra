@@ -37,7 +37,7 @@ fn chosen(f: &Fixture, model: &str) -> (Provider, TaskSelection) {
     (account.provider, resolved.selection.unwrap())
 }
 
-// spec: account-usage.unavailable-provider/routing-records-the-provider
+// spec: account-usage/unavailable-provider/routing-records-the-provider [unit]
 #[test]
 fn choosing_the_account_of_a_task_that_could_not_use_its_first_provider_records_that_provider() {
     super::wired();
@@ -52,7 +52,7 @@ fn choosing_the_account_of_a_task_that_could_not_use_its_first_provider_records_
     assert_eq!((provider, selection.unavailable_provider), (Provider::Codex, Some(Provider::Claude)));
 }
 
-// spec: account-usage.unavailable-provider/first-choice-records-nothing
+// spec: account-usage/unavailable-provider/first-choice-records-nothing [unit]
 #[test]
 fn a_task_its_first_provider_takes_records_no_unavailable_provider() {
     super::wired();
@@ -60,7 +60,7 @@ fn a_task_its_first_provider_takes_records_no_unavailable_provider() {
     assert_eq!((provider, selection.unavailable_provider), (Provider::Codex, None));
 }
 
-// spec: account-usage.unavailable-provider/record-survives-a-restart
+// spec: account-usage/unavailable-provider/record-survives-a-restart [unit]
 #[test]
 fn the_recorded_provider_is_still_there_after_the_daemon_restarts() {
     super::wired();

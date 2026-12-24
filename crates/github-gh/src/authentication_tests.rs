@@ -55,7 +55,7 @@ async fn an_authenticated_gh_that_has_no_sign_in_never_calls_anonymously() {
 #[tokio::test]
 async fn every_kind_of_call_carries_the_token_and_asks_for_it_once_per_host() {
     let (directory, gh) = demanding_gh(true);
-    let gh = gh.authenticated();
+    let gh = gh.authenticated().without_limits();
     gh.api(&["graphql", "--hostname", "github.com", "-f", "query=q"], Duration::from_secs(5)).await.ok();
     gh.run(&["pr", "view", "https://github.com/owner/site/pull/1", "--json", "state"], None, Duration::from_secs(5)).await.unwrap();
     gh.run(&["search", "issues", "--owner", "owner"], None, Duration::from_secs(5)).await.unwrap();

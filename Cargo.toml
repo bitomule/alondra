@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/agent-protocol", "crates/foundation", "crates/spec-engine", "crates/spec-cli", "crates/daemon-support", "crates/system", "crates/daemon-engine", "crates/daemon-engine-model", "crates/store-sqlite", "crates/engine-kernel", "crates/engine-ports", "crates/engine-doubles", "crates/engine-github", "crates/github-gh", "crates/engine-live", "crates/engine-mcp", "crates/command-runs", "crates/engine-worktrees", "crates/engine-orchestrator", "crates/engine-admission", "crates/engine-sdk", "crates/domain", "crates/store", "crates/provider-contract", "crates/agent-application", "crates/process-group", "crates/host", "crates/agent-runtime", "crates/provider-antigravity", "crates/provider-claude", "crates/provider-codex", "crates/provider-host", "crates/provider-conformance", "crates/core", "crates/domain-model", "crates/domain-rules", "crates/view-model", "crates/views", "crates/alondrad", "crates/alondra", "crates/e2e", "crates/relay", "crates/scenarios-transcript", "crates/scenarios", "crates/memory-budget", "crates/daemon-server", "crates/client-port", "crates/client-transport", "crates/cli", "crates/cli-tui", "crates/cli-mcp", "crates/cli-report", "crates/engine-kernel-api"]
+members = ["crates/agent-protocol", "crates/foundation", "crates/spec-engine", "crates/spec-cli", "crates/daemon-support", "crates/system", "crates/daemon-engine", "crates/daemon-engine-model", "crates/store-sqlite", "crates/engine-kernel", "crates/engine-ports", "crates/engine-doubles", "crates/engine-github", "crates/github-gh", "crates/engine-live", "crates/engine-mcp", "crates/command-runs", "crates/engine-worktrees", "crates/engine-orchestrator", "crates/engine-admission", "crates/engine-sdk", "crates/domain", "crates/store", "crates/provider-contract", "crates/agent-application", "crates/process-group", "crates/host", "crates/agent-runtime", "crates/provider-antigravity", "crates/provider-claude", "crates/provider-codex", "crates/provider-host", "crates/provider-conformance", "crates/core", "crates/domain-model", "crates/domain-rules", "crates/view-model", "crates/views", "crates/alondrad", "crates/alondra", "crates/e2e", "crates/relay", "crates/scenarios-transcript", "crates/scenarios", "crates/memory-budget", "crates/daemon-server", "crates/client-port", "crates/client-transport", "crates/cli", "crates/cli-tui", "crates/cli-mcp", "crates/cli-report", "crates/engine-kernel-api", "tools/ci"]
 
 [workspace.package]
-version = "0.3.95"
+version = "0.3.110"
 edition = "2024"
 license = "Elastic-2.0"
 publish = false
@@ -71,12 +71,12 @@ ratatui-image = { version = "11.1.0", default-features = false, features = ["cro
 mmdflux = { version = "2.6.1", default-features = false }
 image = { version = "0.25.6", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 rusqlite = { version = "0.40.2", features = ["bundled"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 sha2 = "0.10.9"
 sysinfo = "0.39.6"
 tokio = { version = "1.53.1", features = ["full"] }
-toml = "1.1.6"
+toml = "1.2.3"
 ureq = { version = "3.4.2", default-features = false, features = ["json", "native-tls"] }
 
 tempfile = "3.27.0"

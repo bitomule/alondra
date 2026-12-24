@@ -1,3 +1,4 @@
+// implements: delivery-card
 //! The sheets of a spec and of a decision as the terminal draws them: the spec's frame, each
 //! scenario with its steps in lanes and its tables as tables, diagrams drawn, and each mockup or
 //! capture as a framed line `o` opens in the Mac's image viewer. In the reader every part takes a

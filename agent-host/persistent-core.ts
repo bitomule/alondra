@@ -46,6 +46,19 @@ export function listed(servers: readonly NativeServer[]): McpServer[] {
     return [{ name, status, ...(error ? { error } : {}), ...(source ? { source } : {}), ...(transport ? { transport } : {}), ...(url ? { url } : {}) }];
   }).slice(0, MAX_MCP_SERVERS);
 }
+/** How long servers still connecting may take before Claude's answer is taken as it is. */
+const SETTLE_MS = 15_000;
+const LOOK_MS = 500;
+/** Claude's MCP servers once those still connecting settle: a Claude that started anew, as one
+ * does for a control that reaches a resting node, lists them connecting at first. */
+export async function settled(session: { mcpServerStatus(): Promise<readonly NativeServer[]> }): Promise<McpServer[]> {
+  const deadline = Date.now() + SETTLE_MS;
+  for (;;) {
+    const servers = listed(await session.mcpServerStatus());
+    if (!servers.some((server) => server.status === 'pending') || Date.now() >= deadline) return servers;
+    await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
+  }
+}
 /** How the sign-in Claude opened goes on. Claude keeps the flow and what it returns. */
 function signIn(response: unknown): SignIn {
   const native = (response ?? {}) as { authUrl?: unknown; requiresUserAction?: unknown; callbackPort?: unknown; state?: unknown };
@@ -224,10 +237,13 @@ export class PersistentHost {
           }
           this.receipt(record, { status: 'accepted', phase: 'applied' }); break;
         }
-        case 'interrupt':
-          if (!this.session) throw new Error('Session absent');
+        case 'interrupt': {
+          if (!this.session) {
+            this.receipt(record, { status: 'rejected', code: 'session_absent', message: 'No Claude session is running on this host' }); break;
+          }
           this.current(lane); await this.session.interrupt();
           this.receipt(record, { status: 'accepted', phase: 'applied' }); break;
+        }
         case 'force_stop': {
           const session = this.controlled(record, lane); if (!session) break;
           this.current(lane); await session.forceStop();
@@ -260,7 +276,7 @@ export class PersistentHost {
         case 'mcp_status': {
           const session = this.controlled(record, lane); if (!session) break;
           this.current(lane);
-          const servers = listed(await session.mcpServerStatus());
+          const servers = await settled(session);
           this.current(lane);
           this.answer(record, { control: 'mcp_status', command_id: command.command_id, servers }); break;
         }
@@ -270,7 +286,7 @@ export class PersistentHost {
           const server = command.action.server;
           const error = await session.reconnectMcpServer(server).then(() => undefined, failure);
           this.current(lane);
-          const servers = listed(await session.mcpServerStatus());
+          const servers = await settled(session);
           this.current(lane);
           this.answer(record, { control: 'mcp_reconnect', command_id: command.command_id, server, ...(error ? { error } : {}), servers }); break;
         }

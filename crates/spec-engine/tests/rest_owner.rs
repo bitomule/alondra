@@ -47,7 +47,7 @@ fn suite_of(tree: &Tree, subject: &str) -> String {
     project(tree).fingerprint(subject, Kind::Suite).unwrap()
 }
 
-// spec: spec-engine.rest-owner/rest-file-is-covered-by-it
+// spec: spec-engine/rest-owner/rest-file-is-covered-by-it [unit]
 #[test]
 fn a_file_no_other_component_owns_is_covered_by_the_rest_owner() {
     let loaded = project(&billing_and_rest());
@@ -56,7 +56,7 @@ fn a_file_no_other_component_owns_is_covered_by_the_rest_owner() {
     assert_eq!(loaded.classify("crates/billing/src/lib.rs"), covered_by("billing"));
 }
 
-// spec: spec-engine.rest-owner/named-but-not-owned-is-rest
+// spec: spec-engine/rest-owner/named-but-not-owned-is-rest [unit]
 #[test]
 fn a_file_another_component_only_names_is_part_of_the_rest() {
     let mut tree = rest_alone().with("crates/billing/src/lib.rs", "pub fn refund() {}\n").with("docs/review.md", "Review\n");
@@ -65,7 +65,7 @@ fn a_file_another_component_only_names_is_part_of_the_rest() {
     assert_eq!(project(&tree).classify("crates/billing/src/lib.rs"), covered_by("legacy"));
 }
 
-// spec: spec-engine.rest-owner/spec-files-are-never-rest
+// spec: spec-engine/rest-owner/spec-files-are-never-rest [unit]
 #[test]
 fn the_files_of_the_specs_and_their_ledger_are_never_rest() {
     let loaded = project(&billing_and_rest());
@@ -75,7 +75,7 @@ fn the_files_of_the_specs_and_their_ledger_are_never_rest() {
     }
 }
 
-// spec: spec-engine.rest-owner/recording-keeps-the-rest-valid
+// spec: spec-engine/rest-owner/recording-keeps-the-rest-valid [unit]
 #[test]
 fn recording_a_run_of_the_rest_owner_keeps_it_valid() {
     let mut tree = billing_and_rest();
@@ -86,7 +86,7 @@ fn recording_a_run_of_the_rest_owner_keeps_it_valid() {
     assert_eq!(state(&project(&tree).report(None), "legacy/all", Kind::Suite), State::Valid);
 }
 
-// spec: spec-engine.rest-owner/ignored-stays-ignored
+// spec: spec-engine/rest-owner/ignored-stays-ignored [unit]
 #[test]
 fn an_ignored_file_stays_out_of_the_rest() {
     let mut tree = rest_alone().with("Cargo.lock", "one\n");
@@ -99,7 +99,7 @@ fn an_ignored_file_stays_out_of_the_rest() {
     assert_eq!(suite_of(&tree, "legacy/all"), before);
 }
 
-// spec: spec-engine.rest-owner/rest-file-changes-only-the-rest
+// spec: spec-engine/rest-owner/rest-file-changes-only-the-rest [unit]
 #[test]
 fn editing_a_file_of_the_rest_changes_only_the_rest() {
     let mut tree = billing_and_rest();
@@ -111,7 +111,7 @@ fn editing_a_file_of_the_rest_changes_only_the_rest() {
     assert_eq!(suite_of(&tree, "billing/unit"), unit);
 }
 
-// spec: spec-engine.rest-owner/any-component-changes-the-rest
+// spec: spec-engine/rest-owner/any-component-changes-the-rest [unit]
 #[test]
 fn editing_a_file_of_any_component_changes_the_rest() {
     let mut tree = billing_and_rest();
@@ -123,7 +123,7 @@ fn editing_a_file_of_any_component_changes_the_rest() {
     assert_ne!(suite_of(&tree, "billing/unit"), unit);
 }
 
-// spec: spec-engine.rest-owner/new-file-changes-the-rest
+// spec: spec-engine/rest-owner/new-file-changes-the-rest [unit]
 #[test]
 fn adding_a_file_nobody_owns_changes_the_rest_until_it_is_removed() {
     let mut tree = rest_alone();
@@ -136,7 +136,7 @@ fn adding_a_file_nobody_owns_changes_the_rest_until_it_is_removed() {
     assert_eq!(suite_of(&tree, "legacy/all"), first);
 }
 
-// spec: spec-engine.rest-owner/carving-out-a-component
+// spec: spec-engine/rest-owner/carving-out-a-component [unit]
 #[test]
 fn a_new_component_takes_its_files_out_of_the_rest() {
     let mut tree = rest_alone();
@@ -149,7 +149,7 @@ fn a_new_component_takes_its_files_out_of_the_rest() {
     assert_eq!(tree.text(LEGACY_PATH), boundary);
 }
 
-// spec: spec-engine.rest-owner/rest-owner-with-no-patterns
+// spec: spec-engine/rest-owner/rest-owner-with-no-patterns [unit]
 #[test]
 fn a_rest_owner_needs_no_patterns_of_its_own() {
     let listing: serde_json::Value = serde_json::from_str(&project(&rest_alone()).listing()).unwrap();
@@ -160,7 +160,7 @@ fn a_rest_owner_needs_no_patterns_of_its_own() {
     assert_eq!(legacy["owns"], serde_json::json!([]));
 }
 
-// spec: spec-engine.rest-owner/neither-owns-nor-rest-is-a-problem
+// spec: spec-engine/rest-owner/neither-owns-nor-rest-is-a-problem [unit]
 #[test]
 fn a_boundary_that_owns_nothing_is_refused() {
     for keys in ["", "owns_rest = false\n"] {
@@ -173,7 +173,7 @@ fn a_boundary_that_owns_nothing_is_refused() {
     }
 }
 
-// spec: spec-engine.rest-owner/owns-rest-is-a-boolean
+// spec: spec-engine/rest-owner/owns-rest-is-a-boolean [unit]
 #[test]
 fn owns_rest_takes_only_true_or_false() {
     let mut tree = rest_alone();
@@ -185,7 +185,7 @@ fn owns_rest_takes_only_true_or_false() {
     assert_eq!(found.line, line_of(&tree.text(LEGACY_PATH), "owns_rest"));
 }
 
-// spec: spec-engine.rest-owner/second-rest-owner-is-a-problem
+// spec: spec-engine/rest-owner/second-rest-owner-is-a-problem [unit]
 #[test]
 fn a_second_rest_owner_is_refused() {
     let mut tree = rest_alone();
@@ -198,7 +198,7 @@ fn a_second_rest_owner_is_refused() {
     assert_eq!(found.code.as_str(), "duplicate_rest_owner");
 }
 
-// spec: spec-engine.rest-owner/depending-on-the-rest-is-a-cycle
+// spec: spec-engine/rest-owner/depending-on-the-rest-is-a-cycle [unit]
 #[test]
 fn a_component_that_depends_on_the_rest_owner_makes_one_cycle() {
     let mut tree = billing_and_rest();
@@ -211,7 +211,7 @@ fn a_component_that_depends_on_the_rest_owner_makes_one_cycle() {
     assert!(found.message.contains("billing, legacy"), "{}", found.message);
 }
 
-// spec: spec-engine.rest-owner/rest-regenerates-only-its-patterns
+// spec: spec-engine/rest-owner/rest-regenerates-only-its-patterns [unit]
 #[test]
 fn a_rest_owner_cannot_regenerate_the_rest() {
     let mut tree = rest_alone();
@@ -222,7 +222,7 @@ fn a_rest_owner_cannot_regenerate_the_rest() {
     assert_eq!((found.code, found.path.as_str()), (Code::RegeneratesOutsideOwns, LEGACY_PATH));
 }
 
-// spec: spec-engine.rest-owner/rest-reads-each-file-once
+// spec: spec-engine/rest-owner/rest-reads-each-file-once [unit]
 #[test]
 fn a_large_project_with_a_rest_owner_reads_each_file_once() {
     let mut tree = rest_alone();

@@ -7,7 +7,7 @@ Feature: The spec commands warn where validations collide
   which ends it with 1. It ends with 2 when the specs cannot be read. It runs nothing and writes
   nothing.
 
-  @id:warnings-with-their-place
+  @id:warnings-with-their-place @unit
   Scenario: Each warning names its file, line, rule and subject
     Given a component that owns two files and a judged scenario with no evidence pattern
     When lint runs with a limit of one owned file
@@ -15,19 +15,19 @@ Feature: The spec commands warn where validations collide
     And it ends with "2 warnings" and exits with 0
     And with a limit of two owned files the catch-all warning is gone
 
-  @id:warnings-as-json
+  @id:warnings-as-json @unit
   Scenario: With --json it prints the limits and each finding
     Given the same checkout
     When lint runs with "--json"
     Then it prints the limits it used and each finding's rule, path, line, subject and message
 
-  @id:unreadable-specs
+  @id:unreadable-specs @unit
   Scenario: Specs it cannot read end it with 2
     Given a boundary file that is not valid
     When lint runs
     Then it prints why the specs cannot be read, no warnings, and exits with 2
 
-  @id:line-reference-ends-with-1
+  @id:line-reference-ends-with-1 @unit
   Scenario: A cited line of a file ends it with 1
     Given a document that is an input of a component and cites "src/refunds.rs:N"
     When lint runs

@@ -8,7 +8,7 @@ Feature: A delivery keeps what it showed of its specs, whoever presents it
   request. A delivery that was stored without it gets it later from the delivered
   commit and the validations Alondra saved.
 
-  @id:every-deliverer
+  @id:every-deliverer @unit
   Scenario Outline: Whoever presents the delivery
     Given a task with specs whose delivered commit has every validation recorded and met
     When its final delivery is presented by <deliverer>
@@ -22,7 +22,7 @@ Feature: A delivery keeps what it showed of its specs, whoever presents it
       | the agent of a task without stages whose specs were approved                                                  |
       | Alondra, which delivers the open pull request of the task                                                     |
 
-  @id:recovered-from-saved-validations
+  @id:recovered-from-saved-validations @unit
   Scenario: A delivery stored without its evidence gets it back
     Given a final delivery with nothing kept of its specs, whose delivered commit Alondra read when it was presented
     And a task whose worktree was removed after its pull request merged
@@ -30,14 +30,14 @@ Feature: A delivery keeps what it showed of its specs, whoever presents it
     Then it keeps for that delivery what the delivered commit shows, read from the project's repository and compared with the base of that reading
     And each judgment is the one saved for the task at that commit's fingerprint
 
-  @id:kept-once
+  @id:kept-once @unit
   Scenario: Evidence already kept is never read or written again
     Given a final delivery whose evidence is kept
     When Alondra starts
     Then that delivery's commit is not read
     And its kept evidence is unchanged
 
-  @id:unreadable-delivery
+  @id:unreadable-delivery @unit
   Scenario: A commit Alondra cannot read
     Given a final delivery with nothing kept of its specs whose delivered commit cannot be read
     When Alondra tries to keep its evidence

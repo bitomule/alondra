@@ -1,3 +1,4 @@
+// implements: task-flow/stall
 use super::{obligation_policy::Millis, PrIdentity, PrMissing, PrTracking, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, NodeMcp, ScheduleState, TaskEnding, TaskStages};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -204,6 +205,18 @@ pub struct Task {
     /// Since when the user holds it in the queue before it starts: nothing starts it meanwhile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_in_queue: Option<alondra_core::model::Millis>,
+    /// Why it reads as running; present exactly while `state` is `Running`.
+    #[serde(default)]
+    pub running_reason: Option<crate::running_reason::RunningReason>,
+    /// What the gate holds its waiting turn for.
+    #[serde(default)]
+    pub turn_held: Option<crate::running_reason::TurnHold>,
+    /// Since which revision a working slot is its own: until it ends or waits for another task.
+    #[serde(default)]
+    pub slot_since: Option<Revision>,
+    /// Its host, and the turn it waits for in the gate.
+    #[serde(default, skip_serializing_if = "crate::slot::TaskSlot::is_empty")]
+    pub slot: crate::slot::TaskSlot,
     /// How the task is ending while its state is Closing: read from its lifecycle, which holds
     /// Done or Cancelled back until every receipt of the ending is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -243,6 +256,9 @@ pub struct Task {
     /// started in it; it holds only while the task is still in that session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cancelled_new_session: Option<crate::CancelledNewSession>,
+    /// Its hosts that failed since one of them last gave the result of a turn.
+    #[serde(default, skip_serializing_if = "crate::HostFailures::is_empty")]
+    pub host_failures: crate::HostFailures,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -397,6 +413,9 @@ pub enum WorktreeEnd {
     /// Its folder was removed while the task waited with no node, with no work of its own in it;
     /// its branch stays and the folder comes back at the same path when the task gets a node.
     ReleasedWhileIdle,
+    /// Its task ended while another program had it locked, so it stays as it is until that lock is
+    /// gone: not final, each start of the daemon tries to release it again.
+    LeftLocked,
 }
 impl Task {
     /// The ids of every PR of the task, the first one first.
@@ -629,6 +648,11 @@ pub enum BranchUpdate {
     Rebase,
     Merge,
 }
+/// Said wherever a node is told to push a rebased branch, whatever harness it runs in.
+pub const LEASE_PUSH_ALLOWED: &str = "That push is allowed even if your harness lists `--force` or `-f` as denied: \
+    `--force-with-lease` is a different, safer command. Do not ask for permission and do not open a card for it. If the harness \
+    really denies it, state the exact command and its denial message, and never work around it with `git merge -s ours` or any other trick.";
+
 impl BranchUpdate {
     pub const ALL: [BranchUpdate; 2] = [BranchUpdate::Rebase, BranchUpdate::Merge];
     pub fn id(self) -> &'static str {
@@ -663,7 +687,7 @@ impl BranchUpdate {
             BranchUpdate::Rebase => format!(
                 "rebase your branch on {base} (`git fetch origin {base}`, `git rebase origin/{base}`), resolve the conflicts, \
                  run the tests and push with `git push --force-with-lease` to your task's own branch only, never to {base} or \
-                 anyone else's branch. If the rebase gets hard (many conflicts in intermediate commits), run `git rebase --abort`, \
+                 anyone else's branch. {LEASE_PUSH_ALLOWED} If the rebase gets hard (many conflicts in intermediate commits), run `git rebase --abort`, \
                  merge origin/{base} into your branch instead this once, and say so in your delivery"
             ),
             BranchUpdate::Merge => format!(
@@ -1603,6 +1627,10 @@ pub struct DomainState {
     /// Whether the provider would let each open PR merge, as last read for the head it names.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub merge_verdicts: BTreeMap<PrId, crate::ObservedVerdict>,
+    /// The checks of each pull request as last read for the head they name, and whether the node of
+    /// its task was told that they finished.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pr_checks: BTreeMap<PrId, crate::ObservedChecks>,
     /// The update of each pull request with its base that Alondra made itself, the last one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub branch_refreshes: BTreeMap<PrId, crate::BranchRefresh>,
@@ -1681,7 +1709,7 @@ pub struct DomainState {
     #[serde(default, skip_serializing_if = "BranchUpdate::is_default")]
     pub branch_update: BranchUpdate,
     /// Whether the Mac's disk has less room than one more build needs, as the daemon last measured
-    /// it: a turn that ends empty then pauses its node until there is room.
+    /// it: a node woken after an empty turn is then told so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disk_short: bool,
     /// The implementer trial the options configured, with how many tasks it has taken.
@@ -1708,6 +1736,7 @@ impl DomainState {
             interactions: crate::PersistentMap::new(),
             merge_authorizations: crate::PersistentMap::new(),
             merge_verdicts: BTreeMap::new(),
+            pr_checks: BTreeMap::new(),
             branch_refreshes: BTreeMap::new(),
             stack_readiness: BTreeMap::new(),
             schedule: ScheduleState::default(),

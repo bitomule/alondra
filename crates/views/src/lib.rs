@@ -1,3 +1,4 @@
+// implements: view-protocol
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
@@ -17,6 +18,8 @@ mod merge_method;
 mod branch_update;
 pub mod metrics;
 mod misc;
+mod search;
+mod task_lists;
 mod pacing;
 mod provider_unavailable;
 pub mod pr_status;
@@ -84,17 +87,9 @@ pub fn wire(registry: &alondra_engine_ports::Registry) {
 pub fn inbox_badge(index: &alondra_domain_model::ReadIndex) -> u32 {
     index.cards().iter().filter(|item| home::asks(item)).count() as u32
 }
-/// The counts the status header and the phone's Live Activity show, so they never differ: the index's, with a paused
-/// task the gate queues counted as queued, as the list says it.
+/// The counts the status header and the phone's Live Activity show, so they never differ: the index's.
 pub fn activity_counts(context: &RenderContext<'_>) -> alondra_domain_model::ActivityCounts {
-    let mut counts = context.index.activity();
-    let queued = context.domain.tasks.values()
-        .filter(|task| task_state::tally(task, context) == Some(alondra_domain_model::Tally::Queued)
-            && context.reading(&task.id).and_then(alondra_domain_model::TaskReading::tally) == Some(alondra_domain_model::Tally::Paused))
-        .count() as u32;
-    counts.paused -= queued;
-    counts.queued += queued;
-    counts
+    context.index.activity()
 }
 /// The cards of the Waiting for You queue, by the id a push names them with (`alondra.card`).
 pub fn waiting_cards(index: &alondra_domain_model::ReadIndex) -> Vec<String> {
@@ -138,7 +133,7 @@ fn build_from(key: &str, context: RenderContext<'_>) -> Result<View, BuildError>
         Family::Document => details::document(tail(), &context)?,
         Family::PullRequest => details::pull_request(tail(), &context)?,
         Family::Sidebar => sidebar::build(&context)?,
-        Family::Tasks => tasks::list(key, &context)?,
+        Family::Tasks => task_lists::list(key, &context)?,
         Family::Task => tasks::detail(tail(), &context)?,
         Family::Request => tasks::request(tail(), &context)?,
         Family::Orchestrator => misc::orchestrator(key, &context),
@@ -146,7 +141,7 @@ fn build_from(key: &str, context: RenderContext<'_>) -> Result<View, BuildError>
         Family::Schedule => schedules::editor(key, &context)?,
         Family::NewRequest => misc::new_request(key, &context)?,
         Family::IssuePicker => misc::issue_picker(key, &context)?,
-        Family::Search => misc::search(key, &context)?,
+        Family::Search => search::search(key, &context)?,
         Family::Machine => misc::machine(&context),
         Family::McpServers => mcp_servers::build(&context),
         Family::Accounts => accounts::list(&context),
@@ -271,4 +266,5 @@ fn push_text(input: &Input) -> (bool, Option<String>) {
 pub mod model_controls;
 pub mod specs;
 mod spec_delivery;
+mod spec_summary;
 mod spec_map;

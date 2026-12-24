@@ -1,5 +1,5 @@
-# spec: task-flow.changes-requested/works-behind-its-own-command
-# spec: task-flow.changes-requested/leaves-review
+# spec: task-flow/changes-requested/works-behind-its-own-command [unit]
+# spec: task-flow/changes-requested/leaves-review [unit]
 name = "requesting changes on a delivered pull request takes the task out of review, and it keeps working while its node runs a command it left in the background"
 max_virtual = "3h"
 

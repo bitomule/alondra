@@ -131,6 +131,10 @@ crates/core/src/markdown/images.rs	let reference = url.strip_prefix(ROUTE)?;	own
 crates/core/src/markdown/images.rs	let name = reference.strip_prefix(FOLDER)?.strip_prefix('/')?;	own-grammar	Alondra's own image route
 crates/core/src/metrics/report.rs	_ => if let Some(version) = text.strip_prefix("release:").filter(|v| !v.is_empty()) {	own-grammar	metrics --compare argument grammar
 crates/core/src/metrics/report.rs	let day = text.strip_prefix("date:")?;	own-grammar	metrics --compare argument grammar
+crates/core/src/metrics/report.rs	} else if let Some(model) = text.strip_prefix("model:").filter(|model| !model.is_empty()) {	own-grammar	metrics --compare argument grammar
+crates/core/src/metrics/report.rs	if let Some(family) = filter.strip_prefix(UNRECORDED) {	own-grammar	metrics --model argument grammar
+crates/core/src/metrics/report.rs	let family = wanted.to_ascii_lowercase();	user-search	matching the model family the user typed in the metrics --model filter
+crates/view-model/src/metrics.rs	match filter.strip_prefix(UNRECORDED) {	own-grammar	metrics --model argument grammar
 crates/core/src/model_label.rs	let base = id.split('[').next().unwrap_or(id).trim().to_ascii_lowercase();	own-grammar	model id grammar
 crates/core/src/model_sheets.rs	let base = model.split('[').next().unwrap_or(model).trim().to_ascii_lowercase();	own-grammar	model id grammar
 crates/core/src/model_table.rs	Provider::Codex => bare.to_ascii_lowercase(),	own-grammar	model id grammar
@@ -175,7 +179,6 @@ crates/core/src/own_worktree.rs	if path.glob || path.text.starts_with(':') || pa
 crates/core/src/own_worktree.rs	within.components().any(|c| c.as_os_str().to_str().is_none_or(|name| name.to_lowercase() == ".git"))	security-parse	file names compared in any case, as a case-insensitive file system resolves them
 crates/core/src/own_worktree.rs	!text.is_empty() && !text.starts_with(['-', '/']) && !text.contains("..") && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '-'))	security-parse	shell command policy that parses the command it judges: paths and options of the task's own file changes
 crates/core/src/allow_for_task.rs	let has = |options: &[&str]| words.iter().any(|word| options.iter().any(|option| word.text.starts_with(option)));	security-parse	shell command policy that parses the command it judges (G-12)
-crates/core/src/node_guard.rs	let touches_key = |s: &str| s.contains(USER_KEY_FILE) || (s.contains("Application Support") && s.to_lowercase().contains("alondra"));	security-parse	shell command policy that parses the command it judges (G-12)
 crates/relay/src/auth.rs	.strip_prefix("Bearer ")?;	security-parse	Authorization header scheme (RFC 6750)
 crates/relay/src/auth.rs	.strip_prefix("Bearer ")	security-parse	Authorization header scheme (RFC 6750)
 crates/relay/src/auth.rs	.strip_prefix("Bearer ").context("expected Bearer token")?;	security-parse	Authorization header scheme (RFC 6750)
@@ -196,8 +199,9 @@ crates/core/src/options.rs	out.sort_by_key(|(n, _)| n.to_lowercase());	user-sear
 crates/core/src/options.rs	out.sort_by(|a, b| b.last_used.cmp(&a.last_used).then(b.nodes.cmp(&a.nodes)).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));	user-search	search or sort over text the user filters
 crates/core/src/options.rs	let q = query.to_lowercase();	user-search	search or sort over text the user filters
 crates/core/src/options.rs	let mut out: Vec<String> = ranked.iter().filter(|n| q.split_whitespace().all(|w| n.to_lowercase().contains(w))).cloned().collect();	user-search	search or sort over text the user filters
-crates/views/src/misc.rs	.to_ascii_lowercase();	user-search	search or sort over text the user filters
-crates/views/src/misc.rs	.filter(|task| task.title.to_ascii_lowercase().contains(&q))	user-search	search or sort over text the user filters
+crates/cli-tui/src/tui/search.rs	self.input.text().trim().to_lowercase()	user-search	search or sort over text the user filters
+crates/views/src/search.rs	.to_lowercase();	user-search	search or sort over text the user filters
+crates/views/src/search.rs	let titled = context.domain.tasks.values().filter(|task| task.title.to_lowercase().contains(&q));	user-search	search or sort over text the user filters
 crates/cli-report/src/report/github.rs	.map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned())).collect();	format	HTTP header names from gh api --include, case-insensitive by RFC 9110
 crates/engine-ports/src/github.rs	.map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned())).collect();	format	HTTP header names from gh api --include, case-insensitive by RFC 9110
 crates/engine-sdk/src/launch_profile/node_environment.rs	WITHHELD.contains(&name) || name.starts_with(WITHHELD_PREFIX)	format	Environment variable names are a documented format, not prose.
@@ -260,3 +264,15 @@ crates/system/src/worktree.rs	reason.starts_with("Alondra task ") && reason.ends
 crates/views/src/card.rs	let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));	own-grammar	the id of the move-to option Alondra gives the card of a session that never starts
 crates/views/src/card.rs	if let Some(wanted) = option.id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) {	own-grammar	the id of the move-to option Alondra gives the card of a session that never starts
 crates/views/src/card.rs	let name = option.label.strip_prefix("Move to “").and_then(|name| name.strip_suffix('”')).unwrap_or(wanted);	display	the account name inside the label of the move-to option, shown in the user's language
+crates/system/src/worktree.rs	compared.lines().any(|line| line.strip_prefix("- ").is_some_and(|sha| sha == commit))	format	git cherry output: a commit marked with - has an equivalent patch in HEAD
+crates/cli/src/rollback/system.rs	said.contains(&format!("TeamIdentifier={TEAM}")) && said.contains("Authority=Developer ID Application:")	security-parse	reads the documented fields of codesign --display that name the signing team, to refuse an archive not signed by it
+crates/cli-tui/src/tui.rs	.is_some_and(|e| RUNNABLE.contains(&e.to_ascii_lowercase().as_str()));	format	file extension of a path, compared case-insensitively
+crates/engine-ports/src/github_reads.rs	(alondra_domain_model::normalize_pr_host(host), repository.to_ascii_lowercase())	format	GitHub repository names compare without case
+crates/domain-model/src/spec_summary.rs	!text.contains(['\n', '\r'])	format	a card headline is one line: the check reads the line breaks of the author's own summary, never what it says
+crates/system/src/disk.rs	let name = path.strip_prefix(VOLUMES).ok()?.components().next()?;	format	mount point of a path under /Volumes, read as a filesystem path component
+crates/spec-cli/src/back.rs	"Crosses:" if value == &format!("{SURFACE_BOUNDARY}/{SURFACE_OPERATION}") => kept.push("@boundary:surface".to_owned()),	own-grammar	rewrites the Crosses: line of the boundary format the spec engine documents (docs/architecture/specs.md) back to its tag
+crates/spec-cli/src/back.rs	if let Some((header, body)) = text.strip_prefix(&format!("{fence}\n")).and_then(|rest| rest.split_once(&format!("\n{fence}\n"))) {	format	splits the front matter fence of an ADR, a documented file format
+crates/spec-cli/src/migrate.rs	let rest = text.strip_prefix("+++").and_then(|after| after.split_once("\n+++").map(|(_, body)| body)).unwrap_or(text);	format	skips the front matter fence of an ADR, a documented file format
+crates/spec-cli/src/migrate.rs	if text.starts_with("#!") || text.starts_with("<?xml") {	format	a shebang or an XML prolog must stay the first line of a file, so the implements comment goes after it
+crates/spec-cli/src/migrate.rs	} else if let Some(fence) = ["---\n", "+++\n"].iter().find(|fence| text.starts_with(**fence)) {	format	front matter must stay at the top of a file, so the implements comment goes after its closing fence
+crates/spec-engine/src/ledger.rs	let name = ["adequate", "judged", REFERENCE].into_iter().find(|name| header == format!("[{name}]"))?;	format	table header of a ledger file; only picks the message that says how to repair a repeated table

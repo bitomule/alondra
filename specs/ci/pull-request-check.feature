@@ -1,0 +1,70 @@
+@spec:ci.pull-request-check
+@decision:ci-builds-the-spec-validator-from-the-pull-request
+Feature: A pull request is checked against its specs
+  The check GitHub requires before a pull request merges into main is one job named "CI". It
+  compiles the spec validator "alondra-spec" with Bazel, through bazelisk and the "ci" configuration
+  that uses no remote cache, from the tree of the pull request itself, and runs "alondra-spec
+  validate", which runs no test and writes nothing: it ends with 0 only when every suite and
+  judgment the specs list is recorded as valid for that tree and every file the pull request changes
+  is covered by a spec. Nothing of musts is downloaded or run.
+  The job holds no secret and can publish nothing. That build, and a release's, refuses a dependency
+  change that left "MODULE.bazel.lock" behind.
+
+  @id:one-job-named-ci @unit
+  Scenario: One job named CI
+    Given the workflow ".github/workflows/ci.yml"
+    When it is read
+    Then it has exactly one job, whose id and name are both "CI"
+    And it runs for pull requests into "main" and for manual runs, and for nothing else
+
+  @id:builds-the-validator-from-the-pull-request @unit
+  Scenario: The validator comes from the tree it checks
+    Given the steps of the job "CI"
+    When they are read in order
+    Then the first checks out the pull request with "actions/checkout"
+    And a later step runs "bazelisk build --config=ci //crates/alondra:alondra-spec" in that checkout
+    And the last step runs, in that checkout, the "alondra-spec" that build produced with the arguments "validate --base HEAD^1", so its exit code is the job's
+
+  @id:pinned-rust @unit
+  Scenario: The Rust toolchain is pinned by the repository's Bazel configuration
+    Given the workflow ".github/workflows/ci.yml"
+    When it is read
+    Then it contains neither "rustup" nor "cargo"
+    And the Rust version the build uses is the one the repository's Bazel configuration fixes
+
+  @id:no-musts @unit
+  Scenario: Nothing of musts is left in the check
+    Given the workflow ".github/workflows/ci.yml"
+    When it is read
+    Then it contains neither "musts" nor "MUSTS"
+
+  @id:holds-no-privilege @unit
+  Scenario: The job holds no secret and publishes nothing
+    Given the workflow ".github/workflows/ci.yml"
+    When it is read
+    Then its permissions are exactly "contents: read" and no job widens them
+    And it names no secret and is not started by "pull_request_target"
+    And its only action is "actions/checkout" pinned to a 40-character commit, with "persist-credentials" false
+    And the job has a "timeout-minutes"
+
+  @id:stale-module-lock-refused @unit
+  Scenario: A dependency change without its lock is refused
+    Given the repository's ".bazelrc"
+    When the lock mode of each configuration is read
+    Then "ci" and "release" set "--lockfile_mode=error", so Bazel ends with an error when "MODULE.bazel.lock" does not match "MODULE.bazel"
+    And no "--lockfile_mode" is set outside a configuration, so a local build updates the lock
+
+  @id:version-bump-reopens-nothing @unit
+  Scenario: Raising the version leaves every recorded result valid
+    Given the files a version bump writes by hand, "Cargo.toml" and "version.bzl", and the ones it regenerates, "Cargo.lock" and "MODULE.bazel.lock"
+    When what the specs say of each is read
+    Then "Cargo.toml" and "version.bzl" are in the "exempt" list of "specs/ci/pull-request-check.toml" and carry no "implements:" or "spec:" comment
+    And "Cargo.lock" and "MODULE.bazel.lock" are in the "ignore" list of "alondra.toml"
+
+  @id:probata-pin-reopens-what-uses-it @unit
+  Scenario: Changing the pinned Probata reopens the specs whose code uses it
+    Given the manifests of the workspace that depend on "probata"
+    When their dependency on it is read
+    Then each manifest names the repository and the commit itself, all of them the same
+    And each carries an "implements:" comment, so its component is validated again when the pin changes
+    And the root "Cargo.toml" does not name "probata"

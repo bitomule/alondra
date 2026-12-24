@@ -1,3 +1,4 @@
+// implements: task-close
 mod commands;
 mod contradiction;
 mod obligation;
@@ -731,10 +732,11 @@ pub enum Event {
     /// A delivery whose node rests still owes a step the node never took after it (the answer to
     /// its own card, its work after the merge): it wakes the node with `wake` or, once
     /// `EMPTY_TURN_WAKES` wakes in a row happened with nothing new since, waits on `unheard_card`,
-    /// the orchestrator's.
+    /// the orchestrator's when `stalled`.
     Unfinished {
         unheard_card: InteractionId,
         wake: Option<InputId>,
+        stalled: bool,
     },
     /// The intent to run `kind` on the current execution, recorded before anything reaches it.
     RequestControl {
@@ -913,6 +915,8 @@ pub enum RuntimeFact {
     HostEnded {
         unheard_card: InteractionId,
         resume: Option<InputId>,
+        /// Alondra ended the host (a restart of the daemon, an error of its own), not the session.
+        by_alondra: bool,
     },
     /// The execution had no host of its own and Alondra took it over with a new one. Until that
     /// host shows a fact, another takeover is refused: it would change nothing.
@@ -1427,12 +1431,16 @@ impl TaskLifecycle {
     /// back its turn: the task runs, the turn leaves no work and no notification behind, nothing
     /// already waits to reach the node, and its empty turns in a row are under `EMPTY_TURN_WAKES`.
     pub fn hands_back_an_empty_turn(&self) -> bool {
+        self.may_wake() && self.turn_leaves_nothing()
+    }
+    /// Whether nothing follows the running turn by itself: the task runs, the turn leaves no work
+    /// and no notification behind, and nothing already waits to reach the node.
+    pub fn turn_leaves_nothing(&self) -> bool {
         let State::InProgress(Progress::Executing { execution, .. }) = &self.state else {
             return false;
         };
         let execution = &execution.0;
-        self.may_wake()
-            && execution.inbox.is_empty()
+        execution.inbox.is_empty()
             && match &execution.activity {
                 Activity::Turn { work, continuations, taken, .. } => work.is_empty() && continuations.is_subset(taken),
                 Activity::Awaiting(_) | Activity::Resting => true,

@@ -1,3 +1,4 @@
+// implements: disk-gate
 use super::*;
 use alondra_domain_model::{CardKind, CardSpec, CardType, InboxCard, NodePauseKind, Reader, SystemCard, SystemCardKind};
 
@@ -30,6 +31,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         K::SessionNeverStarts => (SystemCard::SessionNeverStarts { account: "Work".into() }, String::new()),
         K::WorktreeUnrecoverable => (SystemCard::WorktreeUnrecoverable, "Fatal: invalid reference: worktree-t-1".into()),
         K::NewSessionCancelled => (SystemCard::NewSessionCancelled, "could not prepare the handover".into()),
+        K::LaunchRefusedAnew => (SystemCard::LaunchRefusedAnew { cause: alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge }, "Alondra did not launch its host: its startup data exceeds 64 KiB".into()),
         K::TurnEnded => (SystemCard::TurnEnded, String::new()),
         K::SessionEnded => (SystemCard::SessionEnded, String::new()),
         K::HandoffDoubt => (SystemCard::HandoffDoubt, String::new()),
@@ -86,7 +88,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         InteractionPayload::Question { options: fixture_options(kind, &interaction.body), answer: None }
     };
     interaction.blocking = !matches!(&interaction.payload, InteractionPayload::Information { .. });
-    if matches!(kind, K::SessionNeverStarts | K::WorktreeUnrecoverable | K::NewSessionCancelled) {
+    if matches!(kind, K::SessionNeverStarts | K::WorktreeUnrecoverable | K::NewSessionCancelled | K::LaunchRefusedAnew) {
         interaction.card = CardSpec::new(CardKind::Problem, stored_title(kind)).why("Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”.")
             .content(alondra_domain_model::ContentKind::Diagnosis, &interaction.body);
     }
@@ -137,7 +139,7 @@ fn fixture_options(kind: SystemCardKind, body: &str) -> Vec<QuestionOption> {
                 description: Some("The task goes on in a new session on that account, with all its context".into()) },
             QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) },
         ],
-        WorktreeUnrecoverable | NewSessionCancelled => vec![QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) }],
+        WorktreeUnrecoverable | NewSessionCancelled | LaunchRefusedAnew => vec![QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) }],
         ClaudeOutage | ClaudeUsage => vec![option(alondra_domain_model::TRY_NOW, alondra_domain_model::TRY_NOW_LABEL)],
         PostMergeProblem => vec![option(alondra_domain_model::POST_MERGE_CLOSE, "Close the node"), option(alondra_domain_model::POST_MERGE_LEAVE, "Leave it")],
         LaunchProblem => vec![option(alondra_domain_model::LAUNCH_RETRY_OPTION, "Try again"), option("seen", "Skip it")],
@@ -171,6 +173,7 @@ fn stored_title(kind: SystemCardKind) -> &'static str {
         SessionNeverStarts => "“Publicar la versión” stopped: Claude does not start even in a new session",
         WorktreeUnrecoverable => "“Publicar la versión” stopped: its work folder was deleted and could not be recreated",
         NewSessionCancelled => "“Publicar la versión” stopped: a new session could not be started",
+        LaunchRefusedAnew => "“Publicar la versión” stopped: its host does not start even in a new session",
         TurnEnded => "“Publicar la versión” stopped without delivering or asking: tell it how to go on",
         SessionEnded => "“Publicar la versión” was interrupted when its session closed: tell it how to go on",
         HandoffDoubt => "“Publicar la versión” closed before confirming it read your message: send it again?",

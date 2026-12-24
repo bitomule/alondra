@@ -183,6 +183,7 @@
     "Other network": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Otra red"}}}},
     "%lld failed": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%lld con error"}}}},
     "%lld ms · p90 %lld ms": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%lld ms · p90 %lld ms"}}}},
+    "Loading your inbox…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cargando tu bandeja…"}}}},
     "Not connected": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Sin conexión"}}}},
     "Your Mac hasn’t confirmed your answer to “%@”.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac aún no ha confirmado tu respuesta a «%@»."}}}},
     "Your Mac hasn’t confirmed an answer.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac aún no ha confirmado una respuesta."}}}},

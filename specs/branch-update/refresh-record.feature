@@ -12,20 +12,20 @@ Feature: A branch update is recorded before it is pushed and carries the deliver
   Background:
     Given task "t1" delivered pull request 7 at the head "aaaa", and the user accepted that delivery and authorized its merge at "aaaa"
 
-  @id:recorded-before-the-push
+  @id:recorded-before-the-push @unit
   Scenario: An update is recorded as planned, one at a time per pull request
     When Alondra records an update of pull request 7 from "aaaa" to "bbbb"
     Then the update of pull request 7 is planned
     And recording another update of pull request 7 is refused while that one is planned
     And the delivery, the acceptance and the authorization are still at "aaaa" and valid
 
-  @id:from-the-head-it-holds
+  @id:from-the-head-it-holds @unit
   Scenario: An update that does not start at the head Alondra holds is refused
     When Alondra records an update of pull request 7 from "cccc" to "bbbb"
     Then the command is refused
     And pull request 7 has no update
 
-  @id:observed-head-moves-the-delivery
+  @id:observed-head-moves-the-delivery @unit
   Scenario: GitHub reporting the planned head moves the delivery and the authorization to it
     Given an update of pull request 7 from "aaaa" to "bbbb" is planned
     When Alondra observes pull request 7 at the head "bbbb"
@@ -34,7 +34,7 @@ Feature: A branch update is recorded before it is pushed and carries the deliver
     And the acceptance of the delivery is still valid
     And the authorization to merge is valid at "bbbb" and the pull request is due to merge at "bbbb"
 
-  @id:another-head-takes-them-away
+  @id:another-head-takes-them-away @unit
   Scenario: A head nobody announced takes the acceptance and the authorization away and drops the update
     Given an update of pull request 7 from "aaaa" to "bbbb" is planned
     When Alondra observes pull request 7 at the head "dddd"
@@ -42,36 +42,48 @@ Feature: A branch update is recorded before it is pushed and carries the deliver
     And the acceptance of the delivery is no longer valid
     And the authorization to merge is no longer valid
 
-  @id:unannounced-head-takes-them-away
+  @id:unannounced-head-takes-them-away @unit
   Scenario: Without an update recorded, a new head takes the acceptance and the authorization away as before
     When Alondra observes pull request 7 at the head "bbbb"
     Then the acceptance of the delivery is no longer valid
     And the authorization to merge is no longer valid
 
-  @id:settled-only-after-the-push
+  @id:settled-only-after-the-push @unit
   Scenario: An update settles only once it is pushed, and drops only while it is planned
-    Given an update of pull request 7 from "aaaa" to "bbbb" is planned
+    When an update of pull request 7 from "aaaa" to "bbbb" is planned
     Then settling the update of pull request 7 is refused
+
+  @id:settled-only-after-the-push-2 @unit
+  Scenario: An update settles only once it is pushed, and drops only while it is planned (2)
+    Given an update of pull request 7 from "aaaa" to "bbbb" is planned
+    And settling the update of pull request 7 is refused
     When Alondra observes pull request 7 at the head "bbbb"
     Then dropping the update of pull request 7 is refused
+
+  @id:settled-only-after-the-push-3 @unit
+  Scenario: An update settles only once it is pushed, and drops only while it is planned (3)
+    Given an update of pull request 7 from "aaaa" to "bbbb" is planned
+    And settling the update of pull request 7 is refused
+    And Alondra observes pull request 7 at the head "bbbb"
+    And dropping the update of pull request 7 is refused
     When Alondra settles the update of pull request 7
     Then the update of pull request 7 is settled
     And recording another update of pull request 7 from "bbbb" to "eeee" is accepted
 
-  @id:dropped-leaves-the-delivery
+  @id:dropped-leaves-the-delivery @unit
   Scenario: Dropping a planned update leaves the delivery as it was
     Given an update of pull request 7 from "aaaa" to "bbbb" is planned
     When Alondra drops the update of pull request 7
     Then the update of pull request 7 is dropped
     And the delivery, the acceptance and the authorization are still at "aaaa" and valid
 
-  @id:closed-pull-request-ends-it
+  @id:closed-pull-request-ends-it @unit
   Scenario: A pull request that closes or merges ends the update that was waiting on it
     Given an update of pull request 7 from "aaaa" to "bbbb" is planned
     When Alondra observes pull request 7 as merged at "aaaa"
     Then the update of pull request 7 is dropped
 
-  @id:survives-a-restart
+  @id:survives-a-restart @unit
   Scenario: A planned update is read back after the daemon restarts
     Given an update of pull request 7 from "aaaa" to "bbbb" is planned and stored
     When the store is opened again

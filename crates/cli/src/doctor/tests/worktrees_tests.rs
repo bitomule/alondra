@@ -1,3 +1,4 @@
+// implements: worktree-volume
 use super::*;
 use alondra_core::options::{OptionsFile, WorktreesRoot};
 use worktrees::{Command, Output};
@@ -296,5 +297,64 @@ fn worktree_folder_that_cannot_be_written_asks_an_administrator_and_saves_nothin
     assert!(!worktrees::repair(&environment(&sys), &mut ui).unwrap());
     assert!(ui.lines.iter().any(|line| line.contains("sudo chown ")));
     assert_eq!(saved(&sys), None);
+    done(&sys);
+}
+
+fn outside_environment(sys: &Fake) -> Env<'_> {
+    Env { select: Selection::Only(vec!["worktrees.outside".into()]), ..env(sys) }
+}
+
+fn open_worktrees(sys: &Fake, tasks: Value) {
+    *sys.health.borrow_mut() = Ok(json!({"version": "0.4.0", "integrity_issues": [], "open_worktrees": tasks}));
+}
+
+// spec: worktree-volume/placement/doctor-names-worktrees-outside-the-folder [unit]
+#[test]
+fn worktrees_outside_their_folder_fails_naming_each_open_task_that_holds_one() {
+    english();
+    let sys = configured();
+    open_worktrees(&sys, json!([
+        {"task": "t-1", "title": "Inside task", "worktrees": [format!("{ROOT}/repo/t-1")]},
+        {"task": "t-2", "title": "Outside task", "worktrees": ["/work/repo/.claude/worktrees/t-2", format!("{ROOT}/repo/t-2--helper")]},
+        {"task": "t-3", "title": "Helper outside", "worktrees": [format!("{ROOT}/repo/t-3"), "/work/repo/.claude/worktrees/helper"]},
+    ]));
+    let outcome = diagnose(&outside_environment(&sys)).remove(0);
+    assert_eq!(outcome.status, Status::Fail);
+    assert!(outcome.detail.contains("Outside task: /work/repo/.claude/worktrees/t-2"));
+    assert!(outcome.detail.contains("Helper outside: /work/repo/.claude/worktrees/helper"));
+    assert!(!outcome.detail.contains("Inside task"));
+    assert!(!outcome.detail.contains("t-2--helper"));
+    done(&sys);
+}
+
+// spec: worktree-volume/placement/doctor-names-worktrees-outside-the-folder [unit]
+#[test]
+fn worktrees_outside_their_folder_passes_when_every_open_task_is_inside() {
+    english();
+    let sys = configured();
+    open_worktrees(&sys, json!([{"task": "t-1", "title": "Inside task", "worktrees": [format!("{ROOT}/repo/t-1")]}]));
+    let outcome = diagnose(&outside_environment(&sys)).remove(0);
+    assert_eq!(outcome.status, Status::Pass);
+    done(&sys);
+}
+
+// spec: worktree-volume/placement/doctor-names-worktrees-outside-the-folder [unit]
+#[test]
+fn worktrees_outside_their_folder_says_nothing_without_a_configured_folder() {
+    english();
+    let sys = unconfigured();
+    open_worktrees(&sys, json!([{"task": "t-1", "title": "Repository task", "worktrees": ["/work/repo/.claude/worktrees/t-1"]}]));
+    assert!(diagnose(&outside_environment(&sys)).is_empty());
+    done(&sys);
+}
+
+// spec: worktree-volume/placement/volume-is-used-without-a-setting [unit]
+#[test]
+fn worktree_check_says_the_volume_was_configured_automatically() {
+    english();
+    let sys = configured();
+    checked(&sys, true, "/Volumes/AlondraWorktrees:\n\tIndexing disabled.");
+    let outcome = diagnose(&environment(&sys)).remove(0);
+    assert!(outcome.detail.contains("configured automatically"));
     done(&sys);
 }

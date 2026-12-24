@@ -10,7 +10,7 @@ fn default_account() -> AccountId { AccountId::default_account() }
 
 fn hold() -> serde_json::Value { serde_json::json!([[{"message": "Working on it"}, {"hold": {}}]]) }
 
-// spec: antigravity.nodes/turn-through-host-and-agy
+// spec: antigravity/nodes/turn-through-host-and-agy [unit]
 #[test]
 fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
     let slice = Slice::new();
@@ -41,7 +41,7 @@ fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
 
 /// The turn a node ends on a Google account marks the account, so the next poll of the Mac's
 /// accounts reads its usage again.
-// spec: antigravity.usage/usage-read-while-nodes-run
+// spec: antigravity/usage/usage-read-while-nodes-run [unit]
 #[test]
 fn a_turn_a_node_ends_marks_its_account_for_the_next_usage_poll() {
     let slice = Slice::new();
@@ -56,7 +56,7 @@ fn a_turn_a_node_ends_marks_its_account_for_the_next_usage_poll() {
     driver.stop().unwrap();
 }
 
-// spec: antigravity.nodes/interrupt-cancels-the-prompt
+// spec: antigravity/nodes/interrupt-cancels-the-prompt [unit]
 #[test]
 fn an_interrupt_cancels_the_prompt_and_ends_the_turn() {
     // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
@@ -74,7 +74,7 @@ fn an_interrupt_cancels_the_prompt_and_ends_the_turn() {
     assert_assumed(&record, "an_interrupt_cancels_the_prompt_and_ends_the_turn");
 }
 
-// spec: antigravity.nodes/force-stop-ends-host-and-agy
+// spec: antigravity/nodes/force-stop-ends-host-and-agy [unit]
 #[test]
 fn stopping_a_node_ends_its_host_and_agy() {
     let slice = Slice::new();
@@ -89,7 +89,7 @@ fn stopping_a_node_ends_its_host_and_agy() {
     assert_assumed(&record, "stopping_a_node_ends_its_host_and_agy");
 }
 
-// spec: antigravity.sessions/force-stop-ends-agys-group
+// spec: antigravity/sessions/force-stop-ends-agys-group [unit]
 #[test]
 fn a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm() {
     // assumption: a process agy starts stays in agy's process group.
@@ -121,7 +121,7 @@ fn a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm() {
     assert_assumed(&record, "a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm");
 }
 
-// spec: antigravity.nodes/restarted-daemon-adopts-the-host
+// spec: antigravity/nodes/restarted-daemon-adopts-the-host [unit]
 #[test]
 fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
     // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
@@ -147,7 +147,7 @@ fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
     assert_assumed(&record, "a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt");
 }
 
-// spec: antigravity.nodes/dead-agy-resumes-the-session
+// spec: antigravity/nodes/dead-agy-resumes-the-session [unit]
 #[test]
 fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
     let slice = Slice::new();
@@ -169,7 +169,7 @@ fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
     assert_assumed(&record, "a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host");
 }
 
-// spec: antigravity.models/unoffered-level-refuses-the-launch
+// spec: antigravity/models/unoffered-level-refuses-the-launch [unit]
 #[test]
 fn a_launch_whose_model_does_not_offer_the_asked_level_is_refused_before_any_host() {
     let slice = Slice::new();
@@ -193,12 +193,13 @@ fn a_launch_whose_model_does_not_offer_the_asked_level_is_refused_before_any_hos
 enum Forgotten { HostDied, NewDaemonTookOver }
 
 /// The node's first turn ends without a result and its host ends: the input Alondra sends next, the
-/// reminder of that turn, goes to a new host whose agy no longer holds the stored session. The new
-/// session's first prompt carries the node's instructions, the task's handoff and that input, in
-/// that order.
-fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
-    let slice = Slice::new();
-    let script = serde_json::json!([[{"message": "First draft of the notes written"}, {"end": "end_turn"}], [{"message": "Notes delivered"}, {"end": "end_turn"}]]);
+/// reminder of that turn, goes to a new host whose agy no longer holds the stored session. Returns
+/// the new session's first prompt, and the slice whose task's folder holds the files it names.
+fn forgotten_session_first_prompt(event: Forgotten, request: &str, first_answer: serde_json::Value) -> (Slice, String) {
+    let slice = <Slice>::with_request_body(Default::default(), "domain.sqlite", request);
+    let mut first_turn = first_answer.as_array().cloned().unwrap_or_else(|| vec![serde_json::json!({"message": first_answer})]);
+    first_turn.push(serde_json::json!({"end": "end_turn"}));
+    let script = serde_json::json!([first_turn, [{"message": "Notes delivered"}, {"end": "end_turn"}]]);
     let record = configured_behaving(&slice, &default_account(), Access::Google, script, &[("ALONDRA_FAKE_AGY_RESUME", "unknown"), ("ALONDRA_FAKE_AGY_SYSTEM_PROMPT", "0")]);
     let mut driver = launch(&slice, &default_account());
     drive_until(&slice, &mut driver, &record, |slice, _| super::codex_tests::turns_started(&slice.domain) >= 1 && Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working);
@@ -223,28 +224,74 @@ fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
     assert_eq!(received(&record, "session/resume").len(), 1, "the new host tried the stored session first");
     assert_eq!(received(&record, "session/new").len(), 2, "and opened a new one when agy refused it");
     let first = received(&record, "session/prompt")[1]["params"]["prompt"][0]["text"].as_str().unwrap().to_owned();
-    let at = |part: &str| first.find(part).unwrap_or_else(|| panic!("the new session's first prompt lacks {part:?}: {first}"));
-    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context (public records)"), at("Your turn ended without a result"));
-    assert!(instructions < handoff && handoff < input, "instructions, handoff and input go in that order: {first}");
-    assert!(first[handoff..input].contains("First draft of the notes written"), "the handoff carries what the node answered before: {first}");
     next.stop().unwrap();
+    (slice, first)
 }
 
-// spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
+fn task_folder(slice: &Slice) -> std::path::PathBuf {
+    slice._home.join("files/tasks").join(TASK)
+}
+
+/// The new session's first prompt carries the node's instructions, the task's handoff and that
+/// input, in that order, and the handoff names the file of the task's records.
+fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
+    let (slice, first) = forgotten_session_first_prompt(event, "Write the release notes", "First draft of the notes written".into());
+    let at = |part: &str| first.find(part).unwrap_or_else(|| panic!("the new session's first prompt lacks {part:?}: {first}"));
+    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context"), at("Your turn ended without a result"));
+    assert!(instructions < handoff && handoff < input, "instructions, handoff and input go in that order: {first}");
+    assert!(first[handoff..input].contains("First draft of the notes written"), "the handoff carries what the node answered before: {first}");
+    let records = task_folder(&slice).join("task-records.md");
+    assert!(first[handoff..input].contains(&records.display().to_string()), "the handoff names the file of the task's records: {first}");
+    assert!(std::fs::read_to_string(&records).unwrap().contains("Write the release notes"), "that file holds the task's records");
+}
+
+// spec: antigravity/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
 #[test]
 fn a_session_agy_forgot_after_its_host_died_starts_with_the_handoff() {
     a_session_agy_forgot_starts_with_the_handoff(Forgotten::HostDied);
 }
 
-// spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
+// spec: antigravity/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
 #[test]
 fn a_session_agy_forgot_after_a_new_daemon_took_over_starts_with_the_handoff() {
     a_session_agy_forgot_starts_with_the_handoff(Forgotten::NewDaemonTookOver);
 }
 
+/// What the daemon and the host accept as a host's startup data.
+const STARTUP_DATA_LIMIT: usize = 64 * 1024;
+
+// spec: antigravity/sessions/a-large-task-starts-after-agy-forgot [unit]
+#[test]
+fn a_task_with_a_long_history_starts_its_host_after_agy_forgot_its_session() {
+    let line = "Every change of the year, one by one. ";
+    let request = format!("Write the release notes. {}", line.repeat(600_000 / line.len() + 1));
+    let draft = "The notes so far list each change in detail. ";
+    let times = 600_000 / draft.len() + 1;
+    assert!(request.len() >= 600_000 && draft.len() * times / 3 >= 200_000, "600 KB of records and 200,000 tokens of conversation");
+    // The fake agy repeats the draft itself: the script travels in its environment, inside the host's startup data.
+    let answer = serde_json::json!([{"message": draft, "repeat": times}, {"message": "END OF THE FIRST DRAFT"}]);
+    let (slice, first) = forgotten_session_first_prompt(Forgotten::HostDied, &request, answer);
+    let handoff = &first[first.find("Alondra task context").unwrap()..first.find("Your turn ended without a result").unwrap()];
+    assert!(handoff.len() < STARTUP_DATA_LIMIT, "the handoff fits the host's startup data: {} bytes", handoff.len());
+    let records = std::fs::read_to_string(task_folder(&slice).join("task-records.md")).unwrap();
+    assert!(records.contains(&request), "the file of the task's records holds all of its records");
+    assert!(handoff.contains("END OF THE FIRST DRAFT") && handoff.len() < 3_000 * 3 + 4_096, "the handoff keeps only the end of the last answer: {} bytes", handoff.len());
+}
+
+// spec: antigravity/sessions/the-handoff-files-are-private [unit]
+#[test]
+fn the_files_the_handoff_names_are_readable_only_by_the_macs_user() {
+    use std::os::unix::fs::PermissionsExt;
+    let (slice, first) = forgotten_session_first_prompt(Forgotten::HostDied, "Write the release notes", "First draft of the notes written".into());
+    let folder = task_folder(&slice);
+    assert!(first.contains(&folder.join("task-records.md").display().to_string()), "{first}");
+    assert!(folder.join("task-records.md").is_file(), "the records file is written before the host starts");
+    assert_eq!(std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777, 0o700);
+}
+
 /// An API key reaches only the agy of its account, from its file, through its environment: no
 /// file Alondra writes holds it.
-// spec: antigravity.nodes/key-reaches-only-its-agy
+// spec: antigravity/nodes/key-reaches-only-its-agy [unit]
 #[test]
 fn an_api_key_reaches_only_its_accounts_agy_and_no_file_alondra_writes() {
     let slice = Slice::new();
@@ -281,7 +328,7 @@ fn key_digest(key: &str) -> serde_json::Value {
 
 /// The user removes the key while a node of the account works: its file goes, and the host that
 /// takes the node over after its agy ended starts no agy without a key, nor with the one removed.
-// spec: antigravity.nodes/removed-key-starts-no-later-agy
+// spec: antigravity/nodes/removed-key-starts-no-later-agy [unit]
 #[test]
 fn a_key_removed_while_a_node_runs_reaches_no_later_agy() {
     let slice = Slice::new();

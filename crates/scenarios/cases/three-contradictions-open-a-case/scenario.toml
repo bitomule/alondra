@@ -1,5 +1,5 @@
-# spec: task-flow.contradiction/three-in-a-scenario
-# spec: task-flow.contradiction/second-replaces-host
+# spec: task-flow/contradiction/three-in-a-scenario [unit]
+# spec: task-flow/contradiction/second-replaces-host [unit]
 name = "three turn ends in a row the lifecycle cannot apply wake the node, replace its host, then open the orchestrator's case, with no card"
 max_virtual = "30m"
 

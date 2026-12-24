@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! A conversation resumed after its prompt cache expired is written whole to the cache again by its
 //! first request, at twice the price of its input: four nodes coming back from a usage limit wrote
 //! two million tokens in one burst. A large one starts instead as a new session of the same model
@@ -14,7 +15,9 @@ use alondra_engine_ports::sdk::LastRequest;
 use alondra_core::Millis;
 use crate::provider_transition::Anew;
 
-pub(crate) use alondra_engine_ports::sdk::REFRESH_FROM_TOKENS as FROM_TOKENS;
+#[cfg(test)]
+#[cfg(not(feature = "whole-engine"))]
+use alondra_engine_ports::sdk::REFRESH_FROM_TOKENS as FROM_TOKENS;
 
 /// What a host needs to find the conversation its session holds.
 pub(super) struct Conversation {
@@ -65,7 +68,8 @@ pub(super) fn session_of(domain: &dyn Runtime, task: &TaskId, stamp_conversation
 /// The session `conversation` records and Claude Code's transcript of it.
 fn located(domain: &dyn Runtime, task: &TaskId, stamp_conversation: &str, conversation: &Conversation) -> Result<(String, PathBuf), &'static str> {
     let session = session_of(domain, task, stamp_conversation)?;
-    let transcript = claude_history::transcript(&conversation.native_environment, &session, std::path::Path::new(&conversation.directory))
+    let earlier = super::earlier_directories(domain, task, &conversation.directory).map_err(|_| "where its folder was could not be read")?;
+    let transcript = claude_history::transcript_since(&conversation.native_environment, &session, std::path::Path::new(&conversation.directory), &earlier)
         .ok_or("Claude Code's transcript of the session was not found")?;
     Ok((session, transcript))
 }
@@ -127,7 +131,8 @@ const FIVE_MINUTES_MS: Millis = 5 * 60_000;
 ///
 /// A host that would start Claude by resuming the session (`resumes`) first looks for the
 /// session's history in the profile Claude starts with: without it Claude refuses to resume, and a
-/// new session takes the task over from its records instead.
+/// new session takes the task over from its records instead. A task without stages whose
+/// delivered work came back starts that new round in a new session too, whatever its provider.
 pub(super) fn refresh(domain: &dyn Runtime, task: &TaskId, provider: Provider, host_directory: &std::path::Path, conversation: &Conversation, resumes: bool) -> bool {
     let (pending, stamp_conversation, instance) = {
         let read = domain.read();
@@ -138,11 +143,16 @@ pub(super) fn refresh(domain: &dyn Runtime, task: &TaskId, provider: Provider, h
         }
         (!lifecycle.pending_inputs().is_empty(), stamp.conversation().as_str().to_owned(), stamp.instance().as_str().to_owned())
     };
+    if pending && domain.read().state().tasks.get(task).is_some_and(|held| held.stages.returned) {
+        return renew(domain, task, host_directory, Anew::WorkReturned, "delivered work came back");
+    }
     if provider != Provider::Claude || !pending {
         return false;
     }
     if resumes && let Some(cause) = missing_history(domain, task, &stamp_conversation, host_directory, conversation) {
-        return lost_history(domain, task, host_directory, cause.into());
+        let cause: alondra_domain_model::FreshSessionCause = cause.into();
+        let why = format!("its session cannot open ({})", cause.key());
+        return renew(domain, task, host_directory, Anew::Fresh { cause, directory: None }, &why);
     }
     let now = alondra_core::now_millis();
     let mut found = None;
@@ -217,13 +227,13 @@ fn missing_history(domain: &dyn Runtime, task: &TaskId, stamp_conversation: &str
     claude_history::diagnose(&profile, &session).err()
 }
 
-/// Requests the new session that takes over a task whose session cannot open (`cause`). While a
-/// change of its session is under way the input waits for that change, and a new session an
-/// earlier try aborted is tried again. A task that never ran a turn has nothing to hand over: the
-/// launch that starts its host starts the session anew.
-pub(super) fn lost_history(domain: &dyn Runtime, task: &TaskId, host_directory: &std::path::Path, cause: alondra_domain_model::FreshSessionCause) -> bool {
-    let resumes = |why: &str| {
-        log!("{task} resumes its session, which cannot open ({}), instead of starting a new one: {why}", cause.key());
+/// Requests the new session that takes over the task `why` says. While a change of its session is
+/// under way the input waits for that change, and a new session an earlier try aborted is tried
+/// again. A task that never ran a turn has nothing to hand over: the launch that starts its host
+/// starts the session anew.
+fn renew(domain: &dyn Runtime, task: &TaskId, host_directory: &std::path::Path, anew: Anew, why: &str) -> bool {
+    let resumes = |reason: &str| {
+        log!("{task} resumes its session instead of starting a new one, though {why}: {reason}");
         false
     };
     if !matches!(domain.store().lock_or_exit("the domain store").provider_transition(task), Ok(None)) {
@@ -234,9 +244,9 @@ pub(super) fn lost_history(domain: &dyn Runtime, task: &TaskId, host_directory: 
         Ok(scope) => scope,
         Err(error) => return resumes(&format!("{error:?}")),
     };
-    match domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, domain.home(), task, host_directory.to_path_buf(), Anew::Fresh(cause.clone()))) {
+    match domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, domain.home(), task, host_directory.to_path_buf(), anew)) {
         Ok((id, _)) => {
-            log!("{task} starts a new session ({id}): its session cannot open ({})", cause.key());
+            log!("{task} starts a new session ({id}): {why}");
             true
         }
         Err(error) => resumes(&format!("the new session could not be prepared ({})", store_text(&error))),

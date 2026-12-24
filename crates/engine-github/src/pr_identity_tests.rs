@@ -35,7 +35,7 @@ fn registered_from(tag: &str, head: &str, branch: Option<&str>) -> (Fixture, Dom
     let pr_id = alondra_domain_model::hosted_pr_id("github.com", OLD, 42);
     command(&domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
         task_id: "t".into(), pr_id: pr_id.clone(), host: "github.com".into(), repository: OLD.into(), number: 42,
-        head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: branch.map(str::to_owned),
+        head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: branch.map(str::to_owned), worktree: None
     });
     (fixture, domain, pr_id)
 }
@@ -49,7 +49,7 @@ fn read(key: &str, repository: &str, head_ref: &str) -> ReadIdentity {
 }
 
 /// The rules that tell, from one answer of GitHub, whether it is the record's pull request.
-// spec: task-flow.pr-branch-advance/another-branch-is-a-reused-address
+// spec: task-flow/pr-branch-advance/another-branch-is-a-reused-address [unit]
 #[test]
 fn the_adapter_decides_which_pull_request_an_answer_is() {
     let head = "1".repeat(40);
@@ -216,7 +216,7 @@ async fn a_gone_repository_is_read_once_an_hour_at_a_virtual_time() {
 
 /// The branch of a pull request that is not one of the task's worktrees' gets a new commit before
 /// Alondra ever read the record.
-// spec: task-flow.pr-branch-advance/advanced-branch-is-the-same-pull-request
+// spec: task-flow/pr-branch-advance/advanced-branch-is-the-same-pull-request [unit]
 #[test]
 fn a_new_head_on_the_registered_branch_is_the_same_pull_request() {
     alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(a_new_head_on_the_registered_branch_at_a_virtual_time());
@@ -235,7 +235,7 @@ async fn a_new_head_on_the_registered_branch_at_a_virtual_time() {
     assert_eq!(domain.state().unwrap().pull_requests.values().filter(|pr| pr.is_tracked()).count(), 1);
 }
 
-// spec: task-flow.pr-branch-advance/read-fills-the-missing-branch
+// spec: task-flow/pr-branch-advance/read-fills-the-missing-branch [unit]
 #[test]
 fn a_read_gives_a_record_its_branch() {
     alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(a_read_gives_a_record_its_branch_at_a_virtual_time());

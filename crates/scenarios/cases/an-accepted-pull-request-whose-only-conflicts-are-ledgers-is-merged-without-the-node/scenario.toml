@@ -1,4 +1,4 @@
-# spec: branch-update.delivered-pr/accepted-merges-without-the-node
+# spec: branch-update/delivered-pr/accepted-merges-without-the-node [unit]
 name = "a task without stages delivered a pull request the user then accepted, and main moved on changing only the ledger entry of a suite that the branch changed too, at the same fingerprint: Alondra brings the branch up to date and merges it at the new head without waking the node"
 max_virtual = "3h"
 
@@ -194,3 +194,18 @@ check = "pr_state_in"
 repository = "demo/app"
 pr = 7
 state = "merged"
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"
+
+[[step.expect]]
+check = "node_told"
+text = "Alondra brought pull request #7"
+times = 0
+
+[[step.expect]]
+check = "worktree_file"
+task = "t1"
+path = "specs/ledger/billing/suites/unit.toml"
+text = "inputs = [\"sha256:56936ef54205772625f1e345a7b0684e0d14394d69b34665783fe529c3004557\", \"sha256:f615a1f6be3a3fb96d2487a49eb565cf2d3d745b9088866ab5a7090cb2ecf064\"]\n"

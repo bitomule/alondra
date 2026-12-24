@@ -1,3 +1,4 @@
+// implements: command-runs
 //! One command a node handed Alondra: run without a shell in a process group of its own, its whole
 //! output in a file, stopped with everything it started at its time limit or when Alondra stops it.
 use alondra_domain_model::command_runs::{CommandEnd, TAIL_BYTES, tail};
@@ -6,9 +7,9 @@ use alondra_process_group::Member;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{ExitStatus, Stdio};
+use alondra_foundation::outside::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;

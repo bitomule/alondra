@@ -1,3 +1,4 @@
+# implements: spec-engine
 load("//tools/layers:crates.bzl", "foundation_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
@@ -17,7 +18,7 @@ foundation_crate(
 low_opt_rust_test(
     name = "spec_engine_test",
     size = "small",
-    srcs = glob(["tests/**/*.rs"], exclude = ["tests/repository.rs"]),
+    srcs = glob(["tests/**/*.rs"]),
     compile_data = glob(["fixtures/**"]),
     crate_root = "tests/all.rs",
     edition = "2024",
@@ -38,68 +39,6 @@ rust_library(
     edition = "2024",
     visibility = ["//crates/alondra:__pkg__"],
     deps = [":spec_engine"] + all_crate_deps(normal = True),
-)
-
-# Every package a component of `specs/` owns, tests in or takes evidence from: the engine
-# fingerprints and reads the markers of exactly the files it is handed.
-SPEC_PACKAGES = [
-    "//agent-host",
-    "//apple/Contract",
-    "//apple/Data/Feed",
-    "//apple/Features",
-    "//apple/Testing/MacSnapshots",
-    "//apple/Testing/Snapshots",
-    "//crates/alondrad",
-    "//crates/cli",
-    "//crates/command-runs",
-    "//crates/core",
-    "//crates/daemon-engine",
-    "//crates/daemon-server",
-    "//crates/domain-model",
-    "//crates/domain-rules",
-    "//crates/engine-live",
-    "//crates/engine-ports",
-    "//crates/engine-sdk",
-    "//crates/memory-budget",
-    "//crates/provider-antigravity",
-    "//crates/provider-conformance",
-    "//crates/provider-host",
-    "//crates/scenarios",
-    "//crates/store",
-    "//crates/store-sqlite",
-    "//crates/system",
-    "//crates/views",
-]
-
-REPOSITORY_FILES = [
-    ":files",
-    "//:alondra.toml",
-    "//:spec_files",
-    "//tools:public_surface.py",
-] + [package + ":tree" for package in SPEC_PACKAGES]
-
-# The source paths the engine is handed when it validates this repository: a walk of the runfiles
-# would also list what Bazel builds.
-genrule(
-    name = "repository_files",
-    srcs = REPOSITORY_FILES,
-    outs = ["repository_files.txt"],
-    cmd = "printf '%s\\n' $(SRCS) > $@",
-)
-
-opt_test_of(
-    low_opt_rust_test,
-    name = "repository_test",
-    size = "small",
-    srcs = [
-        "tests/repository.rs",
-        "tests/repository_check.rs",
-    ],
-    crate_root = "tests/repository.rs",
-    data = REPOSITORY_FILES + [":repository_files"],
-    edition = "2024",
-    rustc_env = {"REPOSITORY_FILES": "$(rootpath :repository_files)"},
-    deps = [":spec_engine"],
 )
 
 sh_test(

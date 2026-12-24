@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! The keys of the state on screen, in one table: the key bar, the reader's panel, the help screen
 //! and the key handler all read it, so a key is shown exactly when it does something.
 
@@ -74,6 +75,12 @@ pub(super) enum Act {
     ReaderAnswer,
     ReaderOpen,
     ReaderFold,
+    ReaderCopy,
+    ReaderPreview,
+    ReaderCopyAll,
+    ReaderCopyLink,
+    CopyCard,
+    CopyCardLink,
     ReaderPick,
     ReaderPickClose,
     ModalConfirm,
@@ -168,7 +175,45 @@ fn motion(key: &KeyEvent) -> Option<Motion> {
 #[derive(Default)]
 pub(super) struct Table(pub Vec<Binding>);
 
+/// The most keys the list screens keep on the key bar; the rest stay under `?`.
+const LIST_BAR_KEYS: usize = 7;
+
+/// The card's own answers that keep their place on the key bar, before the keys of the screen.
+const LIST_BAR_ANSWERS: usize = 4;
+
 impl Table {
+    /// Keeps the key bar of a list screen short: moving and opening, the card's first answers and
+    /// its menu of the rest, then the keys of the screen by how much they are used, up to `keep`.
+    /// The others move under `?`.
+    fn crowd(&mut self, keep: usize) {
+        let answer = |act: &Act| matches!(act, Act::Button | Act::Server(..) | Act::ScreenAction(..) | Act::RowAction(_) | Act::Reply);
+        let rank = |act: &Act| match act {
+            Act::Back => 0,
+            Act::NextScreen => 1,
+            Act::NewWork => 2,
+            Act::Usage => 3,
+            Act::Focus(_) => 4,
+            Act::Search => 5,
+            _ => 9,
+        };
+        let essential = |act: &Act| matches!(act, Act::Move | Act::Toggle | Act::Open | Act::Form | Act::Documents | Act::More);
+        let shown: Vec<usize> = (0..self.0.len()).filter(|&i| self.0[i].shown == Shown::Bar).collect();
+        let mut kept: Vec<usize> = shown.iter().copied().filter(|&i| essential(&self.0[i].act)).collect();
+        kept.extend(shown.iter().copied().filter(|&i| answer(&self.0[i].act)).take(LIST_BAR_ANSWERS));
+        let mut rest: Vec<usize> = shown
+            .iter()
+            .copied()
+            .filter(|i| !kept.contains(i) && !answer(&self.0[*i].act) && !essential(&self.0[*i].act))
+            .collect();
+        rest.sort_by_key(|&i| (rank(&self.0[i].act), i));
+        kept.extend(rest.into_iter().take(keep.saturating_sub(kept.len())));
+        for &i in &shown {
+            if !kept.contains(&i) {
+                self.0[i].shown = Shown::Help;
+            }
+        }
+    }
+
     fn add(&mut self, keys: Vec<KeyEvent>, hint: &str, label: impl Into<String>, act: Act) {
         self.put(keys, hint, label, Shown::Bar, act);
     }
@@ -255,7 +300,7 @@ impl App {
     fn typing_in_a_box(&self) -> bool {
         let finding = self.reader.as_ref().is_some_and(|r| r.find.as_ref().is_some_and(|find| find.editing));
         let searching = self.screen == Screen::Tasks && self.reader.is_none() && !self.schedules_open
-            && self.search.as_ref().is_some_and(|search| search.editing);
+            && self.search.is_some();
         (self.composer.is_some() || self.cmdline.is_some() || finding || searching) && self.modal.is_none()
     }
 
@@ -317,6 +362,7 @@ impl App {
             if self.view_status.as_ref().is_some_and(|status| status.gauges.iter().any(|gauge| gauge.id == super::usage_sheet::USAGE)) {
                 t.add(vec![char('u')], "u", tr!("usage", "uso"), Act::Usage);
             }
+            t.crowd(LIST_BAR_KEYS);
         }
         t.help(vec![char('?')], "?", tr!("help", "ayuda"), Act::Help);
         t.help(vec![char(':')], ":", tr!("command line: :q :inbox :tasks :settings :metrics :report :<number>",
@@ -348,7 +394,17 @@ impl App {
         }
         t.add(vec![char('/')], "/", tr!("search", "buscar"), Act::ReaderFind);
         if targets > 0 {
-            t.add(vec![char('v')], "v", tr!("open", "abrir"), Act::ReaderOpen);
+            t.add(vec![char('o'), char('v')], "o", tr!("open", "abrir"), Act::ReaderOpen);
+        }
+        if r.blocks.get(r.cursor).is_some_and(|block| block.targets.iter().any(|target| target.stored().is_some())) && self.target.is_local() {
+            t.help(vec![char('p')], "p", tr!("preview the file (Quick Look)", "ver el archivo (Quick Look)"), Act::ReaderPreview);
+        }
+        if r.blocks.get(r.cursor).is_some_and(|block| !block.source().is_empty()) {
+            t.add(vec![char('y')], "y", tr!("copy", "copiar"), Act::ReaderCopy);
+        }
+        t.help(vec![char('Y')], "Shift+Y", tr!("copy the whole card", "copiar la tarjeta entera"), Act::ReaderCopyAll);
+        if targets > 0 {
+            t.help(vec![char('L')], "Shift+L", tr!("copy the link, path or PR", "copiar el enlace, la ruta o el PR"), Act::ReaderCopyLink);
         }
         if r.blocks.get(r.cursor).is_some_and(|block| block.commentable()) {
             t.add(vec![char('c'), plain(KeyCode::Enter)], "c", tr!("comment", "comentar"), Act::ReaderComment);
@@ -672,6 +728,12 @@ impl App {
                 }
             }
         }
+        if let Some(card) = self.current_view().and_then(view_render::detail_card) {
+            t.help(vec![char('y')], "y", tr!("copy the card", "copiar la tarjeta"), Act::CopyCard);
+            if view_render::card_link(card).is_some() {
+                t.help(vec![char('L')], "Shift+L", tr!("copy the card's PR or link", "copiar el PR o el enlace de la tarjeta"), Act::CopyCardLink);
+            }
+        }
         t.add(vec![char(',')], ",", tr!("settings", "ajustes"), Act::McpServers);
         t.help(vec![char('M')], "Shift+M", tr!("metrics: cost, tokens and how tasks went", "métricas: coste, tokens y cómo fueron las tareas"), Act::Metrics);
         let next = match self.screen {
@@ -784,15 +846,7 @@ impl App {
             Act::Metrics => self.open_metrics(),
             Act::MetricsOpen => self.metrics_open_row(),
             Act::MetricsBack => self.metrics_back(),
-            Act::Search => {
-                self.search = Some(super::Search {
-                    input: super::TextInput::default(),
-                    editing: true,
-                    typed_at: alondra_core::now_millis(),
-                    remote: super::Remote::Idle,
-                });
-                self.navigate_view("search");
-            }
+            Act::Search => self.open_search(),
             Act::Quit => return Flow::Quit,
             Act::Help => {
                 self.help = true;
@@ -854,6 +908,12 @@ impl App {
             Act::ReaderAnswer => self.answer_with_comments(key),
             Act::ReaderOpen => self.open_block(),
             Act::ReaderFold => self.fold_block(),
+            Act::ReaderCopy => self.copy_block(),
+            Act::ReaderPreview => self.preview_block(),
+            Act::ReaderCopyAll => self.copy_reader(),
+            Act::ReaderCopyLink => self.copy_link(),
+            Act::CopyCard => self.copy_card(),
+            Act::CopyCardLink => self.copy_card_link(),
             Act::ReaderPick => self.pick_target(key),
             Act::ReaderPickClose => {
                 if let Some(reader) = self.reader.as_mut() {

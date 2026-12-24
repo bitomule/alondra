@@ -15,77 +15,79 @@ Feature: Antigravity holds to the providers' conformance suite
   is listed as a known divergence with its cause, and the suite fails once
   that divergence no longer happens, so it is removed with the fix.
 
-  @id:simple-turn
+  @id:simple-turn @unit
   Scenario: One input, one turn
     Given the transcript "simple-turn"
     When it is played
     Then the facts are "Available", "InputHeld(input-1)", "TurnStarted(T1, input-1)", "ModelAnswered", "TurnEnded(T1, Completed, reusable)" and "Reconciled(idle, live=[])"
 
-  @id:several-turns
+  @id:several-turns @unit
   Scenario: Two inputs one after the other
     Given the transcript "several-turns"
     When it is played
     Then each input is held, starts its own turn, is answered and ends completed and reusable, and the node is idle after each
 
-  @id:input-during-turn-waits-for-the-prompt
+  @id:input-during-turn-waits-for-the-prompt @unit
   Scenario: An input sent during a turn is held as soon as the host queues it, and its prompt waits for the turn before it
     Given the transcript "input-during-turn"
     When it is played
     Then the facts are "Available", "InputHeld(input-1)", "TurnStarted(T1, input-1)", "InputHeld(input-2)", "ModelAnswered", "TurnEnded(T1, Completed, reusable)", "TurnStarted(T2, input-2)", "ModelAnswered", "TurnEnded(T2, Completed, reusable)" and "Reconciled(idle, live=[])"
     And the second input is held when the host says it queued it ("alondra/inputQueued"), before the first turn ends, so Antigravity has no known divergence for "input-during-turn"
 
-  @id:interrupt
+  @id:interrupt @unit
   Scenario: An interrupted turn
     Given the transcript "interrupt"
     When it is played
     Then the turn ends "Interrupted, reusable" and the node is idle
 
-  @id:process-dies-then-resume
+  @id:process-dies-then-resume @unit
   Scenario: agy dies mid-turn and the next host resumes the session
     Given the transcript "process-dies-then-resume"
     When it is played
     Then the facts are "Available", "InputHeld(input-1)", "TurnStarted(T1, input-1)", "HostEnded", "InputHeld(input-2)", "TurnStarted(T2, input-2)", "ModelAnswered", "TurnEnded(T2, Completed, reusable)" and "Reconciled(idle, live=[])"
 
-  @id:decision-survives-restart
+  @id:decision-survives-restart @unit
   Scenario: A question open when agy dies is not asked again by the resumed session
     Given the transcript "decision-survives-restart"
     When it is played
     Then the facts are "Available", "InputHeld(input-1)", "TurnStarted(T1, input-1)", "Asked(D1, E1, Question, message)", "HostEnded", "InputHeld(input-2)", "TurnStarted(T2, input-2)", "ModelAnswered", "TurnEnded(T2, Completed, reusable)" and "Reconciled(idle, live=[])"
     And the question outlives the process as a message: it is never settled by the process that died
 
-  @id:finished-input-not-taken-again
+  @id:finished-input-not-taken-again @unit
   Scenario: Something agy says after a turn ended opens a turn of its own
     Given the transcript "finished-input-not-taken-again"
     When it is played
     Then after the input's turn ends, the facts are "TurnUnprompted(T2)", "ModelAnswered", "TurnEnded(T2, Completed, reusable)" and "Reconciled(idle, live=[])", and the finished input is not taken again
 
-  @id:consumed-input-named-by-provider
+  @id:consumed-input-named-by-provider @unit
   Scenario: An input agy refused before any update is dropped
     Given the transcript "consumed-input-named-by-provider"
     When it is played
     Then the facts are "Available", "InputHeld(input-1)", "InputDropped(input-1)" and "Reconciled(idle, live=[])"
 
-  @id:decisions
+  @id:decisions @unit
   Scenario: A permission and a question during a turn
     Given the transcript "decisions"
     When it is played
     Then the facts include "Asked(D1, E1, Permission, live)", "Settled(E1, answered, continued)", "Asked(D2, E2, Question, message)" and "Settled(E2, unanswered, continued)" before "TurnEnded(T1, Completed, reusable)"
 
-  @id:fake-agy-only-does-what-agy-does
+  @id:fake-agy-only-does-what-agy-does @unit
   Scenario: The fake agy refuses nothing a real agy accepts
     Given the fake agy the host's tests run
     When it is asked to authenticate with "gemini-api-key" and any key
     Then it accepts, as a real agy does
     And each assumption the fake marks where it makes it is named again inside a test that relies on it, and no test names an assumption the fake does not mark
 
-  @id:unmeasured-behaviour-is-an-assumption @judged
+  @id:unmeasured-behaviour-is-an-assumption @review
   Scenario: Every behaviour of the fake agy that was never measured on a real agy is marked as an assumption, and every fault a test injects is marked as a fault
+    Criteria: every behaviour of the fake that is not one of the measured facts is marked as an assumption where the fake makes it
+    Criteria: a fault a test injects on purpose to exercise Alondra's own defences, such as agy ignoring SIGTERM, never answering a cancel, never replying to a method or exiting in the middle of a call, is not a claim about agy: the fake marks it where it makes it as an injected fault, not as an assumption, and makes it only when a test turns it on
     Given the fake agy the host's tests run and the facts measured on a real agy
     When the fake is read beside those facts
     Then every behaviour of the fake that is not one of the measured facts is marked as an assumption where the fake makes it
     And a fault a test injects on purpose to exercise Alondra's own defences, such as agy ignoring SIGTERM, never answering a cancel, never replying to a method or exiting in the middle of a call, is not a claim about agy: the fake marks it where it makes it as an injected fault, not as an assumption, and makes it only when a test turns it on
 
-  @id:usage-limit-reset-is-a-divergence
+  @id:usage-limit-reset-is-a-divergence @unit
   Scenario: A used-up quota ends the turn completed, as Antigravity's known divergence
     Given the transcript "usage-limit-reset"
     When it is played

@@ -1,8 +1,10 @@
+// implements: github-reads
 //! `gh` itself: running it, reading what it answers, and observing a pull request with it.
 use alondra_core::clock;
-use alondra_domain_model::{MergeMethod, ProviderLocator, ProviderPrKey};
+use alondra_domain_model::{MergeMethod, MergeVerdict, PullRequest, ProviderLocator, ProviderPrKey};
 use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, ObservedMany, PrObserver, ReadIdentity, address, identity, pr_facts, pr_url};
-use alondra_engine_ports::github_limit::{Budget, GithubCalls, GithubPause, RateLimit};
+use alondra_engine_ports::github_limit::{Budget, GithubCalls, GithubPause, Origin, RateLimit, current_origin};
+use alondra_engine_ports::github_reads::{Changes, Memo};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -31,6 +33,38 @@ pub struct GhCli {
     /// none runs without one, so GitHub never counts a call against the anonymous limit.
     authenticated: bool,
     tokens: Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>,
+    /// What was read of each repository, kept until something changes in it.
+    pub(crate) changes: Arc<Changes>,
+    pub(crate) reads: Arc<Reads>,
+}
+
+/// What each part of the daemon asks of a pull request is read once and kept while the repository
+/// does not change.
+pub(crate) struct Reads {
+    pub batches: Memo<(), crate::batch::Batch>,
+    pub statuses: Memo<u64, alondra_engine_ports::github::Status>,
+    pub drafts: Memo<u64, bool>,
+    pub default_branches: Memo<(), String>,
+    pub required: Memo<String, Vec<String>>,
+    pub bypassable: Memo<String, Vec<String>>,
+    pub reviews: Memo<String, Vec<crate::verdict::ReviewRuleset>>,
+    pub permissions: Memo<(), bool>,
+    /// The ETag GitHub gave each conditional request last, by the path it asked.
+    pub etags: std::sync::Mutex<std::collections::HashMap<String, String>>,
+}
+
+impl Reads {
+    fn new(changes: &Arc<Changes>) -> Self {
+        Self { batches: Memo::new(changes.clone()), statuses: Memo::new(changes.clone()), drafts: Memo::new(changes.clone()),
+            default_branches: Memo::new(changes.clone()), required: Memo::new(changes.clone()), bypassable: Memo::new(changes.clone()),
+            reviews: Memo::new(changes.clone()), permissions: Memo::new(changes.clone()), etags: Default::default() }
+    }
+}
+
+/// Whether the work running now may be answered from what was already read: the loops that follow
+/// pull requests are, a delivery or a card that needs GitHub's answer of this moment is not.
+fn may_reuse() -> bool {
+    matches!(current_origin(), Origin::Watcher | Origin::Details | Origin::Merger | Origin::Verdicts | Origin::Signal)
 }
 
 impl Default for GhCli {
@@ -55,8 +89,9 @@ impl GhCli {
     }
     /// A `gh` at `program`, as a test scripts it, with a pause of its own.
     pub fn at(program: PathBuf) -> Self {
+        let changes = Arc::new(Changes::default());
         Self { program, branch_pr_limit: BRANCH_PR_LIMIT, unbounded: false, web: std::sync::OnceLock::new(), pause: Default::default(), calls: None,
-            authenticated: false, tokens: Default::default() }
+            authenticated: false, tokens: Default::default(), reads: Arc::new(Reads::new(&changes)), changes }
     }
     /// A `gh` no call gives up on: a test of what `gh` answers never races the time the Mac takes to
     /// start it. A test of the limits itself keeps the `gh` of [`GhCli::at`].
@@ -77,6 +112,12 @@ impl GhCli {
     pub fn program(&self) -> &std::path::Path {
         &self.program
     }
+    /// The call just made was answered 304, which GitHub does not charge.
+    pub(crate) fn not_modified(&self) {
+        if let Some(calls) = self.calls {
+            calls.not_modified();
+        }
+    }
     /// The limit GitHub holds the reads of pull requests back for, while it lasts.
     pub fn paused(&self) -> Option<RateLimit> {
         self.pause.current()
@@ -86,8 +127,26 @@ impl GhCli {
         self.pause.holding(budget)
     }
 
-    /// The pull requests `numbers` of one repository and its merge settings, in one GraphQL call.
+    /// The pull requests `numbers` of one repository and its merge settings, in one GraphQL call,
+    /// unless every one of them was read already and nothing changed in the repository since.
     pub async fn read_prs(&self, host: &str, repository: &str, numbers: &[u64]) -> Result<crate::batch::Batch, GhFailure> {
+        let known = self.reads.batches.recall(host, repository, &());
+        if may_reuse() && let Some(read) = known.as_ref().and_then(|known| known.of(numbers)) {
+            return Ok(read);
+        }
+        let mut wanted = numbers.to_vec();
+        for (number, _) in known.iter().flat_map(|known| &known.prs) {
+            if !wanted.contains(number) {
+                wanted.push(*number);
+            }
+        }
+        let generation = self.reads.batches.generation(host, repository);
+        let batch = self.read_prs_now(host, repository, &wanted).await?;
+        self.reads.batches.keep(host, repository, generation, (), batch.clone());
+        batch.of(numbers).ok_or_else(|| GhFailure::Unreadable(format!("GitHub did not report every pull request of {repository}")))
+    }
+
+    async fn read_prs_now(&self, host: &str, repository: &str, numbers: &[u64]) -> Result<crate::batch::Batch, GhFailure> {
         let (owner, name) = repository.split_once('/')
             .ok_or_else(|| GhFailure::Unreadable(format!("{repository} is not owner/name")))?;
         let host = alondra_domain_model::normalize_pr_host(host);
@@ -98,17 +157,30 @@ impl GhCli {
         }
         crate::batch::read(&answer?, numbers)
     }
+
+    /// What `read` answers, kept while nothing changes in the repository, when the work running
+    /// may be answered from what was read.
+    pub(crate) async fn remembered<K: Ord + Clone, V: Clone>(&self, memo: &Memo<K, V>, host: &str, repository: &str, key: K,
+        read: impl std::future::Future<Output = Result<V, GhFailure>>) -> Result<V, GhFailure> {
+        if may_reuse() {
+            return memo.get_or_read(host, repository, key, read).await;
+        }
+        let generation = memo.generation(host, repository);
+        let value = read.await?;
+        memo.keep(host, repository, generation, key, value.clone());
+        Ok(value)
+    }
 }
 
 impl PrObserver for GhCli {
     fn default_branch_of<'a>(&'a self, host: &'a str, repository: &'a str) -> alondra_engine_ports::github::Pending<'a, String> {
-        Box::pin(async move {
+        Box::pin(self.remembered(&self.reads.default_branches, host, repository, (), async move {
             let url = format!("https://{}/{repository}", alondra_domain_model::normalize_pr_host(host));
             let out = self.run(&["repo", "view", &url, "--json", "defaultBranchRef"], None, Duration::from_secs(30)).await?;
             let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;
             value["defaultBranchRef"]["name"].as_str().filter(|name| !name.is_empty()).map(str::to_owned)
                 .ok_or_else(|| GhFailure::Unreadable("GitHub did not provide the repository's default branch".into()))
-        })
+        }))
     }
 
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
@@ -135,12 +207,17 @@ impl PrObserver for GhCli {
     fn limited(&self) -> Option<RateLimit> {
         self.paused()
     }
+    fn verdict_of<'a>(&'a self, pr: &'a PullRequest) -> alondra_engine_ports::github::Pending<'a, MergeVerdict> {
+        alondra_engine_ports::github::PrMerger::verdict(self, pr)
+    }
     /// `gh pr close` cannot check which pull request it closes, so the key is the one the
     /// observer read at this address just before, in the same round.
     fn close<'a>(&'a self, host: &'a str, repository: &'a str, number: u64, _expected: &'a ProviderPrKey, comment: &'a str) -> Closed<'a> {
         Box::pin(async move {
             let url = pr_url(host, repository, number);
-            self.run(&["pr", "close", &url, "--comment", comment], None, Duration::from_secs(30)).await.map(drop)
+            let closed = self.run(&["pr", "close", &url, "--comment", comment], None, Duration::from_secs(30)).await.map(drop);
+            self.changes.bump(host, repository);
+            closed
         })
     }
     fn relocate<'a>(&'a self, host: &'a str, locator: &'a ProviderLocator) -> Located<'a> {
@@ -186,7 +263,6 @@ impl GhCli {
     pub async fn run(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<Vec<u8>, GhFailure> {
         let output = self.output(args, dir, limit).await?;
         if output.status.success() {
-            self.pause.answered(Budget::of_command(args));
             return Ok(output.stdout);
         }
         if output.status.code() == Some(4) {
@@ -220,10 +296,7 @@ impl GhCli {
         }
         match answer.rate_limit() {
             Some(limit) => Err(GhFailure::RateLimited(self.pause.refused(limit, budget))),
-            None => {
-                self.pause.answered(budget);
-                Ok(answer)
-            }
+            None => Ok(answer),
         }
     }
 
@@ -252,7 +325,7 @@ impl GhCli {
 
     async fn output(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<std::process::Output, GhFailure> {
         self.starting(args)?;
-        let mut command = tokio::process::Command::new(&self.program);
+        let mut command = alondra_foundation::outside::AsyncCommand::new(&self.program);
         command.args(args).kill_on_drop(true);
         if self.authenticated && args.first() != Some(&"auth") {
             let host = host_of(args);
@@ -275,7 +348,7 @@ impl GhCli {
         if let Some(token) = self.tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(host) {
             return Ok(token.clone());
         }
-        let mut command = tokio::process::Command::new(&self.program);
+        let mut command = alondra_foundation::outside::AsyncCommand::new(&self.program);
         command.args(["auth", "token", "--hostname", host]).kill_on_drop(true);
         let signed_out = || GhFailure::Exit(Some(4), format!("gh has no sign-in for {host}"));
         let output = match self.within(limit, command.output()).await {

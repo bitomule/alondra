@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! Nothing waits in the orchestrator, and no clock decides it. Once a turn of the orchestrator
 //! ended for real (handled, not stopped, refused or held by the usage limit) and no message waits
 //! for it, every item it owes that has no outcome yet goes back to it once, at once, as a
@@ -104,7 +105,7 @@ pub fn owed(state: &DomainState, read: &dyn Fn(&str) -> bool) -> Vec<Step> {
         }
     }
     for case in state.interactions.values().filter(|i| state.unsettled_stall(i)) {
-        if let Some(task) = live(case) {
+        if let Some(task) = live(case).filter(|task| !state.cannot_start(&task.id)) {
             steps.push(stalled(state, case, task, read));
         }
     }
@@ -435,7 +436,8 @@ pub const UNSETTLED_DISCARD: &str = "The orchestrator did not settle this sugges
 fn stalled(state: &DomainState, case: &Interaction, task: &Task, read: &dyn Fn(&str) -> bool) -> Step {
     let reminders = reminded(state, STALL_NOTICE_PREFIX, InboxCard::StallNotice, &case.id.0, read);
     if reminders.read > 0 {
-        let delivered = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered);
+        let delivered = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered)
+            && !state.delivery_sent_back(&task.id);
         let goes_on = task.stalls <= STALL_ATTEMPTS && !delivered;
         let outcome = if goes_on { StallOutcome::Instruct { text: UNSETTLED_INSTRUCT.into() } } else { StallOutcome::Unsettled };
         return Step::SettleStall { case: case.id.clone(), task: task.id.clone(), outcome };

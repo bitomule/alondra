@@ -1,3 +1,4 @@
+// implements: task-close
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
 use crate::domain_runtime::RuntimeRecords as _;
@@ -109,19 +110,13 @@ fn agent() -> Actor {
     Actor::Agent { agent_id: SESSION.into() }
 }
 
+/// Takes its revision on the writer lane: a node's owner writes on its own thread, so one read
+/// beforehand may be stale by the time the command arrives.
 fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
-    for (n, observation) in domain.state().unwrap().mergeable_observations(&command).into_iter().enumerate() {
-        let seen = domain.state().unwrap();
-        domain.execute(&Actor::System, &CommandEnvelope {
-            protocol_version: PROTOCOL_VERSION, data_epoch: seen.data_epoch.clone(), command_id: format!("{}-merge-verdict-{n}", id).into(),
-            expected_revision: seen.revision, command: observation,
-        }, None, || Ok(())).unwrap();
-    }
-    let state = domain.state().unwrap();
-    domain.execute(&actor, &CommandEnvelope {
-        protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: id.into(),
-        expected_revision: state.revision, command,
-    }, None, || Ok(())).unwrap();
+    let data_epoch = domain.state().unwrap().data_epoch.clone();
+    domain.execute_fixture(&actor, CommandEnvelope {
+        protocol_version: PROTOCOL_VERSION, data_epoch, command_id: id.into(), expected_revision: 0, command,
+    }).unwrap();
 }
 
 fn hook(event: &str) -> Value {
@@ -612,7 +607,7 @@ async fn a_users_session_with_unproved_release_work_stays_available_after_merge(
     });
     command(&rig.domain, agent(), "register", Command::RegisterPr {
         task_id: "t".into(), pr_id: "release".into(), host: "github.com".into(), repository: "acme/tool".into(), number: 49,
-        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     rig.declare_post_merge_work(Some("Publish the release after merge"));
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "release".into(), head: "abcdef0".into() }];
@@ -1239,7 +1234,7 @@ impl Rig {
         }).unwrap();
         command(&self.domain, agent(), "register-pr", Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-            head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+            head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
         });
         if work.is_some() {
             self.declare_post_merge_work(work);
@@ -1591,7 +1586,7 @@ async fn a_cancelled_task_with_an_open_pull_request_keeps_its_branch_when_its_wo
     let rig = Rig::new(thirty_minutes());
     command(&rig.domain, agent(), "register-pr", Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
     });
     let root = crate::test_support::Directory::new();
     let dir = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "t");
@@ -1908,7 +1903,7 @@ async fn a_persisted_recovery_card_after_cleanup_is_retired_without_resuming_the
             alondra_domain_model::RuntimeObservation::TurnStarted { turn: "turn".into(), input }] });
     command(&domain, node.clone(), "register-pr", Command::RegisterPr { task_id: task_id.clone(), pr_id: "pr".into(),
         host: "github.com".into(), repository: "acme/widgets".into(), number: 7, head: "1".repeat(40), base: "main".into(),
-        allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None });
+        allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "1".repeat(40) }];
     command(&domain, node, "present", Command::PresentResult { task_id: task_id.clone(), interaction_id: "d".into(),
         body: "Done".into(), targets: targets.clone(), is_final: true, nothing_to_review: false,
@@ -1917,7 +1912,7 @@ async fn a_persisted_recovery_card_after_cleanup_is_retired_without_resuming_the
     command(&domain, Actor::System, "merged", Command::ObservePrState { pr_id: "pr".into(), head: "1".repeat(40),
         base: "main".into(), state: alondra_domain_model::PrState::Merged, merged_head: Some("1".repeat(40)) });
     command(&domain, Actor::System, "lost", Command::RecordHostLost { task_id: task_id.clone(),
-        reason: "The host stopped".into(), quiet: false, signed_out: false, node: None, cause: None });
+        reason: "The host stopped".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
     let state = domain.state().unwrap();
     let card = state.interactions.values().find(|card| alondra_domain_model::retakes(card)).unwrap().id.clone();
     domain.store.lock().unwrap().sqlite().conn_for_test().execute(

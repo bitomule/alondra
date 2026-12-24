@@ -93,7 +93,7 @@ fn release_task() -> DomainState {
     ok(&mut s, agent(), Command::StartTask { task_id: "t".into() });
     ok(&mut s, agent(), Command::RegisterPr {
         task_id: "t".into(), pr_id: "release-pr".into(), host: "github.com".into(), repository: "acme/build-tool".into(), number: 49,
-        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     s
 }
@@ -189,7 +189,7 @@ fn ending_post_merge_on_a_card_cannot_block_the_delivery_of_remaining_proof() {
             approved(&mut state, "release-plan", RELEASE_PLAN);
             ok(&mut state, agent(), Command::RegisterPr {
                 task_id: "t".into(), pr_id: "release-pr".into(), host: "github.com".into(), repository: "acme/build-tool".into(), number: 49,
-                head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+                head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
             });
             ok(&mut state, agent(), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Publish after merge".into()), waits_for: vec![] });
             ok(&mut state, agent(), release_delivery());
@@ -200,7 +200,7 @@ fn ending_post_merge_on_a_card_cannot_block_the_delivery_of_remaining_proof() {
             pr_id: "release-pr".into(), head: "abcdef0".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("abcdef0".into()),
         });
         let (card, close, carry_on) = if sdk {
-            ok(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
+            ok(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None });
             let card = s.interactions.keys().find(|id| id.0.starts_with(SESSION_ENDED_PREFIX)).unwrap().clone();
             (card, CLOSE_TASK, CARRY_ON)
         } else {

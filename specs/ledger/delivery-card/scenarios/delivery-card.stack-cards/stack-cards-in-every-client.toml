@@ -1,8 +1,0 @@
-[adequate]
-inputs = "sha256:bcb7ef4fb46cf01d7fd4711bafa2f9bc908c59078e0c84b30bc5a8222309aa5d"
-verdict = "met"
-
-[judged]
-inputs = "sha256:55a772742dd2fe0603920d39fc34c909ab0cea7e94cfba98b66eb5f843ba656f"
-verdict = "met"
-evidence = ["sha256:7d1482af581cbf674d2e02a3371db3ac69b80ea6c61a0bc283bc0de21cf41c3b", "sha256:b960b00ff4e124ff7860429b0d121fc332c2129f96fe7ec195df6889279ddb8a", "sha256:703b7a46cdfb84836ebf7451bd27934252e04d2ba6295a644e522dfa6c9eebb2"]

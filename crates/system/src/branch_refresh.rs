@@ -1,17 +1,20 @@
+// implements: branch-update
 //! Brings a task's branch up to date with its base with git's own merge machinery when every file
 //! in conflict is derived. The update is built in git's objects with a private index; no reference
 //! moves and no file of the worktree changes until it is pushed with a lease on the head read.
 use alondra_domain_model::specs::engine::Format;
 use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
 use alondra_domain_model::BranchUpdate;
+use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::branch_refresh::{
-    BranchRefresher, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
+    BranchRefresher, Owed, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
 };
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
+use alondra_foundation::outside::Command;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -55,21 +58,28 @@ impl BranchRefresher for GitBranchRefresher {
         git(root, &["reset", "--quiet", "--keep", &refresh.new_head]).map(|_| ())
     }
 
-    fn expired(&self, worktree: &Path, commit: &str) -> Result<Vec<String>, String> {
+    fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String> {
         let files = crate::spec_worktree::GitSpecWorktrees.commit(worktree, commit)?;
         match specs::mode(&*files) {
-            Ok((SpecMode::Off, _)) => return Ok(vec![]),
+            Ok((SpecMode::Off, _)) => return Ok(Owed::default()),
             Ok(_) => {}
             Err(problem) => return Err(problem.located()),
+        }
+        if specs::read_by_probata(&*files) {
+            let read = crate::spec_worktree::GitSpecWorktrees.probata(worktree, commit, None).map_err(|unread| unread.to_string())?;
+            if !read.problems.is_empty() {
+                return Err(read.problems_text());
+            }
+            let (tests, judgments): (Vec<_>, Vec<_>) = read.checks.iter().filter(|check| check.owed()).partition(|check| check.kind == ProbataKind::Test);
+            let subjects = |checks: Vec<&ProbataCheck>| checks.into_iter().map(|check| check.subject.clone()).collect();
+            return Ok(Owed { tests: subjects(tests), judgments: subjects(judgments), unshared: read.shared_ledger().unshared });
         }
         let project = specs::engine::load(&*files).map_err(|problems| {
             problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect::<Vec<_>>().join("; ")
         })?;
-        let mut subjects: Vec<String> = project.report(None).items.iter()
-            .filter(|item| item.state != specs::engine::State::Valid)
-            .map(|item| item.subject.clone()).collect();
-        subjects.dedup();
-        Ok(subjects)
+        let mut judgments: Vec<String> = project.report(None).items.iter().filter(|item| item.state != specs::engine::State::Valid).map(|item| item.subject.clone()).collect();
+        judgments.dedup();
+        Ok(Owed { judgments, ..Owed::default() })
     }
 }
 
@@ -83,7 +93,7 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
     }
     let base_tip = fetch_tip(root, &request.base)?;
     if ancestor(root, &base_tip, &request.head)? {
-        return Ok(Planned::Unavailable(format!("the branch already holds {}", request.base)));
+        return Ok(Planned::UpToDate);
     }
     let derived = Derived::at(root, &base_tip)?;
     let mut taken = BTreeSet::new();
@@ -206,7 +216,7 @@ fn replay_all(root: &Path, commits: &[String], base_tip: &str, derived: &Derived
 }
 
 /// The worktree is clean and checked out at `head`.
-fn at_head(root: &Path, head: &str) -> Result<(), String> {
+pub(crate) fn at_head(root: &Path, head: &str) -> Result<(), String> {
     let status = git(root, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
     if !status.is_empty() {
         return Err(DIRTY_WORKTREE.to_owned());
@@ -352,6 +362,7 @@ impl Derived {
         let joins = specs::engine::read_settings(files.0.as_deref()).is_ok_and(|settings| settings.format == Format::Two);
         let ledger = match specs::mode(&files) {
             Ok((SpecMode::Off, _)) | Err(_) => None,
+            Ok(_) if specs::read_by_probata(&files) => None,
             Ok((_, dirs)) => Some(format!("{}/ledger/", dirs.specs.trim_end_matches('/'))),
         };
         Ok(Self { base: base.to_owned(), ledger, joins })
@@ -414,15 +425,15 @@ fn sha(root: &Path, revision: &str) -> Result<String, String> {
     Ok(line(&git(root, &["rev-parse", "--verify", "--quiet", &format!("{revision}^{{commit}}")])?))
 }
 
-fn line(bytes: &[u8]) -> String {
+pub(crate) fn line(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).trim().to_owned()
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     with_env(root, args, &[])
 }
 
-fn with_env(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+pub(crate) fn with_env(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Vec<u8>, String> {
     let run = run_git(root, args, env, LOCAL_LIMIT)?;
     if run.success { Ok(run.stdout) } else { Err(failure(args.first().unwrap_or(&""), &run)) }
 }
@@ -433,17 +444,17 @@ fn git_within(root: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, St
 }
 
 /// How a git command ended: whether it succeeded, its exit code, and what it printed.
-struct GitRun {
-    success: bool,
-    code: Option<i32>,
-    stdout: Vec<u8>,
-    stderr: Vec<u8>,
+pub(crate) struct GitRun {
+    pub(crate) success: bool,
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: Vec<u8>,
+    pub(crate) stderr: Vec<u8>,
 }
 
 /// Runs git at `dir` with `envs` added and replacement objects, grafts and the cached commit graph
 /// ignored, killed when it has not finished within `limit`; a command that ran and failed is a
 /// `GitRun`, not an error.
-fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) -> Result<GitRun, String> {
+pub(crate) fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) -> Result<GitRun, String> {
     let mut child = Command::new("git").arg("-C").arg(dir).args(["-c", "core.commitGraph=false"]).args(args)
         .env("GIT_NO_REPLACE_OBJECTS", "1").env("GIT_GRAFT_FILE", "/dev/null").envs(envs.iter().copied())
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
@@ -473,7 +484,7 @@ fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) ->
     Ok(GitRun { success: status.success(), code: status.code(), stdout: stdout.join().unwrap_or_default(), stderr: stderr.join().unwrap_or_default() })
 }
 
-fn failure(command: &str, run: &GitRun) -> String {
+pub(crate) fn failure(command: &str, run: &GitRun) -> String {
     format!("git {command} failed: {}", String::from_utf8_lossy(&run.stderr).trim())
 }
 

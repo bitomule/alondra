@@ -138,10 +138,10 @@
                 "text": "Listo para merge",
                 "tone": "success"
               },
-              "subtitle": "Atendiendo tu mensaje de las 09:00",
+              "subtitle": "Atendiendo tu mensaje de las 09:02",
               "timestamps": [
                 {
-                  "at": "2026-11-15T09:00:10.000+00:00",
+                  "at": "2026-11-15T09:01:40.000+00:00",
                   "format": "relative",
                   "role": "created"
                 }
@@ -149,7 +149,7 @@
               "title": "Review the result",
               "title_is_separate": true,
               "type": "card",
-              "why": "Atendiendo tu mensaje de las 09:00"
+              "why": "Atendiendo tu mensaje de las 09:02"
             }
           ]
         },
@@ -165,6 +165,34 @@
             }
           ],
           "title": "Descripción"
+        },
+        {
+          "collapsed": false,
+          "id": "plan",
+          "items": [
+            {
+              "children": [
+                {
+                  "depth": 1,
+                  "icon": "notice",
+                  "id": "plan-1-0",
+                  "link": {
+                    "kind": "url",
+                    "url": "https://github.com/demo/app/pull/7"
+                  },
+                  "struck": false,
+                  "title": "Enlace · https://github.com/demo/app/pull/7"
+                }
+              ],
+              "depth": 0,
+              "icon": "check",
+              "id": "plan-1",
+              "struck": false,
+              "title": "Write one line per row, with the amounts in euros.",
+              "type": "row"
+            }
+          ],
+          "title": "Plan aprobado · 1 de 1 hechos"
         },
         {
           "collapsed": false,
@@ -207,17 +235,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 0
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -342,17 +365,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

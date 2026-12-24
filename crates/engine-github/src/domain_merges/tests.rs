@@ -1,3 +1,4 @@
+// implements: github-reads
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
 use super::*;
@@ -9,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 
 pub(crate) const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 
-pub(crate) struct Home(crate::test_support::Directory);
+pub(crate) struct Home(pub(crate) crate::test_support::Directory);
 impl Drop for Home {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -73,7 +74,7 @@ pub(crate) fn presented_unread(_tag: &str, auto_merge: bool) -> (Home, Arc<Domai
     });
     command(&domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None,
+        number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None, worktree: None
     });
     command(&domain, Actor::System, "checked", Command::ObservePrAddress { pr_id: "pr".into(),
         read: alondra_domain_model::PrRead::Address { repository: "owner/repo".into() }, read_started_at: 1_000,
@@ -120,7 +121,7 @@ pub(crate) fn accepted(domain: &DomainRuntime) -> bool {
 }
 
 pub(crate) fn problems(domain: &DomainRuntime) -> Vec<Interaction> {
-    domain.state().unwrap().interactions.values().cloned().filter(|card| card.card.kind == CardKind::Problem).collect()
+    domain.state().unwrap().interactions.values().filter(|&card| card.card.kind == CardKind::Problem).cloned().collect()
 }
 
 #[tokio::test]
@@ -413,6 +414,27 @@ async fn an_accepted_pr_is_not_closing_until_github_says_it_is_merged() {
     github.open(7, HEAD, Checks::Passed);
     merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(task(&domain), TaskState::Closing, "GitHub confirmed the merge");
+}
+
+// spec: github-reads.rate-limit/accepted-merge-goes-through-rest-while-graphql-is-held
+#[tokio::test]
+async fn an_accepted_merge_goes_through_rest_while_graphql_is_held() {
+    let (_home, domain, github) = presented("held-graphql", false);
+    github.open(7, HEAD, Checks::Passed);
+    let held = GhFailure::RateLimited(alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1."));
+    github.statuses.lock().unwrap().insert(7, Err(held));
+    let rest = Status { state: PrState::Open, head: HEAD.into(), head_ref: String::new(), base: "main".into(), checks: Checks::Passed,
+        passed: BTreeSet::new(), merge_state: MergeState::Clean, review_required: false, identity: None };
+    accept(&domain);
+    let mut merger = now();
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert!(github.merged.lock().unwrap().is_empty(), "REST cannot be asked: the order waits and nothing is handed back");
+    assert!(accepted(&domain) && feedback(&domain).is_empty());
+    github.rest_statuses.lock().unwrap().insert(7, rest);
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert_eq!(github.calls.lock().unwrap().as_slice(), ["merge 7 over REST"]);
+    assert_eq!(github.merged.lock().unwrap().iter().map(|(number, head, _)| (*number, head.as_str())).collect::<Vec<_>>(), [(7, HEAD)], "merged with the head the user accepted");
+    assert_eq!(task(&domain), TaskState::Closing, "GitHub confirmed the merge over REST");
 }
 
 /// The #778 case: accepted while it conflicted with #772, with no checks run and the base's
@@ -983,7 +1005,7 @@ async fn work_after_the_merge_that_waits_on_another_tasks_pr_wakes_when_alondra_
     });
     command(&domain, node("b"), "fix-pr", Command::RegisterPr {
         task_id: "fix".into(), pr_id: "fix-pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 8, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 8, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     command(&domain, node("a"), "wait", Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish beta 59".into()),
         waits_for: vec![WaitTarget::parse("owner/repo#8")] });
@@ -1031,7 +1053,7 @@ pub(crate) fn stacked_open(default: &str) -> (Home, Arc<DomainRuntime>, FakeGith
     let head = "2".repeat(40);
     command(&domain, Actor::Agent { agent_id: "b".into() }, "pr-down", Command::RegisterPr {
         task_id: "down".into(), pr_id: "pr-down".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 8, head: head.clone(), base: "parent-feature".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 8, head: head.clone(), base: "parent-feature".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     command(&domain, Actor::Agent { agent_id: "b".into() }, "present-down", Command::PresentResult {
         checklist: vec![], attachments: vec![], task_id: "down".into(), interaction_id: "d-down".into(),

@@ -8,11 +8,30 @@ import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
 BUILD = "bazelisk build --config=ci //crates/alondra:alondra-spec"
-VALIDATE = ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate"
+VALIDATE = ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate --base HEAD^1"
 
 
 def workflow_text():
     return (ROOT / ".github/workflows/ci.yml").read_text()
+
+
+def quoted_list(path, key):
+    """The texts of the one-line list `key` of a TOML file."""
+    return re.findall(r'"([^"]+)"', re.search(rf"^{key} = \[(.*)\]$", (ROOT / path).read_text(), re.M)[1])
+
+
+def spec_marks(path):
+    return re.findall(r"^\s*#\s*(?:implements|spec):\s*\S+", (ROOT / path).read_text(), re.M)
+
+
+def probata_pins():
+    """What each workspace manifest that depends on Probata says of it, by path."""
+    pins = {}
+    for member in re.findall(r'"([^"]+)"', re.search(r"^members = \[(.*)\]$", (ROOT / "Cargo.toml").read_text(), re.M)[1]):
+        found = re.search(r"^probata\b.*$", (ROOT / member / "Cargo.toml").read_text(), re.M)
+        if found:
+            pins[f"{member}/Cargo.toml"] = found[0]
+    return pins
 
 
 def ci_job():
@@ -20,22 +39,23 @@ def ci_job():
 
 
 class WorkflowContract(unittest.TestCase):
-    # spec: legacy.pull-request-check/one-job-named-ci
+    # spec: ci/pull-request-check/one-job-named-ci [unit]
     def test_one_stable_job_named_ci_is_the_only_job(self):
         workflow = json.loads(workflow_text())
         self.assertEqual(set(workflow["jobs"]), {"CI"})
         self.assertEqual(workflow["jobs"]["CI"]["name"], "CI")
 
-    # spec: legacy.pull-request-check/one-job-named-ci
+    # spec: ci/pull-request-check/one-job-named-ci [unit]
     def test_only_pull_requests_or_explicit_manual_runs_can_reserve_a_runner(self):
         workflow = json.loads(workflow_text())
         self.assertEqual(workflow["on"], {"pull_request": {"branches": ["main"]}, "workflow_dispatch": {}})
 
-    # spec: legacy.pull-request-check/builds-the-validator-from-the-pull-request
+    # spec: ci/changed-files/pull-request-compares-with-main [unit]
+    # spec: ci/pull-request-check/builds-the-validator-from-the-pull-request [unit]
     def test_the_validator_is_built_from_the_checked_out_tree_and_run_last(self):
         steps = ci_job()["steps"]
         self.assertEqual(steps[0]["uses"].split("@")[0], "actions/checkout")
-        self.assertEqual(steps[0]["with"], {"persist-credentials": False})
+        self.assertEqual(steps[0]["with"], {"fetch-depth": 2, "persist-credentials": False})
         for node in [ci_job(), *steps]:
             self.assertNotIn("if", node)
             self.assertNotIn("continue-on-error", node)
@@ -50,7 +70,7 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn("common --symlink_prefix=.bazel-links/bazel-", (ROOT / ".bazelrc").read_text().splitlines())
         self.assertGreater(len(steps) - 1, builds[0])
 
-    # spec: legacy.pull-request-check/pinned-rust
+    # spec: ci/pull-request-check/pinned-rust [unit]
     def test_the_rust_version_comes_from_the_bazel_configuration_and_not_from_the_workflow(self):
         text = workflow_text()
         self.assertNotIn("rustup", text)
@@ -59,11 +79,36 @@ class WorkflowContract(unittest.TestCase):
         self.assertEqual(len(toolchains), 1)
         self.assertRegex(toolchains[0], r'(?m)^    versions = \["\d+\.\d+\.\d+"\],$')
 
-    # spec: legacy.pull-request-check/no-musts
+    # spec: ci/pull-request-check/stale-module-lock-refused [unit]
+    def test_ci_and_a_release_refuse_a_stale_module_lock_and_a_local_build_updates_it(self):
+        lines = [line.split() for line in (ROOT / ".bazelrc").read_text().splitlines() if not line.startswith("#")]
+        modes = {(words[0], word) for words in lines for word in words[1:] if word.startswith("--lockfile_mode")}
+        self.assertEqual(modes, {("common:ci", "--lockfile_mode=error"), ("common:release", "--lockfile_mode=error")})
+
+    # spec: ci/pull-request-check/version-bump-reopens-nothing [unit]
+    def test_the_files_a_version_bump_changes_count_for_no_check(self):
+        exempt = quoted_list("specs/ci/pull-request-check.toml", "exempt")
+        for path in ("Cargo.toml", "version.bzl"):
+            self.assertRegex((ROOT / path).read_text(), r'(?m)^(version|VERSION) = "\d+\.\d+\.\d+"$')
+            self.assertEqual(spec_marks(path), [], path)
+            self.assertIn(path, exempt)
+        self.assertLessEqual({"Cargo.lock", "MODULE.bazel.lock"}, set(quoted_list("alondra.toml", "ignore")))
+
+    # spec: ci/pull-request-check/probata-pin-reopens-what-uses-it [unit]
+    def test_every_crate_that_uses_probata_pins_the_same_commit_and_answers_for_a_spec(self):
+        pins = probata_pins()
+        self.assertGreater(len(pins), 0)
+        self.assertEqual(len(set(pins.values())), 1, pins)
+        for path, pin in pins.items():
+            self.assertRegex(pin, r'^probata = \{ git = "https://github\.com/bitomule/probata", rev = "[0-9a-f]{40}"', path)
+            self.assertEqual(len(spec_marks(path)), 1, path)
+        self.assertNotIn("probata", (ROOT / "Cargo.toml").read_text())
+
+    # spec: ci/pull-request-check/no-musts [unit]
     def test_nothing_of_musts_is_left_in_the_workflow(self):
         self.assertNotIn("musts", workflow_text().lower())
 
-    # spec: legacy.pull-request-check/holds-no-privilege
+    # spec: ci/pull-request-check/holds-no-privilege [unit]
     def test_workflow_uses_read_only_permissions_pinned_actions_and_no_secrets_or_publication(self):
         text = workflow_text()
         workflow = json.loads(text)
@@ -87,6 +132,55 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn("common:ci --noremote_upload_local_results", ci_flags)
         self.assertIn("common:ci --bes_backend=", ci_flags)
         self.assertFalse(any("--config=" in line or "buildbuddy" in line for line in ci_flags))
+
+
+CLIPPY_FLAGS = "--@rules_rust//rust/settings:clippy_flags="
+CLIPPY_ASPECT = "--aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect"
+CLIPPY_OUTPUTS = "--output_groups=+clippy_checks"
+
+
+class ForbiddenMethods(unittest.TestCase):
+    def setUp(self):
+        self.lines = (ROOT / ".bazelrc").read_text().splitlines()
+
+    def flags(self, command):
+        return [line.split(None, 1)[1] for line in self.lines if line.startswith(command + " ")]
+
+    # spec: ci/forbidden-methods/a-build-runs-clippy [unit]
+    def test_an_ordinary_build_runs_clippy(self):
+        build = self.flags("build")
+        self.assertIn(CLIPPY_ASPECT, build)
+        self.assertIn(CLIPPY_OUTPUTS, build)
+
+    # spec: ci/forbidden-methods/a-test-runs-clippy [unit]
+    def test_a_test_run_keeps_clippy(self):
+        for line in self.lines:
+            if line.startswith(("test ", "test:")):
+                self.assertNotRegex(line, "--(no)?aspects|clippy|--output_groups|--config=clippy")
+
+    # spec: ci/forbidden-methods/only-the-forbidden-methods-are-required [unit]
+    def test_the_required_lint_is_the_forbidden_methods_alone(self):
+        build = self.flags("build")
+        self.assertEqual([flag for flag in build if flag.startswith(CLIPPY_FLAGS)],
+                         [CLIPPY_FLAGS + "-Aclippy::all,-Dclippy::disallowed_methods"])
+        self.assertIn("--@rules_rust//rust/settings:clippy.toml=//:clippy.toml", build)
+
+    # spec: ci/forbidden-methods/clippy-results-are-cached [unit]
+    def test_what_clippy_looked_at_may_come_from_a_cache(self):
+        rules = [rule for flag in self.flags("common") if flag.startswith("--modify_execution_info=")
+                 for rule in flag.split("=", 1)[1].split(",")]
+        self.assertIn("^Clippy$=-no-cache", rules)
+        for flag in self.flags("common") + self.flags("build"):
+            self.assertNotIn("incremental=../", flag)
+            self.assertNotRegex(flag, "clippy.*incremental")
+
+    # spec: ci/forbidden-methods/the-full-lint-stays-informative [unit]
+    def test_the_full_lint_is_required_nowhere(self):
+        full = self.flags("build:clippy")
+        self.assertTrue(any(flag.startswith(CLIPPY_FLAGS + "-Dwarnings,-Dclippy::all,") for flag in full))
+        for command in ("common", "build", "test", "common:ci", "build:ci", "test:ci",
+                        "common:release", "build:release"):
+            self.assertNotIn("--config=clippy", self.flags(command))
 
 
 if __name__ == "__main__":

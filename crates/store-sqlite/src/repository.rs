@@ -1,3 +1,4 @@
+// implements: task-flow
 use alondra_domain_model::*;
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params, types::Value as SqlValue};
@@ -369,7 +370,7 @@ fn changed<'a, K: 'a, V: PartialEq + 'a, M: Mapping<K, V>>(
 fn task_row(t: &Task) -> Result<Map<String, Value>> {
     let mut row = object(t)?;
     row.remove("pending_user_inputs");
-    strip(&mut row, &["waiting_for_tasks", "ended_task_waits", "command_runs", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "cancelled_new_session", "allowed", "project", "continues", "created_revision"]);
+    strip(&mut row, &["waiting_for_tasks", "ended_task_waits", "command_runs", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "slot", "host_failures", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "cancelled_new_session", "allowed", "project", "continues", "created_revision"]);
     // The column's check predates the two states that split `in_review`; the state is derived
     // from the facts when the store is read, so either of them is kept as the old value.
     if matches!(t.state, TaskState::AwaitingBlocker | TaskState::ForYourReview) {
@@ -462,9 +463,12 @@ fn save_grants(c: &Connection, t: &Task) -> Result<()> {
     Ok(())
 }
 /// A recorded folder that is there but holds no git checkout, as a projects root recorded before
-/// worktrees were checked: read as no worktree of the task, and its row and its files stay.
-fn never_a_worktree(path: &Path) -> bool {
-    path.is_dir() && std::fs::symlink_metadata(path.join(".git")).is_err()
+/// worktrees were checked: read as no worktree of the task, and its row and its files stay. The folder
+/// Alondra named after an open task is its worktree even when its `.git` is lost: its next launch
+/// makes it whole.
+fn never_a_worktree(path: &Path, task: &Task) -> bool {
+    let own = !task.state.terminal() && path.file_name().is_some_and(|name| name == alondra_engine_ports::worktrees::slug(&task.id.0).as_str());
+    !own && path.is_dir() && std::fs::symlink_metadata(path.join(".git")).is_err()
 }
 fn save_worktrees(c: &Connection, t: &Task) -> Result<()> {
     for (path, w) in &t.worktrees {
@@ -803,6 +807,7 @@ fn ensure_nothing_removed(before: &DomainState, after: &DomainState) -> Result<(
     kept("merge authorization", &before.merge_authorizations, &after.merge_authorizations)?;
     kept("stack readiness", &before.stack_readiness, &after.stack_readiness)?;
     kept("merge verdict", &before.merge_verdicts, &after.merge_verdicts)?;
+    kept("checks", &before.pr_checks, &after.pr_checks)?;
     kept("branch refresh", &before.branch_refreshes, &after.branch_refreshes)?;
     kept("hook hold", &before.holds, &after.holds)?;
     for (source, checklist) in before.checklists.iter().filter(|(id, _)| !after.checklists.contains_key(*id)) {
@@ -977,6 +982,22 @@ pub(super) fn save_changes(
                 params![x.id.0, serde_json::to_value(x.priority)?.as_str().context("priority is a string")?],
             )?;
         }
+        if prior.map_or(!x.slot.is_empty(), |p| p.slot != x.slot) {
+            if x.slot.is_empty() {
+                exec(c, "DELETE FROM task_slots WHERE task_id=?1", params![x.id.0])?;
+            } else {
+                exec(c, "INSERT INTO task_slots(task_id,slot) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET slot=excluded.slot",
+                    params![x.id.0, serde_json::to_string(&x.slot)?])?;
+            }
+        }
+        if prior.map_or(!x.host_failures.is_empty(), |p| p.host_failures != x.host_failures) {
+            if x.host_failures.is_empty() {
+                exec(c, "DELETE FROM task_host_failures WHERE task_id=?1", params![x.id.0])?;
+            } else {
+                exec(c, "INSERT INTO task_host_failures(task_id,failures) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET failures=excluded.failures",
+                    params![x.id.0, serde_json::to_string(&x.host_failures)?])?;
+            }
+        }
         if prior.map_or(x.paused_in_queue.is_some(), |p| p.paused_in_queue != x.paused_in_queue) {
             match x.paused_in_queue {
                 Some(since) => exec(c, "INSERT INTO task_queue_pauses(task_id,since) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET since=excluded.since",
@@ -1101,6 +1122,12 @@ pub(super) fn save_changes(
         if before.merge_verdicts.get(pr) != Some(observed) {
             exec(c, "INSERT INTO merge_verdicts(pr_id,head,verdict) VALUES(?1,?2,?3) ON CONFLICT(pr_id) DO UPDATE SET head=excluded.head, verdict=excluded.verdict",
                 params![pr.0, observed.head, serde_json::to_string(&observed.verdict)?])?;
+        }
+    }
+    for (pr, checks) in &after.pr_checks {
+        if before.pr_checks.get(pr) != Some(checks) {
+            exec(c, "INSERT INTO pr_checks(pr_id,head,checks) VALUES(?1,?2,?3) ON CONFLICT(pr_id) DO UPDATE SET head=excluded.head, checks=excluded.checks",
+                params![pr.0, checks.head, serde_json::to_string(checks)?])?;
         }
     }
     for (pr, refresh) in &after.branch_refreshes {
@@ -1597,6 +1624,14 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     }
     drop(stored);
     drop(verdicts);
+    let mut checks = c.prepare("SELECT pr_id, checks FROM pr_checks")?;
+    let mut stored = checks.query([])?;
+    while let Some(row) = stored.next()? {
+        let (pr, checks): (String, String) = (row.get(0)?, row.get(1)?);
+        state.pr_checks.insert(pr.into(), serde_json::from_str(&checks)?);
+    }
+    drop(stored);
+    drop(checks);
     let mut refreshes = c.prepare("SELECT pr_id, from_head, to_head, state FROM branch_refreshes")?;
     let mut stored = refreshes.query([])?;
     while let Some(row) = stored.next()? {
@@ -1695,10 +1730,10 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
             end: end.map(|end| decode(Value::String(end))).transpose()?,
         };
         let path: String = row.get(1)?;
-        if worktree.end.is_none() && never_a_worktree(Path::new(&path)) {
+        let task = state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?;
+        if worktree.end.is_none() && never_a_worktree(Path::new(&path), task) {
             continue;
         }
-        let task = state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?;
         if worktree.end.is_none() && task.state.terminal() && !Path::new(&path).exists() {
             worktree.end = Some(WorktreeEnd::Removed);
         }
@@ -1737,6 +1772,22 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     while let Some(row) = stored.next()? {
         let id: String = row.get(0)?;
         state.tasks.get_mut(&TaskId::from(id)).context("paused task missing")?.paused_in_queue = Some(row.get(1)?);
+    }
+    drop(stored);
+    let mut slots = c.prepare("SELECT task_id, slot FROM task_slots")?;
+    let mut stored = slots.query([])?;
+    while let Some(row) = stored.next()? {
+        let id: String = row.get(0)?;
+        let slot: String = row.get(1)?;
+        state.tasks.get_mut(&TaskId::from(id)).context("task of a slot missing")?.slot = serde_json::from_str(&slot)?;
+    }
+    drop(stored);
+    let mut failures = c.prepare("SELECT task_id, failures FROM task_host_failures")?;
+    let mut stored = failures.query([])?;
+    while let Some(row) = stored.next()? {
+        let id: String = row.get(0)?;
+        let failed: String = row.get(1)?;
+        state.tasks.get_mut(&TaskId::from(id)).context("task of failed hosts missing")?.host_failures = serde_json::from_str(&failed)?;
     }
     drop(stored);
     let mut stalls = c.prepare("SELECT task_id, stalls, closing FROM task_stalls")?;
@@ -1892,11 +1943,11 @@ fn policy_name(policy: alondra_core::accounts::Policy) -> &'static str {
 
 /// Adds `interactions.shortened` and, that once, marks the final results an earlier compaction
 /// cut: their body is the excerpt it wrote, `RESULT_LIMIT` characters and its closing marker.
-/// Worktree records made before a worktree could end handed over to another task, or released
-/// while its task waited with no node, take those ends.
+/// Worktree records made before a worktree could end handed over to another task, released while its
+/// task waited with no node, or left locked by another program, take those ends.
 pub(super) fn allow_every_worktree_end(tx: &rusqlite::Transaction<'_>, schema: &str) -> rusqlite::Result<()> {
     let sql: String = tx.query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='task_worktree_records'", [], |row| row.get(0))?;
-    if sql.contains("'released_while_idle'") {
+    if sql.contains("'left_locked'") {
         return Ok(());
     }
     tx.execute_batch("ALTER TABLE task_worktree_records RENAME TO task_worktree_records_old;")?;
@@ -1961,6 +2012,49 @@ pub(super) fn add_shortened_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::
     )?;
     Ok(())
 }
+/// Why each running task reads as running, and what the gate holds a waiting turn for. Rows written
+/// before it keep neither until they change, so a trigger asks for the reason on every new write
+/// rather than a check the old rows would fail.
+pub(super) fn add_running_reason_columns(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('tasks') WHERE name='running_reason'", [], |row| row.get::<_, i64>(0))? == 1;
+    if present {
+        return Ok(());
+    }
+    tx.execute_batch("ALTER TABLE tasks ADD COLUMN running_reason TEXT CHECK(running_reason IN('working','commands','disk','memory','turn','usage','provider_api','tasks','alondra_step','paused'));
+        ALTER TABLE tasks ADD COLUMN turn_held TEXT CHECK(turn_held IN('slot','memory','disk'));
+        CREATE TRIGGER running_task_reason_insert BEFORE INSERT ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;
+        CREATE TRIGGER running_task_reason_update BEFORE UPDATE OF state,running_reason ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;")
+}
+#[cfg(test)]
+mod running_reason_column_tests {
+    #[test]
+    fn rows_stored_before_the_reason_stay_and_a_new_running_row_needs_one() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE tasks(id TEXT PRIMARY KEY, state TEXT NOT NULL); INSERT INTO tasks VALUES('old','running');").unwrap();
+        for _again in 0..2 {
+            let tx = conn.transaction().unwrap();
+            super::add_running_reason_columns(&tx).unwrap();
+            tx.commit().unwrap();
+        }
+        let insert = |id: &str, state: &str, reason: Option<&str>| conn.execute("INSERT INTO tasks(id,state,running_reason) VALUES(?1,?2,?3)", rusqlite::params![id, state, reason]);
+        assert!(insert("new", "running", None).is_err());
+        assert!(insert("odd", "running", Some("sleeping")).is_err());
+        assert!(insert("new", "running", Some("disk")).is_ok());
+        assert!(insert("waiting", "not_started", None).is_ok());
+        assert!(conn.execute("UPDATE tasks SET running_reason=NULL WHERE id='new'", []).is_err());
+    }
+}
+
+/// The revision each task got its working slot at. A task stored before the column owns none until
+/// its next step settles it.
+pub(super) fn add_slot_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('tasks') WHERE name='slot_since'", [], |row| row.get::<_, i64>(0))? == 1;
+    if !present {
+        tx.execute_batch("ALTER TABLE tasks ADD COLUMN slot_since INTEGER CHECK(slot_since IS NULL OR slot_since BETWEEN 0 AND 9007199254740991)")?;
+    }
+    Ok(())
+}
+
 /// Merges authorized before the user could merge over an unanswered message of theirs overrode none.
 pub(super) fn add_merge_override_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
     let present = tx.query_row("SELECT count(*) FROM pragma_table_info('merge_authorizations') WHERE name='despite_pending_message'", [], |row| row.get::<_, i64>(0))? == 1;

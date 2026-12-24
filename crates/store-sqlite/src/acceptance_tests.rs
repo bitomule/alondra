@@ -335,7 +335,7 @@ fn setup_variant(store: &mut DomainStore, variants: &Value, name: &str) {
                 number: field(pr, "number").as_u64().unwrap(),
                 head: string(field(pr, "head")).into(),
                 base: "main".into(),
-                allowed_methods: vec![MergeMethod::Squash], branch: None,
+                allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
             },
         );
         let targets = variant_targets(store, variants, name);

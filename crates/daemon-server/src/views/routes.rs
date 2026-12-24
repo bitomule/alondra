@@ -1,3 +1,4 @@
+// implements: task-lists
 use alondra_domain_model::DomainError;
 use alondra_view_model::{BuildError, Client, ClientCapabilities, Lang, Transport, VIEWS_PROTOCOL};
 use axum::extract::{Path, State};
@@ -186,6 +187,7 @@ pub(super) async fn respond(
         return error_lang(language, "storage_unavailable", "view serialization failed");
     };
     if bytes.len() > super::VIEW_BUDGET_BYTES {
+        log!("view rejected: view={} status=413 reason=payload_too_large bytes={} budget={}", key.split([':', '?']).next().unwrap_or(""), bytes.len(), super::VIEW_BUDGET_BYTES);
         return error_lang(
             language,
             "payload_too_large",
@@ -339,7 +341,7 @@ fn view_key(base: &str, options: &ViewOptions) -> Option<String> {
     if base == "tasks" && focus.is_none() && project.is_none() && q.is_none() && refresh.is_none() {
         return match (section.as_deref(), after.as_deref()) {
             (None, None) => Some(base.into()),
-            (Some("active" | "finished"), Some(n)) if n.parse::<usize>().is_ok() => {
+            (Some("active" | "finished" | "cancelled"), Some(n)) if n.parse::<usize>().is_ok() => {
                 Some(format!("tasks?section={}&after={n}", section.as_deref()?))
             }
             _ => None,

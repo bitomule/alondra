@@ -10,6 +10,7 @@ if brew list --formula --versions alondra >/dev/null 2>&1; then
   echo 'Alondra is already installed; use a clean test environment' >&2
   exit 1
 fi
+trap 'brew uninstall --force alondra/release-test/alondra >/dev/null 2>&1 || true; brew untap alondra/release-test >/dev/null 2>&1 || true' EXIT
 brew tap-new alondra/release-test
 formula="$(brew --repository alondra/release-test)/Formula/alondra.rb"
 python3 - "$version" "$archive" "$formula" <<'PY'
@@ -21,7 +22,6 @@ checksum = hashlib.sha256(pathlib.Path(archive).read_bytes()).hexdigest()
 text = text.replace('@ARM_SHA256@', checksum)
 pathlib.Path(output).write_text(text)
 PY
-trap 'brew uninstall --force alondra/release-test/alondra >/dev/null 2>&1 || true; brew untap alondra/release-test >/dev/null 2>&1 || true' EXIT
 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --skip-link alondra/release-test/alondra
 brew test --force alondra/release-test/alondra
 prefix=$(brew --prefix alondra/release-test/alondra)

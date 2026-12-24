@@ -5,13 +5,13 @@ Feature: The daemon's memory has a ceiling that history does not move
   work adds at most 4 MB to it: memory grows with the work in progress, not with the tasks that
   ended.
 
-  @id:realistic-home-at-rest
+  @id:realistic-home-at-rest @unit
   Scenario: The realistic HOME fits in 64 MB at rest
     Given the realistic HOME
     When the domain is opened and its read index is built
     Then the bytes kept allocated are at most 64 MB (67,108,864 bytes)
 
-  @id:seven-days-grow-little
+  @id:seven-days-grow-little @unit
   Scenario: Seven days of work grow memory by at most 4 MB
     Given the realistic HOME opened by the domain, on a virtual clock
     When 7 days pass in which 300 tasks are created, start, ask the user, get an answer, deliver a pull request with a validation, specs and stages, see it merged and are done

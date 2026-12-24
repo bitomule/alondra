@@ -110,7 +110,7 @@ fn choose_retry(app: &mut App) {
     press(app, KeyCode::Enter);
 }
 
-// spec: settings-screen.accounts/lists-every-account
+// spec: settings-screen/accounts/lists-every-account [unit]
 #[test]
 fn every_account_is_listed_signed_in_or_not() {
     let mut app = english();
@@ -120,7 +120,7 @@ fn every_account_is_listed_signed_in_or_not() {
     assert_eq!(said[from..], ["# Accounts", "- Main [Signed in]", "- Work [Signed out]"]);
 }
 
-// spec: settings-screen.accounts/loading-from-the-first-frame
+// spec: settings-screen/accounts/loading-from-the-first-frame [unit]
 #[test]
 fn both_parts_are_there_before_anything_arrived() {
     let app = english();
@@ -146,7 +146,7 @@ fn the_parts_arriving_leave_an_untouched_selection_at_the_top_and_a_moved_one_on
     assert_eq!(selected(&app), row);
 }
 
-// spec: settings-screen.accounts/failed-read-says-so
+// spec: settings-screen/accounts/failed-read-says-so [unit]
 #[test]
 fn a_failed_read_is_said_on_its_part_with_a_way_to_retry() {
     use crate::i18n::Lang::{En, Es};
@@ -171,7 +171,7 @@ fn a_failed_read_is_said_on_its_part_with_a_way_to_retry() {
     }
 }
 
-// spec: settings-screen.accounts/retried-on-an-event
+// spec: settings-screen/accounts/retried-on-an-event [unit]
 #[test]
 fn a_push_a_reconnection_and_retry_each_read_a_failed_part_once() {
     let events: [(&str, fn(&mut App)); 3] = [
@@ -194,7 +194,7 @@ fn a_push_a_reconnection_and_retry_each_read_a_failed_part_once() {
     }
 }
 
-// spec: settings-screen.accounts/opening-again-reads-again
+// spec: settings-screen/accounts/opening-again-reads-again [unit]
 #[test]
 fn opening_settings_again_reads_again() {
     let mut app = failed_accounts();
@@ -206,7 +206,7 @@ fn opening_settings_again_reads_again() {
     assert_eq!(said(&app), ["# General", "Loading…", "# Accounts", "Loading…"]);
 }
 
-// spec: settings-screen.accounts/nothing-without-an-event
+// spec: settings-screen/accounts/nothing-without-an-event [unit]
 #[test]
 fn without_an_event_nothing_is_asked_again() {
     let mut app = failed_accounts();
@@ -225,7 +225,7 @@ fn without_an_event_nothing_is_asked_again() {
     assert_eq!(asked(&app), before);
 }
 
-// spec: settings-screen.accounts/one-read-at-a-time
+// spec: settings-screen/accounts/one-read-at-a-time [unit]
 #[test]
 fn events_during_a_read_add_no_second_one() {
     let mut app = failed_accounts();
@@ -241,7 +241,7 @@ fn events_during_a_read_add_no_second_one() {
     assert_eq!(asked(&app), reading + 1);
 }
 
-// spec: settings-screen.accounts/last-rows-are-kept
+// spec: settings-screen/accounts/last-rows-are-kept [unit]
 #[test]
 fn a_failed_read_keeps_the_rows_already_shown() {
     let mut app = english();

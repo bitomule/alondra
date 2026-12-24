@@ -1,3 +1,4 @@
+# implements: node-calls/agent-texts/guides-name-no-orchestrator-tool
 load("//tools/layers:crates.bzl", "adapter_in_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
@@ -10,6 +11,7 @@ WORKSPACE_DEPS = [
     "//crates/client-port:client_port",
     "//crates/core:alondra_core",
     "//crates/domain-model:domain_model",
+    "//crates/spec-cli:spec_cli",
 ]
 
 SKILLS = [
@@ -31,7 +33,10 @@ low_opt_rust_test(
     name = "cli_mcp_test",
     size = "small",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
-    compile_data = SKILLS,
+    compile_data = SKILLS + [
+        "//:plugin/skills/spec-design/SKILL.md",
+        "//:plugin/skills/spec-validation/SKILL.md",
+    ],
     crate_name = "alondra_cli_mcp",
     crate_root = "src/lib.rs",
     edition = "2024",
@@ -59,19 +64,5 @@ filegroup(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
-filegroup(
-    name = "node_calls_files",
-    srcs = ["src/mcp.rs"],
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()
 
-# What the component disk-gate reads here, for the test that validates the repository's specs.
-filegroup(
-    name = "disk_gate_files",
-    srcs = [
-        "src/mcp.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)

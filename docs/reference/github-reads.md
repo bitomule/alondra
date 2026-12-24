@@ -23,8 +23,10 @@ holds the budget of that command: GraphQL for `gh api graphql` and the `gh pr`, 
 holds every call, because GitHub shares those limits between REST and GraphQL. The read of one
 pull request a delivery makes carries GitHub's headers like the PR watcher's, so a delivery held
 by the limit is refused with the time GitHub reads again, never as a pull request GitHub did not
-report. A secondary limit with no time waits one
-minute, two if it repeats, then four, eight and at most sixteen, as GitHub's documentation asks.
+report. While the GraphQL calls are held, the delivery confirms the pull request over REST, which
+has a budget of its own, and is refused only when that read fails too. A merge the user accepted does the same: while GraphQL is held, the merger reads the pull request over REST and, when REST says it is clean and not a draft, merges it over REST with the head the user accepted, instead of waiting for GraphQL to come back; a pull request REST does not report as clean waits. A limit with no time waits
+one minute, two if it repeats, then four, eight and at most sixteen, as GitHub's documentation
+asks; a call that works in between does not start it again, only a whole wait without a refusal does.
 The daemon never asks GitHub's rate limit endpoint: it can report another counter than the one
 that refused.
 

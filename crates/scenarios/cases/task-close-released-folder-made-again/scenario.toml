@@ -1,0 +1,82 @@
+# implements: task-close
+# spec: task-close.broken-worktree/released-folder-made-again-by-a-program
+name = "a resting task whose released folder a build made again with only its links gets its worktree back and goes on in the same session with no card"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Export the report as JSON"
+task = "t1"
+title = "Add the JSON export"
+
+[[step]]
+do = "worktree"
+task = "t1"
+origin = true
+
+[[step.base]]
+path = "report.json.md"
+text = "the json export\n"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+in_worktree = true
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+text = "The JSON export is ready"
+body = "The JSON export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "delete_worktree"
+task = "t1"
+leaves = ".bazel-links/bazel-bin"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Rename the field to amount"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "goes-on-in-its-folder"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "worktree_file"
+task = "t1"
+path = "report.json.md"
+text = "the json export\n"
+
+[[step.expect]]
+check = "worktree_file"
+task = "t1"
+path = ".bazel-links/bazel-bin"
+text = "left behind\n"
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 1
+sessions = 1

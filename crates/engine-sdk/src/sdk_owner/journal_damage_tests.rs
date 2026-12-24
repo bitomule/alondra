@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! A host whose journal a full disk damaged: its write of an event landed but failed, so it wrote
 //! the next one under the same cursor. The takeover of its task keeps what came before the damage
 //! and starts a host that resumes the same session, whether it runs at the daemon's start, when a
@@ -80,11 +81,11 @@ async fn a_node_the_disk_paused_whose_journal_repeats_a_cursor_resumes_its_sessi
     assert!(restarted.admission().paused(&*restarted, &agent.0).is_none(), "the disk has room: the pause ended");
     assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "no card asks the user to try again: {:?}", open_card(&restarted, HOST_LOST_PREFIX).and_then(|card| card.card.content));
     assert!(restarted.owns_sdk_host(&agent), "a host took the execution over");
-    resumes(&slice, &restarted, &session, "Alondra held your next turn while the disk was nearly full. There is room again").await;
+    resumes(&slice, &restarted, &session, alondra_domain_model::DISK_ROOM_AGAIN).await;
 }
 
 #[cfg(not(feature = "real-hosts"))]
-// The same journal, on a daemon whose takeover failed already and put the card: «Try again» takes
+// The same journal, on a daemon whose takeovers all failed already: one more try takes
 // the execution over with a host that resumes the same session, and the card closes. Before, every
 // «Try again» failed as the first takeover had, and put the card back.
 #[tokio::test(flavor = "multi_thread")]
@@ -96,10 +97,9 @@ async fn try_again_on_a_node_whose_journal_repeats_a_cursor_resumes_its_session(
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
     adopt_all(&runtime(&restarted), &slice.backend);
-    let card = open_card(&restarted, HOST_LOST_PREFIX).expect("no new host could start: the task has a card");
-    refuse(false);
-    answer(&restarted, &card.id, RETAKE);
     restarted.join_retakes();
+    refuse(false);
+    try_again(&restarted, &slice._home).await;
     assert!(restarted.owns_sdk_host(&agent), "«Try again» took the execution over");
     assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "the card closed");
     resumes(&slice, &restarted, &session, "Your session was cut off when its host stopped").await;

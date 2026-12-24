@@ -16,7 +16,7 @@ Feature: A stacked pull request is rebased onto the default branch once the one 
     And pull request 2 targets "main" and pull request 3 targets the branch of pull request 2
     And the user accepted both deliveries
 
-  @id:restacked-and-merged
+  @id:restacked-and-merged @unit
   Scenario: The next pull request is rebased onto main without the commits of the one below and merged
     When pull request 2 is squash-merged into "main" as commit "S"
     And Alondra looks at pull request 3 to merge it
@@ -25,7 +25,7 @@ Feature: A stacked pull request is rebased onto the default branch once the one 
     And pull request 3 is merged at that new head
     And the node got no message and the user got no new card
 
-  @id:stacked-task-restacked
+  @id:stacked-task-restacked @unit
   Scenario: A task stacked on another task's pull request is rebased the same way
     Given task "t2" is stacked on pull request 2 of "t1" at its head "H2" and delivered pull request 7 on its branch
     And the user accepted the delivery of "t2"
@@ -34,7 +34,7 @@ Feature: A stacked pull request is rebased onto the default branch once the one 
     Then the branch of pull request 7 holds only its own commits on top of the new tip of "main"
     And pull request 7 is merged at that new head
 
-  @id:long-train-one-push-each
+  @id:long-train-one-push-each @unit
   Scenario: A train of nine accepted pull requests merges in order with one push each
     Given task "t1" delivered pull requests 2 to 10, each on the branch of the one before, all accepted
     When Alondra merges the train
@@ -42,7 +42,7 @@ Feature: A stacked pull request is rebased onto the default branch once the one 
     And each of them is merged once and each of 3 to 10 is pushed once
     And the node got no message
 
-  @id:real-conflict-goes-back
+  @id:real-conflict-goes-back @unit
   Scenario: A conflict in a file that is not derived goes back to the node
     Given "main" also changed "src/lib.rs" in a way that conflicts with a commit of pull request 3
     When pull request 2 is squash-merged into "main"
@@ -50,7 +50,7 @@ Feature: A stacked pull request is rebased onto the default branch once the one 
     Then the node is told that pull request 3 conflicts with "main" in "src/lib.rs" and how to update the branch
     And the remote branch of pull request 3 is where the node pushed it
 
-  @id:expired-entry-goes-back-naming-it
+  @id:expired-entry-goes-back-naming-it @unit
   Scenario: A ledger entry that no longer holds after the rebase goes back naming only it
     Given the ledger entry of the suite "lib/unit" on the rebased branch does not hold the fingerprint of its inputs there
     When pull request 2 is squash-merged into "main"
@@ -58,14 +58,14 @@ Feature: A stacked pull request is rebased onto the default branch once the one 
     Then pull request 3 is not merged
     And the node is told to validate exactly the suite "lib/unit" again and has no conflict to resolve
 
-  @id:awaiting-review-is-restacked
+  @id:awaiting-review-is-restacked @unit
   Scenario: A stacked pull request the user has not decided on is rebased and stays on their screen
     Given the user has not decided on pull request 3
     When pull request 2 is squash-merged into "main"
     Then the delivery targets pull request 3 at its rebased head, which targets "main"
     And the user still has pull request 3 to decide on
 
-  @id:restart-after-the-push
+  @id:restart-after-the-push @unit
   Scenario: A restart between the push and Alondra recording it merges once at the pushed head
     Given pull request 2 was squash-merged and Alondra recorded and pushed the rebase of pull request 3
     And the daemon stopped before recording that the branch moved

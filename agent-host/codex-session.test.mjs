@@ -192,7 +192,7 @@ test('raw native final item is authoritative and input acceptance precedes early
   assert.equal(mapping.threadId, '00000000-0000-4000-8000-000000000001');
 });
 
-// spec: task-flow.lost-signal/hosts-name-decisions-by-epoch
+// spec: task-flow/lost-signal/hosts-name-decisions-by-epoch [unit]
 test('same native request is shown once and only exact epoch/item/request can answer it', async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_MODE: 'question' } });
   f.session.offer('00000000-0000-4000-8000-000000000003', 'Ask');
@@ -409,7 +409,7 @@ test('each native submission records its causal start before acceptance and publ
   const starting=f.events.findIndex(method('alondra/inputStarting'));const accepted=f.events.findIndex(method('alondra/inputAccepted'));assert(starting>=0 && starting<accepted);assert.equal(f.events[starting].payload.params.inputId,'00000000-0000-4000-8000-000000000090');assert(!('prompt' in f.events[starting].payload.params));
 });
 
-// spec: task-flow.host-state/codex-host-reports-its-state
+// spec: task-flow/host-state/codex-host-reports-its-state [unit]
 test('a Codex host reports its state as an input opens a turn, the turn completes and the process exits',async(t)=>{
   const f=fixture(t);const input='00000000-0000-4000-8000-000000000091';
   f.session.offer(input,'Reported input');await f.next(method('turn/completed'));

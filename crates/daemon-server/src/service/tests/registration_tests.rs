@@ -56,7 +56,7 @@ fn registration_rejections_keep_the_typed_reason_on_the_wire_and_in_the_log() {
             ("push_binding", 404, "unsupported_registration_route"),
             ("push_binding", 400, "device_approval_revoked"),
         ] {
-            let expected = format!("device registration rejected: operation={operation} transport=Direct status={status} reason={reason}");
+            let expected = format!("device registration rejected: operation={operation} transport=in_process status={status} reason={reason}");
             assert!(stderr.contains(&expected), "missing {expected:?}: {stderr}");
         }
         for private in ["phone-1", "mac-1", "private-field", "private-value", "not-a-key", "bad-binding"] {

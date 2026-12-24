@@ -1,3 +1,4 @@
+// implements: github-reads
 //! GitHub's rate limits (docs.github.com, "Rate limits for the REST API" and "Rate limits and
 //! query limits for the GraphQL API"): which answers are a limit, until when GitHub refuses, and
 //! the pause every call of the daemon keeps until then. The time comes from the refused answer
@@ -181,7 +182,15 @@ pub struct GithubPause(Mutex<Held>);
 #[derive(Default)]
 struct Held {
     until: BTreeMap<Hold, RateLimit>,
-    untimed_refusals: BTreeMap<Hold, u32>,
+    untimed: BTreeMap<Hold, Untimed>,
+}
+
+/// The refusals of one hold that named no time, and the wait the last one started.
+#[derive(Clone, Copy, Default)]
+struct Untimed {
+    refusals: u32,
+    ends: Millis,
+    wait: Millis,
 }
 
 impl GithubPause {
@@ -202,7 +211,7 @@ impl GithubPause {
     /// A refusal that names when calls resume holds the calls it spent until then: those of its
     /// budget for a primary limit, every call for a secondary one. One that does not, a secondary
     /// limit or one `gh` reports only in words, waits GitHub's minute, doubled each time it comes
-    /// back, at most sixteen. `budget` is the one the refused call spends, for a refusal that does
+    /// back while GitHub has not gone a whole wait without refusing, at most sixteen. `budget` is the one the refused call spends, for a refusal that does
     /// not name it.
     pub fn refused(&self, mut limit: RateLimit, budget: Budget) -> RateLimit {
         let mut held = self.held();
@@ -212,10 +221,19 @@ impl GithubPause {
         };
         let gave_a_time = limit.resumes.is_some();
         if !gave_a_time {
-            let refusals = held.untimed_refusals.entry(hold).or_default();
-            *refusals += 1;
-            let wait = UNTIMED_FIRST_WAIT.saturating_mul(2u32.saturating_pow(*refusals - 1)).min(UNTIMED_LONGEST_WAIT);
-            limit.resumes = Some(clock::now_millis() + wait.as_millis() as Millis);
+            let now = clock::now_millis();
+            let untimed = held.untimed.entry(hold).or_default();
+            if now < untimed.ends {
+                limit.resumes = Some(untimed.ends);
+            } else {
+                if now - untimed.ends > untimed.wait {
+                    untimed.refusals = 0;
+                }
+                untimed.refusals += 1;
+                let wait = UNTIMED_FIRST_WAIT.saturating_mul(2u32.saturating_pow(untimed.refusals - 1)).min(UNTIMED_LONGEST_WAIT);
+                *untimed = Untimed { ends: now + wait.as_millis() as Millis, wait: wait.as_millis() as Millis, ..*untimed };
+                limit.resumes = Some(untimed.ends);
+            }
         }
         if held.until.get(&hold).is_none_or(|until| until.resumes < limit.resumes) {
             alondra_foundation::log!("GitHub refused a call for its {}: no {} call to GitHub for {} s, {} ({})",
@@ -226,14 +244,6 @@ impl GithubPause {
             held.until.insert(hold, limit.clone());
         }
         limit
-    }
-
-    /// GitHub answered a call of `budget`: a later limit of it without a time, or a secondary
-    /// one, starts again at a minute.
-    pub fn answered(&self, budget: Budget) {
-        let mut held = self.held();
-        held.untimed_refusals.remove(&Hold::Every);
-        held.untimed_refusals.remove(&Hold::Budget(budget));
     }
 
     /// Recovers after a panic: every holder changes the pause in one assignment.
@@ -282,6 +292,7 @@ pub enum Origin {
     Details,
     Merger,
     Verdicts,
+    Signal,
     Deliveries,
     Sweep,
     Other,
@@ -294,6 +305,7 @@ impl Origin {
             Self::Details => "PR details",
             Self::Merger => "merger",
             Self::Verdicts => "merge verdicts",
+            Self::Signal => "change signal",
             Self::Deliveries => "deliveries",
             Self::Sweep => "open PR sweep",
             Self::Other => "other",
@@ -320,6 +332,8 @@ pub fn counted_as<F: std::future::Future>(origin: Origin, work: F) -> impl std::
 pub struct CallCount {
     pub by_origin: BTreeMap<Origin, u64>,
     pub by_pr: BTreeMap<(String, u64), u64>,
+    /// Conditional requests GitHub answered 304: they cost no rate limit and are not in `by_origin`.
+    pub not_modified: u64,
 }
 
 /// The calls to GitHub since the last time they were taken.
@@ -330,6 +344,16 @@ impl GithubCalls {
     /// One more call, for the part of the daemon the current work runs for.
     pub fn count(&self) {
         *self.counts().by_origin.entry(current_origin()).or_default() += 1;
+    }
+
+    /// The call just counted was answered 304: GitHub did not charge it, so it moves out of the
+    /// calls spent into those that cost nothing.
+    pub fn not_modified(&self) {
+        let mut counts = self.counts();
+        if let Some(spent) = counts.by_origin.get_mut(&current_origin()) {
+            *spent = spent.saturating_sub(1);
+        }
+        counts.not_modified += 1;
     }
 
     /// The call just counted names the pull requests `numbers` of `repository`.

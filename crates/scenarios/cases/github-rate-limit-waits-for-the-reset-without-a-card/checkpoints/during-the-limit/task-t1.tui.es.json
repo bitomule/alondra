@@ -14,8 +14,8 @@
             {
               "kind": "state",
               "label": "Estado",
-              "tone": "info",
-              "value": "Entregada · Para revisar · PR #7 · Pull request 7"
+              "tone": "success",
+              "value": "Entregada · Aceptada · Alondra hace merge de su PR"
             }
           ],
           "type": "facts"
@@ -60,6 +60,20 @@
             "format": "relative",
             "kind": "time"
           },
+          "type": "row"
+        }
+      ]
+    },
+    {
+      "collapsed": false,
+      "id": "now",
+      "items": [
+        {
+          "depth": 0,
+          "icon": "history",
+          "id": "now",
+          "struck": false,
+          "title": "aceptada; Alondra hace merge de su PR",
           "type": "row"
         }
       ]
@@ -288,22 +302,17 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 0
+        "value": 1
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 1
       }
     ],
     "gauges": [
@@ -358,10 +367,10 @@
       "text": "inactivo",
       "tone": "neutral"
     },
-    "summary": "0 tareas trabajando",
+    "summary": "1 tarea trabajando",
     "summary_parts": [
       {
-        "count": 0,
+        "count": 1,
         "id": "working",
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"

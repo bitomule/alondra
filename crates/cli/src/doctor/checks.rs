@@ -1,3 +1,4 @@
+// implements: worktree-volume
 use std::path::Path;
 use std::time::Duration;
 
@@ -767,6 +768,8 @@ pub const CHECKS: &[Check] = &[
     Check { id: "claude.signin", run: run_signin },
     Check { id: "projects", run: run_projects },
     Check { id: "worktrees", run: super::worktrees::check },
+    Check { id: "worktrees.outside", run: super::worktrees::check_outside },
+    Check { id: "worktrees.unrecorded", run: super::worktrees::unrecorded },
     Check { id: "identity", run: run_identity },
     Check { id: "config", run: run_config },
     Check { id: "service", run: run_service },

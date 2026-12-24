@@ -3,7 +3,8 @@
 //! longer read. What is still read stays:
 //! - the final result's excerpt, which a Task that builds on this one starts from;
 //! - a card whose body is the plan another Task implements, and the cards of a plan review;
-//! - a notice nobody read yet, which still waits for the user;
+//! - a notice nobody read yet, a question or request nobody answered and a final result nobody
+//!   accepted, which still wait for the user;
 //! - Alondra's own cards, some of which it recognizes by their text;
 //! - each card's need, why, plan, answer, options, attachments, targets and feedback.
 //!
@@ -82,10 +83,21 @@ impl DomainState {
         kept
     }
 
+    /// A card the user has not answered or accepted yet: the Task ended, but the card is still read
+    /// whole, since cutting it would hide what it asks.
+    fn still_waits(&self, i: &Interaction, task: &Task) -> bool {
+        !i.withdrawn
+            && match &i.payload {
+                InteractionPayload::Question { answer: None, .. } | InteractionPayload::ActionRequest { answer: None, .. } => true,
+                InteractionPayload::Delivery { acceptance: None, is_final: true, .. } => task.final_presentation.as_ref() == Some(&i.id),
+                _ => false,
+            }
+    }
+
     /// The card as its ended Task keeps it, or nothing when it already is.
     pub fn compacted(&self, i: &Interaction, task: &Task, kept: &BTreeSet<InteractionId>) -> Option<Interaction> {
         let unread = matches!(&i.payload, InteractionPayload::Information { read_by } if read_by.is_empty()) && !i.withdrawn;
-        if matches!(i.author, Author::System) || unread || kept.contains(&i.id) {
+        if matches!(i.author, Author::System) || unread || self.still_waits(i, task) || kept.contains(&i.id) {
             return None;
         }
         let mut compact = i.clone();

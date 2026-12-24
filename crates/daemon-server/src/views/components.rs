@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Shared live-view fields with independently memoized content hashes.
 use super::observation::{Metric, Observation, Serialization};
 use super::node_components::Nodes;
@@ -182,6 +183,7 @@ components! {
     observed_at: Option<alondra_core::Millis> => scalar, some;
     closed_nodes: Vec<String> => rows, present;
     closed_tasks: Vec<String> => rows, present;
+    image_digests: Vec<String> => rows, present;
     nodes: Vec<LiveNode> => rows, present;
     pull_requests: Vec<LivePullRequest> => rows, present;
     orchestrator: Option<LiveOrchestrator> => scalar, present;

@@ -1,7 +1,7 @@
 //! A node that stops with nothing explaining its next step is told what it lacks, never closed:
 //! its first three stops in a row go back to it at once, the next one is a case the orchestrator
 //! settles with an instruction, and past the limit its task waits for the user.
-use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, user, world};
+use super::lifecycle_tests::{assert_aggregate_rules, deliver, delivered_through_the_sdk, exec, last, must, node, sdk_turn, user, world};
 use alondra_domain::EMPTY_TURN_WAKES;
 use super::*;
 use proptest::prelude::*;
@@ -20,7 +20,7 @@ fn end_empty(s: &mut DomainState, turn: &str) -> CommandOutcome {
 fn start(s: &mut DomainState, turn: &str) {
     let input = lifecycle(s).pending_inputs().first().map(|input| input.as_str().to_owned()).expect("something to start the turn with");
     must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
-        RuntimeObservation::TurnStarted { turn: turn.into(), input: input.into() },
+        RuntimeObservation::TurnStarted { turn: turn.into(), input },
     ] });
 }
 fn open_case(s: &DomainState) -> Option<InteractionId> {
@@ -115,7 +115,7 @@ fn a_turn_end_is_recorded_once_whatever_the_state() {
     }
 }
 
-// spec: task-flow.stall/orchestrator-instructs
+// spec: task-flow/stall/orchestrator-instructs [unit]
 #[test]
 fn the_instruction_reaches_the_node_and_its_next_stops_go_back_to_it_before_the_next_case() {
     let mut s = first_case();
@@ -138,6 +138,34 @@ fn the_instruction_reaches_the_node_and_its_next_stops_go_back_to_it_before_the_
 
 fn stopped_card_of(s: &DomainState) -> Option<InteractionId> {
     s.interactions.values().find(|i| is_stopped_card(i) && s.open(i)).map(|i| i.id.clone())
+}
+
+/// A delivery the user sent back is not waiting for their review: its node is told to go on when
+/// nobody settles a case, and past the limit the task waits for the user on a card.
+#[test]
+fn a_delivery_sent_back_whose_node_keeps_stopping_never_rests_unowned() {
+    let mut s = world();
+    delivered_through_the_sdk(&mut s, Some(Instruction::Changes));
+    let mut unsettled = 0;
+    for _ in 0..60 {
+        if stopped_card_of(&s).is_some() { break }
+        if open_case(&s).is_some() {
+            settle(&mut s, Actor::System, StallOutcome::Unsettled).unwrap();
+            assert!(matches!(last(&s, "t"), LifecycleRecord::Answered { text: Some(text), .. } if text == UNSETTLED_INSTRUCT), "{:?}", last(&s, "t"));
+            unsettled += 1;
+        } else if lifecycle(&s).turn().is_some() {
+            let turn = lifecycle(&s).turn().unwrap().as_str().to_owned();
+            end_empty(&mut s, &turn);
+        } else {
+            let turn = format!("turn-at-{}", s.revision);
+            start(&mut s, &turn);
+            end_empty(&mut s, &turn);
+        }
+    }
+    assert_eq!(unsettled, STALL_ATTEMPTS);
+    assert!(stopped_card_of(&s).is_some(), "{:?}", lifecycle(&s));
+    assert!(matches!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::WaitingUser(_))));
+    assert_aggregate_rules(&s);
 }
 
 #[test]
@@ -167,7 +195,7 @@ fn after_three_instructions_the_next_stop_waits_for_the_user_and_cancels_nothing
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.stall/stored-close-option
+// spec: task-flow/stall/stored-close-option [unit]
 #[test]
 fn a_case_stored_with_the_option_to_close_still_reads_and_closing_it_is_refused() {
     let mut s = first_case();
@@ -314,7 +342,7 @@ fn run(s: &mut DomainState, step: &Step, turns: &mut u32) {
             let input = lifecycle(s).pending_inputs()[0].as_str().to_owned();
             let generation = lifecycle(s).execution().unwrap().generation();
             let _ = exec(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation, facts: vec![
-                RuntimeObservation::TurnStarted { turn: format!("turn-{turns}"), input: input.into() },
+                RuntimeObservation::TurnStarted { turn: format!("turn-{turns}"), input },
             ] });
         }
         Step::Instruct if open_case(s).is_some() => { let _ = settle(s, orchestrator(), instruct("Present what you have")); }
@@ -322,7 +350,7 @@ fn run(s: &mut DomainState, step: &Step, turns: &mut u32) {
         Step::Unsettled if open_case(s).is_some() => { let _ = settle(s, Actor::System, StallOutcome::Unsettled); }
         Step::HostEnded { resumes } if lifecycle(s).execution().is_some() => {
             let generation = lifecycle(s).execution().unwrap().generation();
-            let _ = exec(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation, resumes: *resumes, ended_work: vec![], by_alondra: false });
+            let _ = exec(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation, resumes: *resumes, ended_work: vec![], by_alondra: false, end: None });
         }
         Step::SetModel => { let _ = exec(s, user(), Command::SetModel { task_id: "t".into(), model: "claude-sonnet".into() }); }
         Step::Restart => *s = serde_json::from_str(&serde_json::to_string(s).unwrap()).unwrap(),

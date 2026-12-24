@@ -7,7 +7,7 @@ fn task(days_ago: i64, model: &str, cost: Option<i64>) -> TaskRow {
     let finished_at = NOW - days_ago * DAY_MS;
     TaskRow {
         project: Some("alondra".into()),
-        model: Some(model.into()),
+        model: Some(model.into()), version: None,
         effort: Some("medium".into()),
         approach: Some("solo".into()),
         provider: None,
@@ -268,7 +268,7 @@ fn figure(report: &MetricsReport, metric: Metric) -> Option<f64> {
     report.value(metric).unwrap().value
 }
 
-// spec: metrics-report.validation-rounds/sent-back-per-task
+// spec: metrics-report/validation-rounds/sent-back-per-task [unit]
 #[test]
 fn rounds_sent_back_are_averaged_over_the_tasks_that_went_through_validation() {
     let (failed, blocked, interrupted) = (round(true, false, &[]), round(false, false, &[]), round(false, false, &[]));
@@ -285,7 +285,7 @@ fn rounds_sent_back_are_averaged_over_the_tasks_that_went_through_validation() {
     assert_eq!(figure(&report, Metric::ValidationSentBack), Some(1.5), "6 rounds over 4 validated tasks; one never validated and one folded before are not counted");
 }
 
-// spec: metrics-report.validation-rounds/share-with-a-failing-suite
+// spec: metrics-report/validation-rounds/share-with-a-failing-suite [unit]
 #[test]
 fn the_share_of_rounds_sent_back_with_a_failing_suite_is_of_the_rounds_sent_back() {
     let tasks = vec![
@@ -298,7 +298,7 @@ fn the_share_of_rounds_sent_back_with_a_failing_suite_is_of_the_rounds_sent_back
     assert_eq!(Metric::SentBackFailingSuite.unit(), Unit::Percent);
 }
 
-// spec: metrics-report.validation-rounds/scenarios-failed-twice
+// spec: metrics-report/validation-rounds/scenarios-failed-twice [unit]
 #[test]
 fn scenarios_that_failed_twice_add_up_over_the_tasks() {
     let tasks = vec![
@@ -309,7 +309,7 @@ fn scenarios_that_failed_twice_add_up_over_the_tasks() {
     assert_eq!(figure(&report, Metric::ScenariosFailedTwice), Some(2.0));
 }
 
-// spec: metrics-report.validation-rounds/nothing-sent-back
+// spec: metrics-report/validation-rounds/nothing-sent-back [unit]
 #[test]
 fn a_week_where_no_round_came_back_sends_back_none_and_has_no_share() {
     let tasks = (1..=3).map(|days_ago| validated(days_ago, vec![round(false, false, &[])])).collect();
@@ -320,7 +320,7 @@ fn a_week_where_no_round_came_back_sends_back_none_and_has_no_share() {
     assert!(VALIDATION_FIGURES.iter().all(|metric| metric.better() == Better::Lower));
 }
 
-// spec: metrics-report.validation-rounds/weeks-saved-before
+// spec: metrics-report/validation-rounds/weeks-saved-before [unit]
 #[test]
 fn a_week_saved_before_the_validation_figures_knows_none_of_them_and_moves_nothing() {
     let mut saved = serde_json::to_value(week(10, 4, 1_000_000)).unwrap();

@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The one state of every node. A node is in exactly one `NodePhase`, and only `next` moves it:
 //! what Claude Code reports, the hooks, the gate, the listing of real sessions and the domain's own
 //! commands are events it accepts or refuses. The gate, Tasks, the header and the TUI read
@@ -74,7 +75,7 @@ fn go_on_after(kind: NodePauseKind, host_ended: bool) -> String {
 
 fn go_on_text(kind: NodePauseKind) -> &'static str {
     match kind {
-        NodePauseKind::Disk => "Alondra held your next turn while the disk was nearly full. There is room again: carry on with your task.",
+        NodePauseKind::Disk => super::DISK_ROOM_AGAIN,
         NodePauseKind::Machine => "Alondra paused you while the Mac lacked room. The memory and the disks Alondra watches for your task have room again: carry on with your task and run again what was cut. If a write still fails because a disk is full, call wait_for_machine with resource disk and the path that could not be written.",
         NodePauseKind::Usage => "Your usage limit has reset. Carry on with what you were doing.",
         NodePauseKind::User => "You were resumed. Carry on with your task and run again what was cut.",
@@ -190,12 +191,18 @@ impl NodeEvent {
 }
 
 /// The parts of every node's `TaskFacts` that need a scan, by node and by task.
-struct FactIndex<'a> {
+pub(crate) struct FactIndex<'a> {
     held: BTreeSet<&'a AgentId>,
     asked: BTreeSet<&'a AgentId>,
     carded: BTreeSet<&'a TaskId>,
+    /// The open questions or requests by which the node of each task asked the user to answer
+    /// before it goes on.
+    blocked_on_user: BTreeMap<&'a TaskId, Vec<&'a InteractionId>>,
+    /// The tasks with an open question or request in front of the user.
+    asked_user: BTreeSet<&'a TaskId>,
     /// The task `node_task` picks, with its rank: open, closing, or any (the last one).
     tasks: BTreeMap<&'a AgentId, (u8, &'a Task)>,
+    pub(super) nodes: super::slot::OpenNodeTasks<'a>,
 }
 
 /// What the domain knows of a node's task.
@@ -304,12 +311,12 @@ impl DomainState {
 
     /// What `task_facts` reads, in one pass over tasks and cards: every command settles every
     /// node, so a pass per node made each command cost nodes × cards.
-    fn fact_index(&self) -> FactIndex<'_> {
+    pub(crate) fn fact_index(&self) -> FactIndex<'_> {
         let held = self.holds.keys().filter_map(|id| self.interactions.get(id))
             .filter(|i| !i.withdrawn && matches!(i.payload, InteractionPayload::Question { answer: None, .. }))
             .filter_map(|i| match &i.author { Author::Agent { agent_id } => Some(agent_id), _ => None })
             .collect();
-        let (mut asked, mut carded) = (BTreeSet::new(), BTreeSet::new());
+        let (mut asked, mut carded, mut blocked_on_user, mut asked_user) = (BTreeSet::new(), BTreeSet::new(), BTreeMap::<&TaskId, Vec<&InteractionId>>::new(), BTreeSet::new());
         for i in self.interactions.values().filter(|i| (i.recipient == Recipient::User || Self::asks_the_orchestrator(i))
             && matches!(i.payload, InteractionPayload::Question { .. } | InteractionPayload::ActionRequest { .. })
             && self.open(i) && !self.out_of_sight(i))
@@ -319,11 +326,21 @@ impl DomainState {
             }
             if let Scope::Task { task_id } = &i.scope {
                 carded.insert(task_id);
+                if i.recipient == Recipient::User {
+                    asked_user.insert(task_id);
+                }
+                if i.recipient == Recipient::User && matches!(i.author, Author::Agent { .. }) {
+                    if i.blocking && !Self::answered_question(i) {
+                        blocked_on_user.entry(task_id).or_default().push(&i.id);
+                    }
+                }
             }
         }
         let mut tasks: BTreeMap<&AgentId, (u8, &Task)> = BTreeMap::new();
+        let mut nodes = super::slot::OpenNodeTasks::default();
         for t in self.tasks.values() {
             super::measure::task_read();
+            nodes.add(t);
             let Some(agent) = &t.agent_id else { continue };
             let rank = match (!t.state.terminal() && !t.archived, t.state == TaskState::Closing) {
                 (true, false) => 0,
@@ -334,7 +351,7 @@ impl DomainState {
                 tasks.insert(agent, (rank, t));
             }
         }
-        FactIndex { held, asked, carded, tasks }
+        FactIndex { held, asked, carded, blocked_on_user, asked_user, tasks, nodes }
     }
 
     /// Whether `event` would move the node, and where: what an adapter checks before it records one.
@@ -370,16 +387,63 @@ impl DomainState {
         }
     }
 
-    /// Whether the node of `task` takes a slot of the gate, given the one situation its task reads:
-    /// it works, or Alondra starts it, hands it an input or wakes it; its task is not ending; no
-    /// pause holds its node; and its lifecycle says its execution holds a slot.
-    pub fn takes_slot(&self, task: &Task, situation: super::situation::Situation) -> bool {
-        use super::situation::{AlondraStep, Situation, WaitsFor};
-        let closing = task.state.terminal() || task.state == TaskState::Closing || task.wrap_up.asked_at.is_some();
-        matches!(situation, Situation::Working(_) | Situation::Waiting(WaitsFor::Step(AlondraStep::Starting | AlondraStep::Delivering | AlondraStep::Waking)))
-            && !closing
-            && task.agent_id.as_ref().is_none_or(|agent| self.node_pause(agent).is_none())
-            && self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.holds_slot())
+    /// A command `task` handed Alondra waits to start, and nothing of the task holds a slot it could
+    /// start with: no command of it runs and its node is in no turn. It waits for a slot of the gate
+    /// as a turn does.
+    pub fn commands_wait_for_slot(&self, task: &Task) -> bool {
+        task.command_runs.iter().any(|run| run.commands.iter().any(super::command_runs::RunCommand::waits_to_start))
+            && !runs_commands(task)
+            && !self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.holds_slot())
+    }
+
+    /// What `task` asks of the gate now. A task the user holds, or that a card of theirs waits on,
+    /// asks nothing; an input or an answer that starts a turn waits for the gate's word, and so does
+    /// a turn whose host is gone. The turns of a node that closes ask nothing, and its commands do.
+    pub fn slot_demand(&self, task: &Task) -> super::slot::Demand {
+        self.slot_demand_in(&self.fact_index(), task)
+    }
+
+    pub(crate) fn slot_demand_in(&self, index: &FactIndex<'_>, task: &Task) -> super::slot::Demand {
+        use super::slot::Demand;
+        use alondra_domain::{Capacity, LiveState, Step, Worker};
+        let commands_wait = self.commands_wait_for_slot(task);
+        if task.closing() && !commands_wait {
+            return Demand::Nothing;
+        }
+        if self.cannot_start(&task.id) {
+            return Demand::Nothing;
+        }
+        let Ok(lifecycle) = self.lifecycle_of(&task.id) else { return Demand::Nothing };
+        let held_by_user = task.paused_in_queue.is_some() || self.paused_by_the_user(&lifecycle)
+            || index.nodes.pause(self, task).is_some_and(|pause| !pause.released);
+        if held_by_user {
+            return Demand::Paused;
+        }
+        if !self.gate_governs_in(index, task) {
+            return Demand::Nothing;
+        }
+        if self.closes_in(index, task) {
+            return if commands_wait { Demand::Turn } else { Demand::Nothing };
+        }
+        if lifecycle.answer_goes_on() {
+            return Demand::Turn;
+        }
+        let held_by_its_turn = lifecycle.cards();
+        if index.blocked_on_user.get(&task.id).is_some_and(|cards| cards.iter().any(|card| held_by_its_turn.iter().all(|(held, _)| held != card))) {
+            return Demand::Nothing;
+        }
+        if commands_wait || lifecycle.waits_for_slot() {
+            return Demand::Turn;
+        }
+        if index.asked_user.contains(&task.id) || task.agent_id.as_ref().is_some_and(|agent| index.held.contains(agent)) {
+            return Demand::Nothing;
+        }
+        match lifecycle.live() {
+            Some(LiveState::WaitingCapacity(Capacity::Gate)) => Demand::Turn,
+            Some(LiveState::Working(Worker::Turn | Worker::OwnWork | Worker::AfterMerge | Worker::Alondra(Step::Starting | Step::Delivering | Step::Waking)))
+                if lifecycle.host_released() || task.slot.host_is_gone() => Demand::Turn,
+            _ => Demand::Nothing,
+        }
     }
 
     #[doc(hidden)]
@@ -404,41 +468,57 @@ impl DomainState {
     }
 
     fn passes_gate_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {
+        self.gate_governs_in(index, t) && !self.closes_in(index, t)
+    }
+
+    fn closes_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {
+        t.agent_id.as_ref().is_some_and(|agent| self.facts_in(index, agent).closing)
+    }
+
+    fn gate_governs_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {
         if t.over() || self.held_on_lost_host(&t.id) {
             return false;
         }
         let Some(agent) = t.agent_id.as_ref().filter(|agent| Some(*agent) != self.orchestrator_session.as_ref()) else { return false };
         let current = index.tasks.get(agent).map(|(_, task)| *task);
         current.is_some_and(|current| super::read_index::admitted_through_sdk(self, &current.id, agent))
-            && !self.facts_in(index, agent).closing
             && self.node_pause_of(agent, current).is_none_or(|pause| pause.released)
     }
 
-    /// Every task whose node waits for a slot of the gate, as `waits_for_turn` says of each, found
-    /// with one look at the tasks and cards for all of them.
+    /// Every task with a turn that waits for the gate's word: those in the queue for a slot, and
+    /// those that go on in the slot they own.
     pub fn tasks_waiting_for_turn(&self) -> Vec<&Task> {
-        let index = self.fact_index();
-        self.tasks.values()
-            .filter(|t| self.passes_gate_in(&index, t) && self.lifecycle_of(&t.id).is_ok_and(|lifecycle| lifecycle.waits_for_slot()))
-            .collect()
+        self.tasks.values().filter(|t| t.slot.waits()).collect()
     }
 
-    /// `task`'s node has an input or an answer that waits for a slot of the gate.
+    /// A turn of `task` waits for the gate's word.
     pub fn waits_for_turn(&self, task: &TaskId) -> bool {
-        self.turn_passes_gate(task) && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot())
+        self.tasks.get(task).is_some_and(|t| t.slot.waits())
     }
 
     /// A node waits on the user: a card of its task is in front of them. Its task's lifecycle holds
     /// that card (a plan, a permission, a question inside its turn), or it asked one through
     /// Alondra; its delivery and a pause are no such wait.
     pub fn node_waits_on_user(&self, agent: &AgentId) -> bool {
+        self.node_waits_on_user_in(&self.fact_index(), agent)
+    }
+
+    /// Every node that waits on the user, found with one look at the tasks and cards for all of
+    /// them: asking `node_waits_on_user` of each node made the gate cost nodes × cards.
+    pub fn agents_waiting_on_user(&self) -> BTreeSet<&AgentId> {
+        let index = self.fact_index();
+        self.agents.values().map(|agent| &agent.id).filter(|agent| self.node_waits_on_user_in(&index, agent)).collect()
+    }
+
+    fn node_waits_on_user_in(&self, index: &FactIndex<'_>, agent: &AgentId) -> bool {
         use alondra_domain::LiveState;
         if self.node_phase(agent) != Some(&NodePhase::ThroughSdk) {
             return false;
         }
-        let facts = self.task_facts(agent);
-        let delivery = self.node_task(agent).and_then(|t| t.final_presentation.clone());
-        facts.card || facts.held || matches!(self.sdk_live(agent), Some(LiveState::WaitingUser(cards))
+        let facts = self.facts_in(index, agent);
+        let task = index.tasks.get(agent).map(|(_, task)| *task);
+        let delivery = task.and_then(|t| t.final_presentation.clone());
+        facts.card || facts.held || matches!(self.sdk_live_of(agent, task), Some(LiveState::WaitingUser(cards))
             if cards.iter().any(|card| !self.node_pause_card(card) && Some(card) != delivery.as_ref()))
     }
 
@@ -508,22 +588,28 @@ impl DomainState {
     /// the end of a pause with nothing to go on with, so one its node still owes work on is told too.
     pub fn end_of_pause(&self, task: &TaskId, card: &InteractionId, lifecycles: &mut Lifecycles) -> Result<super::LifecycleRecord> {
         let lifecycle = self.lifecycle(lifecycles, task)?;
-        if lifecycle.advanced(lifecycle.revision(), alondra_domain::Event::EndPause { card: card.clone() }).is_ok_and(|ended| !self.stranded(task, &ended)) {
-            return Ok(super::LifecycleRecord::PauseEnded { card: card.clone() });
-        }
         let kind = match self.interactions.get(card).and_then(|card| card.system_card.as_ref()) {
             Some(SystemCard::NodePause { pause, .. }) => *pause,
             _ => NodePauseKind::User,
         };
+        // The disk held its next turn and nothing else will wake it: it is told there is room.
+        let held_by_disk_alone = kind == NodePauseKind::Disk && lifecycle.phase() == alondra_domain::TaskPhase::InProgress
+            && lifecycle.activity() == alondra_domain::ActivityView::Resting && lifecycle.pending_inputs().is_empty()
+            && matches!(lifecycle.awaits(), None | Some(alondra_domain::Await::Machine));
+        if !held_by_disk_alone && lifecycle.advanced(lifecycle.revision(), alondra_domain::Event::EndPause { card: card.clone() }).is_ok_and(|ended| !self.stranded(task, &ended)) {
+            return Ok(super::LifecycleRecord::PauseEnded { card: card.clone() });
+        }
         Ok(super::LifecycleRecord::Resumed { card: card.clone(), input: self.next_input(task), text: Some(go_on_after(kind, self.host_ended_since_pause(task))) })
     }
 
-    /// The task ends while a pause of Alondra's own that nobody answers holds it (the gate's, or
-    /// the wait for a usage limit): nothing is left to resume.
+    /// The task ends while a pause of Alondra's own that nobody answers holds it (the gate's, the
+    /// wait for a usage limit, or the orchestrator's case of a task that cannot start): nothing is
+    /// left to resume.
     pub fn end_unseen_pauses(&mut self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<()> {
         let unseen: Vec<InteractionId> = self.lifecycle(lifecycles, task)?.cards().into_iter()
             .filter(|(card, reason)| *reason == alondra_domain::WaitReason::Pause && self.interactions.get(*card).is_some_and(|card| self.out_of_sight(card)))
             .map(|(card, _)| card.clone())
+            .chain(self.cannot_start_case(task))
             .collect();
         for card in unseen {
             self.decide(lifecycles, task, super::LifecycleRecord::PauseEnded { card: card.clone() })?;
@@ -586,4 +672,9 @@ impl<'a> NodeTasks<'a> {
     pub fn current(&self, agent: &AgentId) -> Option<&'a Task> {
         current_of(self.of(agent))
     }
+}
+
+/// A command `task` handed Alondra runs: Alondra started it and it has not ended.
+pub fn runs_commands(task: &Task) -> bool {
+    task.command_runs.iter().any(|run| run.commands.iter().any(super::command_runs::RunCommand::started_and_running))
 }

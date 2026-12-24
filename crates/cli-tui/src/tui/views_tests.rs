@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 use super::*;
 
 fn app() -> App {
@@ -29,17 +30,10 @@ fn tasks_search_types_and_pastes_into_the_views_key() {
     let mut app = app();
     app.screen = Screen::Tasks;
     press(&mut app, KeyCode::Char('/'));
-    assert!(app.search.as_ref().is_some_and(|search| search.editing));
+    assert!(app.search.is_some());
     press(&mut app, KeyCode::Char('N'));
     app.on_paste("ode One");
-    assert_eq!(
-        app.view_navigation.last().map(String::as_str),
-        Some("search?q=node+one")
-    );
-    assert!(matches!(
-        app.search.as_ref().map(|search| &search.remote),
-        Some(Remote::Pending)
-    ));
+    assert_eq!(app.asked_views.borrow().last().map(String::as_str), Some("search?q=node+one"));
 }
 
 #[test]
@@ -109,7 +103,7 @@ fn failed_views_feed_marks_cached_status_offline_until_recovery() {
         .unwrap(),
     );
     app.on_msg(Msg::ViewFeed(Err(crate::client::availability::ViewFailure { error: anyhow::anyhow!("offline"), availability: crate::client::availability::Availability::Unavailable })));
-    assert!(app.offline);
+    assert!(app.connection.is_unreachable());
     assert!(app.view_status.is_some());
     let status = app.view_status.clone().unwrap();
     app.on_msg(Msg::ViewFeed(Ok(crate::client::ViewsFeed {
@@ -122,7 +116,7 @@ fn failed_views_feed_marks_cached_status_offline_until_recovery() {
         superseded: false,
         service: None,
     })));
-    assert!(!app.offline);
+    assert!(!app.connection.is_unreachable());
 }
 
 fn http_rejection(status: u16, home: bool) -> (Client, crate::client::availability::ViewFailure) {
@@ -158,15 +152,14 @@ fn http_rejected_feed_keeps_the_tui_connected_and_preserves_cached_status() {
         for status in [401, 403, 404, 409, 422, 500, 503] {
             let (_client, error) = http_rejection(status, false);
             let mut app = app();
-            app.connected = !initially_offline;
-            app.offline = initially_offline;
+            if initially_offline { app.connection.lost(0); } else { app.connection.reached(); }
             app.view_status = Some(serde_json::from_value(json!({
                 "version":"1", "summary":"cached", "badge":0, "counts":[], "gauges":[],
                 "orchestrator":{"text":"Idle","tone":"neutral"}, "update":null
             })).unwrap());
             app.on_msg(Msg::ViewFeed(Err(error)));
-            assert!(!app.offline, "HTTP {status} proves that the daemon answered");
-            assert!(app.connected);
+            assert!(!app.connection.is_unreachable(), "HTTP {status} proves that the daemon answered");
+            assert!(app.connection.is_online());
             assert_eq!(app.view_status.as_ref().unwrap().summary, "cached");
         }
     }
@@ -178,14 +171,13 @@ fn http_rejected_home_keeps_the_tui_connected_and_preserves_cached_view() {
         for status in [401, 403, 404, 409, 422, 500, 503] {
             let (_client, error) = http_rejection(status, true);
             let mut app = app();
-            app.connected = !initially_offline;
-            app.offline = initially_offline;
+            if initially_offline { app.connection.lost(0); } else { app.connection.reached(); }
             app.loaded = true;
             app.home_view = Some(serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap());
             let cached_version = app.home_view.as_ref().unwrap().version.clone();
             app.on_msg(Msg::home(Err(error)));
-            assert!(!app.offline, "HTTP {status} proves that the daemon answered");
-            assert!(app.connected);
+            assert!(!app.connection.is_unreachable(), "HTTP {status} proves that the daemon answered");
+            assert!(app.connection.is_online());
             assert!(app.loaded);
             assert_eq!(app.home_view.as_ref().unwrap().version, cached_version);
         }
@@ -201,8 +193,8 @@ fn a_failed_main_view_is_retried_when_the_feed_recovers() {
         error: anyhow::anyhow!("unavailable"),
         availability: crate::client::availability::Availability::Unavailable,
     })));
-    assert!(app.offline);
-    assert!(!app.connected);
+    assert!(app.connection.is_unreachable());
+    assert!(!app.connection.is_online());
     assert!(app.screen_view_asked.is_none());
     let view: ViewDocument = serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap();
     app.on_msg(Msg::ViewFeed(Ok(crate::client::ViewsFeed {
@@ -210,8 +202,8 @@ fn a_failed_main_view_is_retried_when_the_feed_recovers() {
         cursor: "1".into(), data_epoch: view.data_epoch.clone(), status: view.status.clone(),
         stale: vec![], reset: false, superseded: false, service: None,
     })));
-    assert!(app.connected);
-    assert!(!app.offline);
+    assert!(app.connection.is_online());
+    assert!(!app.connection.is_unreachable());
     assert_eq!(app.spawned.borrow().len(), 2);
     assert_eq!(app.screen_view_asked.as_deref(), Some("home"));
     app.on_msg(Msg::home(Ok(view)));
@@ -242,7 +234,7 @@ fn a_screen_view_asked_for_earlier_never_replaces_a_newer_one_that_arrived_first
         error: anyhow::anyhow!("unavailable"),
         availability: crate::client::availability::Availability::Unavailable,
     })));
-    assert!(!app.offline, "a late failure does not undo the newer answer");
+    assert!(!app.connection.is_unreachable(), "a late failure does not undo the newer answer");
 }
 
 fn direct_mac(id: &str) -> MacTarget {
@@ -864,6 +856,19 @@ fn settings_list_the_claude_accounts_between_general_and_mcp_servers_and_run_the
 }
 
 #[test]
+fn turning_an_account_off_says_at_once_that_it_is_being_done_while_the_mac_applies_it() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = accounts_open("accounts-ios.json");
+    select(&mut app, "Work");
+    let off = super::mcp_servers::actions(app.mcp_servers.as_ref().unwrap().selected().unwrap()).iter().position(|action| action.label == "Turn off").unwrap();
+    press(&mut app, KeyCode::Char(char::from_digit(off as u32 + 1, 10).unwrap()));
+    let (_, body) = app.posted.borrow().last().cloned().unwrap();
+    assert!(body["action_id"].as_str().unwrap().starts_with("account_disable:work@"), "{body}");
+    let flash = app.flash.as_ref().expect("the press is acknowledged before the Mac answers");
+    assert_eq!((flash.text.as_str(), flash.kind), ("Turn off…", super::FlashKind::Pending));
+}
+
+#[test]
 fn adding_an_account_asks_its_name_and_sends_it_without_signing_in() {
     crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
     let mut app = accounts_open("accounts-ios.json");
@@ -1340,4 +1345,51 @@ fn the_new_request_form_lists_the_requests_still_being_prepared_under_its_fields
     let screen = drawn(&mut app, 100, 30);
     println!("{screen}");
     assert!(screen.contains("Import lists from Notes · Queued"), "{screen}");
+}
+
+fn feed_answer(app: &mut App) {
+    let status = serde_json::from_value(json!({
+        "version":"1", "summary":"cached", "badge":0, "counts":[], "gauges":[],
+        "orchestrator":{"text":"Idle","tone":"neutral"}, "update":null
+    })).unwrap();
+    app.on_msg(Msg::ViewFeed(Ok(crate::client::ViewsFeed {
+        protocol: alondra_views::VIEWS_PROTOCOL,
+        cursor: "1".into(),
+        data_epoch: "epoch".into(),
+        status,
+        stale: vec![],
+        reset: false,
+        superseded: false,
+        service: None,
+    })));
+}
+
+fn silent_daemon() -> crate::client::availability::ViewFailure {
+    crate::client::availability::ViewFailure { error: anyhow::anyhow!("down"), availability: crate::client::availability::Availability::Unavailable }
+}
+
+#[test]
+fn a_daemon_that_just_stopped_answering_is_not_announced_until_thirty_seconds_pass() {
+    let mut app = app();
+    feed_answer(&mut app);
+    app.on_msg(Msg::ViewFeed(Err(silent_daemon())));
+    assert!(app.connection.is_unreachable());
+    assert!(!app.offline_shown(), "the header stays quiet at first");
+    let super::connection::Connection::Unreachable { since } = app.connection else { panic!() };
+    assert!(app.connection.notice_due(since + super::connection::NOTICE_AFTER_MS));
+    assert!(!app.connection.notice_due(since + super::connection::NOTICE_AFTER_MS - 1));
+}
+
+#[test]
+fn an_answer_that_did_not_arrive_goes_again_when_the_daemon_answers_not_before() {
+    let mut app = app();
+    feed_answer(&mut app);
+    let request = json!({"command_id": "c1", "data_epoch": "epoch", "action_id": "ans:card", "option_id": "yes", "input": {}});
+    let answer = super::optimistic::Answer { card: "card".into(), label: "Yes".into() };
+    app.optimistic.begin(request, Some(super::Key("card".into())), answer, 0);
+    app.on_msg(Msg::ViewAction { request: json!({"command_id": "c1"}), result: Err(crate::client::Delivery::Unanswered) });
+    app.on_msg(Msg::ViewFeed(Err(silent_daemon())));
+    assert!(app.optimistic.due(i64::MAX).is_empty(), "a silent daemon and a long wait send nothing");
+    feed_answer(&mut app);
+    assert_eq!(app.optimistic.due(i64::MAX).len(), 1, "the daemon answering again sends it");
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# implements: node-veto
 import hashlib
 import json
 import os

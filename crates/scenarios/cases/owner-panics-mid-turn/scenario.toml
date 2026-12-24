@@ -1,4 +1,4 @@
-# spec: task-flow.lost-signal/owner-panics-mid-turn
+# spec: task-flow/lost-signal/owner-panics-mid-turn [unit]
 name = "an owner that panics in the middle of a turn has its host taken over at once, with no time passing and no card"
 max_virtual = "30m"
 

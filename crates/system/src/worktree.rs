@@ -1,3 +1,4 @@
+// implements: task-close
 use alondra_core::clock;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -5,7 +6,7 @@ use std::time::Duration;
 
 use alondra_domain_model::{ChecklistMark, DeliveryTarget, DomainError, DomainState, EvidenceKind, TaskId};
 use serde_json::Value;
-use tokio::process::Command;
+use alondra_foundation::outside::AsyncCommand as Command;
 
 pub use alondra_engine_ports::worktrees::{Held, Listed, Protected, TaskWorktree, Unregistrable, WorktreeOrigin};
 
@@ -36,7 +37,7 @@ pub fn origin_in(claude_home: &Path, session_id: &str) -> Option<WorktreeOrigin>
 /// Where Claude Code puts the worktree of a subagent `agent` that the node working in `own`
 /// launched: `agent-<agent>` in the `.claude/worktrees` of the repository `own` belongs to.
 pub fn subagent_worktree(own: &Path, agent: &str) -> Option<PathBuf> {
-    let common = std::process::Command::new("git").arg("-C").arg(own)
+    let common = alondra_foundation::outside::Command::new("git").arg("-C").arg(own)
         .args(["rev-parse", "--path-format=absolute", "--git-common-dir"]).output().ok()
         .filter(|out| out.status.success())
         .map(|out| PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()))?;
@@ -57,7 +58,7 @@ pub fn registrable(path: &Path, protected: &Protected) -> Result<(), Unregistrab
     }
     let canonical = path.canonicalize().map_err(|e| Unregistrable::Refused(format!("{shown} cannot be read: {e}")))?;
     let git = |args: &[&str]| {
-        answered(std::process::Command::new(git_program()).arg("-C").arg(path).args(args).output()).map_err(Unregistrable::GitUnavailable)
+        answered(alondra_foundation::outside::Command::new(git_program()).arg("-C").arg(path).args(args).output()).map_err(Unregistrable::GitUnavailable)
     };
     let Some(top) = git(&["rev-parse", "--path-format=absolute", "--show-toplevel"])? else {
         return refused(format!("{shown} is not in a git repository"));
@@ -77,7 +78,7 @@ pub async fn branch_in(dir: &Path) -> Option<String> {
     git(dir, &["rev-parse", "--abbrev-ref", "HEAD"]).await.filter(|branch| branch != "HEAD")
 }
 
-async fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub(crate) async fn git(dir: &Path, args: &[&str]) -> Option<String> {
     ask_git(dir, args).await.ok().flatten()
 }
 
@@ -116,7 +117,7 @@ const SUMMARY_STATUS_LINES: usize = 30;
 /// against its upstream, what is not committed, and its last commits.
 pub fn summary(dir: &Path) -> String {
     let git = |args: &[&str]| -> Option<String> {
-        let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
+        let out = alondra_foundation::outside::Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     };
     let Some(status) = git(&["status", "--porcelain=v1", "--branch"]) else {
@@ -338,8 +339,12 @@ pub(crate) async fn evidence_refusal_in(dir: &Path, checklist: &[ChecklistMark])
         for evidence in mark.evidence.iter().filter(|evidence| evidence.kind == EvidenceKind::Commit) {
             let sha = evidence.value.trim();
             let commit = format!("{sha}^{{commit}}");
-            let known = git(dir, &["rev-parse", "--verify", "--quiet", &commit]).await.is_some();
-            if !known || git(dir, &["merge-base", "--is-ancestor", sha, "HEAD"]).await.is_none() {
+            let known = git(dir, &["rev-parse", "--verify", "--quiet", &commit]).await;
+            let held = match &known {
+                Some(full) => git(dir, &["merge-base", "--is-ancestor", full, "HEAD"]).await.is_some() || replayed_in_head(dir, full).await,
+                None => false,
+            };
+            if !held {
                 let mut error = DomainError::new("evidence_commit_not_in_work", format!(
                     "checklist: commit {sha} (point {}) is not in your work: cite a commit of your branch, pushed, or commit and push the work it stands for",
                     mark.item));
@@ -349,6 +354,13 @@ pub(crate) async fn evidence_refusal_in(dir: &Path, checklist: &[ChecklistMark])
         }
     }
     None
+}
+
+/// The branch holds a commit with the same change as `commit`, as bringing it up to date by
+/// replaying its commits leaves it: git's own patch comparison marks that commit with `-`.
+async fn replayed_in_head(dir: &Path, commit: &str) -> bool {
+    let Some(compared) = git(dir, &["cherry", "HEAD", commit]).await else { return false };
+    compared.lines().any(|line| line.strip_prefix("- ").is_some_and(|sha| sha == commit))
 }
 
 /// Deletes the worktree Alondra made for a closed task, `.claude/worktrees/<slug>`, which
@@ -397,8 +409,7 @@ async fn release(dir: &Path, named: impl Fn(&Path) -> bool, give_up: bool, remov
         return Ok(TaskWorktree::Removed { freed: 0 });
     }
     let trash = trash_of(&top).ok_or_else(|| format!("{} has no folder name", top.display()))?;
-    unlock(&top).await;
-    std::fs::rename(&top, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", top.display()))?;
+    set_aside(&top, &trash).await?;
     let freed = empty_trash(top, trash).await?;
     Ok(TaskWorktree::Removed { freed })
 }
@@ -469,8 +480,7 @@ async fn release_linked(linked: Linked, named: &impl Fn(&Path) -> bool, give_up:
         return Ok(TaskWorktree::Removed { freed: 0 });
     }
     let trash = beside(&target).ok_or_else(|| format!("{} has no folder name", target.display()))?;
-    unlock(&target).await;
-    std::fs::rename(&target, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", target.display()))?;
+    set_aside(&target, &trash).await?;
     let freed = empty_trash(target, trash).await?;
     remove_link(&linked.link)?;
     Ok(TaskWorktree::Removed { freed })
@@ -506,7 +516,7 @@ fn empty_folder(dir: &Path) -> bool {
 
 /// A folder where Alondra keeps task worktrees: `.claude/worktrees` of a repository, or its
 /// recorded storage folder.
-fn kept_for_worktrees(dir: &Path) -> bool {
+pub(crate) fn kept_for_worktrees(dir: &Path) -> bool {
     dir.parent().is_some_and(|parent| parent.ends_with(".claude/worktrees")) || crate::worktrees_root::repository(dir).is_some()
 }
 
@@ -568,6 +578,11 @@ pub async fn unlock(dir: &Path) {
     }
 }
 
+/// Whether a program other than Alondra locked the worktree at `dir`.
+pub fn locked_by_another(dir: &Path) -> bool {
+    lock_reason_of(dir).is_some_and(|reason| !locked_by_alondra(&reason))
+}
+
 /// The reason git keeps for the worktree at `dir`, when it is locked.
 fn lock_reason_of(dir: &Path) -> Option<String> {
     std::fs::read_to_string(git_admin_dir(dir)?.join("locked")).ok()
@@ -600,7 +615,7 @@ pub(crate) fn forget_missing(common: &Path, places: &[&Path]) -> std::io::Result
 
 /// `path` with the part of it that exists resolved, as git writes the paths of its records, and
 /// the rest as it is.
-fn settled(path: &Path) -> PathBuf {
+pub(crate) fn settled(path: &Path) -> PathBuf {
     let path = lexical(path);
     path.ancestors()
         .find_map(|known| Some(known.canonicalize().ok()?.join(path.strip_prefix(known).ok()?)))
@@ -666,6 +681,15 @@ fn beside(top: &Path) -> Option<PathBuf> {
     Some(top.parent()?.join(format!(".{name}.removing")))
 }
 
+/// Moves the worktree at `top` to `trash`, once what an earlier deletion could not finish there goes.
+async fn set_aside(top: &Path, trash: &Path) -> Result<(), String> {
+    let left = trash.to_path_buf();
+    alondra_core::clock::spawn_blocking(move || remove_tree(&left)).await.unwrap_or_else(|e| Err(std::io::Error::other(e.to_string())))
+        .map_err(|e| format!("could not delete what an earlier deletion of {} left: {e}", top.display()))?;
+    unlock(top).await;
+    std::fs::rename(top, trash).map_err(|e| format!("could not set {} aside to delete it: {e}", top.display()))
+}
+
 /// Deletes the worktree that was at `top`, already moved to `trash`: git's record of it, then
 /// its files, whose space on disk it returns.
 async fn empty_trash(top: PathBuf, trash: PathBuf) -> Result<u64, String> {
@@ -696,7 +720,7 @@ fn git_admin_dir(worktree: &Path) -> Option<PathBuf> {
 
 /// Deletes `path` and everything under it, also folders made read-only, as Bazel makes its
 /// outputs. Links are deleted, never followed.
-fn remove_tree(path: &Path) -> std::io::Result<()> {
+pub(crate) fn remove_tree(path: &Path) -> std::io::Result<()> {
     remove_tree_counting(path, &mut crate::disk::Tally::default())
 }
 
@@ -790,8 +814,7 @@ pub async fn remove_linked(top: &Path) -> Result<TaskWorktree, String> {
         return Ok(TaskWorktree::NotAlondras);
     }
     let trash = beside(top).ok_or_else(|| format!("{} has no folder name", top.display()))?;
-    unlock(top).await;
-    std::fs::rename(top, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", top.display()))?;
+    set_aside(top, &trash).await?;
     let freed = empty_trash(top.to_path_buf(), trash).await?;
     Ok(TaskWorktree::Removed { freed })
 }
@@ -852,12 +875,18 @@ pub async fn uncommitted_files(top: &Path) -> Result<usize, String> {
     Ok(status.lines().filter(|line| !line.trim().is_empty()).count())
 }
 
+/// Whether `branch` was made with the worktree at `dir`: `worktree-<folder>`, or `worktree-<name>`
+/// for a subagent's `<task>--<name>` in a worktrees folder.
+fn made_with(dir: &Path, branch: &str) -> bool {
+    let (Some(folder), Some(name)) = (dir.file_name().and_then(|name| name.to_str()), branch.strip_prefix("worktree-")) else { return false };
+    name == folder || (folder.ends_with(&format!("--{name}")) && crate::worktrees_root::stored(dir).is_some())
+}
+
 /// Deletes a worktree Alondra made as it is, whatever it holds: the caller has the user's word or
 /// knows it holds no unsaved files. With `keep_branch` false the branch Claude Code made for it goes too, unless it
 /// holds commits that neither a remote nor the default branch has.
 pub async fn discard_worktree(dir: &Path, keep_branch: bool) -> Result<TaskWorktree, String> {
-    let made_for_it = dir.file_name().and_then(|name| name.to_str()).map(|name| format!("worktree-{name}"));
-    let branch = branch_in(dir).await.filter(|branch| Some(branch) == made_for_it.as_ref());
+    let branch = branch_in(dir).await.filter(|branch| made_with(dir, branch));
     let repository = git(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await
         .and_then(|common| PathBuf::from(common).parent().map(Path::to_path_buf));
     let released = release(dir, |_| true, true, true).await?;
@@ -871,8 +900,7 @@ pub async fn discard_worktree(dir: &Path, keep_branch: bool) -> Result<TaskWorkt
 /// no slug, like `release_recorded_worktree`, and with it the branch `worktree-<name>` Claude Code made
 /// for it when that branch has nothing left to keep: its pull request merged, or no commit of its own.
 pub async fn release_finished_worktree(dir: &Path, slug: Option<&str>, give_up: bool, pr_merged: bool) -> Result<TaskWorktree, String> {
-    let made_for_it = dir.file_name().and_then(|name| name.to_str()).map(|name| format!("worktree-{name}"));
-    let branch = branch_in(dir).await.filter(|branch| Some(branch) == made_for_it.as_ref());
+    let branch = branch_in(dir).await.filter(|branch| made_with(dir, branch));
     let repository = git(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await
         .and_then(|common| PathBuf::from(common).parent().map(Path::to_path_buf));
     let released = match slug {
@@ -1027,15 +1055,12 @@ mod tests {
         assert!(matches!(release_recorded_worktree(&dir, false).await, Ok(TaskWorktree::Removed { .. })), "once git runs again it goes");
     }
 
-    /// A worktree where `git status` takes `seconds`: git asks a file-system monitor hook, kept
-    /// outside the worktree, that sleeps before it answers.
+    /// A worktree where `git status` takes `seconds`: git asks a file-system monitor command that
+    /// sleeps before it answers. It is a shell line, not a script written for the test, which a
+    /// concurrent fork can keep from executing ("Text file busy").
     fn slow_status(root: &Path, seconds: u32) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt as _;
         let dir = testing::task_worktree(&root.join("repositories"), "slow");
-        let hook = root.join("slow-fsmonitor");
-        std::fs::write(&hook, format!("#!/bin/sh\nsleep {seconds}\nexit 1\n")).unwrap();
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-        run(&dir, &["config", "core.fsmonitor", hook.to_str().unwrap()]);
+        run(&dir, &["config", "core.fsmonitor", &format!("/usr/bin/python3 -c 'import time; time.sleep({seconds})'; exit 1 #")]);
         dir
     }
 

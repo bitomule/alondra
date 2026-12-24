@@ -1,0 +1,13 @@
+#!/bin/bash
+case $1 in
+  list) exit 1 ;;
+  tap-new) echo "$2" >> "$TAP_LIST" ;;
+  --repository) echo "$TEST_TMPDIR/repository" ;;
+  untap)
+    remaining=()
+    while IFS= read -r tap; do
+      [[ $tap == "$2" ]] || remaining+=("$tap")
+    done < "$TAP_LIST"
+    : > "$TAP_LIST"
+    for tap in "${remaining[@]}"; do echo "$tap" >> "$TAP_LIST"; done ;;
+esac

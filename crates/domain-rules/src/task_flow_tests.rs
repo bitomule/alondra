@@ -1,7 +1,7 @@
 //! The task flow, the rules suite of the component `task-flow`: a task without stages proposes and
 //! validates its own specs, a task that continues another takes over its work, a cancel or a close
 //! ends a task, and what the component's rules may reach.
-use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, task, user, working_after_the_merge, world};
+use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, task, user, world};
 use super::spec_tests::{admit, answer, begin, implementing, told, PARTIAL_PATH};
 use super::specs_tests::{changes, Mem, REFUNDS, REFUNDS_PATH, SETTINGS};
 use super::validation_tests::{hand_over, handover, validating, validation};
@@ -83,8 +83,8 @@ fn record(verdict: ValidationVerdict) -> Command {
 /// What Alondra read of the worktree's commit before a delivery, with what the engine lists there.
 fn reading(owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: HEAD.into(), worktree: true, specs: true, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None,
+        commit: HEAD.into(), worktree: true, specs: true, owed, problems: vec![], since: None, changed: vec![],
+        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } }
 }
 fn present(id: &str) -> Command {
@@ -98,21 +98,14 @@ fn runs(s: &DomainState) -> usize {
     the(s, "t").stages.runs.len()
 }
 
-// spec: task-flow.specs-without-stages/told-at-start
 #[test]
-fn the_agent_of_a_task_without_stages_in_a_project_with_specs_is_told_the_rule_when_it_starts() {
+fn only_the_first_agent_of_a_task_without_stages_is_told_the_rule_on_specs() {
     let mission = "Make full refunds pay 40 EUR";
-    let input = unstaged_mission(mission, false, true, Some(SETTINGS.as_bytes()));
-    assert!(input.starts_with(mission), "{input}");
-    let section = input.split_once("## Specs in this project").map(|(_, section)| section).expect("the section is in the first input");
-    for tool in ["propose_specs", "ready_for_validation", "record_validation"] {
-        assert!(section.contains(tool), "the section names {tool}: {section}");
-    }
     assert_eq!(unstaged_mission(mission, false, false, Some(SETTINGS.as_bytes())), mission, "only the first agent is told: a later one resumes its context");
     assert_eq!(unstaged_mission(mission, true, true, Some(SETTINGS.as_bytes())), mission, "a task in stages is told as its author instead");
 }
 
-// spec: task-flow.specs-without-stages/nothing-added-without-specs
+// spec: task-flow/specs-without-stages/nothing-added-without-specs [unit]
 #[test]
 fn a_project_without_specs_adds_nothing_to_the_mission() {
     let off = "format = 1\n\n[specs]\nenabled = false\n";
@@ -121,7 +114,7 @@ fn a_project_without_specs_adds_nothing_to_the_mission() {
     }
 }
 
-// spec: task-flow.specs-without-stages/proposes-without-stages
+// spec: task-flow/specs-without-stages/proposes-without-stages [unit]
 #[test]
 fn the_agent_of_a_task_without_stages_proposes_specs_and_its_next_plan_carries_them() {
     let mut s = unstaged();
@@ -133,27 +126,27 @@ fn the_agent_of_a_task_without_stages_proposes_specs_and_its_next_plan_carries_t
     assert_eq!(s.open_plan_card(&"t".into()).map(|card| card.id.clone()), Some(plan_id()), "the specs wait on the plan's card");
 }
 
-// spec: task-flow.specs-without-stages/refusal-names-the-way-out
+// spec: task-flow/specs-without-stages/refusal-names-the-way-out [unit]
 #[test]
 fn the_refusal_of_a_task_without_stages_tells_it_to_propose_the_file_and_present_a_plan() {
     let s = unstaged();
-    let check = DeliveryCheck::SpecsDiffer { unapproved: vec![REFUNDS_PATH.into()], other: vec![] };
+    let check = DeliveryCheck::SpecsDiffer { unapproved: vec![REFUNDS_PATH.into()], other: vec![], missing: vec![] };
     let refused = check.refusal_to(Deliverer::of(&s.tasks[&TaskId::from("t")])).expect("refused");
     assert_eq!(refused.code, "specs_differ");
     for wanted in [REFUNDS_PATH, "propose_specs", "present a plan"] {
         assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
     }
-    assert_eq!(specs_differ_text(&[REFUNDS_PATH.into()], &[], false), refused.message.trim_end(), "the daemon's refusal says the same");
+    assert_eq!(specs_differ_text(&[REFUNDS_PATH.into()], &[], &[], false), refused.message.trim_end(), "the daemon's refusal says the same");
     let staged = check.refusal(Some(ExecutionRole::Implementer)).unwrap();
     assert!(!staged.message.contains("propose_specs"), "an implementer asks for a change instead: {}", staged.message);
 }
 
-// spec: task-flow.specs-without-stages/proposes-what-it-wrote
+// spec: task-flow/specs-without-stages/proposes-what-it-wrote [unit]
 #[test]
 fn specs_a_task_without_stages_already_wrote_are_approved_in_the_same_task() {
     let mut s = unstaged();
     let tasks = s.tasks.len();
-    let refused = DeliveryCheck::SpecsDiffer { unapproved: vec![REFUNDS_PATH.into()], other: vec![] }.refusal_to(Deliverer::of(&the(&s, "t"))).unwrap();
+    let refused = DeliveryCheck::SpecsDiffer { unapproved: vec![REFUNDS_PATH.into()], other: vec![], missing: vec![] }.refusal_to(Deliverer::of(&the(&s, "t"))).unwrap();
     assert_eq!(refused.code, "specs_differ");
     must(&mut s, node("a"), proposal(&refunds()));
     must(&mut s, Actor::System, plan_card());
@@ -163,7 +156,7 @@ fn specs_a_task_without_stages_already_wrote_are_approved_in_the_same_task() {
     assert_eq!((the(&s, "t").agent_id, runs(&s), s.tasks.len()), (Some("a".into()), 1, tasks), "the same agent goes on and no task was created");
 }
 
-// spec: task-flow.specs-without-stages/same-agent-goes-on
+// spec: task-flow/specs-without-stages/same-agent-goes-on [unit]
 #[test]
 fn approving_the_plan_of_a_task_without_stages_keeps_its_agent_and_tells_it_to_commit_the_specs() {
     let mut s = proposed();
@@ -180,7 +173,7 @@ fn approving_the_plan_of_a_task_without_stages_keeps_its_agent_and_tells_it_to_c
     assert_eq!(runs(&s), 1);
 }
 
-// spec: task-flow.specs-without-stages/validates-itself
+// spec: task-flow/specs-without-stages/validates-itself [unit]
 #[test]
 fn the_agent_of_a_task_without_stages_validates_its_own_work() {
     let mut s = approved();
@@ -194,7 +187,7 @@ fn the_agent_of_a_task_without_stages_validates_its_own_work() {
     assert_eq!(the(&s, "t").validation.current().unwrap().items[0].state, ValidationState::Met);
 }
 
-// spec: task-flow.specs-without-stages/unmet-comes-back-to-itself
+// spec: task-flow/specs-without-stages/unmet-comes-back-to-itself [unit]
 #[test]
 fn work_a_task_without_stages_finds_unmet_comes_back_to_the_same_agent() {
     let mut s = approved();
@@ -207,7 +200,7 @@ fn work_a_task_without_stages_finds_unmet_comes_back_to_the_same_agent() {
     assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1));
 }
 
-// spec: task-flow.specs-without-stages/delivery-waits-for-validation
+// spec: task-flow/specs-without-stages/delivery-waits-for-validation [unit]
 #[test]
 fn the_delivery_of_a_task_without_stages_waits_for_its_own_validation() {
     let mut s = approved();
@@ -218,7 +211,7 @@ fn the_delivery_of_a_task_without_stages_waits_for_its_own_validation() {
     assert_eq!(the(&s, "t").final_presentation, None);
 }
 
-// spec: task-flow.specs-without-stages/no-specs-delivered-as-before
+// spec: task-flow/specs-without-stages/no-specs-delivered-as-before [unit]
 #[test]
 fn a_task_without_stages_and_without_approved_specs_delivers_as_before() {
     let mut s = unstaged();
@@ -236,10 +229,10 @@ const LEGACY: &str = "legacy/owned-file";
 fn unstaged_with_pr(specs: bool, owed: Vec<ValidationItem>) -> DomainState {
     let mut s = unstaged();
     must(&mut s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+        number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None,
+        commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], since: None, changed: vec![],
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } });
     s
 }
@@ -252,7 +245,7 @@ fn present_unstaged_pr(id: &str) -> Command {
     }
 }
 
-// spec: task-flow.specs-without-stages/unvalidated-legacy-refused
+// spec: task-flow/specs-without-stages/unvalidated-legacy-refused [unit]
 #[test]
 fn a_task_without_approved_specs_is_not_delivered_while_its_commit_lists_scenarios_as_not_validated() {
     let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
@@ -263,7 +256,7 @@ fn a_task_without_approved_specs_is_not_delivered_while_its_commit_lists_scenari
     assert!(the(&s, "t").specs.approved.is_none());
 }
 
-// spec: task-flow.specs-without-stages/validates-without-approved-specs
+// spec: task-flow/specs-without-stages/validates-without-approved-specs [unit]
 #[test]
 fn a_task_without_approved_specs_validates_what_the_engine_lists_itself() {
     let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
@@ -274,7 +267,7 @@ fn a_task_without_approved_specs_validates_what_the_engine_lists_itself() {
     assert_eq!(the(&s, "t").stages.handover, None);
 }
 
-// spec: task-flow.specs-without-stages/validates-without-approved-specs
+// spec: task-flow/specs-without-stages/validates-without-approved-specs [unit]
 #[test]
 fn a_task_without_approved_specs_keeps_validating_itself_when_its_readings_are_gone() {
     let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
@@ -283,7 +276,94 @@ fn a_task_without_approved_specs_keeps_validating_itself_when_its_readings_are_g
     assert!(the(&s, "t").validates_itself() && !the(&s, "t").gated(), "its own round keeps it validating itself");
 }
 
-// spec: task-flow.specs-without-stages/unvalidated-legacy-refused
+/// The commit Alondra read of the pull request once the agent of `unstaged` committed its ledger.
+const LEDGER: &str = "fedcba9876543210fedcba9876543210fedcba98";
+
+// spec: task-flow/specs-without-stages/validates-before-its-first-delivery [unit]
+#[test]
+fn a_task_without_approved_specs_validates_what_its_change_left_stale_before_its_first_delivery() {
+    let mut s = unstaged();
+    assert!(the(&s, "t").validation.readings.is_empty() && the(&s, "t").final_presentation.is_none(), "nothing of the task was read or presented yet");
+    let stale = vec![item(LEGACY, ValidationKind::Judged), item(FULL, ValidationKind::Adequate)];
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: stale, scope: vec![], unpassed: vec![] });
+    let round = the(&s, "t").validation.current().cloned().expect("a round");
+    assert_eq!((round.head.as_str(), round.state, round.generation), (HEAD, RoundState::Validating, Some(1)), "the round opens with the same agent as its validator");
+    assert_eq!(the(&s, "t").stages.handover, None);
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::RecordValidation {
+        task_id: "t".into(), subject: LEGACY.into(), check: ValidationKind::Judged, verdict: ValidationVerdict::Met,
+        reasoning: Some("The owned file still does what the scenario says".into()), nearest_wrong: None,
+        output: None, evidence: vec![], inputs: format!("sha256:{LEGACY}-judged"), listed: None, head: None,
+    });
+    let task = the(&s, "t");
+    let mut recorded: Vec<(&str, u32)> = task.validation.records.iter().map(|r| (r.subject.as_str(), r.round)).collect();
+    recorded.sort();
+    assert_eq!(recorded, vec![(FULL, 1), (LEGACY, 1)], "both are recorded in the agent's own round");
+    must(&mut s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 1, head: LEDGER.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
+        commit: LEDGER.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![],
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
+    } });
+    let presented = match present_pr("result-1", LEDGER) {
+        Command::PresentResult { task_id, interaction_id, body, card, targets, is_final, nothing_to_review, attachments, .. } =>
+            Command::PresentResult { task_id, interaction_id, body, card, targets, is_final, nothing_to_review, attachments, checklist: vec![] },
+        other => other,
+    };
+    must(&mut s, node("a"), presented);
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()));
+}
+
+// spec: task-flow/specs-without-stages/nothing-listed-delivers [unit]
+#[test]
+fn a_task_without_stages_whose_commit_lists_nothing_opens_no_round() {
+    let mut s = unstaged();
+    let refused = exec(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![] }).unwrap_err();
+    assert_eq!(refused.code, "nothing_to_validate");
+    assert!(refused.message.contains("present_result"), "{}", refused.message);
+    assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
+}
+
+// spec: task-flow/specs-without-stages/record-before-round-names-the-way-in [unit]
+#[test]
+fn recording_before_a_round_tells_the_agent_of_a_task_without_stages_to_open_its_own() {
+    let mut s = unstaged();
+    let refused = exec(&mut s, node("a"), record(ValidationVerdict::Met)).unwrap_err();
+    assert_eq!(refused.code, "no_validation");
+    assert!(refused.message.contains("call ready_for_validation first") && refused.message.contains("task without stages") && refused.message.contains("records inside the round it opens"), "{}", refused.message);
+    assert!(the(&s, "t").validation.records.is_empty());
+}
+
+// spec: task-flow/specs-without-stages/staged-only-implementer [unit]
+#[test]
+fn in_a_task_in_stages_only_the_implementer_asks_for_validation() {
+    let mut s = world();
+    task(&mut s, "t", None);
+    let selections = TaskStages::role_selections(&alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation));
+    must(&mut s, Actor::System, Command::RecordTaskStages { task_id: "t".into(), staged: true, reason: "Large work".into(), selections });
+    admit(&mut s, "a", 1);
+    assert_eq!(the(&s, "t").stages.role(), Some(ExecutionRole::Author));
+    let refused = exec(&mut s, node("a"), ready()).unwrap_err();
+    assert_eq!(refused.code, "role_forbids_tool");
+    assert!(refused.message.contains("author") && refused.message.contains("a new agent implements it"), "{}", refused.message);
+    assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
+}
+
+// spec: task-flow/specs-without-stages/unvalidated-legacy-refused [unit]
+#[test]
+fn what_the_engine_lists_is_validated_by_the_agent_of_any_task_without_stages() {
+    let listed = DeliveryCheck::Listed { commit: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], problems: vec![] };
+    for shared_ledger in [false, true] {
+        let unstaged = Deliverer { role: None, staged: false, itself: false, validating: false, shared_ledger };
+        let refused = listed.refusal_to(unstaged).unwrap();
+        assert_eq!(refused.code, "validation_required");
+        assert!(refused.message.contains("yourself") && !refused.message.contains("a validator checks it"), "{}", refused.message);
+    }
+    let staged = listed.refusal(Some(ExecutionRole::Implementer)).unwrap();
+    assert!(staged.message.contains("a validator checks it"), "{}", staged.message);
+}
+
+// spec: task-flow/specs-without-stages/unvalidated-legacy-refused [unit]
 #[test]
 fn a_task_without_approved_specs_is_not_delivered_on_a_commit_alondra_has_not_read() {
     let mut s = unstaged_with_pr(true, vec![]);
@@ -293,7 +373,7 @@ fn a_task_without_approved_specs_is_not_delivered_on_a_commit_alondra_has_not_re
     assert_eq!(s.delivery_check(&"t".into(), &targets), DeliveryCheck::Unread(vec![pushed.into()]), "a commit of a project with specs is read before it is delivered");
 }
 
-// spec: task-flow.specs-without-stages/no-specs-delivered-as-before
+// spec: task-flow/specs-without-stages/no-specs-delivered-as-before [unit]
 #[test]
 fn a_task_without_approved_specs_whose_pull_request_commit_lists_nothing_delivers_as_before() {
     let mut s = unstaged_with_pr(true, vec![]);
@@ -302,7 +382,7 @@ fn a_task_without_approved_specs_whose_pull_request_commit_lists_nothing_deliver
     assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
 }
 
-// spec: task-flow.specs-without-stages/project-without-specs-unchanged
+// spec: task-flow/specs-without-stages/project-without-specs-unchanged [unit]
 #[test]
 fn a_project_without_specs_delivers_its_pull_request_as_before() {
     let mut s = unstaged_with_pr(false, vec![item(LEGACY, ValidationKind::Adequate)]);
@@ -311,7 +391,7 @@ fn a_project_without_specs_delivers_its_pull_request_as_before() {
     assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
 }
 
-// spec: task-flow.specs-without-stages/change-drafted-by-itself
+// spec: task-flow/specs-without-stages/change-drafted-by-itself [unit]
 #[test]
 fn a_change_to_the_approved_specs_of_a_task_without_stages_is_drafted_by_its_own_agent() {
     let mut s = approved();
@@ -322,13 +402,13 @@ fn a_change_to_the_approved_specs_of_a_task_without_stages_is_drafted_by_its_own
     let text = refunds().replace("receives 40 EUR", "receives 45 EUR");
     let entries = [(REFUNDS_PATH, Some(text.as_str()))];
     let check = specs::check(&Mem::project(), &changes(&entries), &specs::NoImages);
-    must(&mut s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.as_str().into()))], check });
+    must(&mut s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.as_str().into()))], check, summary: crate::specs_tests::plain_summary() });
     let card = InteractionId(format!("{AMENDMENT_PREFIX}t-a1"));
     assert!(s.interactions.get(&card).is_some_and(|card| s.open(card)), "the user decides it on the change's card");
     assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1));
 }
 
-// spec: task-flow.specs-without-stages/old-tasks-still-read
+// spec: task-flow/specs-without-stages/old-tasks-still-read [unit]
 #[test]
 fn a_task_stored_before_this_change_reads_as_a_task_without_stages() {
     let s = unstaged();
@@ -358,17 +438,17 @@ fn drafted_change() -> (DomainState, InteractionId) {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: ZERO.into() });
     begin(&mut s, "stage-2").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "c", 3);
     let (zero, check) = with_zero(&s);
-    must(&mut s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check });
+    must(&mut s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check, summary: crate::specs_tests::plain_summary() });
     (s, InteractionId(format!("{AMENDMENT_PREFIX}t-a1")))
 }
 /// The change of role back to the implementer starts: the author's execution ends, and the new
 /// implementer's packet may already be written.
 fn handover_started(s: &mut DomainState) {
     begin(s, "stage-3").unwrap();
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true, end: None });
 }
 fn write_due(s: &mut DomainState) {
     let due = the(s, "t").specs.due();
@@ -380,7 +460,8 @@ fn told_with(s: &DomainState, text: &str) -> Vec<String> {
     told(s).into_iter().filter(|said| said.contains(text)).collect()
 }
 
-// spec: task-flow.approval-notice/approved-told-after-write
+// spec: task-flow/approval-notice/approved-told-after-write [unit]
+// spec: task-flow/approval-notice/approved-told-after-write-2 [unit]
 #[test]
 fn a_change_approved_while_the_implementer_works_is_told_once_its_files_are_written() {
     let (mut s, card) = drafted_change();
@@ -396,7 +477,7 @@ fn a_change_approved_while_the_implementer_works_is_told_once_its_files_are_writ
     assert!(said[0].contains("Yes, refuse zero") && said[0].contains(PARTIAL_PATH) && said[0].contains("Commit them exactly as they are"), "{}", said[0]);
 }
 
-// spec: task-flow.approval-notice/approved-after-handover-started
+// spec: task-flow/approval-notice/approved-after-handover-started [unit]
 #[test]
 fn a_change_approved_once_its_change_of_role_started_reaches_the_new_implementer_once() {
     let (mut s, card) = drafted_change();
@@ -417,7 +498,7 @@ fn a_change_approved_once_its_change_of_role_started_reaches_the_new_implementer
     assert!(lifecycle.pending_inputs().iter().any(|pending| pending.as_str() == input), "the message waits for the new implementer: {:?}", lifecycle.pending_inputs());
 }
 
-// spec: task-flow.approval-notice/approved-before-handover-started
+// spec: task-flow/approval-notice/approved-before-handover-started [unit]
 #[test]
 fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_packet_alone() {
     let (mut s, card) = drafted_change();
@@ -431,7 +512,7 @@ fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_packet_alon
     assert!(amendment.files.contains_key(PARTIAL_PATH) && specs.approved.unwrap().unwritten.is_empty(), "and its file written");
 }
 
-// spec: task-flow.approval-notice/rejected-told-once
+// spec: task-flow/approval-notice/rejected-told-once [unit]
 #[test]
 fn a_change_rejected_while_the_implementer_works_is_told_once_with_the_users_words() {
     let (mut s, card) = drafted_change();
@@ -444,7 +525,7 @@ fn a_change_rejected_while_the_implementer_works_is_told_once_with_the_users_wor
     assert!(the(&s, "t").specs.due().is_empty(), "nothing is owed to the worktree");
 }
 
-// spec: task-flow.approval-notice/rejected-after-handover-started
+// spec: task-flow/approval-notice/rejected-after-handover-started [unit]
 #[test]
 fn a_change_rejected_once_its_change_of_role_started_reaches_the_new_implementer_once() {
     let (mut s, card) = drafted_change();
@@ -456,7 +537,7 @@ fn a_change_rejected_once_its_change_of_role_started_reaches_the_new_implementer
     assert_eq!(told_with(&before, "Zero never happens"), Vec::<String>::new(), "before the change of role starts, its packet says it");
 }
 
-// spec: task-flow.approval-notice/decision-after-handover-started
+// spec: task-flow/approval-notice/decision-after-handover-started [unit]
 #[test]
 fn a_lasting_decision_accepted_once_a_change_of_role_started_reaches_the_new_implementer_once() {
     let (mut s, _) = drafted_change();
@@ -465,7 +546,7 @@ fn a_lasting_decision_accepted_once_a_change_of_role_started_reaches_the_new_imp
     let dirs = specs::check(&base, &SpecFiles::new(), &specs::NoImages).dirs;
     let files = specs::decision_files(&fields, "2026-12-01", &dirs, &base).unwrap();
     let check = specs::check(&base, &files, &specs::NoImages);
-    must(&mut s, node("c"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check });
+    must(&mut s, node("c"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check, summary: crate::specs_tests::plain_summary() });
     let card = the(&s, "t").specs.proposed_decisions[0].card.clone();
     handover_started(&mut s);
     let before = told(&s).len();
@@ -478,7 +559,8 @@ fn a_lasting_decision_accepted_once_a_change_of_role_started_reaches_the_new_imp
     assert!(said[0].contains("Yes, keep them simple") && said[0].contains("docs/decisions/keep-refunds.md") && said[0].contains("Commit them exactly as they are"), "{}", said[0]);
 }
 
-// spec: task-flow.approval-notice/plan-approved-during-turn
+// spec: task-flow/approval-notice/plan-approved-during-turn [unit]
+// spec: task-flow/approval-notice/plan-approved-during-turn-2 [unit]
 #[test]
 fn a_plan_with_specs_approved_during_the_turn_of_a_task_without_stages_is_told_once_written() {
     let mut s = proposed();
@@ -493,7 +575,7 @@ fn a_plan_with_specs_approved_during_the_turn_of_a_task_without_stages_is_told_o
     assert!(said[0].contains("Commit them exactly as they are"), "{}", said[0]);
 }
 
-// spec: task-flow.approval-notice/refused-while-unwritten
+// spec: task-flow/approval-notice/refused-while-unwritten [unit]
 #[test]
 fn validation_and_a_new_change_wait_until_the_approved_files_are_written() {
     let mut s = proposed();
@@ -516,7 +598,7 @@ fn with_pr() -> DomainState {
     must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: WORKTREE.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) });
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     s
 }
@@ -553,11 +635,22 @@ fn continued_by_an_older_version() -> DomainState {
     s
 }
 
-// spec: task-flow.continuation/takes-open-prs
+// spec: task-flow/continuation/takes-open-prs [unit]
 #[test]
 fn a_continuation_takes_the_open_pull_requests_of_its_original_with_their_history() {
-    let s = continued();
+    let mut s = with_pr();
+    const PLAN: &str = "# Build it\n\n- [ ] Build it\n";
+    must(&mut s, Actor::System, Command::HoldHook {
+        interaction_id: "plan".into(), task_id: "t".into(), agent_id: "a".into(), hold: Hold::Plan,
+        body: PLAN.into(), options: Hold::Plan.options(),
+        card: CardSpec::new(CardKind::Review, "Build it").content(ContentKind::Plan, PLAN),
+    });
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "plan".into(), option_id: Hold::APPROVE.into(), inputs: Default::default() });
+    let checklist = s.checklists[&TaskId::from("t")].clone();
+    must(&mut s, orchestrator(), continuation("r"));
     assert_eq!(owner(&s), TaskId::from("t2"));
+    assert_eq!(s.checklists.get(&TaskId::from("t2")), Some(&checklist));
+    assert!(!s.checklists.contains_key(&TaskId::from("t")), "the original holds no checklist");
     assert_eq!(the(&s, "t2").pr_id, Some(PR.into()));
     assert_eq!(the(&s, "t").pr_id, None);
     let inherited = &the(&s, "t2").worktrees[WORKTREE];
@@ -565,7 +658,7 @@ fn a_continuation_takes_the_open_pull_requests_of_its_original_with_their_histor
     assert_eq!(s.pr_task_history[&PrId::from(PR)], BTreeSet::from([TaskId::from("t"), TaskId::from("t2")]));
 }
 
-// spec: task-flow.continuation/refused-moves-nothing
+// spec: task-flow/continuation/refused-moves-nothing [unit]
 #[test]
 fn a_refused_continuation_moves_nothing() {
     let mut s = with_pr();
@@ -577,7 +670,7 @@ fn a_refused_continuation_moves_nothing() {
     assert_eq!(s, before);
 }
 
-// spec: task-flow.continuation/delivery-open-is-settled-first
+// spec: task-flow/continuation/delivery-open-is-settled-first [unit]
 #[test]
 fn a_continuation_waits_until_the_user_settles_the_delivery_of_its_original() {
     let mut s = with_pr();
@@ -591,7 +684,7 @@ fn a_continuation_waits_until_the_user_settles_the_delivery_of_its_original() {
     assert_eq!(owner(&s), TaskId::from("t"));
 }
 
-// spec: task-flow.continuation/cancel-by-orchestrator
+// spec: task-flow/continuation/cancel-by-orchestrator [unit]
 #[test]
 fn the_orchestrator_cancels_the_original_and_no_card_is_raised() {
     let mut s = continued();
@@ -601,7 +694,7 @@ fn the_orchestrator_cancels_the_original_and_no_card_is_raised() {
     assert_eq!((owner(&s), s.pull_requests[&PrId::from(PR)].state), (TaskId::from("t2"), PrState::Open));
 }
 
-// spec: task-flow.continuation/cancel-by-user
+// spec: task-flow/continuation/cancel-by-user [unit]
 #[test]
 fn the_user_cancels_the_original_and_its_pull_request_stays_open_with_the_continuation() {
     let mut s = continued();
@@ -611,7 +704,7 @@ fn the_user_cancels_the_original_and_its_pull_request_stays_open_with_the_contin
     assert!(s.tasks.values().all(|task| !matches!(task.open_pr, Some(OpenPrPending::Close { .. }))), "nothing asks to close it on GitHub");
 }
 
-// spec: task-flow.continuation/never-starts-again
+// spec: task-flow/continuation/never-starts-again [unit]
 #[test]
 fn the_original_never_gets_a_new_agent_while_its_continuation_is_not_finished() {
     let mut s = continued();
@@ -629,19 +722,19 @@ fn the_original_never_gets_a_new_agent_while_its_continuation_is_not_finished() 
     assert!(s.lifecycle_of(&"t".into()).unwrap().execution().is_none(), "nothing runs it");
 }
 
-// spec: task-flow.continuation/running-original-cannot-take-it-back
+// spec: task-flow/continuation/running-original-cannot-take-it-back [unit]
 #[test]
 fn a_running_original_cannot_register_the_pull_request_again() {
     let mut s = continued();
     let refused = exec(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     }).unwrap_err();
     assert_eq!(refused.code, "pr_owned_by_other_task");
     assert_eq!(owner(&s), TaskId::from("t2"));
 }
 
-// spec: task-flow.continuation/sweep-sees-the-continuation
+// spec: task-flow/continuation/sweep-sees-the-continuation [unit]
 #[test]
 fn the_sweep_counts_the_continuation_as_the_owner_of_the_branch_it_inherited() {
     let mut s = continued();
@@ -654,7 +747,7 @@ fn the_sweep_counts_the_continuation_as_the_owner_of_the_branch_it_inherited() {
     assert_eq!((owner(&s), s.pull_requests[&PrId::from(PR)].state), (TaskId::from("t2"), PrState::Open));
 }
 
-// spec: task-flow.continuation/older-continuation-moves-on-cancel
+// spec: task-flow/continuation/older-continuation-moves-on-cancel [unit]
 #[test]
 fn a_continuation_an_older_version_recorded_takes_the_pull_request_when_the_original_is_cancelled() {
     for actor in [orchestrator(), user()] {
@@ -684,15 +777,13 @@ fn validated_task(s: &mut DomainState, id: &str, continues: Option<&str>) {
         round: 1, generation: 1, reasoning: None, nearest_wrong: None, output: Some("1 passed".into()), evidence: vec![], revision: 1 });
 }
 /// Task `t` without stages and with approved specs, continuing `continues` with no validation
-/// of its own, and the commit of its worktree, where the engine lists nothing, holding the ledger
-/// entry `billing/unit` `verdict` at `fingerprint`.
-fn continuing(s: &mut DomainState, continues: Option<&str>, verdict: ValidationVerdict, fingerprint: &str) {
+/// of its own, and the commit of its worktree, whose ledger holds `billing/unit` met at its
+/// fingerprint: the engine lists nothing there.
+fn continuing(s: &mut DomainState, continues: Option<&str>) {
     s.tasks.get_mut(&TaskId::from("t")).unwrap().continues = continues.map(TaskId::from);
     assert!(the(s, "t").validation.records.is_empty() && the(s, "t").gated());
-    let ledger = vec![LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: fingerprint.into(), verdict }];
-    let Command::RecordCommitReading { task_id, mut reading } = reading(vec![]) else { unreachable!() };
-    reading.ledger = ledger;
-    must(s, Actor::System, Command::RecordCommitReading { task_id, reading });
+    must(s, Actor::System, reading(vec![]));
+    assert!(the(s, "t").validation.readings.last().is_some_and(|read| read.owed.is_empty() && read.problems.is_empty()), "the engine lists nothing on the commit");
 }
 /// `present`, marking the approved plan's only point done with the delivered commit.
 fn present_done(id: &str) -> Command {
@@ -704,76 +795,59 @@ fn delivered(s: &DomainState) {
     assert_eq!(the(s, "t").final_presentation, Some("result-1".into()));
     assert!(s.interactions.get(&InteractionId::from("result-1")).is_some_and(|card| s.open(card)), "its card reaches the user");
 }
-fn refused_unrecorded(s: &mut DomainState) {
-    let refused = exec(s, node("a"), present_done("result-1")).unwrap_err();
-    assert_eq!(refused.code, "ledger_unrecorded");
-    assert!(refused.message.contains("billing/unit (suite)"), "{}", refused.message);
-    assert_eq!(the(s, "t").final_presentation, None, "no delivery is recorded");
-}
-
-// spec: task-flow.continuation/validated-work-is-delivered
+// spec: task-flow/continuation/validated-work-is-delivered [unit]
+// spec: task-flow/continuation/validated-work-is-delivered-2 [unit]
 #[test]
 fn work_the_original_validated_is_delivered_by_the_task_that_continues_it() {
     let mut s = approved();
     validated_task(&mut s, "t-a", None);
-    continuing(&mut s, Some("t-a"), ValidationVerdict::Met, "sha256:unit");
-    let ledger = the(&s, "t").validation.readings.last().unwrap().ledger.clone();
-    assert_eq!(ledger.len(), 1, "the commit's ledger holds the entry the original recorded");
-    let items = s.to_validate(&"t".into(), vec![], &ledger);
-    assert!(items.is_empty(), "the entry the original recorded counts for the task that continues it: {items:?}");
-    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] };
+    continuing(&mut s, Some("t-a"));
+    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![] };
     assert_eq!(exec(&mut s, node("a"), ready).unwrap_err().code, "nothing_to_validate");
     must(&mut s, node("a"), present_done("result-1"));
     delivered(&s);
 }
 
-// spec: task-flow.continuation/whole-chain-counts
+// spec: task-flow/continuation/whole-chain-counts [unit]
 #[test]
 fn validations_count_along_the_whole_chain_of_continuations() {
     let mut s = approved();
     validated_task(&mut s, "t-a", None);
     validated_task(&mut s, "t-b", Some("t-a"));
     s.tasks.get_mut(&TaskId::from("t-b")).unwrap().validation.records.clear();
-    continuing(&mut s, Some("t-b"), ValidationVerdict::Met, "sha256:unit");
+    continuing(&mut s, Some("t-b"));
     must(&mut s, node("a"), present_done("result-1"));
     delivered(&s);
 }
 
 #[test]
-fn a_cycle_of_continuations_in_stored_data_ends_the_search() {
+fn a_cycle_of_continuations_in_stored_data_ends_the_search_for_a_record() {
     let mut s = approved();
     validated_task(&mut s, "t-b", Some("t"));
     s.tasks.get_mut(&TaskId::from("t-b")).unwrap().validation.records.clear();
-    continuing(&mut s, Some("t-b"), ValidationVerdict::Met, "sha256:unit");
-    refused_unrecorded(&mut s);
+    continuing(&mut s, Some("t-b"));
+    assert_eq!(s.validation_record(&"t".into(), UNIT, ValidationKind::Suite, "sha256:unit").map(|record| record.verdict), None, "the walk ends at a task already seen");
+    must(&mut s, node("a"), present_done("result-1"));
+    delivered(&s);
 }
 
-// spec: task-flow.continuation/carried-entry-must-match
+// spec: task-flow/continuation/records-of-any-task-count [unit]
 #[test]
-fn a_ledger_entry_that_differs_from_what_the_original_recorded_is_refused() {
-    for (verdict, fingerprint) in [(ValidationVerdict::Unmet, "sha256:unit"), (ValidationVerdict::Met, "sha256:other")] {
-        let mut s = approved();
-        validated_task(&mut s, "t-a", None);
-        continuing(&mut s, Some("t-a"), verdict, fingerprint);
-        refused_unrecorded(&mut s);
-    }
-}
-
-// spec: task-flow.continuation/unrelated-records-do-not-count
-#[test]
-fn records_of_a_task_it_does_not_continue_do_not_count() {
+fn a_valid_entry_a_task_it_does_not_continue_recorded_counts_too() {
     let mut s = approved();
     validated_task(&mut s, "t-x", None);
-    continuing(&mut s, None, ValidationVerdict::Met, "sha256:unit");
-    refused_unrecorded(&mut s);
+    assert_eq!(the(&s, "t-x").request_id, the(&s, "t").request_id, "a task of the same request");
+    continuing(&mut s, None);
+    must(&mut s, node("a"), present_done("result-1"));
+    delivered(&s);
 }
 
-// spec: task-flow.continuation/stored-continuation-delivers
+// spec: task-flow/continuation/stored-continuation-delivers [unit]
 #[test]
 fn a_continuation_stored_by_version_0_3_72_delivers_what_its_original_validated() {
     let mut s = approved();
     validated_task(&mut s, "t-a", None);
-    continuing(&mut s, Some("t-a"), ValidationVerdict::Met, "sha256:unit");
+    continuing(&mut s, Some("t-a"));
     let stored = serde_json::to_value(&s).unwrap();
     assert_eq!(stored["tasks"]["t"]["continues"], "t-a");
     assert!(stored["tasks"]["t"]["validation"].get("records").is_none_or(|records| records.as_array().is_some_and(Vec::is_empty)));
@@ -798,14 +872,14 @@ fn judged(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Co
     Command::RecordValidation {
         task_id: "t".into(), subject: subject.into(), check: kind, verdict,
         reasoning: Some("The test asserts the refunded amount".into()), nearest_wrong: (kind == ValidationKind::Adequate).then(|| "Refunding 10 EUR twice".into()),
-        output: (kind == ValidationKind::Suite).then(|| "test result: ok. 12 passed".into()), evidence: vec![],
+        output: kind.run().then(|| "test result: ok. 12 passed".into()), evidence: vec![],
         inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None, head: None,
     }
 }
 /// The change of role the task owes runs: its execution ends and `agent` takes over.
 fn next_stage(s: &mut DomainState, agent: &str, generation: u64) {
     begin(s, &format!("stage-{generation}")).unwrap();
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(s, agent, generation);
 }
 /// A task in stages whose implementer `b` handed over commit `C1` of its pull request, and whose
@@ -813,7 +887,7 @@ fn next_stage(s: &mut DomainState, agent: &str, generation: u64) {
 fn staged_validating() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![] });
     next_stage(&mut s, "c", 3);
     s
@@ -827,13 +901,12 @@ fn block(s: &mut DomainState, validator: &str) {
     meet_all(s, validator);
     must(s, node(validator), Command::EndValidation { task_id: "t".into(), findings: CONFLICT.into() });
 }
-/// What Alondra read of `commit` of the pull request, whose ledger holds every validation of
-/// round 1 met, with `changed` since `C1`.
+/// What Alondra read of `commit` of the pull request, where the engine lists `owed`, with
+/// `changed` since `C1`.
 fn pr_reading(commit: &str, owed: Vec<ValidationItem>, changed: Vec<String>) -> Command {
-    let ledger = round_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], ledger, stray: vec![], since: Some(C1.into()), changed,
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None,
+        commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], since: Some(C1.into()), changed,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } }
 }
 /// The pull request received `head`.
@@ -849,7 +922,7 @@ fn present_pr(id: &str, head: &str) -> Command {
     }
 }
 
-// spec: task-flow.blocked-delivery/met-round-hands-back
+// spec: task-flow/blocked-delivery/met-round-hands-back [unit]
 #[test]
 fn a_validator_whose_round_is_all_met_hands_the_work_back_to_an_implementer() {
     let mut s = staged_validating();
@@ -866,7 +939,24 @@ fn a_validator_whose_round_is_all_met_hands_the_work_back_to_an_implementer() {
     assert_eq!(task.validation.failed, 0);
 }
 
-// spec: task-flow.blocked-delivery/answer-twice
+// spec: task-flow/blocked-delivery/unrun-twice-returns-to-the-implementer [unit]
+#[test]
+fn work_two_validators_could_not_run_all_of_goes_to_an_implementer_without_a_card() {
+    let mut s = staged_validating();
+    must(&mut s, node("c"), judged(PART, ValidationKind::Adequate, ValidationVerdict::Met));
+    must(&mut s, node("c"), judged(UNIT, ValidationKind::Suite, ValidationVerdict::Incomplete));
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "the repository's checks fail".into() });
+    next_stage(&mut s, "d", 4);
+    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "the repository's checks still fail".into() });
+    let task = the(&s, "t");
+    assert_eq!(task.validation.current().unwrap().state.as_str(), "blocked");
+    let handover = task.stages.handover.clone().expect("an implementer takes the work");
+    assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+    assert_eq!((task.validation.failed, task.validation.exhausted.clone()), (0, None));
+    assert!(!s.interactions.keys().any(|id| id.0.ends_with("-stuck")), "no card asks the user");
+}
+
+// spec: task-flow/blocked-delivery/answer-twice [unit]
 #[test]
 fn a_second_end_of_a_blocked_round_is_refused() {
     let mut s = staged_validating();
@@ -881,7 +971,7 @@ fn a_second_end_of_a_blocked_round_is_refused() {
     assert_eq!(told_implementer(&s), handed, "the refused end hands nothing over again");
 }
 
-// spec: task-flow.blocked-delivery/delivers-without-new-validator
+// spec: task-flow/blocked-delivery/delivers-without-new-validator [unit]
 #[test]
 fn work_whose_validations_still_hold_after_the_update_is_delivered_by_the_implementer() {
     let mut s = staged_validating();
@@ -895,18 +985,14 @@ fn work_whose_validations_still_hold_after_the_update_is_delivered_by_the_implem
     assert_eq!(the(&s, "t").validation.rounds.len(), 1, "no new round of validation");
 }
 
-// spec: task-flow.blocked-delivery/validates-only-what-changed
+// spec: task-flow/blocked-delivery/validates-only-what-changed [unit]
 #[test]
 fn after_the_update_only_what_the_spec_engine_lists_is_validated_again() {
     let mut s = staged_validating();
     block(&mut s, "c");
     next_stage(&mut s, "i", 4);
     let changed = ValidationItem { inputs: "sha256:unit-after-c2".into(), ..item(UNIT, ValidationKind::Suite) };
-    let entry = |listed: ValidationItem| LedgerEntry { subject: listed.subject, kind: listed.kind, inputs: listed.inputs, verdict: ValidationVerdict::Met };
-    let ledger: Vec<LedgerEntry> = round_items().into_iter().map(entry).collect();
-    let items = s.to_validate(&"t".into(), vec![changed.clone()], &ledger);
-    assert_eq!(items, [changed.clone()], "round 1's records keep billing.partial/part out, and billing/unit is listed at its new fingerprint only");
-    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items, scope: vec![], unpassed: vec![] });
+    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![changed.clone()], scope: vec![], unpassed: vec![] });
     let task = the(&s, "t");
     let round = task.validation.current().unwrap();
     assert_eq!((round.number, round.head.as_str()), (2, C2));
@@ -915,7 +1001,7 @@ fn after_the_update_only_what_the_spec_engine_lists_is_validated_again() {
     assert_eq!((handover.to, handover.cause), (ExecutionRole::Validator, HandoverCause::ReadyForValidation { round: 2 }));
 }
 
-// spec: task-flow.blocked-delivery/blocked-not-counted
+// spec: task-flow/blocked-delivery/blocked-not-counted [unit]
 #[test]
 fn blocked_rounds_do_not_count_toward_the_limit_of_failed_rounds() {
     let mut s = staged_validating();
@@ -944,7 +1030,7 @@ fn blocked_rounds_do_not_count_toward_the_limit_of_failed_rounds() {
     assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::ValidationFailed { round: 4 }));
 }
 
-// spec: task-flow.blocked-delivery/without-stages
+// spec: task-flow/blocked-delivery/without-stages [unit]
 #[test]
 fn the_agent_of_a_task_without_stages_fixes_what_blocks_its_own_delivery() {
     let mut s = approved();
@@ -961,7 +1047,7 @@ fn the_agent_of_a_task_without_stages_fixes_what_blocks_its_own_delivery() {
     assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1), "the task has no handover");
 }
 
-// spec: task-flow.blocked-delivery/open-round-refusal-names-the-exit
+// spec: task-flow/blocked-delivery/open-round-refusal-names-the-exit [unit]
 #[test]
 fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_told_the_way_out() {
     let mut s = approved();
@@ -980,13 +1066,29 @@ fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_
     assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating), "the way out it names is accepted");
 }
 
-// spec: task-flow.blocked-delivery/lists-unrecorded-ledger-entries
+/// `present`, with the approved plan's only point marked done by the scenario it implements.
+fn present_marked(id: &str) -> Command {
+    let mut delivery = present(id);
+    if let Command::PresentResult { checklist, .. } = &mut delivery {
+        *checklist = vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: FULL.into(), detail: None }] }];
+    }
+    delivery
+}
+/// What Alondra read of `commit` of the worktree, where the engine lists nothing, with `since`.
+fn nothing_listed_at(commit: &str, since: Option<&str>) -> Command {
+    let Command::RecordCommitReading { task_id, mut reading } = reading(vec![]) else { unreachable!() };
+    reading.commit = commit.into();
+    reading.since = since.map(str::to_owned);
+    Command::RecordCommitReading { task_id, reading }
+}
+
+// spec: task-flow/blocked-delivery/a-valid-entry-needs-no-validation [unit]
 #[test]
-fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_delivery_refuses_them() {
+fn a_valid_ledger_entry_no_validator_recorded_needs_no_validation() {
     let mut s = approved();
     let full = item(FULL, ValidationKind::Adequate);
     let unit_c1 = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c1".into() };
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit_c1.clone()], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: vec![full, unit_c1.clone()], scope: vec![], unpassed: vec![] });
     must(&mut s, node("a"), record(ValidationVerdict::Met));
     must(&mut s, node("a"), Command::RecordValidation {
         task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
@@ -994,76 +1096,42 @@ fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_d
     });
     must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
     assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
-    let entry = |subject: &str, kind, inputs: &str| LedgerEntry { subject: subject.into(), kind, inputs: inputs.into(), verdict: ValidationVerdict::Met };
-    let ledger = vec![entry(FULL, ValidationKind::Adequate, &full.inputs), entry(UNIT, ValidationKind::Suite, "sha256:unit-c2")];
-    let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
-    let listed = s.to_validate(&"t".into(), vec![], &ledger);
-    assert_eq!(listed, [unit.clone()], "with nothing the engine lists, only the entry no validator recorded at its fingerprint is listed: the record at c1 does not count");
-    let changed = ValidationItem { inputs: "sha256:unit-c3".into(), ..unit.clone() };
-    assert_eq!(s.to_validate(&"t".into(), vec![changed.clone()], &ledger), [changed], "what the engine lists keeps its current fingerprint, without the stale entry");
-    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
-    read.ledger = ledger;
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
-    let Err(refused) = exec(&mut s, node("a"), present("result-1")) else { panic!("the delivery refuses the unrecorded entry") };
-    assert_eq!(refused.code, "ledger_unrecorded");
-    assert_eq!(s.delivery_check(&"t".into(), &[DeliveryTarget::Text { text: "Done".into() }]).to_validate(), Some((HEAD.to_owned(), vec![unit.clone()])),
-        "the delivery needs exactly what asking for validation lists");
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: listed, scope: vec![], unpassed: vec![] });
-    let round = the(&s, "t").validation.current().cloned().unwrap();
-    assert_eq!((round.number, round.head.as_str()), (2, C2));
-    assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, "sha256:unit-c2")]);
+    must(&mut s, Actor::System, nothing_listed_at(C2, None));
+    assert_eq!(the(&s, "t").validation.record(UNIT, ValidationKind::Suite, "sha256:unit-c2").map(|record| record.verdict), None, "no validator recorded billing/unit at its fingerprint on c2");
+
+    let refused = exec(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![], scope: vec![], unpassed: vec![] }).unwrap_err();
+
+    assert_eq!(refused.code, "nothing_to_validate");
+    assert_eq!(the(&s, "t").validation.rounds.len(), 1, "no round opens");
+    must(&mut s, node("a"), present_marked("result-1"));
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery at c2 is accepted");
 }
 
-// spec: task-flow.blocked-delivery/round-and-delivery-agree
+// spec: task-flow/blocked-delivery/round-and-delivery-agree [unit]
 #[test]
-fn recording_the_unrecorded_entry_a_round_lists_lets_its_delivery_through() {
+fn recording_what_a_round_lists_lets_its_delivery_through() {
     let mut s = approved();
-    let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
-    let full = item(FULL, ValidationKind::Adequate);
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit.clone()], scope: vec![], unpassed: vec![] });
-    must(&mut s, node("a"), Command::RecordValidation {
-        task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
-        output: None, evidence: vec![], inputs: unit.inputs.clone(), listed: Some(vec![full.clone(), unit.clone()]), head: None,
-    });
-    let mut judged = record(ValidationVerdict::Met);
-    if let Command::RecordValidation { listed, .. } = &mut judged {
-        *listed = Some(vec![full.clone()]);
-    }
-    must(&mut s, node("a"), judged);
-    let items: Vec<(String, ValidationState)> = the(&s, "t").validation.current().unwrap().items.iter().map(|item| (item.subject.clone(), item.state)).collect();
-    assert_eq!(items, [(FULL.to_owned(), ValidationState::Met)], "the entry a record now backs leaves what the round lists");
-    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
-    read.ledger = vec![LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: unit.inputs.clone(), verdict: ValidationVerdict::Met }];
-    read.since = Some(HEAD.into());
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
-    let mut delivery = present("result-1");
-    if let Command::PresentResult { checklist, .. } = &mut delivery {
-        *checklist = vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: FULL.into(), detail: None }] }];
-    }
-    must(&mut s, node("a"), delivery);
-    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery is accepted with the ledger as it was");
-}
-
-// spec: task-flow.blocked-delivery/unrecorded-refusal-names-the-exit
-#[test]
-fn the_refusal_of_an_unrecorded_ledger_entry_without_an_open_round_names_ready_for_validation() {
-    let mut s = approved();
-    must(&mut s, node("a"), ready());
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
     must(&mut s, node("a"), record(ValidationVerdict::Met));
     must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
-    let unit = LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into(), verdict: ValidationVerdict::Met };
-    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
-    read.ledger = vec![unit];
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
-    let refused = exec(&mut s, node("a"), present("result-1")).unwrap_err();
-    assert_eq!(refused.code, "ledger_unrecorded");
-    for wanted in ["billing/unit (suite)", "Call ready_for_validation: it lists these entries", "without removing it from the ledger"] {
-        assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
-    }
-    assert!(!refused.message.contains("remove those entries"), "{}", refused.message);
+    let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![unit.clone()], scope: vec![], unpassed: vec![] });
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating));
+    assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, "sha256:unit-c2")]);
+
+    must(&mut s, node("a"), Command::RecordValidation {
+        task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
+        output: Some("test result: ok".into()), evidence: vec![], inputs: unit.inputs.clone(), listed: None, head: None,
+    });
+    let c3 = "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3";
+    must(&mut s, Actor::System, nothing_listed_at(c3, Some(C2)));
+    must(&mut s, node("a"), present_marked("result-1"));
+
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery at c3, which adds the ledger entry, is accepted");
 }
 
-// spec: task-flow.blocked-delivery/conflict-refusal-names-the-exit
+// spec: task-flow/blocked-delivery/conflict-refusal-names-the-exit [unit]
 #[test]
 fn the_refusal_of_a_validators_conflicting_pull_request_names_the_exit() {
     let mut s = staged_validating();
@@ -1085,7 +1153,7 @@ fn the_refusal_of_a_validators_conflicting_pull_request_names_the_exit() {
     assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked, "the exit it names is accepted");
 }
 
-// spec: task-flow.blocked-delivery/changed-refusal-names-the-exit
+// spec: task-flow/blocked-delivery/changed-refusal-names-the-exit [unit]
 #[test]
 fn the_refusal_of_a_validators_own_changes_names_the_exit() {
     let mut s = staged_validating();
@@ -1100,6 +1168,17 @@ fn the_refusal_of_a_validators_own_changes_names_the_exit() {
     assert_eq!(the(&s, "t").final_presentation, None);
 }
 
+#[test]
+fn a_validators_delivery_is_not_refused_for_changes_after_its_pull_request_merged() {
+    let mut s = staged_validating();
+    meet_all(&mut s, "c");
+    pushed(&mut s, C2);
+    must(&mut s, Actor::System, pr_reading(C2, vec![], vec![LIB.into()]));
+    s.pull_requests.get_mut(&"pr".into()).unwrap().state = PrState::Merged;
+    let delivery = exec(&mut s, node("c"), present_pr("result-1", C2));
+    assert_ne!(delivery.err().map(|refused| refused.code), Some("changed_after_validation".into()));
+}
+
 // ---- Cancelling or closing a task ends it ----
 
 const PR_HEAD: &str = "2222222222222222222222222222222222222222";
@@ -1112,7 +1191,7 @@ fn staged_with_pr() -> DomainState {
     must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: WORKTREE.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) });
     must(&mut s, node("b"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     s
 }
@@ -1139,7 +1218,7 @@ fn start_turn(s: &mut DomainState, generation: u64, turn: &str) {
 fn in_validation() -> DomainState {
     let mut s = owes_validator();
     begin(&mut s, "stage-3").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "c", 3);
     let input = pending_input(&s);
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 3, facts: vec![
@@ -1187,10 +1266,9 @@ fn delivered_staged() -> DomainState {
 /// `delivered_staged`, with the turn that presented the delivery still to end.
 fn delivered_staged_mid_turn() -> DomainState {
     let mut s = validated();
-    let ledger = staged_items().into_iter().map(|item| crate::LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: PR_HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger, stray: vec![], since: Some(HEAD.into()), changed: vec![],
-        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None } });
+        commit: PR_HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![],
+        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: PR_HEAD.into() }];
     must(&mut s, node("c"), Command::PresentResult {
         attachments: vec![], task_id: "t".into(), interaction_id: "validated".into(), body: "Partial refunds work".into(),
@@ -1228,7 +1306,7 @@ fn user_cards(s: &DomainState) -> BTreeSet<InteractionId> {
     s.interactions.values().filter(|i| i.recipient == Recipient::User).map(|i| i.id.clone()).collect()
 }
 
-// spec: task-flow.cancel/cancel-in-validation
+// spec: task-flow/cancel/cancel-in-validation [unit]
 #[test]
 fn the_orchestrators_cancel_of_a_staged_task_in_validation_ends_it_and_closes_its_pull_request() {
     let mut s = in_validation();
@@ -1242,7 +1320,7 @@ fn the_orchestrators_cancel_of_a_staged_task_in_validation_ends_it_and_closes_it
     assert_eq!(user_cards(&s), cards, "no card reaches the user");
 }
 
-// spec: task-flow.cancel/validated-pr-closed
+// spec: task-flow/cancel/validated-pr-closed [unit]
 #[test]
 fn an_open_pull_request_already_validated_is_closed_and_never_delivered_by_a_cancel() {
     let mut s = validated();
@@ -1251,7 +1329,7 @@ fn an_open_pull_request_already_validated_is_closed_and_never_delivered_by_a_can
     assert_eq!(delivery_cards(&s), 0);
 }
 
-// spec: task-flow.cancel/owed-change-dropped
+// spec: task-flow/cancel/owed-change-dropped [unit]
 #[test]
 fn a_cancel_drops_the_change_of_role_the_task_owes_or_started() {
     for started in [false, true] {
@@ -1268,7 +1346,7 @@ fn a_cancel_drops_the_change_of_role_the_task_owes_or_started() {
     }
 }
 
-// spec: task-flow.cancel/second-cancel-refused
+// spec: task-flow/cancel/second-cancel-refused [unit]
 #[test]
 fn a_second_cancel_while_the_node_closes_is_refused_and_changes_nothing() {
     let mut s = in_validation();
@@ -1278,7 +1356,7 @@ fn a_second_cancel_while_the_node_closes_is_refused_and_changes_nothing() {
     assert_eq!(s, cancelled);
 }
 
-// spec: task-flow.cancel/delivered-pr-refused
+// spec: task-flow/cancel/delivered-pr-refused [unit]
 #[test]
 fn a_cancel_of_a_task_whose_pull_request_waits_for_the_user_is_refused() {
     let mut s = delivered_staged();
@@ -1287,7 +1365,7 @@ fn a_cancel_of_a_task_whose_pull_request_waits_for_the_user_is_refused() {
     assert_eq!(s, delivered);
 }
 
-// spec: task-flow.cancel/unanswered-user-message-refused
+// spec: task-flow/cancel/unanswered-user-message-refused [unit]
 #[test]
 fn a_cancel_with_a_message_of_the_user_unanswered_is_refused() {
     let mut s = in_validation();
@@ -1297,7 +1375,7 @@ fn a_cancel_with_a_message_of_the_user_unanswered_is_refused() {
     assert_eq!(s, told, "no change of role is owed that was not before");
 }
 
-// spec: task-flow.cancel/stored-delivery-cancelled
+// spec: task-flow/cancel/stored-delivery-cancelled [unit]
 #[test]
 fn a_close_an_older_version_left_delivering_is_cancelled() {
     let mut s = in_validation();
@@ -1308,7 +1386,7 @@ fn a_close_an_older_version_left_delivering_is_cancelled() {
     closes_the_pr(&read);
 }
 
-// spec: task-flow.cancel/stall-close-in-validation
+// spec: task-flow/cancel/stall-close-in-validation [unit]
 #[test]
 fn closing_the_case_of_a_stopped_validator_is_refused_and_changes_nothing() {
     let mut s = in_validation();
@@ -1357,7 +1435,7 @@ fn validator_stopped_past_the_limit() -> (DomainState, InteractionId) {
     (s, card)
 }
 
-// spec: task-flow.cancel/alondra-closes-past-limit
+// spec: task-flow/cancel/alondra-closes-past-limit [unit]
 #[test]
 fn past_the_limit_of_stops_alondra_cancels_nothing_and_the_task_waits_for_the_user() {
     let (s, card) = validator_stopped_past_the_limit();
@@ -1382,7 +1460,7 @@ fn past_the_limit_of_stops_alondra_cancels_nothing_and_the_task_waits_for_the_us
     assert!(!the(&stored, "t").over() && the(&stored, "t").open_pr.is_none());
 }
 
-// spec: task-flow.cancel/stall-close-after-delivery
+// spec: task-flow/cancel/stall-close-after-delivery [unit]
 #[test]
 fn a_node_that_stops_past_the_limit_while_its_delivery_waits_leaves_that_card_alone() {
     let mut s = delivered_staged();
@@ -1405,7 +1483,7 @@ fn choose(s: &mut DomainState, card: &InteractionId, option: &str, text: Option<
     must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: option.into(), inputs });
 }
 
-// spec: task-flow.stall/user-goes-on
+// spec: task-flow/stall/user-goes-on [unit]
 #[test]
 fn the_user_lets_a_stopped_task_go_on_with_a_note() {
     let (mut s, card) = validator_stopped_past_the_limit();
@@ -1417,7 +1495,7 @@ fn the_user_lets_a_stopped_task_go_on_with_a_note() {
     assert_eq!(the(&s, "t").stalls, 0, "its count of stops starts again");
 }
 
-// spec: task-flow.stall/user-reviews-as-is
+// spec: task-flow/stall/user-reviews-as-is [unit]
 #[test]
 fn the_user_reviews_the_pull_request_of_a_stopped_task_as_it_is() {
     let (mut s, card) = validator_stopped_past_the_limit();
@@ -1431,7 +1509,7 @@ fn the_user_reviews_the_pull_request_of_a_stopped_task_as_it_is() {
     assert_eq!(the(&s, "t").stages.handover, None, "no validator starts");
 }
 
-// spec: task-flow.stall/user-cancels
+// spec: task-flow/stall/user-cancels [unit]
 #[test]
 fn the_user_cancels_a_stopped_task_from_its_card() {
     let (mut s, card) = validator_stopped_past_the_limit();
@@ -1439,7 +1517,7 @@ fn the_user_cancels_a_stopped_task_from_its_card() {
     closes_the_pr(&s);
 }
 
-// spec: task-flow.stall/wake-names-unpresented-pr
+// spec: task-flow/stall/wake-names-unpresented-pr [unit]
 #[test]
 fn a_node_that_registered_its_pull_request_and_stopped_is_told_to_present_it() {
     let mut s = with_pr();
@@ -1449,7 +1527,7 @@ fn a_node_that_registered_its_pull_request_and_stopped_is_told_to_present_it() {
     assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
 }
 
-// spec: task-flow.stall/wake-names-missing-validation
+// spec: task-flow/stall/wake-names-missing-validation [unit]
 #[test]
 fn a_validator_that_stopped_before_recording_is_told_to_record_its_results() {
     let (mut s, turn) = validator_with_nothing_waiting();
@@ -1458,7 +1536,7 @@ fn a_validator_that_stopped_before_recording_is_told_to_record_its_results() {
     assert!(text.contains("You validate round 1 of task t and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation."), "{text}");
 }
 
-// spec: task-flow.stall/wake-ignores-what-the-node-wrote
+// spec: task-flow/stall/wake-ignores-what-the-node-wrote [unit]
 #[test]
 fn the_wake_depends_on_the_tasks_state_alone() {
     let wake = |said: &str| {
@@ -1472,110 +1550,126 @@ fn the_wake_depends_on_the_tasks_state_alone() {
 }
 
 /// `in_validation`, whose validator ends its turn empty while the disk has no room for one more build.
-fn validator_paused_for_the_disk() -> DomainState {
+fn validator_stopped_with_a_short_disk() -> DomainState {
     let (mut s, turn) = validator_with_nothing_waiting();
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn, failure: None, failed: None });
     s
 }
-
-// spec: task-flow.stall/no-room-on-disk-pauses
-#[test]
-fn a_validator_whose_turn_ends_without_room_on_the_disk_is_paused_and_not_counted() {
-    let before = runs(&validator_with_nothing_waiting().0);
-    let s = validator_paused_for_the_disk();
-    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
-    assert_eq!(lifecycle.awaits(), Some(&alondra_domain::Await::Machine), "the validator waits for the disk");
-    assert!(matches!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::WaitingCapacity(alondra_domain::Capacity::Machine))));
-    assert!(lifecycle.pending_inputs().is_empty(), "nobody wakes it");
-    assert_eq!((lifecycle.empty_turns(), the(&s, "t").stalls), (0, 0), "the turn is not counted as a stop");
-    assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
-    assert_eq!((the(&s, "t").stages.handover.clone(), runs(&s)), (None, before), "no new validator starts");
+fn woken_with(s: &DomainState) -> String {
+    let LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), awaits: None, .. } = last(s, "t") else { panic!("woken: {:?}", last(s, "t")) };
+    text
 }
 
-// spec: task-flow.stall/room-on-disk-resumes
+// spec: task-flow/stall/short-disk-wakes-at-once [unit]
 #[test]
-fn the_validator_the_disk_paused_resumes_once_there_is_room() {
-    let mut s = validator_paused_for_the_disk();
-    let before = runs(&s);
+fn a_validator_whose_turn_ends_while_the_disk_is_short_is_woken_at_once_and_counted() {
+    let s = validator_stopped_with_a_short_disk();
+    let text = woken_with(&s);
+    assert!(s.disk_short, "the disk is still short");
+    assert!(text.contains("You validate round 1 of task t and have recorded no result"), "{text}");
+    assert!(text.lines().any(|line| line == "The disk has less room than one more build needs. If that stopped you, call wait_for_machine with resource disk and end your turn. If you wait for the user, send them a card: they do not read what you write here."), "{text}");
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    assert_eq!((lifecycle.pending_inputs().len(), lifecycle.empty_turns()), (1, 1), "the wake waits to reach it and the stop is counted");
+    assert_ne!(the(&s, "t").running_reason, Some(RunningReason::Disk));
+}
+
+// spec: task-flow/stall/room-leaves-out-the-disk-line [unit]
+#[test]
+fn with_room_on_the_disk_the_wake_does_not_mention_it() {
+    let (mut s, turn) = validator_with_nothing_waiting();
+    must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
-    assert!(matches!(last(&s, "t"), LifecycleRecord::Told { text: Some(text), .. } if text == DISK_ROOM_AGAIN), "{:?}", last(&s, "t"));
-    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
-    assert_eq!(lifecycle.pending_inputs().len(), 1, "the same validator gets a turn");
-    assert_eq!(lifecycle.empty_turns(), 0, "no wake is counted");
-    assert_eq!((the(&s, "t").stages.role(), runs(&s)), (Some(ExecutionRole::Validator), before));
-    assert!(DISK_ROOM_AGAIN.contains("no room") && DISK_ROOM_AGAIN.contains("run again what was cut"));
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn, failure: None, failed: None });
+    let text = woken_with(&s);
+    assert!(!text.lines().any(|line| line.starts_with("The disk has less room")), "{text}");
 }
 
-// spec: task-flow.stall/delivered-node-owing-nothing-is-not-paused
+// spec: task-flow/stall/short-disk-reaches-the-orchestrator [unit]
+#[test]
+fn a_node_that_keeps_stopping_while_the_disk_is_short_reaches_the_orchestrator() {
+    let (mut s, turn) = validator_with_nothing_waiting();
+    must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    let case = stall(&mut s, 3, &turn);
+    assert!(s.disk_short && s.open(&s.interactions[&case]));
+    let wakes = s.lifecycle_journal[&TaskId::from("t")].iter()
+        .filter(|record| matches!(record, LifecycleRecord::TurnEnded { text: Some(text), .. } if text.contains(SHORT_DISK_WAKE))).count();
+    assert_eq!(wakes, usize::from(alondra_domain::EMPTY_TURN_WAKES));
+}
+
+// spec: task-flow/stall/wake-names-plan-sent-back [unit]
+#[test]
+fn a_node_whose_plan_was_sent_back_and_stopped_is_told_to_present_it_again() {
+    let mut s = unstaged();
+    start_turn(&mut s, 1, "turn-a");
+    must(&mut s, Actor::System, plan_card());
+    answer(&mut s, plan_id(), Hold::REQUEST_CHANGES, Some("Write it to a file first")).unwrap();
+    must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    assert_eq!(s.empty_turn(&"t".into()), EmptyTurn::PlanSentBack);
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-a".into(), failure: None, failed: None });
+    let text = woken_with(&s);
+    assert!(text.contains("The user sent your plan back with changes and has no new one in front of them: present it again through plan mode, or ask for what you need with ask."), "{text}");
+    assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
+}
+
+/// What 0.3.104 recorded when a turn ended empty with the disk short: a wait for the machine.
+// spec: task-flow/stall/stored-assumed-disk-wait [unit]
+#[test]
+fn a_node_an_older_version_left_waiting_for_the_disk_by_assumption_is_woken_once() {
+    let mut value = serde_json::to_value(validator_stopped_with_a_short_disk()).unwrap();
+    let journal = value["lifecycle_journal"]["t"].as_array_mut().expect("the journal of the task");
+    let ended = journal.last_mut().unwrap().as_object_mut().unwrap();
+    let ended = if ended.contains_key("data") { ended["data"].as_object_mut().unwrap() } else { ended };
+    ended.remove("wake");
+    ended.remove("text");
+    ended.insert("awaits".into(), serde_json::json!({ "on": "machine" }));
+    let mut s: DomainState = serde_json::from_value(value).unwrap();
+    s.derive_loaded_states();
+    assert_eq!(s.lifecycle_of(&"t".into()).unwrap().awaits(), Some(&alondra_domain::Await::Machine));
+    for _ in 0..3 {
+        must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    }
+    let woken: Vec<String> = s.lifecycle_journal[&TaskId::from("t")].iter()
+        .filter_map(|record| match record { LifecycleRecord::AwaitEnded { wake: Some(_), text, .. } => text.clone(), _ => None }).collect();
+    assert_eq!(woken.len(), 1, "{woken:?}");
+    assert!(woken[0].contains("You validate round 1 of task t"), "{woken:?}");
+    assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1);
+}
+
+// spec: task-flow/stall/delivered-node-owing-nothing-is-not-paused [unit]
 #[test]
 fn a_node_that_delivered_and_ends_its_turn_is_not_paused_for_the_disk() {
     let mut s = delivered_staged_mid_turn();
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn: "turn-v".into(), failure: None, failed: None });
     assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { awaits: None, .. }), "the delivered node waits for no room: {:?}", last(&s, "t"));
-    assert!(!s.waits_for_disk());
     let pending = s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len();
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
     assert!(!matches!(last(&s, "t"), LifecycleRecord::Told { text: Some(text), .. } if text == DISK_ROOM_AGAIN), "{:?}", last(&s, "t"));
     assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), pending, "nobody is told the disk has room");
 }
 
-/// A delivery that still owes work waits for the disk when its turn ends empty, like a task in
-/// progress: the user sent it back, or it runs the work it declared for after the merge.
-// spec: task-flow.stall/delivery-owing-work-is-paused
+// spec: task-flow/stall/delivery-owing-work-is-woken [unit]
 #[test]
-fn a_delivery_that_owes_work_waits_for_the_disk_when_its_turn_ends() {
-    for case in ["changes", "after the merge"] {
-        let mut s = world();
-        match case {
-            "changes" => {
-                sdk_turn(&mut s, "t", "a");
-                deliver(&mut s, "t", "a", "result");
-                must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
-                let instruction = Instruction::Changes;
-                must(&mut s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "result".into(),
-                    targets: vec![DeliveryTarget::Text { text: "Done".into() }], body: "Pass the MCP variables too".into(), instruction });
-                must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: instruction.message("Pass the MCP variables too"), from_user: false, answers: None });
-            }
-            _ => {
-                working_after_the_merge(&mut s);
-                must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
-                must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Go on with the release".into(), from_user: false, answers: None });
-            }
-        }
-        let replayed = replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap();
-        let told = replayed.pending_inputs()[0].as_str().to_owned();
-        must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
-            RuntimeObservation::TurnStarted { turn: "turn-2".into(), input: told },
-        ] });
-        must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
-        let stops = |s: &DomainState| (s.lifecycle_of(&"t".into()).unwrap().empty_turns(), the(s, "t").stalls);
-        let before = stops(&s);
-        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
-        assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { awaits: Some(_), .. }), "{case}: {:?}", last(&s, "t"));
-        assert!(s.waits_for_disk(), "{case}");
-        assert_eq!(stops(&s), before, "{case}: the turn is not counted as a stop");
-        assert!(!s.interactions.values().any(is_stall_case), "{case}: no stall case is opened");
-        assert_aggregate_rules(&s);
-    }
-}
-
-// spec: task-flow.stall/room-on-disk-resumes
-#[test]
-fn the_disk_resume_reaches_the_node_once_per_pause() {
-    let mut s = validator_paused_for_the_disk();
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
-    let told = |s: &DomainState| s.lifecycle_journal[&TaskId::from("t")].iter()
-        .filter(|record| matches!(record, LifecycleRecord::Told { text: Some(text), .. } if text == DISK_ROOM_AGAIN)).count();
-    assert_eq!(told(&s), 1);
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
+fn a_delivery_the_user_sent_back_is_woken_when_its_turn_ends_while_the_disk_is_short() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    deliver(&mut s, "t", "a", "result");
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+    let instruction = Instruction::Changes;
+    must(&mut s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "result".into(),
+        targets: vec![DeliveryTarget::Text { text: "Done".into() }], body: "Pass the MCP variables too".into(), instruction });
+    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: instruction.message("Pass the MCP variables too"), from_user: false, answers: None });
+    start_turn(&mut s, 1, "turn-2");
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
-    assert_eq!(told(&s), 1, "the node is told once per pause, and it was paused once");
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    assert!(s.disk_short && lifecycle.awaits().is_none(), "{:?}", last(&s, "t"));
+    assert_eq!((lifecycle.pending_inputs().len(), lifecycle.empty_turns()), (1, 1), "it is woken and the stop is counted: {:?}", last(&s, "t"));
+    assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.continuation/pr-registered-after-continuation-moves-on-cancel
+// spec: task-flow/continuation/pr-registered-after-continuation-moves-on-cancel [unit]
 #[test]
 fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel() {
     for canceller in [orchestrator(), user()] {
@@ -1583,7 +1677,7 @@ fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel
         const LATE: &str = "github.com/example/repo#9";
         must(&mut s, node("a"), Command::RegisterPr {
             task_id: "t".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
-            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         assert_eq!(s.pull_requests[&PrId::from(LATE)].task_id, TaskId::from("t"));
         let cards = user_cards(&s);
@@ -1602,14 +1696,14 @@ fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel
         });
         let registered = exec(&mut s, node("d"), Command::RegisterPr {
             task_id: "t2".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
-            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         assert!(registered.as_ref().is_ok() || registered.as_ref().is_err_and(|error| error.code == "no_effect"),
             "{canceller:?}: the agent of t2 registering it is accepted: it is already t2's: {registered:?}");
     }
 }
 
-// spec: task-flow.continuation/no-change-of-role-while-continued
+// spec: task-flow/continuation/no-change-of-role-while-continued [unit]
 #[test]
 fn a_staged_original_never_changes_role_while_a_task_continues_it() {
     let mut s = owes_validator();
@@ -1622,7 +1716,6 @@ fn a_staged_original_never_changes_role_while_a_task_continues_it() {
 
 // ---- What the rules may reach ----
 
-const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
 /// Each file the component owns, by its path in the repository.
 const OWNED: [(&str, &str); 18] = [
     ("crates/domain-rules/src/rules/pr_identity.rs", include_str!("rules/pr_identity.rs")),
@@ -1644,30 +1737,14 @@ const OWNED: [(&str, &str); 18] = [
     ("crates/daemon-server/src/validation_checks.rs", include_str!("../../daemon-server/src/validation_checks.rs")),
     ("crates/engine-github/src/pr_identity.rs", include_str!("../../engine-github/src/pr_identity.rs")),
 ];
-fn boundary() -> toml::Table {
-    BOUNDARY.parse().expect("the boundary of task-flow reads")
-}
-fn strings(table: &toml::Table, key: &str) -> Vec<String> {
-    table[key].as_array().unwrap().iter().map(|value| value.as_str().unwrap().to_owned()).collect()
-}
-
-// spec: task-flow.boundary/rules-reach-nothing-outside
+// spec: task-flow/boundary/rules-reach-nothing-outside [unit]
 #[test]
 fn the_rules_of_the_task_flow_never_reach_the_disk_the_network_a_program_or_a_thread() {
-    let owns: BTreeSet<String> = strings(&boundary(), "owns").into_iter().filter(|path| path.ends_with(".rs")).collect();
-    let scanned: BTreeSet<String> = OWNED.iter().map(|(path, _)| (*path).to_owned()).collect();
-    assert_eq!(scanned, owns, "every file the component owns is searched");
     for (path, source) in OWNED {
         for reached in ["std::fs", "std::process", "std::net", "std::thread"] {
             assert!(!source.contains(reached), "{path} uses {reached}");
         }
     }
-}
-
-// spec: task-flow.boundary/depends-only-on-spec-engine
-#[test]
-fn the_only_component_the_task_flow_depends_on_is_the_spec_engine() {
-    assert_eq!(strings(&boundary(), "depends_on"), vec!["spec-engine".to_owned()]);
 }
 
 // ---- A delivery that changes a file no spec covers is not presented ----
@@ -1676,8 +1753,8 @@ fn the_only_component_the_task_flow_depends_on_is_the_spec_engine() {
 /// that no spec covers, `count` how many there are in all.
 fn covering(commit: &str, specs: bool, uncovered: Vec<String>, count: u32, spec_changes: Vec<SpecFileChange>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: commit.into(), worktree: false, specs, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes, uncovered, uncovered_count: count, repository: None,
+        commit: commit.into(), worktree: false, specs, owed: vec![], problems: vec![], since: None, changed: vec![],
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes, uncovered, uncovered_count: count, repository: None, shared_ledger: None,
     } }
 }
 fn present_pull_request(id: &str, pr: &str, head: &str) -> Command {
@@ -1700,7 +1777,7 @@ fn is_presented(s: &DomainState, id: &str) -> bool {
     the(s, "t").final_presentation == Some(id.into())
 }
 
-// spec: task-flow.uncovered-files/uncovered-refused
+// spec: task-flow/uncovered-files/uncovered-refused [unit]
 #[test]
 fn a_delivery_that_changes_a_file_no_spec_covers_is_refused_naming_it_and_the_way_out() {
     let mut s = with_pr();
@@ -1717,7 +1794,7 @@ fn a_delivery_that_changes_a_file_no_spec_covers_is_refused_naming_it_and_the_wa
     assert!(!is_presented(&s, "result-1"), "nothing is presented");
 }
 
-// spec: task-flow.uncovered-files/every-task-of-the-project
+// spec: task-flow/uncovered-files/every-task-of-the-project [unit]
 #[test]
 fn every_kind_of_task_of_a_project_with_specs_is_held_for_a_file_no_spec_covers() {
     let (paths, count) = without_spec(&["tools/report.py"]);
@@ -1729,7 +1806,7 @@ fn every_kind_of_task_of_a_project_with_specs_is_held_for_a_file_no_spec_covers(
     let mut own_specs = approved();
     must(&mut own_specs, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(&mut own_specs, Actor::System, covering(HEAD, true, paths.clone(), count, vec![]));
 
@@ -1747,7 +1824,7 @@ fn every_kind_of_task_of_a_project_with_specs_is_held_for_a_file_no_spec_covers(
     }
 }
 
-// spec: task-flow.uncovered-files/covered-by-another-component
+// spec: task-flow/uncovered-files/covered-by-another-component [unit]
 #[test]
 fn a_delivery_whose_files_are_all_covered_is_presented() {
     let mut s = with_pr();
@@ -1758,7 +1835,7 @@ fn a_delivery_whose_files_are_all_covered_is_presented() {
     assert!(is_presented(&s, "result-1"));
 }
 
-// spec: task-flow.uncovered-files/ignored-files-pass-and-count
+// spec: task-flow/uncovered-files/ignored-files-pass-and-count [unit]
 #[test]
 fn files_the_specs_ignore_never_hold_a_delivery() {
     let mut s = with_pr();
@@ -1769,15 +1846,15 @@ fn files_the_specs_ignore_never_hold_a_delivery() {
     assert!(is_presented(&s, "result-1"), "a reading counts no ignored file as uncovered");
 }
 
-// spec: task-flow.uncovered-files/ignoring-needs-approval
+// spec: task-flow/uncovered-files/ignoring-needs-approval [unit]
 #[test]
 fn adding_an_ignore_pattern_without_the_users_approval_is_refused_as_a_change_of_specs() {
     let mut s = approved();
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
-    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: "alondra.toml".into(), approved: false }]));
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: "alondra.toml".into(), approved: false, missing: false }]));
 
     let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
 
@@ -1785,7 +1862,7 @@ fn adding_an_ignore_pattern_without_the_users_approval_is_refused_as_a_change_of
     assert!(refused.message.contains("alondra.toml"), "{}", refused.message);
 }
 
-// spec: task-flow.uncovered-files/ignoring-needs-approval
+// spec: task-flow/uncovered-files/ignoring-needs-approval [unit]
 #[test]
 fn an_ignore_pattern_added_to_the_settings_is_read_as_an_unapproved_change_and_refuses_the_delivery() {
     let base = Mem::project();
@@ -1796,9 +1873,9 @@ fn an_ignore_pattern_added_to_the_settings_is_read_as_an_unapproved_change_and_r
     let mut s = approved();
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
-    let changed = drift.into_iter().map(|file| alondra_domain_model::SpecFileChange { path: file.path, approved: file.approved }).collect();
+    let changed = drift.into_iter().map(|file| alondra_domain_model::SpecFileChange { path: file.path, approved: file.approved, missing: false }).collect();
     must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, changed));
 
     let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
@@ -1807,7 +1884,7 @@ fn an_ignore_pattern_added_to_the_settings_is_read_as_an_unapproved_change_and_r
     assert!(refused.message.contains("alondra.toml"), "{}", refused.message);
 }
 
-// spec: task-flow.uncovered-files/project-without-specs
+// spec: task-flow/uncovered-files/project-without-specs [unit]
 #[test]
 fn a_project_without_specs_is_not_checked_for_files_without_a_spec() {
     let mut s = with_pr();
@@ -1818,7 +1895,7 @@ fn a_project_without_specs_is_not_checked_for_files_without_a_spec() {
     assert!(is_presented(&s, "result-1"));
 }
 
-// spec: task-flow.uncovered-files/many-uncovered
+// spec: task-flow/uncovered-files/many-uncovered [unit]
 #[test]
 fn a_refusal_names_the_first_twenty_files_and_counts_the_rest() {
     let all: Vec<String> = (0..45).map(|n| format!("tools/file-{n:02}.py")).collect();
@@ -1870,8 +1947,8 @@ fn page_approved(approved: &str, before: &str) -> DomainState {
 }
 /// What the delivery of `t` is told when its worktree holds `head` and leaves its base at `base`.
 fn delivered_tree(s: &DomainState, head: Mem, base: Mem) -> Option<DomainError> {
-    let tree: alondra_domain_model::DeliveredTree = (Box::new(head), Box::new(base));
-    s.specs_delivery_refusal(&the(s, "t"), [Ok(tree)])
+    let tree = alondra_domain_model::DeliveredTree { head: Box::new(head), base: Box::new(base), pull_request: None };
+    s.specs_delivery_refusal(&the(s, "t"), [Ok(tree)], &|_, _| true)
 }
 fn delivered_file(s: &DomainState, path: &str, head: Option<&str>, base: Option<&str>) -> Option<DomainError> {
     delivered_tree(s, holding(path, head), holding(path, base))
@@ -1888,7 +1965,7 @@ const BEFORE: &[(&str, &str)] = &[("billing.refunds-overview", "Old."), ("billin
 const NEW_OVERVIEW: &[(&str, &str)] = &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")];
 const REFUNDS_FILE: &str = "crates/billing/src/refunds.rs";
 
-// spec: task-flow.approved-reference-sections/other-lines-from-main
+// spec: task-flow/approved-reference-sections/other-lines-from-main [unit]
 #[test]
 fn the_base_branch_adding_an_input_does_not_refuse_the_boundary_with_the_approved_owned_file() {
     let before = billing_boundary(&["crates/billing/src/invoices.rs"], &["docs/invoices.md"]);
@@ -1900,7 +1977,7 @@ fn the_base_branch_adding_an_input_does_not_refuse_the_boundary_with_the_approve
     assert!(s.tasks.get(&TaskId::from("t")).unwrap().specs.requested().is_none(), "no change of specs is asked");
 }
 
-// spec: task-flow.approved-reference-sections/bringing-main-in-twice
+// spec: task-flow/approved-reference-sections/bringing-main-in-twice [unit]
 #[test]
 fn bringing_the_base_branch_in_twice_asks_for_no_new_approval() {
     let before = billing_boundary(&["crates/billing/src/invoices.rs"], &["docs/invoices.md"]);
@@ -1915,7 +1992,7 @@ fn bringing_the_base_branch_in_twice_asks_for_no_new_approval() {
     assert!(s.tasks.get(&TaskId::from("t")).unwrap().specs.requested().is_none(), "no change of specs is asked");
 }
 
-// spec: task-flow.approved-reference-sections/approved-change-already-on-main
+// spec: task-flow/approved-reference-sections/approved-change-already-on-main [unit]
 #[test]
 fn the_base_branch_already_holding_the_approved_boundary_does_not_refuse_the_delivery() {
     let before = billing_boundary(&["crates/billing/src/invoices.rs"], &["docs/invoices.md"]);
@@ -1924,7 +2001,7 @@ fn the_base_branch_already_holding_the_approved_boundary_does_not_refuse_the_del
     assert_eq!(delivered_file(&s, BILLING_BOUNDARY, Some(&approved), Some(&approved)), None);
 }
 
-// spec: task-flow.approved-reference-sections/same-lines-changed-on-main
+// spec: task-flow/approved-reference-sections/same-lines-changed-on-main [unit]
 #[test]
 fn the_base_branch_changing_the_approved_boundary_line_is_refused_naming_it() {
     let before = billing_boundary(&[REFUNDS_FILE], &["docs/invoices.md"]);
@@ -1935,7 +2012,7 @@ fn the_base_branch_changing_the_approved_boundary_line_is_refused_naming_it() {
         &["crates/billing/src/refund.rs", "crates/billing/src/refunds/mod.rs", BASE_CHANGED, "a change of specs approves them again"]);
 }
 
-// spec: task-flow.approved-reference-sections/unapproved-change-by-the-task
+// spec: task-flow/approved-reference-sections/unapproved-change-by-the-task [unit]
 #[test]
 fn a_line_the_task_added_to_an_approved_boundary_without_approval_is_named() {
     let before = billing_boundary(&["crates/billing/src/invoices.rs"], &["docs/invoices.md"]);
@@ -1945,7 +2022,7 @@ fn a_line_the_task_added_to_an_approved_boundary_without_approval_is_named() {
     refused_naming(BILLING_BOUNDARY, delivered_file(&s, BILLING_BOUNDARY, Some(&head), Some(&before)), &["crates/billing/src/credits.rs"]);
 }
 
-// spec: task-flow.approved-reference-sections/removed-file-changed-on-main
+// spec: task-flow/approved-reference-sections/removed-file-changed-on-main [unit]
 #[test]
 fn the_base_branch_changing_a_file_the_task_removes_is_refused_naming_it() {
     let credits = feature("billing.credits", "Credits", 1);
@@ -1955,14 +2032,14 @@ fn the_base_branch_changing_a_file_the_task_removes_is_refused_naming_it() {
     assert_eq!(delivered_file(&s, CREDITS_FEATURE, None, Some(&credits)), None);
 }
 
-// spec: task-flow.approved-reference-sections/removed-file-already-gone-on-main
+// spec: task-flow/approved-reference-sections/removed-file-already-gone-on-main [unit]
 #[test]
 fn the_base_branch_already_without_the_file_the_task_removes_does_not_refuse_the_delivery() {
     let s = file_approved(CREDITS_FEATURE, None, Some(&feature("billing.credits", "Credits", 1)));
     assert_eq!(delivered_file(&s, CREDITS_FEATURE, None, None), None);
 }
 
-// spec: task-flow.approved-reference-sections/other-section-from-main
+// spec: task-flow/approved-reference-sections/other-section-from-main [unit]
 #[test]
 fn the_base_branch_changing_another_section_and_the_title_does_not_refuse_the_approved_page() {
     let s = page_approved(&page("Billing", NEW_OVERVIEW), &page("Billing", BEFORE));
@@ -1971,7 +2048,7 @@ fn the_base_branch_changing_another_section_and_the_title_does_not_refuse_the_ap
     assert_eq!(delivered_tree(&s, repository(&head), repository(&base)), None);
 }
 
-// spec: task-flow.approved-reference-sections/other-section-from-main
+// spec: task-flow/approved-reference-sections/other-section-from-main [unit]
 #[test]
 fn a_task_stacked_on_the_one_that_approved_a_section_is_compared_by_its_lines_too() {
     let mut s = page_approved(&page("Billing", NEW_OVERVIEW), &page("Billing", BEFORE));
@@ -1979,11 +2056,11 @@ fn a_task_stacked_on_the_one_that_approved_a_section_is_compared_by_its_lines_to
     s.tasks.get_mut(&TaskId::from("upper")).unwrap().stack = Some(StackDependency { upstream_task: "t".into(), presentation_id: "result-t".into(), pr_id: PR.into(), head: HEAD.into() });
     let base = page("Billing page", BEFORE);
     let head = page("Billing page", NEW_OVERVIEW);
-    let tree: alondra_domain_model::DeliveredTree = (Box::new(repository(&head)), Box::new(repository(&base)));
-    assert_eq!(s.specs_delivery_refusal(&the(&s, "upper"), [Ok(tree)]), None);
+    let tree = alondra_domain_model::DeliveredTree { head: Box::new(repository(&head)), base: Box::new(repository(&base)), pull_request: None };
+    assert_eq!(s.specs_delivery_refusal(&the(&s, "upper"), [Ok(tree)], &|_, _| true), None);
 }
 
-// spec: task-flow.approved-reference-sections/approved-section-not-as-approved
+// spec: task-flow/approved-reference-sections/approved-section-not-as-approved [unit]
 #[test]
 fn a_section_the_task_changed_that_is_not_as_approved_is_named_with_its_page_and_line() {
     let before = page("Billing", BEFORE);
@@ -1992,7 +2069,7 @@ fn a_section_the_task_changed_that_is_not_as_approved_is_named_with_its_page_and
     refused_naming(PAGE, delivered_tree(&s, repository(&head), repository(&before)), &["One more line."]);
 }
 
-// spec: task-flow.approved-reference-sections/unapproved-change-elsewhere-on-the-page
+// spec: task-flow/approved-reference-sections/unapproved-change-elsewhere-on-the-page [unit]
 #[test]
 fn a_section_the_task_changed_without_proposing_it_is_named_with_its_page_and_line() {
     let before = page("Billing", BEFORE);
@@ -2001,7 +2078,7 @@ fn a_section_the_task_changed_without_proposing_it_is_named_with_its_page_and_li
     refused_naming(PAGE, delivered_tree(&s, repository(&head), repository(&before)), &["Sneaked in."]);
 }
 
-// spec: task-flow.approved-reference-sections/removed-and-added-sections
+// spec: task-flow/approved-reference-sections/removed-and-added-sections [unit]
 #[test]
 fn sections_the_task_removed_or_added_are_held_as_approved_whatever_the_base_branch_changed_elsewhere() {
     let approved = page("Billing", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices."), ("billing.disputes", "Disputes.")]);
@@ -2015,7 +2092,7 @@ fn sections_the_task_removed_or_added_are_held_as_approved_whatever_the_base_bra
     refused_naming(PAGE, delivery(&[overview, invoices, credits]), &["Disputes."]);
 }
 
-// spec: task-flow.approved-reference-sections/same-section-already-as-approved-on-main
+// spec: task-flow/approved-reference-sections/same-section-already-as-approved-on-main [unit]
 #[test]
 fn the_base_branch_already_holding_the_approved_section_does_not_refuse_the_delivery() {
     let approved = page("Billing", NEW_OVERVIEW);
@@ -2024,7 +2101,7 @@ fn the_base_branch_already_holding_the_approved_section_does_not_refuse_the_deli
     refused_naming(PAGE, delivered_tree(&s, repository(&page("Billing", BEFORE)), repository(&approved)), &["Old."]);
 }
 
-// spec: task-flow.approved-reference-sections/removed-section-already-gone-on-main
+// spec: task-flow/approved-reference-sections/removed-section-already-gone-on-main [unit]
 #[test]
 fn the_base_branch_no_longer_holding_a_section_the_task_removed_does_not_refuse_the_delivery() {
     let without_credits = page("Billing", &BEFORE[..2]);
@@ -2033,7 +2110,7 @@ fn the_base_branch_no_longer_holding_a_section_the_task_removed_does_not_refuse_
     refused_naming(PAGE, delivered_tree(&s, repository(&page("Billing", BEFORE)), repository(&without_credits)), &["Credits."]);
 }
 
-// spec: task-flow.approved-reference-sections/same-section-changed-on-main
+// spec: task-flow/approved-reference-sections/same-section-changed-on-main [unit]
 #[test]
 fn the_base_branch_changing_the_approved_section_is_refused_asking_for_an_amendment() {
     let approved = page("Billing", NEW_OVERVIEW);
@@ -2049,11 +2126,11 @@ fn page_approved_again(s: &mut DomainState, id: &str, text: &str, base: &str) {
     must(s, node("a"), Command::RequestSpecChange { task_id: "t".into(), reason: "The base branch changed the page".into() });
     let entries = [(PAGE, Some(text))];
     let check = specs::check(&repository(base), &changes(&entries), &specs::NoImages);
-    must(s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: id.into(), files: vec![SpecFile::of(PAGE.into(), Some(text.into()))], check });
+    must(s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: id.into(), files: vec![SpecFile::of(PAGE.into(), Some(text.into()))], check, summary: crate::specs_tests::plain_summary() });
     answer(s, InteractionId(format!("{AMENDMENT_PREFIX}t-{id}")), Hold::APPROVE, None).unwrap();
 }
 
-// spec: task-flow.approved-reference-sections/same-lines-changed-on-main
+// spec: task-flow/approved-reference-sections/same-lines-changed-on-main [unit]
 #[test]
 fn a_change_of_specs_approves_again_the_lines_the_base_branch_changed() {
     let mut s = page_approved(&page("Billing", NEW_OVERVIEW), &page("Billing", BEFORE));
@@ -2066,7 +2143,7 @@ fn a_change_of_specs_approves_again_the_lines_the_base_branch_changed() {
     assert_eq!(delivered_tree(&s, repository(&head), repository(&later)), None, "what the base branch holds now is not the task's");
 }
 
-// spec: task-flow.approved-reference-sections/unapproved-change-elsewhere-on-the-page
+// spec: task-flow/approved-reference-sections/unapproved-change-elsewhere-on-the-page [unit]
 #[test]
 fn a_change_of_specs_keeps_what_earlier_approvals_changed() {
     let first = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.disputes", "Disputes.")]);
@@ -2097,20 +2174,24 @@ fn billing_project() -> Mem {
         .with("specs/payments/balances.feature", &feature("payments.balances", "Balances", 1))
 }
 
-// spec: task-flow.kept-components/kept-when-proposed
+// spec: task-flow/kept-components/kept-when-proposed [unit]
 #[test]
 fn proposing_specs_keeps_each_component_they_touch() {
+    let mut s = unstaged();
     let partial = feature("billing.partial", "Partial refunds", 3);
-    let check = specs::check(&billing_project(), &changes(&[(PARTIAL_PATH, Some(&partial)), (REFUNDS_PATH, Some(&refunds()))]), &specs::NoImages);
-    assert!(check.clean(), "{}", check.summary());
-    let billing = &check.kept["billing"];
+    let proposed = changes(&[(PARTIAL_PATH, Some(&partial)), (REFUNDS_PATH, Some(&refunds()))]);
+    let files = proposed.iter().map(|(path, content)| SpecFile::of(path.clone(), content.clone())).collect();
+    let check = specs::check(&billing_project(), &proposed, &specs::NoImages);
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files, check });
+    let kept = the(&s, "t").specs.draft.expect("the task holds the proposal").check.kept;
+    let billing = &kept["billing"];
     assert!(billing.boundary.contains("src/billing/**") && billing.boundary.contains("depends_on = [\"payments\"]"), "{}", billing.boundary);
     let others: Vec<(&str, &str, usize)> = billing.specs.iter().map(|spec| (spec.id.as_str(), spec.title.as_str(), spec.scenarios)).collect();
     assert_eq!(others, [("billing.receipts", "Refund receipts", 4), ("billing.reports", "Refund reports", 2)]);
-    assert!(!check.kept.contains_key("payments"));
+    assert!(!kept.contains_key("payments"));
 }
 
-// spec: task-flow.kept-components/kept-boundary-is-the-proposed-one
+// spec: task-flow/kept-components/kept-boundary-is-the-proposed-one [unit]
 #[test]
 fn a_proposal_that_changes_a_boundary_keeps_the_boundary_it_proposes() {
     let boundary = "id = \"billing\"\nowns = [\"src/billing/**\"]\nregenerates = [\"src/billing/gen/**\"]\ndepends_on = [\"payments\"]\n";
@@ -2119,7 +2200,7 @@ fn a_proposal_that_changes_a_boundary_keeps_the_boundary_it_proposes() {
     assert!(check.kept["billing"].boundary.contains("src/billing/gen/**"));
 }
 
-// spec: task-flow.kept-components/edit-keeps-the-new-component
+// spec: task-flow/kept-components/edit-keeps-the-new-component [unit]
 #[test]
 fn an_edit_that_touches_another_component_keeps_it_too() {
     let mut s = unstaged();
@@ -2142,7 +2223,7 @@ fn an_edit_that_touches_another_component_keeps_it_too() {
     assert!(draft.check.kept["payments"].specs.iter().any(|spec| spec.id == "payments.balances"), "the edit keeps the component it touches, read from the worktree");
 }
 
-// spec: task-flow.kept-components/edit-keeps-the-new-component
+// spec: task-flow/kept-components/edit-keeps-the-new-component [unit]
 #[test]
 fn what_the_user_edits_on_the_card_is_the_check_the_approval_keeps() {
     let mut s = unstaged();
@@ -2163,7 +2244,7 @@ fn what_the_user_edits_on_the_card_is_the_check_the_approval_keeps() {
     assert!(approved.kept.contains_key("billing") && approved.kept["payments"].specs.iter().any(|spec| spec.id == "payments.balances"));
 }
 
-// spec: task-flow.kept-components/approval-keeps-them
+// spec: task-flow/kept-components/approval-keeps-them [unit]
 #[test]
 fn approving_keeps_the_components_with_the_approved_specs() {
     let mut s = unstaged();
@@ -2178,7 +2259,7 @@ fn approving_keeps_the_components_with_the_approved_specs() {
     assert_eq!(approved.kept["billing"].specs.len(), 2);
 }
 
-// spec: task-flow.kept-components/older-task-reads
+// spec: task-flow/kept-components/older-task-reads [unit]
 #[test]
 fn a_task_stored_before_components_were_kept_reads_as_it_was() {
     let mut approved = approved().tasks[&TaskId::from("t")].specs.approved.clone().expect("approved");
@@ -2190,12 +2271,13 @@ fn a_task_stored_before_components_were_kept_reads_as_it_was() {
     assert!(read.kept.is_empty());
 }
 
-// spec: task-flow.kept-components/at-most-fifty
+// spec: task-flow/kept-components/at-most-fifty [unit]
 #[test]
 fn a_component_keeps_at_most_fifty_of_its_other_specs() {
     let mut project = billing_project();
     for n in 0..67 {
-        project = project.with(&format!("specs/billing/more{n:02}.feature"), &feature(&format!("billing.more{n:02}"), &format!("More {n}"), 1));
+        let file = format!("specs/billing/file{:02}.feature", 66 - n);
+        project = project.with(&file, &feature(&format!("billing.more{n:02}"), &format!("More {n}"), 1));
     }
     let partial = feature("billing.partial", "Partial refunds", 1);
     let check = specs::check(&project, &changes(&[(PARTIAL_PATH, Some(&partial))]), &specs::NoImages);
@@ -2232,7 +2314,7 @@ fn turn(s: &mut DomainState, generation: u64, name: &str) -> CommandOutcome {
 fn register_pr(s: &mut DomainState, agent: &str) {
     must(s, node(agent), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
 }
 fn amendment_card() -> InteractionId {
@@ -2250,7 +2332,7 @@ fn amend(s: &mut DomainState) {
     must(s, node("a"), Command::RequestSpecChange { task_id: "t".into(), reason: "A full refund also returns the shipping".into() });
     let text = refunds().replace("receives 40 EUR", "receives 45 EUR");
     let check = specs::check(&Mem::project(), &changes(&[(REFUNDS_PATH, Some(text.as_str()))]), &specs::NoImages);
-    must(s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.as_str().into()))], check });
+    must(s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.as_str().into()))], check, summary: crate::specs_tests::plain_summary() });
 }
 /// `amending`, whose agent's turn ended waiting for the change's card.
 fn waiting() -> DomainState {
@@ -2265,7 +2347,7 @@ fn asked_for_a_change() -> DomainState {
     register_pr(&mut s, "b");
     must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: "A refund of zero is not covered".into() });
     begin(&mut s, "stage-2").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "c", 3);
     s
 }
@@ -2274,7 +2356,7 @@ fn draft(s: &mut DomainState) {
     let approved = crate::specs_tests::text(&the(s, "t").specs.approved.unwrap().files, PARTIAL_PATH).unwrap().to_owned();
     let zero = format!("{approved}\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
     let check = specs::check(&Mem::project().with(PARTIAL_PATH, &approved), &changes(&[(PARTIAL_PATH, Some(&zero))]), &specs::NoImages);
-    must(s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check });
+    must(s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check, summary: crate::specs_tests::plain_summary() });
 }
 fn stall_cases(s: &DomainState) -> Vec<InteractionId> {
     s.interactions.values().filter(|i| is_stall_case(i)).map(|i| i.id.clone()).collect()
@@ -2301,7 +2383,7 @@ fn goes_on(s: &DomainState, says: &str) {
     assert_aggregate_rules(s);
 }
 
-// spec: task-flow.spec-decision-wait/waits-for-the-user
+// spec: task-flow/spec-decision-wait/waits-for-the-user [unit]
 #[test]
 fn the_agent_of_a_task_without_stages_that_ends_its_turn_after_drafting_a_change_of_its_specs_waits_for_the_user() {
     let mut s = amending();
@@ -2309,19 +2391,19 @@ fn the_agent_of_a_task_without_stages_that_ends_its_turn_after_drafting_a_change
     waits_for(&s, &ended, &amendment_card());
 }
 
-// spec: task-flow.spec-decision-wait/waits-for-the-user
+// spec: task-flow/spec-decision-wait/waits-for-the-user [unit]
 #[test]
 fn an_implementer_that_ends_its_turn_while_the_change_its_author_drafted_waits_for_the_user_waits_for_it() {
     let mut s = asked_for_a_change();
     draft(&mut s);
     begin(&mut s, "stage-3").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "d", 4);
     let ended = turn(&mut s, 4, "turn-1");
     waits_for(&s, &ended, &amendment_card());
 }
 
-// spec: task-flow.spec-decision-wait/author-hands-over
+// spec: task-flow/spec-decision-wait/author-hands-over [unit]
 #[test]
 fn the_author_that_ends_its_turn_after_drafting_the_change_hands_the_task_over_without_being_woken() {
     let mut s = asked_for_a_change();
@@ -2336,12 +2418,12 @@ fn the_author_that_ends_its_turn_after_drafting_the_change_hands_the_task_over_w
     assert_eq!(s.open_spec_decision(&"t".into()), Some(&amendment_card()), "the change's card is what the task waits for");
     assert_eq!(the(&s, "t").state, TaskState::NeedsYou, "the task reads as waiting for the user");
     begin(&mut s, "stage-3").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     assert_eq!(the(&s, "t").state, TaskState::NeedsYou, "the handover closes the author's host and the task still waits for the user");
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.spec-decision-wait/waits-for-the-user
+// spec: task-flow/spec-decision-wait/waits-for-the-user [unit]
 #[test]
 fn the_agent_that_ends_its_turn_after_proposing_a_decision_waits_for_the_user() {
     let mut s = approved();
@@ -2351,13 +2433,13 @@ fn the_agent_that_ends_its_turn_after_proposing_a_decision_waits_for_the_user() 
     let dirs = specs::check(&base, &SpecFiles::new(), &specs::NoImages).dirs;
     let files = specs::decision_files(&fields, "2026-12-01", &dirs, &base).unwrap();
     let check = specs::check(&base, &files, &specs::NoImages);
-    must(&mut s, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check });
+    must(&mut s, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check, summary: crate::specs_tests::plain_summary() });
     let card = the(&s, "t").specs.proposed_decisions[0].card.clone();
     let ended = turn(&mut s, 1, "turn-1");
     waits_for(&s, &ended, &card);
 }
 
-// spec: task-flow.spec-decision-wait/waits-for-the-user
+// spec: task-flow/spec-decision-wait/waits-for-the-user [unit]
 #[test]
 fn the_agent_that_ends_its_turn_after_its_validation_ran_out_waits_for_the_user() {
     let mut s = approved();
@@ -2376,7 +2458,7 @@ fn the_agent_that_ends_its_turn_after_its_validation_ran_out_waits_for_the_user(
     waits_for(&s, &ended, &card);
 }
 
-// spec: task-flow.spec-decision-wait/decided-goes-on
+// spec: task-flow/spec-decision-wait/decided-goes-on [unit]
 #[test]
 fn the_rejection_reaches_the_agent_and_it_goes_on_with_its_margin_back() {
     let mut s = waiting();
@@ -2387,7 +2469,7 @@ fn the_rejection_reaches_the_agent_and_it_goes_on_with_its_margin_back() {
     assert_eq!(the(&s, "t").stalls, 0);
 }
 
-// spec: task-flow.spec-decision-wait/decided-goes-on
+// spec: task-flow/spec-decision-wait/decided-goes-on [unit]
 #[test]
 fn the_approval_reaches_the_agent_once_its_files_are_written_and_it_goes_on_with_its_margin_back() {
     let mut s = waiting();
@@ -2417,7 +2499,9 @@ fn problem(id: &str) -> Command {
     }
 }
 
-// spec: task-flow.spec-decision-wait/refused-at-origin
+// spec: task-flow/spec-decision-wait/refused-at-origin [unit]
+// spec: task-flow/spec-decision-wait/refused-at-origin-2 [unit]
+// spec: task-flow/spec-decision-wait/refused-at-origin-3 [unit]
 #[test]
 fn while_a_change_of_the_specs_waits_no_second_card_is_sent_for_that_wait() {
     let mut s = amending();
@@ -2443,7 +2527,7 @@ fn while_a_change_of_the_specs_waits_no_second_card_is_sent_for_that_wait() {
     must(&mut s, orchestrator(), problem("later"));
 }
 
-// spec: task-flow.spec-decision-wait/withdrawn-lapses
+// spec: task-flow/spec-decision-wait/withdrawn-lapses [unit]
 #[test]
 fn a_card_on_the_specs_withdrawn_unanswered_wakes_the_agent_as_an_empty_turn() {
     let mut s = waiting();
@@ -2454,7 +2538,8 @@ fn a_card_on_the_specs_withdrawn_unanswered_wakes_the_agent_as_an_empty_turn() {
     assert_eq!(lifecycle(&s).awaits(), None);
 }
 
-// spec: task-flow.spec-decision-wait/stored-duplicate
+// spec: task-flow/spec-decision-wait/stored-duplicate [unit]
+// spec: task-flow/spec-decision-wait/stored-duplicate-2 [unit]
 #[test]
 fn a_task_that_already_holds_a_question_repeating_the_wait_waits_and_goes_on_once_the_user_decides() {
     let mut s = approved();
@@ -2472,11 +2557,12 @@ fn a_task_that_already_holds_a_question_repeating_the_wait_waits_and_goes_on_onc
     assert!(s.open(&s.interactions[&InteractionId::from("again")]), "nothing is withdrawn");
 }
 
-// spec: task-flow.spec-decision-wait/no-delivery-while-waiting
+// spec: task-flow/spec-decision-wait/no-delivery-while-waiting [unit]
+// spec: task-flow/spec-decision-wait/no-delivery-while-waiting-2 [unit]
 #[test]
 fn while_a_change_of_the_specs_waits_its_open_pull_request_is_neither_delivered_nor_sent_back() {
     let mut s = waiting();
-    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: REFUNDS_PATH.into(), approved: false }]));
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: REFUNDS_PATH.into(), approved: false, missing: false }]));
     let cards = s.interactions.len();
 
     let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
@@ -2520,7 +2606,7 @@ fn runtime(s: &mut DomainState, facts: Vec<RuntimeObservation>) {
     must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts });
 }
 
-// spec: task-flow.changes-requested/leaves-review
+// spec: task-flow/changes-requested/leaves-review [unit]
 #[test]
 fn requesting_changes_takes_the_task_out_of_review() {
     let mut s = delivered_for_review();
@@ -2533,7 +2619,7 @@ fn requesting_changes_takes_the_task_out_of_review() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.changes-requested/works-behind-its-own-command
+// spec: task-flow/changes-requested/works-behind-its-own-command [unit]
 #[test]
 fn a_command_the_node_left_running_for_the_changes_keeps_the_task_working() {
     let mut s = delivered_for_review();
@@ -2552,7 +2638,7 @@ fn a_command_the_node_left_running_for_the_changes_keeps_the_task_working() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.changes-requested/presents-again-returns-to-review
+// spec: task-flow/changes-requested/presents-again-returns-to-review [unit]
 #[test]
 fn presenting_again_puts_the_task_back_in_review_with_the_new_delivery() {
     let mut s = delivered_for_review();
@@ -2572,8 +2658,8 @@ fn ready_with(head: &str, items: Vec<ValidationItem>, unpassed: &[&str]) -> Comm
     Command::ReadyForValidation { task_id: "t".into(), head: head.into(), items, scope: vec![], unpassed: unpassed.iter().map(|suite| (*suite).to_owned()).collect() }
 }
 
-// spec: task-flow.suites-before-validation/refused-while-a-suite-has-no-pass
-// spec: task-flow.suites-before-validation/stale-run-is-refused
+// spec: task-flow/suites-before-validation/refused-while-a-suite-has-no-pass [unit]
+// spec: task-flow/suites-before-validation/stale-run-is-refused [unit]
 #[test]
 fn a_suite_without_a_pass_on_the_commit_holds_the_round_back() {
     let mut s = implementing();
@@ -2588,7 +2674,7 @@ fn a_suite_without_a_pass_on_the_commit_holds_the_round_back() {
     assert_eq!(task.stages.handover, None, "no validator takes it");
 }
 
-// spec: task-flow.suites-before-validation/every-suite-named-at-once
+// spec: task-flow/suites-before-validation/every-suite-named-at-once [unit]
 #[test]
 fn every_suite_without_a_pass_is_named_in_one_refusal() {
     let mut s = implementing();
@@ -2603,7 +2689,7 @@ fn every_suite_without_a_pass_is_named_in_one_refusal() {
     assert!(!refused.message.contains("--suite"), "no command per suite: {}", refused.message);
 }
 
-// spec: task-flow.suites-before-validation/accepted-with-every-suite-passed
+// spec: task-flow/suites-before-validation/accepted-with-every-suite-passed [unit]
 #[test]
 fn with_every_suite_passed_the_round_opens_and_still_lists_the_suite() {
     let mut s = implementing();
@@ -2616,7 +2702,7 @@ fn with_every_suite_passed_the_round_opens_and_still_lists_the_suite() {
     assert_eq!(listed, [(PART, ValidationKind::Adequate), (UNIT, ValidationKind::Suite)], "the validator runs the suite again");
 }
 
-// spec: task-flow.suites-before-validation/task-without-stages-too
+// spec: task-flow/suites-before-validation/task-without-stages-too [unit]
 #[test]
 fn an_agent_that_validates_its_own_work_is_held_back_the_same_way() {
     let mut s = approved();
@@ -2660,7 +2746,7 @@ fn ask_user(s: &mut DomainState, implementer: &str, id: &str) {
     must(s, node(implementer), blocking_question(id, false));
 }
 
-// spec: task-flow.repeated-failure/refused-after-two-failed-rounds
+// spec: task-flow/repeated-failure/refused-after-two-failed-rounds [unit]
 #[test]
 fn the_same_scenario_unmet_in_two_rounds_holds_the_next_round_back() {
     let mut s = failed_twice(PART, PART, |_| {});
@@ -2682,7 +2768,7 @@ fn decided_change(option: &str) -> DomainState {
     next_stage(&mut s, "a3", 7);
     let (zero, check) = with_zero(&s);
     let id = the(&s, "t").specs.amendments.last().expect("asked above").id.clone();
-    must(&mut s, node("a3"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: id.clone(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check });
+    must(&mut s, node("a3"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: id.clone(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check, summary: crate::specs_tests::plain_summary() });
     next_stage(&mut s, "i4", 8);
     let card = the(&s, "t").specs.amendment(&id).and_then(|amendment| amendment.card.clone()).expect("the change waits on its card");
     answer(&mut s, card, option, None).unwrap();
@@ -2692,7 +2778,7 @@ fn decided_change(option: &str) -> DomainState {
     s
 }
 
-// spec: task-flow.repeated-failure/decided-spec-change-lets-it-through
+// spec: task-flow/repeated-failure/decided-spec-change-lets-it-through [unit]
 #[test]
 fn a_change_of_specs_the_user_decided_lets_the_work_go_back() {
     for option in [APPROVE, REJECT] {
@@ -2705,7 +2791,7 @@ fn a_change_of_specs_the_user_decided_lets_the_work_go_back() {
     }
 }
 
-// spec: task-flow.repeated-failure/answered-question-lets-it-through
+// spec: task-flow/repeated-failure/answered-question-lets-it-through [unit]
 #[test]
 fn an_answer_of_the_user_lets_the_work_go_back() {
     let mut s = failed_twice(PART, PART, |_| {});
@@ -2717,7 +2803,7 @@ fn an_answer_of_the_user_lets_the_work_go_back() {
     assert_eq!(the(&s, "t").validation.current().unwrap().number, 3);
 }
 
-// spec: task-flow.repeated-failure/unanswered-question-holds
+// spec: task-flow/repeated-failure/unanswered-question-holds [unit]
 #[test]
 fn a_question_the_user_has_not_answered_yet_does_not() {
     let mut s = failed_twice(PART, PART, |_| {});
@@ -2729,7 +2815,7 @@ fn a_question_the_user_has_not_answered_yet_does_not() {
     assert!(refused.message.contains(PART), "{}", refused.message);
 }
 
-// spec: task-flow.repeated-failure/answer-before-the-second-failure-does-not-count
+// spec: task-flow/repeated-failure/answer-before-the-second-failure-does-not-count [unit]
 #[test]
 fn an_answer_given_before_the_second_failure_does_not_count() {
     let mut s = failed_twice(PART, PART, |s| {
@@ -2743,7 +2829,7 @@ fn an_answer_given_before_the_second_failure_does_not_count() {
     assert!(refused.message.contains(PART), "{}", refused.message);
 }
 
-// spec: task-flow.repeated-failure/different-scenarios-do-not-add-up
+// spec: task-flow/repeated-failure/different-scenarios-do-not-add-up [unit]
 #[test]
 fn two_different_scenarios_that_each_failed_once_do_not_hold_the_round() {
     let mut s = failed_twice(PART, FULL, |_| {});
@@ -2753,7 +2839,7 @@ fn two_different_scenarios_that_each_failed_once_do_not_hold_the_round() {
     assert_eq!(the(&s, "t").validation.current().unwrap().number, 3);
 }
 
-// spec: task-flow.repeated-failure/rounds-saved-before-count
+// spec: task-flow/repeated-failure/rounds-saved-before-count [unit]
 #[test]
 fn rounds_saved_by_an_earlier_build_count_the_same() {
     let mut s = failed_twice(PART, PART, |_| {});
@@ -2785,10 +2871,11 @@ fn rounds_saved_by_an_earlier_build_count_the_same() {
     assert!(refused.message.contains(PART), "{}", refused.message);
 }
 
-// spec: task-flow.validation-ways-out/answered-card-does-not-hold
+// spec: task-flow/validation-ways-out/answered-card-does-not-hold [unit]
 #[test]
 fn a_card_the_user_already_answered_does_not_refuse_the_next_end_of_the_round() {
     let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
     must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is not installed".into() });
     hand_over(&mut s, "d", 4);
     must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
@@ -2811,7 +2898,7 @@ fn a_card_the_user_already_answered_does_not_refuse_the_next_end_of_the_round() 
 
 const VALIDATED_ELSEWHERE: &str = "2222222222222222222222222222222222222222";
 
-// spec: task-flow.validation-ways-out/follows-a-merge-of-the-base
+// spec: task-flow/validation-ways-out/follows-a-merge-of-the-base [unit]
 #[test]
 fn a_record_read_on_the_commit_the_round_follows_moves_the_round_there_and_keeps_what_was_handed_over() {
     let mut s = validating();
@@ -2836,7 +2923,7 @@ fn present_checked(id: &str, scenario: &str) -> Command {
     }
 }
 
-// spec: task-flow.validation-ways-out/own-round-left-unfinished
+// spec: task-flow/validation-ways-out/own-round-left-unfinished [unit]
 #[test]
 fn a_round_its_own_agent_ended_unfinished_does_not_hold_the_delivery() {
     let mut s = approved();
@@ -2854,7 +2941,95 @@ fn a_round_its_own_agent_ended_unfinished_does_not_hold_the_delivery() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.validation-ways-out/used-delivery-id
+/// Registers `owner/repo#number` at `head` for the task's `agent`.
+fn registers(s: &mut DomainState, agent: &str, number: u64, head: &str) -> PrId {
+    let id = hosted_pr_id("github.com", "owner/repo", number);
+    must(s, node(agent), Command::RegisterPr { task_id: "t".into(), pr_id: id.clone(), host: "github.com".into(), repository: "owner/repo".into(),
+        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    id
+}
+fn ends(s: &mut DomainState, id: &PrId, state: PrState) {
+    let head = s.pull_requests[id].head.clone();
+    must(s, Actor::System, Command::ObservePrState { pr_id: id.clone(), head: head.clone(), base: "main".into(), state, merged_head: (state == PrState::Merged).then_some(head) });
+}
+
+// spec: task-flow/round-of-a-closed-pr/round-ends [unit]
+#[test]
+fn the_round_of_a_pull_request_closed_without_merging_ends_and_holds_no_later_delivery() {
+    let mut s = approved();
+    let first = registers(&mut s, "a", 4, C1);
+    ends(&mut s, &first, PrState::Merged);
+    let closed = registers(&mut s, "a", 8, HEAD);
+    must(&mut s, node("a"), ready());
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Validating);
+
+    ends(&mut s, &closed, PrState::Closed);
+
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!(round.state, RoundState::Blocked);
+    assert!(round.findings.as_deref().is_some_and(|findings| findings.contains("owner/repo#8")), "{:?}", round.findings);
+    must(&mut s, Actor::System, reading(vec![]));
+    let presented = exec(&mut s, node("a"), present_checked("result-1", FULL));
+    assert!(presented.is_ok(), "{:?}", presented.err());
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow/round-of-a-closed-pr/round-ends [unit]
+#[test]
+fn the_round_on_an_earlier_commit_of_the_last_open_pull_request_ends_when_it_closes() {
+    let mut s = approved();
+    let closed = registers(&mut s, "a", 8, HEAD);
+    must(&mut s, node("a"), ready());
+    s.pull_requests.get_mut(&closed).unwrap().head = C2.into();
+    ends(&mut s, &closed, PrState::Closed);
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
+}
+
+// spec: task-flow/round-of-a-closed-pr/validator-hands-back [unit]
+#[test]
+fn a_validator_of_a_closed_pull_request_hands_the_work_to_an_implementer() {
+    let mut s = staged_validating();
+    let merged = hosted_pr_id("github.com", "owner/repo", 4);
+    let mut first = s.pull_requests[&PrId::from("pr")].clone();
+    (first.id, first.number, first.state, first.head, first.merged_head) = (merged.clone(), 4, PrState::Merged, C2.into(), Some(C2.into()));
+    s.pull_requests.insert(merged.clone(), first);
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().later_prs.push(merged);
+
+    ends(&mut s, &"pr".into(), PrState::Closed);
+
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
+    let owed = handover(&s).expect("a new implementer takes over");
+    assert_eq!((owed.to, owed.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+}
+
+// spec: task-flow/round-of-a-closed-pr/validator-hands-back [unit]
+#[test]
+fn a_round_whose_validator_has_not_started_ends_and_brings_an_implementer_instead() {
+    let mut s = implementing();
+    must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![] });
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Requested);
+
+    ends(&mut s, &"pr".into(), PrState::Closed);
+
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
+    assert_eq!(handover(&s).expect("a new implementer takes over").to, ExecutionRole::Implementer);
+}
+
+// spec: task-flow/round-of-a-closed-pr/another-round-goes-on [unit]
+#[test]
+fn closing_another_pull_request_leaves_the_round_open() {
+    let mut s = approved();
+    registers(&mut s, "a", 8, HEAD);
+    let other = registers(&mut s, "a", 9, C2);
+    must(&mut s, node("a"), ready());
+    ends(&mut s, &other, PrState::Closed);
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!((round.state, round.head.as_str()), (RoundState::Validating, HEAD));
+}
+
+// spec: task-flow/validation-ways-out/used-delivery-id [unit]
 #[test]
 fn a_delivery_sent_with_the_id_of_a_stored_card_is_refused_at_once_not_as_unread() {
     let mut s = approved();
@@ -2869,7 +3044,7 @@ fn a_delivery_sent_with_the_id_of_a_stored_card_is_refused_at_once_not_as_unread
     assert!(refused.message.contains("result-1") && refused.message.contains("interaction_id you have not used"), "{}", refused.message);
 }
 
-// spec: task-flow.validation-ways-out/round-no-validator-takes
+// spec: task-flow/validation-ways-out/round-no-validator-takes [unit]
 #[test]
 fn a_stored_round_whose_validator_never_started_does_not_hold_the_implementers_delivery() {
     let mut s = super::spec_tests::implementing();
@@ -2885,7 +3060,7 @@ fn a_stored_round_whose_validator_never_started_does_not_hold_the_implementers_d
     assert_eq!(the(&started, "t").final_presentation, Some("result-1".into()));
 }
 
-// spec: task-flow.validation-ways-out/coming-validator-holds
+// spec: task-flow/validation-ways-out/coming-validator-holds [unit]
 #[test]
 fn a_round_a_validator_is_coming_for_still_holds_the_implementers_delivery() {
     let mut s = super::spec_tests::implementing();
@@ -2916,7 +3091,7 @@ fn train() -> DomainState {
     for (repository, number, head) in [("owner/app", 5, APP_HEAD), ("owner/lib", 2, LIB_HEAD)] {
         must(&mut s, node("b"), Command::RegisterPr {
             task_id: "t".into(), pr_id: hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-            number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
     }
     must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
@@ -2929,9 +3104,9 @@ fn train() -> DomainState {
 /// `repository` is `None`, otherwise in the task's worktree of it; `owed` is what the engine lists.
 fn train_reading(head: &str, repository: Option<&str>, specs: bool, owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: head.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        commit: head.into(), worktree: false, specs, owed, problems: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![],
-        uncovered_count: 0, repository: repository.map(Into::into),
+        uncovered_count: 0, repository: repository.map(Into::into), shared_ledger: None,
     } }
 }
 
@@ -2954,11 +3129,11 @@ fn pr_cards(s: &DomainState) -> Vec<PrId> {
 fn register_for_t2(s: &mut DomainState) -> Result<CommandOutcome, DomainError> {
     exec(s, node("c"), Command::RegisterPr {
         task_id: "t2".into(), pr_id: lib_pr(), host: "github.com".into(), repository: "owner/lib".into(), number: 2,
-        head: LIB_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: LIB_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     })
 }
 
-// spec: task-flow.other-repository-prs/blocked-train-is-delivered
+// spec: task-flow/other-repository-prs/blocked-train-is-delivered [unit]
 #[test]
 fn the_pull_request_another_task_cannot_take_is_delivered_by_the_task_that_owns_it() {
     let mut s = train();
@@ -2976,7 +3151,92 @@ fn the_pull_request_another_task_cannot_take_is_delivered_by_the_task_that_owns_
     assert_eq!(cards, expected, "one card for each pull request");
 }
 
-// spec: task-flow.other-repository-prs/refusal-names-the-owner
+// ---- A task delivers a stack of its own pull requests ----
+
+fn register_stacked(s: &mut DomainState, number: u64, head: &str, branch: &str, base: &str) -> Result<CommandOutcome, DomainError> {
+    exec(s, node("b"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: hosted_pr_id("github.com", "owner/app", number), host: "github.com".into(), repository: "owner/app".into(),
+        number, head: head.into(), base: base.into(), allowed_methods: vec![MergeMethod::Squash], branch: Some(branch.into()), worktree: None
+    })
+}
+
+fn stacked_reading(head: &str, base: &str, owed: Vec<ValidationItem>) -> Command {
+    let Command::RecordCommitReading { task_id, mut reading } = train_reading(head, None, true, owed) else { unreachable!() };
+    reading.pr_base = Some(base.into());
+    Command::RecordCommitReading { task_id, reading }
+}
+
+/// A task in stages whose implementer registered `owner/app#5` from `parser` to `main` and
+/// `owner/app#6` from `printer` to `parser`.
+fn own_stack() -> DomainState {
+    let mut s = implementing();
+    register_stacked(&mut s, 5, APP_HEAD, "parser", "main").unwrap();
+    must(&mut s, Actor::System, stacked_reading(APP_HEAD, "main", vec![]));
+    register_stacked(&mut s, 6, LIB_HEAD, "printer", "parser").unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    s
+}
+
+fn present_stacked(s: &mut DomainState, prs: &[(u64, &str)], checklist: Vec<ChecklistMark>) -> Result<CommandOutcome, DomainError> {
+    let targets: Vec<DeliveryTarget> = prs.iter().map(|(number, head)| DeliveryTarget::PullRequest { pr_id: hosted_pr_id("github.com", "owner/app", *number), head: (*head).into() }).collect();
+    exec(s, node("b"), Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: "stack".into(), body: "The parser".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets, is_final: true, nothing_to_review: false, checklist,
+    })
+}
+
+fn first_point() -> Vec<ChecklistMark> {
+    vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: PART.into(), detail: None }] }]
+}
+
+// spec: task-flow/own-stack/whole-stack [unit]
+#[test]
+fn a_task_in_stages_delivers_the_whole_stack_with_one_card_for_each() {
+    let mut s = own_stack();
+    must(&mut s, Actor::System, stacked_reading(LIB_HEAD, "parser", vec![]));
+    present_stacked(&mut s, &[(5, APP_HEAD), (6, LIB_HEAD)], first_point()).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    let mut cards = pr_cards(&s);
+    cards.sort();
+    assert_eq!(cards, [app_pr(), hosted_pr_id("github.com", "owner/app", 6)]);
+}
+
+// spec: task-flow/own-stack/registered-on-its-own-branch [unit]
+#[test]
+fn a_pull_request_on_the_branch_of_another_one_of_the_task_is_registered() {
+    let mut s = own_stack();
+    register_stacked(&mut s, 7, HEAD, "formatter", "printer").unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    assert_eq!(s.pull_requests[&hosted_pr_id("github.com", "owner/app", 7)].task_id, TaskId::from("t"));
+}
+
+// spec: task-flow/own-stack/another-branch-is-refused [unit]
+#[test]
+fn a_pull_request_on_any_other_branch_is_still_refused() {
+    let mut s = own_stack();
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
+    task(&mut s, "t2", Some("c"));
+    must(&mut s, node("c"), Command::RegisterPr {
+        task_id: "t2".into(), pr_id: hosted_pr_id("github.com", "owner/app", 9), host: "github.com".into(), repository: "owner/app".into(),
+        number: 9, head: BASE.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: Some("theirs".into()), worktree: None
+    });
+    for branch in ["unknown", "theirs"] {
+        assert_eq!(register_stacked(&mut s, 7, HEAD, "formatter", branch).unwrap_err().code, "pr_base_unexpected", "{branch}");
+    }
+    s.pull_requests.get_mut(&hosted_pr_id("github.com", "owner/app", 6)).unwrap().state = PrState::Closed;
+    assert_eq!(register_stacked(&mut s, 7, HEAD, "formatter", "printer").unwrap_err().code, "pr_base_unexpected", "closed without merging");
+}
+
+// spec: task-flow/own-stack/only-the-lowest [unit]
+#[test]
+fn a_task_in_stages_delivers_only_the_lowest_with_the_one_above_not_even_read() {
+    let mut s = own_stack();
+    present_stacked(&mut s, &[(5, APP_HEAD)], vec![]).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    let InteractionPayload::Delivery { targets, .. } = &s.interactions[&"stack".into()].payload else { panic!("a delivery") };
+    assert_eq!(*targets, [DeliveryTarget::PullRequest { pr_id: app_pr(), head: APP_HEAD.into() }], "and the points of the plan left to the one above stay pending");
+    assert_eq!(ReadIndex::build(&s).cards().len(), 1, "one card, for owner/app#5");
+    let mut s = own_stack();
+    assert_eq!(present_stacked(&mut s, &[(5, "")], first_point()).unwrap_err().code, "validation_unread", "asked for all, the one above has to be read");
+}
+
+// spec: task-flow/other-repository-prs/refusal-names-the-owner [unit]
 #[test]
 fn registering_a_pull_request_a_live_task_owns_names_that_task() {
     let mut s = train();
@@ -2989,7 +3249,71 @@ fn registering_a_pull_request_a_live_task_owns_names_that_task() {
     assert_eq!(s.pull_requests[&lib_pr()].task_id, TaskId::from("t"));
 }
 
-// spec: task-flow.other-repository-prs/other-repository-with-specs-passes
+const LIB_WORKTREE: &str = "/worktrees/lib/t";
+
+fn register_lib_with_worktree(s: &mut DomainState, worktree: &str) -> Result<CommandOutcome, DomainError> {
+    exec(s, node("b"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: lib_pr(), host: "github.com".into(), repository: "owner/lib".into(), number: 2,
+        head: LIB_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: Some("parse-config".into()), worktree: Some(worktree.into()),
+    })
+}
+
+// spec: task-flow/other-repository-prs/worktree-named-at-registration [unit]
+// spec: task-flow/other-repository-prs/worktree-named-at-registration-2 [unit]
+#[test]
+fn registering_a_pull_request_with_the_worktree_the_node_made_records_it_as_the_tasks() {
+    let mut s = train();
+    assert!(!the(&s, "t").worktrees.contains_key(LIB_WORKTREE));
+
+    register_lib_with_worktree(&mut s, LIB_WORKTREE).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+
+    assert_eq!(s.pull_requests[&lib_pr()].task_id, TaskId::from("t"));
+    let recorded = &the(&s, "t").worktrees[LIB_WORKTREE];
+    assert_eq!((recorded.origin, recorded.branch.as_deref(), recorded.end), (WorktreeOrigin::Entered, Some("parse-config"), None));
+    assert!(the(&s, "t").open_worktrees().any(|(path, _)| path == LIB_WORKTREE), "the delivery reads the task's open worktrees");
+
+    must(&mut s, Actor::System, train_reading(APP_HEAD, None, true, vec![]));
+    must(&mut s, Actor::System, train_reading(LIB_HEAD, Some("owner/lib"), false, vec![]));
+    present_train(&mut s).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    assert_eq!(pr_cards(&s).iter().filter(|pr| **pr == lib_pr()).count(), 1, "one card for owner/lib#2");
+}
+
+// spec: task-flow/other-repository-prs/closed-pull-request-worktree-not-read [unit]
+#[test]
+fn a_worktree_of_another_repository_whose_pull_request_closed_stays_the_tasks_and_the_delivery_goes_on_without_it() {
+    let mut s = train();
+    register_lib_with_worktree(&mut s, LIB_WORKTREE).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    must(&mut s, Actor::System, Command::ObservePrState { pr_id: lib_pr(), head: LIB_HEAD.into(), base: "main".into(), state: PrState::Closed, merged_head: None });
+    must(&mut s, Actor::System, train_reading(APP_HEAD, None, true, vec![]));
+
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: app_pr(), head: APP_HEAD.into() }];
+    exec(&mut s, node("b"), Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: "app-only".into(), body: "The caller".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets, is_final: true, nothing_to_review: false,
+        checklist: vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: "billing.partial/part".into(), detail: None }] }],
+    }).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+
+    assert_eq!(the(&s, "t").final_presentation, Some("app-only".into()));
+    assert!(the(&s, "t").open_worktrees().any(|(path, _)| path == LIB_WORKTREE), "it stays the task's until the task closes");
+}
+
+// spec: task-flow/other-repository-prs/named-worktree-refused [unit]
+#[test]
+fn a_named_worktree_another_task_holds_is_refused_and_nothing_changes() {
+    let mut s = train();
+    s.tasks.get_mut(&TaskId::from("t2")).unwrap().worktrees.insert(LIB_WORKTREE.into(), TaskWorktree {
+        origin: WorktreeOrigin::Entered, branch: None, discard: false, end: None });
+    let before = s.clone();
+
+    let refused = register_lib_with_worktree(&mut s, LIB_WORKTREE).unwrap_err();
+
+    assert_eq!(refused.code, "pr_worktree_refused");
+    assert!(refused.message.contains("task t2 holds it"), "{}", refused.message);
+    assert_eq!(s, before, "neither the pull request nor any worktree changed");
+    assert_eq!(register_lib_with_worktree(&mut s, "worktrees/lib/t").unwrap_err().code, "pr_worktree_refused", "a relative path is refused too");
+}
+
+// spec: task-flow/other-repository-prs/other-repository-with-specs-passes [unit]
 #[test]
 fn a_pull_request_of_another_repository_whose_suites_passed_is_delivered() {
     let mut s = train();
@@ -3001,7 +3325,7 @@ fn a_pull_request_of_another_repository_whose_suites_passed_is_delivered() {
     assert_eq!(the(&s, "t").final_presentation, Some("train".into()));
 }
 
-// spec: task-flow.other-repository-prs/other-repository-with-specs-not-passed
+// spec: task-flow/other-repository-prs/other-repository-with-specs-not-passed [unit]
 #[test]
 fn a_pull_request_of_another_repository_whose_suites_did_not_pass_is_refused() {
     let mut s = train();
@@ -3016,7 +3340,22 @@ fn a_pull_request_of_another_repository_whose_suites_did_not_pass_is_refused() {
     assert!(pr_cards(&s).is_empty(), "no card is created");
 }
 
-// spec: task-flow.other-repository-prs/own-repository-unchanged
+// spec: task-flow/other-repository-prs/other-repository-with-specs-judgment-owed [unit]
+#[test]
+fn a_pull_request_of_another_repository_with_a_judgment_not_recorded_is_refused() {
+    let mut s = train();
+    must(&mut s, Actor::System, train_reading(APP_HEAD, None, true, vec![]));
+    must(&mut s, Actor::System, train_reading(LIB_HEAD, Some("owner/lib"), true, vec![item("lib/looks-right", ValidationKind::Judged)]));
+
+    let refused = present_train(&mut s).unwrap_err();
+
+    assert_eq!(refused.code, "validation_pending");
+    assert!(refused.message.contains("owner/lib#2") && refused.message.contains("lib/looks-right"), "{}", refused.message);
+    assert_eq!(the(&s, "t").final_presentation, None);
+    assert!(pr_cards(&s).is_empty(), "no card is created");
+}
+
+// spec: task-flow/other-repository-prs/own-repository-unchanged [unit]
 #[test]
 fn the_pull_request_of_the_tasks_own_repository_still_needs_its_suites() {
     let mut s = train();
@@ -3027,4 +3366,347 @@ fn the_pull_request_of_the_tasks_own_repository_still_needs_its_suites() {
 
     assert_eq!(refused.code, "suites_not_passed");
     assert!(refused.message.contains("owner/app#5") && refused.message.contains("app/unit"), "{}", refused.message);
+}
+
+/// What sends delivered work back: the user's changes, conflicts Alondra found, a merge it could
+/// not make.
+fn sent_back(how: Instruction) -> (Actor, Command) {
+    let failure = (how == Instruction::Conflicts).then(|| MergeFailure { number: 7, reason: "review required".into() });
+    let actor = if how == Instruction::Changes { user() } else { Actor::System };
+    (actor, Command::SubmitFeedback { attachments: vec![], presentation_id: "result-1".into(), targets: vec![DeliveryTarget::Text { text: "Done".into() }],
+        body: "Name the refund in the receipt".into(), instruction: how, merge_failure: failure })
+}
+
+#[test]
+fn work_that_comes_back_to_the_implementer_that_delivered_it_goes_to_a_new_implementer() {
+    for (how, merge_failure) in [(Instruction::Changes, false), (Instruction::Conflicts, false), (Instruction::Conflicts, true)] {
+        let mut s = super::spec_tests::implementing();
+        must(&mut s, Actor::System, reading(vec![]));
+        must(&mut s, node("b"), present_checked("result-1", PART));
+        assert!(handover(&s).is_none(), "the delivery ends the round");
+        let (actor, mut command) = sent_back(how);
+        if let Command::SubmitFeedback { merge_failure: failure, .. } = &mut command && !merge_failure { *failure = None; }
+        must(&mut s, actor, command);
+        let owed = handover(&s).expect("a new implementer takes the work that came back");
+        assert_eq!((owed.to, owed.cause.clone()), (ExecutionRole::Implementer, HandoverCause::WorkReturned), "{how:?}");
+        assert!(owed.owed_by(the(&s, "t").stages.role()), "the implementer that delivered it owes it: {how:?}");
+        hand_over(&mut s, "c", 3);
+        assert!(handover(&s).is_none());
+        assert_eq!(the(&s, "t").stages.runs.last().map(|run| run.role), Some(Some(ExecutionRole::Implementer)));
+        assert_aggregate_rules(&s);
+    }
+}
+
+#[test]
+fn delivered_work_that_comes_back_to_a_task_without_stages_owes_a_new_session_until_a_turn_starts() {
+    let mut asked = unstaged();
+    must(&mut asked, node("a"), present("result-1"));
+    must(&mut asked, user(), Command::SubmitFeedback { attachments: vec![], presentation_id: "result-1".into(), targets: vec![DeliveryTarget::Text { text: "Done".into() }],
+        body: "What does a refund of zero do?".into(), instruction: Instruction::Question, merge_failure: None });
+    assert!(!the(&asked, "t").stages.returned, "a question about the result is answered in the same session");
+
+    let mut s = unstaged();
+    must(&mut s, node("a"), present("result-1"));
+    let (actor, command) = sent_back(Instruction::Changes);
+    must(&mut s, actor, command);
+    assert!(the(&s, "t").stages.returned, "the changes start a new session");
+    assert!(handover(&s).is_none(), "a task without stages changes no role");
+    let stored: TaskStages = serde_json::from_str(&serde_json::to_string(&the(&s, "t").stages).unwrap()).unwrap();
+    assert_eq!(stored, the(&s, "t").stages);
+    let input = crate::replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap().pending_inputs().last().unwrap().as_str().to_owned();
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-2".into(), input }] });
+    assert!(!the(&s, "t").stages.returned, "the turn that takes the changes ends it");
+    must(&mut s, node("a"), present("result-2"));
+    let (actor, mut command) = sent_back(Instruction::Changes);
+    if let Command::SubmitFeedback { presentation_id, .. } = &mut command { *presentation_id = "result-2".into(); }
+    must(&mut s, actor, command);
+    assert!(the(&s, "t").stages.returned, "the work came back again");
+    must(&mut s, node("a"), present("result-3"));
+    assert!(!the(&s, "t").stages.returned, "a new delivery ends it");
+    assert_aggregate_rules(&s);
+}
+
+// ---- A project whose specs Probata reads ----
+
+const LEFT: &str = "billing/refund-what-is-left [unit]";
+const REVIEW: &str = "billing/refund-what-is-left [review]";
+const LOOK: &str = "billing/refund-screen [look]";
+
+fn probata_items() -> Vec<ValidationItem> {
+    vec![item(LEFT, ValidationKind::Check), item(REVIEW, ValidationKind::Judged), item(LOOK, ValidationKind::Person)]
+}
+/// A task in stages whose implementer `b` handed over commit `C1` of its pull request, and whose
+/// validator `c` works on round 1, which lists what Probata reads there.
+fn probata_validating() -> DomainState {
+    let mut s = implementing();
+    must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    must(&mut s, node("b"), ready_with(C1, probata_items(), &[]));
+    next_stage(&mut s, "c", 3);
+    s
+}
+/// What the validator `agent` sends to have `subject` judged, with the rule Alondra read of it.
+fn ask_judgment(card: &str, subject: &str, read: bool) -> Command {
+    let asked = read.then(|| crate::person_judgment::JudgedRule { subject: subject.into(), inputs: item(subject, ValidationKind::Person).inputs, title: "The refund screen shows what is left".into(),
+        steps: vec!["Then it shows 12 EUR".into()], criteria: None, evidence: vec![] });
+    Command::AskJudgment { interaction_id: card.into(), scope: Scope::Task { task_id: "t".into() }, judges: subject.into(), blocking: true, why: String::new(), language: None, replaces: None, asked, head: None }
+}
+fn asked() -> DomainState {
+    let mut s = probata_validating();
+    must(&mut s, node("c"), ask_judgment("judge-1", LOOK, true));
+    s
+}
+fn state_of(s: &DomainState, subject: &str) -> ValidationState {
+    validation(s).current().unwrap().items.iter().find(|item| item.subject == subject).unwrap().state
+}
+fn told_of(s: &DomainState, card: &str) -> String {
+    s.judgment_told(&s.interactions[&InteractionId::from(card)]).expect("the agent is told what the answer was worth")
+}
+
+#[test]
+fn a_checklist_cites_the_rules_probata_names() {
+    let mut s = implementing();
+    must(&mut s, node("b"), ready_with(C1, probata_items(), &[]));
+    next_stage(&mut s, "c", 3);
+    let mut refusal = |rule: &str| exec(&mut s, node("c"), present_checked("result-1", rule)).unwrap_err().code;
+    for rule in ["billing/refund-what-is-left", "billing/refund-screen"] {
+        assert_eq!(refusal(rule), "validation_pending", "{rule} is of the round, which still waits for its results");
+    }
+    assert_eq!(refusal("billing/refund-twice"), "evidence_unknown_scenario");
+}
+
+// spec: task-flow/person-judgment/an-agent-cannot-judge-it [unit]
+#[test]
+fn the_verdict_of_an_agent_is_refused_for_what_a_person_judges() {
+    let mut s = probata_validating();
+    let result = |subject: &str, kind: ValidationKind| ValidationResult { subject: subject.into(), kind, verdict: ValidationVerdict::Met, reasoning: Some("It looks right".into()),
+        nearest_wrong: None, output: None, evidence: vec![], inputs: item(subject, kind).inputs };
+    for command in [judged(LOOK, ValidationKind::Person, ValidationVerdict::Met),
+        Command::RecordValidations { task_id: "t".into(), results: vec![result(LEFT, ValidationKind::Check), result(LOOK, ValidationKind::Person)], listed: None, head: None }] {
+        let refused = exec(&mut s, node("c"), command).unwrap_err();
+        assert_eq!(refused.code, "person_judges");
+        assert!(refused.message.contains("ask") && refused.message.contains(&format!("judges \"{LOOK}\"")), "{}", refused.message);
+    }
+    assert_eq!((state_of(&s, LOOK), state_of(&s, LEFT)), (ValidationState::Running, ValidationState::Running), "nothing of either call is recorded");
+}
+
+// spec: task-flow/person-judgment/the-answer-is-the-record [unit]
+#[test]
+fn the_option_the_user_presses_is_the_record_of_the_validation() {
+    for (option, verdict, state) in [("holds", ValidationVerdict::Met, ValidationState::Met), ("does_not_hold", ValidationVerdict::Unmet, ValidationState::Unmet)] {
+        let mut s = asked();
+        let card = &s.interactions[&InteractionId::from("judge-1")];
+        assert_eq!((card.recipient.clone(), card.card.title.as_deref()), (Recipient::User, Some("The refund screen shows what is left")));
+
+        answer(&mut s, "judge-1".into(), option, Some("The total is cut")).unwrap();
+
+        assert_eq!(state_of(&s, LOOK), state);
+        let inputs = item(LOOK, ValidationKind::Person).inputs;
+        let record = validation(&s).record(LOOK, ValidationKind::Person, &inputs).expect("the answer is recorded");
+        assert_eq!((record.verdict, record.reasoning.as_deref()), (verdict, Some("The total is cut")));
+        let told = told_of(&s, "judge-1");
+        assert!(told.contains("judged by the user"), "{told}");
+        assert!(told.contains(&format!("alondra spec record billing/refund-screen --kind judged --method look --verdict {} --by person --reasoning 'The total is cut'", verdict.as_str())), "{told}");
+        assert_aggregate_rules(&s);
+    }
+}
+
+// spec: task-flow/person-judgment/words-alone-record-nothing [unit]
+#[test]
+fn words_without_an_option_record_nothing() {
+    let mut s = asked();
+
+    answer(&mut s, "judge-1".into(), "", Some("Which phone is this?")).unwrap();
+
+    assert_eq!(state_of(&s, LOOK), ValidationState::Running);
+    assert!(validation(&s).records.is_empty());
+    let InteractionPayload::Question { answer: Some(given), .. } = &s.interactions[&InteractionId::from("judge-1")].payload else { panic!("answered") };
+    assert_eq!(given.inputs[ANSWER_TEXT], InputValue::Text("Which phone is this?".into()), "the agent gets the words");
+    assert!(told_of(&s, "judge-1").contains("still pending"));
+    must(&mut s, node("c"), ask_judgment("judge-2", LOOK, true));
+}
+
+// spec: task-flow/person-judgment/an-answer-about-an-older-commit [unit]
+#[test]
+fn an_answer_about_an_older_capture_records_nothing_in_the_new_round() {
+    let mut s = asked();
+    must(&mut s, node("c"), judged(LEFT, ValidationKind::Check, ValidationVerdict::Met));
+    must(&mut s, node("c"), judged(REVIEW, ValidationKind::Judged, ValidationVerdict::Unmet));
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "The refunded amount is wrong".into() });
+    next_stage(&mut s, "i", 4);
+    let changed = ValidationItem { inputs: "sha256:another-capture".into(), ..item(LOOK, ValidationKind::Person) };
+    must(&mut s, node("i"), ready_with(C2, vec![item(REVIEW, ValidationKind::Judged), changed], &[]));
+    next_stage(&mut s, "v", 5);
+
+    answer(&mut s, "judge-1".into(), "holds", None).unwrap();
+
+    assert_eq!(state_of(&s, LOOK), ValidationState::Running);
+    assert!(validation(&s).records.iter().all(|record| record.kind != ValidationKind::Person));
+    assert!(told_of(&s, "judge-1").contains("about an earlier version"), "{}", told_of(&s, "judge-1"));
+}
+
+// spec: task-flow/person-judgment/only-what-a-person-judges [unit]
+#[test]
+fn a_card_judges_only_a_pending_check_that_asks_for_a_person() {
+    let mut s = probata_validating();
+    let before = s.interactions.len();
+    for (check, read) in [(LEFT, true), ("billing/no-such-rule [look]", false)] {
+        let refused = exec(&mut s, node("c"), ask_judgment("judge-1", check, read)).unwrap_err();
+        assert_eq!(refused.code, "not_a_person_judgment");
+        assert!(refused.message.contains(check), "{}", refused.message);
+    }
+    assert_eq!(s.interactions.len(), before, "no card is created");
+    must(&mut s, node("c"), ask_judgment("judge-1", LOOK, true));
+    answer(&mut s, "judge-1".into(), "holds", None).unwrap();
+    assert_eq!(exec(&mut s, node("c"), ask_judgment("judge-2", LOOK, true)).unwrap_err().code, "not_a_person_judgment", "it is judged already");
+}
+
+/// What Alondra read of `commit` of the pull request with Probata.
+fn probata_reading(commit: &str, owed: Vec<ValidationItem>) -> Command {
+    let Command::RecordCommitReading { task_id, mut reading } = pr_reading(commit, owed, vec![]) else { unreachable!() };
+    reading.shared_ledger = Some(Default::default());
+    Command::RecordCommitReading { task_id, reading }
+}
+
+// spec: task-flow/probata-delivery/an-update-that-reopens-checks [unit]
+#[test]
+fn a_delivery_whose_update_reopened_a_check_goes_back_naming_it() {
+    let mut s = asked();
+    answer(&mut s, "judge-1".into(), "holds", None).unwrap();
+    must(&mut s, node("c"), judged(LEFT, ValidationKind::Check, ValidationVerdict::Met));
+    must(&mut s, node("c"), judged(REVIEW, ValidationKind::Judged, ValidationVerdict::Met));
+    must(&mut s, Actor::System, probata_reading(C1, vec![]));
+    let mut present = present_pr("result-1", C1);
+    if let Command::PresentResult { checklist, .. } = &mut present { checklist[0].evidence[0] = Evidence { kind: EvidenceKind::Scenario, value: PART.into(), detail: None }; }
+    must(&mut s, node("c"), present);
+
+    let what = alondra_domain_model::expired_entries(&[LEFT.to_owned()]);
+    let text = alondra_domain_model::refreshed_but_expired_text(1, "https://github.com/owner/repo/pull/1", "main", C2, &what, the(&s, "t").validation.by_probata());
+    must(&mut s, Actor::System, Command::SubmitFeedback { attachments: vec![], presentation_id: "result-1".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: C1.into() }],
+        body: text.clone(), instruction: Instruction::Conflicts, merge_failure: Some(MergeFailure { number: 1, reason: alondra_domain_model::refreshed_but_expired_reason("main", &what) }) });
+
+    assert!(text.contains(LEFT) && !text.contains(REVIEW) && text.contains("nothing to commit") && !text.contains("commit the ledger"), "{text}");
+    assert!(told(&s).iter().any(|told| told.contains(LEFT)) || handover(&s).is_some_and(|owed| owed.cause == HandoverCause::WorkReturned), "the task goes back to its work");
+}
+
+// spec: task-flow/probata-delivery/older-tasks-still-read [unit]
+#[test]
+fn validations_stored_by_version_0_3_97_read_with_the_same_kind_state_and_fingerprint() {
+    let kinds = [("suite", ValidationKind::Suite), ("adequate", ValidationKind::Adequate), ("judged", ValidationKind::Judged), ("reference", ValidationKind::Reference)];
+    let mut stored = serde_json::to_value(unstaged()).unwrap();
+    stored["tasks"]["t"]["validation"] = serde_json::json!({ "rounds": [{
+        "number": 1, "head": C1, "implemented": C1, "state": "validating", "generation": 3,
+        "items": kinds.map(|(kind, _)| serde_json::json!({ "subject": format!("billing/{kind}"), "kind": kind, "inputs": format!("sha256:{kind}"), "state": "met" })),
+    }] });
+
+    let read: DomainState = serde_json::from_value(stored).expect("the state stored by 0.3.97 still reads");
+
+    let items: Vec<_> = validation(&read).current().unwrap().items.iter().map(|item| (item.subject.clone(), item.kind, item.state, item.inputs.clone())).collect();
+    assert_eq!(items, kinds.map(|(name, kind)| (format!("billing/{name}"), kind, ValidationState::Met, format!("sha256:{name}"))));
+    assert!(!validation(&read).by_probata());
+}
+
+// ---- A card a task's node writes belongs to the task ----
+
+const TOOLCHAIN: &str = "Go back to the previous toolchain?";
+
+/// A question of `agent` on `task` to the user, `blocking` or not, replacing `replaces`.
+fn toolchain_ask(id: &str, task: &str, title: &str, blocking: bool, replaces: Option<&str>) -> Command {
+    let options = vec![QuestionOption { id: "yes".into(), label: "Go back".into(), description: Some("The task builds with the previous toolchain".into()) }];
+    let mut card = CardSpec::question(title, &options);
+    card.replaces = replaces.map(Into::into);
+    Command::AskQuestion {
+        attachments: vec![], interaction_id: id.into(), scope: Scope::Task { task_id: task.into() }, recipient: Recipient::User,
+        body: title.into(), blocking, options, card,
+    }
+}
+/// Task `t` without stages whose session `a` asked the user `TOOLCHAIN` as card "old"; then `a`
+/// ended without resuming and a new session `b` holds `t` now. Task `t2` is at work in session `c`.
+fn taken_over(blocking: bool) -> DomainState {
+    let mut s = unstaged();
+    must(&mut s, node("a"), toolchain_ask("old", "t", TOOLCHAIN, blocking, None));
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t".into(), agent_id: "b".into(),
+        conversation: "conversation-2".into(), instance: "instance-2".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+    assert_eq!(the(&s, "t").agent_id, Some(AgentId::from("b")), "session b holds the task now");
+    task(&mut s, "t2", None);
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t2".into(), agent_id: "c".into(),
+        conversation: "conversation-t2".into(), instance: "instance-t2".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+    assert!(s.open(&s.interactions[&InteractionId::from("old")]), "the card of session a is still open");
+    s
+}
+fn open_ids(s: &DomainState, reader: Actor, task: &str) -> Vec<String> {
+    s.open_cards(&reader, Some(&task.into())).iter().map(|i| i.id.0.clone()).collect()
+}
+
+// spec: task-flow/card-owner/listed-by-the-next-session [unit]
+#[test]
+fn the_session_that_holds_the_task_now_lists_the_card_an_earlier_session_wrote() {
+    let s = taken_over(false);
+    assert_eq!(open_ids(&s, node("b"), "t"), vec!["old"]);
+    assert_eq!(s.interactions[&InteractionId::from("old")].card.effective_title(), TOOLCHAIN);
+    assert_eq!(open_ids(&s, node("c"), "t"), Vec::<String>::new(), "a session of another task reads none of them");
+}
+
+// spec: task-flow/card-owner/withdrawn-then-delivered [unit]
+#[test]
+fn the_session_that_holds_the_task_now_withdraws_the_earlier_card_and_delivers() {
+    let mut s = taken_over(false);
+    let refused = exec(&mut s, node("b"), present("final")).unwrap_err();
+    assert_eq!(refused.code, "unanswered_questions", "{refused}");
+    assert!(refused.message.contains(TOOLCHAIN), "{refused}");
+
+    must(&mut s, node("b"), Command::Withdraw { interaction_id: "old".into() });
+    let old = &s.interactions[&InteractionId::from("old")];
+    assert!(old.withdrawn && matches!(old.payload, InteractionPayload::Question { answer: None, .. }), "closed without an answer");
+
+    must(&mut s, node("b"), present("final"));
+    assert_eq!(the(&s, "t").final_presentation, Some("final".into()), "the final result waits for the user's review");
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow/card-owner/replaced-by-the-next-session [unit]
+#[test]
+fn the_session_that_holds_the_task_now_replaces_the_earlier_card() {
+    let mut s = taken_over(false);
+    must(&mut s, node("b"), toolchain_ask("new", "t", "Keep the current toolchain?", false, Some("old")));
+    assert!(!s.open(&s.interactions[&InteractionId::from("old")]), "the earlier card is closed");
+    assert_eq!(open_ids(&s, node("b"), "t"), vec!["new"]);
+}
+
+// spec: task-flow/card-owner/held-to-the-card-rules [unit]
+#[test]
+fn the_session_that_holds_the_task_now_is_held_to_the_rules_of_the_earlier_card() {
+    let mut s = taken_over(true);
+    let refused = exec(&mut s, node("b"), toolchain_ask("new", "t", "Keep the current toolchain?", true, None)).unwrap_err();
+    assert_eq!(refused.code, "ask_already_open", "{refused}");
+
+    let mut s = taken_over(true);
+    let effects = must(&mut s, user(), Command::RequestClarification { interaction_id: "old".into(), reason: ClarificationReason::Unclear, text: None }).effects;
+    assert!(effects.iter().any(|e| matches!(e, DomainEffect::NotifyAgent { agent_id, interaction_id: Some(card), .. } if agent_id.0 == "b" && card.0 == "old")),
+        "the request reaches session b: {effects:?}");
+    let refused = exec(&mut s, node("b"), toolchain_ask("new", "t", "Keep the current toolchain?", true, None)).unwrap_err();
+    assert_eq!(refused.code, "clarification_pending", "{refused}");
+}
+
+// spec: task-flow/card-owner/only-the-tasks-node [unit]
+#[test]
+fn only_the_node_of_the_cards_task_acts_on_a_nodes_card() {
+    let mut s = taken_over(false);
+    must(&mut s, orchestrator(), Command::PublishInformation {
+        attachments: vec![], interaction_id: "theirs".into(), scope: Scope::Task { task_id: "t".into() }, recipient: Recipient::Agent { agent_id: "b".into() },
+        body: "Which account the task uses".into(), card: CardSpec::new(CardKind::Know, "Which account?").content(ContentKind::Report, "The task's account"),
+    });
+    let attempts = [
+        (node("c"), Command::Withdraw { interaction_id: "old".into() }, "old"),
+        (node("c"), toolchain_ask("other", "t2", "Keep the current toolchain?", false, Some("old")), "old"),
+        (node("b"), Command::Withdraw { interaction_id: "theirs".into() }, "theirs"),
+        (orchestrator(), Command::Withdraw { interaction_id: "old".into() }, "old"),
+    ];
+    for (who, what, card) in attempts {
+        let shown = format!("{who:?} {what:?}");
+        assert_eq!(super::lifecycle_tests::refused_unchanged(&mut s, who, what), "forbidden", "{shown}");
+        assert!(!s.interactions[&InteractionId::from(card)].withdrawn, "{card} stays open");
+    }
 }

@@ -1,3 +1,4 @@
+# implements: ci/release-from-ci
 load("//bazel/rules:tree.bzl", "repo_tree")
 filegroup(
     name = "license_inputs",
@@ -23,6 +24,17 @@ sh_test(
 )
 
 sh_test(
+    name = "install_cleanup_test",
+    size = "small",
+    srcs = ["tests/test_install_cleanup.sh"],
+    data = [
+        "test-install.sh",
+        "tests/fakes/brew",
+        "tests/fakes/python3",
+    ],
+)
+
+sh_test(
     name = "plugin_payload_test",
     size = "small",
     srcs = ["plugin_payload_test.py"],
@@ -34,6 +46,14 @@ sh_test(
         "release.py",
         "//:plugin_files",
     ],
+)
+
+# The targets the view budget compiles: local_release_test holds the inputs of its check to them.
+genquery(
+    name = "views_budget_deps",
+    testonly = True,
+    expression = "deps(//crates/views:views_budget_test_at_opt)",
+    scope = ["//crates/views:views_budget_test_at_opt"],
 )
 
 sh_test(
@@ -48,8 +68,12 @@ sh_test(
         "release.py",
         "release.sh",
         "tests/test_local_release.py",
+        "upgrade-rehearsal.py",
+        ":views_budget_deps",
+        "//:specs/probata.toml",
         "//crates/alondrad:BUILD.bazel",
         "//crates/engine-sdk:BUILD.bazel",
+        "//crates/views:BUILD.bazel",
         "//:Cargo.lock",
         "//:Cargo.toml",
         "//agent-host:antigravity-main.ts",
@@ -59,7 +83,7 @@ sh_test(
         "//crates:workspace_manifests",
         "//crates/alondrad:Info.plist",
     ],
-    tags = ["no-sandbox"],
+    tags = ["no-sandbox", "probata-data-tests"],
 )
 
 sh_test(
@@ -80,6 +104,26 @@ sh_test(
         "//:version.bzl",
     ],
     tags = ["no-sandbox"],
+)
+
+sh_test(
+    name = "ci_release_test",
+    size = "small",
+    env_inherit = ["PATH"],
+    srcs = ["tests/run-release-tests.sh"],
+    args = ["$(rootpath tests/test_ci_release.py)"],
+    data = [
+        "alondra.rb.in",
+        "ci-release.py",
+        "local-release.py",
+        "release.py",
+        "tests/fakes/programs.py",
+        "tests/test_ci_release.py",
+        "upgrade-rehearsal.py",
+        "//.github:tree",
+        "//agent-host:host-entitlements.plist",
+    ],
+    tags = ["no-sandbox", "probata-data-tests"],
 )
 
 # Read by the guard that keeps every Bazel call of a release in the release configuration.

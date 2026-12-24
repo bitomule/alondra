@@ -71,9 +71,9 @@
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:for-you",
+          "id": "block:inbox",
           "struck": false,
-          "title": "Waiting for you",
+          "title": "Inbox",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -123,7 +123,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "Add the CSV export"
+                  "title": "Running · working · Add the CSV export"
                 }
               ],
               "depth": 1,
@@ -161,7 +161,14 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completed"
+      "title": "Delivered"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Cancelled"
     }
   ],
   "service": {
@@ -198,17 +205,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

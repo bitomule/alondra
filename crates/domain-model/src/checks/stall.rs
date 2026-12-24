@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A node that stops with nothing explaining its next step is told what it lacks, never closed:
 //! Alondra hands it back its turn up to `EMPTY_TURN_WAKES` times in a row, and the next stop is a
 //! case for the orchestrator, which settles it with an instruction. Cases are counted since the
@@ -104,6 +105,26 @@ pub fn stall_options() -> Vec<QuestionOption> {
     }]
 }
 
+/// A case about `task` for the orchestrator to settle.
+pub(crate) fn stall_case(id: InteractionId, task: &TaskId, need: &str, body: String, revision: u64) -> Interaction {
+    Interaction {
+        attachments: vec![],
+        id,
+        scope: Scope::Task { task_id: task.clone() },
+        author: Author::System,
+        recipient: Recipient::Orchestrator,
+        body,
+        blocking: true,
+        subject: None,
+        payload: InteractionPayload::Question { options: stall_options(), answer: None },
+        revision,
+        order: revision,
+        withdrawn: false,
+        card: CardSpec::new(CardKind::Decide, clip(need, CardSpec::NEED_MAX)),
+        clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::Stalled), shortened: false,
+    }
+}
+
 /// The card a task whose node stopped past the limit waits for the user on: what it lacks, the
 /// node's last words and how it goes on.
 fn stopped_card(id: InteractionId, task: &TaskId, title: &str, lacks: &str, said: Option<&str>, open_pr: Option<&str>, revision: u64) -> Interaction {
@@ -165,9 +186,10 @@ impl DomainState {
         let Some(t) = self.tasks.get_mut(task) else { return Ok(()) };
         t.stalls += 1;
         let (number, title) = (t.stalls, t.title.clone());
-        let delivered = !matches!(why, EmptyTurn::Unexplained | EmptyTurn::UnpresentedPr { .. } | EmptyTurn::UnrecordedValidation { .. } | EmptyTurn::Contradicted(_) | EmptyTurn::WaitEnded { .. });
+        let delivered = !matches!(why, EmptyTurn::Unexplained | EmptyTurn::UnpresentedPr { .. } | EmptyTurn::PlanSentBack | EmptyTurn::UnrecordedValidation { .. } | EmptyTurn::Contradicted(_) | EmptyTurn::WaitEnded { .. });
         let contradicted = matches!(why, EmptyTurn::Contradicted(_));
-        let waits_for_review = self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered);
+        let waits_for_review = self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered)
+            && !self.delivery_sent_back(task);
         if number > STALL_ATTEMPTS && !waits_for_review && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.card_owner(&card) == Some(alondra_domain::Owner::User)) {
             return self.stop_for_the_user(task, card, &why, effects);
         }
@@ -187,22 +209,7 @@ impl DomainState {
             "{stop} \
              This is never a question for the user: read its mission, its last words and its worktree below, and settle it with settle_stall(case_id: \"{card}\", task_id: \"{task}\", outcome). {outcomes}{delivery}");
         let need = fit_title(&title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped without a result or a question: settle how it goes on"));
-        self.insert_system_card(Interaction {
-            attachments: vec![],
-            id: card.clone(),
-            scope: Scope::Task { task_id: task.clone() },
-            author: Author::System,
-            recipient: Recipient::Orchestrator,
-            body,
-            blocking: true,
-            subject: None,
-            payload: InteractionPayload::Question { options: stall_options(), answer: None },
-            revision: self.revision + 1,
-            order: self.revision + 1,
-            withdrawn: false,
-            card: CardSpec::new(CardKind::Decide, clip(&need, CardSpec::NEED_MAX)),
-            clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::Stalled), shortened: false,
-        })?;
+        self.insert_system_card(stall_case(card.clone(), task, &need, body, self.revision + 1))?;
         effects.push(DomainEffect::NotifyOrchestrator { interaction_id: Some(card), request_id: None });
         Ok(())
     }
@@ -211,7 +218,7 @@ impl DomainState {
     /// instead of opening a case: it is past the limit of cases and no delivery waits for the user.
     pub fn stops_for_the_user(&self, task: &TaskId) -> bool {
         self.tasks.get(task).is_some_and(|t| t.stalls >= STALL_ATTEMPTS)
-            && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.phase() != alondra_domain::TaskPhase::Delivered)
+            && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.phase() != alondra_domain::TaskPhase::Delivered || self.delivery_sent_back(task))
     }
 
     /// The node of `task` stopped past the limit, for `why`: it stays at rest, so its host ends,

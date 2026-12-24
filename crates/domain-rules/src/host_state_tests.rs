@@ -55,10 +55,10 @@ fn pending(s: &DomainState) -> Vec<String> {
     lifecycle(s).pending_inputs().iter().map(|input| input.as_str().to_owned()).collect()
 }
 pub(super) fn host_ended(s: &mut DomainState) {
-    must(s, Actor::System, Command::RecordHostEnded { task_id: T.into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: T.into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true, end: None });
 }
 
-// spec: task-flow.host-state/turn-closed-by-host
+// spec: task-flow/host-state/turn-closed-by-host [unit]
 #[test]
 fn a_host_that_runs_no_turn_while_the_lifecycle_holds_one_open_ends_that_turn_and_wakes_the_node() {
     let mut s = world();
@@ -72,7 +72,7 @@ fn a_host_that_runs_no_turn_while_the_lifecycle_holds_one_open_ends_that_turn_an
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.host-state/agreeing-state-records-nothing
+// spec: task-flow/host-state/agreeing-state-records-nothing [unit]
 #[test]
 fn a_host_state_that_agrees_with_the_lifecycle_records_nothing() {
     let mut s = world();
@@ -84,7 +84,7 @@ fn a_host_state_that_agrees_with_the_lifecycle_records_nothing() {
     assert_eq!(lifecycle(&s).activity(), ActivityView::Working);
 }
 
-// spec: task-flow.host-state/never-opened
+// spec: task-flow/host-state/never-opened [unit]
 #[test]
 fn a_host_whose_native_process_never_started_is_replaced_by_one_that_opens_the_session() {
     for native in [NativeRecord::SpawnFailed, NativeRecord::Exited, NativeRecord::StreamEnded] {
@@ -100,7 +100,7 @@ fn a_host_whose_native_process_never_started_is_replaced_by_one_that_opens_the_s
     }
 }
 
-// spec: task-flow.host-state/input-vanished
+// spec: task-flow/host-state/input-vanished [unit]
 #[test]
 fn an_input_the_host_was_handed_and_no_longer_holds_goes_again_with_the_same_text() {
     let mut s = world();
@@ -119,7 +119,7 @@ fn an_input_the_host_was_handed_and_no_longer_holds_goes_again_with_the_same_tex
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.host-state/stream-ended-mid-turn
+// spec: task-flow/host-state/stream-ended-mid-turn [unit]
 #[test]
 fn a_stream_that_ends_or_a_process_that_exits_mid_turn_gives_the_node_a_host_that_resumes_its_session() {
     for (native, contradiction) in [(NativeRecord::StreamEnded, ContradictionRecord::StreamEndedMidTurn), (NativeRecord::Exited, ContradictionRecord::NativeGone)] {
@@ -136,7 +136,7 @@ fn a_stream_that_ends_or_a_process_that_exits_mid_turn_gives_the_node_a_host_tha
     }
 }
 
-// spec: task-flow.host-state/stop-asked-for
+// spec: task-flow/host-state/stop-asked-for [unit]
 #[test]
 fn a_host_that_ends_after_the_user_asked_to_stop_its_turn_contradicts_nothing() {
     let mut s = world();
@@ -148,7 +148,7 @@ fn a_host_that_ends_after_the_user_asked_to_stop_its_turn_contradicts_nothing() 
     assert!(contradictions(&s).is_empty(), "the end of a stopped turn's process is what the lifecycle waits for");
 }
 
-// spec: task-flow.host-state/host-being-replaced
+// spec: task-flow/host-state/host-being-replaced [unit]
 #[test]
 fn a_host_already_being_replaced_contradicts_nothing_more() {
     let mut s = world();
@@ -159,7 +159,7 @@ fn a_host_already_being_replaced_contradicts_nothing_more() {
     assert_eq!(lifecycle(&s).recoveries(), 1);
 }
 
-// spec: task-flow.host-state/host-unreliable
+// spec: task-flow/host-state/host-unreliable [unit]
 #[test]
 fn a_host_whose_storage_is_uncertain_is_replaced() {
     let mut s = world();
@@ -171,7 +171,7 @@ fn a_host_whose_storage_is_uncertain_is_replaced() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.host-state/escalation-without-a-turn
+// spec: task-flow/host-state/escalation-without-a-turn [unit]
 #[test]
 fn an_input_that_keeps_vanishing_goes_again_then_gets_a_new_host_then_the_orchestrators_case() {
     let mut s = world();
@@ -192,7 +192,7 @@ fn an_input_that_keeps_vanishing_goes_again_then_gets_a_new_host_then_the_orches
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.host-state/only-alondra-records
+// spec: task-flow/host-state/only-alondra-records [unit]
 #[test]
 fn only_alondra_records_a_host_state_and_only_for_the_current_execution() {
     let mut s = world();

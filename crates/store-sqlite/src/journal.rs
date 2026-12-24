@@ -1,3 +1,5 @@
+// implements: worktree-volume
+// implements: session-recovery
 //! The SQLite journal behind the engine's `Journal` port.
 use super::*;
 use alondra_engine_ports::journal::account_move::Plan as AccountMovePlan;
@@ -151,12 +153,14 @@ impl Journal for DomainStore {
     fn orchestrator_notices_out(&self) -> Result<Vec<String>> { DomainStore::orchestrator_notices_out(self) }
     fn orchestrator_notice_read(&self, interaction_id: &str) -> Result<bool> { DomainStore::orchestrator_notice_read(self, interaction_id) }
     fn pending_messages(&self) -> Result<Vec<OutboxMessage>> { DomainStore::pending_messages(self) }
+    fn owes_node_a_message(&self, task: &TaskId) -> Result<bool> { DomainStore::owes_node_a_message(self, task) }
     fn plan_account_move(&mut self, _task: &TaskId, _plan: &AccountMovePlan) -> Result<i64> { DomainStore::plan_account_move(self, _task, _plan) }
     fn planned_tasks(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> { DomainStore::planned_tasks(self) }
     fn post_merge_check(&self, task_id: &TaskId) -> Result<Option<PostMergeCheck>> { DomainStore::post_merge_check(self, task_id) }
     fn protect(&mut self, protected: alondra_engine_ports::worktrees::WorktreeRules) { DomainStore::protect(self, protected) }
     fn protected(&self) -> &alondra_engine_ports::worktrees::WorktreeRules { DomainStore::protected(self) }
     fn provider_transition(&self, task:&TaskId) ->Result<Option<Transition>> { DomainStore::provider_transition(self, task) }
+    fn execution_handover(&self, task:&TaskId, generation:u64) ->Result<Option<alondra_store::PreparedHandoff>> { DomainStore::execution_handover(self, task, generation) }
     fn latest_provider_transition(&self, task:&TaskId) ->Result<Option<Transition>> { DomainStore::latest_provider_transition(self, task) }
     fn provider_transition_finished(&self, id:&str) ->Result<bool> { DomainStore::provider_transition_finished(self, id) }
     fn provider_transitions(&self) ->Result<Vec<Transition>> { DomainStore::provider_transitions(self) }
@@ -224,6 +228,9 @@ impl Journal for DomainStore {
     fn user_push_handed(&self, interaction_ids: &[InteractionId]) -> Result<bool> { DomainStore::user_push_handed(self, interaction_ids) }
     fn user_push_history(&self, message_id: i64) -> Result<UserPushHistory> { DomainStore::user_push_history(self, message_id) }
     fn was_schedule_launch_failed(&self, request_id: &RequestId) -> Result<bool> { DomainStore::was_schedule_launch_failed(self, request_id) }
+    fn worktree_moves(&self, task_id: &TaskId) -> Result<Vec<alondra_engine_ports::worktrees::WorktreeMove>> { DomainStore::worktree_moves(self, task_id) }
+    fn worktree_moves_with_original(&self) -> Result<Vec<alondra_engine_ports::worktrees::WorktreeMove>> { DomainStore::worktree_moves_with_original(self) }
+    fn worktree_original_deleted(&mut self, step: &alondra_engine_ports::worktrees::WorktreeMove) -> Result<()> { DomainStore::worktree_original_deleted(self, step) }
     fn worktree_storage(&self, path: &str) -> Result<Option<records::Repository>> { DomainStore::worktree_storage(self, path) }
     fn worktree_storage_at(&self, path: &str) -> Result<Option<(std::path::PathBuf, records::Repository)>> { DomainStore::worktree_storage_at(self, path) }
     fn write_mark(&self) -> Result<(u64, Revision)> { DomainStore::write_mark(self) }

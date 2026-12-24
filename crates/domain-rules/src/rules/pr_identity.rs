@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A pull request is its provider key, not its address. A read the adapter confirmed moves the
 //! address to where the pull request lives now and keeps the old one as an alias; two records
 //! of one key join into one, with every reference and decision of both and no remote effect.

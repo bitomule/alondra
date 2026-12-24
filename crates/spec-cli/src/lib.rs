@@ -1,12 +1,17 @@
+// implements: spec-cli
 //! `alondra spec`: what the specs of a repository need validated, and the commands that run a
 //! component's suites and record a verdict. It reads the files git lists and never talks to the
 //! service (`docs/architecture/specs.md`).
 #[macro_use]
 mod i18n;
+mod back;
+pub mod changed_files;
 mod digests;
 mod help;
 mod history;
 mod lint;
+mod migrate;
+mod probata_project;
 mod replay;
 
 #[cfg(test)]
@@ -20,11 +25,11 @@ use std::io::{Read, Write};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
-use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, LintLimits, Problem, Project, Report, ReportStatus, Run, State, Verdict, join_entries, load, read_results, read_settings};
+use alondra_spec_engine::{Code, Engine, Entry, Evidence, Files, Kind, LintLimits, Problem, Project, Report, ReportStatus, Run, State, Verdict, join_entries, load, read_results, read_settings};
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
@@ -42,12 +47,14 @@ const POLL: Duration = Duration::from_millis(50);
 #[derive(Subcommand)]
 pub enum SpecCmd {
     #[command(about = tr!("List what is not validated; it runs nothing and writes nothing", "Lista lo que falta por validar; no ejecuta ni escribe nada"),
-        long_about = tr!("List every validation that is missing or stale. It never runs a command, starts an agent or writes a file. It exits with 0 when nothing is missing, 1 when something is and 2 when the specs cannot be read.", "Lista cada validación que falta o caducó. Nunca ejecuta un comando, lanza un agente ni escribe un archivo. Sale con 0 si no falta nada, con 1 si falta algo y con 2 si las specs no se pueden leer."))]
+        long_about = tr!("List every validation that is missing or stale and, in a project Probata reads, every changed file no spec covers. It never runs a command, starts an agent or writes a file. It exits with 0 when nothing is missing, 1 when something is and 2 when the specs cannot be read.", "Lista cada validación que falta o caducó y, en un proyecto que lee Probata, cada archivo cambiado que ninguna spec cubre. Nunca ejecuta un comando, lanza un agente ni escribe un archivo. Sale con 0 si no falta nada, con 1 si falta algo y con 2 si las specs no se pueden leer."))]
     Validate {
         #[arg(long, value_name = "FILE", help = tr!("Test results as JUnit XML: each declared test must appear in them as passed", "Resultados de test en JUnit XML: cada test declarado debe aparecer en ellos como aprobado"))]
         junit: Option<PathBuf>,
         #[arg(long, help = tr!("Name, for each stale validation, the inputs whose change made it stale", "Nombra, para cada validación caducada, las entradas cuyo cambio la caducó"))]
         why: bool,
+        #[arg(long, value_name = "COMMIT", help = tr!("In a project Probata reads, list the files changed since they left this commit that no spec covers; without it, since they left the default branch of origin", "En un proyecto que lee Probata, lista los archivos cambiados desde que se separaron de este commit que ninguna spec cubre; sin ella, desde que se separaron de la rama por defecto de origin"))]
+        base: Option<String>,
     },
     #[command(about = tr!("Count the validations each commit of a range re-opens, direct or collateral", "Cuenta las validaciones que reabre cada commit de un rango, directas o colaterales"),
         long_about = tr!("For each commit of <from>..<to> on the line of first parents, read from git without checking it out, list the validations whose fingerprint differs from its parent's. A re-open is direct when the commit changed what the validation is about (a suite's command or test files, a scenario's text, background and pictures or a test function that declares it, a judgment's evidence, a section's text or what it explains) and collateral otherwise. With --merge, the validations of the merge of two revisions against each side. It never writes a file.", "Para cada commit de <from>..<to> en la línea de primeros padres, leído de git sin sacarlo, lista las validaciones cuya huella difiere de la de su padre. Una reapertura es directa si el commit cambió aquello de lo que trata la validación (el comando o los archivos de test de una suite, el texto, el fondo y las imágenes de un escenario o una función de test que lo declara, la evidencia de un juicio, el texto de una sección o lo que explica) y colateral si no. Con --merge, las validaciones de la mezcla de dos revisiones frente a cada lado. Nunca escribe un archivo."))]
@@ -68,7 +75,7 @@ pub enum SpecCmd {
         max_shared_inputs: usize,
     },
     #[command(about = tr!("Run the suites of a component, or every suite not validated, and record the ones that end well", "Ejecuta las suites de un componente, o todas las que faltan por validar, y registra las que terminan bien"),
-        long_about = tr!("Run the suites of a component and record the ones that end well. Without a component, run every suite whose ledger entry is missing or stale, one command after another: suites whose commands are exactly the same share one run, with the longest time limit of them, and each takes its verdict. The commands of the component that owns the rest of the repository run after the others. It prints one line per suite and, once per command, the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó, un comando tras otro: las suites con exactamente el mismo comando comparten una ejecución, con el mayor de sus tiempos límite, y cada una toma su veredicto. Los comandos del componente que se queda el resto del repositorio se ejecutan después de los demás. Imprime una línea por suite y, una vez por comando, la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
+        long_about = tr!("Run the suites of a component and record the ones that end well; a suite already validated at its current fingerprint is not run again unless --force asks for it. Without a component, run every suite whose ledger entry is missing or stale, one command after another: suites whose commands are exactly the same share one run, with the longest time limit of them, and each takes its verdict. The commands of the component that owns the rest of the repository run after the others. It prints one line per suite and, once per command, the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien; una suite ya validada con su huella actual no se ejecuta otra vez salvo que --force lo pida. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó, un comando tras otro: las suites con exactamente el mismo comando comparten una ejecución, con el mayor de sus tiempos límite, y cada una toma su veredicto. Los comandos del componente que se queda el resto del repositorio se ejecutan después de los demás. Imprime una línea por suite y, una vez por comando, la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
     Run {
         #[arg(help = tr!("The id of the component; without it, every suite not validated", "El identificador del componente; sin él, cada suite que falta por validar"))]
         component: Option<String>,
@@ -76,6 +83,8 @@ pub enum SpecCmd {
         suite: Option<String>,
         #[arg(long, help = tr!("Commit the ledger entries it wrote, and only them, and push them when the branch has an upstream of its own name", "Hace commit de las entradas del ledger que escribió, y solo de ellas, y las sube si la rama tiene un upstream con su mismo nombre"))]
         commit: bool,
+        #[arg(long, help = tr!("Run and record the suites already validated again", "Ejecuta y registra de nuevo las suites que ya están validadas"))]
+        force: bool,
     },
     #[command(about = tr!("Record the verdict of a judgment", "Registra el veredicto de un juicio"))]
     Record {
@@ -87,6 +96,28 @@ pub enum SpecCmd {
         verdict: RecordVerdict,
         #[arg(long, value_name = "FILE", help = tr!("An evidence file: a capture or a video", "Un archivo de evidencia: una captura o un vídeo"))]
         evidence: Vec<PathBuf>,
+        #[arg(long, help = tr!("On a Probata project, why the tests check what the rule says", "En un proyecto Probata, por qué los tests comprueban lo que dice la regla"))]
+        reasoning: Option<String>,
+        #[arg(long, value_name = "TEXT", help = tr!("On a Probata project, the nearest wrong behaviour the tests would catch", "En un proyecto Probata, el comportamiento erróneo más cercano que los tests detectarían"))]
+        nearest_wrong: Option<String>,
+        #[arg(long, value_name = "METHOD", help = tr!("On a Probata project, the judgment method judged with --kind judged", "En un proyecto Probata, el método de juicio que se juzga con --kind judged"))]
+        method: Option<String>,
+        #[arg(long, value_enum, help = tr!("On a Probata project, who judged the method", "En un proyecto Probata, quién juzgó el método"))]
+        by: Option<RecordJudge>,
+        #[arg(long, value_name = "NAME", help = tr!("On a Probata project, the model that judged; it is kept with the verdict and never reopens the judgment", "En un proyecto Probata, el modelo que juzgó; se guarda con el veredicto y nunca reabre el juicio"))]
+        model: Option<String>,
+    },
+    #[command(about = tr!("Rewrite these specs as a project Probata reads, in the working tree", "Reescribe estas specs como un proyecto que lee Probata, en el árbol de trabajo"),
+        long_about = tr!("Rewrite the specs of Alondra's own engine as a project Probata reads: method tags on every scenario, the TOML of each component, decisions as ADRs, the marks of the tests and an `implements:` line in each file one component claims. It starts only from specs with nothing left to validate, writes the working tree and commits nothing. It exits with 0 when it wrote the migration, 1 when something is left to validate and 2 when the specs cannot be read.", "Reescribe las specs del motor propio de Alondra como un proyecto que lee Probata: etiquetas de método en cada escenario, el TOML de cada componente, las decisiones como ADR, las marcas de los tests y una línea `implements:` en cada fichero que reclama un componente. Solo parte de specs sin nada por validar, escribe en el árbol de trabajo y no hace commit. Sale con 0 si escribió la migración, con 1 si queda algo por validar y con 2 si las specs no se pueden leer."))]
+    Migrate {
+        #[arg(long, value_name = "FILE", help = tr!("Write where each rule, mark, decision and file went, as JSON", "Escribe adónde fue cada regla, marca, decisión y fichero, en JSON"))]
+        report: Option<PathBuf>,
+        #[arg(long, conflicts_with = "back", help = tr!("Compute and check the migration without writing anything, even with validations left", "Calcula y comprueba la migración sin escribir nada, aunque queden validaciones"))]
+        dry_run: bool,
+        #[arg(long, conflicts_with_all = ["back", "dry_run"], help = tr!("Convert a branch made before the migration, even with validations left: they stay pending, and only valid judgments carry", "Convierte una rama anterior a la migración aunque queden validaciones: siguen pendientes y solo se trasladan los juicios vigentes"))]
+        branch: bool,
+        #[arg(long, value_name = "COMMIT", help = tr!("Go back to Alondra's engine from the commit that migrated: what nobody changed since gets its bytes back, the rest is converted and listed", "Vuelve al motor de Alondra desde el commit que migró: lo que nadie cambió después recupera sus bytes, el resto se convierte y se lista"))]
+        back: Option<String>,
     },
     #[command(about = tr!("Print the specs, boundaries, decisions and reference sections as JSON", "Imprime las specs, fronteras, decisiones y secciones de referencia en JSON"))]
     List,
@@ -118,8 +149,15 @@ pub enum SpecCmd {
 #[derive(Clone, Copy, ValueEnum)]
 pub enum RecordKind {
     Adequate,
+    Composition,
     Judged,
     Reference,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum RecordJudge {
+    Agent,
+    Person,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -151,6 +189,34 @@ pub fn standalone_in(args: impl IntoIterator<Item = std::ffi::OsString>, root: &
 
 fn standalone_command() -> clap::Command {
     translated(Standalone::command())
+}
+
+/// A judgment whose ledger entry is written without `alondra spec record`.
+pub struct LedgerJudgment {
+    /// What `alondra spec validate` names; on a Probata project, `component/rule [method]`.
+    pub subject: String,
+    pub kind: RecordKind,
+    pub verdict: RecordVerdict,
+    pub evidence: Vec<PathBuf>,
+    pub reasoning: Option<String>,
+    pub nearest_wrong: Option<String>,
+}
+
+/// Writes the ledger entry of one judgment into the checkout that holds `folder`, as an agent's
+/// `alondra spec record` does; evidence paths are relative to the checkout's root. False when no
+/// entry was written, with why in `out`.
+pub fn record_at(folder: &Path, judgment: &LedgerJudgment, out: &mut dyn Write) -> Result<bool> {
+    let root = repository_root(folder)?;
+    if let Ok(Ok(settings)) = settings_at(&root)
+        && settings.specs.engine == Engine::Probata
+    {
+        return probata_project::record_agent(&root, &settings, judgment, out);
+    }
+    let paths = listed(&root)?;
+    let LedgerJudgment { subject, kind, verdict, evidence, .. } = judgment;
+    let evidence = evidence.iter().map(|path| root.join(path)).collect();
+    let command = SpecCmd::Record { subject: subject.clone(), kind: *kind, verdict: *verdict, evidence, reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
+    Ok(run_in(&root, paths, command, false, out)? == CLEAN)
 }
 
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {
@@ -225,6 +291,14 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
     if let SpecCmd::RegisterMergeDriver { program } = &command {
         return register_merge_driver(root, program, out);
     }
+    if let SpecCmd::Migrate { back: Some(commit), report, .. } = &command {
+        return migrate_back(root, paths, commit, report.as_deref(), json, out, history);
+    }
+    if let Ok(Ok(settings)) = settings_at(root)
+        && settings.specs.engine == Engine::Probata
+    {
+        return probata_project::run(&root.canonicalize()?, &settings, command, json, out);
+    }
     if let SpecCmd::Replay { range, merge } = &command {
         return match (range, merge.as_deref()) {
             (_, Some([ours, theirs])) => replay::replay_merge(history, ours, theirs, json, out),
@@ -234,7 +308,15 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
     }
     let root = root.canonicalize()?;
     let checkout = Checkout { remembered: digests::Remembered::open(&root), root, paths };
-    if let SpecCmd::Validate { junit, why } = &command {
+    if let SpecCmd::Validate { base: Some(_), .. } = &command {
+        let report = Report::unreadable(vec![Problem { path: SETTINGS_PATH.to_owned(), line: 0, code: Code::InvalidSettings, message: "`validate --base` needs `engine = 'probata'` in [specs]".to_owned() }]);
+        match json {
+            true => writeln!(out, "{}", report.to_json())?,
+            false => write!(out, "{}", rendered(&report, &[]))?,
+        }
+        return Ok(UNREADABLE);
+    }
+    if let SpecCmd::Validate { junit, why, .. } = &command {
         let (report, explained) = validated(&checkout, junit.as_deref(), why.then_some(history));
         match json {
             true if *why => {
@@ -256,10 +338,10 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
     };
     match command {
         SpecCmd::Validate { .. } | SpecCmd::Replay { .. } | SpecCmd::MergeLedger { .. } | SpecCmd::RegisterMergeDriver { .. } => Ok(CLEAN),
-        SpecCmd::Run { component, suite, commit } => {
+        SpecCmd::Run { component, suite, commit, force } => {
             let mut written = vec![];
             let code = match component {
-                Some(component) => run_suites(&checkout.root, &project, &component, suite.as_deref(), &mut written, out)?,
+                Some(component) => run_suites(&checkout.root, &project, &component, suite.as_deref(), force, &mut written, out)?,
                 None => run_pending(&checkout.root, &project, &mut written, out)?,
             };
             match commit && !written.is_empty() {
@@ -270,7 +352,7 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
                 false => Ok(code),
             }
         }
-        SpecCmd::Record { subject, kind, verdict, evidence } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
+        SpecCmd::Record { subject, kind, verdict, evidence, .. } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
         SpecCmd::Lint { max_owned_files, max_document_lines, max_shared_inputs } => {
             let limits = LintLimits { owned_files: max_owned_files, document_lines: max_document_lines, shared_inputs: max_shared_inputs };
             let cites_lines = lint::lint(&project, &checkout, &limits, json, out)?;
@@ -281,6 +363,7 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
             Ok(CLEAN)
         }
         SpecCmd::Packet { component } => answered(project.packet(&component), out, |packet, out| Ok(write!(out, "{packet}")?)),
+        SpecCmd::Migrate { report, dry_run, branch, .. } => migrate_here(&checkout, &project, report.as_deref(), dry_run, branch, json, out),
     }
 }
 
@@ -486,15 +569,24 @@ impl Copied<'_> {
     }
 }
 
-fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&str>, written: &mut Vec<String>, out: &mut dyn Write) -> Result<i32> {
+fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&str>, force: bool, written: &mut Vec<String>, out: &mut dyn Write) -> Result<i32> {
     let plan = match project.plan(component, suite) {
         Ok(plan) => plan,
         Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
     };
+    let validated: Vec<String> = match force {
+        true => vec![],
+        false => project.report(None).items.into_iter().filter(|item| item.kind == Kind::Suite && item.state == State::Valid).map(|item| item.subject).collect(),
+    };
     let mut failed = false;
     let _stops_with_us = StopsWithUs::new();
     for step in plan {
-        let (suite, command) = (&step.suite, step.arguments.join(" "));
+        let suite = format!("{}/{}", step.component, step.suite);
+        if validated.contains(&suite) {
+            writeln!(out, "{}", trf!("{suite}: already validated", "{suite}: ya validada"))?;
+            continue;
+        }
+        let command = step.arguments.join(" ");
         writeln!(out, "{suite}: {command}")?;
         out.flush()?;
         let limits = Limits { time: Duration::from_secs(u64::from(step.timeout_minutes) * 60), output: OUTPUT_LIMIT };
@@ -667,6 +759,10 @@ fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdi
         RecordKind::Adequate => Kind::Adequate,
         RecordKind::Judged => Kind::Judged,
         RecordKind::Reference => Kind::Reference,
+        RecordKind::Composition => {
+            writeln!(out, "{}", tr!("not_available_for_engine: `--kind composition` judges a parent rule of a Probata project; Alondra's own spec engine has none", "not_available_for_engine: `--kind composition` juzga una regla madre de un proyecto Probata; el motor de specs propio de Alondra no las tiene"))?;
+            return Ok(UNREADABLE);
+        }
     };
     let verdict = match verdict {
         RecordVerdict::Met => Verdict::Met,
@@ -682,17 +778,22 @@ fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdi
     }
 }
 
+/// The settings of the project at `root`, or why they cannot be read.
+fn settings_at(root: &Path) -> Result<Result<alondra_spec_engine::Settings, Vec<Problem>>> {
+    match std::fs::read(root.join(SETTINGS_PATH)) {
+        Ok(bytes) => Ok(read_settings(Some(&bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(read_settings(None)),
+        Err(error) => Err(error).with_context(|| SETTINGS_PATH.to_owned()),
+    }
+}
+
 /// Joins their version of a ledger entry into ours and writes it over ours, in the ledger format
 /// the `alondra.toml` of the checkout at `root` declares: git runs a merge driver at the top of the
 /// checkout. A version or settings that cannot be read leave ours untouched and end with 1, which
 /// git takes as a conflict.
 fn merge_ledger(root: &Path, ours: &Path, theirs: &Path, path: &str, out: &mut dyn Write) -> Result<i32> {
-    let settings = match std::fs::read(root.join(SETTINGS_PATH)) {
-        Ok(bytes) => read_settings(Some(&bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => read_settings(None),
-        Err(error) => return Err(error).with_context(|| SETTINGS_PATH.to_owned()),
-    };
-    let format = match settings {
+    let format = match settings_at(root)? {
+        Ok(settings) if settings.specs.engine == Engine::Probata => return probata_project::not_available("merge-ledger", false, out),
         Ok(settings) => settings.format,
         Err(problems) => {
             for problem in problems {
@@ -720,6 +821,12 @@ fn merge_ledger(root: &Path, ours: &Path, theirs: &Path, path: &str, out: &mut d
 /// Registers `program` as the merge driver of the ledger in the clone that holds `folder`. A program
 /// that does not answer `spec merge-ledger` is refused and the configuration stays as it was.
 fn register_merge_driver(folder: &Path, program: &Path, out: &mut dyn Write) -> Result<i32> {
+    if let Ok(root) = repository_root(folder)
+        && let Ok(Ok(settings)) = settings_at(&root)
+        && settings.specs.engine == Engine::Probata
+    {
+        return probata_project::not_available("register-merge-driver", false, out);
+    }
     let answers = Command::new(program).args(["spec", "merge-ledger", "--help"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success());
     if !answers {
         let program = program.display();
@@ -784,3 +891,224 @@ mod tests;
 mod lint_tests;
 #[cfg(test)]
 mod replay_tests;
+
+fn migrate_here(checkout: &Checkout, project: &Project, report: Option<&Path>, dry_run: bool, branch: bool, json: bool, out: &mut dyn Write) -> Result<i32> {
+    let pending = project.report(None);
+    if dry_run {
+        return migrate_dry(checkout, project, &pending, report, json, out);
+    }
+    if pending.status != ReportStatus::Clean && !branch {
+        writeln!(out, "{}", tr!("Validate everything before migrating: the migration starts from specs with nothing left to validate.", "Valida todo antes de migrar: la migración parte de specs sin nada por validar."))?;
+        write!(out, "{}", rendered(&pending, &[]))?;
+        return Ok(exit_code(pending.status));
+    }
+    let migration = migrate::migrate(project, checkout);
+    let (carried, left) = migrate::judgments(project, &migration.report);
+    for path in &migration.removes {
+        std::fs::remove_file(checkout.root.join(path)).with_context(|| path.clone())?;
+    }
+    for (path, bytes) in &migration.writes {
+        let target = checkout.root.join(path);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&target, bytes).with_context(|| path.clone())?;
+        if migration.executables.contains(path) {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).with_context(|| path.clone())?;
+        }
+    }
+    let mut summary = migration.report.to_json();
+    if branch {
+        summary["pending_before"] = serde_json::json!(pending.items.len());
+    }
+    let specs = checkout.root.join(&project.settings().specs.dir);
+    let workspace = probata::read(&probata::Source::Folder, &[specs], &checkout.root);
+    let checked: Vec<serde_json::Value> = match &workspace {
+        Ok(workspace) => workspace
+            .check()
+            .iter()
+            .map(diagnostic_json)
+            .collect(),
+        Err(error) => vec![serde_json::json!({ "error": true, "code": "unreadable_specs", "file": "", "line": 0, "message": error })],
+    };
+    let failed = checked.iter().any(|found| found["error"] == true);
+    summary["probata_check"] = serde_json::json!(checked);
+    let mut moved = vec![];
+    if let (Ok(workspace), false) = (&workspace, failed) {
+        for judgment in &carried {
+            let args = probata::verify::JudgeArgs {
+                reference: judgment.to.clone(),
+                kind: "judgment".to_owned(),
+                verdict: "met".to_owned(),
+                reasoning: format!("Carried from Alondra's ledger, met at {}: the migration left its text and evidence as they were", judgment.old),
+                nearest_wrong: None,
+                method: Some(judgment.method.to_owned()),
+                by: Some("agent".to_owned()),
+                ..Default::default()
+            };
+            moved.push(match workspace.judge(&checkout.root, &args) {
+                Ok(judged) => serde_json::json!({ "from": judgment.from, "to": judgment.to, "old": judgment.old, "new": judged.fingerprint, "recorded": judged.recorded }),
+                Err(error) => serde_json::json!({ "from": judgment.from, "to": judgment.to, "old": judgment.old, "error": error }),
+            });
+        }
+    }
+    let adequate = project.specs().iter().flat_map(|loaded| loaded.spec.scenarios.iter().map(move |scenario| format!("{}/{}", loaded.spec.id, scenario.id))).filter(|subject| !project.records(subject, Kind::Adequate).is_empty()).count();
+    summary["judgments"] = serde_json::json!({ "carried": moved, "left": left, "adequate_not_kept": adequate });
+    if let Some(report) = report {
+        std::fs::write(report, serde_json::to_string_pretty(&summary)?)?;
+    }
+    match json {
+        true => writeln!(out, "{}", serde_json::to_string_pretty(&summary)?)?,
+        false => {
+            let count = |key: &str| summary[key].as_array().map(Vec::len).unwrap_or(0);
+            writeln!(out, "{} {}", migration.writes.len(), tr!("files written", "ficheros escritos"))?;
+            writeln!(out, "{} {}", migration.removes.len(), tr!("files removed", "ficheros borrados"))?;
+            if branch {
+                writeln!(out, "pending_before: {}", pending.items.len())?;
+            }
+            for key in ["rules", "split", "reserved_removed", "decisions", "marks", "implements", "unmarked", "two_owners", "dropped", "untested", "probata_check"] {
+                writeln!(out, "{key}: {}", count(key))?;
+            }
+            writeln!(out, "judgments carried: {}, left: {}, adequate not kept: {}", moved.len(), summary["judgments"]["left"].as_array().map(Vec::len).unwrap_or(0), adequate)?;
+            for found in checked.iter().filter(|found| found["error"] == true) {
+                writeln!(out, "{}:{}: {}: {}", found["file"].as_str().unwrap_or_default(), found["line"], found["code"].as_str().unwrap_or_default(), found["message"].as_str().unwrap_or_default())?;
+            }
+        }
+    }
+    Ok(if failed { PENDING } else { CLEAN })
+}
+
+fn migrate_back(root: &Path, paths: Vec<String>, commit: &str, report: Option<&Path>, json: bool, out: &mut dyn Write, history: &dyn history::History) -> Result<i32> {
+    let before = history.files(&format!("{commit}^"))?;
+    let project = match load(&*before) {
+        Ok(project) => project,
+        Err(problems) => {
+            write!(out, "{}", rendered(&Report::unreadable(problems), &[]))?;
+            return Ok(UNREADABLE);
+        }
+    };
+    let forward = migrate::migrate(&project, &*before);
+    let root = root.canonicalize()?;
+    let checkout = Checkout { remembered: digests::Remembered::open(&root), root, paths };
+    let settings = project.settings();
+    let undone = back::back(&*before, &forward, &checkout, &settings.specs.dir, &settings.decisions.dir, &today());
+    for path in &undone.removes {
+        match std::fs::remove_file(checkout.root.join(path)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error).with_context(|| path.clone()),
+            _ => {}
+        }
+    }
+    for (path, bytes) in &undone.writes {
+        let target = checkout.root.join(path);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&target, bytes).with_context(|| path.clone())?;
+    }
+    let summary = serde_json::json!({ "written": undone.writes.len(), "removed": undone.removes.len(), "converted": undone.converted });
+    if let Some(report) = report {
+        std::fs::write(report, serde_json::to_string_pretty(&summary)?)?;
+    }
+    match json {
+        true => writeln!(out, "{}", serde_json::to_string_pretty(&summary)?)?,
+        false => {
+            writeln!(out, "{} {}", undone.writes.len(), tr!("files written", "ficheros escritos"))?;
+            writeln!(out, "{} {}", undone.removes.len(), tr!("files removed", "ficheros borrados"))?;
+            for entry in &undone.converted {
+                writeln!(out, "{}: {}", entry["path"].as_str().unwrap_or_default(), entry["why"].as_str().unwrap_or_default())?;
+            }
+        }
+    }
+    Ok(CLEAN)
+}
+
+/// Today's date as `YYYY-MM-DD`, in UTC.
+fn today() -> String {
+    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_secs() / 86_400).unwrap_or(0) as i64;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+fn diagnostic_json(found: &probata::diag::Diagnostic) -> serde_json::Value {
+    serde_json::json!({ "error": found.severity == probata::diag::Severity::Error, "code": found.code, "file": found.file, "line": found.pos.line, "message": found.message })
+}
+
+/// The migration computed and read by Probata in memory: nothing is written and nothing waits for
+/// a clean validation, so a repository can be rehearsed as it is.
+/// What `analyze` gives with the extensions the migration would install beside the project's own,
+/// in a folder of its own, removed afterwards: dry runs of one process never share it.
+#[expect(clippy::disallowed_methods, reason = "The dry run removes this private directory before it returns.")]
+fn with_extensions<T>(checkout: &Checkout, migration: &migrate::Migration, analyze: impl FnOnce(&Path) -> T) -> Result<T> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let root = std::env::temp_dir().join(format!("alondra-migrate-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let written = (|| -> Result<()> {
+        let existing = checkout.paths().into_iter().filter(|path| path.starts_with("extensions/")).filter_map(|path| Some((path.clone(), checkout.read(&path)?)));
+        let installed = migration.writes.iter().filter(|(path, _)| path.starts_with("extensions/")).map(|(path, bytes)| (path.clone(), bytes.clone()));
+        for (path, bytes) in existing.chain(installed) {
+            let target = root.join(&path);
+            std::fs::create_dir_all(target.parent().unwrap_or(&root))?;
+            std::fs::write(target, bytes)?;
+        }
+        Ok(())
+    })();
+    let found = written.map(|()| analyze(&root));
+    let _ = std::fs::remove_dir_all(&root);
+    found
+}
+
+fn migrate_dry(checkout: &Checkout, project: &Project, pending: &Report, report: Option<&Path>, json: bool, out: &mut dyn Write) -> Result<i32> {
+    let migration = migrate::migrate(project, checkout);
+    let (carried, left) = migrate::judgments(project, &migration.report);
+    let specs = format!("{}/", project.settings().specs.dir);
+    let mut sources: Vec<(String, String)> = checkout
+        .paths()
+        .into_iter()
+        .chain(migration.writes.keys().cloned())
+        .filter(|path| path.starts_with(&specs) && !migration.removes.contains(path) && [".feature", ".toml", ".md"].iter().any(|end| path.ends_with(end)))
+        .filter_map(|path| {
+            let bytes = migration.writes.get(&path).cloned().or_else(|| checkout.read(&path))?;
+            Some((path, String::from_utf8_lossy(&bytes).into_owned()))
+        })
+        .collect();
+    sources.sort();
+    sources.dedup_by(|a, b| a.0 == b.0);
+    let diagnostics = match migration.report.installed.is_empty() {
+        true => probata::analyze_at(&sources, &checkout.root).1,
+        false => with_extensions(checkout, &migration, |root| probata::analyze_at(&sources, root).1)?,
+    };
+    let checked: Vec<serde_json::Value> = diagnostics.iter().map(diagnostic_json).collect();
+    let failed = checked.iter().any(|found| found["error"] == true);
+    let mut summary = migration.report.to_json();
+    summary["probata_check"] = serde_json::json!(checked);
+    summary["pending_before"] = serde_json::json!(pending.items.len());
+    summary["judgments"] = serde_json::json!({ "would_carry": carried.iter().map(|judgment| serde_json::json!({ "from": judgment.from, "to": judgment.to, "old": judgment.old })).collect::<Vec<_>>(), "left": left });
+    if let Some(report) = report {
+        std::fs::write(report, serde_json::to_string_pretty(&summary)?)?;
+    }
+    match json {
+        true => writeln!(out, "{}", serde_json::to_string_pretty(&summary)?)?,
+        false => {
+            let count = |key: &str| summary[key].as_array().map(Vec::len).unwrap_or(0);
+            writeln!(out, "{} {}", migration.writes.len(), tr!("files to write", "ficheros por escribir"))?;
+            writeln!(out, "{} {}", migration.removes.len(), tr!("files to remove", "ficheros por borrar"))?;
+            writeln!(out, "pending_before: {}", pending.items.len())?;
+            for key in ["rules", "split", "reserved_removed", "decisions", "marks", "implements", "unmarked", "two_owners", "dropped", "untested", "edited", "probata_check"] {
+                writeln!(out, "{key}: {}", count(key))?;
+            }
+            writeln!(out, "judgments that would carry: {}, left: {}", carried.len(), left.len())?;
+            for found in checked.iter().filter(|found| found["error"] == true) {
+                writeln!(out, "{}:{}: {}: {}", found["file"].as_str().unwrap_or_default(), found["line"], found["code"].as_str().unwrap_or_default(), found["message"].as_str().unwrap_or_default())?;
+            }
+        }
+    }
+    Ok(if failed { PENDING } else { CLEAN })
+}

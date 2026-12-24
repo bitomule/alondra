@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! An orchestrator batch of Codex, run by `codex_host_test` on the real Codex host
 //! (`agent-host/codex-session.ts`) with the fake app-server (`agent-host/fake-codex.py`), and by
 //! `provider_codex_test` on the Codex host model: the same steps and the same expectations, so the
@@ -141,7 +142,7 @@ fn setup(mode: &str) -> Setup {
         state_directory: state,
         host_environment: test_support::fixture_environment(&home),
         native_executable: under.native.clone(),
-        native_directory: cwd.clone(),
+        native_directory: cwd.clone(), earlier_directories: vec![],
         native_environment,
         profile_id: "alondra".into(),
         account_id: "case-account".into(),
