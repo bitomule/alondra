@@ -1199,7 +1199,7 @@ pub(crate) fn withdraw_deliveries_behind_their_targets(domain: &mut DomainState,
             }
             targets.iter().find_map(|target| match target {
                 DeliveryTarget::PullRequest { pr_id, head } => domain.pull_requests.get(pr_id).filter(|pr| pr.state != PrState::Closed).and_then(|pr| {
-                    let rebased = t.gated() && t.validation.reading_of(head, false).is_some_and(|reading| reading.pr_base.as_deref() != Some(pr.base.as_str()));
+                    let rebased = t.gated() && t.validation.reading_of(head, false).is_some_and(|reading| !domain.read_against_its_base(reading, pr));
                     if pr.head != *head { Some(delivery_withdrawn_behind_pr(pr.number)) } else { rebased.then(|| delivery_withdrawn_base_moved(pr.number, &pr.base)) }
                 }),
                 DeliveryTarget::DocumentRevision { document_id, revision_id } => domain.documents.get(document_id)
@@ -4021,7 +4021,7 @@ pub(crate) fn apply(
             let newly_closed = p.state == PrState::Open && *state == PrState::Closed;
             let number = p.number;
             let staged = domain.tasks.get(&task).is_some_and(Task::gated);
-            let (changed, base_moved) = (p.head != *sha, staged && p.base != *base);
+            let (changed, base_moved) = (p.head != *sha, staged && p.base != *base && !domain.follows_the_merge_below(p, &p.base, base));
             let announced = branch_refresh_rules::observed(domain, pr_id, sha, *state);
             if (changed && !announced) || base_moved {
                 domain.invalidate(&task);

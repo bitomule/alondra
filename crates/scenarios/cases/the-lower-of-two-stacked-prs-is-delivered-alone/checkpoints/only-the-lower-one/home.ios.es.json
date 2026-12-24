@@ -23,7 +23,7 @@
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Squash and merge",
+                  "label": "Squash y merge",
                   "option_id": "squash",
                   "presentation": "button",
                   "resolves_card": true,
@@ -183,6 +183,11 @@
           "collapsed": false,
           "id": "context",
           "items": [
+            {
+              "text": "1 de 2 en la pila",
+              "tone": "neutral",
+              "type": "notice"
+            },
             {
               "items": [
                 {

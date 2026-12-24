@@ -56,7 +56,7 @@ impl ProbataMap {
     }
 
     /// Whether the map holds the element a requested change names: `spec:`, `scenario:` or
-    /// `decision:` and its Probata reference. A removed element is held: it still has its node.
+    /// `decision:` and its Probata reference. A removed element is not held, though it still has its node.
     pub fn holds(&self, element: &str) -> bool {
         let Some((kind, reference)) = element.split_once(':') else { return false };
         let mut found: Box<dyn Iterator<Item = &Value>> = match kind {

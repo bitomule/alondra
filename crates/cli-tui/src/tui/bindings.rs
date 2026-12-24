@@ -476,7 +476,13 @@ impl App {
         let Some(map) = shell.map(view) else { return };
         let state = &shell.map;
         t.add(selection_keys(), "j/k", tr!("move", "mover"), Act::Move);
-        t.add(page_keys(), "PgDn/PgUp", tr!("scroll the detail", "desplazar el detalle"), Act::Move);
+        let send = super::spec_map::map_action(view, "send").filter(|send| send.enabled);
+        if let Some(send) = &send {
+            t.add(vec![char('s')], "s", super::md::inline_text(&send.label), Act::Server(Box::new(send.clone()), None));
+        }
+        if send.is_none() || state.wide || state.reading {
+            t.add(page_keys(), "PgDn/PgUp", tr!("scroll the detail", "desplazar el detalle"), Act::Move);
+        }
         t.add(vec![char('l'), plain(KeyCode::Right)], "l", tr!("open", "abrir"), Act::MapInto);
         t.add(vec![char('h'), plain(KeyCode::Left)], "h", tr!("close", "cerrar"), Act::MapOut);
         t.add(vec![plain(KeyCode::Enter)], "⏎", tr!("open", "abrir"), Act::MapEnter);
@@ -495,7 +501,7 @@ impl App {
                 alondra_view_model::MapBlock::Requested { actions, .. } => actions.as_slice(),
                 _ => &[],
             });
-            for action in node.actions.iter().chain(from_blocks).chain(&map.actions).filter(|action| action.enabled) {
+            for action in node.actions.iter().chain(from_blocks).chain(&map.actions).filter(|action| action.enabled && send.as_ref().is_none_or(|send| send.id != action.id)) {
                 if let Some(key) = action.key.as_deref().and_then(hinted) {
                     let option = super::inbox::only_option(action).map(Box::new);
                     t.add(vec![key], "", super::md::inline_text(&action.label), Act::Server(Box::new(action.clone()), option));

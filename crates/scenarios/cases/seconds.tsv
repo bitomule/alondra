@@ -36,6 +36,7 @@ an-implementer-whose-ledger-holds-every-result-delivers-without-a-round	6.34
 an-implementer-whose-suite-has-no-pass-cannot-ask-for-validation	2.28
 answering-one-pr-card-keeps-the-other	0.77
 antigravity-forgotten-session-handoff	1.04
+antigravity-quota-waits-and-readable-permission	1.50
 antigravity-signed-out-holds-its-task	0.68
 antigravity-turn-cut-and-resumed	1.04
 cancelling-a-staged-task-in-validation-ends-it	3.61
@@ -114,3 +115,4 @@ a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short	1.17
 a-validator-takes-what-it-could-not-run-to-the-implementer	3.0
 a-pull-request-opened-after-the-result-was-accepted-is-reviewed-and-its-task-closes	2.00
 the-checks-of-a-pull-request-that-finish-wake-its-node-once	3.50
+a-delivery-of-a-stack-shows-all-its-cards-at-once-and-in-order	4.00

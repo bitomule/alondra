@@ -176,6 +176,17 @@ fn the_map_at_160_columns_shows_its_header_summary_tree_and_the_detail_of_the_su
     }
 }
 
+#[test]
+fn the_keys_row_at_80_columns_keeps_the_keys_that_ask_for_changes_and_send_them() {
+    let mut map = plan_map(Lang::Es);
+    map["actions"][1]["label"] = json!("Enviar los cambios pedidos");
+    let mut app = card_screen(plan_view_with(map, Lang::Es), Lang::Es);
+    press(&mut app, KeyCode::Enter);
+    let row: String = draw::foot_lines(&app, 80).iter().flat_map(|line| line.spans.iter().map(|span| span.content.as_ref())).collect();
+    assert!(row.contains("s Enviar los cambios pedidos"), "{row}");
+    assert!(row.contains("c Pedir un cambio"), "{row}");
+}
+
 // spec: task-specs-screen/navigation/marks-with-words [unit]
 #[test]
 fn every_line_of_the_tree_says_how_its_node_changed_in_words_without_colours() {

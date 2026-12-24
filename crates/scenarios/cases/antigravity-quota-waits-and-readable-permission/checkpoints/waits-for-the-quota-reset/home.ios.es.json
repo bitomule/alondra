@@ -1,0 +1,141 @@
+{
+  "client": "ios",
+  "cursor": "<cursor>",
+  "data_epoch": "<data_epoch>",
+  "empty": {
+    "text": "Nada espera tu respuesta",
+    "tone": "neutral"
+  },
+  "key": "home",
+  "protocol": 1,
+  "sections": [
+    {
+      "collapsed": false,
+      "count": 0,
+      "id": "queue",
+      "items": [],
+      "title": "Te espera"
+    }
+  ],
+  "service": {
+    "capabilities": [
+      "account_presentation",
+      "model_selection",
+      "provider_accounts",
+      "spec_fields",
+      "spec_map"
+    ],
+    "version": "<version>",
+    "views_protocol": {
+      "max": 1,
+      "min": 1
+    }
+  },
+  "status": {
+    "badge": 0,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 0
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "en bandeja",
+        "value": 0
+      },
+      {
+        "id": "queued",
+        "label": "en cola",
+        "value": 1
+      }
+    ],
+    "gauges": [
+      {
+        "detail": "Antigravity no tiene margen: sus tareas nuevas esperan · vuelve en 29 min (09:30) · Claude sigue",
+        "id": "usage",
+        "label": "Antigravity",
+        "level": "hot",
+        "parts": [
+          {
+            "group": "Claude",
+            "label": "Default",
+            "level": "calm",
+            "neutral": true,
+            "text": "sin medir",
+            "unmeasured": true,
+            "value": 0.0
+          },
+          {
+            "detail": "En su límite de 5 h · vuelve en 29 min (09:30)",
+            "group": "Antigravity",
+            "label": "Antigravity",
+            "level": "hot",
+            "lines": [
+              "En su límite de 5 h · vuelve en 29 min (09:30)"
+            ],
+            "text": "sin margen",
+            "unmeasured": true,
+            "value": 0.0
+          }
+        ],
+        "text": "sin margen · vuelve 09:30",
+        "value": 0.0
+      },
+      {
+        "id": "memory",
+        "label": "RAM",
+        "level": "calm",
+        "text": "25%",
+        "value": 0.25
+      },
+      {
+        "id": "cpu",
+        "label": "CPU",
+        "level": "calm",
+        "text": "5%",
+        "value": 0.05
+      },
+      {
+        "id": "disk",
+        "label": "Disco",
+        "level": "calm",
+        "text": "550 GB libres",
+        "value": 0.5
+      }
+    ],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    },
+    "summary": "0 tareas trabajando",
+    "summary_parts": [
+      {
+        "count": 0,
+        "id": "working",
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "usage_exhausted": {
+      "macs_exhausted": 1,
+      "macs_total": 1,
+      "paused_by_user": false,
+      "scope": "this_mac",
+      "until": "2026-11-15T09:30:00.000+00:00"
+    },
+    "version": "<version>"
+  },
+  "version": "<version>",
+  "view": "home"
+}

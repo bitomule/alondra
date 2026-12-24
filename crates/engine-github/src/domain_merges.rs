@@ -337,6 +337,10 @@ impl Merger {
             hand_back(domain, item, &format!("it has conflicts with {base}: {how}", base = status.base, how = update.summary(&status.base)))?;
             return Ok(Ready::Stop(Step::Settled));
         }
+        if remote.state == PrState::Closed {
+            hand_back(domain, item, &closed_below_reason(&domain.state(), upstream, &item.pr))?;
+            return Ok(Ready::Stop(Step::Settled));
+        }
         if remote.state != PrState::Merged || remote.head != stack.head { return Ok(WAIT); }
         let default = match github.default_branch(&item.pr).await {
             Ok(base) => base,
@@ -395,7 +399,10 @@ impl Merger {
             if remote.head_ref != status.base { continue; }
             match remote.state {
                 PrState::Open => return Ok(WAIT),
-                PrState::Closed => return Ok(Ready::Continue(status)),
+                PrState::Closed => {
+                    hand_back(domain, item, &closed_below_reason(&domain.state(), sibling, &item.pr))?;
+                    return Ok(Ready::Stop(Step::Settled));
+                }
                 PrState::Merged if remote.base != default => return Ok(WAIT),
                 PrState::Merged => record_merged(domain, sibling, &remote)?,
             }
@@ -1195,6 +1202,13 @@ fn record_merged(domain: &dyn Runtime, pr: &PullRequest, status: &Status) -> Res
         pr_id: pr.id.clone(), head: status.head.clone(), base: status.base.clone(),
         state: PrState::Merged, merged_head: Some(status.head.clone()),
     })).map(|_| ())
+}
+
+/// What a pull request is told when the one below it was closed without merging.
+fn closed_below_reason(state: &DomainState, below: &PullRequest, pr: &PullRequest) -> String {
+    let above: Vec<String> = state.stack_above(pr).into_iter().map(|other| format!("#{}", other.number)).collect();
+    let also = if above.is_empty() { String::new() } else { format!("; {} build on it", above.join(", ")) };
+    format!("#{}, the pull request it is built on, was closed without merging{also}", below.number)
 }
 
 fn hand_back(domain: &dyn Runtime, item: &Due, reason: &str) -> Result<()> {

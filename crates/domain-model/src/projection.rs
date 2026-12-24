@@ -350,11 +350,12 @@ impl DomainState {
             DeliveryTarget::PullRequest { pr_id, head } => Some((pr_id, head.as_str())),
             _ => None,
         }).collect();
-        let open: Vec<(&PrId, &str)> = prs.iter().copied()
+        let mut open: Vec<(&PrId, &str)> = prs.iter().copied()
             .filter(|(id, head)| self.pull_requests.get(*id).is_some_and(|pr| pr.is_tracked() && pr.state == PrState::Open && pr.head == *head)
                 && self.interactions.get(interaction_id).is_some_and(|presentation|
                     self.handed_back_for(presentation, &FeedbackTarget::PullRequest { pr_id: (*id).clone(), head: (*head).to_owned() }).is_none()))
             .collect();
+        open.sort_by_key(|(id, _)| self.pull_requests.get(*id).map_or(0, |pr| self.stack_of(pr).iter().position(|member| member.id == pr.id).unwrap_or(0)));
         if prs.is_empty() {
             return whole();
         }
@@ -632,24 +633,10 @@ impl DomainState {
             expected_head: None, pr_id: None,
         })
     }
-    /// What holds a delivery back: the open cards that block it, then the delivery of the PR
-    /// it is stacked on while that one still waits.
+    /// What holds a delivery back: the open cards that block it. A delivery stacked on another
+    /// one is not held back: its card comes at once, after the one below.
     pub fn delivery_blocked_by(&self, delivery: &Interaction) -> Vec<InteractionId> {
-        let mut by = self.blocked_by(&delivery.id);
-        let upstream = match &delivery.scope {
-            Scope::Task { task_id } => self.tasks.get(task_id).and_then(|t| t.stack.as_ref()),
-            _ => None,
-        };
-        if let Some(stack) = upstream
-            && let Some(upstream_delivery) = self.interactions.get(&stack.presentation_id)
-            && self.open(upstream_delivery)
-            && upstream_delivery.id != delivery.id
-            && self.pull_requests.get(&stack.pr_id).is_none_or(|pr| pr.state == PrState::Open)
-            && !by.contains(&upstream_delivery.id)
-        {
-            by.push(upstream_delivery.id.clone());
-        }
-        by
+        self.blocked_by(&delivery.id)
     }
     /// The "Waiting for You" order: a problem, then what holds a node up right now, then what
     /// to review or test, what to provide, proposals and notices; the oldest first in each

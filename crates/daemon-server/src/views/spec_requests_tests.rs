@@ -142,7 +142,7 @@ fn taking_button(domain: &dyn alondra_engine_ports::Runtime, key: &str, announce
 fn taking_a_final_delivery_as_good_with_unsent_changes_asks_first() {
     for (numbers, plan, label, send, drop) in [
         (0, false, "Dar por hecha", "Enviarlos en vez de darla por hecha", "Darla por hecha y descartarlos"),
-        (1, false, "Squash and merge", "Enviarlos en vez de hacer merge", "Hacer merge y descartarlos"),
+        (1, false, "Squash y merge", "Enviarlos en vez de hacer merge", "Hacer merge y descartarlos"),
         (0, true, "Aprobar", "Enviarlos en vez de aprobar", "Aprobar y descartarlos"),
     ] {
         let (_home, domain, cards) = delivery_with_changes(numbers, plan);

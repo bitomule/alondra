@@ -4362,8 +4362,9 @@ fn recording_the_end_of_a_node_the_task_no_longer_has_changes_nothing() {
     assert_eq!(s.tasks[&"t".into()].agent_id, Some("b".into()), "the new node was not unassigned");
 }
 
+// spec: task-flow/stacked-delivery/stacked-task-card-at-once [unit]
 #[test]
-fn a_delivery_stacked_on_an_open_pr_is_no_card_until_that_pr_merges_and_then_one_card_and_one_push() {
+fn a_delivery_stacked_on_an_open_pr_is_a_card_and_a_push_at_once_and_never_a_second_push() {
     let mut s = fixture();
     register(&mut s);
     register_b(&mut s);
@@ -4389,14 +4390,15 @@ fn a_delivery_stacked_on_an_open_pr_is_no_card_until_that_pr_merges_and_then_one
         is_final: true, nothing_to_review: false, card: crate::CardSpec::delivery("Review the result", &[], true),
     }).unwrap();
     let notified = |outcome: &CommandOutcome| outcome.effects.iter().filter(|e| matches!(e, DomainEffect::NotifyUser { interaction_id, .. } if interaction_id.0 == "d-down")).count();
-    assert_eq!(notified(&delivered), 0, "no push while it waits for the PR of the delivery in front");
-    assert_eq!(s.attention(&s.tasks[&"down".into()]), Attention::Wait(WaitReason::UpstreamPr { number: 1 }));
-    assert!(!waiting(&s, "d-down"));
+    assert_eq!(notified(&delivered), 1, "one push when it is delivered, though the PR below is open");
+    assert!(matches!(s.attention(&s.tasks[&"down".into()]), Attention::Act(card) if card.interaction.0 == "d-down"));
+    assert!(waiting(&s, "d-down"));
+    assert!(s.item(&s.interactions[&"d-down".into()]).blocked_by.is_empty(), "nothing holds it back: it waits in line only once accepted");
     let observe = || Command::ObservePrState {
         pr_id: "pr".into(), head: "head1".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head1".into()),
     };
     let merged = exec(&mut s, Actor::System, observe()).unwrap();
-    assert_eq!(notified(&merged), 1, "one push when the PR in front merges");
+    assert_eq!(notified(&merged), 0, "no push when the PR below merges: its card was already there");
     assert!(waiting(&s, "d-down"));
     let again = exec(&mut s, Actor::System, observe()).unwrap();
     assert_eq!(notified(&again), 0, "and never a second time");

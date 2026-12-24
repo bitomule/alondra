@@ -1126,22 +1126,7 @@ impl<'a> Builder<'a> {
 
     /// `delivery_blocked_by`, from the cards already found in front of each delivery.
     fn delivery_blocked_by(&self, delivery: &Interaction) -> Vec<InteractionId> {
-        let state = self.state;
-        let mut by = self.cards_before.get(&delivery.id).cloned().unwrap_or_default();
-        let upstream = match &delivery.scope {
-            Scope::Task { task_id } => state.tasks.get(task_id).and_then(|t| t.stack.as_ref()),
-            _ => None,
-        };
-        if let Some(stack) = upstream
-            && let Some(upstream_delivery) = state.interactions.get(&stack.presentation_id)
-            && state.open(upstream_delivery)
-            && upstream_delivery.id != delivery.id
-            && state.pull_requests.get(&stack.pr_id).is_none_or(|pr| pr.state == PrState::Open)
-            && !by.contains(&upstream_delivery.id)
-        {
-            by.push(upstream_delivery.id.clone());
-        }
-        by
+        self.cards_before.get(&delivery.id).cloned().unwrap_or_default()
     }
 
     fn inbox(&self, index: &mut ReadIndex, attention: &dyn Fn(&Task) -> Attention, moved: &Moved<'a>, unsettled: &Unsettled<'a>) {

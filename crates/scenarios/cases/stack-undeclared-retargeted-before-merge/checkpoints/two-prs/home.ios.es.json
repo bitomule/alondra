@@ -23,7 +23,7 @@
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Squash and merge",
+                  "label": "Squash y merge",
                   "option_id": "squash",
                   "presentation": "button",
                   "resolves_card": true,
@@ -184,6 +184,11 @@
           "id": "context",
           "items": [
             {
+              "text": "1 de 2 en la pila",
+              "tone": "neutral",
+              "type": "notice"
+            },
+            {
               "items": [
                 {
                   "label": "Tarea",
@@ -316,12 +321,12 @@
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Squash and merge",
+                  "label": "Hacer merge después de #7",
                   "option_id": "squash",
                   "presentation": "button",
                   "resolves_card": true,
                   "role": "advance",
-                  "stamp": "Haciendo merge…",
+                  "stamp": "En cola…",
                   "style": "primary"
                 }
               ],
@@ -476,6 +481,16 @@
           "collapsed": false,
           "id": "context",
           "items": [
+            {
+              "text": "Depende de #7 · Pull request 7",
+              "tone": "neutral",
+              "type": "notice"
+            },
+            {
+              "text": "2 de 2 en la pila",
+              "tone": "neutral",
+              "type": "notice"
+            },
             {
               "items": [
                 {

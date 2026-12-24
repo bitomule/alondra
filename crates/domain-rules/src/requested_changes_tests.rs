@@ -5,6 +5,7 @@ use super::spec_tests::answer;
 use super::task_flow_tests::{approved, plan_card, plan_id, proposal, proposed, refunds, the, FULL};
 use super::several_prs_tests as prs;
 use super::*;
+use crate::probata_map::ProbataMap;
 use std::collections::BTreeMap;
 use crate::requested_changes::MAX_REQUESTED_CHANGES;
 
@@ -170,6 +171,28 @@ fn an_orphaned_change_whose_element_comes_back_is_no_longer_orphaned() {
     assert!(held(&s)[0].orphaned);
     must(&mut s, node("a"), proposal(&refunds()));
     assert_eq!(held(&s).into_iter().map(|change| (change.id, change.orphaned)).collect::<Vec<_>>(), [("c1".to_owned(), false)]);
+}
+
+/// The refunds proposed again in a Probata project, whose reading holds `rules`.
+fn read_by_probata(rules: serde_json::Value) -> Command {
+    let Command::ProposeSpecs { task_id, level, files, mut check } = proposal(&refunds()) else { unreachable!() };
+    check.probata = Some(Box::new(ProbataMap { views: serde_json::json!({ "views": rules }), ..ProbataMap::default() }));
+    Command::ProposeSpecs { task_id, level, files, check }
+}
+
+// spec: task-flow/requested-changes/orphaned [unit]
+// spec: task-flow/requested-changes/orphan-found-again [unit]
+#[test]
+fn a_change_is_orphaned_while_the_probata_reading_loses_its_scenario() {
+    let at_once = |change: &str| serde_json::json!([{ "view": "rule", "parent": "billing/partial", "ref": "billing/partial/at-once", "change": change }]);
+    let mut s = proposed();
+    ask(&mut s, "c1", "scenario:billing/partial/at-once", "Two refunds at the same time", "One").unwrap();
+    answer(&mut s, plan_id(), Hold::REQUEST_CHANGES, Some("Changes")).unwrap();
+    must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    for (rules, orphaned) in [(at_once("new"), false), (serde_json::json!([]), true), (at_once("changed"), false), (at_once("removed"), true)] {
+        must(&mut s, node("a"), read_by_probata(rules.clone()));
+        assert_eq!(held(&s).iter().map(|change| (change.id.as_str(), change.orphaned)).collect::<Vec<_>>(), [("c1", orphaned)], "{rules}");
+    }
 }
 
 // spec: task-flow/requested-changes/approve-with-unsent [unit]
