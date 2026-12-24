@@ -355,6 +355,9 @@ fn a_proposal_is_read_over_the_commit_and_nothing_is_written() {
     assert_eq!(propose(&[("specs/returns/returns.feature", returns), depends]), []);
     assert_eq!(propose(&[("specs/returns/returns.feature", returns), ("specs/returns/returns.toml", "depends = ['shipping']\n")]).iter().map(|problem| problem.path.as_str()).collect::<Vec<_>>(), ["specs/returns/returns.toml"]);
     assert_eq!(propose(&[("specs/notes.txt", "notes")]).iter().map(|problem| problem.path.as_str()).collect::<Vec<_>>(), ["specs/notes.txt"]);
+    let drawn = returns.replace("  Scenario: Return a parcel\n", "  Scenario: Return a parcel\n    Assets: specs/returns/flow.mmd\n\n");
+    let flow = ("specs/returns/flow.mmd", "flowchart LR\n  Parcel --> Refund\n");
+    assert_eq!(propose(&[("specs/returns/returns.feature", &drawn), depends, flow]), [], "a diagram a scenario cites is part of the proposal");
     assert_eq!(tree(&project.dir), files);
 }
 
