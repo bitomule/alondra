@@ -50,6 +50,7 @@ async fn refusal(auth: &Auth, headers: &HeaderMap) -> Option<Rejection> {
         .map(|error| error.downcast_ref::<DeviceRejection>().expect("a refusal names its reason").reason)
 }
 
+// spec: relay/request-capacity/each-account-its-own [unit]
 #[tokio::test]
 async fn the_devices_of_one_account_share_its_capacity_and_leave_others_theirs() {
     let directory = crate::test_support::Directory::new();
@@ -74,6 +75,7 @@ async fn the_devices_of_one_account_share_its_capacity_and_leave_others_theirs()
     assert_eq!(refusal(&auth, &signed(&auth, &key, "mac-3", NOW_MS, 4)).await, None);
 }
 
+// spec: relay/request-capacity/signature-checked-apart [unit]
 #[tokio::test]
 async fn a_signature_is_checked_without_the_shared_verifier() {
     let directory = crate::test_support::Directory::new();
@@ -93,6 +95,7 @@ async fn a_signature_is_checked_without_the_shared_verifier() {
     assert_eq!(refusal(&auth, &headers).await, Some(Rejection::BadSignature));
 }
 
+// spec: relay/request-capacity/absurd-time-is-skew [unit]
 #[tokio::test]
 async fn a_timestamp_past_the_signed_range_is_refused_as_skew() {
     let directory = crate::test_support::Directory::new();
