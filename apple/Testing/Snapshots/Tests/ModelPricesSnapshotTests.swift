@@ -19,11 +19,11 @@ final class ModelPricesSnapshotTests: XCTestCase {
 
     func test_modelPrices() throws {
         let document = try SampleViews.document("model-prices-ios")
-        assertScreen([.light, .dark]) { ScreenFrame(height: 1400) { settings(document) } }
+        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 1400) { settings(document) } }
     }
 
     func test_modelPrices_spanish() throws {
         let document = try SampleViews.document("model-prices-ios-es")
-        assertScreen([.light], language: .spanish) { ScreenFrame(height: 1400) { settings(document) } }
+        assertScreen([.light, .dark], language: .spanish, inWindow: true) { ScreenFrame(height: 1400) { settings(document) } }
     }
 }
