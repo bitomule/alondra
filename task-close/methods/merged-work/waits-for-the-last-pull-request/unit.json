@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "81d8a66761fce85cd0ab55bb2c164e47",
+      "fingerprint": "0822f91357004d2760bb3b16546df921",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -179,9 +179,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/task_close_tests.rs",
-          "digest": "4a29d665bbb73816cd9d54da02e8f400"
+          "digest": "35e80648c9ac2d10752c31342e6c5980"
         }
       ]
+    },
+    {
+      "fingerprint": "81d8a66761fce85cd0ab55bb2c164e47",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b7ab8bdc71afade15ed921a45adb49f7",
@@ -490,11 +495,6 @@
     },
     {
       "fingerprint": "2ce8885a18d8a060d3a9a5c3f04f6eb4",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ec919da4c495c3ef1c86793de8c4a6af",
       "verdict": "met",
       "evidence": []
     }
