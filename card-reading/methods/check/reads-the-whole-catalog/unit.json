@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3041f96cca2bf03f6c24eaec1ed3990b",
-      "verdict": "incomplete",
+      "fingerprint": "447811568a84717e79716501a8426444",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "fixtures/views/BUILD.bazel",
-          "digest": "db3e9382f212c971c13ff0fd4fee3e26"
+          "digest": "4dce1377dd90f0224fc1d35deb40594a"
         },
         {
           "role": "implementation",
@@ -49,9 +49,14 @@
         {
           "role": "test",
           "id": "crates/views/src/card_catalog_tests.rs",
-          "digest": "bd9850af09871100919ff097baab3c4b"
+          "digest": "f0a09ea269ddd0580bd7705ce4d4093e"
         }
       ]
+    },
+    {
+      "fingerprint": "3041f96cca2bf03f6c24eaec1ed3990b",
+      "verdict": "incomplete",
+      "evidence": []
     },
     {
       "fingerprint": "60d30d843ba8c987e456c93946e6b99f",
