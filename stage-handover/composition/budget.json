@@ -2,26 +2,56 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ab67113d9f5105290df432546fe6aefa",
-      "verdict": "met",
+      "fingerprint": "d73539ba39991330142eba6822e79852",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
+          "id": "stage-handover/budget/known-window-budget",
+          "digest": "3e6e28726c12e0e88660e8df4955692f04b089831d4f734658d122a0c213fbe0"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/budget/record-that-does-not-fit",
+          "digest": "48d01b4ded4c954d970100f43f43b46e66f038321106020218a99f659841f79a"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/budget/reported-window-kept",
+          "digest": "8f4a624d6c66e1250e698c3c363adeb4dd03e5464a3958179933305e9bddb4fe"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/budget/reported-window-of-another-account",
+          "digest": "16d6520945a8d07c5a61103e2ae411f341e6ffd9e7edd702a3555df6afb25203"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/budget/reported-window-used",
+          "digest": "df9f6cbf3c31768db11118560f7c7e4ed9e8d73a5ca79cae44e4b6600d9151a5"
+        },
+        {
+          "role": "child",
           "id": "stage-handover/budget/unknown-window-holds-100000",
-          "digest": "bb2ff107d70091b069c843a32601e72948a5c9e96fb9139155591a82b95e3aaf"
+          "digest": "84fa5737b067be2e39fae249454d0583dc1b136491d8bc741116ae073d833984"
         },
         {
           "role": "child",
           "id": "stage-handover/budget/unknown-window-refuses-beyond",
-          "digest": "2cce822ec9b5ef85d282e6305d4017425d2c1ef341b38090797095abc9854897"
+          "digest": "3dba08b87c4f6758a854a1f2a38f3c13dd5c5a6d47d0e9630983f552602ffe7d"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "ab67113d9f5105290df432546fe6aefa",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     },
     {
