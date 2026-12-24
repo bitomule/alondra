@@ -13,7 +13,7 @@ use alondra_core::clock::Instant;
 use crate::branch_refresh_flow::{Restack, bring_up_to_date, hand_back_expired, hand_back_tests, observe_status, read_new_head, recorded, restack_onto};
 use crate::merge_queue::{Runs, Touched, touched};
 use alondra_engine_ports::branch_refresh::{Outcome, Owed};
-use alondra_engine_ports::suite_runs::{FailedTest, Ran, RunRequest, SuiteRuns};
+use alondra_engine_ports::suite_runs::{FailedTest, Ran, RunRequest, SuiteRuns, Unmet};
 use crate::domain_github::{GhFailure, execute_system, pr_url};
 use crate::pr_identity::{identify, read_start};
 use alondra_engine_ports::Runtime;
@@ -1171,12 +1171,10 @@ fn not_passed(test: &FailedTest, base: &str) -> String {
     let after = format!("after its branch was brought up to date with {base}");
     let method = test.check.split('/').next().unwrap_or(&test.check);
     let detail = test.detail.trim_end();
-    if detail.starts_with("no answer within") {
-        format!("The tests of the method {method} ran out of their time limit {after} ({detail}).")
-    } else if test.check.contains(" [") {
-        format!("{} failed {after}: {detail}", test.check)
-    } else {
-        format!("The tests of the method {method} could not be run {after}: {detail}")
+    match test.why {
+        Unmet::TimedOut => format!("The tests of the method {method} ran out of their time limit {after} ({detail})."),
+        Unmet::Failed => format!("{} failed {after}: {detail}", test.check),
+        Unmet::NotRun => format!("The tests of the method {method} could not be run {after}: {detail}"),
     }
 }
 

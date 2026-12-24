@@ -5,7 +5,7 @@
 //! moves. Each runner is stopped at the time limit `specs/probata.toml` gives it.
 use crate::probata_reading::{at_commit, settings};
 use crate::spec_worktree::Commit;
-use alondra_engine_ports::suite_runs::{FailedTest, Ran, RunRequest, SuiteRuns};
+use alondra_engine_ports::suite_runs::{FailedTest, Ran, RunRequest, SuiteRuns, Unmet};
 use probata::api::Validation;
 use probata::{ledger, Source};
 use std::path::Path;
@@ -39,9 +39,21 @@ fn run(root: &Path, head: &str) -> Result<Ran, String> {
     ledger::store::close(root);
     let verified = workspace.validate(root, Validation::Run { all: false, component: None, report: None });
     ledger::store::close(root);
-    // Probata writes the check `component/rule[method]`; Alondra names it with a space before the method.
-    let failed = verified?.runs.into_iter().filter(|run| !run.passed).map(|run| FailedTest { check: run.file.replacen('[', " [", 1), detail: run.detail });
+    let failed = verified?.runs.into_iter().filter(|run| !run.passed).map(|run| failed_test(&run.file, run.detail));
     Ok(Ran::Tested(failed.collect()))
+}
+
+/// Probata says why in text alone, and writes a check as `component/rule[method]`, which Alondra
+/// names with a space before the method.
+fn failed_test(check: &str, detail: String) -> FailedTest {
+    let why = if detail.starts_with("no answer within") {
+        Unmet::TimedOut
+    } else if check.contains('[') {
+        Unmet::Failed
+    } else {
+        Unmet::NotRun
+    };
+    FailedTest { check: check.replacen('[', " [", 1), why, detail }
 }
 
 #[cfg(test)]
