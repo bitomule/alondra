@@ -42,7 +42,7 @@ fn rules() -> Vec<Value> {
     let mut at_once = scenario(AT_ONCE, "Two refunds at the same time", "new", "two refunds arrive together", "only one is paid");
     at_once["rests_on"] = json!([DECISION]);
     vec![
-        rule("billing/refunds", "Refunds", "changed"),
+        rule("billing/refunds", "Refunds", "unchanged"),
         full,
         scenario("billing/refunds/in-part", "Refund in part", "removed", "10 EUR are asked back", "the refund is refused"),
         rule("billing/receipts", "Receipts", "unchanged"),
@@ -263,6 +263,97 @@ fn a_probata_change_is_a_mark_and_a_word() {
     }
 }
 
+/// The mark of `id`, which the line leading to it in `line_in` says too.
+fn worded(map: &SpecMap, id: &str, line_in: &str) -> (String, String) {
+    let found = mark(map, id);
+    let lines = node(map, line_in).blocks.iter().filter_map(|block| match block { MapBlock::Lines { lines, .. } => Some(lines), _ => None }).flatten();
+    let line = lines.into_iter().find(|line| line.node.as_deref() == Some(id)).unwrap().mark.as_ref().unwrap();
+    assert_eq!((line.symbol.clone(), line.word.clone()), found, "{id} in {line_in}");
+    found
+}
+
+// spec: task-specs-screen/probata-map/spec-says-what-is-under-it [unit]
+#[test]
+fn a_probata_spec_says_what_changes_in_its_scenarios() {
+    for (own, under, symbol, english, spanish) in [
+        ("unchanged", ["changed", "removed"], "~", "1 changed, 1 removed", "1 cambiado, 1 eliminado"),
+        ("unchanged", ["new", "new"], "~", "2 new", "2 nuevos"),
+        ("unchanged", ["unchanged", "unchanged"], "·", "unchanged", "sin cambios"),
+        ("changed", ["unchanged", "unchanged"], "~", "changed", "cambiada"),
+        ("changed", ["new", "unchanged"], "~", "changed; inside: 1 new", "cambiada; dentro: 1 nuevo"),
+        ("renamed", ["moved", "unchanged"], "~", "renamed; inside: 1 moved", "renombrada; dentro: 1 movido"),
+        ("new", ["new", "new"], "+", "new", "nueva"),
+        ("removed", ["removed", "removed"], "−", "removed", "eliminada"),
+    ] {
+        let mut rules = rules();
+        rules[5]["change"] = own.into();
+        rules[6]["change"] = under[0].into();
+        rules[7]["change"] = under[1].into();
+        let state = planned_with(proposal(Some(map_of(rules))));
+        for (lang, word) in [(Lang::En, english), (Lang::Es, spanish)] {
+            let map = drawn(&state, lang, "card:i-1");
+            assert_eq!(worded(&map, "spec:billing/partial-refunds", "component:billing"), (symbol.to_owned(), word.to_owned()), "{own} {under:?}");
+        }
+    }
+}
+
+// spec: task-specs-screen/probata-map/component-says-what-is-under-it [unit]
+#[test]
+fn a_probata_component_says_what_changes_in_its_specs_and_scenarios() {
+    let nothing = ["unchanged"; 8];
+    for (own, under, symbol, english, spanish) in [
+        ("unchanged", ["unchanged", "changed", "removed", "unchanged", "unchanged", "new", "new", "new"], "~",
+            "3 new, 1 changed, 1 removed", "3 nuevos, 1 cambiado, 1 eliminado"),
+        ("unchanged", nothing, "·", "unchanged", "sin cambios"),
+        ("changed", nothing, "~", "changed", "cambiado"),
+        ("changed", ["unchanged", "unchanged", "removed", "unchanged", "unchanged", "new", "new", "new"], "~",
+            "changed; inside: 3 new, 1 removed", "cambiado; dentro: 3 nuevos, 1 eliminado"),
+        ("new", ["unchanged", "unchanged", "unchanged", "unchanged", "unchanged", "new", "new", "unchanged"], "+",
+            "new; inside: 2 new", "nuevo; dentro: 2 nuevos"),
+    ] {
+        let mut rules = rules();
+        for (rule, change) in rules.iter_mut().zip(under) {
+            rule["change"] = change.into();
+        }
+        let mut map = map_of(rules);
+        map.views["components"][0]["change"] = own.into();
+        let state = planned_with(proposal(Some(map)));
+        for (lang, word) in [(Lang::En, english), (Lang::Es, spanish)] {
+            let map = drawn(&state, lang, "card:i-1");
+            assert_eq!(worded(&map, "component:billing", "summary"), (symbol.to_owned(), word.to_owned()), "{own} {under:?}");
+        }
+    }
+}
+
+/// The plan that also adds to "shipping" the spec "Parcels" with one scenario.
+fn with_shipping() -> ProbataMap {
+    let mut map = map();
+    for (reference, title, parent) in [("shipping/parcels", "Parcels", None), ("shipping/parcels/one", "One parcel", Some("shipping/parcels"))] {
+        let mut added = rule("billing/added", title, "new");
+        (added["ref"], added["component"], added["parent"]) = (reference.into(), "shipping".into(), json!(parent));
+        map.views["views"].as_array_mut().unwrap().push(added);
+    }
+    map.views["components"].as_array_mut().unwrap().push(json!({ "id": "shipping", "depends": [], "change": "unchanged" }));
+    map.views["against"]["counts"]["rules"]["new"] = 5.into();
+    map
+}
+
+// spec: task-specs-screen/probata-map/counts-agree [unit]
+#[test]
+fn the_components_of_a_probata_summary_add_up_to_the_whole_change() {
+    let delivery = delivered_with(Some(ProbataMap { commit: Some(HEAD.into()), ..with_shipping() }));
+    for (state, key) in [(planned_with(proposal(Some(with_shipping()))), "card:i-1"), (delivery, "card:i-3")] {
+        let map = drawn(&state, Lang::Es, key);
+        assert!(map.summary.starts_with("Specs y escenarios: 5 nuevos, 1 cambiado, 1 eliminado"), "{key}: {}", map.summary);
+        for (component, word) in [("component:billing", "3 nuevos, 1 cambiado, 1 eliminado"), ("component:shipping", "2 nuevos")] {
+            assert_eq!(worded(&map, component, "summary").1, word, "{key}");
+        }
+        for (spec, word) in [("spec:billing/refunds", "1 cambiado, 1 eliminado"), ("spec:billing/partial-refunds", "nueva"), ("spec:billing/receipts", "sin cambios")] {
+            assert_eq!(worded(&map, spec, "component:billing").1, word, "{key}");
+        }
+    }
+}
+
 // spec: task-specs-screen/probata-map/component-node [unit]
 #[test]
 fn a_probata_component_shows_what_it_depends_on_and_its_specs() {
@@ -271,7 +362,7 @@ fn a_probata_component_shows_what_it_depends_on_and_its_specs() {
     assert_eq!(facts(billing), [("Depends on", "ledger")]);
     assert_eq!(lines(billing, "Specs"), [("Refunds", Some("spec:billing/refunds")), ("Receipts", Some("spec:billing/receipts")), ("Partial refunds", Some("spec:billing/partial-refunds"))]);
     let MapBlock::Lines { lines, .. } = &billing.blocks[1] else { panic!("{billing:?}") };
-    assert_eq!(lines.iter().map(|line| line.mark.as_ref().unwrap().word.as_str()).collect::<Vec<_>>(), ["changed", "unchanged", "new"]);
+    assert_eq!(lines.iter().map(|line| line.mark.as_ref().unwrap().word.as_str()).collect::<Vec<_>>(), ["1 changed, 1 removed", "unchanged", "new"]);
     let text = serde_json::to_string(billing).unwrap();
     assert!(!text.contains("src/") && !text.contains("suite"), "{text}");
 }

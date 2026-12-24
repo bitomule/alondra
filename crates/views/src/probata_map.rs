@@ -1,7 +1,8 @@
 // implements: task-specs-screen
 //! The map of the specs of a project Probata reads, drawn from the reading Alondra kept with the
 //! task. The tree, the marks, the counts and the states are Probata's: this puts them in the
-//! reader's language and works none of them out.
+//! reader's language and never works out what changed. Probata marks a component or a spec only for
+//! what changes in itself, so the marks under each one are added up here.
 use super::{
     spec_requests::Requests,
     spec_sheet::picture,
@@ -115,6 +116,16 @@ fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+/// The changes of specs and scenarios in the order they are counted: English and, for one and for
+/// several, Spanish.
+const RULE_CHANGES: [(&str, &str, [&str; 2]); 5] = [
+    ("new", "new", ["nuevo", "nuevos"]),
+    ("changed", "changed", ["cambiado", "cambiados"]),
+    ("moved", "moved", ["movido", "movidos"]),
+    ("renamed", "renamed", ["renombrado", "renombrados"]),
+    ("removed", "removed", ["eliminado", "eliminados"]),
+];
+
 struct Builder<'a> {
     map: &'a ProbataMap,
     lang: Lang,
@@ -150,25 +161,56 @@ impl Builder<'_> {
         found
     }
 
+    /// One text per change that `number` counts at least once: «3 new», «1 removed».
+    fn tally(&self, changes: &[(&str, &str, [&str; 2])], number: impl Fn(&str) -> u64) -> Vec<String> {
+        changes.iter().filter_map(|(change, english, spanish)| {
+            let n = Some(number(change)).filter(|n| *n > 0)?;
+            Some(match self.lang {
+                Lang::Es => format!("{n} {}", spanish[usize::from(n != 1)]),
+                _ => format!("{n} {english}"),
+            })
+        }).collect()
+    }
+
+    /// `own`, the mark Probata gave a node, and the marks it gave to what is under it.
+    fn with_under(&self, own: MapMark, under: &[&Value]) -> MapMark {
+        let lang = self.lang;
+        let inside = self.tally(&RULE_CHANGES, |change| under.iter().filter(|rule| rule["change"] == change).count() as u64).join(", ");
+        if inside.is_empty() {
+            own
+        } else if own.change == SheetChange::Unchanged {
+            MapMark::of(SheetChange::Changed, inside)
+        } else {
+            MapMark::of(own.change, format!("{}; {}: {inside}", own.word, t!(lang, "inside", "dentro")))
+        }
+    }
+
+    fn descendants<'b>(&'b self, reference: &'b str) -> Vec<&'b Value> {
+        self.map.rules().filter(|rule| rule["parent"] == reference)
+            .flat_map(|child| std::iter::once(child).chain(self.descendants(text(&child["ref"])))).collect()
+    }
+
+    /// A spec or scenario that is new or removed as a whole says only that.
+    fn rule_mark(&self, rule: &Value) -> MapMark {
+        let own = self.change(&rule["change"], rule["parent"].is_null());
+        if matches!(own.change, SheetChange::New | SheetChange::Removed) {
+            return own;
+        }
+        self.with_under(own, &self.descendants(text(&rule["ref"])))
+    }
+
+    fn component_mark(&self, id: &str) -> MapMark {
+        let under: Vec<&Value> = self.map.rules().filter(|rule| rule["component"] == id).collect();
+        self.with_under(self.change(&self.component_view(id)["change"], false), &under)
+    }
+
     /// Probata's own count of what changed, no kind whose number is 0.
     fn counts(&self) -> String {
         let lang = self.lang;
-        let counted = |kind: &str, words: &[(&str, &str, [&str; 2])]| -> Vec<String> {
-            words.iter().filter_map(|(change, english, spanish)| {
-                let n = self.map.views["against"]["counts"][kind][*change].as_u64().filter(|n| *n > 0)?;
-                Some(match lang {
-                    Lang::Es => format!("{n} {}", spanish[usize::from(n != 1)]),
-                    _ => format!("{n} {english}"),
-                })
-            }).collect()
+        let counted = |kind: &str, changes: &[(&str, &str, [&str; 2])]| {
+            self.tally(changes, |change| self.map.views["against"]["counts"][kind][change].as_u64().unwrap_or_default())
         };
-        let rules = counted("rules", &[
-            ("new", "new", ["nuevo", "nuevos"]),
-            ("changed", "changed", ["cambiado", "cambiados"]),
-            ("moved", "moved", ["movido", "movidos"]),
-            ("renamed", "renamed", ["renombrado", "renombrados"]),
-            ("removed", "removed", ["eliminado", "eliminados"]),
-        ]);
+        let rules = counted("rules", &RULE_CHANGES);
         let decisions = counted("decisions", &[
             ("new", "new", ["nueva", "nuevas"]),
             ("changed", "changed", ["cambiada", "cambiadas"]),
@@ -192,7 +234,7 @@ impl Builder<'_> {
         let mut summary = node("summary", None, MapKind::Summary, t!(lang, "Summary", "Resumen"));
         summary.blocks.extend(warning.map(|text| MapBlock::Notice { text, tone: Tone::Warning, link: None }));
         if !components.is_empty() {
-            let lines = components.iter().map(|id| MapLine { text: id.clone(), detail: None, mark: Some(self.change(&self.component_view(id)["change"], false)), state: None, node: Some(format!("component:{id}")) }).collect();
+            let lines = components.iter().map(|id| MapLine { text: id.clone(), detail: None, mark: Some(self.component_mark(id)), state: None, node: Some(format!("component:{id}")) }).collect();
             summary.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Components", "Componentes").into()), lines });
         }
         summary.actions = actions;
@@ -208,7 +250,7 @@ impl Builder<'_> {
         let found = self.component_view(id);
         let key = format!("component:{id}");
         let mut component = open(node(key.clone(), Some("components"), MapKind::Component, id));
-        component.mark = Some(self.change(&found["change"], false));
+        component.mark = Some(self.component_mark(id));
         let depends = texts(&found["depends"]);
         if !depends.is_empty() {
             component.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Depends on", "Depende de").into(), value: depends.join(", "), mark: None, node: None }] });
@@ -233,7 +275,7 @@ impl Builder<'_> {
         MapLine {
             text: text(&rule["title"]).to_owned(),
             detail: None,
-            mark: Some(self.change(&rule["change"], rule["parent"].is_null())),
+            mark: Some(self.rule_mark(rule)),
             state: self.state(rule),
             node: Some(Self::node_of(rule)),
         }
@@ -266,7 +308,7 @@ impl Builder<'_> {
         let spec = rule["parent"].is_null();
         let children: Vec<&Value> = self.map.rules().filter(|child| child["parent"] == reference).collect();
         let mut found = node(Self::node_of(rule), Some(parent), if spec { MapKind::Spec } else { MapKind::Scenario }, text(&rule["title"]));
-        found.mark = Some(self.change(&rule["change"], spec));
+        found.mark = Some(self.rule_mark(rule));
         found.state = self.state(rule);
         found.open = found.state.as_ref().is_some_and(|state| state.icon != Icon::Check);
         found.blocks.extend(self.moved_from(rule));
