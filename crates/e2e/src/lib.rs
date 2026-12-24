@@ -54,7 +54,7 @@ use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 const ENVELOPE_DOMAIN: &[u8] = b"alondra-e2e-envelope-v1";
 const KEY_DOMAIN: &[u8] = b"alondra-e2e-key-v1";
@@ -484,28 +484,71 @@ pub fn verify_iroh_hello(
     .map_err(|_| Error::InvalidSignature)
 }
 
+/// A request whose signature has been checked. Producing one needs no shared state, so the
+/// costly part of verification runs before the shared verifier is locked.
+pub struct SignedRequest {
+    server_epoch: [u8; 16],
+    device_id: String,
+    timestamp_ms: u64,
+    nonce: [u8; 16],
+}
+
+#[allow(clippy::too_many_arguments)] // Mirrors the HTTP authentication headers explicitly.
+pub fn check_http_challenge(
+    key: &VerifyingKey,
+    signature: &str,
+    device_id: &str,
+    method: &str,
+    path_and_query: &str,
+    server_epoch: &[u8; 16],
+    body: &[u8],
+    timestamp_ms: u64,
+    nonce: &[u8; 16],
+) -> Result<SignedRequest, Error> {
+    verify_http_signature(
+        key,
+        signature,
+        device_id,
+        method,
+        path_and_query,
+        server_epoch,
+        body,
+        timestamp_ms,
+        nonce,
+    )?;
+    Ok(SignedRequest {
+        server_epoch: *server_epoch,
+        device_id: device_id.to_owned(),
+        timestamp_ms,
+        nonce: *nonce,
+    })
+}
+
 /// One-time verification for signed Mac HTTP requests. Keep one instance shared across all
 /// relay workers; do not create a fresh instance for every request. Rejected signatures do not
-/// consume nonces. A full live registry rejects new requests rather than evicting replay records.
+/// consume nonces. Capacity is counted per holder: a holder with a full share has its new requests
+/// rejected rather than replay records evicted, and other holders are unaffected.
 /// A fresh signed server epoch invalidates captured requests after process restart. A backward
 /// wall-clock step fails closed because previously expired nonce records cannot be recovered.
 pub struct HttpChallengeVerifier {
     server_epoch: [u8; 16],
     max_skew_ms: u64,
-    max_entries: usize,
+    max_per_holder: usize,
     used: HashMap<(String, [u8; 16]), UsedNonce>,
+    expiring: BTreeSet<(u64, String, [u8; 16])>,
+    held: HashMap<String, usize>,
     high_water_ms: Option<u64>,
 }
 
 struct UsedNonce {
-    valid_through_ms: u64,
+    holder: String,
     accepted_at_ms: u64,
     label: Option<String>,
 }
 
 impl HttpChallengeVerifier {
-    pub fn new(max_skew_ms: u64, max_entries: usize) -> Result<Self, Error> {
-        if max_skew_ms == 0 || max_skew_ms > 300_000 || max_entries == 0 {
+    pub fn new(max_skew_ms: u64, max_per_holder: usize) -> Result<Self, Error> {
+        if max_skew_ms == 0 || max_skew_ms > 300_000 || max_per_holder == 0 {
             return Err(Error::InvalidField);
         }
         let mut server_epoch = [0u8; 16];
@@ -515,8 +558,10 @@ impl HttpChallengeVerifier {
         Ok(Self {
             server_epoch,
             max_skew_ms,
-            max_entries,
+            max_per_holder,
             used: HashMap::new(),
+            expiring: BTreeSet::new(),
+            held: HashMap::new(),
             high_water_ms: None,
         })
     }
@@ -552,6 +597,7 @@ impl HttpChallengeVerifier {
         self.high_water_ms
     }
 
+    /// Checks and records a request, with the device as the holder of its own capacity.
     #[allow(clippy::too_many_arguments)] // Mirrors the HTTP authentication headers explicitly.
     pub fn verify(
         &mut self,
@@ -565,26 +611,7 @@ impl HttpChallengeVerifier {
         nonce: &[u8; 16],
         now_ms: u64,
     ) -> Result<(), Error> {
-        if timestamp_ms.abs_diff(now_ms) > self.max_skew_ms {
-            return Err(Error::ClockSkew);
-        }
-        if self
-            .high_water_ms
-            .is_some_and(|high_water| now_ms < high_water)
-        {
-            return Err(Error::ClockRollback);
-        }
-        self.high_water_ms = Some(now_ms);
-        self.used
-            .retain(|_, used| used.valid_through_ms >= now_ms);
-        let nonce_key = (device_id.to_owned(), *nonce);
-        if self.used.contains_key(&nonce_key) {
-            return Err(Error::Replay);
-        }
-        if self.used.len() >= self.max_entries {
-            return Err(Error::Capacity);
-        }
-        verify_http_signature(
+        let request = check_http_challenge(
             key,
             signature,
             device_id,
@@ -595,15 +622,79 @@ impl HttpChallengeVerifier {
             timestamp_ms,
             nonce,
         )?;
+        self.accept(request, device_id, now_ms)
+    }
+
+    /// Records a checked request against the capacity of `holder`.
+    pub fn accept(
+        &mut self,
+        request: SignedRequest,
+        holder: &str,
+        now_ms: u64,
+    ) -> Result<(), Error> {
+        let SignedRequest {
+            server_epoch,
+            device_id,
+            timestamp_ms,
+            nonce,
+        } = request;
+        if server_epoch != self.server_epoch {
+            return Err(Error::InvalidSignature);
+        }
+        if timestamp_ms.abs_diff(now_ms) > self.max_skew_ms {
+            return Err(Error::ClockSkew);
+        }
+        if self
+            .high_water_ms
+            .is_some_and(|high_water| now_ms < high_water)
+        {
+            return Err(Error::ClockRollback);
+        }
+        self.high_water_ms = Some(now_ms);
+        self.expire(now_ms);
+        let nonce_key = (device_id, nonce);
+        if self.used.contains_key(&nonce_key) {
+            return Err(Error::Replay);
+        }
+        if self.held.get(holder).copied().unwrap_or(0) >= self.max_per_holder {
+            return Err(Error::Capacity);
+        }
+        *self.held.entry(holder.to_owned()).or_default() += 1;
+        self.expiring.insert((
+            timestamp_ms.saturating_add(self.max_skew_ms),
+            nonce_key.0.clone(),
+            nonce,
+        ));
         self.used.insert(
             nonce_key,
             UsedNonce {
-                valid_through_ms: timestamp_ms.saturating_add(self.max_skew_ms),
+                holder: holder.to_owned(),
                 accepted_at_ms: now_ms,
                 label: None,
             },
         );
         Ok(())
+    }
+
+    fn expire(&mut self, now_ms: u64) {
+        while self
+            .expiring
+            .first()
+            .is_some_and(|(valid_through_ms, ..)| *valid_through_ms < now_ms)
+        {
+            let Some((_, device_id, nonce)) = self.expiring.pop_first() else {
+                break;
+            };
+            let Some(used) = self.used.remove(&(device_id, nonce)) else {
+                continue;
+            };
+            if let Some(held) = self.held.get_mut(&used.holder) {
+                *held -= 1;
+                if *held == 0 {
+                    self.held.remove(&used.holder);
+                }
+            }
+        }
     }
 }
 
@@ -941,6 +1032,37 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    // spec: relay/request-capacity/each-account-its-own [unit]
+    #[test]
+    fn each_device_has_its_own_capacity() {
+        let (sender, _, _) = keys();
+        let mut verifier = HttpChallengeVerifier::new(30_000, 2).unwrap();
+        let epoch = verifier.server_epoch();
+        let t = 1_700_000_000_000;
+        let mut verify = |device: &str, nonce: u8, now: u64| {
+            let nonce = [nonce; 16];
+            let signature =
+                sign_http_challenge(&sender, device, "GET", "/v1/work", &epoch, b"", now, &nonce)
+                    .unwrap();
+            verifier.verify(
+                sender.verifying_key(),
+                &signature,
+                device,
+                "GET",
+                "/v1/work",
+                b"",
+                now,
+                &nonce,
+                now,
+            )
+        };
+        assert_eq!(verify("mac-1", 1, t), Ok(()));
+        assert_eq!(verify("mac-1", 2, t), Ok(()));
+        assert_eq!(verify("mac-1", 3, t), Err(Error::Capacity));
+        assert_eq!(verify("mac-2", 1, t), Ok(()));
+        assert_eq!(verify("mac-1", 3, t + 30_001), Ok(()));
     }
 
     #[test]
