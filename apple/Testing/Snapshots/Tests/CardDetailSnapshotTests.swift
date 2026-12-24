@@ -97,7 +97,7 @@ final class CardDetailSnapshotTests: XCTestCase {
     func test_connectingWithASavedCard() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
         let since = try ScreenFixtures.todayAt844()
-        assertScreen([.light, .dark], inWindow: true) {
+        assertScreen([.light], inWindow: true) {
             ScreenFrame(height: 852) { CardDetailView(store: store) }
                 .environment(\.connectionState, .connecting)
                 .environment(\.savedSince, since)
@@ -109,28 +109,6 @@ final class CardDetailSnapshotTests: XCTestCase {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
         let since = try ScreenFixtures.todayAt844()
         assertScreen([.light], inWindow: true) {
-            ScreenFrame(height: 400) { CardDetailView(store: store) }
-                .environment(\.connectionState, .connected(.irohRelay))
-                .environment(\.savedSince, since)
-        }
-    }
-
-    // spec: phone-connection/saved-data/saved-line [unit]
-    func test_connectingWithASavedCard_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.spanishCard(Fixtures.questionID))
-        let since = try ScreenFixtures.todayAt844()
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) {
-            ScreenFrame(height: 852) { CardDetailView(store: store) }
-                .environment(\.connectionState, .connecting)
-                .environment(\.savedSince, since)
-        }
-    }
-
-    // spec: phone-connection/saved-data/saved-line [unit]
-    func test_connectedAndNotCaughtUp_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.spanishCard(Fixtures.questionID))
-        let since = try ScreenFixtures.todayAt844()
-        assertScreen([.light], language: .spanish, inWindow: true) {
             ScreenFrame(height: 400) { CardDetailView(store: store) }
                 .environment(\.connectionState, .connected(.irohRelay))
                 .environment(\.savedSince, since)

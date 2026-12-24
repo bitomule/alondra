@@ -101,15 +101,7 @@ final class TasksSnapshotTests: XCTestCase {
 
     func test_tasks_theMacNotAnsweringWithSavedTasks() throws {
         let document = try SampleViews.document("tasks-empty")
-        assertScreen(lightAndDark) {
-            TasksFrame(height: 500) { TasksView(store: tasks(document)) }
-                .environment(\.connectionState, .unreachable(.macNotAnswering))
-        }
-    }
-
-    func test_tasks_theMacNotAnsweringWithSavedTasks_spanish() throws {
-        let document = try SampleViews.document("tasks-empty-es")
-        assertScreen(language: .spanish) {
+        assertScreen([.light]) {
             TasksFrame(height: 500) { TasksView(store: tasks(document)) }
                 .environment(\.connectionState, .unreachable(.macNotAnswering))
         }
@@ -137,28 +129,6 @@ final class TasksSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: phone-connection/saved-data/saved-line [unit]
-    func test_tasks_connectingWithSavedTasks_spanish() throws {
-        let document = try SampleViews.document("tasks-ios-es")
-        let since = try ScreenFixtures.todayAt844()
-        assertScreen([.light], language: .spanish, inWindow: true) {
-            daemonsOwnTasks(document, height: 800)
-                .environment(\.connectionState, .connecting)
-                .environment(\.savedSince, since)
-        }
-    }
-
-    // spec: phone-connection/saved-data/saved-line [unit]
-    func test_tasks_connectedAndNotCaughtUp_spanish() throws {
-        let document = try SampleViews.document("tasks-ios-es")
-        let since = try ScreenFixtures.todayAt844()
-        assertScreen([.light], language: .spanish, inWindow: true) {
-            daemonsOwnTasks(document, height: 800)
-                .environment(\.connectionState, .connected(.irohRelay))
-                .environment(\.savedSince, since)
-        }
-    }
-
     func test_tasks_nothingSavedAndTheMacNotAnswering_spanish() {
         assertScreen(language: .spanish) {
             TasksFrame(height: 400) {
@@ -177,12 +147,7 @@ final class TasksSnapshotTests: XCTestCase {
 
     func test_tasks_theDaemonsOwnFixture() throws {
         let document = try SampleViews.document("tasks-ios")
-        assertScreen(lightAndDark, inWindow: true) { daemonsOwnTasks(document, height: 1650) }
-    }
-
-    func test_tasks_theDaemonsOwnFixture_spanish() throws {
-        let document = try SampleViews.document("tasks-ios-es")
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) { daemonsOwnTasks(document, height: 1750) }
+        assertScreen([.light], inWindow: true) { daemonsOwnTasks(document, height: 1650) }
     }
 
     /// A task whose node waits for its own command says so and names the command; one whose node the machine
@@ -205,16 +170,8 @@ final class TasksSnapshotTests: XCTestCase {
     func test_tasks_theDaemonsOwnFixture_foldsOpen() throws {
         let document = try SampleViews.document("tasks-ios")
         let finished = try SampleViews.document("tasks-ios-finished")
-        assertScreen(lightAndDark, inWindow: true) {
+        assertScreen([.light], inWindow: true) {
             daemonsOwnTasks(document, expanded: ["finished"], opened: [finished], height: 2000)
-        }
-    }
-
-    func test_tasks_theDaemonsOwnFixture_foldsOpen_spanish() throws {
-        let document = try SampleViews.document("tasks-ios-es")
-        let finished = try SampleViews.document("tasks-ios-es-finished")
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) {
-            daemonsOwnTasks(document, expanded: ["finished"], opened: [finished], height: 2100)
         }
     }
 

@@ -34,7 +34,7 @@ struct CardBody: View {
                     BlockChips(blocks: card.blocks, blockedBy: card.blockedBy) { store.open($0, openURL: openURL) }
                 }
             }
-            .mutedWhileSaved()
+            .mutedWhileSaved(fades: false)
             Spacer(minLength: 0)
             if let error = store.actions.error { Text(error).font(.caption).foregroundStyle(Palette.rose) }
             CardButtons(store: store, cardID: card.id)

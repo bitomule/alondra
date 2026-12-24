@@ -397,7 +397,7 @@ public struct CardDetailView: View {
         let empty = !store.state.hasFeedback
         return HStack(alignment: .bottom, spacing: 8) {
             if action.attachments {
-                AttachButton(store: store.scope(state: \.attachments, action: \.attachments)).padding(.leading, 6).padding(.bottom, 4)
+                AttachButton(store: store.scope(state: \.attachments, action: \.attachments)).mutedWhileSaved(fades: false).padding(.leading, 6).padding(.bottom, 4)
             }
             let reply = Binding(get: { store.reply }, set: { store.send(.replyChanged($0)) })
             Group {
