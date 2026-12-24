@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0fbb6355daf4cd980b80d7deb08a58a9",
+      "fingerprint": "590b9c85e19ad7eb262ed207c2dd8f54",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,12 +14,12 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
-          "digest": "b6a79a52360105b547080d944c2468cd"
+          "digest": "5f05cdb464a1e183c1c328dc01ce9805"
         },
         {
           "role": "implementation",
           "id": "crates/alondrad/src/assemble.rs",
-          "digest": "79d295c312f30523690ace7f456a6527"
+          "digest": "d24628e12e63294bacf1a3bfc022ac67"
         },
         {
           "role": "implementation",
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "5203b0c5a0e95185b9ebb6869c04c7a6"
+          "digest": "4ca3f284e2069e44bbd7205b73ce7c72"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes.rs",
-          "digest": "57409dba388ad032f1deea942fab187b"
+          "digest": "9e320a83efeed77a4180ddf4591b1b61"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/components.rs",
-          "digest": "6a32bd5f72822a1d0b9d0b7ba9014706"
+          "digest": "b9b3ce867fc071fba5325d83ead0fe33"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "82bdac515823773599d5c544b280cb39"
+          "digest": "bca41cead4fa38498d77a6c4a3df7e02"
         },
         {
           "role": "implementation",
@@ -189,7 +189,7 @@
         {
           "role": "implementation",
           "id": "crates/view-model/src/live.rs",
-          "digest": "3bf2f2374838944ea165e0835fef4cb4"
+          "digest": "440893274bde4ceff990eda115c9041b"
         },
         {
           "role": "implementation",
@@ -217,6 +217,11 @@
           "digest": "b9a11908958469bb5d4b7c412c360249"
         }
       ]
+    },
+    {
+      "fingerprint": "0fbb6355daf4cd980b80d7deb08a58a9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fe4dee6a6ac7c4ace12a6ba541d6abff",
@@ -525,11 +530,6 @@
     },
     {
       "fingerprint": "a92cab8205a42338c9ca514ffcbafbe6",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "37e57c83d3226d0707ea3a80d9cbeccb",
       "verdict": "met",
       "evidence": []
     }

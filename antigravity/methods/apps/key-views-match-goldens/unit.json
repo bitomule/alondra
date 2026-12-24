@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "302931e7e2dc378597d76ca0656fbbbc",
+      "fingerprint": "d3f68ded77553f230653469e6993f2a8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "17cbee681760bd751b802cee252ca548"
+          "digest": "26fbee59124431a4a1526855c1ac4945"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "bddf95d1baaa9218a07985da137e915a"
+          "digest": "24bf916b734e3d838854447280cd9c58"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-live/src/antigravity_live.rs",
-          "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
+          "digest": "11fc347f1b958d6e5c7044803bd4d1b1"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-antigravity/BUILD.bazel",
-          "digest": "ba769e73da8b32e0a2dea5301cc88e54"
+          "digest": "5b2ac2540fe7ab4712bb23da05acb6b0"
         },
         {
           "role": "implementation",
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "crates/views/src/tests.rs",
-          "digest": "2545adc0ecfb489a09cb71c4a1899bf7"
+          "digest": "d7f0a1ae4d39ee5f783dd3e0a5a876dc"
         }
       ]
+    },
+    {
+      "fingerprint": "302931e7e2dc378597d76ca0656fbbbc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0bdd8993f42ab8f9793fc1e1f17d0cff",
@@ -405,11 +410,6 @@
     },
     {
       "fingerprint": "1f701c2aa4d55538036f4b0bf8eb4947",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b3b19bd6500778ec7378b2d95e4f74ad",
       "verdict": "met",
       "evidence": []
     }
