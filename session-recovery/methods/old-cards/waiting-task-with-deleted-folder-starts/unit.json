@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "db8d6ed754a7adcda128fc6a18fd8fcb",
-      "verdict": "met",
+      "fingerprint": "8320e0156c3f6d47f98627a6ea2be120",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -33,13 +33,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/engine-sdk/src/ended_hosts.rs",
-          "digest": "7778ce8290f29111fec384150ea12cb4"
-        },
-        {
-          "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "0092f003c865f9be6784c98d71b43197"
+          "digest": "59d6a84e793c4f640de2f4e404b30d19"
         },
         {
           "role": "implementation",
@@ -49,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "43fb07678df40a63e331d03bcd919fb2"
+          "digest": "f78280d97ee72c862f0052184ef559bc"
         },
         {
           "role": "implementation",
@@ -64,12 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "ecce57fc78549dec19de6afea2e6dda2"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/provider-claude/src/context.rs",
-          "digest": "9a1e23c89bd916a45fcf3693f2948104"
+          "digest": "8bd6ad2b197cdacb37b7b04fa37d3cef"
         },
         {
           "role": "implementation",
@@ -132,6 +122,11 @@
           "digest": "ab8e37023b68a542eeae87886e687090"
         }
       ]
+    },
+    {
+      "fingerprint": "db8d6ed754a7adcda128fc6a18fd8fcb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3d51e5c03aca4df37300cbbe84ac7544",
@@ -440,11 +435,6 @@
     },
     {
       "fingerprint": "c87115739bbdb89535efb2806fbd37b9",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "aee4dde48d849de1b383286742e35c2e",
       "verdict": "met",
       "evidence": []
     }

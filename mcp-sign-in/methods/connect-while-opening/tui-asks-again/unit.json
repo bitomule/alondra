@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7e7a01316dbfe0d75f3a80ff442d8a4c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/McpSignIn/McpSignInClient.swift",
+          "digest": "9e26b855830cc621d82c603747a74edc"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/McpSignIn/McpSignInFeature.swift",
+          "digest": "50071a0a3ead69f9245a3e50d08d3af5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/mcp_sign_in.rs",
+          "digest": "650f9908850d579977d7af8be60d72a7"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/client_routes/mcp.rs",
+          "digest": "9114d9e6d3c4c467c12023e7a278aed6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-mcp/src/mcp_waits.rs",
+          "digest": "927dfcd803f5ca2b93ddc28d877060e9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/mcp.rs",
+          "digest": "1957227105a1a8a8bfb10e8b88056978"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "7c403c50ba796da013445da2578ed4ee"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli-tui/src/tui/views_tests.rs",
+          "digest": "b963c049be572253d53001e17fd8621c"
+        }
+      ]
+    }
+  ]
+}
