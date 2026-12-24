@@ -93,7 +93,6 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store, language: .spanish)
     }
 
-    /// An answer the phone could not save keeps the detail open with what was written and why.
     // spec: phone-connection/saved-data/saved-line [unit]
     func test_connectingWithASavedCard() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
@@ -138,6 +137,7 @@ final class CardDetailSnapshotTests: XCTestCase {
         }
     }
 
+    /// An answer the phone could not save keeps the detail open with what was written and why.
     func test_anAnswerThatCouldNotBeSavedKeepsItsTextAndWhy() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID)) {
             $0.reply = "Only if the title stays on one line"
