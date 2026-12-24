@@ -316,9 +316,8 @@ impl App {
         selected: &Key,
         epoch: String,
     ) -> Flow {
-        let chosen_link = option.and_then(|option| option.link.as_ref()).or(action.link.as_ref());
         if action.id.is_empty()
-            && let Some(link) = chosen_link
+            && let Some(link) = action.link.as_ref()
         {
             match link {
                 alondra_view_model::Link::Url { url } => {
@@ -331,12 +330,7 @@ impl App {
                         ));
                     }
                 }
-                alondra_view_model::Link::View { key } => {
-                    let extra = option.filter(|option| action.options.first().is_some_and(|first| first.id != option.id)).map(|option| option.label.clone());
-                    if !self.open_editor(key, extra) {
-                        self.navigate_view(key);
-                    }
-                }
+                alondra_view_model::Link::View { key } => self.navigate_view(key),
                 alondra_view_model::Link::Unsupported
                 | alondra_view_model::Link::Local { local: alondra_view_model::LocalLink::Unsupported } => {
                     self.fail(super::view_render::update_to_use());

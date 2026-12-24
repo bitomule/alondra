@@ -26,7 +26,6 @@ mod search;
 mod section_pages;
 mod sheet;
 mod selection;
-mod spec_editor;
 mod spec_map;
 mod mcp_servers;
 mod metrics;
@@ -121,8 +120,6 @@ pub struct Acting {
 #[derive(Debug)]
 enum ViewActionReply {
     Outcome(Outcome),
-    /// Refused, naming the field the message is about.
-    Field { outcome: Outcome, field: String },
 }
 
 fn view_action_result(value: serde_json::Value) -> std::result::Result<ViewActionReply, Delivery> {
@@ -143,21 +140,15 @@ fn view_action_result(value: serde_json::Value) -> std::result::Result<ViewActio
             body: None,
             next: None,
         },
-        Some("rejected" | "no_longer_available") => {
-            let outcome = Outcome {
-                kind: OutcomeKind::Refused,
-                title: message(tr!(
-                    "Action could not be completed",
-                    "No se pudo completar la acción"
-                )),
-                body: None,
-                next: None,
-            };
-            return Ok(match value["field"].as_str() {
-                Some(field) => ViewActionReply::Field { outcome, field: field.to_owned() },
-                None => ViewActionReply::Outcome(outcome),
-            });
-        }
+        Some("rejected" | "no_longer_available") => Outcome {
+            kind: OutcomeKind::Refused,
+            title: message(tr!(
+                "Action could not be completed",
+                "No se pudo completar la acción"
+            )),
+            body: None,
+            next: None,
+        },
         _ => {
             return Err(Delivery::Answered(None));
         }
@@ -282,7 +273,6 @@ enum ModalThen {
         label: String,
     },
     Quit,
-    DiscardEditor,
     /// Opens the message that was not sent in the composer, as the user wrote it.
     EditDraft(u64),
 }
@@ -1872,7 +1862,6 @@ impl App {
                 self.run_view_action_confirmed(&action, option, &selected, epoch);
             }
             ModalThen::Quit => self.pending_flow = Some(Flow::QuitNow),
-            ModalThen::DiscardEditor => self.close_editor(),
             ModalThen::EditDraft(id) => self.edit_draft(id),
             ModalThen::Changed {
                 request,
@@ -2314,9 +2303,6 @@ impl App {
                 key,
                 result: Ok(view),
             } => {
-                if self.editor_view_arrived(&key, &view) {
-                    return;
-                }
                 if self.rules_read(&key) {
                     self.rules_loaded(Ok(&view));
                 }
@@ -2542,13 +2528,8 @@ impl App {
 
     fn view_action_done(&mut self, request: Value, result: Result<ViewActionReply, Delivery>) {
         let command = request["command_id"].as_str().unwrap_or_default();
-        let mut refused_field = None;
         let outcome = match result {
             Ok(ViewActionReply::Outcome(outcome)) => outcome,
-            Ok(ViewActionReply::Field { outcome, field }) => {
-                refused_field = Some(field);
-                outcome
-            }
             Err(Delivery::Unsent | Delivery::Unanswered) => {
                 self.optimistic.failed(command);
                 return;
@@ -2576,7 +2557,6 @@ impl App {
             None => outcome.title.clone(),
         };
         self.account_order_answered(command, applied);
-        self.save_answered(command, applied, refused_field.as_deref(), &text);
         self.rule_answered(command, applied);
         self.setting_answered(request["action_id"].as_str().unwrap_or_default(), applied);
         match outcome.kind {
@@ -2947,10 +2927,6 @@ impl App {
             .is_some_and(|r| r.find.as_ref().is_some_and(|f| f.editing))
         {
             self.find_key(k);
-            return Flow::Go;
-        }
-        if self.shell.as_ref().is_some_and(|shell| shell.editor.as_ref().is_some_and(|editor| editor.typing.is_some())) {
-            self.editor_type_key(k);
             return Flow::Go;
         }
         if self.shell.as_ref().is_some_and(|shell| shell.map.find.as_ref().is_some_and(|find| find.editing)) {
@@ -3354,7 +3330,7 @@ impl App {
         let first = view.tabs.first().map(|tab| tab.id.clone());
         let map = spec_map::map_of(&view, first.as_deref()).map(spec_map::MapState::new);
         let on_map = map.is_some();
-        self.shell = Some(spec_map::Shell { key: view.key.clone(), tab: 0, map: map.unwrap_or_default(), reader_cursor: 0, editor: None, saving: None });
+        self.shell = Some(spec_map::Shell { key: view.key.clone(), tab: 0, map: map.unwrap_or_default(), reader_cursor: 0 });
         self.reader = None;
         if !on_map {
             self.read_card_view(view, first.as_deref());

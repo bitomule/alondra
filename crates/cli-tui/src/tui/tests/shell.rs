@@ -32,7 +32,7 @@ fn first_button(view: &views::View) -> (String, String) {
     (card.actions[0].id.clone(), card.actions[0].label.clone())
 }
 
-// spec: tui-shell.tabs/enter-opens-first-tab
+// spec: tui-shell/tabs/enter-opens-first-tab [unit]
 #[test]
 fn enter_opens_a_card_with_tabs_on_its_first_tab_and_marks_it() {
     let mut app = opened(Lang::Es);
@@ -45,7 +45,7 @@ fn enter_opens_a_card_with_tabs_on_its_first_tab_and_marks_it() {
     assert!(screen.contains("Resumen") && screen.contains("COMPONENTES"), "the map of the specs:\n{screen}");
 }
 
-// spec: tui-shell.tabs/tab-switches
+// spec: tui-shell/tabs/tab-switches [unit]
 #[test]
 fn tab_moves_between_tabs_and_keeps_the_selection_of_the_map() {
     let mut app = opened(Lang::Es);
@@ -66,7 +66,7 @@ fn card_without_tabs() -> views::View {
     serde_json::from_value(super::parity::view_fixture("card-question.json")).unwrap()
 }
 
-// spec: tui-shell.tabs/no-tabs-opens-reader
+// spec: tui-shell/tabs/no-tabs-opens-reader [unit]
 #[test]
 fn a_card_without_tabs_opens_in_the_reader_as_before() {
     let mut app = card_screen(card_without_tabs(), Lang::Es);
@@ -76,7 +76,7 @@ fn a_card_without_tabs_opens_in_the_reader_as_before() {
     assert!(!screen.contains("Specs   Plan") && !screen.contains("Plan   "), "no tab row is drawn:\n{screen}");
 }
 
-// spec: tui-shell.tabs/buttons-on-every-tab
+// spec: tui-shell/tabs/buttons-on-every-tab [unit]
 #[test]
 fn the_cards_buttons_work_from_every_tab_with_the_keys_the_daemon_gives_them() {
     for tab in ["Specs", "Plan"] {
@@ -97,7 +97,7 @@ fn written(app: &App) -> Vec<(String, serde_json::Value)> {
     app.posted.borrow().iter().filter(|(_, body)| body["action_id"].as_str().is_some_and(|id| id.starts_with("requested_change:"))).cloned().collect()
 }
 
-// spec: tui-shell.tabs/changes-on-every-tab
+// spec: tui-shell/tabs/changes-on-every-tab [unit]
 #[test]
 fn changes_asked_for_on_either_tab_are_kept_and_sent_together() {
     let mut app = opened(Lang::Es);
@@ -128,7 +128,7 @@ fn changes_asked_for_on_either_tab_are_kept_and_sent_together() {
     assert!(sent[2].1["action_id"].as_str().is_some_and(|id| id.ends_with("~send")), "{sent:?}");
 }
 
-// spec: tui-shell.tabs/esc-goes-back
+// spec: tui-shell/tabs/esc-goes-back [unit]
 #[test]
 fn esc_goes_back_to_the_inbox_with_the_same_card_selected() {
     let mut app = card_screen(plan_view(Lang::Es), Lang::Es);

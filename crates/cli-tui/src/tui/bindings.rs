@@ -9,7 +9,6 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::keys::{Cmd, Motion};
 use super::{App, Flow, Key, Pane, Screen, Target, view_render};
-use super::spec_editor::{EditorKey, Pos};
 use super::spec_map::MapMove;
 
 #[derive(Clone, Debug)]
@@ -74,7 +73,6 @@ pub(super) enum Act {
     MapFind,
     MapNext,
     MapOpen,
-    Editor(EditorKey),
     ReaderFind,
     ReaderFindNext,
     ReaderFindPrev,
@@ -310,7 +308,7 @@ impl App {
     /// Whether a text box of the TUI takes the keys, so its screen offers none.
     fn typing_in_a_box(&self) -> bool {
         let finding = self.reader.as_ref().is_some_and(|r| r.find.as_ref().is_some_and(|find| find.editing))
-            || self.shell.as_ref().is_some_and(|shell| shell.map.find.as_ref().is_some_and(|find| find.editing) || shell.editor.as_ref().is_some_and(|editor| editor.typing.is_some()));
+            || self.shell.as_ref().is_some_and(|shell| shell.map.find.as_ref().is_some_and(|find| find.editing));
         let searching = self.screen == Screen::Tasks && self.reader.is_none() && !self.schedules_open
             && self.search.is_some();
         (self.composer.is_some() || self.cmdline.is_some() || finding || searching) && self.modal.is_none()
@@ -470,39 +468,10 @@ impl App {
         t.add(close, if r.find.is_none() { "Esc" } else { "h" }, tr!("back", "volver"), Act::ReaderClose);
     }
 
-    /// The keys of the editor of a node: moving between the fields and the rows of the steps,
-    /// typing, adding, removing and moving a row, and saving.
-    fn editor_bindings(&self, t: &mut Table, editor: &super::spec_editor::Editor) {
-        let on_steps = matches!(editor.current(), Some(Pos::Step(..)))
-            || matches!(editor.current(), Some(Pos::Field(at)) if matches!(editor.fields.get(at), Some(super::spec_editor::Edit::Steps { .. })));
-        let on_toggle = matches!(editor.current(), Some(Pos::Field(at)) if matches!(editor.fields.get(at), Some(super::spec_editor::Edit::Toggle { .. })));
-        t.add(vec![char('j'), plain(KeyCode::Down)], "j/k", tr!("move", "mover"), Act::Editor(EditorKey::Next));
-        t.help(vec![char('k'), plain(KeyCode::Up)], "k", tr!("move up", "subir"), Act::Editor(EditorKey::Prev));
-        t.add(vec![char('e'), plain(KeyCode::Enter)], "e", tr!("edit", "editar"), Act::Editor(EditorKey::Edit));
-        if on_toggle {
-            t.add(vec![char(' ')], "Space", tr!("change", "cambiar"), Act::Editor(EditorKey::Toggle));
-        }
-        if on_steps {
-            t.add(vec![char('a')], "a", tr!("add a step", "añadir un paso"), Act::Editor(EditorKey::Add));
-        }
-        if matches!(editor.current(), Some(Pos::Step(..))) {
-            t.add(vec![char('x')], "x", tr!("remove the step", "quitar el paso"), Act::Editor(EditorKey::Remove));
-            t.add(vec![char('J')], "J/K", tr!("move the step", "mover el paso"), Act::Editor(EditorKey::Down));
-            t.help(vec![char('K')], "K", tr!("move the step up", "subir el paso"), Act::Editor(EditorKey::Up));
-        }
-        if let Some(submit) = editor.submit.as_ref() {
-            t.add(vec![char('s')], "s", super::md::inline_text(&submit.label), Act::Editor(EditorKey::Save));
-        }
-        t.add(vec![plain(KeyCode::Esc)], "Esc", tr!("back", "volver"), Act::Editor(EditorKey::Leave));
-    }
-
     /// The keys of the map of a card's specs: moving, opening and closing, searching, the actions
     /// of the selected node with the keys the daemon gives them, and the card's own buttons.
     fn map_bindings(&self, t: &mut Table) {
         let Some(shell) = self.shell.as_ref() else { return };
-        if let Some(editor) = shell.editor.as_ref() {
-            return self.editor_bindings(t, editor);
-        }
         let Some(view) = self.card_view.as_ref().filter(|view| view.key == shell.key) else { return };
         let Some(map) = shell.map(view) else { return };
         let state = &shell.map;
@@ -990,7 +959,6 @@ impl App {
             Act::MapFind => self.map_find_start(),
             Act::MapNext => self.map_move(MapMove::Next),
             Act::MapOpen => self.map_open_mockup(),
-            Act::Editor(key) => self.editor_key(key),
             Act::ReaderFind => {
                 if let Some(reader) = self.reader.as_mut() {
                     reader.find = Some(super::Find { input: super::TextInput::default(), editing: true });

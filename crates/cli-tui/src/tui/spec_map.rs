@@ -49,9 +49,6 @@ pub struct Shell {
     pub map: MapState,
     /// Where the reader of the other tab stood when the user left it.
     pub reader_cursor: usize,
-    pub editor: Option<super::spec_editor::Editor>,
-    /// What the user saved and the daemon has not applied yet, drawn in place of the node's detail.
-    pub saving: Option<super::spec_editor::Saving>,
 }
 
 impl Shell {
@@ -363,17 +360,34 @@ fn mockup(out: &mut Vec<Block>, part: &alondra_view_model::SheetPart, graphics: 
 fn lanes(out: &mut Vec<Block>, lanes: &[alondra_view_model::MapLane]) {
     let column = lanes.iter().map(|lane| str_width(&lane.label)).max().unwrap_or(0) as u16;
     for lane in lanes {
-        for (n, step) in lane.steps.iter().enumerate() {
-            let label = if n == 0 { lane.label.clone() } else { String::new() };
-            let text = match step.mark.as_ref().filter(|mark| mark.change != SheetChange::Unchanged) {
-                Some(mark) => format!("{} {}", mark.symbol, step.text),
-                None => step.text.clone(),
-            };
-            out.push(Block::of_sheet(Kind::Lane { label, width: column }, 1, &text));
-            for (row, cells) in step.table.iter().enumerate() {
-                out.push(Block::row(row == 0 && step.table.len() > 1, cells, 1 + usize::from(column + 2).div_ceil(2)));
+        match &lane.before {
+            Some(before) => {
+                note(out, DIM, 1, &format!("{} · {}", lane.label, before.label));
+                steps(out, "", column, &before.steps);
+                note(out, ACCENT, 1, &format!("{} · {}", lane.label, before.now));
+                steps(out, "", column, &lane.steps);
             }
+            None => steps(out, &lane.label, column, &lane.steps),
         }
+    }
+}
+
+/// The steps of a lane, its label beside the first one, each with its table under it.
+fn steps(out: &mut Vec<Block>, label: &str, column: u16, steps: &[alondra_view_model::MapStep]) {
+    for (n, step) in steps.iter().enumerate() {
+        let label = if n == 0 { label.to_owned() } else { String::new() };
+        let text = match step.mark.as_ref().filter(|mark| mark.change != SheetChange::Unchanged) {
+            Some(mark) => format!("{} {}", mark.symbol, step.text),
+            None => step.text.clone(),
+        };
+        out.push(Block::of_sheet(Kind::Lane { label, width: column }, 1, &text));
+        table(out, &step.table, 1 + usize::from(column + 2).div_ceil(2));
+    }
+}
+
+fn table(out: &mut Vec<Block>, rows: &[Vec<String>], depth: usize) {
+    for (row, cells) in rows.iter().enumerate() {
+        out.push(Block::row(row == 0 && rows.len() > 1, cells, depth));
     }
 }
 
@@ -421,6 +435,10 @@ pub fn detail_blocks(node: &MapNode, graphics: bool) -> Vec<Block> {
                 }
             }
             MapBlock::Steps { lanes: rows } => lanes(&mut out, rows),
+            MapBlock::Table { label, rows } => {
+                note(&mut out, DIM, 1, label);
+                table(&mut out, rows, 1);
+            }
             MapBlock::Result { result } => out.extend(sheet::result_blocks(result, 1)),
             MapBlock::Requested { label, text, orphaned, .. } => {
                 note(&mut out, ACCENT, 1, &format!("✎ {label}"));
@@ -476,25 +494,11 @@ fn draw_tree(f: &mut Frame, map: &SpecMap, state: &mut MapState, area: Rect, foc
     f.render_widget(Paragraph::new(lines), area);
 }
 
-/// The right side: the editor of the node when one is open, its detail otherwise.
-fn draw_right(f: &mut Frame, app: &mut App, map: &SpecMap, area: Rect) {
-    if let Some(shell) = app.shell.as_mut()
-        && let Some(editor) = shell.editor.as_mut()
-    {
-        super::spec_editor::draw(f, editor, map, area);
-        return;
-    }
-    draw_detail(f, app, map, area);
-}
-
 fn draw_detail(f: &mut Frame, app: &mut App, map: &SpecMap, area: Rect) {
     let Some(shell) = app.shell.as_mut() else { return };
     let state = &mut shell.map;
     let Some(node) = state.node(map) else { return };
-    let mut blocks = match shell.saving.as_ref().filter(|saving| saving.node == node.id) {
-        Some(saving) => saving.detail(node, app.pictures.graphics()),
-        None => detail_blocks(node, app.pictures.graphics()),
-    };
+    let mut blocks = detail_blocks(node, app.pictures.graphics());
     let width = usize::from(area.width).saturating_sub(2);
     app.pictures.arrange(&mut blocks, width, Host::Detail);
     let rendered = md::render_linked(&blocks, width);
@@ -567,9 +571,7 @@ pub(super) fn draw_map(f: &mut Frame, app: &mut App, area: Rect) {
         }
         let edge: Vec<Line> = (0..divider.height).map(|_| Line::from(Span::styled("│", Style::new().fg(DIM)))).collect();
         f.render_widget(Paragraph::new(edge), divider);
-        draw_right(f, app, &map, detail);
-    } else if app.shell.as_ref().is_some_and(|shell| shell.editor.is_some()) {
-        draw_right(f, app, &map, rest);
+        draw_detail(f, app, &map, detail);
     } else if reading {
         let path = app.shell.as_ref().map(|shell| shell.map.path(&map)).unwrap_or_default();
         let [line, detail] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(rest);

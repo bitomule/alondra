@@ -39,13 +39,6 @@ pub(super) fn plan_map(lang: Lang) -> Value {
     let _ = (summary_line, stage);
     let new = if es { "nueva" } else { "new" };
     let changed = if es { "cambiado" } else { "changed" };
-    let edit = |id: &str| action(id, if es { "Editar" } else { "Edit" }, "e");
-    let take_out = |id: &str, title: &str| {
-        let mut action = action(id, if es { "Quitar del plan" } else { "Take out of the plan" }, "x");
-        action["confirm"] = json!({"title": if es { format!("¿Quitar “{title}” del plan?") } else { format!("Take “{title}” out of the plan?") },
-            "message": "", "button": if es { "Quitar" } else { "Take out" }});
-        action
-    };
     let mut ask = action("requested_change:t-1@1~ask", if es { "Pedir un cambio" } else { "Request a change" }, "c");
     ask["input"] = json!({"kind": "text", "placeholder": if es { "¿Qué debería cambiar?" } else { "What should change?" }, "required": true, "multiline": true, "secret": false});
     let mut level = action("spec_edit:t-1@1~level", if es { "Cambiar el nivel" } else { "Change the level" }, "N");
@@ -53,11 +46,6 @@ pub(super) fn plan_map(lang: Lang) -> Value {
     level["options"] = json!([{"id": "none", "label": if es { "Ninguno" } else { "None" }, "style": "plain", "input": {"kind": "none"}},
         {"id": "light", "label": if es { "Ligero" } else { "Light" }, "style": "plain", "description": if es { "Actual" } else { "Current" }, "input": {"kind": "none"}},
         {"id": "full", "label": if es { "Completo" } else { "Full" }, "style": "plain", "input": {"kind": "none"}}]);
-    let mut add = action("", if es { "Añadir" } else { "Add" }, "a");
-    add["presentation"] = json!("menu");
-    add["options"] = json!([{"id": "choice-0", "label": if es { "Un escenario" } else { "A scenario" }, "style": "plain", "input": {"kind": "none"}},
-        {"id": "choice-1", "label": if es { "Un diagrama" } else { "A diagram" }, "style": "plain", "input": {"kind": "none"}},
-        {"id": "choice-2", "label": if es { "Un mockup" } else { "A mockup" }, "style": "plain", "input": {"kind": "none"}}]);
     let mut nodes = vec![
         with_actions(with_blocks(node("summary", None, "summary", if es { "Resumen" } else { "Summary" }, Value::Null, ""),
             mermaid("flowchart LR\n  billing --> ledger\n")), vec![level, ask.clone()]),
@@ -75,17 +63,14 @@ pub(super) fn plan_map(lang: Lang) -> Value {
         node("scenario:ledger.entries/pair", Some("spec:ledger.entries"), "scenario", "Every refund leaves a pair of entries", mark("new", "+", new), ""),
         node("decisions", None, "group", if es { "Decisiones" } else { "Decisions" }, Value::Null, ""),
         node("decision:keep-ledger", Some("decisions"), "decision", "Keep the ledger", mark("new", "+", new), ""),
-        node("reference", None, "group", if es { "Referencia" } else { "Reference" }, Value::Null, ""),
-        node("reference:refunds", Some("reference"), "reference", "How refunds work", Value::Null, ""),
+        node("files", None, "group", if es { "Archivos" } else { "Files" }, Value::Null, ""),
+        node("file:specs/billing/partial.feature", Some("files"), "file", "specs/billing/partial.feature", mark("new", "+", new), ""),
     ];
-    for node in nodes.iter_mut().filter(|node| matches!(node["kind"].as_str(), Some("component" | "spec" | "scenario" | "decision"))) {
-        let id = node["id"].as_str().unwrap().to_owned();
-        let title = node["title"].as_str().unwrap().to_owned();
-        let mut actions = vec![edit(&format!("spec_edit:t-1@1~{}", id.replace(['.', '/', ':'], "-"))), take_out(&format!("spec_edit:t-1@1~rm{}", id.replace(['.', '/', ':'], "-")), &title), ask.clone()];
-        if id.starts_with("spec:") {
-            actions.insert(1, add.clone());
-        }
-        node["actions"] = Value::Array(actions);
+    for node in nodes.iter_mut().filter(|node| node["kind"] != "summary" && node["kind"] != "group") {
+        node["actions"] = json!([ask]);
+    }
+    for node in nodes.iter_mut().filter(|node| node["id"] == "files") {
+        node["open"] = json!(false);
     }
     let mut send = action("requested_change:t-1@1~send", if es { "Enviar los cambios" } else { "Send the changes" }, "s");
     send["confirm"] = json!({"title": if es { "¿Enviar los cambios pedidos?" } else { "Send the requested changes?" }, "message": "", "button": if es { "Enviar" } else { "Send" }});
@@ -161,28 +146,29 @@ fn lines_with<'a>(screen: &'a str, needle: &str) -> Vec<&'a str> {
     screen.lines().filter(|line| line.contains(needle)).collect()
 }
 
-// spec: task-specs-screen.navigation/announces-the-map
+// spec: task-specs-screen/navigation/announces-the-map [unit]
 #[test]
 fn the_terminal_announces_that_it_draws_the_map_when_the_daemon_supports_it() {
-    let service: views::Service = serde_json::from_value(json!({"version": "1", "views_protocol": {"min": 1, "max": 1}, "capabilities": ["spec_map", "spec_fields", "something_newer"]})).unwrap();
+    let service: views::Service = serde_json::from_value(json!({"version": "1", "views_protocol": {"min": 1, "max": 1}, "capabilities": ["probata_map", "spec_fields", "something_newer"]})).unwrap();
     let announced = crate::client::announced_capabilities(Some(&service)).query();
-    assert!(announced.split(',').any(|capability| capability == "spec_map"), "{announced}");
+    assert!(announced.split(',').any(|capability| capability == "probata_map"), "{announced}");
+    assert!(!announced.split(',').any(|capability| capability == "spec_map"), "{announced}");
     assert!(!announced.contains("something_newer"), "only what the terminal draws: {announced}");
     let without = crate::client::announced_capabilities(None).query();
-    assert!(!without.contains("spec_map"), "{without}");
+    assert!(!without.contains("probata_map"), "{without}");
 }
 
-// spec: task-specs-screen.navigation/layout
+// spec: task-specs-screen/navigation/layout [unit]
 #[test]
 fn the_map_at_160_columns_shows_its_header_summary_tree_and_the_detail_of_the_summary() {
     let mut app = opened(Lang::Es);
     let screen = rendered(&mut app, 160, 40);
-    for wanted in ["Plan por aprobar · Ligero", "2 componentes · 3 specs · 5 escenarios: 4 nuevos, 1 cambiado · 1 decisión · 1 diagrama · 1 mockup", "COMPONENTES", "billing", "ledger", "DECISIONES", "REFERENCIA"] {
+    for wanted in ["Plan por aprobar · Ligero", "2 componentes · 3 specs · 5 escenarios: 4 nuevos, 1 cambiado · 1 decisión · 1 diagrama · 1 mockup", "COMPONENTES", "billing", "ledger", "DECISIONES", "ARCHIVOS"] {
         assert!(screen.contains(wanted), "lacks «{wanted}»:\n{screen}");
     }
     let rows: Vec<&str> = screen.lines().collect();
     let at = |needle: &str| rows.iter().position(|row| row.contains(needle)).unwrap_or_else(|| panic!("lacks «{needle}»:\n{screen}"));
-    assert!(at("Resumen") < at("COMPONENTES") && at("COMPONENTES") < at("billing") && at("billing") < at("ledger") && at("ledger") < at("DECISIONES") && at("DECISIONES") < at("REFERENCIA"), "{screen}");
+    assert!(at("Resumen") < at("COMPONENTES") && at("COMPONENTES") < at("billing") && at("billing") < at("ledger") && at("ledger") < at("DECISIONES") && at("DECISIONES") < at("ARCHIVOS"), "{screen}");
     assert!(screen.contains("┌ Resumen"), "the detail on the right is the summary's:\n{screen}");
     let keys = draw::footer_keys(&app);
     for (key, label) in [("j/k", "mover"), ("Shift+N", "Cambiar el nivel"), ("c", "Pedir un cambio")] {
@@ -190,7 +176,7 @@ fn the_map_at_160_columns_shows_its_header_summary_tree_and_the_detail_of_the_su
     }
 }
 
-// spec: task-specs-screen.navigation/marks-with-words
+// spec: task-specs-screen/navigation/marks-with-words [unit]
 #[test]
 fn every_line_of_the_tree_says_how_its_node_changed_in_words_without_colours() {
     let mut app = opened(Lang::Es);
@@ -204,7 +190,7 @@ fn every_line_of_the_tree_says_how_its_node_changed_in_words_without_colours() {
     assert!(changed.contains('~') && changed.contains("cambiado"), "{changed}");
 }
 
-// spec: task-specs-screen.navigation/moving-asks-nothing
+// spec: task-specs-screen/navigation/moving-asks-nothing [unit]
 #[test]
 fn moving_through_the_map_asks_the_daemon_for_nothing_and_the_detail_follows_the_selection() {
     let mut app = opened(Lang::Es);
@@ -232,7 +218,7 @@ fn moving_through_the_map_asks_the_daemon_for_nothing_and_the_detail_follows_the
     assert!(app.shell.is_some());
 }
 
-// spec: task-specs-screen.navigation/open-and-close
+// spec: task-specs-screen/navigation/open-and-close [unit]
 #[test]
 fn specs_open_and_close_in_the_tree_with_l_j_and_h() {
     let mut app = opened(Lang::Es);
@@ -273,7 +259,7 @@ pub(super) fn go_to(app: &mut App, title: &str) {
     press(app, KeyCode::Esc);
 }
 
-// spec: task-specs-screen.navigation/selection-survives-a-new-map
+// spec: task-specs-screen/navigation/selection-survives-a-new-map [unit]
 #[test]
 fn the_selection_survives_a_new_version_of_the_map() {
     for (gone, kept) in [
@@ -291,7 +277,8 @@ fn the_selection_survives_a_new_version_of_the_map() {
     }
 }
 
-// spec: task-specs-screen.navigation/search
+// spec: task-specs-screen/navigation/search [unit]
+// spec: task-specs-screen/navigation/search-without-results [unit]
 #[test]
 fn slash_finds_a_node_by_its_title_n_goes_to_the_next_and_esc_keeps_the_selection() {
     let mut app = opened(Lang::Es);
@@ -318,7 +305,7 @@ fn slash_finds_a_node_by_its_title_n_goes_to_the_next_and_esc_keeps_the_selectio
     assert_eq!(selected(&app), kept, "the selection does not move");
 }
 
-// spec: task-specs-screen.navigation/narrow
+// spec: task-specs-screen/navigation/narrow [unit]
 #[test]
 fn below_100_columns_the_tree_and_the_detail_take_turns() {
     let mut app = opened(Lang::Es);
@@ -339,7 +326,7 @@ fn below_100_columns_the_tree_and_the_detail_take_turns() {
     assert_eq!(selected(&app), "spec:billing.partial");
 }
 
-// spec: task-specs-screen.navigation/diagrams-drawn
+// spec: task-specs-screen/navigation/diagrams-drawn [unit]
 #[test]
 fn a_diagram_in_the_detail_is_drawn_as_boxes_and_an_arrow_not_as_mermaid_text() {
     let mut app = opened(Lang::Es);
@@ -352,7 +339,7 @@ fn a_diagram_in_the_detail_is_drawn_as_boxes_and_an_arrow_not_as_mermaid_text() 
     assert!(!screen.contains("flowchart LR") && !screen.contains("-->"), "no Mermaid text:\n{screen}");
 }
 
-// spec: task-specs-screen.navigation/every-node-reachable
+// spec: task-specs-screen/navigation/every-node-reachable [unit]
 #[test]
 fn every_node_of_a_large_map_can_be_selected_in_the_order_of_the_tree_and_there_is_no_f() {
     let mut map = plan_map(Lang::Es);
@@ -394,7 +381,7 @@ fn every_node_of_a_large_map_can_be_selected_in_the_order_of_the_tree_and_there_
     assert!(!draw::footer_keys(&app).iter().any(|(key, _)| key == "f"), "the keys row offers no f");
 }
 
-// spec: task-specs-screen.navigation/folded-in-the-card-pane
+// spec: task-specs-screen/navigation/folded-in-the-card-pane [unit]
 #[test]
 fn the_inbox_shows_the_specs_of_a_plan_folded_and_says_enter_opens_them() {
     let mut app = card_screen(plan_view(Lang::Es), Lang::Es);
@@ -415,18 +402,9 @@ fn the_inbox_shows_the_specs_of_a_plan_folded_and_says_enter_opens_them() {
     assert!(!screen.contains("Elegir qué editar"), "{screen}");
 }
 
-// spec: task-specs-screen.navigation/actions-from-nodes
+// spec: task-specs-screen/probata-map/read-only [unit]
 #[test]
-fn the_actions_of_a_node_work_from_the_map() {
-    let mut app = on_the_scenario();
-    press(&mut app, KeyCode::Char('x'));
-    let modal = app.modal.as_ref().expect("the daemon's question is shown");
-    assert_eq!(modal.title, "¿Quitar “Two refunds at the same time” del plan?");
-    assert!(app.posted.borrow().is_empty(), "nothing is sent before it is confirmed");
-    press(&mut app, KeyCode::Enter);
-    let sent = app.posted.borrow().iter().filter(|(path, request)| path == "/actions" && request["action_id"].as_str().is_some_and(|id| id.contains("rmscenario-billing-partial-two"))).count();
-    assert_eq!(sent, 1, "confirming sends the action once: {:?}", app.posted.borrow());
-
+fn the_level_is_the_one_thing_the_summary_changes() {
     let mut app = opened(Lang::Es);
     press(&mut app, KeyCode::Char('N'));
     let menu = app.card_menu.as_ref().expect("a menu offers the levels");
@@ -437,33 +415,47 @@ fn the_actions_of_a_node_work_from_the_map() {
     assert!(drawn[at + 1].contains("Actual"), "Ligero is marked as the current level: {drawn:?}");
     assert!(!drawn.iter().enumerate().any(|(index, line)| index != at + 1 && line.contains("Actual")), "only Ligero is marked: {drawn:?}");
 
-    let mut app = opened(Lang::Es);
-    go_to(&mut app, "Partial refunds");
-    assert_eq!(selected(&app), "spec:billing.partial");
-    press(&mut app, KeyCode::Char('a'));
-    let menu = app.card_menu.as_ref().expect("a menu offers what to add");
-    let labels: Vec<&str> = menu.entries.iter().map(|(_, option)| option.as_ref().map_or("", |option| option.label.as_str())).collect();
-    assert_eq!(labels, ["Un escenario", "Un diagrama", "Un mockup"]);
-}
-
-// spec: task-specs-screen.navigation/read-only-once-approved
-#[test]
-fn once_the_plan_is_approved_the_keys_row_has_no_edit_keys() {
     let mut map = plan_map(Lang::Es);
     for node in map["nodes"].as_array_mut().unwrap() {
         node["actions"] = json!([]);
     }
     map["actions"] = json!([]);
-    let mut app = card_screen(plan_view_with(map, Lang::Es), Lang::Es);
-    press(&mut app, KeyCode::Enter);
-    let keys = draw::footer_keys(&app);
+    let mut approved = card_screen(plan_view_with(map, Lang::Es), Lang::Es);
+    press(&mut approved, KeyCode::Enter);
+    let keys = draw::footer_keys(&approved);
     assert!(keys.iter().any(|(key, _)| key == "j/k"), "{keys:?}");
-    for label in ["Editar", "Añadir", "Quitar del plan", "Cambiar el nivel"] {
+    for label in ["Editar", "Añadir", "Quitar del plan", "Cambiar el nivel", "Pedir un cambio"] {
         assert!(!keys.iter().any(|(_, l)| l == label), "{label} is offered: {keys:?}");
     }
 }
 
-// spec: task-specs-screen.navigation/mockup-as-line
+// spec: task-specs-screen/navigation/before-and-now [unit]
+#[test]
+fn a_changed_scenario_reads_as_before_above_now_at_every_width() {
+    let mut map = plan_map(Lang::Es);
+    let scenario = map["nodes"].as_array_mut().unwrap().iter_mut().find(|node| node["id"] == "scenario:billing.partial/two").unwrap();
+    let step = |text: &str| json!({"text": text, "mark": null, "table": []});
+    scenario["blocks"] = json!([{"type": "steps", "lanes": [{"kind": "then", "label": "Entonces", "steps": [step("the customer receives 30 EUR and a receipt by email")],
+        "before": {"label": "Antes", "now": "Ahora", "steps": [step("the customer receives 30 EUR")]}}]},
+        {"type": "table", "label": "Ejemplos", "rows": [["paid", "refunded"], ["30", "10"]]}]);
+    for width in [160, 80] {
+        let mut app = card_screen(plan_view_with(map.clone(), Lang::Es), Lang::Es);
+        press(&mut app, KeyCode::Enter);
+        rendered(&mut app, width, 40);
+        go_to(&mut app, "Two refunds at the same time");
+        rendered(&mut app, width, 40);
+        if width < 100 {
+            press(&mut app, KeyCode::Enter);
+        }
+        let screen = rendered(&mut app, width, 40);
+        let rows: Vec<&str> = screen.lines().collect();
+        let at = |needle: &str| rows.iter().position(|row| row.contains(needle)).unwrap_or_else(|| panic!("lacks «{needle}» at {width}:\n{screen}"));
+        assert!(at("Antes") < at("the customer receives 30 EUR") && at("the customer receives 30 EUR") < at("Ahora") && at("Ahora") < at("and a receipt"), "{screen}");
+        assert!(at("Ejemplos") < at("refunded"), "{screen}");
+    }
+}
+
+// spec: task-specs-screen/navigation/mockup-as-line [unit]
 #[test]
 fn without_graphics_a_mockup_is_a_line_that_o_opens() {
     let mut map = plan_map(Lang::Es);
@@ -487,298 +479,32 @@ fn link_action(key: &str) -> Value {
     edit
 }
 
-fn steps_block() -> Value {
-    json!({"type": "steps", "lanes": [
-        {"kind": "given", "label": "Partiendo de", "steps": [{"text": "a paid order of 30 EUR", "mark": null, "table": []}]},
-        {"kind": "when", "label": "Cuando", "steps": [{"text": "the order is refunded", "mark": null, "table": []}]},
-        {"kind": "then", "label": "Entonces", "steps": [{"text": "the customer receives 30 EUR", "mark": null, "table": []}]}]})
-}
-
-/// The map of a plan whose nodes open their editors: the way the daemon lays them out for a plan that waits.
-fn editable_map() -> Value {
-    let mut map = plan_map(Lang::Es);
-    for node in map["nodes"].as_array_mut().unwrap() {
-        let id = node["id"].as_str().unwrap().to_owned();
-        match id.as_str() {
-            "component:billing" => node["blocks"] = json!([{"type": "facts", "items": [{"label": "Posee", "value": "`src/billing/**`"}]}]),
-            "spec:billing.partial" => {
-                node["blocks"] = json!([{"type": "text", "text": "A customer can get back part of what they paid."}, {"type": "diagram", "title": "Refund flow", "code": "flowchart LR\n  order --> refund\n"}]);
-                let mut edit = action("", "Editar", "e");
-                edit["presentation"] = json!("menu");
-                edit["options"] = json!([
-                    {"id": "choice-0", "label": "La spec", "style": "plain", "input": {"kind": "none"}, "link": {"kind": "view", "key": "task_specs:t-1:spec:billing.partial"}},
-                    {"id": "choice-1", "label": "Diagrama “Refund flow”", "style": "plain", "input": {"kind": "none"}, "link": {"kind": "view", "key": "task_specs:t-1:spec:billing.partial:diagram:refund-flow"}}]);
-                node["actions"][0] = edit;
-            }
-            "scenario:billing.refund/full" => {
-                node["blocks"] = json!([steps_block()]);
-                node["actions"][0] = link_action("task_specs:t-1:scenario:billing.refund/full");
-            }
-            "scenario:billing.partial/two" => node["actions"][0] = link_action("task_specs:t-1:scenario:billing.partial/two"),
-            "decision:keep-ledger" => {
-                node["title"] = json!("A refund never exceeds what is left of its order");
-                node["actions"][0] = link_action("task_specs:t-1:decision:keep-ledger");
-            }
-            _ => {}
-        }
-    }
-    map
-}
-
-fn field(id: &str, label: &str, kind: &str, value: Value) -> Value {
-    json!({"id": id, "label": label, "kind": {"kind": kind, "placeholder": null}, "value": value, "required": true, "reload_on_change": false})
-}
-
-fn form_view(key: &str, fields: Vec<Value>) -> views::View {
-    let mut value = super::parity::view_fixture("card-question.json");
-    let mut submit = action("spec_edit:t-1@1~save", "Guardar", "s");
-    submit["stamp"] = json!("Guardado");
-    value["key"] = json!(key);
-    value["tabs"] = json!([]);
-    value["title"] = json!("Editor");
-    value["sections"] = json!([{"id": "form", "collapsed": false, "items": [{"type": "form", "id": "spec_edit", "fields": fields, "submit": submit}]}]);
-    serde_json::from_value(value).unwrap_or_else(|error| panic!("{error}"))
-}
-
-fn scenario_form(key: &str, title: &str, steps: &str) -> views::View {
-    form_view(key, vec![
-        field("title", "Título", "text", json!(title)),
-        field("id", "Identificador", "text", json!("full")),
-        field("steps", "Pasos", "steps", json!(steps)),
-        field("judged", "De juicio", "toggle", json!(false)),
-    ])
-}
-
-const FULL_REFUND: &str = "Given a paid order of 30 EUR\nWhen the order is refunded\nThen the customer receives 30 EUR";
-
-fn editor_app(width_node: &str) -> App {
-    let mut app = card_screen(plan_view_with(editable_map(), Lang::Es), Lang::Es);
-    press(&mut app, KeyCode::Enter);
-    go_to(&mut app, width_node);
-    app
-}
-
-fn edit_with(app: &mut App, form: views::View) {
-    press(app, KeyCode::Char('e'));
-    if app.card_menu.is_some() {
-        press(app, KeyCode::Char('1'));
-    }
-    arrives(app, form);
-}
-
-fn editor_screen(app: &mut App) -> String {
-    rendered(app, 160, 40)
-}
-
-// spec: task-specs-screen.editor/editor-in-the-map
-#[test]
-fn the_editor_opens_beside_the_tree_and_says_where_the_node_lives() {
-    let cases = [
-        ("same time", "task_specs:t-1:scenario:billing.partial/two", "billing · posee src/billing/** › Partial refunds › Two refunds at the same time", "A customer can get back part of what they paid."),
-        ("Partial refunds", "task_specs:t-1:spec:billing.partial", "billing · posee src/billing/** › Partial refunds", "A customer can get back part of what they paid."),
-        ("A refund never exceeds", "task_specs:t-1:decision:keep-ledger", "Decisiones › A refund never exceeds what is left of its order", ""),
-    ];
-    for (find, key, path, explanation) in cases {
-        let mut app = editor_app(find);
-        let form = if key.contains("scenario") { scenario_form(key, "Two refunds at the same time", FULL_REFUND) } else { form_view(key, vec![field("title", "Título", "text", json!("A title"))]) };
-        edit_with(&mut app, form);
-        let screen = editor_screen(&mut app);
-        assert!(screen.contains(path), "the editor says where the node lives: {path}\n{screen}");
-        assert!(screen.contains("COMPONENTES") || screen.contains("Componentes"), "the tree stays on the left:\n{screen}");
-        assert!(explanation.is_empty() || screen.contains(explanation), "the explanation of the spec:\n{screen}");
-        assert!(screen.contains("Título"), "the form's fields:\n{screen}");
-        if key.contains("scenario") {
-            assert!(screen.contains("Identificador") && screen.contains("De juicio") && screen.contains("Partiendo de") && screen.contains("Entonces"), "{screen}");
-        }
-    }
-}
-
-// spec: task-specs-screen.editor/step-lanes
-#[test]
-fn steps_are_rows_in_their_lanes_and_never_show_a_keyword() {
-    let mut app = editor_app("Full refund");
-    edit_with(&mut app, scenario_form("task_specs:t-1:scenario:billing.refund/full", "Full refund", FULL_REFUND));
-    let screen = editor_screen(&mut app);
-    for lane in ["Partiendo de", "Cuando", "Entonces"] {
-        assert!(screen.contains(lane), "{lane}:\n{screen}");
-    }
-    let editor_side: String = screen.lines().map(|row| row.chars().skip(52).collect::<String>()).collect::<Vec<_>>().join("\n");
-    for keyword in ["Given ", "When ", "Then ", "And "] {
-        assert!(!editor_side.contains(keyword), "{keyword} is typed in a row:\n{editor_side}");
-    }
-    for _ in 0..4 {
-        press(&mut app, KeyCode::Char('j'));
-    }
-    press(&mut app, KeyCode::Char('a'));
-    type_text(&mut app, "nothing is left to refund");
-    press(&mut app, KeyCode::Enter);
-    let editor = app.shell.as_ref().and_then(|shell| shell.editor.as_ref()).expect("the editor is open");
-    let values = editor.values();
-    assert_eq!(values["steps"], "Given a paid order of 30 EUR\nWhen the order is refunded\nThen the customer receives 30 EUR\nAnd nothing is left to refund", "{values:?}");
-    press(&mut app, KeyCode::Char('K'));
-    let values = app.shell.as_ref().and_then(|shell| shell.editor.as_ref()).unwrap().values();
-    assert_eq!(values["steps"], "Given a paid order of 30 EUR\nWhen the order is refunded\nThen nothing is left to refund\nAnd the customer receives 30 EUR", "{values:?}");
-    press(&mut app, KeyCode::Char('x'));
-    let values = app.shell.as_ref().and_then(|shell| shell.editor.as_ref()).unwrap().values();
-    assert_eq!(values["steps"], "Given a paid order of 30 EUR\nWhen the order is refunded\nThen the customer receives 30 EUR", "{values:?}");
-}
-
-fn saved_full_refund() -> App {
-    let mut app = editor_app("Full refund");
-    edit_with(&mut app, scenario_form("task_specs:t-1:scenario:billing.refund/full", "Full refund", FULL_REFUND));
-    for _ in 0..4 {
-        press(&mut app, KeyCode::Char('j'));
-    }
-    press(&mut app, KeyCode::Char('a'));
-    type_text(&mut app, "nothing is left to refund");
-    press(&mut app, KeyCode::Enter);
-    press(&mut app, KeyCode::Char('s'));
-    app
-}
-
-fn save_request(app: &App) -> Value {
-    let sent = app.posted.borrow().iter().filter(|(_, body)| body["action_id"].as_str().is_some_and(|id| id.contains("~save"))).cloned().collect::<Vec<_>>();
-    assert_eq!(sent.len(), 1, "{sent:?}");
-    sent[0].1.clone()
-}
-
-// spec: task-specs-screen.editor/saved-as-the-daemon-reads-them
-#[test]
-fn saving_sends_the_steps_in_order_one_per_line_and_shows_them_marked_as_saving() {
-    let mut app = saved_full_refund();
-    let request = save_request(&app);
-    assert_eq!(request["input"]["fields"]["steps"], "Given a paid order of 30 EUR\nWhen the order is refunded\nThen the customer receives 30 EUR\nAnd nothing is left to refund", "{request}");
-    let screen = rendered(&mut app, 160, 40);
-    assert!(screen.contains("nothing is left to refund") && screen.contains("guardando"), "the new steps at once, marked:\n{screen}");
-    assert!(app.shell.as_ref().is_some_and(|shell| shell.editor.is_none()), "the editor gave way to the detail");
-}
-
-// spec: task-specs-screen.editor/refusal-keeps-the-typing
-#[test]
-fn a_refused_save_opens_the_editor_again_with_everything_typed_and_the_message_by_the_field() {
-    let mut app = saved_full_refund();
-    let request = save_request(&app);
-    let reply = view_action_result(json!({"outcome": "rejected", "field": "steps", "message": "A scenario needs a Then step"})).ok().unwrap();
-    app.on_msg(Msg::ViewAction { request, result: Ok(reply) });
-    let editor = app.shell.as_ref().and_then(|shell| shell.editor.as_ref()).expect("the editor is open again");
-    assert!(editor.values()["steps"].as_str().unwrap().ends_with("And nothing is left to refund"));
-    let screen = rendered(&mut app, 160, 40);
-    assert!(screen.contains("nothing is left to refund") && screen.contains("A scenario needs a Then step"), "{screen}");
-    let message_row = screen.lines().position(|row| row.contains("A scenario needs a Then step")).unwrap();
-    let steps_row = screen.lines().position(|row| row.contains("nothing is left to refund")).unwrap();
-    assert!(message_row > steps_row, "the message is under the steps:\n{screen}");
-}
-
-// spec: task-specs-screen.editor/leave-the-editor
-#[test]
-fn esc_leaves_a_clean_editor_at_once_and_asks_before_discarding_a_changed_one() {
-    let mut app = editor_app("same time");
-    edit_with(&mut app, scenario_form("task_specs:t-1:scenario:billing.partial/two", "Two refunds at the same time", FULL_REFUND));
-    press(&mut app, KeyCode::Esc);
-    assert!(app.shell.as_ref().is_some_and(|shell| shell.editor.is_none()) && app.modal.is_none(), "nothing changed, nothing asked");
-    assert!(rendered(&mut app, 160, 40).contains("Two refunds at the same time"));
-
-    edit_with(&mut app, scenario_form("task_specs:t-1:scenario:billing.partial/two", "Two refunds at the same time", FULL_REFUND));
-    press(&mut app, KeyCode::Char('e'));
-    for _ in 0..4 {
-        press(&mut app, KeyCode::Backspace);
-    }
-    type_text(&mut app, "Two refunds");
-    press(&mut app, KeyCode::Enter);
-    press(&mut app, KeyCode::Esc);
-    let modal = app.modal.as_ref().expect("it asks first");
-    assert_eq!(modal.title, "¿Descartar los cambios de “Two refunds at the same time”?");
-    assert!(app.shell.as_ref().is_some_and(|shell| shell.editor.is_some()), "still the editor");
-    press(&mut app, KeyCode::Enter);
-    assert!(app.shell.as_ref().is_some_and(|shell| shell.editor.is_none()), "confirming shows the detail");
-}
-
-// spec: task-specs-screen.editor/diagram-editor
-#[test]
-fn a_diagram_is_edited_with_its_text_and_its_drawing_under_it() {
-    let mut app = editor_app("Partial refunds");
-    let form = form_view("task_specs:t-1:spec:billing.partial:diagram:refund-flow", vec![field("code", "Mermaid", "mermaid", json!("flowchart LR\n  order --> refund\n"))]);
-    press(&mut app, KeyCode::Char('e'));
-    let menu = app.card_menu.as_ref().expect("a menu offers the spec and its diagram");
-    assert_eq!(menu.entries.len(), 2);
-    press(&mut app, KeyCode::Char('2'));
-    arrives(&mut app, form);
-    let screen = editor_screen(&mut app);
-    assert!(screen.contains("billing · posee src/billing/**") && screen.contains("Diagrama “Refund flow”"), "{screen}");
-    assert!(screen.contains("flowchart LR") && screen.contains("order --> refund"), "the Mermaid text:\n{screen}");
-    let under_the_text = screen.split("order --> refund").nth(1).expect("the Mermaid text is shown");
-    assert!(under_the_text.contains('┌') && under_the_text.contains("refund"), "the drawing under it:\n{screen}");
-}
-
-/// The path line of the editor, joined back when it wraps: from its component to its scenario.
-fn path_line(screen: &str) -> String {
-    let rows: Vec<&str> = screen.lines().collect();
-    let first = rows.iter().position(|row| row.contains("billing · posee")).unwrap_or_else(|| panic!("no path line:\n{screen}"));
-    let from = |row: &str| row.split_once("billing · posee").map_or(row.to_owned(), |(_, rest)| format!("billing · posee{rest}"));
-    let body = |row: &str| row.trim_matches(|character| character == '│' || character == ' ').to_owned();
-    let mut line = body(&from(rows[first]));
-    let mut next = first + 1;
-    while !line.ends_with("same time") && next < rows.len() {
-        line = format!("{line} {}", body(rows[next]));
-        next += 1;
-    }
-    line
-}
-
-// spec: task-specs-screen.editor/narrow-editor
-#[test]
-fn below_100_columns_the_editor_takes_the_width_and_esc_returns_to_the_tree() {
-    let mut app = editor_app("same time");
-    edit_with(&mut app, scenario_form("task_specs:t-1:scenario:billing.partial/two", "Two refunds at the same time", FULL_REFUND));
-    let screen = rendered(&mut app, 80, 30);
-    let narrow = path_line(&screen);
-    assert_eq!(narrow, "billing · posee src/billing/** › Partial refunds › Two refunds at the same time", "{screen}");
-    assert!(screen.lines().any(|row| row.starts_with("│▌Two refunds at the same time")), "the editor starts at the left edge:\n{screen}");
-    let mut wide = editor_app("same time");
-    edit_with(&mut wide, scenario_form("task_specs:t-1:scenario:billing.partial/two", "Two refunds at the same time", FULL_REFUND));
-    assert_eq!(path_line(&rendered(&mut wide, 160, 30)), narrow, "the same path line at full width");
-    assert!(screen.contains("Título") && screen.contains("Entonces"), "{screen}");
-    assert!(!screen.contains("COMPONENTES"), "the tree gave way:\n{screen}");
-    press(&mut app, KeyCode::Esc);
-    assert_eq!(selected(&app), "scenario:billing.partial/two");
-    assert!(app.shell.as_ref().is_some_and(|shell| shell.editor.is_none()));
-}
-
 fn delivery_map() -> Value {
     let mut map = plan_map(Lang::Es);
-    map["stage"] = json!("Entrega · 6 escenarios validados");
+    map["stage"] = json!("Entregada · commit 0123456");
     let nodes = map["nodes"].as_array_mut().unwrap();
-    let limit = nodes.iter().position(|node| node["id"] == "scenario:billing.refund/limit").unwrap();
-    let full = nodes.iter().position(|node| node["id"] == "scenario:billing.refund/full").unwrap();
-    nodes[limit]["state"] = json!({"icon": "warning", "tone": "warning", "text": "sin validar"});
-    nodes[limit]["mark"] = json!({"change": "new", "symbol": "!", "word": "sin validar"});
-    nodes[limit]["blocks"] = json!([
-        {"type": "lines", "label": "Comprobaciones", "lines": [{"text": "A refund over the limit is refused", "state": {"icon": "warning", "tone": "warning", "text": "sin validar"}}]},
-        {"type": "lines", "label": "Tests", "lines": [{"text": "refund_limit_test", "state": {"icon": "check", "tone": "success", "text": "pasa"}}]},
-        {"type": "lines", "label": "Juicios", "lines": [{"text": "The message says how much is left", "detail": "juicio"}]}]);
-    nodes[full]["state"] = json!({"icon": "check", "tone": "success", "text": "validado"});
-    let node = nodes.remove(limit);
-    nodes.insert(full, node);
+    let limit = nodes.iter_mut().find(|node| node["id"] == "scenario:billing.refund/limit").unwrap();
+    limit["state"] = json!({"icon": "question", "tone": "warning", "text": "sin verificar"});
+    limit["blocks"] = json!([{"type": "facts", "items": [
+        {"label": "Tests", "value": "tests/refund_limit_test.rs"},
+        {"label": "Implementado en", "value": "src/billing/refund.rs"}]}]);
     map
 }
 
-// spec: task-specs-screen.navigation/delivery-states
+// spec: task-specs-screen/navigation/delivery-states [unit]
 #[test]
-fn a_deliverys_map_says_in_words_which_scenario_was_not_validated_and_holds_its_checks() {
+fn a_deliverys_map_says_each_state_in_words_and_holds_its_files_and_tests() {
     let mut app = card_screen(plan_view_with(delivery_map(), Lang::Es), Lang::Es);
     press(&mut app, KeyCode::Enter);
     go_to(&mut app, "A refund has a limit");
     let screen = rendered(&mut app, 160, 40);
-    let rows: Vec<&str> = screen.lines().collect();
-    let limit = rows.iter().position(|row| row.contains("A refund has a limit") && row.contains("sin validar") && row.contains('!')).unwrap_or_else(|| panic!("the unvalidated scenario's line:\n{screen}"));
-    let full = rows.iter().position(|row| row.contains("Full refund") && row.contains("validado")).unwrap_or_else(|| panic!("{screen}"));
-    assert!(limit < full, "it comes first in its spec:\n{screen}");
-    for word in ["Comprobaciones", "Tests", "refund_limit_test", "Juicios", "juicio"] {
+    assert!(lines_with(&screen, "A refund has a limit").iter().any(|row| row.contains("sin verificar")), "{screen}");
+    for word in ["Tests", "tests/refund_limit_test.rs", "Implementado en", "src/billing/refund.rs"] {
         assert!(screen.contains(word), "{word}:\n{screen}");
     }
 }
 
-// spec: task-specs-screen.navigation/mockup-as-image
+// spec: task-specs-screen/navigation/mockup-as-image [unit]
 #[test]
 fn with_graphics_a_mockup_is_its_line_followed_by_the_image_drawn_whole() {
     const ROUTE: &str = "/files?path=files/images/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png";
@@ -815,13 +541,13 @@ fn with_graphics_a_mockup_is_its_line_followed_by_the_image_drawn_whole() {
     assert!(rows[first].contains("\x1b_G"), "the command is on the first row of the image");
 }
 
-// spec: task-specs-screen.navigation/edit-button-opens-the-map
+// spec: task-specs-screen/probata-map/task-detail [unit]
 #[test]
-fn the_edit_the_specs_button_of_a_plan_card_opens_the_map_with_the_summary_selected() {
+fn a_button_to_the_tasks_specs_opens_the_map_with_the_summary_selected() {
     let mut view = plan_view(Lang::Es);
     let mut value = serde_json::to_value(&view).unwrap();
     let mut button = link_action("task_specs:t-1");
-    button["label"] = json!("Editar las specs");
+    button["label"] = json!("Ver las specs");
     button["key"] = json!("3");
     value["sections"][0]["items"][0]["actions"].as_array_mut().unwrap().push(button);
     view = serde_json::from_value(value).unwrap();
@@ -855,7 +581,7 @@ fn approve_asks_first(lang: Lang) -> App {
     app
 }
 
-// spec: task-specs-screen.requested-changes/approve-asks-first
+// spec: task-specs-screen/requested-changes/approve-asks-first [unit]
 #[test]
 fn esc_on_the_approve_menu_sends_nothing_and_each_choice_sends_its_own_option() {
     let mut app = approve_asks_first(Lang::Es);
@@ -878,7 +604,7 @@ fn esc_on_the_approve_menu_sends_nothing_and_each_choice_sends_its_own_option() 
     }
 }
 
-// spec: task-specs-screen.requested-changes/approve-asks-first
+// spec: task-specs-screen/requested-changes/approve-asks-first [unit]
 #[test]
 fn the_approve_menu_is_drawn_below_the_map_with_its_question_and_both_options() {
     let mut app = approve_asks_first(Lang::Es);
@@ -889,7 +615,7 @@ fn the_approve_menu_is_drawn_below_the_map_with_its_question_and_both_options() 
     }
 }
 
-// spec: task-specs-screen.requested-changes/shown-on-its-node
+// spec: task-specs-screen/requested-changes/shown-on-its-node [unit]
 #[test]
 fn on_a_narrow_tree_the_notes_give_way_before_the_title_of_a_node_with_a_requested_change_is_cut() {
     let mut map = plan_map(Lang::Es);
@@ -905,7 +631,7 @@ fn on_a_narrow_tree_the_notes_give_way_before_the_title_of_a_node_with_a_request
     assert!(line.iter().any(|line| line.contains("✎ pedido") && !line.contains("validado por")), "the state gives way, the title and the pencil stay:\n{screen}");
 }
 
-// spec: task-specs-screen.requested-changes/shown-on-its-node
+// spec: task-specs-screen/requested-changes/shown-on-its-node [unit]
 #[test]
 fn the_tree_line_of_a_node_with_a_requested_change_holds_the_pencil_and_its_word() {
     let mut map = plan_map(Lang::Es);

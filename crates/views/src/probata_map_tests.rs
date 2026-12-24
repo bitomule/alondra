@@ -4,7 +4,7 @@ use super::spec_map_tests::{delivery, dirs, node, planned, planned_with, the_map
 use super::*;
 use alondra_domain_model::specs::{self, SpecDirs, StoredImage};
 use alondra_domain_model::{
-    AmendmentState, Author, ProbataAsset, ProbataFile, ProbataMap, RequestedChange, SpecAmendment, SpecCheck, SpecContent, SpecDraft, SpecFiles, SpecLevel, SystemCard, TaskState, Hold,
+    AmendmentState, Author, ProbataAsset, ProbataFile, ProbataMap, RequestedChange, SpecAmendment, SpecCheck, SpecContent, SpecFiles, SpecLevel, SystemCard, TaskState, Hold,
 };
 use serde_json::{Value, json};
 
