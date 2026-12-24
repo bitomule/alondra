@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c6972647f3926c189e8cc922644c3d91",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/approve-with-unsent",
+          "digest": "00c3c8087b6312981a4ca7bded024c3823b5f871df1746d1bd8130060caa2f5b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/delivery-has-its-own",
+          "digest": "5cad8bb182236730f89efef8767d6223d24b7a32cbac3dfa9f78697136a9c673"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/dropped-when-the-task-ends",
+          "digest": "967d7c43b410782f97d463ed10d7245c2ebf1b8b061799b9db7dd7422d5285eb"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/edited",
+          "digest": "90b60f39e9b0a9447dc4ccf6484361d91704065ee9ae1c4fd5ddfb585621c384"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/kept",
+          "digest": "23cb0810f1d42d53f47d4cd0f7e205d3e9ff098ebbf65e08e0be7177ad3b2057"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/kept-across-a-new-plan",
+          "digest": "c9048b4138633ad157c12ad942056cdf08887bee4344d03a939419fbb928006a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/limits",
+          "digest": "e47b8e61ae8efebc4201666b0835bc68a59aec9b335c5482ae6670327a7e2588"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/older-state-reads",
+          "digest": "1d43655573aad0affe6973aaddf405ce711ca347c7932f7f46fe613da8acb0e2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/orphan-found-again",
+          "digest": "7ac4d9ebfff12f98abe14e431e6864a4b29e6a294842e937db5604c680064e7a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/orphaned",
+          "digest": "6f2fe29722320023a9e1010e50b8a35d437e2a8bbe691a655ae0f508127bfac7"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/removed",
+          "digest": "9f083fcee978ee9c1ca5991dd1adae3c033d3dc5fab67921bf4f361ec40f8f71"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/sent-once",
+          "digest": "45d5f05761839f800bc1c7fa328fe12a1a0ad112dc22ca92271845d11717d2ae"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/sent-together",
+          "digest": "e5ea5d60139a969ba5588abe63f4b8cf3505031cf926c0470370236d6c52086f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/requested-changes/several-at-once",
+          "digest": "93503906f3b4e45b2d103eb19929a06dc20778366861a296f0e03ebd596f12ac"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "4630352bf7032c8c62c0e46916276996e84a751e3151dfa264472e571732208a"
+        }
+      ]
+    }
+  ]
+}
