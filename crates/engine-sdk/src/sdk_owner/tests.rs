@@ -2558,6 +2558,29 @@ fn model_permission_mode_and_mcp_status_controls_reach_claude_and_the_status_is_
     driver.stop().unwrap();
 }
 
+// 24 Dec: Connect on a node that rested with its host closed did nothing the first time. The host
+// taken back to open the sign-in started as a replacement, which its owner read only once it took
+// an input: the answer of the control it took waited unread, Connect gave up, and the sign-in
+// reached the domain only when the resting host closed again. A replacement's answer to a control
+// is read as it comes.
+// spec: mcp-sign-in/woken-host/answer-read-before-input [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_host_taken_back_for_a_control_has_its_answer_read_before_any_input() {
+    let slice = Slice::new();
+    let mut driver = slice.launch();
+    slice.settle(&mut driver);
+    driver.release_host().unwrap();
+    drop(driver);
+    let mut retaken = slice.take_over(&slice.domain);
+    slice.run(&system(), "mcp-status", Command::ReadMcpStatus { task_id: TASK.into() });
+    retaken.step(&|| false).unwrap();
+    assert!(retaken.waits_for_host(), "the owner reads the host until the answer of its control is kept");
+    slice.settle(&mut retaken);
+    assert_eq!(slice.observations_with("control_result"), 1, "the answer reached the domain with no input");
+    retaken.stop().unwrap();
+}
+
 // C3: refusal without effect. The execution's binding does not permit setting the model: the
 // command is refused with the capability error, and nothing of it is kept or sent.
 #[cfg(not(feature = "real-hosts"))]

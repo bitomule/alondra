@@ -105,8 +105,7 @@ pub(super) fn fixture(shape: &str, count: usize, body_size: usize) -> Fixture {
         let mut item = template.interactions[&"template-delivery".into()].clone();
         item.id = delivery(index); item.scope = Scope::Task { task_id: delivery_task(index) }; item.author = Author::Agent { agent_id };
         item.body = "x".repeat(body_size);
-        let position = if matches!(shape, "stack-chain" | "mixed") { deliveries - index } else { index + 1 };
-        item.order = (questions + position) as u64; item.revision = item.order;
+        item.order = (questions + index + 1) as u64; item.revision = item.order;
         if let InteractionPayload::Delivery { targets, .. } = &mut item.payload {
             *targets = vec![DeliveryTarget::PullRequest { pr_id: pr(index), head: "fixture-head".into() }];
         }
@@ -130,9 +129,6 @@ pub(super) fn fixture(shape: &str, count: usize, body_size: usize) -> Fixture {
         for &at in held { blockers.get_mut(&delivery(at)).unwrap().push(item.id.clone()); }
         blockers.insert(item.id.clone(), vec![]);
         state.interactions.insert(item.id.clone(), item);
-    }
-    for (index, upstream) in stacks.iter().enumerate() {
-        if let Some(upstream) = upstream { blockers.get_mut(&delivery(index)).unwrap().push(delivery(*upstream)); }
     }
     let order = match shape {
         "stack-chain" => (0..deliveries).map(delivery).collect(),
@@ -234,10 +230,10 @@ mod tests {
     #[test]
     fn graph_fixtures_match_literal_legacy_orders_and_actual_edges() {
         for (shape, count, expected, edges) in [
-            ("stack-chain", 4, vec![delivery(0), delivery(1), delivery(2), delivery(3)], 3),
+            ("stack-chain", 4, vec![delivery(0), delivery(1), delivery(2), delivery(3)], 0),
             ("fanout", 5, vec![question(0), delivery(0), delivery(1), delivery(2), delivery(3)], 4),
             ("fanin", 4, vec![question(0), question(1), question(2), delivery(0)], 3),
-            ("mixed", 5, vec![question(0), delivery(0), question(1), delivery(1), delivery(2)], 6),
+            ("mixed", 5, vec![question(0), delivery(0), question(1), delivery(1), delivery(2)], 4),
         ] {
             let fixture = fixture(shape, count, 64);
             assert_eq!(fixture.order, expected, "{shape}");

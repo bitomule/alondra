@@ -374,3 +374,47 @@ fn a_task_without_stages_that_waits_for_the_users_decision_on_its_specs_is_not_t
     assert_eq!(super::spec_tests::told(&s).len(), told_before, "the node is not woken while the user's decision is open");
     assert!(task(&s).open_pr.is_none(), "nothing is retried while the user decides");
 }
+
+fn delivered_above(below_branch: &str) -> DomainState {
+    let mut s = with_pr();
+    let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: false, owed: vec![], problems: vec![], since: None, changed: vec![],
+        base: Some(HEADS[2].into()), tip: Some(HEADS[2].into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None };
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: reading.clone() });
+    let input = lifecycle(&s).pending_inputs()[0].as_str().to_owned();
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 2, facts: vec![RuntimeObservation::TurnStarted { turn: "turn-b".into(), input: input.into() }] });
+    present(&mut s, "r1", vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEADS[0].into() }]);
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 2, turn: "turn-b".into(), failure: None, failed: None });
+    assert_eq!(task(&s).final_presentation.as_ref().map(|id| id.0.as_str()), Some("r1"));
+
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "C".into(), at: 0 });
+    super::lifecycle_tests::task(&mut s, "u", Some("c"));
+    must(&mut s, node("c"), Command::RegisterPr { task_id: "u".into(), pr_id: "below".into(), host: "github.com".into(), repository: "ana/app".into(),
+        number: 2, head: HEADS[1].into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: Some(below_branch.into()), worktree: None });
+    must(&mut s, node("c"), Command::PresentResult { checklist: vec![], attachments: vec![], task_id: "u".into(), interaction_id: "d-u".into(), body: "Refund ledger works".into(),
+        targets: vec![DeliveryTarget::PullRequest { pr_id: "below".into(), head: HEADS[1].into() }], is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the change", &[], true) });
+    must(&mut s, node("c"), Command::PublishStackReadiness { task_id: "u".into(), presentation_id: "d-u".into(), pr_id: "below".into(), head: HEADS[1].into(), ready: true });
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().stack = Some(StackDependency { upstream_task: "u".into(), presentation_id: "d-u".into(), pr_id: "below".into(), head: HEADS[1].into() });
+    s.pull_requests.get_mut(&PrId::from("pr")).unwrap().base = below_branch.into();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.push_reading(CommitReading { pr_base: Some(below_branch.into()), ..reading });
+    s
+}
+
+// spec: task-flow/stacked-delivery/accepted-above-waits-in-line [unit]
+#[test]
+fn a_delivery_survives_the_move_onto_the_branch_the_one_below_merged_into() {
+    let mut s = delivered_above("feature-below");
+    must(&mut s, super::lifecycle_tests::user(), Command::AuthorizeMerge { authorization_id: "auth".into(), presentation_id: "r1".into(), pr_id: "pr".into(),
+        expected_head: HEADS[0].into(), method: MergeMethod::Squash, despite_pending_message: false });
+    let below = s.pull_requests.get_mut(&PrId::from("below")).unwrap();
+    (below.state, below.merged_head) = (PrState::Merged, Some(HEADS[1].into()));
+    must(&mut s, Actor::System, Command::ObservePrState { pr_id: "pr".into(), head: HEADS[0].into(), base: "main".into(), state: PrState::Open, merged_head: None });
+    assert!(!s.interactions[&InteractionId::from("r1")].withdrawn, "nothing but the merge below moved it");
+    must(&mut s, Actor::System, Command::ClaimMergeAuthorization { authorization_id: "auth".into(), remote_head: HEADS[0].into(), remote_base: "main".into(), base_verified: true });
+}
+
+#[test]
+fn a_delivery_does_not_survive_a_move_off_an_open_pull_request() {
+    let mut s = delivered_above("feature-below");
+    must(&mut s, Actor::System, Command::ObservePrState { pr_id: "pr".into(), head: HEADS[0].into(), base: "main".into(), state: PrState::Open, merged_head: None });
+    assert!(s.interactions[&InteractionId::from("r1")].withdrawn);
+}

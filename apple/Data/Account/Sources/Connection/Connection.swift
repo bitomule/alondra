@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraTransport
 import AlondraContract
 import AlondraNetworkReachability
@@ -224,6 +225,14 @@ public actor Connection {
                 if await isCurrent() { await sender.resumeDeliveries(dataEpoch: epoch) }
             })
         Task { await monitor.follow(network: NetworkReachability.shared.changes()) }
+        let feed = viewsFeed
+        Task {
+            for await _ in await feed.reconnections() { await sender.retryNow() }
+        }
+        let moves = NetworkReachability.shared.moves()
+        Task {
+            for await _ in moves { await sender.retryNow() }
+        }
     }
 
     /// The live connection's path shows as soon as iroh changes it, and how long it took to
@@ -318,13 +327,15 @@ public actor Connection {
                 if response.outcome == .noLongerAvailable { return .noLongerPending }
                 return .sent(response)
             } catch is AnswerKeptForLater {
-                return .kept
+                return .kept(request)
             } catch is AnswerNotSent {
                 return .failed(String(localized: "Couldn’t reach your Mac. Open Alondra to answer."))
             } catch {
                 guard (try? await self.checkActive()) != nil else { return .failed(String(localized: "Service is no longer active")) }
                 return .uncertain
             }
+        }, arrival: { request in
+            await self.viewActionSender.arrival(of: request)
         }, registerActivity: { registration in
             try await self.checkActive()
             try await self.api.registerActivity(registration)

@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import AlondraAttachments
 import AlondraFeatures
@@ -32,7 +33,8 @@ struct AppScene: View {
                     .id(ObjectIdentifier(services))
             }
         } restoring: {
-            RestoreConnectionView(store: owner.store, networkChanges: { NetworkReachability.shared.changes() })
+            RestoreConnectionView(store: owner.store, networkChanges: { NetworkReachability.shared.changes() },
+                                      hints: { NetworkReachability.shared.retryHints() })
                 .background(DawnBackground())
         } onboarding: {
             NavigationStack { SignInView(store: owner.store, demo: { demoSession = UUID() }) }
@@ -169,7 +171,10 @@ private struct ApprovedServiceScene: View {
             } else { ProgressView("Opening workspace…") }
         }
         .retriesConnection(networkChanges: { NetworkReachability.shared.changes() },
-                           hints: { NetworkReachability.shared.retryHints() }) { retry() }
+                           hints: { NetworkReachability.shared.retryHints() }) {
+            retry()
+            owner.store.send(.retryNow)
+        }
         .onChange(of: owner.store.restorationInFlight) { wasSigningIn, signingIn in
             if wasSigningIn && !signingIn { retry() }
         }
@@ -184,6 +189,9 @@ private struct ApprovedServiceScene: View {
             guard let reported, let macID = services.macID else { return }
             liveActivity.controller.report(macID: macID, name: owner.macs.first { $0.macID == macID }?.name,
                                            counts: reported.counts, live: reported.live)
+        }
+        .onChange(of: context.store?.connection.isConnected) { was, connected in
+            if was == false && connected == true { retryRegistrations() }
         }
         .onChange(of: notifications.push.route) { _, _ in
             context.consumeNotification(notifications, services: services, active: phase == .active)
@@ -220,7 +228,15 @@ private struct ApprovedServiceScene: View {
         Task { await notifications.reconcile(waiting: waiting, for: services) }
     }
 
-    private func retry() { Task { await services.retryViewsConnection() } }
+    private func retry() {
+        retryRegistrations()
+        Task { await services.retryViewsConnection() }
+    }
+
+    private func retryRegistrations() {
+        notifications.push.retryRegistrations()
+        liveActivity.retry()
+    }
 
     private func showIconBadge(_ badge: Int?) {
         guard let badge else { return }

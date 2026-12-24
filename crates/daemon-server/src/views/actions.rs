@@ -1534,11 +1534,6 @@ fn map_merge(
     }).ok_or(Refusal::NoLongerAvailable)?;
     if pr.head != head { return Err(Refusal::StaleHead { number: pr.number }); }
     if pr.state != alondra_domain_model::PrState::Open { return Err(Refusal::PrClosed { number: pr.number }); }
-    if let Some(upstream) = state.pull_requests.values().find(|upstream| upstream.id != pr.id
-        && upstream.state == alondra_domain_model::PrState::Open
-        && upstream.same_repository_as(pr) && upstream.head == pr.base) {
-        return Err(Refusal::UpstreamPrOpen { number: upstream.number });
-    }
     let method = match (request.option_id.as_deref().filter(|id| !id.is_empty()), pr.allowed_methods.as_slice()) {
         (Some("merge"), _) => MergeMethod::Merge,
         (Some("squash"), _) => MergeMethod::Squash,

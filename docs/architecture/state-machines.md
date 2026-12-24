@@ -2724,6 +2724,12 @@ and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), wit
 
 ```toml timers
 [[timer]]
+name = "ANTIGRAVITY_UNKNOWN_RESET_RETRY"
+where = "crates/daemon-engine/src/provider_access.rs"
+decides = "state"
+machine = "M-ENGINE-28"
+triggers = "a task a Gemini Enterprise account of Antigravity held for usage with no reset time (a turn without usage whose session log names no used-up quota) tries again this long after the refusal (M-ENGINE-28)"
+[[timer]]
 name = "BRANCH_REMOTE_LIMIT"
 where = "crates/system/src/launch_worktree.rs"
 decides = "state"
