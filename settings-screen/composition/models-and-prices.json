@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2ff4860d898cd7eabb23b2757686b1fe",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "settings-screen/models-and-prices/changes-are-bounded",
+          "digest": "47afa310363495c335d8d3d2d8c8d8486d784ef9d20348a0fab4e10f6174d794"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/models-and-prices/from-an-iphone",
+          "digest": "bbc6c0c55eac213698a904487e78161fdfb2c11437c7d2e651ed965d1d9ac74c"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/models-and-prices/looks-right-everywhere",
+          "digest": "81ae3a128c42da3d4c91e07e03d2ca4cf0c59abe5873c17a0b097ce9bdc09d79"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/models-and-prices/price-and-its-source",
+          "digest": "c02cc24b3ff3eb316e2d37c2b699a9c85111d577142490ca910bf564c12acc75"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/models-and-prices/row-with-no-price",
+          "digest": "476f45702f689a45475e242dc0c6d90ed295149f95b1b685a75df9fedd25e987"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/models-and-prices/says-what-the-prices-are-for",
+          "digest": "04eb042ad3212bff359bd3018a81f98049b7bfad54d624b5b4d7d2d44a4759f8"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/models-and-prices/switch",
+          "digest": "1334089474efd51a6f599fe7e4385e48f2a1d2f22688d293f6ed81aeb7ff0117"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/models-and-prices/update-now",
+          "digest": "bf5fc8b27c3794da8873e375d7e1884d9b209a6a25cd019eca8f5913bde8eff6"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/models-and-prices/what-changed",
+          "digest": "8916057633e8d72ce4a66c19a448abfc071977dffe2c543cba006693e5d47e37"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/models-and-prices/which-models",
+          "digest": "6b42ef1de419c599e36e149f86bfe4dc3484aa8a19e9eef96bb84744fed0c337"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
