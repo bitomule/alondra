@@ -1,10 +1,6 @@
 +++
-id = "pr-captures-are-uploads"
 title = "A pull request's captures are uploads, never files of the repository"
-status = "accepted"
-date = "2026-12-01"
-supersedes = []
-superseded_by = ""
+component = "delivery-captures"
 +++
 
 ## Context
