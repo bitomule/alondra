@@ -27,7 +27,6 @@ file	fleet-gate.json	previous name of admission.json; only read as a fallback an
 file	machine.json	section file of a report bundle; a snapshot, not daemon state
 file	manifest.json	file inside a report bundle; the bundle is a snapshot for the user, not daemon state
 file	model_sheets.toml	static data compiled into the binary with include_str, never read or written at run time
-file	models.toml	the user's own prices, written by hand; Alondra only reads it
 file	native-business-last-stage.json	diagnostic output of the native business test, written to the test outputs folder
 file	native-business-model-error.json	diagnostic output of the native business test, written to the test outputs folder
 file	native-capture.json	file a test fixture host writes to record what it received; not production state

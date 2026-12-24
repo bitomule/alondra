@@ -5347,6 +5347,7 @@ Inventory (helpers: `crates/foundation/src/save.rs::atomic` `save::atomic` does 
 | `options.toml` + `options.pending` (`engine-kernel-api/src/settings_projection.rs`) | two phases with a receipt in SQLite | Yes | Yes, `provider_settings::recover_store` |
 | `options.toml` via `set_node_limit` (`crates/engine-admission/src/admission.rs::set_node_limit`) | tmp+rename without fsync, without looking at `options.pending` | No | — |
 | `model-catalog.toml`, `model-prices.json`, `model-data.json` (`crates/daemon-server/src/model_data.rs::save`), `model-reads.json` (`crates/daemon-engine/src/model_reads.rs::record`) | tmp+rename without fsync | No | unreadable → the catalog and prices inside Alondra, and the accounts read their models again |
+| `models.toml` (the user writes it by hand; `crates/daemon-server/src/model_data.rs::ModelData::set_automatic` changes only its `update_automatically` line) | tmp+rename without fsync | No | unreadable → the other prices are used and the switch is still obeyed if its line is recognised (`crates/core/src/model_prices.rs::UserModels::parse`) |
 | `database-migration.json`, `service-recovery.json` | atomic with folder fsync | — | Yes |
 | `config.toml` | tmp+rename without fsync | No | unreadable → does not start |
 | `startup-failures.json`, `auto-update.json` (in-place write), several device files | without fsync | No | by default |
@@ -5457,6 +5458,11 @@ machine = "M-STORE-12"
 [[file]]
 name = "model-reads.json"
 writer = "crates/daemon-engine/src/model_reads.rs"
+machine = "M-STORE-12"
+[[file]]
+name = "models.toml"
+writer = "crates/daemon-server/src/model_data.rs"
+readers = ["crates/core/src/model_prices.rs"]
 machine = "M-STORE-12"
 [[file]]
 name = "native-account.json"
