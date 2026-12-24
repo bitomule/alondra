@@ -116,12 +116,17 @@ impl Rests {
 /// loopback for the browser's return of one it opened: its host must stay open for the return to
 /// reach it.
 pub fn listens_for_a_sign_in(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
-    if alondra_engine_ports::mcp::openings(domain.as_runtime()).opening(task) {
-        return true;
-    }
-    let Some(node) = state.tasks.get(task).and_then(|task| state.mcp.get(task.agent_id.as_ref()?)) else { return false };
+    let opening = alondra_engine_ports::mcp::openings(domain.as_runtime()).opening(task);
+    let node = state.tasks.get(task).and_then(|task| state.mcp.get(task.agent_id.as_ref()?));
     let returns = domain.ports().sign_in_returns();
-    node.sign_ins.values().filter_map(|open| open.callback_port).any(|port| returns.listening(port))
+    holds_for_a_sign_in(opening, node, &|port| returns.listening(port))
+}
+
+/// Whether a node holds its host for a sign-in: its Claude is `opening` one, or something still
+/// `listening` on the callback port of a sign-in it opened. A sign-in that does not come back to
+/// Claude (a connector's page) holds nothing.
+fn holds_for_a_sign_in(opening: bool, node: Option<&alondra_domain_model::NodeMcp>, listening: &dyn Fn(u16) -> bool) -> bool {
+    opening || node.is_some_and(|node| node.sign_ins.values().filter_map(|open| open.callback_port).any(listening))
 }
 
 /// The tasks whose host this daemon owns and may close, with their lifecycle revision and whether
@@ -245,6 +250,24 @@ mod tests {
     /// for the browser's return. Two minutes later its host closed as resting, the listener with
     /// it, and the browser that came back from the provider found nothing on that port. A host stays
     /// open while its Claude listens, and its rest begins when the listener closes.
+    // spec: mcp-sign-in/woken-host/listening-host-stays-open [unit]
+    // spec: mcp-sign-in/woken-host/opening-host-stays-open [unit]
+    #[test]
+    fn a_node_holds_its_host_while_its_claude_opens_a_sign_in_or_listens_on_its_callback_port() {
+        use alondra_domain_model::{NodeMcp, OpenSignIn};
+        let open = |port: Option<u16>| OpenSignIn { url: "https://linear.app/oauth/authorize?state=s1".into(), callback_port: port, state: port.map(|_| "s1".into()) };
+        let node = |sign_ins: Vec<(&str, OpenSignIn)>| NodeMcp { sign_ins: sign_ins.into_iter().map(|(name, open)| (name.to_owned(), open)).collect(), ..NodeMcp::default() };
+        let listens_on = |listening: &'static [u16]| move |port: u16| listening.contains(&port);
+        let listening = node(vec![("linear", open(Some(49_200)))]);
+        assert!(holds_for_a_sign_in(false, Some(&listening), &listens_on(&[49_200])), "Claude listens on the callback port of its sign-in");
+        assert!(!holds_for_a_sign_in(false, Some(&listening), &listens_on(&[])), "the listener closed: nothing holds the host");
+        assert!(!holds_for_a_sign_in(false, Some(&listening), &listens_on(&[49_201])), "another port's listener is not this sign-in's");
+        assert!(holds_for_a_sign_in(false, Some(&node(vec![("notion", open(Some(49_300))), ("linear", open(Some(49_200)))])), &listens_on(&[49_200])), "any of its sign-ins");
+        assert!(!holds_for_a_sign_in(false, Some(&node(vec![("claude.ai Gmail", open(None))])), &listens_on(&[49_200])), "a sign-in that does not come back to Claude holds nothing");
+        assert!(holds_for_a_sign_in(true, None, &listens_on(&[])), "Claude is still opening a sign-in Connect asked for");
+        assert!(!holds_for_a_sign_in(false, None, &listens_on(&[49_200])), "a node that reported nothing holds nothing");
+    }
+
     // spec: mcp-sign-in/woken-host/listening-host-stays-open [unit]
     #[test]
     fn a_host_whose_claude_listens_for_a_sign_in_stays_open_until_the_listener_closes() {

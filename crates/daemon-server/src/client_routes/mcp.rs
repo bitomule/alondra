@@ -40,6 +40,16 @@ struct Return {
     address: String,
 }
 
+/// What Connect answers the apps and the TUI: the page to sign in at, that the server is
+/// connected, or that Claude is still opening the sign-in, which they ask again for.
+fn connect_reply(opened: Opened) -> Value {
+    match opened {
+        Opened::Browser { server, url, port } => json!({"server": server, "url": url, "returns_to_claude": port.is_some(), "port": port}),
+        Opened::Connected { server } => json!({"server": server, "connected": true}),
+        Opened::Opening { server } => json!({"server": server, "opening": true}),
+    }
+}
+
 fn invalid() -> Reply {
     Reply::error(DomainError::new("invalid_input", "invalid request body"))
 }
@@ -69,11 +79,7 @@ impl Client {
         authorize()?;
         Ok(match step {
             Step::Connect => match self.api.mcp.connect(&*self.domain, &target).await {
-                Ok(Opened::Browser { server, url, port }) => {
-                    Reply::ok(json!({"server": server, "url": url, "returns_to_claude": port.is_some(), "port": port}))
-                }
-                Ok(Opened::Connected { server }) => Reply::ok(json!({"server": server, "connected": true})),
-                Ok(Opened::Opening { server }) => Reply::ok(json!({"server": server, "opening": true})),
+                Ok(opened) => Reply::ok(connect_reply(opened)),
                 Err(error) => Reply::error(error),
             },
             Step::Reconnect => match self.api.mcp.reconnect(&*self.domain, &target) {
@@ -107,5 +113,21 @@ impl Client {
             Err(alondra_engine_ports::journal::StoreError::Domain(error)) => Ok(Reply::error(error)),
             Err(alondra_engine_ports::journal::StoreError::Storage(error)) => Err(error),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: mcp-sign-in/connect-while-opening/still-opening-answer [unit]
+    #[test]
+    fn connect_tells_the_apps_that_claude_is_still_opening_the_sign_in() {
+        assert_eq!(connect_reply(Opened::Opening { server: "linear".into() }), json!({"server": "linear", "opening": true}));
+        assert_eq!(connect_reply(Opened::Connected { server: "linear".into() }), json!({"server": "linear", "connected": true}));
+        assert_eq!(
+            connect_reply(Opened::Browser { server: "linear".into(), url: "https://linear.app/oauth/authorize?state=s1".into(), port: Some(49_200) }),
+            json!({"server": "linear", "url": "https://linear.app/oauth/authorize?state=s1", "returns_to_claude": true, "port": 49_200})
+        );
     }
 }

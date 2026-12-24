@@ -22,6 +22,8 @@ use std::time::Duration;
 /// answers that Claude is still opening it. The apps give up on a reply after 20 s over a direct or
 /// an iroh connection, so the answer comes well before.
 const ANSWER: Duration = Duration::from_secs(12);
+/// How long the Mac and iPhone apps wait for a reply over a direct or an iroh connection.
+const APPS_GIVE_UP: Duration = Duration::from_secs(20);
 /// Tests wait less for an answer that never comes.
 const ANSWER_UNDER_TEST: Duration = Duration::from_secs(2);
 /// How often an open sign-in's listener is looked at.
