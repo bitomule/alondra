@@ -173,7 +173,7 @@ fn a_finished_continuation_ends_its_request_as_done() {
     close(&mut s, "r").unwrap();
     let card = done_card(&s, "r");
     assert_eq!(card.tasks.iter().map(|t| (t.id.as_str(), t.cancelled)).collect::<Vec<_>>(), vec![("t-claude", false)]);
-    assert_eq!(card.text(alondra_core::text::Lang::Es).0, "Hecho");
+    assert_eq!(card.text(alondra_core::text::Lang::Es).0, "Review it");
 }
 
 #[test]
@@ -206,7 +206,7 @@ fn several_continuations_of_one_task_all_count_as_its_work() {
     close(&mut s, "r").unwrap();
     let card = done_card(&s, "r");
     assert_eq!(card.tasks.len(), 2);
-    assert_eq!(card.text(alondra_core::text::Lang::Es).0, "Hecho");
+    assert_eq!(card.text(alondra_core::text::Lang::Es).0, "Las 2 tareas de tu petición están hechas");
 }
 
 #[test]

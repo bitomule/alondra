@@ -6,8 +6,6 @@ decision_cancelled en: same words twice
 decision_cancelled es: same words twice
 discard_worktrees en: same words twice
 discard_worktrees es: same words twice
-ended_unanswered en: same words twice
-ended_unanswered es: same words twice
 handoff_doubt en: same words twice
 handoff_doubt es: same words twice
 host_lost en: same words twice
@@ -26,8 +24,6 @@ new_session_cancelled en: same words twice
 new_session_cancelled es: same words twice
 post_merge_problem en: same words twice
 post_merge_problem es: same words twice
-request_tasks en: same words twice
-request_tasks es: same words twice
 session_ended en: same words twice
 session_ended es: same words twice
 session_never_starts en: same words twice
