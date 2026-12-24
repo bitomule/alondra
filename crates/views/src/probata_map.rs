@@ -273,7 +273,14 @@ impl Builder<'_> {
         if spec {
             found.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Reference", "Referencia").into(), value: reference.to_owned(), mark: None, node: None }] });
         }
-        let rests: Vec<MapLine> = texts(&rule["rests_on"]).into_iter().filter_map(|on| {
+        let mut rested = texts(&rule["rests_on"]);
+        // Probata hands a feature's decision to its scenarios, not to the spec itself.
+        if spec && rested.is_empty() {
+            if let Some((first, others)) = children.split_first() {
+                rested = texts(&first["rests_on"]).into_iter().filter(|on| others.iter().all(|child| texts(&child["rests_on"]).contains(on))).collect();
+            }
+        }
+        let rests: Vec<MapLine> = rested.into_iter().filter_map(|on| {
             let decision = self.map.decisions().find(|decision| decision["ref"] == on)?;
             Some(MapLine { text: text(&decision["title"]).to_owned(), detail: None, mark: None, state: None, node: Some(format!("decision:{on}")) })
         }).collect();
@@ -394,12 +401,21 @@ impl Builder<'_> {
         blocks
     }
 
+    fn status(&self, status: &str) -> String {
+        let lang = self.lang;
+        match status {
+            "accepted" => t!(lang, "accepted", "aceptada").into(),
+            "superseded" => t!(lang, "superseded", "sustituida").into(),
+            other => other.to_owned(),
+        }
+    }
+
     fn decision(&self, decision: &Value) -> MapNode {
         let lang = self.lang;
         let reference = text(&decision["ref"]);
         let mut found = node(format!("decision:{reference}"), Some("decisions"), MapKind::Decision, text(&decision["title"]));
         found.mark = Some(self.change(&decision["change"], true));
-        found.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Status", "Estado").into(), value: text(&decision["status"]).to_owned(), mark: None, node: None }] });
+        found.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Status", "Estado").into(), value: self.status(text(&decision["status"])), mark: None, node: None }] });
         found.blocks.push(MapBlock::Text { text: text(&decision["body"]).to_owned(), mark: None });
         let resting: Vec<MapLine> = texts(&decision["rested_on_by"]).into_iter()
             .filter_map(|on| self.map.rules().find(|rule| rule["ref"] == on).map(|rule| self.line(rule))).collect();

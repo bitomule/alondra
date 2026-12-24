@@ -96,11 +96,11 @@ pub(super) fn plan_view_with(map: Value, lang: Lang) -> views::View {
     plan_view_of(plan_value(map, lang))
 }
 
-fn plan_view_of(value: Value) -> views::View {
+pub(super) fn plan_view_of(value: Value) -> views::View {
     serde_json::from_value(value).unwrap_or_else(|error| panic!("{error}"))
 }
 
-fn plan_value(map: Value, lang: Lang) -> Value {
+pub(super) fn plan_value(map: Value, lang: Lang) -> Value {
     let mut value = super::parity::view_fixture("card-question.json");
     let card = value["sections"][0].clone();
     value["title"] = json!("Refund part of an order");
@@ -241,7 +241,7 @@ fn without(ids: &[&str]) -> views::View {
     plan_view_with(map, Lang::Es)
 }
 
-fn arrives(app: &mut App, view: views::View) {
+pub(super) fn arrives(app: &mut App, view: views::View) {
     app.on_msg(Msg::ViewCard { key: view.key.clone(), result: Ok(view) });
 }
 
@@ -473,7 +473,7 @@ fn without_graphics_a_mockup_is_a_line_that_o_opens() {
     assert!(app.spawned.borrow().len() > sent, "o hands the mockup to the Mac's image viewer");
 }
 
-fn link_action(key: &str) -> Value {
+pub(super) fn link_action(key: &str) -> Value {
     let mut edit = action("", "Editar", "e");
     edit["link"] = json!({"kind": "view", "key": key});
     edit
@@ -488,6 +488,9 @@ fn delivery_map() -> Value {
     limit["blocks"] = json!([{"type": "facts", "items": [
         {"label": "Tests", "value": "tests/refund_limit_test.rs"},
         {"label": "Implementado en", "value": "src/billing/refund.rs"}]}]);
+    let full = nodes.iter_mut().find(|node| node["id"] == "scenario:billing.refund/full").unwrap();
+    full["state"] = json!({"icon": "check", "tone": "success", "text": "pasado"});
+    full["mark"]["word"] = json!("sin cambios");
     map
 }
 
@@ -502,6 +505,8 @@ fn a_deliverys_map_says_each_state_in_words_and_holds_its_files_and_tests() {
     for word in ["Tests", "tests/refund_limit_test.rs", "Implementado en", "src/billing/refund.rs"] {
         assert!(screen.contains(word), "{word}:\n{screen}");
     }
+    let unchanged = lines_with(&screen, "Full refund").into_iter().next().unwrap_or_else(|| panic!("{screen}"));
+    assert!(unchanged.contains("pasado  · sin cambios"), "the state and the mark of what did not change are not doubled by a separator: {unchanged}");
 }
 
 // spec: task-specs-screen/navigation/mockup-as-image [unit]

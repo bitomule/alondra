@@ -300,7 +300,7 @@ fn tree_line(map: &SpecMap, state: &MapState, node: &MapNode, depth: usize, sele
         let mut right = vec![];
         for (_, spans) in groups {
             if !right.is_empty() {
-                right.push(Span::styled(" · ", Style::new().fg(DIM)));
+                right.push(Span::raw("  "));
             }
             right.extend(spans.iter().cloned());
         }
@@ -394,7 +394,7 @@ fn table(out: &mut Vec<Block>, rows: &[Vec<String>], depth: usize) {
 /// The detail of a node as the blocks the reader's renderer draws.
 pub fn detail_blocks(node: &MapNode, graphics: bool) -> Vec<Block> {
     let mut out = vec![];
-    let right = [node.mark.as_ref().map(mark_text), node.note.clone()].into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
+    let right = [node.mark.as_ref().map(mark_text), node.note.clone()].into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("  ");
     out.push(Block::of_sheet(Kind::Frame { right: Some(right) }, 0, &node.title));
     if let Some(state) = &node.state {
         note(&mut out, sheet::color(state.tone), 1, &format!("{} {}", sheet::glyph(state.icon), state.text));
@@ -404,13 +404,13 @@ pub fn detail_blocks(node: &MapNode, graphics: bool) -> Vec<Block> {
             MapBlock::Notice { text, tone, .. } => note(&mut out, sheet::color(*tone), 1, text),
             MapBlock::Facts { items } => {
                 for fact in items {
-                    let mark = fact.mark.as_ref().map(|mark| format!(" · {}", mark_text(mark))).unwrap_or_default();
+                    let mark = fact.mark.as_ref().map(|mark| format!("  {}", mark_text(mark))).unwrap_or_default();
                     markdown(&mut out, &format!("{}: {}{mark}", fact.label, fact.value), 1);
                 }
             }
             MapBlock::Text { text, .. } => markdown(&mut out, text, 1),
             MapBlock::Diagram { title, code, mark } => {
-                let mark = mark.as_ref().map(|mark| format!(" · {}", mark_text(mark))).unwrap_or_default();
+                let mark = mark.as_ref().map(|mark| format!("  {}", mark_text(mark))).unwrap_or_default();
                 note(&mut out, Color::Cyan, 1, &format!("◇ {title}{mark}"));
                 out.push(Block::of_sheet(Kind::Diagram, 1, code.trim_end()));
             }
@@ -426,7 +426,7 @@ pub fn detail_blocks(node: &MapNode, graphics: bool) -> Vec<Block> {
                         text.push_str(&format!(" · {} {}", sheet::glyph(state.icon), state.text));
                     }
                     if let Some(mark) = &line.mark {
-                        text.push_str(&format!(" · {}", mark_text(mark)));
+                        text.push_str(&format!("  {}", mark_text(mark)));
                     }
                     if let Some(detail) = &line.detail {
                         text.push_str(&format!(" — {detail}"));
@@ -742,10 +742,10 @@ impl App {
     /// A map that arrived for the card on screen: the selection stays where it was when it can, and
     /// a view that is only a map opens as one.
     pub(super) fn shell_view_arrived(&mut self) {
-        if let (Some(shell), Some(view)) = (self.shell.as_mut(), self.card_view.as_ref()) {
-            if shell.key == view.key
-                && let Some(map) = shell.map(view)
-            {
+        if let (Some(shell), Some(view)) = (self.shell.as_mut(), self.card_view.as_ref())
+            && shell.key == view.key
+        {
+            if let Some(map) = shell.map(view) {
                 shell.map.settle(map);
             }
             return;

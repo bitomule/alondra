@@ -30,14 +30,17 @@ fn scenario(reference: &str, title: &str, change: &str, when: &str, then: &str) 
 fn rules() -> Vec<Value> {
     let mut full = scenario("billing/refunds/full", "Refund in full", "changed", "the order is refunded", "the customer receives 30 EUR and a receipt");
     full["was"] = json!({ "properties": { "when": "the order is refunded", "then": "the customer receives 30 EUR", "given": "a paid order of 30 EUR" } });
-    let mut partial = rule(PARTIAL, "Partial refunds", "new");
-    partial["rests_on"] = json!([DECISION]);
+    let partial = rule(PARTIAL, "Partial refunds", "new");
     let mut part = scenario("billing/partial-refunds/part", "Part of an order", "new", "10 EUR are refunded", "the customer receives 10 EUR");
     part["background"] = json!([{ "text": "the shop is open" }]);
     part["given"] = json!([{ "text": "a paid order of 30 EUR", "table": [["item", "price"], ["Lamp", "30"]] }, { "text": "nothing was refunded yet" }]);
     part["properties"] = json!({ "when": "10 EUR are refunded", "then": ["the customer receives 10 EUR", "20 EUR are left"], "verify": ["unit", "look"],
         "assets": ["specs/billing/refund-flow.mmd", "specs/billing/refund-sheet.png"] });
     part["examples"] = json!({ "columns": ["paid", "refunded"], "rows": [["30", "10"], ["20", "20"], ["5", "1"]] });
+    // Probata hands a feature's decision to its scenarios, not to the spec itself.
+    part["rests_on"] = json!([DECISION]);
+    let mut at_once = scenario(AT_ONCE, "Two refunds at the same time", "new", "two refunds arrive together", "only one is paid");
+    at_once["rests_on"] = json!([DECISION]);
     vec![
         rule("billing/refunds", "Refunds", "changed"),
         full,
@@ -46,7 +49,7 @@ fn rules() -> Vec<Value> {
         scenario("billing/receipts/email", "Receipt by email", "unchanged", "the order is paid", "a receipt is sent"),
         partial,
         part,
-        scenario(AT_ONCE, "Two refunds at the same time", "new", "two refunds arrive together", "only one is paid"),
+        at_once,
     ]
 }
 
@@ -358,6 +361,8 @@ fn a_probata_decision_reads_as_prose() {
     assert_eq!(mark(&map, "decision:billing/never-exceeds"), ("+".into(), "new".into()));
     assert!(found.blocks.iter().any(|block| matches!(block, MapBlock::Text { text, .. } if text == "An order **never** pays back more than it took.")));
     assert_eq!(lines(found, "What rests on it"), [("Partial refunds", Some("spec:billing/partial-refunds"))]);
+    let spanish = drawn(&waiting(), Lang::Es, "card:i-1");
+    assert_eq!(facts(node(&spanish, "decision:billing/never-exceeds")), vec![("Estado", "aceptada")]);
 }
 
 // spec: task-specs-screen/probata-map/files [unit]

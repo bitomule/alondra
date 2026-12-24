@@ -2,7 +2,7 @@
 //! Enter, Tab between tabs, the card's buttons and the changes asked for on every tab, and the way
 //! back to the Inbox.
 use super::screens::{card_screen, rendered};
-use super::spec_map_tests::{go_to, opened, plan_view, press, selected, type_text};
+use super::spec_map_tests::{arrives, go_to, link_action, opened, plan_view, press, selected, type_text};
 use super::*;
 use crate::i18n::Lang;
 use alondra_view_model as views;
@@ -91,6 +91,29 @@ fn the_cards_buttons_work_from_every_tab_with_the_keys_the_daemon_gives_them() {
         let sent = app.posted.borrow().clone();
         assert!(sent.iter().any(|(_, body)| body["action_id"] == id.as_str()), "the button answers the card from {tab}: {sent:?}");
     }
+}
+
+// spec: tui-shell/tabs/buttons-on-every-tab [unit]
+#[test]
+fn a_button_that_leads_to_another_view_shows_it_from_inside_the_card() {
+    let mut value = serde_json::to_value(plan_view(Lang::Es)).unwrap();
+    let mut button = link_action("task_specs:t-1");
+    button["key"] = serde_json::json!("3");
+    value["sections"][0]["items"][0]["actions"].as_array_mut().unwrap().push(button);
+    let mut app = card_screen(serde_json::from_value(value).unwrap(), Lang::Es);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('3'));
+    let mut linked = plan_view(Lang::Es);
+    linked.key = "task_specs:t-1".into();
+    linked.title = Some("Specs of the task".into());
+    linked.tabs.clear();
+    linked.sections.retain(|section| section.id == "spec_map");
+    for section in &mut linked.sections {
+        section.tab = None;
+    }
+    arrives(&mut app, linked);
+    let screen = rendered(&mut app, 160, 40);
+    assert!(screen.contains("Specs of the task") && screen.contains("COMPONENTES"), "the linked map, not a wait that never ends:\n{screen}");
 }
 
 fn written(app: &App) -> Vec<(String, serde_json::Value)> {
