@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9296578fb05a9c943a4fc8e6785f434f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/failed-beta-is-tried-again",
+          "digest": "9d6accddbc5f0c78c053c73040adddee879ef971671856d1c6de5d7a8ab80586"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/failed-beta-keeps-the-release",
+          "digest": "d64bbf43b7fda1fd94bb15c9be3e069f2626247f923c75171be2155068e24cd7"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/last-beta",
+          "digest": "6b7f0e30242325cb953d40ba05541a789c7bae7fb1339fab92090abe5f118059"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/main-moves-meanwhile",
+          "digest": "d2cfbec2ca332a93073d1c500dc0d4c2b1893d19244caff34b9d6501ee53802b"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/notes-from-the-releaser",
+          "digest": "c240511495daf653cc2bd25ca9a7b3da7df915c185edf10011d13c871d8597b2"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/notes-from-titles",
+          "digest": "9d9575a8534a964b93721ee90ea4b24f5e9d1fe8985098da81c6d466201ffb0a"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/nothing-changed",
+          "digest": "b07f08b7a230ecdb7296f5fec6043c768402cacf78c82ca164af0340e0133494"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/number-above-apple",
+          "digest": "64bb84f9c0ffc118c864ac496cd986331f75e4654d1f03cf55167af6454d4c60"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/one-beta-at-a-time",
+          "digest": "e3b0545a17720e9fe15b73943d8d9c491a950c4b89b5552fd6ce06930ea678f8"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/only-a-complete-release",
+          "digest": "1a79caaed3a1ff313fe641f892b5ab32992a9842db859b4e9b344829bd83d0cc"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/published-after-the-release",
+          "digest": "1a6a0a0d002b4d9b0030c12d712c25b17972e2dbbfa7111ed65ecb456cf73d97"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/status-only-reads",
+          "digest": "a200bfcb0b17c9df26fd5d23402545c65350fb8cca453b0e82f5df0a3f964d9d"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/unknown-origin-is-due",
+          "digest": "7219768bc03b4f8c2bca3abe430eb180dd3d36c4543315abc81cac2d87a27ab8"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/with-each-release/what-counts-as-a-change",
+          "digest": "c4ea054725f732bcc5b0eb680c9176749833de9b3fbe9e402f811f375c6afc1e"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
