@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7ab984e61bc7ef8d0f30c4118a1e4796",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/probata-map/approved-change-joins",
+          "digest": "3b0be799925e8aa33a5621300d65991786cc0a4cf84f8246f933c3177b94f91f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-map/kept-with-the-delivery",
+          "digest": "3746d05f9fac01911d9bb9ad47570ee196138c90c499fb5723432db869c71708"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-map/kept-with-the-proposal",
+          "digest": "0c5b6b2c85b317faf806b4e99a9bdaffaf91426b50332f8d0550ba862ba6d8ba"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-map/older-tasks-read",
+          "digest": "0d5eef38d71a662b846995ff40f3a274587585a2dd96e81bd8547820bfa250f0"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "76ea82a612b7e1717d0f28d251aa40bd6a7fd926b463356260c1825ca81a4e0a"
+        }
+      ]
+    }
+  ]
+}
