@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cb3217bc0cd7b3444dab8617c81250f1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "phone-connection/connect/given-up-attempt-ends",
+          "digest": "e2489eb37f742669abbc66c09abe06050c749db434b64392c582d3b0bf204620"
+        },
+        {
+          "role": "child",
+          "id": "phone-connection/connect/network-change-replaces-the-attempt",
+          "digest": "4ad25ab1013393d2db788a57078e5f667448299ee6798e594b2242c676a3708e"
+        },
+        {
+          "role": "child",
+          "id": "phone-connection/connect/return-starts-fresh",
+          "digest": "a682e0861c9781d36b1551da452416429de177dc4827e3dbb4009d3a452b57e2"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
