@@ -2,24 +2,24 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2af2e3a6f33181674059a4926966970b",
+      "fingerprint": "a6058cf343034ebf11e954e8b108885d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/system/Cargo.toml",
-          "digest": "7578e6aa31771484791479fe8d700188"
+          "digest": "47b7d0968969d832faa56934a02def1c"
         },
         {
           "role": "code",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "717eadf0bc24cab4cb2383911710405a"
+          "digest": "b3e932de067074f80ffdfb49fd046b9b"
         },
         {
           "role": "code",
           "id": "crates/system/src/spec_worktree.rs",
-          "digest": "aaa7385f0db6a386c80f313a2e8bb74f"
+          "digest": "f9412df7330ca17ea78ee565fb8c2556"
         },
         {
           "role": "code",
@@ -41,7 +41,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "2af2e3a6f33181674059a4926966970b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0040ad5f584fca867bd5de329c5b5434",
