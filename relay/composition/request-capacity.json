@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4011c1dbed861fc6e6c568003b8d5b50",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "relay/request-capacity/absurd-time-is-skew",
+          "digest": "928efd679aafacad0d2903fb8856461dbdcd98a31011ece4d52dd674d043f266"
+        },
+        {
+          "role": "child",
+          "id": "relay/request-capacity/each-account-its-own",
+          "digest": "f648acd2fa5211b1e552d3f8ecac90ce87f27a0e88717beeb56c86304107cf32"
+        },
+        {
+          "role": "child",
+          "id": "relay/request-capacity/signature-checked-apart",
+          "digest": "f7b3b296c760a5d09b86af867362609e81c1fac43844a5abe62049b1f9676d33"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
