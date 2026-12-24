@@ -83,4 +83,16 @@ impl SdkApi for Api {
     ) -> Result<Value, DomainError> {
         crate::provider_transition::request_move(runtime, actor, task, account, expected_selection, authorize)
     }
+
+    fn move_to_claude(
+        &self,
+        runtime: &dyn Runtime,
+        home: &Path,
+        actor: &Actor,
+        task: &TaskId,
+        expected_selection: &str,
+        authorize: Box<dyn FnOnce() -> Result<(), DomainError> + '_>,
+    ) -> Result<Value, DomainError> {
+        crate::provider_transition::request_move_to_claude(runtime, home, actor, task, expected_selection, authorize)
+    }
 }

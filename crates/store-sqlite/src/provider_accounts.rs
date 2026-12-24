@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS task_selections(task_id TEXT PRIMARY KEY REFERENCES t
 CREATE TABLE IF NOT EXISTS task_move_refusals(task_id TEXT PRIMARY KEY REFERENCES tasks(id), refused TEXT NOT NULL CHECK(json_valid(refused)));\
 CREATE TABLE IF NOT EXISTS task_fresh_sessions(task_id TEXT PRIMARY KEY REFERENCES tasks(id), cause TEXT NOT NULL CHECK(json_valid(cause)));\
 CREATE TABLE IF NOT EXISTS task_cancelled_new_sessions(task_id TEXT PRIMARY KEY REFERENCES tasks(id), cancelled TEXT NOT NULL CHECK(json_valid(cancelled)));\
+CREATE TABLE IF NOT EXISTS task_native_retries(task_id TEXT PRIMARY KEY REFERENCES tasks(id), retries TEXT NOT NULL CHECK(json_valid(retries)));\
 CREATE TABLE IF NOT EXISTS model_profiles(singleton INTEGER PRIMARY KEY CHECK(singleton=1), profiles TEXT NOT NULL CHECK(json_valid(profiles)), config_version TEXT NOT NULL);\
 CREATE TABLE IF NOT EXISTS schedule_paid_accounts(schedule_id TEXT PRIMARY KEY REFERENCES schedules(id), account TEXT NOT NULL CHECK(json_valid(account)));";
 
@@ -72,6 +73,12 @@ pub(super) fn save(c: &Connection, before: &DomainState, after: &DomainState) ->
         match &task.cancelled_new_session {
             Some(cancelled) => { exec(c, "INSERT INTO task_cancelled_new_sessions(task_id,cancelled) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET cancelled=excluded.cancelled", params![task.id.0, serde_json::to_string(cancelled)?])?; }
             None => { exec(c, "DELETE FROM task_cancelled_new_sessions WHERE task_id=?1", [&task.id.0])?; }
+        }
+    }
+    for task in changed.iter().copied().filter(|task| before.tasks.get(&task.id).map_or(task.native_retries.is_some(), |prior| prior.native_retries != task.native_retries)) {
+        match &task.native_retries {
+            Some(retries) => { exec(c, "INSERT INTO task_native_retries(task_id,retries) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET retries=excluded.retries", params![task.id.0, serde_json::to_string(retries)?])?; }
+            None => { exec(c, "DELETE FROM task_native_retries WHERE task_id=?1", [&task.id.0])?; }
         }
     }
     if before.account_order != after.account_order || before.account_config_version != after.account_config_version {
@@ -145,6 +152,13 @@ pub(super) fn load(c: &Connection, state: &mut DomainState) -> Result<()> {
         for row in statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))? {
             let (id, cancelled) = row?;
             state.tasks.get_mut(&TaskId::from(id)).context("cancelled new session task missing")?.cancelled_new_session = Some(serde_json::from_str(&cancelled)?);
+        }
+    }
+    if exists("task_native_retries")? {
+        let mut statement = c.prepare("SELECT task_id,retries FROM task_native_retries")?;
+        for row in statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))? {
+            let (id, retries) = row?;
+            state.tasks.get_mut(&TaskId::from(id)).context("native retries task missing")?.native_retries = Some(serde_json::from_str(&retries)?);
         }
     }
     if exists("account_model_catalogs")? {

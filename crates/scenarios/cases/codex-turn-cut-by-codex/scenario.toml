@@ -1,0 +1,26 @@
+name = "a codex turn its reviewer stops is told to the node, and the third unexplained cut asks the user"
+max_virtual = "30m"
+
+[[step]]
+do = "request"
+text = "Free disk space for the builds"
+task = "t1"
+title = "Free disk space for the builds"
+
+[[step]]
+do = "codex_node"
+task = "t1"
+transcripts = ["codex-cuts-its-turns.ndjson"]
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "after-three-cuts"
+screens = ["home", "tasks", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "transcripts_played"

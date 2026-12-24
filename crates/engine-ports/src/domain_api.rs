@@ -321,6 +321,17 @@ pub trait SdkApi: Send + Sync {
         expected_selection: &str,
         authorize: Box<dyn FnOnce() -> Result<(), DomainError> + '_>,
     ) -> Result<Value, DomainError>;
+    /// Moves `task` to the Claude account the user's distribution picks among those that can take
+    /// it; none can when no Claude account is connected and signed in.
+    fn move_to_claude(
+        &self,
+        runtime: &dyn Runtime,
+        home: &Path,
+        actor: &Actor,
+        task: &TaskId,
+        expected_selection: &str,
+        authorize: Box<dyn FnOnce() -> Result<(), DomainError> + '_>,
+    ) -> Result<Value, DomainError>;
 }
 
 /// The admission gate's controls and reads beyond `AdmissionGate`, which `engine-admission`

@@ -259,6 +259,9 @@ pub struct Task {
     /// Its hosts that failed since one of them last gave the result of a turn.
     #[serde(default, skip_serializing_if = "crate::HostFailures::is_empty")]
     pub host_failures: crate::HostFailures,
+    /// What Alondra did about the turns Codex cut for the task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_retries: Option<super::NativeRetries>,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
