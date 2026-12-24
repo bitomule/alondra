@@ -28,3 +28,20 @@ Claude is still opening the sign-in, and the next Connect waits for that same si
 asking Claude for another. The Mac and iPhone apps and the TUI ask again by themselves, up to
 12 times, so one press opens the browser. On another device the browser still comes back to a page
 that does not load: the user pastes its address, which reaches Claude's listener on the Mac.
+
+## A Codex node signs in the same way
+<!-- section: mcp-sign-in.codex-listener-overview explains: mcp-sign-in.codex-listener -->
+
+Codex signs in to a remote MCP server with OAuth by itself too: it listens on `127.0.0.1` at a
+port it picks, inside its own process, and waits up to five minutes for the browser. What it
+answers to open the sign-in is only the provider's page, but that page names where the browser
+comes back to (`redirect_uri`) and carries the sign-in's `state`. The Codex host reads both from
+the page and reports the port and the state as Claude's host does, so a resting Codex node keeps
+its host while Codex listens, and a return pasted on another device reaches Codex's listener. A
+page that comes back anywhere but this Mac's loopback reports neither.
+
+Unless the provider names itself in its answer, Codex sends the browser back to
+`/callback/<id>`, an id it derives from the server's address, instead of `/callback`. The daemon
+and the Mac and iPhone apps take a return to `/callback` or to `/callback` with one more segment,
+and hand it to the listener at the path the browser came back to; the listener checks the id,
+and the daemon still hands a return only to the port and state of that node's open sign-in.
