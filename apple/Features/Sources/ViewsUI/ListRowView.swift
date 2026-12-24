@@ -74,6 +74,9 @@ public struct ListRowView: View {
             if let subtitle = row.subtitle {
                 Text(verbatim: subtitle).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            if case let .text(text) = row.trailing {
+                Text(verbatim: text).font(.footnote).foregroundStyle(.secondary)
+            }
         }
     }
 

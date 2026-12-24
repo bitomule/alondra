@@ -74,6 +74,9 @@ pub trait NativeProvider: Sized + 'static {
     fn codex_message(_batch: &OrderedObservation) -> Option<Value> {
         None
     }
+    fn antigravity_message(_batch: &OrderedObservation) -> Option<Value> {
+        None
+    }
 }
 
 /// What the normalizer knows of the host whose events it reads.
@@ -139,6 +142,9 @@ impl<P: NativeProvider> ObservationNormalizer for HostNormalizer<P> {
     }
     fn codex_message(&self, batch: &OrderedObservation) -> Option<Value> {
         P::codex_message(batch)
+    }
+    fn antigravity_message(&self, batch: &OrderedObservation) -> Option<Value> {
+        P::antigravity_message(batch)
     }
 }
 

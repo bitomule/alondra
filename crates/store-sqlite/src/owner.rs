@@ -699,6 +699,9 @@ impl<'connection> OwnerTransaction<'connection> {
                 self.journal.inspect(|| super::codex_metrics::stage(self.conn, &account, &task_id.0, &message, alondra_core::now_millis()).map_err(|error| StoreError::Storage(error.into())))?;
             }
         }
+        if let Some(message) = normalizer.antigravity_message(batch) {
+            self.journal.inspect(|| super::antigravity_metrics::stage(self.conn, &task_id.0, &message, alondra_core::now_millis()).map_err(|error| StoreError::Storage(error.into())))?;
+        }
         // The domain decides how far its commands move the task: the end of a turn also consumes
         // the notifications it read, and evidence it already holds moves nothing.
         let moved = match (before, cursor(&self.journal)?) { (Some(before), Some(after)) => after.saturating_sub(before), _ => 0 };

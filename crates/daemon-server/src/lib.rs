@@ -52,6 +52,7 @@ pub mod scoped_reads;
 pub mod service_files;
 pub mod start_guard;
 pub mod updates;
+pub mod model_data;
 pub mod workflow_state;
 #[cfg(test)]
 pub use alondra_engine_ports::disk;

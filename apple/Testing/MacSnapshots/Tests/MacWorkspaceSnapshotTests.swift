@@ -225,6 +225,17 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         }
     }
 
+    func test_settings_modelPrices() throws {
+        for spanish in [false, true] {
+            var state = ServerSettingsFeature.State(key: .modelPrices, client: .mac)
+            state.document = try document(spanish ? "model-prices-mac-es" : "model-prices-mac")
+            let store = Store(initialState: state) { ServerSettingsFeature() }
+            assertWindow(size: CGSize(width: 640, height: 1400), spanish: spanish, variants: Appearance.allCases) {
+                ModelPricesScreen(store: store)
+            }
+        }
+    }
+
     func test_settings_metrics() throws {
         for spanish in [false, true] {
             let document = try document(spanish ? "metrics-ios-es" : "metrics-ios", folder: "metrics")

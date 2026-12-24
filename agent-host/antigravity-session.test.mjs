@@ -171,6 +171,16 @@ test('a node opens a new session, streams its prompt and observes the contract s
   assert.equal(f.events.filter((event) => event.type === 'process_exited').length, 1);
 });
 
+// spec: antigravity/token-spend/each-turn-adds [unit]
+test('the tokens agy says a prompt spent go with the end of its turn, with the model it ran on', { timeout: 30000 }, async (t) => {
+  const usage = { inputTokens: 2184, outputTokens: 75, cachedReadTokens: 15278, totalTokens: 17537 };
+  const f = fixture(t, { script: [[{ usage }, { end: 'end_turn' }]], worker: {} });
+  await f.session.offer(input(3), 'Fix the parser');
+  const ended = await f.next(method('alondra/promptEnded'));
+  assert.deepEqual(ended.payload.params.usage, usage);
+  assert.equal(ended.payload.params.model, 'gemini-4-carbon');
+  f.session.close(); await f.session.finished;
+});
 // spec: antigravity/host-opening/versions-read-from-initialize [unit]
 // spec: antigravity/host-opening/refused-version-sends-nothing-else [unit]
 for (const [version, code] of [['1.5.11', 'native_version_unsupported'], ['unknown', 'native_version_unreadable'], ['', 'native_version_unreadable']]) {

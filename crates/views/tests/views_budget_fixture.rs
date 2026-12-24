@@ -422,7 +422,7 @@ fn metrics_inputs() -> MetricsInputs {
             started_at: Some(finished_at - 3_600_000), finished_at, clean: n % 3 != 0, change_rounds: n % 3, reviewer_rounds: n % 2,
             interventions: n % 4, reopened: n % 17 == 0, relaunched: n % 23 == 0, work_ms: 1_800_000, waiting_user_ms: 600_000,
             queued_ms: 60_000, blocked_ms: 0, sessions: 2, steps: 150, subagent_steps: 20, looks: 60, polls: 7, pr_merged: n % 5 != 0,
-            pr_lines: (n % 7 != 0).then_some(200), spend: Some(Spend { cost_micros: (n % 4 != 3).then_some(2_000_000 + n),
+            pr_lines: (n % 7 != 0).then_some(200), spend: Some(Spend { estimated_micros: 0, cost_micros: (n % 4 != 3).then_some(2_000_000 + n),
                 tokens: Tokens { input: 10_000, output: 90_000, cache_read: 30_000_000, cache_write: 400_000 } }),
             validation: None,
             validator_steps: None,
@@ -440,7 +440,7 @@ fn metrics_inputs() -> MetricsInputs {
             }
         }
         for day in 0..180 {
-            days.push(DayRow { day: now - day * DAY, model: model.into(), cost_micros: 3_000_000, costed: 5, sessions: 5, tokens: Tokens::default() });
+            days.push(DayRow { day: now - day * DAY, model: model.into(), cost_micros: 3_000_000, estimated_micros: 0, costed: 5, sessions: 5, tokens: Tokens::default() });
         }
     }
     let releases = (0..30).map(|n: i64| Release { version: format!("0.3.{n}"), first_seen_at: now - (30 - n) * 6 * DAY }).collect();

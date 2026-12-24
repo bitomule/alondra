@@ -219,6 +219,18 @@ impl SdkBackend {
         }
         Ok(backend)
     }
+
+    /// The release of Claude Code this backend would start now, asked once per binary.
+    pub fn claude_version(&self, hosts: &dyn AgentHost) -> Result<String> {
+        let text = if self.installed_native {
+            let (name, missing) = native_of(self.provider);
+            let native = on_path(self.native_environment.get("PATH").map(String::as_str).unwrap_or_default(), name).context(missing)?;
+            compatible(hosts, &native, &digest(&native)?)?
+        } else {
+            compatible(hosts, &self.native, &self.native_sha256)?
+        };
+        Ok(text.trim().to_owned())
+    }
 }
 
 impl SdkBackend {

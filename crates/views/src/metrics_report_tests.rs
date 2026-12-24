@@ -4,7 +4,7 @@ use alondra_core::metrics::report::{Compare, DAY_MS, Figures, Group, Metric, Met
 use alondra_domain_model::{RoundItem, RoundState, TaskValidation, ValidationKind, ValidationRound, ValidationState};
 
 use crate::Lang;
-use crate::metrics::{compared, group_summary, label, shown};
+use crate::metrics::{compared, estimate_notice, group_summary, label, shown};
 
 fn value(metric: Metric, now: f64, before: f64) -> Value {
     Value { metric, value: Some(now), previous: Some(before), change: change(now, before), better: None }
@@ -207,7 +207,7 @@ fn a_week_saved_before_these_figures_reads_unknown_and_this_week_shows_no_change
 
 /// A task that ended this week, `days_ago`, with what its fold kept of its spend and its turns.
 fn spent(days_ago: i64, outcome: Outcome, pr_merged: bool, tokens: Option<Tokens>) -> TaskRow {
-    TaskRow { outcome, pr_merged, spend: tokens.map(|tokens| Spend { cost_micros: None, tokens }), ..ended(days_ago, vec![]) }
+    TaskRow { outcome, pr_merged, spend: tokens.map(|tokens| Spend { cost_micros: None, estimated_micros: 0, tokens }), ..ended(days_ago, vec![]) }
 }
 
 fn millions(total: i64) -> Tokens {
@@ -277,3 +277,52 @@ fn a_week_with_no_merged_task_and_no_validation_round_reads_a_dash() {
     assert_eq!(figure(tasks(), Metric::TurnsPerValidationRound, Lang::En), ("Turns per validation round (average)", "—".into()));
 }
 
+
+fn costing(cost: Option<i64>, estimated_micros: i64) -> TaskRow {
+    TaskRow { spend: Some(Spend { cost_micros: cost, estimated_micros, tokens: Tokens::default() }), ..ended(1, vec![]) }
+}
+
+fn costs(tasks: Vec<TaskRow>) -> alondra_core::metrics::report::MetricsReport {
+    let inputs = MetricsInputs { now: NOW, tasks, ..MetricsInputs::default() };
+    report(&inputs, &Query::parse("period=7d&compare=none").unwrap())
+}
+
+fn read_of(report: &alondra_core::metrics::report::MetricsReport, metric: Metric, lang: Lang) -> String {
+    compared(report.value(metric).unwrap(), &report.query.compare, lang)
+}
+
+// spec: metrics-report/estimated-costs/total-says-its-estimated-part [unit]
+#[test]
+fn the_total_counts_both_and_says_which_part_is_estimated() {
+    let report = costs(vec![costing(Some(380_000_000), 0), costing(Some(120_000_000), 120_000_000)]);
+    for (lang, total, notice) in [
+        (Lang::En, "$500.00", "$120.00 of the cost is estimated by Alondra"),
+        (Lang::Es, "500,00 $", "120,00 $ del coste los ha estimado Alondra"),
+    ] {
+        assert_eq!(read_of(&report, Metric::CostTotal, lang), total);
+        assert!(estimate_notice(&report, lang).contains(notice), "{}", estimate_notice(&report, lang));
+    }
+}
+
+// spec: metrics-report/estimated-costs/nothing-estimated [unit]
+#[test]
+fn with_nothing_estimated_the_notice_is_as_before() {
+    let report = costs(vec![costing(Some(380_000_000), 0)]);
+    assert_eq!(estimate_notice(&report, Lang::En), "Provider's estimate, not your bill · measured in 1 of 1 task");
+}
+
+// spec: metrics-report/estimated-costs/averages-include-them [unit]
+#[test]
+fn the_averages_include_estimated_costs_and_leave_out_tasks_with_no_price() {
+    let report = costs(vec![costing(Some(2_000_000), 0), costing(Some(4_000_000), 4_000_000), costing(None, 0)]);
+    assert_eq!(read_of(&report, Metric::CostPerTask, Lang::En), "$3.00");
+}
+
+// spec: metrics-report/estimated-costs/model-row-is-marked [unit]
+#[test]
+fn the_row_of_a_model_with_estimated_costs_says_so() {
+    let sums = Sums { tasks: 3, done: 3, clean: 2, costed: 3, cost_micros: 1_260_000, estimated_cost_micros: 1_260_000, ..Sums::default() };
+    let group = Group { name: "codex/gpt-6.1-sol".into(), effort: None, figures: Figures { sums, ..Figures::default() } };
+    assert_eq!(group_summary(&group, Lang::En), "3 tasks · 67% no rework · $0.42 per task on average, estimated");
+    assert_eq!(group_summary(&group, Lang::Es), "3 tareas · 67 % sin retrabajo · 0,42 $ de media por tarea, estimado");
+}

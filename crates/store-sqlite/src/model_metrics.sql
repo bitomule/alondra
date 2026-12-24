@@ -216,6 +216,14 @@ CREATE TRIGGER IF NOT EXISTS immutable_review_finding BEFORE UPDATE ON review_fi
 CREATE TRIGGER IF NOT EXISTS retain_review_finding BEFORE DELETE ON review_findings
  BEGIN SELECT RAISE(ABORT,'review findings are retained'); END;
 
+-- The Antigravity turns already counted, so one read again after a restart adds nothing.
+CREATE TABLE IF NOT EXISTS antigravity_turns (
+ task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+ session_id TEXT NOT NULL,
+ input_id TEXT NOT NULL,
+ PRIMARY KEY(session_id,input_id)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS codex_usage_baselines (
  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
  account TEXT NOT NULL,
