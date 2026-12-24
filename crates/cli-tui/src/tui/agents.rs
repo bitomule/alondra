@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! The Agents screen: each Claude Code instance, whether it is connected, the tasks assigned to
 //! it and, when alondrad reports its runtime, what the session is doing. Finishing one task
 //! never finishes the agent or its other tasks.
@@ -12,7 +13,7 @@ use serde_json::Value;
 
 use super::keys::{self, Cmd, Motion};
 use super::{
-    App, Flow, Msg, Pane, Remote, Search, THREADS_EVERY_MS, Target, input::TextInput,
+    App, Flow, Msg, Pane, Search, THREADS_EVERY_MS, Target, input::TextInput,
 };
 use crate::client::Client;
 use crate::ops::{self, MessageKind, Recovery};

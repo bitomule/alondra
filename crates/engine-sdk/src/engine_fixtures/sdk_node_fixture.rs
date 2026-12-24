@@ -1,20 +1,11 @@
+// implements: task-flow
 //! A node of the Agent SDK driven step by step, for the tests of pauses here and of what the
 //! screens show of it in `daemon-server`.
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
-use alondra_domain_model::{DomainState, TaskState};
-use alondra_core::Millis;
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
-use alondra_daemon_engine::live::LiveOf as _;
-use alondra_engine_admission::pauses::*;
 use alondra_engine_admission::AdmissionOf as _;
-use alondra_engine_admission::admission::{Hold, Key, Limit, SPACING, Tuning, Waiting};
-use alondra_engine_ports::machine::NoRoom;
-use alondra_daemon_engine::node_push::testing::Node;
-use alondra_engine_live::node_reports::{Envelope, Report};
-use alondra_core::{Machine, MemoryCompressor, MemoryPressure};
-use alondra_domain_model::{API_RETRIES, Actor, AgentId, ApiRetry, Command, CommandEnvelope, NodePhase, OUTAGE_PROBE, PROTOCOL_VERSION, Pause, PauseReason, TaskId, TaskPriority};
+use alondra_engine_admission::admission::{Key, Limit, Tuning};
+use alondra_domain_model::{Actor, AgentId, Command, CommandEnvelope, NodePhase, PROTOCOL_VERSION, Pause, PauseReason, TaskId};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -192,6 +183,13 @@ impl SdkNode {
 
     pub fn set_limit(&self, limit: u32) {
         self.domain.admission().tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(limit)) });
+    }
+
+    /// The tasks at a pause give their slot back, as the gate has them do when more work than its limit.
+    pub fn give_slots_back(&self, tasks: &[&str]) {
+        run(&self.domain, Actor::System, Command::ReturnSlots { task_ids: tasks.iter().map(|task| (*task).into()).collect() });
+        let state = self.domain.state().unwrap();
+        assert!(tasks.iter().all(|task| !state.tasks[&alondra_domain_model::TaskId::from(*task)].owns_slot()), "each was at a pause");
     }
 
     pub fn gate(&self) -> alondra_engine_admission::admission::Snapshot {

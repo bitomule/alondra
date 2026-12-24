@@ -184,6 +184,7 @@ pub trait Journal: Send {
     fn protect(&mut self, protected: crate::worktrees::WorktreeRules);
     fn protected(&self) -> &crate::worktrees::WorktreeRules;
     fn provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;
+    fn execution_handover(&self, task:&TaskId, generation:u64) ->Result<Option<alondra_store::PreparedHandoff>>;
     fn latest_provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;
     fn provider_transition_finished(&self, id:&str) ->Result<bool>;
     fn provider_transitions(&self) ->Result<Vec<Transition>>;
@@ -253,6 +254,12 @@ pub trait Journal: Send {
     fn user_push_handed(&self, interaction_ids: &[InteractionId]) -> Result<bool>;
     fn user_push_history(&self, message_id: i64) -> Result<UserPushHistory>;
     fn was_schedule_launch_failed(&self, request_id: &RequestId) -> Result<bool>;
+    /// The moves of the worktrees of `task_id`, oldest first.
+    fn worktree_moves(&self, task_id: &TaskId) -> Result<Vec<crate::worktrees::WorktreeMove>>;
+    /// The moves whose original may still be on disk.
+    fn worktree_moves_with_original(&self) -> Result<Vec<crate::worktrees::WorktreeMove>>;
+    /// The original of `step` is gone.
+    fn worktree_original_deleted(&mut self, step: &crate::worktrees::WorktreeMove) -> Result<()>;
     fn worktree_storage(&self, path: &str) -> Result<Option<records::Repository>>;
     fn worktree_storage_at(&self, path: &str) -> Result<Option<(std::path::PathBuf, records::Repository)>>;
     fn write_mark(&self) -> Result<(u64, Revision)>;

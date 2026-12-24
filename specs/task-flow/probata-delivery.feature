@@ -1,17 +1,24 @@
 @spec:task-flow.probata-delivery
 @decision:spec-cli/probata-is-the-spec-engine
 @decision:task-flow/probata-results-count-once-shared
+@decision:task-flow/a-delivery-answers-for-the-ledger-of-its-commit
 Feature: A task of a Probata project is validated and delivered
   A project whose "alondra.toml" sets "engine = 'probata'" passes the same gate as any project with
-  specs: the work reaches a validator with its tests passed, a validator records every check at the
-  fingerprint Alondra reads of the commit, and the delivery goes out only when nothing is left.
-  What changes is what is listed and where the results live. A check is named by its rule and its
-  method, "billing/refund-what-is-left [unit]". Probata lists tests to pass, judgments of an agent or
-  a person and the composition of a parent rule, and never adequacy. The checks of a branch are those
-  that rest on something it changed: a test, the code it reads, the rule or its method. Its ledger is
-  in git outside the branch, so nothing is committed after validating, and the delivery asks that the
-  results have reached "origin", where continuous integration and the other clones read them. Alondra
-  reads the commit in the task's worktree, so the worktree has to be at it with nothing left to commit.
+  specs: the work reaches a validator with its tests passed, each check of the round is listed at the
+  fingerprint Alondra reads of the commit, a verdict of the validator is taken only with the worktree
+  at that commit, and the delivery goes out only when nothing is left. What changes is what is listed
+  and where the results live. A test or a judgment is named by its rule and its method,
+  "billing/refund-what-is-left [unit]", and a composition by its parent rule alone,
+  "billing/refunds". Probata lists tests to pass, judgments of an agent and the composition of a
+  parent rule, and never adequacy; what a person judges is the subject of
+  "task-flow/person-judgment". A round lists what the commit does not hold valid in the ledger, and a
+  valid result counts whoever recorded it: this task, another task, or a clone outside any round.
+  Which branch a check belongs to is never asked. Probata's ledger is in git outside the branch, so
+  nothing is committed after validating, and the delivery asks that the results have reached
+  "origin", where continuous integration and the other clones read them. Alondra reads the commit in
+  the task's worktree, so the worktree has to be at it with nothing left to commit. A task that
+  delivers several pull requests of one repository has a worktree of it for each, and each commit is
+  read in the worktree that is at it.
 
   Background:
     Given a Probata project with the component "billing" and the scenario "Refund what is left" tagged "@unit @review"
@@ -19,13 +26,13 @@ Feature: A task of a Probata project is validated and delivered
     And a task of that project whose commit "c1" has the test of "billing/refund-what-is-left [unit]"
 
   @id:a-round-lists-its-checks @unit
-  Scenario: A round lists the tests and the judgments of the branch
+  Scenario: A round lists what the ledger does not hold valid on the commit
     Given "billing/refund-what-is-left [unit]" holds a pass at its fingerprint on "c1" and the branch adds its test
-    And "billing/refund-in-full [unit]" holds a pass and the branch changes nothing it rests on
+    And "billing/refund-in-full [unit]" holds a pass at its fingerprint on "c1" that another task's validation shared
     And the judgment "billing/refund-what-is-left [review]" has no record
     When the agent calls "ready_for_validation"
     Then a round opens at "c1"
-    And it lists exactly "billing/refund-what-is-left [unit]" as "check" and "billing/refund-what-is-left [review]" as "judged", each at the fingerprint Alondra read of "c1"
+    And it lists exactly "billing/refund-what-is-left [review]" as "judged", at the fingerprint Alondra read of "c1"
 
   @id:the-composition-of-a-parent-is-listed @unit
   Scenario: The composition of a parent rule is one more judgment
@@ -95,12 +102,30 @@ Feature: A task of a Probata project is validated and delivered
       | commit "c2" of the pull request changes "tools/report.py", which no spec covers                 | files_without_spec       | tools/report.py                    |
       | commit "c2" of the pull request changes "engine" to "alondra" in "alondra.toml" without approval | specs_differ             | alondra.toml                       |
 
-  @id:a-judgment-nobody-recorded @unit
-  Scenario: A judgment in the ledger that no validator recorded in Alondra does not count
-    Given the ledger holds "met" for "billing/refund-what-is-left [review]" at its fingerprint on "c1", and the branch adds that rule
-    And no validator of the task recorded it
-    When the final result is presented
-    Then it is refused with "ledger_unrecorded" naming "billing/refund-what-is-left [review]"
+  @id:a-judgment-never-recorded @unit
+  Scenario: A judgment without a record holds the delivery by name
+    Given the round at "c1" has "billing/refund-what-is-left [unit]" recorded "met" and shared with "origin"
+    And the judgment "billing/refund-what-is-left [review]" has no record, in the task or in the ledger
+    When the validator presents the pull request at "c1"
+    Then it is refused with "validation_pending" naming only "billing/refund-what-is-left [review]"
+
+  @id:a-result-counts-whoever-recorded-it @unit
+  Scenario: A valid result counts whoever recorded it
+    Given the branch adds the rule "Refund what is left" and its test
+    And the ledger holds a pass of "billing/refund-what-is-left [unit]" and "met" for "billing/refund-what-is-left [review]", each at its fingerprint on "c1" and shared with "origin"
+    And no validator of the task recorded either of them: "alondra spec run" and "alondra spec record" wrote them outside any round
+    When the agent calls "ready_for_validation"
+    Then it is refused with "nothing_to_validate" and no round opens
+    And when the agent presents the pull request at "c1" as its final result, the result is presented
+
+  @id:another-tasks-results-count @unit
+  Scenario: Results another task recorded count for a branch that adds a rule of its own
+    Given the ledger holds a valid result at its fingerprint on "c1", shared with "origin", for every other check of the project, recorded by other tasks
+    And the branch adds the scenario "Refund twice" and "src/twice.rs" carrying "// implements: billing/refund-twice", a rule the base does not have
+    And the judgment "billing/refund-twice [review]" has no record
+    When the agent calls "ready_for_validation"
+    Then a round opens at "c1" listing exactly "billing/refund-twice [review]" as "judged"
+    And once the agent records it as "met", the pull request at "c1" is presented as its final result
 
   @id:recorded-at-the-commit-of-the-round @unit
   Scenario Outline: A verdict is recorded only with the worktree at the validated commit
@@ -128,6 +153,28 @@ Feature: A task of a Probata project is validated and delivered
       | the worktree has "tests/refund_test.rs" changed and not committed | worktree_not_clean     | tests/refund_test.rs |
       | the worktree is at commit "c0", before "c1"                       | commit_not_checked_out | c0                   |
 
+  @id:each-pull-request-in-its-worktree @unit
+  Scenario: Two pull requests of one repository are each read in the worktree at their commit
+    Given the task has the pull request 12 at "c1" and the pull request 13 at "c2", both of the repository of its own worktree
+    And every check of both commits is recorded "met" and shared with "origin"
+    And the task has two worktrees of that repository, one at "c1" and one at "c2"
+    When the final result with both pull requests is presented
+    Then the result is presented, whichever of the two commits the task's own worktree is at
+
+  @id:a-worktree-for-each-pull-request @unit
+  Scenario Outline: A pull request no worktree is at asks for a worktree of its own
+    Given the task has the pull request 12 at "c1" and the pull request 13 at "c2", both of the repository of its own worktree
+    And that worktree is the only one the task has and is at "<at>"
+    When the final result with both pull requests is presented
+    Then it is refused with "commit_not_checked_out" naming only the pull request <missing> and its commit "<commit>"
+    And the refusal says to add a worktree on its branch with "git worktree add" and to register it with "register_pr", its path in "worktree" and its branch in "branch"
+    And it says to leave the worktree the task has at the commit it is at
+
+    Examples:
+      | at | missing | commit |
+      | c1 | 13      | c2     |
+      | c2 | 12      | c1     |
+
   @id:results-not-in-origin @unit
   Scenario: Results that did not reach origin hold the delivery
     Given the round at "c1" has every check recorded "met"
@@ -147,15 +194,15 @@ Feature: A task of a Probata project is validated and delivered
   Scenario: A branch that moves the project to Probata is read by Probata
     Given the base is read by Alondra's own engine and the user approved "alondra.toml" with "engine = 'probata'" and the specs of Probata
     When the agent of that branch calls "ready_for_validation"
-    Then the round lists the checks Probata reads of the commit
-    And it lists every one that holds a pass or a verdict, because the base holds none
+    Then the round lists the checks Probata reads of the commit and finds without a valid result
+    And it lists none that holds a valid result in the ledger, whoever recorded it
 
   @id:an-update-that-reopens-checks @unit
-  Scenario: Bringing in the base lists again only what it reopened
-    Given a presented pull request whose only conflicts with its base are derived files
-    And the base changed a file the test of "billing/refund-what-is-left [unit]" depends on
-    When Alondra brings the branch up to date with its base
-    Then the task goes back naming "billing/refund-what-is-left [unit]"
+  Scenario: Bringing in the base sends back only the judgment it reopened
+    Given a pull request the user accepted
+    And the base changed a file the judgment "billing/refund-what-is-left [review]" reads, and every test holds a pass on the updated branch
+    When Alondra brings the branch up to date with its base to merge it
+    Then the task goes back naming exactly "billing/refund-what-is-left [review]", with nothing to commit
 
   @id:older-tasks-still-read @unit
   Scenario: Validations stored by earlier versions still read

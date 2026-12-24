@@ -5,6 +5,7 @@ use alondra_domain_model::command_runs::{CommandStart, CommandToRun};
 use alondra_domain_model::{Actor, CommandEnvelope, CommandOutcome, DomainEffect, NodeEvent, Pause, PauseCleanup, PauseReason, RuntimeObservation};
 use alondra_domain_rules::Apply as _;
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::sync::mpsc;
 
 pub(crate) fn state_with(dir: &Directory, commands: &[Vec<String>], started_by: Option<&str>) -> DomainState {
@@ -214,12 +215,11 @@ fn an_end_the_domain_never_recorded_is_recorded_again_by_the_next_pass() {
     assert_eq!(recorded, [lost], "the command is not left running in the domain for good");
 }
 
-/// A gate that gives a slot only once told to, and keeps the tasks whose commands ended by themselves.
+/// A gate that gives a slot only once told to.
 #[derive(Default)]
 struct Gate {
     open: std::sync::atomic::AtomicBool,
     asked: std::sync::Mutex<Vec<TaskId>>,
-    handed_over: std::sync::Mutex<Vec<TaskId>>,
 }
 
 impl Slots for Gate {
@@ -227,15 +227,12 @@ impl Slots for Gate {
         self.asked.lock().unwrap().push(task.clone());
         self.open.load(std::sync::atomic::Ordering::SeqCst)
     }
-    fn ended(&self, task: &TaskId) {
-        self.handed_over.lock().unwrap().push(task.clone());
-    }
 }
 
 // spec: command-runs/slot/command-waits-for-a-slot [unit]
 // spec: command-runs/slot/command-waits-for-a-slot-2 [unit]
 #[test]
-fn a_command_starts_only_once_its_task_holds_a_slot_and_hands_the_slot_over_when_it_ends() {
+fn a_command_starts_only_once_its_task_holds_a_slot() {
     let dir = fixture();
     let (sender, ended) = mpsc::channel();
     let gate = Arc::new(Gate::default());
@@ -250,10 +247,7 @@ fn a_command_starts_only_once_its_task_holds_a_slot_and_hands_the_slot_over_when
     let recorded = runs.reconcile(&state, 2_000);
 
     assert_eq!(recorded.len(), 2, "once the task holds a slot, both start: {recorded:?}");
-    let end = ended.recv().unwrap();
-    runs.ended(end);
-    assert_eq!(*gate.handed_over.lock().unwrap(), [TaskId::from("t-1")], "a command that ended by itself hands its slot to the turn that reads it");
-    runs.ended(Ended { key: Key { task: "t-1".into(), run: "t-1-run-1".into(), index: 1 }, end: CommandEnd::Cut });
-    assert_eq!(gate.handed_over.lock().unwrap().len(), 1, "a command cut short hands nothing over");
-    let _ = ended.recv();
+    for _ in 0..2 {
+        ended.recv().unwrap();
+    }
 }

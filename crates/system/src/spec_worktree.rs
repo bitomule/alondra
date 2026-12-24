@@ -1,15 +1,17 @@
+// implements: spec-reading
 //! The spec files of a task's own worktree, read and written with git and the disk.
 use alondra_domain_model::specs::{self, Files, SpecFiles};
-use alondra_engine_ports::probata_reading::{ProbataProblem, ProbataReading, ProbataUnread};
+use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataProblem, ProbataReading, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::FileBytes;
 use alondra_domain_model::{DomainState, TaskId, WorktreeOrigin};
 use alondra_engine_ports::spec_worktrees::{SpecSource, SpecWorktrees};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use alondra_engine_ports::worktrees::CHECK_LIMIT;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::Mutex;
+use std::process::{Child, ChildStdin, Stdio};
+use alondra_foundation::outside::Command;
+use std::sync::{Arc, Mutex};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
@@ -153,9 +155,58 @@ impl Files for Checkout {
 /// The files of one commit, read from git's objects.
 pub struct Commit {
     root: PathBuf,
+    tree: Arc<Tree>,
+    read: Mutex<Reads>,
+}
+
+/// The regular files of a commit, in path order, and the object that holds each.
+struct Tree {
     paths: Vec<String>,
     blobs: BTreeMap<String, String>,
-    read: Mutex<Reads>,
+}
+
+/// The most commits whose files stay listed; past it the one listed longest ago goes.
+const KEPT_TREES: usize = 16;
+
+type NamedTree = ((PathBuf, String), Arc<Tree>);
+
+/// The files of the commits listed last, by repository folder and full sha: a commit never changes.
+static TREES: Mutex<VecDeque<NamedTree>> = Mutex::new(VecDeque::new());
+
+impl Tree {
+    fn of(root: &Path, commit: &str) -> Result<Arc<Self>, String> {
+        let key = (root.to_path_buf(), commit.to_owned());
+        let kept = |trees: &VecDeque<NamedTree>| trees.iter().find(|(held, _)| *held == key).map(|(_, tree)| tree.clone());
+        if let Some(tree) = kept(&TREES.lock().unwrap_or_else(std::sync::PoisonError::into_inner)) {
+            return Ok(tree);
+        }
+        let tree = Arc::new(Self::listed(root, commit)?);
+        let mut trees = TREES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if kept(&trees).is_none() {
+            trees.push_back((key, tree.clone()));
+            while trees.len() > KEPT_TREES {
+                trees.pop_front();
+            }
+        }
+        Ok(tree)
+    }
+
+    fn listed(root: &Path, commit: &str) -> Result<Self, String> {
+        let listed = git(root, &["ls-tree", "-r", "-z", "--full-tree", &format!("{commit}^{{commit}}")])?;
+        let mut paths = vec![];
+        let mut blobs = BTreeMap::new();
+        for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
+            let entry = String::from_utf8_lossy(entry);
+            let Some((meta, path)) = entry.split_once('\t') else { continue };
+            if let ["100644" | "100755", "blob", object] = meta.split(' ').collect::<Vec<_>>()[..] {
+                blobs.insert(path.to_owned(), object.to_owned());
+                paths.push(path.to_owned());
+            }
+        }
+        paths.sort();
+        paths.dedup();
+        Ok(Self { paths, blobs })
+    }
 }
 
 /// The most bytes of file contents kept for every commit read so far; past it the kept ones go.
@@ -221,32 +272,21 @@ struct Reads {
 
 impl Commit {
     pub fn of(root: &Path, revision: &str) -> Result<Self, String> {
-        let resolved = git(root, &["rev-parse", "--verify", "--quiet", &format!("{revision}^{{commit}}")])?;
-        let commit = String::from_utf8_lossy(&resolved).trim().to_owned();
-        let listed = git(root, &["ls-tree", "-r", "-z", "--full-tree", &commit])?;
-        let mut paths = vec![];
-        let mut blobs = BTreeMap::new();
-        for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
-            let entry = String::from_utf8_lossy(entry);
-            let Some((meta, path)) = entry.split_once('\t') else { continue };
-            if let ["100644" | "100755", "blob", object] = meta.split(' ').collect::<Vec<_>>()[..] {
-                blobs.insert(path.to_owned(), object.to_owned());
-                paths.push(path.to_owned());
-            }
-        }
-        paths.sort();
-        paths.dedup();
-        Ok(Self { root: root.to_path_buf(), paths, blobs, read: Mutex::new(Reads::default()) })
+        let commit = match full_sha(revision) {
+            true => revision.to_owned(),
+            false => resolved(root, revision)?,
+        };
+        Ok(Self { root: root.to_path_buf(), tree: Tree::of(root, &commit)?, read: Mutex::new(Reads::default()) })
     }
 }
 
 impl Files for Commit {
     fn paths(&self) -> Vec<String> {
-        self.paths.clone()
+        self.tree.paths.clone()
     }
 
     fn digest(&self, path: &str) -> Option<String> {
-        let object = self.blobs.get(path)?;
+        let object = self.tree.blobs.get(path)?;
         if let Some(digest) = digested(object) {
             return Some(digest);
         }
@@ -263,7 +303,7 @@ impl Files for Commit {
     }
 
     fn read(&self, path: &str) -> Option<Vec<u8>> {
-        let object = self.blobs.get(path)?;
+        let object = self.tree.blobs.get(path)?;
         let mut reads = self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(read) = reads.files.get(path) {
             return read.clone();
@@ -371,6 +411,18 @@ impl Drop for Batch {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+fn full_sha(revision: &str) -> bool {
+    revision.len() == 40 && revision.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// How to name the commit of `revision` to git, asked of git only when it is not a full sha.
+fn committed(root: &Path, revision: &str) -> Result<String, String> {
+    match full_sha(revision) {
+        true => Ok(format!("{revision}^{{commit}}")),
+        false => resolved(root, revision),
     }
 }
 
@@ -498,7 +550,10 @@ impl SpecWorktrees for GitSpecWorktrees {
     }
 
     fn commit(&self, root: &Path, commit: &str) -> Result<SpecSource, String> {
-        if resolved(root, commit).is_err() && commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if let Ok(found) = Commit::of(root, commit) {
+            return Ok(Box::new(found));
+        }
+        if full_sha(commit) {
             git(root, &["fetch", "--quiet", "--no-tags", "origin", commit])?;
         }
         Ok(Box::new(Commit::of(root, commit)?))
@@ -509,13 +564,13 @@ impl SpecWorktrees for GitSpecWorktrees {
     }
 
     fn merge_base(&self, root: &Path, a: &str, b: &str) -> Result<String, String> {
-        let (a, b) = (resolved(root, a)?, resolved(root, b)?);
+        let (a, b) = (committed(root, a)?, committed(root, b)?);
         let found = git(root, &["merge-base", &a, &b])?;
         Ok(String::from_utf8_lossy(&found).trim().to_owned())
     }
 
     fn changed(&self, root: &Path, from: &str, to: &str) -> Result<Vec<String>, String> {
-        let (from, to) = (resolved(root, from)?, resolved(root, to)?);
+        let (from, to) = (committed(root, from)?, committed(root, to)?);
         Ok(names(git(root, &["diff", "--name-only", "-z", "--no-renames", &from, &to])?))
     }
 
@@ -528,8 +583,20 @@ impl SpecWorktrees for GitSpecWorktrees {
         Ok(paths)
     }
 
+    fn side_by_side(&self, first: &mut (dyn FnMut() + Send), second: &mut dyn FnMut()) {
+        std::thread::scope(|scope| {
+            let first = scope.spawn(first);
+            second();
+            first.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        });
+    }
+
     fn probata(&self, root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
         crate::probata_reading::read(root, commit, base)
+    }
+
+    fn probata_changes(&self, root: &Path, commit: &str, base: &str) -> Result<ProbataChanges, ProbataUnread> {
+        crate::probata_reading::changes(root, commit, base)
     }
 
     fn probata_proposal(&self, root: &Path, changes: &SpecFiles) -> Result<Vec<ProbataProblem>, String> {
@@ -882,6 +949,33 @@ mod tests {
         assert_eq!(again.read("shared.rs").as_deref(), Some(&b"pub fn shared() {}\n"[..]), "a second read of the same commit");
         assert_eq!(started() - before, 0, "no git was asked for a file an earlier read already took");
         assert_eq!(base.read("moves.rs").as_deref(), Some(&b"pub fn moves() {}\n"[..]), "a file no read took yet still comes from git");
+    }
+
+    #[test]
+    fn two_readings_side_by_side_do_not_wait_for_each_other() {
+        let (tell, told) = std::sync::mpsc::channel();
+        let mut heard = false;
+        let answer = &mut heard;
+        GitSpecWorktrees.side_by_side(&mut move || *answer = told.recv_timeout(Duration::from_secs(10)).is_ok(), &mut || tell.send(()).unwrap());
+        assert!(heard, "the first ran while the second did");
+    }
+
+    #[test]
+    fn a_commit_already_listed_is_not_asked_of_git_again_and_a_tree_is_not_a_commit() {
+        let dir = Directory::new();
+        std::fs::create_dir_all(&*dir).unwrap();
+        let root = dir.canonicalize().unwrap();
+        run(&root, &["init", "-q", "-b", "main"]);
+        std::fs::write(root.join("shared.rs"), "pub fn shared() {}\n").unwrap();
+        run(&root, &["add", "-A"]);
+        run(&root, &["commit", "-q", "-m", "Base"]);
+        let head = GitSpecWorktrees.head_commit(&root).unwrap();
+        let first = Commit::of(&root, &head).unwrap().paths();
+        let before = started();
+        assert_eq!(Commit::of(&root, &head).unwrap().paths(), first);
+        assert_eq!(started() - before, 0);
+        let tree = String::from_utf8(git(&root, &["rev-parse", "HEAD^{tree}"]).unwrap()).unwrap().trim().to_owned();
+        assert!(Commit::of(&root, &tree).is_err());
     }
 
     #[test]

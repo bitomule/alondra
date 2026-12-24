@@ -5,6 +5,7 @@
 #[macro_use]
 mod i18n;
 mod back;
+pub mod changed_files;
 mod digests;
 mod help;
 mod history;
@@ -46,12 +47,14 @@ const POLL: Duration = Duration::from_millis(50);
 #[derive(Subcommand)]
 pub enum SpecCmd {
     #[command(about = tr!("List what is not validated; it runs nothing and writes nothing", "Lista lo que falta por validar; no ejecuta ni escribe nada"),
-        long_about = tr!("List every validation that is missing or stale. It never runs a command, starts an agent or writes a file. It exits with 0 when nothing is missing, 1 when something is and 2 when the specs cannot be read.", "Lista cada validación que falta o caducó. Nunca ejecuta un comando, lanza un agente ni escribe un archivo. Sale con 0 si no falta nada, con 1 si falta algo y con 2 si las specs no se pueden leer."))]
+        long_about = tr!("List every validation that is missing or stale and, in a project Probata reads, every changed file no spec covers. It never runs a command, starts an agent or writes a file. It exits with 0 when nothing is missing, 1 when something is and 2 when the specs cannot be read.", "Lista cada validación que falta o caducó y, en un proyecto que lee Probata, cada archivo cambiado que ninguna spec cubre. Nunca ejecuta un comando, lanza un agente ni escribe un archivo. Sale con 0 si no falta nada, con 1 si falta algo y con 2 si las specs no se pueden leer."))]
     Validate {
         #[arg(long, value_name = "FILE", help = tr!("Test results as JUnit XML: each declared test must appear in them as passed", "Resultados de test en JUnit XML: cada test declarado debe aparecer en ellos como aprobado"))]
         junit: Option<PathBuf>,
         #[arg(long, help = tr!("Name, for each stale validation, the inputs whose change made it stale", "Nombra, para cada validación caducada, las entradas cuyo cambio la caducó"))]
         why: bool,
+        #[arg(long, value_name = "COMMIT", help = tr!("In a project Probata reads, list the files changed since they left this commit that no spec covers; without it, since they left the default branch of origin", "En un proyecto que lee Probata, lista los archivos cambiados desde que se separaron de este commit que ninguna spec cubre; sin ella, desde que se separaron de la rama por defecto de origin"))]
+        base: Option<String>,
     },
     #[command(about = tr!("Count the validations each commit of a range re-opens, direct or collateral", "Cuenta las validaciones que reabre cada commit de un rango, directas o colaterales"),
         long_about = tr!("For each commit of <from>..<to> on the line of first parents, read from git without checking it out, list the validations whose fingerprint differs from its parent's. A re-open is direct when the commit changed what the validation is about (a suite's command or test files, a scenario's text, background and pictures or a test function that declares it, a judgment's evidence, a section's text or what it explains) and collateral otherwise. With --merge, the validations of the merge of two revisions against each side. It never writes a file.", "Para cada commit de <from>..<to> en la línea de primeros padres, leído de git sin sacarlo, lista las validaciones cuya huella difiere de la de su padre. Una reapertura es directa si el commit cambió aquello de lo que trata la validación (el comando o los archivos de test de una suite, el texto, el fondo y las imágenes de un escenario o una función de test que lo declara, la evidencia de un juicio, el texto de una sección o lo que explica) y colateral si no. Con --merge, las validaciones de la mezcla de dos revisiones frente a cada lado. Nunca escribe un archivo."))]
@@ -305,7 +308,15 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
     }
     let root = root.canonicalize()?;
     let checkout = Checkout { remembered: digests::Remembered::open(&root), root, paths };
-    if let SpecCmd::Validate { junit, why } = &command {
+    if let SpecCmd::Validate { base: Some(_), .. } = &command {
+        let report = Report::unreadable(vec![Problem { path: SETTINGS_PATH.to_owned(), line: 0, code: Code::InvalidSettings, message: "`validate --base` needs `engine = 'probata'` in [specs]".to_owned() }]);
+        match json {
+            true => writeln!(out, "{}", report.to_json())?,
+            false => write!(out, "{}", rendered(&report, &[]))?,
+        }
+        return Ok(UNREADABLE);
+    }
+    if let SpecCmd::Validate { junit, why, .. } = &command {
         let (report, explained) = validated(&checkout, junit.as_deref(), why.then_some(history));
         match json {
             true if *why => {
@@ -1034,7 +1045,7 @@ fn diagnostic_json(found: &probata::diag::Diagnostic) -> serde_json::Value {
 /// The migration computed and read by Probata in memory: nothing is written and nothing waits for
 /// a clean validation, so a repository can be rehearsed as it is.
 /// What `analyze` gives with the extensions the migration would install beside the project's own,
-/// in a folder removed afterwards.
+/// in a folder of its own, removed afterwards: dry runs of one process never share it.
 #[expect(clippy::disallowed_methods, reason = "The dry run removes this private directory before it returns.")]
 fn with_extensions<T>(checkout: &Checkout, migration: &migrate::Migration, analyze: impl FnOnce(&Path) -> T) -> Result<T> {
     static NEXT: AtomicU64 = AtomicU64::new(0);

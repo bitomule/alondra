@@ -60,9 +60,10 @@ fn passes_once_told_to_go() {
 #[test]
 #[ignore = "run by the tests below as a command"]
 fn starts_a_child_and_waits() {
-    let child = std::process::Command::new(std::env::current_exe().unwrap()).args(&helper("waits_until_it_is_stopped")[1..]).spawn().unwrap();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap()).args(&helper("waits_until_it_is_stopped")[1..]).spawn().unwrap();
     fs::write("child", child.id().to_string()).unwrap();
     std::thread::sleep(Duration::from_secs(600));
+    child.wait().unwrap();
 }
 
 // spec: command-runs/run-and-wake/command-passes [unit]

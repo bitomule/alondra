@@ -174,7 +174,7 @@ fn refusals(domain: &dyn Runtime, state: &DomainState, held: &[ProviderHeld]) ->
 pub async fn run(domain: Arc<dyn Runtime>) {
     let mut changes = domain.subscribe();
     let mut schedule = Schedule::default();
-    let web = reqwest::Client::builder().timeout(Duration::from_secs(10))
+    let web = alondra_engine_ports::web::client().timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none()).build().expect("network probe client");
     loop {
         let now = alondra_core::now_millis();

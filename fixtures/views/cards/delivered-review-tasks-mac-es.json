@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "mac",
-  "version": "vb2fc3da77ad0f3a1",
+  "version": "v905c266fde9f81fc",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "v59477369d15f9dc7",
+    "version": "v6b2aa61a08a33689",
     "summary": "1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],
@@ -90,9 +85,9 @@
       "items": [
         {
           "type": "row",
-          "id": "block:for-you",
+          "id": "block:inbox",
           "icon": "task",
-          "title": "Esperando por ti",
+          "title": "Bandeja",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -128,7 +123,14 @@
     },
     {
       "id": "finished",
-      "title": "Completadas",
+      "title": "Entregadas",
+      "count": 0,
+      "collapsed": true,
+      "items": []
+    },
+    {
+      "id": "cancelled",
+      "title": "Canceladas",
       "count": 0,
       "collapsed": true,
       "items": []

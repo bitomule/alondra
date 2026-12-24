@@ -7,6 +7,7 @@ import { antigravityRefusal } from './antigravity-veto.js';
 import { AntigravitySession, ANTIGRAVITY_CAPABILITIES, ANTIGRAVITY_VERSION, CREDENTIAL_ENVIRONMENT, alondraMcpEnvironment, antigravityEnvironment, parseAgyVersion, agyVersionSupported, readKeyFile, confinedBySandbox, readableInput, loggedQuota, sessionLogPath } from './antigravity-session.js';
 import { InputNotOffered } from './host-session.js';
 import { APP_DATA_REFUSAL, SIGNING_KEY_REFUSAL, USER_COMMANDS_REFUSAL, WALK_REFUSAL } from './node-veto.js';
+import { vetoCases } from './node-veto-cases.mjs';
 
 const ROOT = process.env.TEST_TMPDIR ?? tmpdir();
 const FAKE = resolve('agent-host/fake-agy-acp.mjs');
@@ -487,13 +488,13 @@ function agyCalls({ tool, input }) {
   ];
 }
 
-const vetoCases = JSON.parse(readFileSync(resolve('crates/core/fixtures/node-veto-cases.json'), 'utf8'))
+const agyVetoCases = vetoCases
   .flatMap((entry) => agyCalls(entry).map((call) => ({ call, refusal: entry.refusal })));
 
 // spec: antigravity/permissions/veto-same-answers [unit]
 test('every shared case, as agy asks it, gets the answer the list gives', () => {
-  assert(vetoCases.length > 50);
-  for (const entry of vetoCases) assert.equal(antigravityRefusal(entry.call, '/Users/ana/Projects/app') ?? null, entry.refusal, JSON.stringify(entry));
+  assert(agyVetoCases.length > 50);
+  for (const entry of agyVetoCases) assert.equal(antigravityRefusal(entry.call, '/Users/ana/Projects/app') ?? null, entry.refusal, JSON.stringify(entry));
 });
 
 // spec: antigravity/permissions/oversized-request-is-refused [unit]

@@ -247,7 +247,7 @@ mod from_the_map {
         let Some(SpecContent::Text(feature)) = draft.files.get_mut(PARTIAL_PATH).unwrap() else { panic!("the feature is text") };
         *feature = feature.replace("  @id:at-once\n", "  @id:at-once @judged\n");
         assert_eq!(field_value(&form_of(&judged, &at_once_key), "judged"), true, "the form says it is judged");
-        let part_form = form_of(&planned(), &scenario_links[0]);
+        let part_form = form_of(&planned(), scenario_links[0]);
         assert_eq!(field_value(&part_form, "id"), "part");
         assert_eq!(field_value(&part_form, "title"), "Part of an order");
         let decision = action(&map, "decision:refund-what-is-left", "e");

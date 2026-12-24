@@ -1,3 +1,4 @@
+// implements: command-runs
 //! The admission gate of a runtime that tests no admission: it holds nothing back and keeps no
 //! pause.
 use alondra_core::Millis;
@@ -34,7 +35,6 @@ impl AdmissionGate for OpenGate {
     fn may_run_commands(&self, _: &dyn Runtime, _: &TaskId, _: Millis) -> bool {
         true
     }
-    fn commands_ended(&self, _: &dyn Runtime, _: &TaskId) {}
     fn record_turn_holds(&self, _: &dyn Runtime, _: Millis) {}
     fn owner_ended(&self, _: &dyn Runtime, _: &TaskId, ends: &dyn Fn()) {
         ends();

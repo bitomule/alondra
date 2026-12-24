@@ -285,3 +285,39 @@ fn only_the_node_of_the_task_hands_it_commands() {
 
     assert_eq!(error.code, "not_assigned");
 }
+
+// spec: command-runs/slot/command-after-the-merge-wakes [unit]
+#[test]
+fn a_command_handed_over_after_the_merge_wakes_the_node_once_for_a_turn_that_waits_for_no_slot() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    let targets = || vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
+    must(&mut s, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None,
+    });
+    must(&mut s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Watch the release".into()), waits_for: vec![] });
+    must(&mut s, node("a"), Command::PresentResult {
+        checklist: vec![], attachments: vec![], task_id: "t".into(), interaction_id: "final".into(), body: "Done".into(),
+        targets: targets(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
+    });
+    end_turn(&mut s);
+    must(&mut s, user(), Command::AcceptDelivery { presentation_id: "final".into(), targets: targets() });
+    must(&mut s, Actor::System, Command::ObservePrState {
+        pr_id: "pr".into(), head: "head1".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head1".into()),
+    });
+    must(&mut s, Actor::System, Command::ReturnSlots { task_ids: ["t".into()].into() });
+    run(&mut s, "after-merge", vec![command("gh run watch 42")]).unwrap();
+    assert!(s.waits_for_turn(&"t".into()), "the command waits for a slot");
+    started(&mut s, "after-merge", 0);
+    assert!(s.tasks[&TaskId::from("t")].owns_slot(), "the command that runs holds one");
+
+    let outcome = ended(&mut s, "after-merge", 0, exited(0, 14, "completed"));
+
+    let told = told(&outcome);
+    assert_eq!(told.len(), 1, "{told:?}");
+    for part in ["gh run watch 42", "exit 0"] {
+        assert!(told[0].contains(part), "the message names {part}: {}", told[0]);
+    }
+    assert!(!s.turn_passes_gate(&"t".into()) && !s.waits_for_turn(&"t".into()), "the turn that reads it waits for no slot");
+}

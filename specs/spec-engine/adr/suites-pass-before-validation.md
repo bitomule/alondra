@@ -13,7 +13,7 @@ Alondra opens a round of validation only when every suite the spec engine report
 
 ## Consequences
 
-The implementer pays for the mechanical checks before a validator starts; the validator still runs every suite again, so an entry written by hand without a passing run is caught there, as before. Judgments missing on main are no longer caught by "bazelisk test //..."; the delivery gate and "alondra spec validate" in the pull request check still refuse them.
+The implementer pays for the mechanical checks before a validator starts. A suite whose pass holds at its fingerprint is valid and is not listed for the validator again (decision "task-flow/a-delivery-answers-for-the-ledger-of-its-commit"), so an entry written by hand without a passing run counts like any other. Judgments missing on main are no longer caught by "bazelisk test //..."; the delivery gate and "alondra spec validate" in the pull request check still refuse them.
 
 ## Confirmation
 

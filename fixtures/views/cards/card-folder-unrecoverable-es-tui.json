@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "v24437f0433a43f93",
+  "version": "vfeb327f07b47be0f",
   "cursor": "cursor-1",
   "title": "«Publish the rele…» se paró: su carpeta de trabajo se borró y no se pudo recrear",
   "status": {
-    "version": "vf15279786b13f197",
+    "version": "v0f540eae96c07a9f",
     "summary": "1 pregunta · 1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

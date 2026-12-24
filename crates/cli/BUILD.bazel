@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//tools/layers:crates.bzl", "adapter_in_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
@@ -37,7 +38,10 @@ incremental_rust_test(
     size = "small",
     timeout = "moderate",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
-    compile_data = ["//launchd:alondra.plist.in"],
+    compile_data = [
+        "//:plugin/hooks/hooks.json",
+        "//launchd:alondra.plist.in",
+    ],
     crate_name = "alondra_cli",
     crate_root = "src/lib.rs",
     data = ["//fixtures/cli"],
@@ -69,16 +73,6 @@ filegroup(
 )
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
-
-# What the component sdd-record owns, reads and tests here, for the test that validates the repository's specs.
-filegroup(
-    name = "sdd_record_files",
-    srcs = [
-        "src/metrics_specs.rs",
-        "src/metrics_specs_tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
 
 repo_tree()
 

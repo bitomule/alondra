@@ -131,8 +131,8 @@ class ReleaseConfigTests(unittest.TestCase):
     def test_every_bazel_call_of_a_release_uses_the_release_config(self):
         self.assertIn("RELEASE_CONFIG = '--config=release'", self.script)
         calls = re.findall(r"run\('bazelisk'[^\n]*", self.script)
-        self.assertEqual(calls, ["run('bazelisk', command, RELEASE_CONFIG, UPLOAD_CONFIG, *args, capture=capture)"])
-        self.assertIn("UPLOAD_CONFIG = '--config=upload'", self.script)
+        self.assertEqual(calls, ["run('bazelisk', *CACHE.startup, command, RELEASE_CONFIG, *CACHE.configs, *args, *CACHE.last, capture=capture, env=environment)"])
+        self.assertIn("CACHE = Cache(configs=('--config=upload',))", self.script)
 
     def test_the_settings_reader_takes_the_last_value_and_an_empty_one(self):
         rc = f"build {EXTRA}-Cincremental=a\nbuild:release {EXTRA}\nbuild {EXTRA}-Cincremental=b,-Cx\n"

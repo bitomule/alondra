@@ -1,0 +1,11 @@
+exempt = [
+  "CONTRIBUTING.md",
+  "docs/agents/code.md",
+  "docs/agents/metric-loop.md",
+  "docs/agents/planning.md",
+  "docs/agents/testing.md",
+  "docs/architecture/read-side.md",
+  "tools/prose_decisions.py",
+  "tools/tests/no_old_commands.rs",
+  "tools/tests/test_agents_index.py",
+]

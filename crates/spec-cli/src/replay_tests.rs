@@ -201,7 +201,7 @@ fn validate_why_names_the_file_that_made_a_suite_stale() {
     let (root, paths) = checkout(&recorded, &now);
     let history = Kept { revisions: [("HEAD".to_owned(), now.clone()), ("c7".to_owned(), recorded)].into(), changed: vec!["c7".to_owned()], ..Kept::default() };
 
-    let (code, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true }, false, &history);
+    let (code, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true, base: None }, false, &history);
 
     assert_eq!(code, PENDING);
     assert!(out.contains("stale      suite      billing/unit\n    why, since c7:\n      changed owned crates/billing/src/lib.rs (through billing)\n"), "{out}");
@@ -215,7 +215,7 @@ fn validate_why_as_json_adds_the_changes_to_the_report() {
     let (root, paths) = checkout(&recorded, &now);
     let history = Kept { revisions: [("HEAD".to_owned(), now.clone()), ("c7".to_owned(), recorded)].into(), changed: vec!["c7".to_owned()], ..Kept::default() };
 
-    let (_, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true }, true, &history);
+    let (_, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true, base: None }, true, &history);
 
     let report: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(report["status"], "pending");
@@ -233,7 +233,7 @@ fn validate_why_says_so_when_no_commit_holds_the_recorded_fingerprint() {
     let (root, paths) = checkout(&recorded, &now);
     let history = Kept { revisions: [("HEAD".to_owned(), now)].into(), ..Kept::default() };
 
-    let (_, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true }, false, &history);
+    let (_, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true, base: None }, false, &history);
 
     assert!(out.contains("stale      suite      billing/unit\n    why: no commit searched holds a fingerprint the ledger recorded\n"), "{out}");
 }

@@ -1,7 +1,7 @@
 // implements: task-close
 //! What Alondra reads and writes of the spec files in a task's worktrees. The rules about them are
 //! the domain's (`alondra_domain_model::specs`); this port only hands it the files.
-use crate::probata_reading::{ProbataProblem, ProbataReading, ProbataUnread};
+use crate::probata_reading::{ProbataChanges, ProbataProblem, ProbataReading, ProbataUnread};
 use alondra_domain_model::specs::{Files, SpecFiles};
 use alondra_domain_model::{DomainState, TaskId};
 use std::collections::BTreeMap;
@@ -60,6 +60,17 @@ pub trait SpecWorktrees: Send + Sync {
     /// What the Probata library reads of `commit` in the worktree at `root`, which has to be at it
     /// with nothing left to commit, compared with the commit `base`.
     fn probata(&self, _root: &Path, _commit: &str, _base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
+        Err(ProbataUnread::Failed("nothing here reads Probata specs".into()))
+    }
+    /// Runs `first` and `second` once each, neither waiting for the other where it can: two readings
+    /// that do not depend on each other.
+    fn side_by_side(&self, first: &mut (dyn FnMut() + Send), second: &mut dyn FnMut()) {
+        first();
+        second();
+    }
+    /// The components of the files `commit` changed since it left `base`, read in the worktree at
+    /// `root`, which has to be at `commit`.
+    fn probata_changes(&self, _root: &Path, _commit: &str, _base: &str) -> Result<ProbataChanges, ProbataUnread> {
         Err(ProbataUnread::Failed("nothing here reads Probata specs".into()))
     }
     /// Every error Probata finds in the specs of the commit checked out at `root` with `changes`

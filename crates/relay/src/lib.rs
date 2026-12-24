@@ -1,11 +1,14 @@
+// implements: relay
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
 
 mod activity;
 mod auth;
+mod budget;
 mod deadlines;
 pub mod jwt;
+mod off_worker;
 mod operator;
 mod pairing;
 mod push;
@@ -36,6 +39,7 @@ struct Server {
     pairing: pairing::Mailbox,
     requests: Arc<Semaphore>,
     device_gate: Arc<RwLock<()>>,
+    budgets: budget::Budgets,
     epoch: String,
     /// Bearer the iroh relay presents to `/v1/iroh/access`; the route is absent without it.
     iroh_access_token: Option<String>,
@@ -369,6 +373,16 @@ fn error(status: StatusCode, code: &str) -> (StatusCode, Json<Value>) {
 fn unauthorized() -> (StatusCode, Json<Value>) {
     error(StatusCode::UNAUTHORIZED, "unauthorized")
 }
+fn account_limit_reached() -> (StatusCode, Json<Value>) {
+    error(StatusCode::TOO_MANY_REQUESTS, "account_limit_reached")
+}
+fn spend_change(server: &Server, owner: &str) -> Result<(), (StatusCode, Json<Value>)> {
+    if server.budgets.changes.take(owner, server.activity.now_ms()) {
+        Ok(())
+    } else {
+        Err(error(StatusCode::TOO_MANY_REQUESTS, "account_rate_limited"))
+    }
+}
 /// Apps and daemons from before iroh read a 404 as "this relay has no mailbox"; a 410 would
 /// read as an outcome they cannot know.
 async fn mailbox_removed() -> (StatusCode, Json<Value>) {
@@ -415,7 +429,10 @@ async fn revoke(
     server
         .auth
         .revoke(&mac, &id)
-        .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "revocation_failed"))?;
+        .map_err(|cause| match cause.downcast_ref() {
+            Some(auth::EnrollmentError::Limit) => account_limit_reached(),
+            _ => error(StatusCode::SERVICE_UNAVAILABLE, "revocation_failed"),
+        })?;
     activity::after_revocation(&server).await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
@@ -461,6 +478,7 @@ async fn bind_iroh_node(
     }
     let _gate = server.device_gate.write().await;
     let who = iroh_node_owner(&server, &headers, &method, &uri, &body).await?;
+    spend_change(&server, &who.owner_sub)?;
     let binding: IrohNodeBinding = serde_json::from_slice(&body)
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_registration"))?;
     server
@@ -491,6 +509,7 @@ async fn bind_device_iroh_node(
         .auth
         .require_active_owner(&mac.owner_sub)
         .map_err(authentication_error)?;
+    spend_change(&server, &mac.owner_sub)?;
     let binding: auth::DeviceIrohNodeBinding = serde_json::from_slice(&body)
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_registration"))?;
     server
@@ -512,6 +531,7 @@ async fn unbind_iroh_node(
 ) -> ApiResult {
     let _gate = server.device_gate.write().await;
     let who = iroh_node_owner(&server, &headers, &method, &uri, &[]).await?;
+    spend_change(&server, &who.owner_sub)?;
     server
         .auth
         .unbind_iroh_node(&who)
@@ -578,6 +598,7 @@ async fn register_push(
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_registration"))?;
     push::validate_registration(&registration)
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_registration"))?;
+    spend_change(&server, &who.owner_sub)?;
     server
         .auth
         .register_push(&who.device_id, registration, Auth::bearer_push_session(&headers))
@@ -705,6 +726,9 @@ async fn send_push(
         ));
     }
     server.auth.require_active_owner(&mac.owner_sub).map_err(authentication_error)?;
+    if !server.budgets.pushes.take(&mac.owner_sub, server.activity.now_ms()) {
+        return Ok((StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, "1")], Json(json!({"error":"account_rate_limited"}))).into_response());
+    }
     if let Err(failure) = apns.send(&registration, e, &delivery).await {
         eprintln!(
             "alondra-relay: APNs delivery to device {} failed: {failure:#}",
@@ -756,6 +780,7 @@ async fn register_activity(
         .auth
         .paired_mac_for_phone(&who.device_id, &who.owner_sub)
         .map_err(authentication_error)?;
+    spend_change(&server, &who.owner_sub)?;
     let phone_id = server
         .activity
         .register(&who.owner_sub, &who.device_id, &mac_id, registration)
@@ -856,6 +881,7 @@ async fn report_activity(
         .auth
         .require_active_owner(&mac.owner_sub)
         .map_err(authentication_error)?;
+    spend_change(&server, &mac.owner_sub)?;
     match server.activity.record(&mac.device_id, request) {
         Ok(activity::Recorded::Stored { phone_id }) => activity::push(&server, &phone_id).await,
         Ok(activity::Recorded::Held) => {}
@@ -931,6 +957,7 @@ pub async fn run() -> anyhow::Result<()> {
         pairing: pairing::Mailbox::default(),
         requests: Arc::new(Semaphore::new(128)),
         device_gate: Arc::new(RwLock::new(())),
+        budgets: Default::default(),
         epoch,
         iroh_access_token,
         iroh_relay,
@@ -1106,6 +1133,7 @@ mod http_tests {
             pairing: pairing::Mailbox::default(),
             requests: Arc::new(Semaphore::new(128)),
             device_gate: Arc::new(RwLock::new(())),
+            budgets: Default::default(),
             epoch,
             iroh_relay: iroh_access_token.as_ref().map(|_| TEST_IROH_RELAY.to_owned()),
             iroh_access_token,
@@ -1244,6 +1272,108 @@ mod http_tests {
         let returned: pairing::ApprovalProof = response.json().await.unwrap();
         pairing::verify_proof(&returned).unwrap();
         task.abort();
+    }
+
+    // spec: relay/account-limits/devices-macs-and-ids [unit]
+    #[tokio::test]
+    async fn an_account_holds_a_bounded_number_of_devices_macs_and_ids() {
+        let key = SigningKey::from_slice(&[41u8; 32]).unwrap();
+        let (_url, server, relay) = test_server(&key).await;
+        let mac = auth::Identity { device_id: "mac-1".into(), owner_sub: "owner".into() };
+        let device = |id: String| PhoneDevice { device_id: id, owner_sub: "owner".into(), signing_key: key_bytes(&key) };
+        let limited = |result: anyhow::Result<()>| {
+            matches!(result.unwrap_err().downcast_ref(), Some(auth::EnrollmentError::Limit))
+        };
+        for n in 0..64 {
+            server.auth.enroll(&mac, device(format!("client-{n}"))).unwrap();
+        }
+        assert!(limited(server.auth.enroll(&mac, device("client-64".into()))));
+        server.auth.enroll(&mac, device("client-0".into())).unwrap();
+        server.auth.revoke(&mac, "client-0").unwrap();
+        server.auth.enroll(&mac, device("client-64".into())).unwrap();
+
+        // 65 IDs are on record; unknown ones fill the rest of the 1024.
+        for n in 65..1024 {
+            server.auth.revoke(&mac, &format!("client-{n}")).unwrap();
+        }
+        assert!(limited(server.auth.revoke(&mac, "client-unknown")));
+        server.auth.revoke(&mac, "client-1").unwrap();
+        assert!(limited(server.auth.enroll(&mac, device("client-new".into()))), "retired IDs still count");
+        let stored: Value = serde_json::from_slice(&std::fs::read(&server.auth.config.device_registry_path).unwrap()).unwrap();
+        assert_eq!(stored["retired_devices"]["owner"], 961);
+
+        let mac_for = |id: String, owner: &str| auth::MacDevice {
+            mac_id: id,
+            owner_sub: owner.into(),
+            signing_key: key_bytes(&key),
+            agreement_key: key_bytes(&key),
+        };
+        for n in 2..=16 {
+            server.auth.enroll_mac(mac_for(format!("mac-{n}"), "owner")).unwrap();
+        }
+        let refused = server.auth.enroll_mac(mac_for("mac-17".into(), "owner")).unwrap_err();
+        assert_eq!(enrollment_error(refused, "mac_enrollment_failed").0, StatusCode::TOO_MANY_REQUESTS);
+        server.auth.enroll_mac(mac_for("mac-other".into(), "someone-else")).unwrap();
+        server.auth.revoke_mac(&auth::Identity { device_id: "mac-2".into(), owner_sub: "owner".into() }).unwrap();
+        server.auth.enroll_mac(mac_for("mac-17".into(), "owner")).unwrap();
+        relay.abort();
+    }
+
+    // spec: relay/account-limits/writes-keep-serving [unit]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn a_state_write_and_those_waiting_for_it_leave_the_runtime_worker_free() {
+        let key = SigningKey::from_slice(&[42u8; 32]).unwrap();
+        let (_url, server, relay) = test_server(&key).await;
+        let enroll = |server: Arc<Server>, n: u8| {
+            let mac = auth::Identity { device_id: "mac-1".into(), owner_sub: "owner".into() };
+            let device = PhoneDevice { device_id: format!("client-{n}"), owner_sub: "owner".into(), signing_key: key_bytes(&key) };
+            tokio::spawn(async move { server.auth.enroll(&mac, device).unwrap() })
+        };
+        let register = |server: Arc<Server>, n: u8| {
+            let registration = serde_json::from_value(json!({
+                "phone_id": format!("phone-install-{n:016}"), "environment": "sandbox", "frequent_updates": true,
+            }))
+            .unwrap();
+            tokio::spawn(async move {
+                server.activity.register("owner", &format!("client-{n}"), "mac-1", registration).unwrap();
+            })
+        };
+        let assert_worker_free = |path: std::path::PathBuf, write: &dyn Fn(u8) -> tokio::task::JoinHandle<()>| {
+            let (started, release) = auth::hold_next_write(&path);
+            let first = write(1);
+            started.recv().unwrap();
+            let second = write(2);
+            let (ran, on_ran) = std::sync::mpsc::channel();
+            tokio::spawn(async move { ran.send(()) });
+            let ran = on_ran.recv_timeout(Duration::from_secs(20));
+            release.send(()).unwrap();
+            assert!(ran.is_ok(), "a write of {} held the only worker", path.display());
+            [first, second]
+        };
+        let registry = assert_worker_free(server.auth.config.device_registry_path.clone(), &|n| enroll(server.clone(), n));
+        for write in registry {
+            write.await.unwrap();
+        }
+        let activity = assert_worker_free(server.activity.path().to_owned(), &|n| register(server.clone(), n));
+        for write in activity {
+            write.await.unwrap();
+        }
+        relay.abort();
+    }
+
+    // spec: relay/account-limits/writes-keep-serving [unit]
+    #[tokio::test]
+    async fn registering_the_same_push_again_writes_nothing() {
+        let key = SigningKey::from_slice(&[43u8; 32]).unwrap();
+        let (_url, server, relay) = test_server(&key).await;
+        enroll_phones(&server, &["client-a"]);
+        server.auth.register_push("client-a", push_for(1), None).unwrap();
+        let written = server.auth.registry_write_count();
+        server.auth.register_push("client-a", push_for(1), None).unwrap();
+        assert_eq!(server.auth.registry_write_count(), written);
+        server.auth.register_push("client-a", push_for(2), None).unwrap();
+        assert_eq!(server.auth.registry_write_count(), written + 1);
+        relay.abort();
     }
 
     #[tokio::test]
@@ -3526,6 +3656,7 @@ fn enrollment_error(cause:anyhow::Error, conflict_code:&str)->(StatusCode,Json<V
     match cause.downcast_ref::<auth::EnrollmentError>() {
         Some(auth::EnrollmentError::Conflict)=>error(StatusCode::CONFLICT,conflict_code),
         Some(auth::EnrollmentError::InvalidRegistration)=>error(StatusCode::BAD_REQUEST,"invalid_registration"),
+        Some(auth::EnrollmentError::Limit)=>account_limit_reached(),
         None=>error(StatusCode::SERVICE_UNAVAILABLE,"registry_unavailable"),
     }
 }

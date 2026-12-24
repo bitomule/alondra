@@ -2,16 +2,215 @@
   "client": "ios",
   "cursor": "<cursor>",
   "data_epoch": "<data_epoch>",
-  "empty": {
-    "text": "Nothing is waiting for you",
-    "tone": "neutral"
-  },
+  "first_cards": [
+    {
+      "client": "ios",
+      "cursor": "<cursor>",
+      "data_epoch": "<data_epoch>",
+      "key": "card:profile",
+      "protocol": 1,
+      "sections": [
+        {
+          "collapsed": false,
+          "id": "card",
+          "items": [
+            {
+              "context": [
+                {
+                  "icon": "task",
+                  "link": {
+                    "key": "task:t-a",
+                    "kind": "view"
+                  },
+                  "state": {
+                    "text": "Needs you",
+                    "tone": "warning"
+                  },
+                  "text": "Speed up the core build"
+                }
+              ],
+              "detail": "included",
+              "eyebrow": {
+                "text": "Provide",
+                "tone": "accent"
+              },
+              "icon": "attachment",
+              "id": "profile",
+              "kind": "provide",
+              "link": {
+                "key": "card:profile",
+                "kind": "view"
+              },
+              "meta": "Speed up the core build",
+              "need": "Pick the build profile",
+              "reply": {
+                "attachments": true,
+                "enabled": true,
+                "id": "reply:profile@<revision>",
+                "input": {
+                  "kind": "text",
+                  "multiline": true,
+                  "placeholder": "Write it here or attach the file…",
+                  "required": false
+                },
+                "label": "Reply",
+                "presentation": "button",
+                "resolves_card": true,
+                "role": "neutral",
+                "stamp": "You answered",
+                "style": "secondary"
+              },
+              "state": {
+                "text": "Blocks Speed up the core build",
+                "tone": "warning"
+              },
+              "subtitle": "Pick the build profile",
+              "timestamps": [
+                {
+                  "at": "2026-11-15T09:01:43.000+00:00",
+                  "format": "relative",
+                  "role": "created"
+                }
+              ],
+              "title": "Pick the build profile",
+              "title_is_separate": true,
+              "type": "card",
+              "why": "Pick the build profile"
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "context",
+          "items": [
+            {
+              "items": [
+                {
+                  "label": "Task",
+                  "link": {
+                    "key": "task:t-a",
+                    "kind": "view"
+                  },
+                  "value": "Speed up the core build"
+                }
+              ],
+              "type": "facts"
+            }
+          ],
+          "title": "Context"
+        }
+      ],
+      "status": {
+        "badge": 1,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Inbox",
+            "value": 1
+          },
+          {
+            "id": "tasks",
+            "label": "Tasks",
+            "value": 3
+          },
+          {
+            "id": "working",
+            "label": "working",
+            "value": 2
+          },
+          {
+            "id": "needs_you",
+            "label": "in inbox",
+            "value": 1
+          },
+          {
+            "id": "queued",
+            "label": "queued",
+            "value": 0
+          }
+        ],
+        "gauges": [
+          {
+            "detail": "You can go on: Claude has room",
+            "id": "usage",
+            "label": "Claude",
+            "level": "calm",
+            "parts": [
+              {
+                "detail": "90% of the week left",
+                "group": "Claude",
+                "label": "Default",
+                "level": "calm",
+                "lines": [
+                  "90% of the week left"
+                ],
+                "text": "with room",
+                "value": 0.9
+              }
+            ],
+            "text": "with room",
+            "value": 0.8
+          },
+          {
+            "id": "memory",
+            "label": "RAM",
+            "level": "calm",
+            "text": "25%",
+            "value": 0.25
+          },
+          {
+            "id": "cpu",
+            "label": "CPU",
+            "level": "calm",
+            "text": "5%",
+            "value": 0.05
+          },
+          {
+            "id": "disk",
+            "label": "Disk",
+            "level": "calm",
+            "text": "550 GB free",
+            "value": 0.5
+          }
+        ],
+        "orchestrator": {
+          "text": "idle",
+          "tone": "neutral"
+        },
+        "summary": "1 question · 2 tasks working",
+        "summary_parts": [
+          {
+            "count": 1,
+            "id": "questions",
+            "one": "{count} question",
+            "other": "{count} questions"
+          },
+          {
+            "count": 2,
+            "id": "working",
+            "one": "{count} task working",
+            "other": "{count} tasks working"
+          }
+        ],
+        "version": "<version>"
+      },
+      "title": "Pick the build profile",
+      "version": "<version>",
+      "view": "card"
+    }
+  ],
   "key": "home",
   "protocol": 1,
   "sections": [
     {
+      "card_ids": [
+        "profile"
+      ],
+      "card_waits": [
+        "question"
+      ],
       "collapsed": false,
-      "count": 0,
+      "count": 1,
       "id": "queue",
       "items": [],
       "title": "Waiting for You"
@@ -32,12 +231,12 @@
     }
   },
   "status": {
-    "badge": 0,
+    "badge": 1,
     "counts": [
       {
         "id": "inbox",
         "label": "Inbox",
-        "value": 0
+        "value": 1
       },
       {
         "id": "tasks",
@@ -51,18 +250,13 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
-        "value": 0
-      },
-      {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "label": "in inbox",
         "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
       }
     ],
     "gauges": [
@@ -113,8 +307,14 @@
       "text": "idle",
       "tone": "neutral"
     },
-    "summary": "2 tasks working",
+    "summary": "1 question · 2 tasks working",
     "summary_parts": [
+      {
+        "count": 1,
+        "id": "questions",
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
       {
         "count": 2,
         "id": "working",

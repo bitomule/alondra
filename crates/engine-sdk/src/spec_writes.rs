@@ -5,8 +5,11 @@
 //! its next turn starts with the files and the message to commit them. The write and its record
 //! are one owner transaction, so nothing reaches the execution in between. A change of role waits
 //! for them, so a new implementer always starts from the approved files. A write that fails lets
-//! the inputs through: a task never stays stopped waiting for Alondra.
-use crate::domain_store::{Attached, OwnerJournal as _, StoreError};
+//! the inputs through: a task never stays stopped waiting for Alondra. A worktree released while the
+//! user decided comes back first: the message that the files are written is the only thing that
+//! wakes the task.
+use crate::domain_store::{Attached, StoreError};
+use crate::engine::EngineOf as _;
 use alondra_domain::ActivityView;
 use alondra_domain_model::*;
 use alondra_engine_ports::Runtime;
@@ -15,18 +18,6 @@ use alondra_engine_ports::spec_worktrees::FileBytes;
 use alondra_domain_model::specs::{self, KeptImages, SpecContent};
 use alondra_foundation::log;
 use alondra_store::AuthorityScope;
-use std::collections::BTreeSet;
-use std::path::PathBuf;
-use crate::locks::Poisonable as _;
-use std::sync::{LazyLock, Mutex};
-
-/// The tasks, by Alondra's home, whose last write of approved specs failed: their inputs go
-/// through until a write succeeds.
-static FAILED: LazyLock<Mutex<BTreeSet<(PathBuf, TaskId)>>> = LazyLock::new(Mutex::default);
-
-fn failed(domain: &dyn Runtime, task: &TaskId) -> bool {
-    FAILED.lock_or_recover("the failed spec writes").contains(&(domain.home().to_path_buf(), task.clone()))
-}
 
 /// Whether no agent of `task` works now nor is about to: the inputs a change of role owes are the
 /// next execution's, never the resting one's, and an input not handed to the agent yet waits.
@@ -46,9 +37,9 @@ fn resting(state: &DomainState, task: &Task, handed: bool) -> bool {
 pub(crate) fn holds_inputs(domain: &dyn Runtime, task_id: &TaskId) -> bool {
     let Some(port) = domain.ports().spec_worktrees() else { return false };
     let state = domain.state();
-    let Some(task) = state.tasks.get(task_id).filter(|task| !task.over() && task.stages.handover.is_none() && !task.specs.due().is_empty()) else { return false };
+    let Some(task) = state.tasks.get(task_id).filter(|task| !task.over() && task.stages.handover.is_none() && task.specs.being_written()) else { return false };
     let Ok(lifecycle) = state.lifecycle_of(task_id) else { return false };
-    lifecycle.execution().is_some() && resting(&state, task, false) && !failed(domain, task_id) && port.own(&state, task_id).is_some()
+    lifecycle.execution().is_some() && resting(&state, task, false) && port.own(&state, task_id).is_some()
 }
 
 /// The bytes of each file Alondra owes: a mockup's come from the copy it keeps.
@@ -67,17 +58,51 @@ fn envelope(state: &DomainState, id: &str, command: Command) -> CommandEnvelope 
     CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: id.into(), expected_revision: 0, command }
 }
 
-/// What the daemon's log says of a write of approved specs that failed.
-fn failure_line(task_id: &TaskId, error: &StoreError) -> String {
-    let reason = match error {
+/// Records why the approved specs `task_id` is owed could not be written, once for each reason: the
+/// task goes on without them until a write succeeds.
+fn note_failure(domain: &dyn Runtime, task_id: &TaskId, reason: String) {
+    let state = domain.state();
+    if state.tasks.get(task_id).is_none_or(|task| task.specs.write_failure.as_ref() == Some(&reason)) {
+        return;
+    }
+    log!("the approved specs of {task_id} could not be written: {reason}");
+    let id = format!("specs-unwritten-{task_id}-{}", state.revision);
+    if let Err(error) = domain.execute_as_system(envelope(&state, &id, Command::RecordSpecsUnwritten { task_id: task_id.clone(), reason })) {
+        log!("that the approved specs of {task_id} could not be written was not recorded: {error:?}");
+    }
+}
+
+fn reason_of(error: &StoreError) -> String {
+    match error {
         StoreError::Domain(error) => error.message.clone(),
-        error => format!("{error:?}"),
-    };
-    format!("the approved specs of {task_id} could not be written: {reason}")
+        StoreError::Storage(error) => format!("{error:#}"),
+    }
+}
+
+/// Makes again the worktree of each resting task that is owed approved specs and whose folder was
+/// released while it waited, and writes what each resting task is owed. True when it wrote anything.
+pub async fn write_owed(domain: &dyn Runtime) -> bool {
+    restore_folders(domain).await;
+    write_due(domain)
+}
+
+async fn restore_folders(domain: &dyn Runtime) {
+    let Some(port) = domain.ports().spec_worktrees() else { return };
+    let state = domain.state();
+    let released: Vec<TaskId> = state.tasks.values()
+        .filter(|task| !task.over() && !task.specs.due().is_empty() && resting(&state, task, false))
+        .filter(|task| task.worktrees.values().any(|worktree| worktree.end == Some(WorktreeEnd::ReleasedWhileIdle)) && port.own(&state, &task.id).is_none())
+        .map(|task| task.id.clone()).collect();
+    drop(state);
+    for task in released {
+        if let Err(error) = domain.engine().restore_idle_worktrees(&task).await {
+            note_failure(domain, &task, format!("its folder could not be made again: {error:#}"));
+        }
+    }
 }
 
 /// Writes what each resting task is owed and records it. True when it wrote anything.
-pub fn write_due(domain: &dyn Runtime) -> bool {
+fn write_due(domain: &dyn Runtime) -> bool {
     let Some(port) = domain.ports().spec_worktrees() else { return false };
     let owed: Vec<TaskId> = domain.state().tasks.values().filter(|task| !task.over() && !task.specs.due().is_empty()).map(|task| task.id.clone()).collect();
     let mut wrote = false;
@@ -97,18 +122,13 @@ pub fn write_due(domain: &dyn Runtime) -> bool {
             owner.stage_command(&Actor::System, &envelope(&state, &id, Command::RecordSpecsWritten { task_id: task_id.clone(), written }), Attached::None)?;
             Ok(Some(due.into_keys().collect::<Vec<_>>()))
         });
-        let key = (domain.home().to_path_buf(), task_id.clone());
         match written {
             Ok((Some(paths), _)) => {
                 log!("{task_id} has its approved specs in its worktree: {}", paths.join(", "));
-                FAILED.lock_or_recover("the failed spec writes").remove(&key);
                 wrote = true;
             }
             Ok((None, _)) => {}
-            Err(error) => {
-                log!("{}", failure_line(&task_id, &error));
-                FAILED.lock_or_recover("the failed spec writes").insert(key);
-            }
+            Err(error) => note_failure(domain, &task_id, reason_of(&error)),
         }
     }
     wrote

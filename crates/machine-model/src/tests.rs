@@ -2,7 +2,7 @@
 //! the daemon's restarts, the Mac and the clock did before the machine rested.
 use super::world::{self, History, Host, MINUTE, history, history_with_a_dependency};
 use super::*;
-use alondra_domain_model::{AlondraStep, Delivery, Doing, Situation, WaitsFor};
+use alondra_domain_model::{AlondraStep, Delivery, Doing, Situation, Tally, WaitsFor};
 use alondra_domain::Party;
 use proptest::prelude::*;
 
@@ -34,18 +34,6 @@ pub(super) fn slot_tasks(state: &DomainState) -> BTreeSet<TaskId> {
     admission::slot_tasks(state, &ReadIndex::build(state))
 }
 
-/// The open tasks that must hold a slot by what every screen reads of them: at work or a step of
-/// Alondra's from it, not ending, their node not paused, and their execution holding a slot.
-fn tasks_shown_on_a_slot(state: &DomainState, index: &ReadIndex) -> BTreeSet<TaskId> {
-    state.tasks.values()
-        .filter(|task| !task.over() && task.state != alondra_domain_model::TaskState::Closing && task.wrap_up.asked_at.is_none())
-        .filter(|task| task.agent_id.as_ref().is_some_and(|agent| state.through_sdk(agent) && state.node_pause(agent).is_none()))
-        .filter(|task| matches!(situation(index, &task.id), Situation::Working(_) | Situation::Waiting(WaitsFor::Step(AlondraStep::Starting | AlondraStep::Delivering | AlondraStep::Waking))))
-        .filter(|task| state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.holds_slot()))
-        .map(|task| task.id.clone())
-        .collect()
-}
-
 fn situation(index: &ReadIndex, task: &TaskId) -> Situation {
     index.task(task).expect("every task has a reading").situation
 }
@@ -64,6 +52,11 @@ fn room_is_scarce(machine: &Machine, state: &DomainState) -> bool {
 fn delivered(machine: &Machine, task: &TaskId) -> bool {
     machine.world.hosts.get(task).is_none_or(|host| host.outbox.is_empty())
         && machine.world.retired.iter().all(|(of, host)| of != task || host.outbox.is_empty())
+}
+
+/// The gate gave `task` a slot and its host process is alive, whether or not it took its input yet.
+fn granted_to_a_live_host(machine: &Machine, state: &DomainState, task: &TaskId) -> bool {
+    state.tasks[task].owns_slot() && machine.world.hosts.get(task).is_some_and(|host| host.alive)
 }
 
 fn runs(machine: &Machine, task: &TaskId) -> bool {
@@ -114,11 +107,21 @@ fn ends_well(machine: &Machine, state: &DomainState, index: &ReadIndex, task: &T
         Situation::Waiting(WaitsFor::Machine) => world.memory_tight,
         Situation::Waiting(WaitsFor::Disk) => world.disk_full,
         Situation::Waiting(WaitsFor::Usage) => world.usage_holds(),
+        Situation::Waiting(WaitsFor::CannotStart) => true,
         Situation::Waiting(WaitsFor::Step(AlondraStep::Answering) | WaitsFor::PlanReview) if world.usage_holds() => true,
         Situation::Waiting(WaitsFor::Step(AlondraStep::Answering)) if replanned(state, task) => !world.orchestrator_answers,
         Situation::Waiting(WaitsFor::Step(_) | WaitsFor::PlanReview) if within_its_deadlines(machine, state, task) => true,
         _ => false,
     }
+}
+
+/// The open tasks whose delivered pull requests are all merged and that neither go on nor close:
+/// a review of what is already merged asks nothing of the user.
+fn merged_and_still(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Vec<TaskId> {
+    open_tasks(state).into_iter()
+        .filter(|task| state.tasks[task].final_presentation.as_ref().and_then(|card| state.interactions.get(card)).is_some_and(|card| state.merged_delivery(card)))
+        .filter(|task| situation(index, task) == Situation::Delivered(Delivery::ForReview) || !ends_well(machine, state, index, task))
+        .collect()
 }
 
 /// What one run of a history showed, one verdict per property: `None` when it holds.
@@ -140,7 +143,13 @@ struct Verdicts {
     unhanded: Option<String>,
     invariants: Option<String>,
     reasons: Option<String>,
+    slots: Option<String>,
     stale_answers: Option<String>,
+    one_state: Option<String>,
+    nobody: Option<String>,
+    merged: Option<String>,
+    /// Only the histories that move slots every way pay for rendering the list at each step.
+    judges_screens: bool,
     transitions: BTreeSet<(String, String, String)>,
 }
 
@@ -151,22 +160,37 @@ fn with_trace(machine: &Machine, why: String) -> String {
 
 fn working_without_a_run(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Option<String> {
     open_tasks(state).into_iter().filter(|task| delivered(machine, task)).find_map(|task| match situation(index, &task) {
-        Situation::Working(doing) if doing != Doing::Commands && !runs(machine, &task) => Some(format!("{task} reads working ({doing:?}) with nothing running for it")),
+        Situation::Working(doing) if doing != Doing::Commands && !runs(machine, &task) && !granted_to_a_live_host(machine, state, &task) => Some(format!("{task} reads working ({doing:?}) with nothing running for it")),
         _ => None,
     })
 }
 
-/// The header and the Live Activity count the tasks that read working; the gate counts the tasks
-/// whose node holds a slot, which are the slots the domain gives.
+/// The header, the Live Activity and the Tasks list count as working the tasks the gate does, and
+/// none of them waits for the user.
 fn counts_differ(state: &DomainState, index: &ReadIndex) -> Option<String> {
+    let tally = |task: &TaskId| index.task(task).expect("every task has a reading").tally();
+    let working: BTreeSet<TaskId> = state.tasks.keys().filter(|task| tally(task) == Some(Tally::Working)).cloned().collect();
     let header = index.activity().working as usize;
-    let working: BTreeSet<TaskId> = state.tasks.keys().filter(|task| matches!(situation(index, task), Situation::Working(_))).cloned().collect();
     if header != working.len() {
-        return Some(format!("the header counts {header} working, the tasks that read working are {working:?}"));
+        return Some(format!("the header counts {header} working, the tasks that count as working are {working:?}"));
     }
+    let shown: BTreeSet<TaskId> = working.into_iter()
+        .filter(|task| state.tasks[task].agent_id.as_ref().is_some_and(|agent| state.through_sdk(agent))).collect();
     let gate = admission::slot_tasks(state, index);
-    let shown = tasks_shown_on_a_slot(state, index);
-    (gate != shown).then(|| format!("the gate counts {gate:?} on a slot, the tasks every screen reads on one are {shown:?}"))
+    if gate != shown {
+        return Some(format!("the gate counts {gate:?} on a slot, the tasks every screen counts as working are {shown:?}"));
+    }
+    let waits = |task: &TaskId| matches!(situation(index, task), Situation::NeedsYou | Situation::Delivered(Delivery::ForReview));
+    gate.into_iter().find(waits)
+        .map(|task| format!("{task} waits for the user and counts as working"))
+}
+
+/// A task that ended, or waits for another with nothing of its own running, owns no slot.
+fn kept_for_nothing(state: &DomainState) -> Option<String> {
+    state.tasks.values().filter(|task| task.owns_slot()).find_map(|task| {
+        let waits = state.obligation_of(&task.id).is_some_and(|obligation| obligation.owed == Owed::Tasks) && !state.works_now(task);
+        (task.over() || waits).then(|| format!("{} owns a slot and {}", task.id, if waits { "waits for another task" } else { "ended" }))
+    })
 }
 
 fn unlisted_wait(state: &DomainState, index: &ReadIndex) -> Option<String> {
@@ -188,6 +212,110 @@ fn unowed_answer(machine: &Machine, state: &DomainState) -> Option<String> {
     })
 }
 
+/// The step of Alondra under way for `task`, and only while what takes it is alive. The first that
+/// applies carries the ones after it: a change of agent hands the inputs that wait to the next one.
+fn step_under_way(machine: &Machine, state: &DomainState, task: &alondra_domain_model::Task) -> Option<&'static str> {
+    let lifecycle = state.lifecycle_of(&task.id).ok()?;
+    let has_a_host = machine.world.hosts.get(&task.id).is_some_and(|host| host.alive) || machine.world.closing.contains_key(&task.id);
+    let merges = state.merge_authorizations.values().any(|authorization| authorization.valid
+        && state.pull_requests.get(&authorization.pr_id).is_some_and(|pr| pr.task_id == task.id && pr.state == alondra_domain_model::PrState::Open));
+    let orchestrator_owes = state.interactions.values().any(|card| card.recipient == alondra_domain_model::Recipient::Orchestrator && state.open(card)
+        && matches!(&card.scope, alondra_domain_model::Scope::Task { task_id } if *task_id == task.id));
+    let steps = [
+        (state.node_closing(task) || state.in_cleanup(task) || task.ending.is_some(), "the close"),
+        (merges, "the merge"),
+        (task.stages.handover.is_some() || task.pending_selection.is_some() || machine.deferred.contains_key(&task.id), "the change of agent"),
+        (task.specs.being_written(), "the writing of the specs"),
+        (orchestrator_owes, "the answer of the orchestrator"),
+        (has_a_host && (!lifecycle.pending_inputs().is_empty() || lifecycle.resource() == Some(alondra_domain::ResourceEvidence::Reserved) || lifecycle.answer_goes_on()), "the host that takes its input"),
+    ];
+    steps.into_iter().find(|(under_way, _)| *under_way).map(|(_, step)| step)
+}
+
+fn waits_for_something(state: &DomainState, task: &alondra_domain_model::Task) -> bool {
+    waits_beyond_its_stop(state, task) || state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.cards().into_iter()
+        .any(|(card, _)| state.interactions.get(card).is_some_and(|card| state.open(card))))
+}
+
+/// What `task` waits for, the case of a stop of its node aside: any news settles that one.
+fn waits_beyond_its_stop(state: &DomainState, task: &alondra_domain_model::Task) -> bool {
+    let lifecycle = state.lifecycle_of(&task.id);
+    task.queued() || task.turn_held.is_some() || task.paused_in_queue.is_some() || !task.waiting_for_tasks.is_empty()
+        || task.state == alondra_domain_model::TaskState::WaitingDependency || state.open_user_card(&task.id).is_some()
+        || task.agent_id.as_ref().is_some_and(|agent| state.node_pause(agent).is_some())
+        || task.final_presentation.is_some() && state.task_handed_back(&task.id).is_none()
+        || lifecycle.is_ok_and(|lifecycle| lifecycle.cards().iter().any(|(_, reason)| *reason != alondra_domain::WaitReason::Unheard) || lifecycle.awaits().is_some())
+}
+
+/// Whether the node of `task` stopped, or was left alone, with nothing that keeps news from it.
+fn could_hear(machine: &Machine, state: &DomainState, task: &alondra_domain_model::Task) -> bool {
+    use alondra_domain_model::{ExecutionRole, RoundState};
+    let validated = task.stages.next_role() == Some(ExecutionRole::Validator)
+        || task.validation.current().is_some_and(|round| matches!(round.state, RoundState::Requested | RoundState::Validating));
+    let stopped = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.cards().iter().any(|(_, reason)| *reason == alondra_domain::WaitReason::Unheard));
+    let step = step_under_way(machine, state, task).filter(|step| !(stopped && *step == "the answer of the orchestrator"));
+    !task.over() && !runs(machine, &task.id) && !validated && step.is_none() && !waits_beyond_its_stop(state, task)
+}
+
+/// A task that reads that Alondra takes a step, counts as working or has an open pull request, with
+/// nobody moving it and nothing it waits for.
+fn stands_still(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Option<String> {
+    let counted = admission::slot_tasks(state, index);
+    state.tasks.values().filter(|task| !task.over() && delivered(machine, &task.id)).find_map(|task| {
+        let runs = runs(machine, &task.id) || task.command_runs.iter().any(|run| run.running() > 0);
+        let step = step_under_way(machine, state, task);
+        let said = || format!("({:?}, {:?}, {:?})", task.state, task.running_reason, state.lifecycle_of(&task.id).map(|lifecycle| lifecycle.live()));
+        if task.running_reason == Some(alondra_domain_model::RunningReason::AlondraStep) && step.is_none() {
+            return Some(format!("{} reads that Alondra takes a step and nobody takes one {}", task.id, said()));
+        }
+        if counted.contains(&task.id) && !runs && step.is_none() {
+            return Some(format!("{} counts as working with nothing running and no step under way {}", task.id, said()));
+        }
+        let has_a_pr = state.open_prs(task).any(|pr| pr.is_tracked());
+        (has_a_pr && !runs && step.is_none() && !waits_for_something(state, task))
+            .then(|| format!("{} has a pull request open and stands still with nobody on it {}", task.id, said()))
+    })
+}
+
+/// News of the checks still owed after a step to a node whose session rests, with the orchestrator
+/// answering or not: only a turn, an input on its way or something the task has in hand keeps it.
+fn news_kept_from_a_resting_node(machine: &Machine, state: &DomainState) -> Option<String> {
+    state.pr_checks.iter().filter(|(_, checks)| checks.news == alondra_domain_model::ChecksNews::Owed).find_map(|(pr_id, _)| {
+        let task = &state.tasks[&state.pull_requests[pr_id].task_id];
+        let lifecycle = state.lifecycle_of(&task.id).ok()?;
+        let rests = lifecycle.activity() == alondra_domain::ActivityView::Resting && lifecycle.resource() == Some(alondra_domain::ResourceEvidence::Available)
+            && lifecycle.pending_inputs().is_empty();
+        (rests && delivered(machine, &task.id) && !task.spec_change_open() && could_hear(machine, state, task))
+            .then(|| format!("the node of {} rests and was not told that the checks of {pr_id} finished", task.id))
+    })
+}
+
+/// Once the machine rested: news of the checks still owed to a node whose task waits for nothing, an
+/// end of the checks told more than once, or an input a node took twice.
+fn unheard(machine: &Machine, state: &DomainState) -> Option<String> {
+    for (pr_id, checks) in &state.pr_checks {
+        let pr = &state.pull_requests[pr_id];
+        let task = &state.tasks[&pr.task_id];
+        if could_hear(machine, state, task) && checks.news == alondra_domain_model::ChecksNews::Owed {
+            return Some(format!("the node of {} never heard that the checks of {pr_id} finished", task.id));
+        }
+        let named = format!("The checks of your pull request {}#{} ", pr.repository, pr.number);
+        let told: usize = state.lifecycle_journal[&task.id].iter()
+            .filter_map(|record| Some(serde_json::to_value(record).ok()?.get("text")?.as_str()?.matches(&named).count())).sum();
+        let finishes = machine.seen.finishes.get(pr_id).copied().unwrap_or_default();
+        if told > finishes {
+            return Some(format!("the checks of {pr_id} finished {finishes} times and its node was told {told}"));
+        }
+    }
+    state.lifecycle_journal.iter().find_map(|(task, journal)| {
+        let mut taken = BTreeSet::new();
+        journal.iter().filter_map(|record| match record {
+            LifecycleRecord::TurnStarted { input, .. } | LifecycleRecord::InputConsumed { input } => Some(input.clone()),
+            _ => None,
+        }).find(|input| !taken.insert(input.clone())).map(|input| format!("the node of {task} took {input} twice"))
+    })
+}
+
 /// A task in progress reads as running with the reason its state gives, and never as working with
 /// its host closed.
 fn running_without_a_reason(state: &DomainState) -> Option<String> {
@@ -200,6 +328,128 @@ fn running_without_a_reason(state: &DomainState) -> Option<String> {
         let closed = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.host_released());
         (closed && reason == alondra_domain_model::RunningReason::Working).then(|| format!("{} works with its host closed", task.id))
     })
+}
+
+/// The node of `task` asked the user a blocking question still open: it goes on only with the answer.
+fn waits_for_the_user(state: &DomainState, task: &TaskId) -> bool {
+    use alondra_domain_model::{Author, InteractionPayload, Recipient, Scope};
+    state.interactions.values().any(|i| i.recipient == Recipient::User && i.blocking && matches!(i.author, Author::Agent { .. })
+        && matches!(&i.scope, Scope::Task { task_id } if task_id == task)
+        && matches!(i.payload, InteractionPayload::Question { .. } | InteractionPayload::ActionRequest { .. })
+        && state.open(i))
+}
+
+/// Each task's slot agrees with the world (`counts_differ` compares the gate, the header and the
+/// list): one counted as working owns a slot and has a host whose end the daemon has not learned of,
+/// a running command or a step Alondra owes it; one that waits for its turn is in the queue and owns
+/// none (a paused node that comes back waits in the gate's queue of resumes); and one that waits for
+/// the user is neither counted nor in the queue.
+fn slot_disagrees(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Option<String> {
+    let counted = admission::slot_tasks(state, index);
+    state.tasks.values().filter(|task| !task.state.terminal()).find_map(|task| {
+        let counts = counted.contains(&task.id);
+        let commands = task.command_runs.iter().any(|run| run.running() > 0);
+        let host = machine.world.hosts.contains_key(&task.id);
+        let owed = task.slot.host().is_none() || state.obligation_of(&task.id).is_some_and(|obligation| obligation.party == Party::Alondra);
+        if counts && !task.owns_slot() {
+            return Some(format!("{} counts as working and owns no slot", task.id));
+        }
+        if counts && !host && !commands && !owed {
+            return Some(format!("{} counts as working with no host, no command and nothing owed", task.id));
+        }
+        let resumes = task.agent_id.as_ref().is_some_and(|agent| state.node_pause(agent).is_some());
+        if task.running_reason == Some(alondra_domain_model::RunningReason::Turn) && !task.queued() && !resumes {
+            return Some(format!("{} reads that it waits for its turn and is not in the queue ({:?}, slot since {:?})", task.id, task.slot, task.slot_since));
+        }
+        (waits_for_the_user(state, &task.id) && !commands && (counts || task.queued()))
+            .then(|| format!("{} waits for the user and {}", task.id, if counts { "counts as working" } else { "is in the queue" }))
+    })
+}
+
+/// Every number before `between` in `text`, with the one after it: «5 of 5 working» gives (5, 5).
+fn counts_in(text: &str, between: &str, after: &str) -> Vec<(usize, usize)> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.windows(4).filter(|words| words[1] == between && words[3].starts_with(after))
+        .filter_map(|words| Some((words[0].parse().ok()?, words[2].parse().ok()?))).collect()
+}
+
+/// The task ids the log names in the group that opens after `label` and `start`, up to `end`.
+fn named_after(line: &str, label: &str, start: char, end: char) -> BTreeSet<String> {
+    line.split_once(label).and_then(|(_, rest)| rest.split_once(start)).map(|(_, rest)| rest.split(end).next().unwrap_or(rest)).into_iter()
+        .flat_map(|names| names.split(", ")).filter(|name| name.starts_with("t-")).map(str::to_owned).collect()
+}
+
+/// The screens and the gate's log say the same of one reading of the gate: every task in the queue has
+/// one place, from 1 to their number, and shows it; the first is the one the log names next; they are
+/// listed in that order ahead of the other waits; a task the user paused has none; the log names no task
+/// in two groups; and nothing reads more slots taken than there are.
+fn screens_disagree(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Option<String> {
+    let told = machine.told();
+    let queue: Vec<String> = told.pacing.queued.iter().map(|queued| queued.task_id.clone()).collect();
+    let places: Vec<(usize, usize)> = told.pacing.queued.iter().map(|queued| (queued.position, queued.of)).collect();
+    if places != (1..=queue.len()).map(|place| (place, queue.len())).collect::<Vec<_>>() || queue.iter().collect::<BTreeSet<_>>().len() != queue.len() {
+        return Some(format!("the places of the queue are {places:?} for {queue:?}"));
+    }
+    for task in state.tasks.values() {
+        let paused = task.paused_in_queue.is_some() || task.agent_id.as_ref().and_then(|agent| state.node_pause(agent)).is_some_and(|pause| pause.reason == PauseReason::ByUser);
+        if paused && queue.contains(&task.id.0) {
+            return Some(format!("{} is paused by the user and has a place in the queue", task.id));
+        }
+    }
+    if let Some(line) = &told.line {
+        let next = line.split_once("(next ").and_then(|(_, rest)| rest.split([' ', ',', ')']).next());
+        if next != queue.first().map(String::as_str) || !line.contains(&format!("holds {} waiting", queue.len())) {
+            return Some(format!("the queue is {queue:?} and the log says: {line}"));
+        }
+        let (working, on_user) = (named_after(line, " working", '(', ')'), named_after(line, "not counted", ' ', ';'));
+        if working.intersection(&on_user).next().is_some() || queue.iter().any(|task| working.contains(task)) {
+            return Some(format!("the log names a task in two groups: {line}"));
+        }
+        if counts_in(line, "of", "working").iter().any(|(taken, limit)| taken > limit) {
+            return Some(format!("the log reads more slots taken than there are: {line}"));
+        }
+    }
+    let live = alondra_views::LiveSnapshot { pacing: Some(told.pacing), ..Default::default() };
+    let view = alondra_views::build("tasks", alondra_views::RenderContext {
+        domain: state, index, live: &live, client: alondra_views::Client::Tui, lang: alondra_views::Lang::Es,
+        transport: alondra_views::Transport::Loopback, cursor: "", rendered_at: "",
+    }).expect("the task list renders");
+    let blocks: Vec<&alondra_views::Row> = view.sections.iter().filter(|section| section.id == "active").flat_map(|section| &section.items)
+        .filter_map(|item| if let alondra_views::Item::Row(row) = item { Some(row) } else { None }).collect();
+    let mut rows = Vec::new();
+    for block in &blocks {
+        listed(block, &block.id, &mut rows);
+    }
+    let in_block = |block: &str| rows.iter().filter(|(of, _)| *of == block).map(|(_, row)| row.id.clone()).collect::<Vec<_>>();
+    let working = in_block("block:working").len();
+    if working != index.activity().working as usize {
+        return Some(format!("the header counts {} working and the list shows {working}", index.activity().working));
+    }
+    let waiting = in_block("block:queued");
+    let expected: Vec<String> = queue.iter().filter(|task| waiting.contains(task)).cloned().collect();
+    if waiting[..expected.len()] != expected {
+        return Some(format!("the queue is {queue:?} and the tasks that wait are listed as {waiting:?}"));
+    }
+    for (at, task) in queue.iter().enumerate() {
+        let said = rows.iter().find(|(_, row)| row.id == *task).and_then(|(_, row)| row.subtitle.clone()).unwrap_or_default();
+        if !said.contains(&format!("{}.º de {}", at + 1, queue.len())) {
+            return Some(format!("{task} is in place {} of {} and its row says: {said}", at + 1, queue.len()));
+        }
+        if counts_in(&said, "de", "huecos").iter().any(|(taken, limit)| taken > limit) {
+            return Some(format!("the row of {task} reads more slots taken than there are: {said}"));
+        }
+    }
+    None
+}
+
+/// The rows of tasks under `row`, each with the block it is listed in.
+fn listed<'a>(row: &'a alondra_views::Row, block: &'a str, rows: &mut Vec<(&'a str, &'a alondra_views::Row)>) {
+    for child in &row.children {
+        if child.id.starts_with("t-") {
+            rows.push((block, child));
+        }
+        listed(child, block, rows);
+    }
 }
 
 /// Judges every property that holds at each step: the first failure of each is kept.
@@ -216,12 +466,19 @@ fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     keep(&mut verdicts.unlisted, unlisted_wait(&state, &index));
     keep(&mut verdicts.owed_answers, unowed_answer(machine, &state));
     keep(&mut verdicts.reasons, running_without_a_reason(&state));
+    keep(&mut verdicts.slots, kept_for_nothing(&state));
+    keep(&mut verdicts.one_state, slot_disagrees(machine, &state, &index));
+    keep(&mut verdicts.nobody, stands_still(machine, &state, &index));
+    keep(&mut verdicts.nobody, news_kept_from_a_resting_node(machine, &state));
+    if verdicts.judges_screens {
+        keep(&mut verdicts.one_state, screens_disagree(machine, &state, &index));
+    }
     keep(&mut verdicts.invariants, Some(alondra_domain_model::invariants::violations(&state).join("; ")).filter(|broken| !broken.is_empty()));
 }
 
 /// Runs `history` once, through its rest, and judges it by every property.
 fn judge(history: &History) -> Verdicts {
-    let mut verdicts = Verdicts::default();
+    let mut verdicts = Verdicts { judges_screens: history.moves_slots, ..Verdicts::default() };
     let mut machine = Machine::new(history);
     for action in &history.actions {
         machine.act(action);
@@ -237,16 +494,28 @@ fn judge(history: &History) -> Verdicts {
     if !stuck.is_empty() {
         verdicts.ends = failed(stuck.join("; "));
     }
+    let merged: Vec<String> = merged_and_still(&machine, &state, &index).into_iter()
+        .map(|task| format!("every pull request {task} delivered is merged, and it neither goes on nor closes: {:?}, last {:?}",
+            situation(&index, &task), state.lifecycle_journal[&task].last())).collect();
+    if !merged.is_empty() {
+        verdicts.merged = failed(merged.join("; "));
+    }
     let unhanded: Vec<TaskId> = open_tasks(&state).into_iter().filter(|task| replanned(&state, task))
         .filter(|task| !state.interactions.values().any(|i| matches!(&i.system_card, Some(alondra_domain_model::SystemCard::Inbox { subject, .. }) if subject.contains(&task.0))))
         .collect();
     if !unhanded.is_empty() {
         verdicts.unhanded = failed(format!("{unhanded:?} wait for the orchestrator to re-plan them and it was never handed them"));
     }
+    if verdicts.nobody.is_none() {
+        verdicts.nobody = unheard(&machine, &state).and_then(failed);
+    }
     let seen = &machine.seen;
     verdicts.transitions = seen.moves.clone();
     if !seen.unchanged.is_empty() {
         verdicts.unchanged = failed(format!("acknowledged with nothing changed: {:?}", seen.unchanged));
+    }
+    if verdicts.slots.is_none() && !seen.over_the_limit.is_empty() {
+        verdicts.slots = failed(seen.over_the_limit.join("; "));
     }
     if !seen.stale_answers.is_empty() {
         verdicts.stale_answers = failed(seen.stale_answers.join("; "));
@@ -278,7 +547,9 @@ fn judge(history: &History) -> Verdicts {
             || state.waits_for_turn(task))
         .collect();
     let others_fill_the_slots = |task: &TaskId| slot_tasks(&state).into_iter().filter(|other| other != task).count() >= machine.world.slots;
-    let undelivered: Vec<TaskId> = undelivered.into_iter().filter(|task| !others_fill_the_slots(task)).collect();
+    let no_room = machine.world.disk_full || machine.world.memory_tight;
+    let held_by_the_mac = |task: &TaskId| no_room && matches!(state.tasks[task].turn_held, Some(TurnHold::Disk | TurnHold::Memory));
+    let undelivered: Vec<TaskId> = undelivered.into_iter().filter(|task| !others_fill_the_slots(task) && !held_by_the_mac(task)).collect();
     if !undelivered.is_empty() {
         verdicts.answers = failed(format!("an answer or an input never reached the turn of {undelivered:?}, with a slot free"));
     }
@@ -310,6 +581,9 @@ enum Histories {
     WithADependency,
     WithAnswersAgain,
     WithCommandsAndWaits,
+    WithSlotChanges,
+    WithChecksAndRoles,
+    WithMerges,
 }
 
 impl Histories {
@@ -318,18 +592,24 @@ impl Histories {
             Self::Plain | Self::WithCleanups | Self::WithAnswersAgain => (256, 14),
             Self::WithADependency => (128, 15),
             Self::WithCommandsAndWaits => (256, 16),
+            Self::WithSlotChanges => (256, 17),
+            Self::WithChecksAndRoles => (256, 18),
+            Self::WithMerges => (256, 19),
         };
         ProptestConfig { cases, failure_persistence: None, rng_seed: proptest::test_runner::RngSeed::Fixed(seed), ..ProptestConfig::default() }
     }
 
     fn judged_beforehand(self) {
-        static JUDGED: [std::sync::Once; 5] = [const { std::sync::Once::new() }; 5];
+        static JUDGED: [std::sync::Once; 8] = [const { std::sync::Once::new() }; 8];
         JUDGED[self as usize].call_once(|| match self {
             Self::Plain => judge_all(history(), self.config()),
             Self::WithCleanups => judge_all(world::history_with_cleanups(), self.config()),
             Self::WithADependency => judge_all(history_with_a_dependency(), self.config()),
             Self::WithAnswersAgain => judge_all(world::history_with_answers_again(), self.config()),
             Self::WithCommandsAndWaits => judge_all(world::history_with_commands_and_waits(), self.config()),
+            Self::WithSlotChanges => judge_all(world::history_with_slot_changes(), self.config()),
+            Self::WithChecksAndRoles => judge_all(world::history_with_checks_and_roles(), self.config()),
+            Self::WithMerges => judge_all(world::history_with_merges(), self.config()),
         });
     }
 }
@@ -370,7 +650,7 @@ fn a_host_stopped_on_purpose_while_the_node_worked_on_what_the_user_sent_back_en
     let history = History {
         script: vec![world::Turn::Deliver, world::Turn::Background],
         slots: 3,
-        depends: None,
+        depends: None, moves_slots: false,
         actions: vec![world::Action::TurnEnds(0), world::Action::User(world::UserAct::Return, 0), world::Action::Clock(world::PASS * 2), world::Action::StopsHost(0)],
     };
     if let Err(failure) = holds(&history, |verdicts| &verdicts.ends) {
@@ -385,7 +665,7 @@ fn a_host_that_dies_with_late_facts_leaves_a_task_taken_over_that_reports_the_tu
     let history = History {
         script: vec![world::Turn::Deliver],
         slots: 2,
-        depends: None,
+        depends: None, moves_slots: false,
         actions: vec![world::Action::User(world::UserAct::Cancel, 0), world::Action::FactsLate(2), world::Action::FactsAgain(2), world::Action::HostDies(2)],
     };
     if let Err(failure) = holds(&history, |verdicts| &verdicts.ends) {
@@ -401,7 +681,7 @@ fn a_node_sent_back_that_opens_a_pull_request_without_delivering_never_ends_owed
     let history = History {
         script: vec![world::Turn::DeliverPr, world::Turn::OpenPr, world::Turn::Deliver],
         slots: 1,
-        depends: None,
+        depends: None, moves_slots: false,
         actions: vec![world::Action::TurnEnds(0), world::Action::User(world::UserAct::Return, 0)],
     };
     if let Err(failure) = holds(&history, |verdicts| &verdicts.ends) {
@@ -440,10 +720,18 @@ proptest! {
         holds(&history, |verdicts| &verdicts.working)?;
     }
 
+    // spec: task-flow/kept-slot/same-count-everywhere [unit]
     #[test]
     fn the_counts_agree_at_every_step(history in history()) {
         Histories::Plain.judged_beforehand();
         holds(&history, |verdicts| &verdicts.counts)?;
+    }
+
+    // spec: task-flow/kept-slot/over-the-limit-only-by-a-return [unit]
+    #[test]
+    fn no_slot_goes_over_the_limit_to_a_task_that_owns_none(history in history()) {
+        Histories::Plain.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.slots)?;
     }
 
     #[test]
@@ -546,7 +834,7 @@ proptest! {
 fn a_node_that_confirms_its_cleanup_in_an_open_turn_closes_with_its_host() {
     use super::world::{Action, Turn, UserAct};
     let history = History {
-        script: vec![Turn::Deliver, Turn::AskPermission], slots: 3, depends: None,
+        script: vec![Turn::Deliver, Turn::AskPermission], slots: 3, depends: None, moves_slots: false,
         actions: vec![Action::TurnEnds(0), Action::User(UserAct::Accept, 0), Action::ConfirmsCleanup(0), Action::TurnEnds(0)],
     };
     let mut machine = Machine::new(&history);
@@ -594,6 +882,127 @@ proptest! {
         Histories::WithCommandsAndWaits.judged_beforehand();
         holds(&history, |verdicts| &verdicts.reasons)?;
     }
+
+    // spec: task-flow/kept-slot/same-count-everywhere [unit]
+    #[test]
+    fn the_counts_agree_with_commands_and_waits(history in world::history_with_commands_and_waits()) {
+        Histories::WithCommandsAndWaits.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.counts)?;
+    }
+
+    // spec: task-flow/kept-slot/over-the-limit-only-by-a-return [unit]
+    #[test]
+    fn no_slot_goes_over_the_limit_with_commands_and_waits(history in world::history_with_commands_and_waits()) {
+        Histories::WithCommandsAndWaits.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.slots)?;
+    }
+}
+
+proptest! {
+    #![proptest_config(Histories::WithSlotChanges.config())]
+
+    // spec: task-flow/slot/one-state-everywhere [unit]
+    #[test]
+    fn every_history_keeps_the_gate_the_reasons_and_the_screens_in_agreement(history in world::history_with_slot_changes()) {
+        Histories::WithSlotChanges.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.one_state)?;
+    }
+}
+
+proptest! {
+    #![proptest_config(Histories::WithChecksAndRoles.config())]
+
+    // spec: task-flow/alondra-step/nobody-on-it-is-impossible [unit]
+    #[test]
+    fn no_history_leaves_a_task_standing_still_with_nobody_on_it(history in world::history_with_checks_and_roles()) {
+        Histories::WithChecksAndRoles.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.nobody)?;
+    }
+}
+
+/// The generated histories do reach what their property is about: without these, it would hold of
+/// histories where nothing finished, changed agent or was written.
+#[test]
+fn the_histories_with_checks_and_roles_reach_every_step_the_property_judges() {
+    use super::world::{Action, Turn, UserAct};
+    let failed = History {
+        script: vec![Turn::NextStep], slots: 3, depends: None, moves_slots: false,
+        actions: vec![
+            Action::SpecsFail(true), Action::TurnEnds(0), Action::User(UserAct::Answer, 0), Action::TurnEnds(0), Action::SpecsFail(false),
+            Action::HostDies(0), Action::TurnEnds(0), Action::ChecksEnd { task: 0, failed: true }, Action::TurnEnds(0), Action::TurnEnds(0),
+            Action::TurnEnds(0),
+        ],
+    };
+    let mut machine = Machine::new(&failed);
+    for action in &failed.actions {
+        machine.act(action);
+    }
+    let ran = |command: &str| machine.trace.iter().any(|line| line.contains(command) && line.ends_with("-> ok"));
+    for command in ["RecordSpecsUnwritten", "RecordSpecsWritten", "BeginStageHandover", "ObservePrChecks", "ReadyForValidation", "EndValidation"] {
+        assert!(ran(command), "{}", with_trace(&machine, format!("{command} never ran")));
+    }
+    assert_eq!(judge(&failed).nobody, None);
+}
+
+proptest! {
+    #![proptest_config(Histories::WithMerges.config())]
+
+    // spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
+    #[test]
+    fn a_task_whose_pull_requests_merged_goes_on_or_closes(history in world::history_with_merges()) {
+        Histories::WithMerges.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.merged)?;
+        holds(&history, |verdicts| &verdicts.invariants)?;
+        holds(&history, |verdicts| &verdicts.one_state)?;
+    }
+}
+
+/// The histories with merges do reach the work left for after a merge, the pull request opened
+/// during it and the end of that work.
+#[test]
+fn the_histories_with_merges_reach_every_step_the_property_judges() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::DeliverLeavingWork, Turn::OpenPr, Turn::DeliverLeavingWork, Turn::FinishWork], slots: 3, depends: None, moves_slots: false,
+        actions: vec![
+            Action::TurnEnds(0), Action::User(UserAct::Accept, 0), Action::TurnEnds(0), Action::TurnEnds(0), Action::User(UserAct::Accept, 0),
+            Action::TurnEnds(0),
+        ],
+    };
+    let mut machine = Machine::new(&history);
+    let mut merged = Vec::new();
+    for action in &history.actions {
+        machine.act(action);
+        let state = machine.state();
+        let mine = || state.pull_requests.values().filter(|pr| pr.task_id.0 == "t-a");
+        merged.push((mine().filter(|pr| pr.state == PrState::Merged).count(), mine().count(), state.post_merge_owed(&state.tasks[&TaskId::from("t-a")])));
+    }
+    assert_eq!(merged, [(0, 1, true), (1, 1, true), (1, 2, true), (1, 2, true), (2, 2, true), (2, 2, false)], "{}", with_trace(&machine, String::new()));
+    assert_eq!(judge(&history).merged, None);
+}
+
+/// The node opens a pull request and stops with nothing to say while the orchestrator answers
+/// nothing: the checks that finish then reach it, and settle the case of its stop.
+// spec: task-flow/alondra-step/nobody-on-it-is-impossible [unit]
+#[test]
+fn a_node_that_stopped_hears_of_its_checks_while_the_orchestrator_answers_nothing() {
+    use super::world::{Action, Turn};
+    let history = History { script: std::iter::once(Turn::OpenPr).chain(vec![Turn::Empty; 12]).collect(), slots: 3, depends: None, moves_slots: false, actions: vec![] };
+    let mut machine = Machine::new(&history);
+    let first = TaskId::from(TASKS[0]);
+    let stopped = |machine: &Machine| machine.state().lifecycle_of(&first).unwrap().cards().iter().any(|(_, reason)| *reason == alondra_domain::WaitReason::Unheard);
+    machine.act(&Action::OrchestratorAnswers(false));
+    for _ in 0..12 {
+        if stopped(&machine) {
+            break;
+        }
+        machine.act(&Action::TurnEnds(0));
+    }
+    assert!(stopped(&machine), "{}", with_trace(&machine, "its node never stopped".into()));
+    machine.act(&Action::ChecksEnd { task: 0, failed: true });
+    let state = machine.state();
+    assert_eq!(state.pr_checks.values().map(|checks| checks.news.clone()).collect::<Vec<_>>(), [alondra_domain_model::ChecksNews::Told], "{}", with_trace(&machine, "its node was not told".into()));
+    assert!(!stopped(&machine), "the news settles the case of the stop");
 }
 
 /// The user cancels the task another one waits for while the orchestrator fails: the task is handed
@@ -603,7 +1012,7 @@ proptest! {
 fn a_task_waiting_for_a_cancelled_one_waits_for_the_orchestrator_and_is_handed_to_it_at_every_rest() {
     use super::world::{Action, Turn, UserAct};
     let history = History {
-        script: vec![Turn::Deliver], slots: 3, depends: Some((0, 1)),
+        script: vec![Turn::Deliver], slots: 3, depends: Some((0, 1)), moves_slots: false,
         actions: vec![Action::OrchestratorAnswers(false), Action::User(UserAct::Cancel, 0)],
     };
     let mut machine = Machine::new(&history);
@@ -631,11 +1040,11 @@ fn a_task_waiting_for_a_cancelled_one_waits_for_the_orchestrator_and_is_handed_t
 fn a_task_sent_back_ends_well_whether_its_node_asks_or_its_move_is_deferred() {
     use super::world::{Action, Turn, UserAct};
     let asking = History {
-        script: vec![Turn::Deliver, Turn::AskOrchestrator], slots: 1, depends: None,
+        script: vec![Turn::Deliver, Turn::AskOrchestrator], slots: 1, depends: None, moves_slots: false,
         actions: vec![Action::Slots(3), Action::OrchestratorAnswers(false), Action::TurnEnds(2), Action::User(UserAct::Return, 2)],
     };
     let moved = History {
-        script: vec![Turn::Deliver], slots: 3, depends: None,
+        script: vec![Turn::Deliver], slots: 3, depends: None, moves_slots: false,
         actions: vec![Action::TurnEnds(2), Action::User(UserAct::Move, 2), Action::User(UserAct::Return, 2)],
     };
     for history in [asking, moved] {
@@ -647,7 +1056,7 @@ fn a_task_sent_back_ends_well_whether_its_node_asks_or_its_move_is_deferred() {
 fn a_deferred_delivery_starts_once_memory_returns() {
     use super::world::{Action, Turn, UserAct};
     let history = History {
-        script: vec![Turn::Deliver], slots: 3, depends: None,
+        script: vec![Turn::Deliver], slots: 3, depends: None, moves_slots: false,
         actions: vec![Action::TurnEnds(2), Action::User(UserAct::Move, 2), Action::MemoryTight(true), Action::User(UserAct::Return, 2)],
     };
     holds(&history, |verdicts| &verdicts.ends).unwrap();
@@ -674,7 +1083,7 @@ fn a_deferred_delivery_starts_once_memory_returns() {
 fn a_permission_answered_while_the_gate_is_full_reaches_its_turn() {
     use super::world::{Action, Turn, UserAct};
     let history = History {
-        script: vec![Turn::AskPermission], slots: 1, depends: None,
+        script: vec![Turn::AskPermission], slots: 1, depends: None, moves_slots: false,
         actions: vec![Action::TurnEnds(0), Action::User(UserAct::Answer, 0), Action::Slots(2), Action::Slots(3)],
     };
     let mut machine = Machine::new(&history);
@@ -694,7 +1103,7 @@ fn a_permission_answered_while_the_gate_is_full_reaches_its_turn() {
 #[test]
 fn closing_a_stalled_task_with_its_pull_request_open_delivers_it() {
     use super::world::{Action, Turn};
-    let history = History { script: vec![Turn::OpenPr], slots: 3, depends: None, actions: vec![Action::TurnEnds(0)] };
+    let history = History { script: vec![Turn::OpenPr], slots: 3, depends: None, moves_slots: false, actions: vec![Action::TurnEnds(0)] };
     holds(&history, |verdicts| &verdicts.close).unwrap();
 }
 
@@ -706,8 +1115,53 @@ fn a_delivery_sent_back_whose_node_keeps_stopping_waits_for_the_user() {
     let history = History {
         script: vec![Turn::Deliver, Turn::OpenPr, Turn::Deliver],
         slots: 2,
-        depends: Some((0, 1)),
+        depends: Some((0, 1)), moves_slots: false,
         actions: vec![Action::TurnEnds(2), Action::User(UserAct::Return, 2)],
     };
     assert_eq!(judge(&history).ends, None);
+}
+
+/// A result the user accepts whose node opens a pull request in its cleanup turn is not over: the
+/// pull request is the user's to review, and accepting it again ends the task.
+#[test]
+fn a_pull_request_opened_while_the_node_cleans_up_never_leaves_the_task_closing_for_good() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::Deliver, Turn::OpenPr], slots: 1, depends: None, moves_slots: false,
+        actions: vec![Action::TurnEnds(0), Action::TurnEnds(1), Action::User(UserAct::Accept, 1), Action::TurnEnds(1), Action::User(UserAct::Accept, 1)],
+    };
+    holds(&history, |verdicts| &verdicts.ends).unwrap();
+}
+
+/// Two tasks of three stop for good with one slot, so the third gets its turn just as the two hours of the
+/// rest end, on a session that leaves its input untaken: the rest goes on until Alondra finds that host
+/// silent and the next one takes the input.
+#[test]
+fn an_input_the_session_ignored_reaches_its_turn_while_the_host_of_another_task_dies() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::Empty], slots: 1, depends: None, moves_slots: false,
+        actions: vec![Action::OrchestratorAnswers(false), Action::Slots(3), Action::Slots(1), Action::User(UserAct::Answer, 0),
+            Action::IgnoresNextInput(2), Action::Clock(300_000), Action::HostDies(0)],
+    };
+    holds(&history, |verdicts| &verdicts.answers).unwrap();
+}
+
+/// The same once the first pull request merged: the one its node opens as it cleans up is
+/// reviewed too.
+#[test]
+fn a_pull_request_opened_while_the_node_cleans_up_after_a_merge_never_leaves_the_task_closing_for_good() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::OpenPr, Turn::DeliverPr, Turn::OpenPr], slots: 3, depends: None, moves_slots: false,
+        actions: vec![Action::TurnEnds(0), Action::TurnEnds(0), Action::User(UserAct::Accept, 0), Action::TurnEnds(0)],
+    };
+    let mut machine = Machine::new(&history);
+    for action in &history.actions {
+        machine.act(action);
+    }
+    let state = machine.state();
+    let prs: Vec<_> = state.pull_requests.values().filter(|pr| pr.task_id.0 == "t-a").map(|pr| pr.state).collect();
+    assert_eq!(prs.len(), 2, "{}", with_trace(&machine, format!("{prs:?}")));
+    holds(&history, |verdicts| &verdicts.ends).unwrap();
 }

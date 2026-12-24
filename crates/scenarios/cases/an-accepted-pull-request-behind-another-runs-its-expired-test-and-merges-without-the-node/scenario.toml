@@ -1,0 +1,242 @@
+# spec: merge-queue/expired-suites/expired-suite-runs-without-the-node [unit]
+# spec: merge-queue/expired-suites/only-expired-suites-run [unit]
+name = "two pull requests change different code, both are accepted one after the other: the second is brought up to date with the first already in, Alondra runs the one test whose result expired, the one that reads both changes, and merges it without waking any node"
+max_virtual = "3h"
+
+[world]
+squash_merges = true
+
+[[step]]
+do = "request"
+text = "Refund part of an order"
+task = "t1"
+title = "Refund part of an order"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t1"
+origin = true
+
+[[step.base]]
+path = "alondra.toml"
+text = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = ['tools/**']\n"
+
+[[step.base]]
+path = "specs/probata.toml"
+text = "[method.unit]\n\n[runner.unit]\npath = \"tools/runner.py\"\n\n[method.invoice]\n\n[runner.invoice]\npath = \"tools/runner.py\"\ninputs = [\"src/shipping.rs\"]\n"
+
+[[step.base]]
+path = "specs/billing/billing.feature"
+text = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    When part of an order is refunded\n    Then the amount is right\n\n  @invoice\n  Scenario: Invoice adds both\n    When an order is invoiced\n    Then the amount is right\n"
+
+[[step.base]]
+path = "specs/shipping/shipping.feature"
+text = "Feature: Shipping\n\n  @unit\n  Scenario: Charge by weight\n    When an order is shipped\n    Then the amount is right\n"
+
+[[step.base]]
+path = "tools/runner.py"
+text = "#!/usr/bin/python3\nimport json, os, sys\nrequest = json.loads(sys.stdin.readline())\nids = [check[\"id\"] for check in request[\"checks\"]]\nreads = {\"billing/refund-what-is-left[unit]\": [\"src/refund.rs\"], \"shipping/charge-by-weight[unit]\": [\"src/shipping.rs\"], \"billing/invoice-adds-both[invoice]\": [\"src/refund.rs\", \"src/shipping.rs\"]}\nif request[\"request\"] != \"run\":\n    print(json.dumps({\"protocol\": \"probata.methods/1\", \"tasks\": [{\"id\": i, \"satisfies\": [i], \"inputs\": reads[i], \"payload\": {}} for i in ids]}))\n    sys.exit()\nwith open(\"../ran.log\", \"a\") as log:\n    log.writelines(os.path.basename(os.getcwd()) + \" \" + i + \"\\n\" for i in sorted(ids))\nprint(json.dumps({\"protocol\": \"probata.methods/1\", \"results\": [{\"id\": i, \"passed\": True, \"detail\": \"passed\"} for i in ids]}))\n"
+
+[[step.base]]
+path = "src/refund.rs"
+text = "// implements: billing\nfn refund() {}\n"
+
+[[step.base]]
+path = "src/shipping.rs"
+text = "// implements: shipping\nfn charge() {}\n"
+
+[[step.base]]
+path = "tests/refund_test.rs"
+text = "// spec: billing/refund-what-is-left [unit]\nfn checks() {}\n"
+
+[[step.base]]
+path = "tests/invoice_test.rs"
+text = "// spec: billing/invoice-adds-both [invoice]\nfn checks() {}\n"
+
+[[step.base]]
+path = "tests/shipping_test.rs"
+text = "// spec: shipping/charge-by-weight [unit]\nfn checks() {}\n"
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Refund part of an order"
+
+[[step.files]]
+path = "src/refund.rs"
+text = "// implements: billing\nfn refund(part: u32) {}\n"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "refunds"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the tests"
+
+[[step]]
+do = "push"
+task = "t1"
+number = 7
+
+[[step]]
+do = "present"
+task = "t1"
+id = "result-7"
+prs = [7]
+body = "Refund part of an order: done."
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "request"
+text = "Charge heavy parcels"
+task = "t2"
+title = "Charge heavy parcels"
+
+[[step]]
+do = "node"
+task = "t2"
+model = "demo-model"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t2"
+beside = "t1"
+
+[[step]]
+do = "commit"
+task = "t2"
+message = "Charge heavy parcels"
+
+[[step.files]]
+path = "src/shipping.rs"
+text = "// implements: shipping\nfn charge(grams: u32) {}\n"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 8
+head = "weights"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t2"
+number = 8
+
+[[step]]
+do = "spec_run"
+task = "t2"
+message = "Run the tests"
+
+[[step]]
+do = "push"
+task = "t2"
+number = 8
+
+[[step]]
+do = "present"
+task = "t2"
+id = "result-8"
+prs = [8]
+body = "Charge heavy parcels: done."
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "result-7"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "first-merged"
+
+[[step.expect]]
+check = "pr_state_in"
+repository = "demo/app"
+pr = 7
+state = "merged"
+
+[[step]]
+do = "press"
+presentation = "result-8"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "second-merged"
+
+[[step.expect]]
+check = "worktree_file"
+task = "t2"
+path = "src/refund.rs"
+text = "// implements: billing\nfn refund(part: u32) {}\n"
+
+[[step.expect]]
+check = "pr_state_in"
+repository = "demo/app"
+pr = 8
+state = "merged"
+
+[[step.expect]]
+check = "worktree_file"
+task = "t2"
+path = "../ran.log"
+text = "t1 billing/invoice-adds-both[invoice]\nt1 billing/refund-what-is-left[unit]\nt1 shipping/charge-by-weight[unit]\nt2 billing/invoice-adds-both[invoice]\nt2 billing/refund-what-is-left[unit]\nt2 shipping/charge-by-weight[unit]\nt2 billing/invoice-adds-both[invoice]\n"
+
+[[step.expect]]
+check = "node_told"
+text = "Alondra brought pull request #"
+times = 0
+
+[[step.expect]]
+check = "node_told"
+text = "it has conflicts with"
+times = 0
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"
+
+[[step.expect]]
+check = "no_cards"
+task = "t2"
+
+[[step.expect]]
+check = "no_user_card"

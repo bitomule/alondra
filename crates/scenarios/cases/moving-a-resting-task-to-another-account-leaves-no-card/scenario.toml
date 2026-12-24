@@ -1,9 +1,22 @@
+# implements: usage-hold
 name = "the user moves a task resting at its account's usage limit to another account while no node has room: it waits for room with no card, and its node starts on the new account once there is room"
 max_virtual = "2h"
 
 [world]
 accounts = ["default", "work"]
 start_watch = true
+
+[[step]]
+do = "request"
+text = "Write the release notes"
+task = "t2"
+title = "Write the release notes"
+
+[[step]]
+do = "node"
+task = "t2"
+account = "work"
+model = "demo-model"
 
 [[step]]
 do = "request"
@@ -15,6 +28,15 @@ title = "Add the CSV export"
 do = "node"
 task = "t1"
 model = "demo-model"
+
+# Over the limit it gives its slot back as its turn ends, so once moved it waits for one.
+[[step]]
+do = "node_limit"
+count = 1
+
+[[step]]
+do = "rest"
+max = "5m"
 
 [[step]]
 do = "provider_down"
@@ -32,22 +54,6 @@ max = "10m"
 
 [[step]]
 do = "provider_up"
-
-[[step]]
-do = "request"
-text = "Write the release notes"
-task = "t2"
-title = "Write the release notes"
-
-[[step]]
-do = "node"
-task = "t2"
-account = "work"
-model = "demo-model"
-
-[[step]]
-do = "node_limit"
-count = 1
 
 [[step]]
 do = "press_task"

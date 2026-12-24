@@ -395,7 +395,7 @@ fn an_unresolvable_pr_offers_only_removal_and_removal_touches_nothing() {
     assert!(s.pull_requests[&PrId::from(format!("{}~2", pr.0))].is_tracked());
 
     let mut delivered = unresolvable();
-    deliver(&mut delivered, &[pr.clone()]);
+    deliver(&mut delivered, std::slice::from_ref(&pr));
     assert!(!cards(&delivered).is_empty());
     let outcome = must(&mut delivered, user(), Command::DetachPr { pr_id: pr.clone(), at: 2_000 });
     no_remote_effects(&outcome, &delivered);

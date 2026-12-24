@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v5bcec4e29e3c5321",
+  "version": "vf51ccb259ac444cd",
   "cursor": "cursor-1",
   "title": "Body 0",
   "status": {
-    "version": "v2fad3c220736e106",
+    "version": "vdeb0f87f1ac7ca66",
     "summary": "2 preguntas · 2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

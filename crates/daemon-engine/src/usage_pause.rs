@@ -680,7 +680,7 @@ mod tests {
     }
 
     use crate::node_push::testing::Node;
-    use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
+    use alondra_core::usage::{Share, WindowKind, WindowReading};
     use serde_json::json;
     use std::sync::{Arc, Mutex};
 

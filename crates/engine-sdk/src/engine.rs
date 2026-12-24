@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! What the owners of the SDK hosts and the launching of tasks ask of the rest of the engine,
 //! through the ports the daemon wires, each bound to the runtime they run in: `SdkEngine`, and what
 //! they share with the gate (`AdmissionEngine`), the orchestrator (`OrchestratorEngine`) and the task
@@ -231,6 +232,14 @@ impl<'a> Engine<'a> {
 
     pub async fn release_idle_worktrees(&self, task: &TaskId) -> anyhow::Result<(usize, u64)> {
         self.worktrees().release_idle(self.runtime, task).await
+    }
+
+    pub async fn relocate_worktrees(&self, task: &TaskId, root: &alondra_core::options::WorktreesRoot) -> anyhow::Result<usize> {
+        self.worktrees().relocate(self.runtime, task, root).await
+    }
+
+    pub async fn finish_worktree_relocations(&self) -> anyhow::Result<()> {
+        self.worktrees().finish_relocations(self.runtime).await
     }
 
     pub async fn restore_idle_worktrees(&self, task: &TaskId) -> anyhow::Result<Option<String>> {

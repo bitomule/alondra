@@ -1,3 +1,4 @@
+// implements: task-lists
 use alondra_domain_model::DomainError;
 use alondra_view_model::{BuildError, Client, ClientCapabilities, Lang, Transport, VIEWS_PROTOCOL};
 use axum::extract::{Path, State};
@@ -340,7 +341,7 @@ fn view_key(base: &str, options: &ViewOptions) -> Option<String> {
     if base == "tasks" && focus.is_none() && project.is_none() && q.is_none() && refresh.is_none() {
         return match (section.as_deref(), after.as_deref()) {
             (None, None) => Some(base.into()),
-            (Some("active" | "finished"), Some(n)) if n.parse::<usize>().is_ok() => {
+            (Some("active" | "finished" | "cancelled"), Some(n)) if n.parse::<usize>().is_ok() => {
                 Some(format!("tasks?section={}&after={n}", section.as_deref()?))
             }
             _ => None,

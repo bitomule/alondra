@@ -1,6 +1,6 @@
 //! Hands the browser's return from an MCP server's sign-in to Claude's own listener on this Mac.
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 /// How long Claude's listener may take to exchange the code before it answers the browser.
@@ -10,7 +10,7 @@ const EXCHANGE: Duration = Duration::from_secs(30);
 /// is over.
 pub fn hand_back(port: u16, target: &str) -> Result<u16, String> {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let mut stream = TcpStream::connect_timeout(&address, EXCHANGE).map_err(|_| "Claude no longer waits for this sign-in".to_owned())?;
+    let mut stream = alondra_foundation::outside::tcp_connect_timeout(&address, EXCHANGE).map_err(|_| "Claude no longer waits for this sign-in".to_owned())?;
     stream.set_read_timeout(Some(EXCHANGE)).map_err(|error| error.to_string())?;
     stream.set_write_timeout(Some(EXCHANGE)).map_err(|error| error.to_string())?;
     let request = format!("GET {} HTTP/1.1\r\nHost: localhost:{}\r\nConnection: close\r\n\r\n", target, port);
@@ -27,7 +27,7 @@ pub fn hand_back(port: u16, target: &str) -> Result<u16, String> {
 pub fn listening(port: u16) -> bool {
     use std::net::ToSocketAddrs as _;
     let addresses: Vec<SocketAddr> = ("localhost", port).to_socket_addrs().map(Iterator::collect).unwrap_or_default();
-    addresses.iter().any(|address| TcpStream::connect_timeout(address, Duration::from_millis(300)).is_ok())
+    addresses.iter().any(|address| alondra_foundation::outside::tcp_connect_timeout(address, Duration::from_millis(300)).is_ok())
 }
 
 #[cfg(test)]

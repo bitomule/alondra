@@ -10,11 +10,11 @@ The idle release ran only on a pause, a failed start and, for tasks that never s
 
 ## Decision
 
-Whenever an open task comes to wait with no agent process running, and at each start of the daemon, Alondra removes its worktree folder if it has no uncommitted or untracked file and every commit is in the default branch or on a remote. A detached HEAD, or a nested worktree holding work, keeps the folder. The branch stays. Before the task's agent starts again, or whenever its folder is missing, Alondra makes the folder again at the same path on the same branch.
+Whenever an open task comes to wait with no agent process running, and at each start of the daemon, Alondra removes its worktree folder if it has no uncommitted or untracked file and every commit is in the default branch or on a remote. A detached HEAD, or a nested worktree holding work, keeps the folder. So does a lock another program put on it, by the same rule as for a task that ends: the folder and its record stay as they were, nobody is asked, and it is released the next time the task comes to wait or the daemon starts without the lock. A folder where specs the user approved are still to be written stays too, until they are written. The branch stays. Before the task's agent starts again, before approved specs are written, or whenever its folder is missing, Alondra makes the folder again at the same path on the same branch.
 
 ## Consequences
 
-A waiting task costs a checkout only while it holds work that exists nowhere else. The next start pays one checkout. Files git ignores in the worktree go with it.
+A waiting task costs a checkout only while it holds work that exists nowhere else, another program has it locked or approved specs are about to be written in it. The next start pays one checkout. Files git ignores in the worktree go with it.
 
 ## Confirmation
 

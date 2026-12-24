@@ -446,7 +446,7 @@ e2e-sandbox-logs:
 	@dir=$${SANDBOX_DIR:-$$(git rev-parse --show-toplevel)/.scratch/sandbox}; \
 	if [ "$(MAC)" = relay ]; then tail -F $$dir/relay.log; else tail -F $$dir/mac-$${MAC:-1}/alondrad.log; fi
 
-# The previous published release must restart into this build on copies of the live HOME, and its
+# The previous published release must restart into this build on homes the two releases write, and its
 # claude --bg nodes move to the Agent SDK with their sessions, also with the daemon killed after each
 # step (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version
 # names the release to upgrade from; by default the newest published one.
@@ -455,7 +455,7 @@ REHEARSAL_TARGETS = //crates/alondrad //crates/alondrad:alondrad-launcher //crat
 upgrade-rehearsal:
 	bazelisk build $(REHEARSAL_TARGETS)
 	python3 deploy/brew/upgrade-rehearsal.py --new $(call exe,//crates/alondrad) --cli $(call exe,//crates/alondra) \
-		--host $$(bazelisk cquery --output=files //agent-host:release_host 2>/dev/null | grep 'alondra-host$$') \
+		--host "$(CURDIR)/.bazel-links/$$(bazelisk cquery --output=files //agent-host:release_host 2>/dev/null | grep 'alondra-host$$')" \
 		--sdk-fixtures agent-host --sandbox-tool $(call exe,//tools/sandbox:alondra-sandbox) --from $(or $(FROM),latest)
 
 # Where each view's time and CPU go on a copy of a real domain:

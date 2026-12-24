@@ -1,3 +1,4 @@
+// implements: spec-cli
 //! `alondra spec migrate --back <commit>`: the specs of a migrated tree back in the form of
 //! Alondra's own engine. A file the migration wrote and nobody changed since gets the bytes it
 //! had before the migration; what changed or appeared after the migration is converted back
@@ -198,7 +199,7 @@ pub(crate) fn marks_back(text: &str) -> String {
                     if method.ends_with(']') {
                         continue;
                     }
-                    while let Some(more) = words.next() {
+                    for more in words.by_ref() {
                         if more.ends_with(']') {
                             break;
                         }

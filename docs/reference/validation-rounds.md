@@ -12,8 +12,8 @@ command several suites share only once, and commits the entries it writes. A run
 nothing. Alondra reads the commit: if a suite has no pass at its current fingerprint (it failed, it
 was not run, or a file of it changed after the run), "ready_for_validation" is refused with
 "suites_not_passed", naming every such suite and the one command, "alondra spec run", that runs
-them. Alondra never runs a suite itself. The judgments
-stay the validator's, and the validator still runs the suites again.
+them. Alondra never runs a suite itself. A suite whose pass holds at its fingerprint is valid and
+is not listed again: the validator judges the judgments the spec engine still lists.
 
 ## The repository's own check of its specs
 <!-- section: spec-engine.repository-check-overview explains: spec-engine.repository-check -->

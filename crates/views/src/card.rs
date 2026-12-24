@@ -1413,6 +1413,24 @@ fn unretryable_text(interaction: &Interaction, domain: &DomainState, lang: Lang)
             }
             Some((need, why))
         }
+        Some(SystemCard::LaunchRefusedAnew { cause }) => {
+            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: its host does not start even in a new session", "«{title}» se paró: su host no arranca ni en una sesión nueva"));
+            let mut why = match cause {
+                alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge => t!(lang,
+                    "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
+                    "Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló."),
+                alondra_domain_model::RefusedLaunchCause::StartupDataEmpty => t!(lang,
+                    "Alondra did not start its host because its startup data is empty, and a new session did not fix it either.",
+                    "Alondra no arrancó su host porque sus datos de arranque están vacíos, y una sesión nueva tampoco lo arregló."),
+            }.to_owned();
+            let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));
+            if !can_move {
+                let provider = crate::accounts::provider_name(domain.tasks.get(task_id)?.provider);
+                why.push(' ');
+                why.push_str(&tf!(lang, "Sign in to another {provider} account to be able to move it to it.", "Inicia sesión en otra cuenta de {provider} para poder pasarla a ella."));
+            }
+            Some((need, why))
+        }
         Some(SystemCard::WorktreeUnrecoverable) => {
             let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: its work folder was deleted and could not be recreated", "«{title}» se paró: su carpeta de trabajo se borró y no se pudo recrear"));
             Some((need, t!(lang, "Git could not make the task's work folder again; the details say what it said.", "Git no pudo volver a crear la carpeta de trabajo de la tarea; el detalle dice lo que respondió.").into()))
@@ -1941,7 +1959,8 @@ fn unanswered_message_line(item: &InboxItem, context: &RenderContext<'_>) -> Opt
     }
     let at = context.live.message_times.get(&interaction.id.0).map(|at| super::task_state::clock(at).to_owned());
     let lang = context.lang;
-    Some(match (domain.node_attends(interaction), at) {
+    let attends = domain.node_attends(interaction) && !matches!(&interaction.scope, Scope::Task { task_id } if domain.cannot_start(task_id));
+    Some(match (attends, at) {
         (true, Some(at)) => tf!(lang, "Working on your message from {at}", "Atendiendo tu mensaje de las {at}", at = at),
         (true, None) => t!(lang, "Working on your message", "Atendiendo tu mensaje").into(),
         (false, Some(at)) => tf!(lang, "Your message from {at} waits for the task to resume", "Tu mensaje de las {at} espera a que la tarea se reanude", at = at),
@@ -2290,6 +2309,11 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
     }
     if let Some(content) = start_problem_card(interaction, domain, lang).and_then(|card| card.content) {
         out.push(markdown(content.body));
+        return out;
+    }
+    if interaction.author == Author::System && matches!(interaction.system_card, Some(SystemCard::LaunchRefusedAnew { .. })) {
+        let heading = t!(lang, "Technical detail", "Detalle técnico");
+        out.push(markdown(format!("## {heading}\n\n{}", interaction.body.trim())));
         return out;
     }
     if interaction.author == Author::System
