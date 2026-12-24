@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9497463e7ddd81be4694c878755276fb",
+      "fingerprint": "c6213b7890a605e95a7365fcb55c624d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac",
-          "digest": "17d563926fc91340c08e4d4abe9b9920"
+          "digest": "9c3a21c70613cf6571a05c13efad72cf"
         },
         {
           "role": "implementation",
@@ -29,12 +29,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -42,6 +42,11 @@
           "digest": "40be8848002608857b8d9f435e1a39c1"
         }
       ]
+    },
+    {
+      "fingerprint": "9497463e7ddd81be4694c878755276fb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "346d2b31cb4099197e98c482c736d9a9",
