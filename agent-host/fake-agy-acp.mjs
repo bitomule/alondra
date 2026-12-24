@@ -90,13 +90,16 @@ function answerRequest(id) {
 }
 // agy names a command `run_command`, gives it `kind` `execute` and titles it with its command line;
 // its arguments, in `args` and again in `rawInput`, hold the command line, whether it leaves the
-// sandbox and the summary the model gives it, as measured on agy 1.6.1.
+// sandbox and the summary the model gives it, as measured on agy 1.6.1. A call without a boolean
+// `BypassSandbox` is a fault a test turns on.
 function executeCall(command, { bypass, summary } = {}) {
+  if (typeof bypass !== 'boolean') inject('agy asks for a `run_command` whose `BypassSandbox` is missing or not a boolean');
   const args = { ...(bypass === undefined ? {} : { BypassSandbox: bypass }), CommandLine: command, ...(summary ? { toolSummary: summary } : {}) };
   return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'run_command', args, status: 'in_progress', kind: 'execute', title: command, rawInput: args };
 }
 // agy calls a tool of an MCP server through its own tool `call_mcp_tool`, titled with the tool's name, as measured.
 function mcpCall(server, tool) {
+  if (server === undefined) inject('agy asks for a `call_mcp_tool` without `ServerName`');
   const args = { ...(server === undefined ? {} : { ServerName: server }), ToolName: tool, Arguments: {} };
   return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'call_mcp_tool', args, status: 'in_progress', kind: 'other', title: `MCP Tool ${tool}`, rawInput: args };
 }
@@ -111,8 +114,9 @@ function fileCall({ name, key, path }) {
   const args = { Content: '*\n', Overwrite: true, Path: path };
   return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'write_file', args, status: 'in_progress', kind: 'edit', title: `File ${path}`, locations: [{ path }], rawInput: args, content: [{ type: 'diff', path, newText: '*\n' }] };
 }
-/** agy's log of the session, `conversations/<session>.db` in its folder, as measured. */
+/** agy's log of the session, `conversations/<session>.db` in its folder, that holds Google's errors, as measured. */
 function logStep(type, payload) {
+  assume("agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.");
   const folder = join(env.GEMINI_HOME ?? join(env.HOME, '.gemini'), 'antigravity-cli', 'conversations');
   mkdirSync(folder, { recursive: true });
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
@@ -142,8 +146,8 @@ async function runPrompt(id) {
     reply(id, stopReason === 'end_turn' ? { stopReason, usage: USAGE } : { stopReason });
   };
   for (const step of turn) {
-    // agy reports a step's reasoning as `agent_thought_chunk` updates before its answer, as measured.
     if (step.thought) {
+      assume("agy reports a step's reasoning as `agent_thought_chunk` updates before its answer.");
       update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: step.thought } });
     }
     if (step.message) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.message } });
@@ -161,11 +165,16 @@ async function runPrompt(id) {
       update(call);
       update({ ...call, sessionUpdate: 'tool_call_update', status: 'completed' });
     }
-    // An error step a test logs in a turn that goes on: agy logs Google's errors as such steps, as measured.
+    // An error step logged in a turn whose model then answers: a fault a test turns on.
+    if (step.logError) inject('agy logs a used-up quota in a turn whose model then answers');
     if (step.logError) logStep(17, JSON.stringify({ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'QUOTA_EXHAUSTED', metadata: { quotaResetTimeStamp: step.logError.resetAt } }));
     // A used-up quota: agy says so as the turn's text, logs Google's error and answers the prompt
-    // `end_turn` without any usage, as measured on agy 1.6.1.
+    // `end_turn` without any usage, as measured on agy 1.6.1; the exact words and payload are assumed.
+    // Not logging it, or logging another reason, is a fault a test turns on.
     if (step.quota) {
+      assume("agy says a used-up quota with the text `Quota pool exhausted…` and logs it as `RESOURCE_EXHAUSTED (code 429)` with the `google.rpc.ErrorInfo` of reason `QUOTA_EXHAUSTED` and its `quotaResetTimeStamp`.");
+      if (step.quota.logged === false) inject('agy does not log a used-up quota it says');
+      if (step.quota.reason !== undefined) inject('agy logs an ErrorInfo of another reason for a used-up quota');
       update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '\n⚠ Quota pool exhausted. Contact your administrator to enable overages. Resets in 1h36m2s.\n' } });
       if (step.quota.logged !== false) {
         const info = { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: step.quota.reason ?? 'QUOTA_EXHAUSTED', domain: 'businessaicode.googleapis.com', metadata: { model: 'gemini-4-neon', quotaResetTimeStamp: step.quota.resetAt } };
@@ -190,12 +199,13 @@ async function runPrompt(id) {
     // `session/request_permission` (carrying the tool call and the options it offers, `allow` and
     // `deny`), then `in_progress` once answered and `completed`, or `failed` with its output as text
     // when denied, as measured.
+    // A command asked for leaves the sandbox (`BypassSandbox` true) unless the test says otherwise; `null` leaves the flag out.
     if (step.permission) {
       const request = String(++state.requests);
       const asked = step.permission;
       if (asked.options) assume("agy offers options other than `allow` and `deny` for a permission.");
       const options = asked.options ?? [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
-      const call = asked.mcp ? mcpCall(asked.mcp.server, asked.mcp.tool) : asked.file ? fileCall(asked.file) : executeCall(asked.command ?? 'make test', { bypass: asked.bypass, summary: asked.summary });
+      const call = asked.mcp ? mcpCall(asked.mcp.server, asked.mcp.tool) : asked.file ? fileCall(asked.file) : executeCall(asked.command ?? 'make test', { bypass: asked.bypass === undefined ? true : asked.bypass ?? undefined, summary: asked.summary });
       if (asked.unnamed) { assume("agy asks permission for a tool call that has no name."); delete call.name; }
       update(call);
       const pending = { ...call, sessionUpdate: 'tool_call_update', status: 'pending' };

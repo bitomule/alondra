@@ -115,6 +115,7 @@ test('the host announces its own version and capabilities and agy versions are r
 // spec: antigravity/sessions/session-stored-privately [unit]
 // spec: antigravity/sessions/close-is-orderly [unit]
 test('a node opens a new session, streams its prompt and observes the contract sequence', { timeout: 30000 }, async (t) => {
+  // assumption: agy reports a step's reasoning as `agent_thought_chunk` updates before its answer.
   const f = fixture(t, { script: [[{ thought: 'Thinking about it' }, { message: 'Hello from Antigravity' }, { tool: 'echo hi' }, { end: 'end_turn' }]], worker: { handoff_context: 'Handoff the daemon already gave this launch' }, config: { processGeneration: 'first-host' } });
   await f.session.offer(input(3), 'Fix the parser');
   const ended = await f.next(method('alondra/promptEnded'));
@@ -1067,7 +1068,7 @@ for (const [mode, agy] of [['default', 'accept-edits'], ['dontAsk', 'accept-edit
 
 // spec: antigravity/sandbox/sandboxed-command-runs-without-a-card [unit]
 test('a command that stays in the sandbox runs without a card, and one that leaves it or does not say is asked', { timeout: 30000 }, async (t) => {
-  const { byHost } = await answered(t, [{ command: 'make test', bypass: false }, { command: 'make test', bypass: true }, { command: 'make test' }, { command: 'make test', bypass: 'false' }]);
+  const { byHost } = await answered(t, [{ command: 'make test', bypass: false }, { command: 'make test', bypass: true }, { command: 'make test', bypass: null }, { command: 'make test', bypass: 'false' }]);
   assert.deepEqual(byHost, ['allow', 'decision', 'decision', 'decision']);
 });
 
@@ -1172,6 +1173,8 @@ const endedAt = async (f, n) => (await f.next((event) => method('alondra/promptE
 // spec: antigravity/quota/used-up-quota-ends-the-turn-rate-limited [unit]
 // spec: antigravity/quota/turn-without-usage-and-no-quota-error-tries-again [unit]
 test('a turn without usage reads the quota agy logged for it, and only then', { timeout: 30000 }, async (t) => {
+  // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.
+  // assumption: agy says a used-up quota with the text `Quota pool exhausted…` and logs it as `RESOURCE_EXHAUSTED (code 429)` with the `google.rpc.ErrorInfo` of reason `QUOTA_EXHAUSTED` and its `quotaResetTimeStamp`.
   const f = fixture(t, { env: LOGGED, script: [[{ quota: { resetAt: RESET } }], [{ quota: { resetAt: RESET, logged: false } }], [{ quota: { resetAt: RESET, reason: 'RATE_LIMIT_EXCEEDED' } }]] });
   await f.session.offer(input(3), 'First');
   const first = await endedAt(f, 3);
@@ -1192,6 +1195,7 @@ test('a turn without usage reads the quota agy logged for it, and only then', { 
 
 // spec: antigravity/quota/turn-with-usage-is-completed [unit]
 test('a turn whose model answered never reads the log, even one that names a used-up quota', { timeout: 30000 }, async (t) => {
+  // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.
   const f = fixture(t, { env: LOGGED, script: [[{ logError: { resetAt: RESET } }, { message: 'Done' }, { end: 'end_turn' }]] });
   await f.session.offer(input(3), 'Work');
   const ended = await endedAt(f, 3);
