@@ -4,15 +4,17 @@ Feature: An approved spec file is compared by the change the task makes to it
   A task that approves a change to a spec file approves that change, not the rest of the file
   as it stood that day. Alondra keeps what each approved file held before the proposal and, at
   delivery, merges it the way git merges text with what the user approved and with what the
-  base branch holds now. A clean merge gives the only text the delivery may hold: the base
-  branch's file with the task's approved change over it, and that is accepted without a new
-  approval, however many times the task brings the base branch in. The base branch already
-  holding the approved change, or already lacking what the task removed, is a clean merge too.
-  A clash, the base branch having changed the approved lines to something else, is refused and
-  asks the user again with a change of specs. A delivered file that differs from the merge's
-  result holds a change nobody approved and is refused. The rule is the same for every kind of
-  spec file: feature files, boundaries, decisions, settings and reference pages, and for every
-  commit the delivery reads: the worktree's and the commit of each of the task's pull requests.
+  base branch holds now. A clean merge gives the only text a delivery that carries the change may
+  hold: the base branch's file with the task's approved change over it, and that is accepted
+  without a new approval, however many times the task brings the base branch in. The base branch
+  already holding the approved change, or already lacking what the task removed, is a clean merge
+  too. A clash, the base branch having changed the approved lines to something else, is refused
+  and asks the user again with a change of specs. A delivered file that differs both from the
+  merge's result and from the file its base has holds a change nobody approved and is refused;
+  one exactly as its base has it does not carry the change, and
+  "task-flow.approved-specs-across-prs" says when it is asked for. The rule is the same for every
+  kind of spec file: feature files, boundaries, decisions, settings and reference pages, and for
+  every commit the delivery reads: the worktree's and the commit of each pull request it carries.
 
   @id:other-lines-from-main @unit
   Scenario: The base branch changed other lines of an approved boundary
