@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a33be155b2ea3a64222bf64e4ac1d08b",
+      "fingerprint": "a7caee106e7d29c86dd141a91dbdcee5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/delivery_guard_tests.rs",
-          "digest": "73bf1628db564c8ed711f7e0e16c8d4a"
+          "digest": "ce3bbdfe6b6aff464c6ab8866350e287"
         },
         {
           "role": "implementation",
@@ -372,6 +372,11 @@
           "digest": "33b3f9298839fb428ea9a3854cf5af10"
         }
       ]
+    },
+    {
+      "fingerprint": "a33be155b2ea3a64222bf64e4ac1d08b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "55881a073ebb525f8e8f2ae6d8d50925",
@@ -680,11 +685,6 @@
     },
     {
       "fingerprint": "247b67512fb880ae609d2439c40b5e48",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b7fbbacf436fe6707c09f478f954fb95",
       "verdict": "met",
       "evidence": []
     }
