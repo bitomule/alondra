@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fdc66285e8a7faa988e825bbdbbb5473",
+      "fingerprint": "f16754562209b477f8e186161a48fc15",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_api.rs",
-          "digest": "7513d6f8b5d6999bb2ae0851c26dde25"
+          "digest": "9d90c22050b2d019254e927fcf6ce69e"
         },
         {
           "role": "meaning",
@@ -24,12 +24,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -37,6 +37,11 @@
           "digest": "96fe81591b72bb9a08cd26e25cb4b5b0"
         }
       ]
+    },
+    {
+      "fingerprint": "fdc66285e8a7faa988e825bbdbbb5473",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ce12ee57dac457f3c37f393f20c49113",

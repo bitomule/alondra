@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "14b532583f9cf5af28b6d22efb6a35e5",
+      "fingerprint": "92ab11499fc42ee8c38020f412f73e73",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_api.rs",
-          "digest": "7513d6f8b5d6999bb2ae0851c26dde25"
+          "digest": "9d90c22050b2d019254e927fcf6ce69e"
         },
         {
           "role": "meaning",
@@ -24,19 +24,24 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "5e7d63daa6e1f6c7dca55cb75b672714"
+          "digest": "6f35be790941438d512f6723176e7fcf"
         }
       ]
+    },
+    {
+      "fingerprint": "14b532583f9cf5af28b6d22efb6a35e5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e8d554c2b88ba2b3392b97f21ced1a86",
@@ -345,11 +350,6 @@
     },
     {
       "fingerprint": "abf29b4fd13fa468839c59713962394b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "774efab039543f8bb903df2e0c8875da",
       "verdict": "met",
       "evidence": []
     }
