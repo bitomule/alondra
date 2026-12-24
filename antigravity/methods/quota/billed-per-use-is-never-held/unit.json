@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "95d6298158ff50fbd4c2363104174842",
+      "fingerprint": "5fc91c36845b26f2a279715860e48a19",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/BUILD.bazel",
-          "digest": "2b4942da698bf8c01c4814eafa6c5430"
+          "digest": "ac88ab8d9357b8534ee3f32474527400"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "d9b194a419fd6867b7f9159b49a4d2ba"
+          "digest": "593916463c325b5d092fc10775ad3a8b"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/antigravity_account.rs",
-          "digest": "c03f3cea94d2059c61e2990b0c3c0deb"
+          "digest": "7adb66bc6905355a7a3a5e4995ceff8d"
         },
         {
           "role": "meaning",
@@ -84,12 +84,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "b1fb6c10b09779cb95944f240b9e88ef"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -97,6 +97,11 @@
           "digest": "7911ee578d73abc16d88004ce882b246"
         }
       ]
+    },
+    {
+      "fingerprint": "95d6298158ff50fbd4c2363104174842",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "25a8cce460164a86bb7758186301839b",

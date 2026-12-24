@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f42145ed1171be3b22a08207eda2d4f9",
+      "fingerprint": "fd502f70fa21433c079619f24b25d1cc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/provider_access.rs",
-          "digest": "1d491ebab75d144215807eb93274cf15"
+          "digest": "a625c682f7027520cccb93fa0c5e7c2c"
         },
         {
           "role": "implementation",
@@ -44,17 +44,17 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
           "id": "crates/daemon-engine/src/usage_hold_tests.rs",
-          "digest": "eb28586b76f70686161852448392f18f"
+          "digest": "8465dbbbbed76a5d763e81dd2516e7fe"
         },
         {
           "role": "test",
@@ -62,6 +62,11 @@
           "digest": "ebcfe8c3779cc9fae5933765b6acbbf6"
         }
       ]
+    },
+    {
+      "fingerprint": "f42145ed1171be3b22a08207eda2d4f9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "db23a1c8fbc92e67cd2c0f7bc09fe2c3",
