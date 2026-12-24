@@ -340,6 +340,7 @@ fn dropping_the_changes_on_one_pull_request_drops_them_for_the_others() {
 fn changes_waiting_when_the_last_pull_request_is_merged_on_github_go_with_the_task() {
     let (mut s, _) = waiting_delivery(&[7], false, 2);
     prs::observe(&mut s, FIRST, prs::FIRST_HEAD, PrState::Merged);
+    prs::must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: None });
     assert_eq!(the(&s, "t").state, TaskState::Done);
     assert!(held(&s).is_empty());
     let kept = serde_json::to_string(&(&s.lifecycle_journal, &s.interactions)).unwrap();
