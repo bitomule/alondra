@@ -1,7 +1,8 @@
 //! A task of a project whose specs Probata reads (`SANDBOX` opt-in `probata`): the author's plan
 //! carries its specs, the implementer runs the tests, the validator records them, is refused its
 //! delivery while a rule waits for a person, asks the user, and delivers. `JOURNEY_CASES` leaves
-//! its cards waiting on purpose: `PRO1` the plan's, `PRO1,PRO2` the one that asks for the judgment.
+//! its cards waiting on purpose: `PRO1` the plan's, `PRO1,PRO2` the one that asks for the judgment,
+//! and `PRO1,CHG` a change to the approved specs, a case that runs only when it is named.
 use std::{path::Path, process::Command, thread::JoinHandle};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -13,20 +14,30 @@ use crate::{fake::{Fakes, native::{self, Order, Session}, node::Outcome, script:
 const TASK: &str = "t-probata";
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = [\"README.md\"]\n";
 const METHODS: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/unit.sh\"\n\n[method.look]\njudged = \"capture\"\nby = \"person\"\n";
-const SPEC: &str = "specs/billing.feature";
-const BEFORE_SPEC: &str = "Feature: Billing\n  What a customer pays and gets back.\n\n  @unit @id:more-than-left\n  Scenario: More than what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When 20 EUR are refunded\n    Then the refund is refused with \"Only 12.00 EUR is left to refund\"\n";
-const PART: &str = "\n  @unit @id:part\n  Scenario: Refund part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n    And 20 EUR are left to refund\n";
-const SHEET: &str = "\n  @look @id:sheet\n  Scenario: The refund sheet shows what is left\n    Criteria: What is left is the first thing one reads\n    Evidence: captures/refund-sheet.png\n    Given a paid order of 30 EUR with 10 EUR refunded\n    When the refund sheet opens\n    Then it shows \"20.00 EUR left\"\n";
+const REFUNDS: &str = "specs/billing/refunds.feature";
+const PARTIAL: &str = "specs/billing/partial-refunds.feature";
+const DECISION: &str = "specs/billing/adr/never-exceeds.md";
+const FLOW: &str = "specs/billing/refund-flow.mmd";
+const MORE_THAN_LEFT: &str = "\n  @unit @id:more-than-left\n  Scenario: More than what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When 20 EUR are refunded\n    Then the refund is refused with \"Only 12.00 EUR is left to refund\"\n";
+const IN_FULL: &str = "\n  @unit @id:in-full\n  Scenario: Refund in full\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 30 EUR\n";
+const IN_PART: &str = "\n  @unit @id:in-part\n  Scenario: Refund in part\n    Given a paid order of 30 EUR\n    When 10 EUR are asked back\n    Then the refund is refused\n";
+const REFUNDS_HEAD: &str = "@spec:billing.refunds\nFeature: Refunds\n  What a customer gets back.\n";
+const PARTIAL_HEAD: &str = "@spec:billing.partial-refunds\n@decision:never-exceeds\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  Background:\n    Given the shop is open\n";
+const PART: &str = "\n  @unit @id:part\n  Scenario: Refund part of an order\n    Assets: specs/billing/refund-flow.mmd\n\n    Given a paid order of 30 EUR\n      | item | price |\n      | Lamp | 20    |\n      | Bulb | 10    |\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n    And 20 EUR are left to refund\n";
+const SHEET: &str = "\n  @look @id:sheet\n  Scenario: The refund sheet shows what is left\n    Criteria: What is left is the first thing one reads\n    Evidence: captures/refund-sheet.png\n\n    Given a paid order of 30 EUR with 10 EUR refunded\n    When the refund sheet opens\n    Then it shows \"20.00 EUR left\"\n";
+const AT_ONCE: &str = "\n  @unit @id:at-once\n  Scenario: Two refunds at the same time\n    Given a paid order of 30 EUR\n    When two refunds of 20 EUR arrive together\n    Then only one is paid\n";
+const ADR: &str = "+++\ntitle = \"A refund never exceeds what is left\"\ncomponent = \"billing\"\n+++\n\n## Context\n\nSupport refunded an order twice by hand and paid more than it took.\n\n## Decision\n\nEvery refund is checked against what is left of its order, and refused when it asks for more.\n";
+const DIAGRAM: &str = "flowchart LR\n  Order --> Refund\n  Refund --> Receipt\n";
 const CAPTURE: &str = "captures/refund-sheet.png";
-const TESTS: &str = "// spec: billing/more-than-left [unit]\nfn refuses_more_than_what_is_left() {}\n\n// spec: billing/part [unit]\nfn refunds_part_of_an_order() {}\n";
-const BEFORE_TESTS: &str = "// spec: billing/more-than-left [unit]\nfn refuses_more_than_what_is_left() {}\n";
+const TESTS: &str = "// spec: billing/refunds/more-than-left [unit]\nfn refuses_more_than_what_is_left() {}\n\n// spec: billing/refunds/in-full [unit]\nfn refunds_in_full_with_a_receipt() {}\n\n// spec: billing/partial-refunds/part [unit]\nfn refunds_part_of_an_order() {}\n";
+const BEFORE_TESTS: &str = "// spec: billing/refunds/more-than-left [unit]\nfn refuses_more_than_what_is_left() {}\n\n// spec: billing/refunds/in-full [unit]\nfn refunds_in_full() {}\n";
 const BEFORE: &str = "// implements: billing\npub struct Order { paid: u32 }\n";
 const AFTER: &str = "// implements: billing\npub struct Order { paid: u32, refunded: u32 }\n\nimpl Order {\n    pub fn left(&self) -> u32 {\n        self.paid - self.refunded\n    }\n}\n";
 /// A runner of Probata's methods protocol that passes every unit check.
 const RUNNER: &str = r#"#!/bin/sh
 read -r request
 checks=
-for rule in more-than-left part; do
+for rule in refunds/more-than-left refunds/in-full partial-refunds/part; do
 	case "$request" in *"billing/$rule"*) checks="$checks billing/$rule[unit]" ;; esac
 done
 case "$request" in
@@ -42,7 +53,13 @@ esac
 fn project(fakes: &Fakes) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let repo = fakes.repo();
-    for (path, text) in [("alondra.toml", SETTINGS), ("specs/probata.toml", METHODS), (SPEC, BEFORE_SPEC), ("tests/billing.rs", BEFORE_TESTS), ("src/billing.rs", BEFORE), ("tools/unit.sh", RUNNER)] {
+    let refunds = format!("{REFUNDS_HEAD}{MORE_THAN_LEFT}{IN_FULL}{IN_PART}");
+    let files = [
+        ("alondra.toml", SETTINGS), ("specs/probata.toml", METHODS), ("specs/billing/boundary.toml", "depends = [\"ledger\"]\n"),
+        ("specs/ledger/boundary.toml", "depends = []\n"), (REFUNDS, &refunds),
+        ("tests/billing.rs", BEFORE_TESTS), ("src/billing.rs", BEFORE), ("tools/unit.sh", RUNNER),
+    ];
+    for (path, text) in files {
         let file = repo.join(path);
         std::fs::create_dir_all(file.parent().context("a file has a folder")?)?;
         std::fs::write(file, text)?;
@@ -76,7 +93,7 @@ fn deliver(head: &str) -> Step {
         "task_id": TASK, "interaction_id": "result-probata", "is_final": true, "language": card_language(), "title": title,
         "content": {"kind": "report", "body": body},
         "targets": [{"kind": "pull_request", "head": head}],
-        "checklist": [{"item": "1", "evidence": [{"kind": "scenario", "value": "billing/part"}, {"kind": "scenario", "value": "billing/sheet"}]}],
+        "checklist": [{"item": "1", "evidence": [{"kind": "scenario", "value": "billing/partial-refunds/sheet"}]}],
     }))
 }
 
@@ -88,7 +105,13 @@ fn planned(report: &mut Report, fakes: &Fakes, user: &User) -> Result<(Session, 
     script.tasks[0].staged = true;
     request(report, fakes, user, &script, "Let customers get part of an order refunded")?;
     let author = launched(report, fakes, TASK)?;
-    let specs = json!([{"path": SPEC, "text": format!("{BEFORE_SPEC}{PART}{SHEET}")}]);
+    let changed = IN_FULL.replace("receives 30 EUR", "receives 30 EUR and a receipt by email");
+    let specs = json!([
+        {"path": REFUNDS, "text": format!("{REFUNDS_HEAD}{MORE_THAN_LEFT}{changed}")},
+        {"path": PARTIAL, "text": format!("{PARTIAL_HEAD}{PART}{SHEET}")},
+        {"path": DECISION, "text": ADR},
+        {"path": FLOW, "text": DIAGRAM},
+    ]);
     turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![call("propose_specs", json!({"task_id": TASK, "level": "light", "files": specs}))])?;
     let (theirs, session) = (fakes.clone(), author.clone());
     let plan = std::thread::spawn(move || native::order(&theirs, &session, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1, plan: None }], end_turn: false }));
@@ -124,16 +147,17 @@ fn asked(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User, (au
 
     let validator = next_node(report, fakes, TASK, &implementer.short, "a new validator takes the task")?;
     let passed = |subject: &str| json!({"subject": subject, "check": "check", "verdict": "met", "output": "passed"});
-    act(report, fakes, &validator, "the validator records the tests in one call", &[call("record_validation", json!({"task_id": TASK, "results": [passed("billing/more-than-left [unit]"), passed("billing/part [unit]")]}))])?;
+    let added_up = |subject: &str| json!({"subject": subject, "check": "composition", "verdict": "met", "reasoning": "Its scenarios cover what the rule says", "nearest_wrong": "A refund larger than what was paid"});
+    act(report, fakes, &validator, "the validator records the tests in one call", &[call("record_validation", json!({"task_id": TASK, "results": [passed("billing/refunds/more-than-left [unit]"), passed("billing/refunds/in-full [unit]"), passed("billing/partial-refunds/part [unit]"), added_up("billing/refunds"), added_up("billing/partial-refunds")]}))])?;
     let head = head(&validator)?;
     wait(report, "its delivery is refused while a person has not judged the refund sheet", || {
         let outcome = native::order(fakes, &validator, &Order { steps: vec![deliver(&head)], end_turn: false })?.pop().context("no outcome")?;
         ensure!(!outcome.ok, "the delivery was taken: {}", outcome.text);
-        let settled = outcome.text.contains("validation_pending") && outcome.text.contains("billing/sheet [look]");
+        let settled = outcome.text.contains("validation_pending") && outcome.text.contains("billing/partial-refunds/sheet [look]");
         ensure!(settled || ["delivery_review_pending", "github_unreachable", "pr_mismatch"].iter().any(|code| outcome.text.contains(code)), "{}", outcome.text);
         Ok((settled.then_some(()), outcome.text))
     })?;
-    let ask = json!({"interaction_id": "judge-sheet", "scope": {"kind": "task", "task_id": TASK}, "recipient": {"kind": "user"}, "language": card_language(), "blocking": true, "judges": "billing/sheet [look]",
+    let ask = json!({"interaction_id": "judge-sheet", "scope": {"kind": "task", "task_id": TASK}, "recipient": {"kind": "user"}, "language": card_language(), "blocking": true, "judges": "billing/partial-refunds/sheet [look]",
         "why": if card_language() == "es" { "La hoja de devolución es nueva y solo una persona puede decir si se lee bien." } else { "The refund sheet is new, and only a person can say whether it reads well." }});
     turn(report, fakes, &validator, "the validator asks the user to judge it", vec![call("ask", ask)])?;
     let card = wait(report, "the card that asks for the judgment waits in Inbox", || card_in_inbox(user, "judge-sheet"))?;
@@ -154,7 +178,7 @@ fn delivered(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User,
     report.step("the user says the rule holds", || user.press(holds["id"].as_str().unwrap_or_default(), holds["option_id"].as_str(), None))?;
     let command = wait(report, "the validator is told it was recorded, with the command for the ledger", || {
         let inputs = fakes.received(&validator.short)?;
-        let command = inputs.iter().find_map(|input| input.text.lines().find_map(|line| line.find("alondra spec record billing/sheet").map(|at| line[at..].to_owned())));
+        let command = inputs.iter().find_map(|input| input.text.lines().find_map(|line| line.find("alondra spec record billing/partial-refunds/sheet").map(|at| line[at..].to_owned())));
         Ok((command, format!("{:?}", inputs.last().map(|input| &input.text))))
     })?;
     report.step("it writes the judgment to the ledger with that command", || shell(sandbox, fakes, &validator.cwd, &command).map(drop))?;
@@ -169,10 +193,31 @@ fn delivered(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User,
     let view = user.view("card:result-probata")?;
     report.snapshot("card-probata-delivery", &view)?;
     report.step("the card shows the rules it validated and offers the merge", || {
-        ensure!(["3 of 3 scenarios validated", "3 de 3 escenarios validados"].iter().any(|shown| super::user::mentions(&view, shown)), "{view}");
+        ensure!(["6 of 6 scenarios validated", "6 de 6 escenarios validados"].iter().any(|shown| super::user::mentions(&view, shown)), "{view}");
         ensure!(user.action(&view, "merge:").is_some(), "no merge in {view}");
         Ok(())
     })
+}
+
+fn changed(report: &mut Report, fakes: &Fakes, user: &User, (author, plan, card): (Session, Plan, String)) -> Result<()> {
+    let view = user.view(&format!("card:{card}"))?;
+    let approve = user.action(&view, "accept:").with_context(|| format!("the card offers no «Approve»: {view}"))?;
+    report.step("the user approves the plan and its specs", || user.press(approve["id"].as_str().unwrap_or_default(), None, None))?;
+    report.step("the approval reaches the author", || plan.join().map_err(|_| anyhow::anyhow!("the order panicked"))?.map(drop))?;
+    act(report, fakes, &author, "the author's turn ends", &[Step::EndOwnTurn])?;
+    let implementer = next_node(report, fakes, TASK, &author.short, "a new implementer takes the task")?;
+    turn(report, fakes, &implementer, "the implementer asks for a change to the approved specs", vec![call("request_spec_change", json!({"task_id": TASK, "reason": "Two refunds sent at once can pay more than the order took"}))])?;
+    let drafter = next_node(report, fakes, TASK, &implementer.short, "the author takes the task back to draft the change")?;
+    let (headline, why) = match card_language().as_str() {
+        "es" => ("Dos devoluciones a la vez pagan una sola", "Hoy dos devoluciones enviadas a la vez pueden pagar más de lo cobrado."),
+        _ => ("Two refunds at once pay only one", "Two refunds sent at once can pay more than the order took."),
+    };
+    act(report, fakes, &drafter, "the author drafts the change with its summary", &[call("propose_amendment", json!({
+        "task_id": TASK, "amendment_id": "a1", "files": [{"path": PARTIAL, "text": format!("{PARTIAL_HEAD}{PART}{AT_ONCE}{SHEET}")}],
+        "summary": {"headline": headline, "why": why, "language": card_language(), "blocks": [{"kind": "text", "text": why}]},
+    }))])?;
+    let card = wait(report, "the change waits in Inbox", || card_in_inbox(user, "spec-amendment-"))?;
+    report.snapshot("card-probata-change", &user.view(&format!("card:{card}"))?)
 }
 
 pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
@@ -180,10 +225,15 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         return;
     };
     let (mut plan, mut question) = (None, None);
+    let named = std::env::var("JOURNEY_CASES").is_ok_and(|only| only.split(',').any(|case| case.trim() == "CHG"));
     report.case("PRO1", "The plan of a project Probata reads carries its specs", |report| {
         plan = Some(planned(report, fakes, &user)?);
         Ok(())
     });
+    if named {
+        report.case("CHG", "A change to the approved specs waits for the user", |report| changed(report, fakes, &user, plan.take().context("no plan waits")?));
+        return;
+    }
     report.case("PRO2", "Its tests are validated, and the rule a person judges is asked to the user before it can be delivered", |report| {
         question = Some(asked(report, sandbox, fakes, &user, plan.take().context("no plan waits")?)?);
         Ok(())
