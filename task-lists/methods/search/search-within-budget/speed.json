@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e81b21adc74ce2d0a00c43bd4064cae1",
+      "fingerprint": "5aefbe232d9a4c167a030de17a7307b2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/ViewTransport.swift",
-          "digest": "4a0ca32358c051b77a849f23241dc611"
+          "digest": "46fb64fe12a0d07c9de7cef40c62d4e9"
         },
         {
           "role": "implementation",
@@ -1909,7 +1909,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/mcp.rs",
-          "digest": "1957227105a1a8a8bfb10e8b88056978"
+          "digest": "1d6aec9db9df98b45674dc6b685eba8c"
         },
         {
           "role": "runner-input",
@@ -3214,6 +3214,11 @@
       ]
     },
     {
+      "fingerprint": "e81b21adc74ce2d0a00c43bd4064cae1",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "d6900ee924cf3118ead4b16e868167c2",
       "verdict": "met",
       "evidence": []
@@ -3520,11 +3525,6 @@
     },
     {
       "fingerprint": "e751ba60df15d63e6f9264d24e5e535c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "f535e21d4e06e736257b755f8071565a",
       "verdict": "met",
       "evidence": []
     }
