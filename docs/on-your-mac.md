@@ -211,7 +211,9 @@ See [the process table and its signals](../crates/system/src/lib.rs),
   provider endpoint, GitHub and SSH settings), not the entire daemon environment.
   Claude and Codex receive `ALONDRA_WAIT_FILE`, the path to their own host's `wait.json`;
   commands can inherit it to report a wait. Without it the reporting command does nothing.
-  `node_environment` can add variables; their values may persist in host ownership records.
+  `node_environment` and the variables a node's MCP servers name can add to it, never replace a value
+  it already has nor set one that picks or signs in the node's own account; their values may persist in
+  host ownership records.
   Claude nodes get `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` and `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m`,
   which set how long Anthropic keeps their prompt cache.
   The orchestrator's Claude batches get `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` too, since each batch resumes
