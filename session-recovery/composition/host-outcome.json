@@ -2,10 +2,20 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6c36c5fe0ce471158f145aa37ad0dfa9",
+      "fingerprint": "78704c79f8bd2be333e5cd564de939e1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/cut-replacement-goes-on",
+          "digest": "7deec863c5cd055b1431654bfb275b32fd7e0573e851bbf3357091f42f09830b"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/end-names-its-cause",
+          "digest": "d352e8f8a5ee55e238b30686abdfdd4d86917221bed92ccd835944cfa71baec8"
+        },
         {
           "role": "child",
           "id": "session-recovery/host-outcome/exit-without-result-is-a-failure",
@@ -15,6 +25,11 @@
           "role": "child",
           "id": "session-recovery/host-outcome/gone-process-is-dead",
           "digest": "caaeacbd59e2b4fbe55ebdd33974964aeb3a3a050709085dedbc204b6a0fcb58"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/message-before-the-takeover",
+          "digest": "52b330c61556a61d158222adb87a3bf2f431ea620fd00cc6f540e5b3115804ac"
         },
         {
           "role": "child",
@@ -38,8 +53,18 @@
         },
         {
           "role": "child",
+          "id": "session-recovery/host-outcome/session-cut-before-it-opened",
+          "digest": "1bdbf314c25626631bee7af51ed5d8f699b8599dee171f8b3642af8adf668de5"
+        },
+        {
+          "role": "child",
           "id": "session-recovery/host-outcome/speaking-resets",
           "digest": "fae03d71efdb9305233617d60c89fbdc4417753455b4aed3d089905ce27fb8c0"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/host-outcome/try-again-before-the-takeover",
+          "digest": "9fd0ea4595034aa219db210d7a2e9f61d29a7498276c3941958061cc8ba2c34a"
         },
         {
           "role": "child",
@@ -57,6 +82,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "6c36c5fe0ce471158f145aa37ad0dfa9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2132baaed309f3a24ab032f178f5e3aa",
