@@ -1,0 +1,130 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7ddcd3d185f2699de62c2d92cb6e2e53",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/phone-connection/card-connecting-dark-en.png 67e0df938600c09f75ee49964a173007",
+        "docs/captures/phone-connection/card-connecting-dark-es.png 0396a185acee8b2fc3bc71d7afc7c7ed",
+        "docs/captures/phone-connection/card-connecting-light-en.png 6572e624cb969d0c8d8c61a564f91cfe",
+        "docs/captures/phone-connection/card-connecting-light-es.png 4522f3ab4a37cc85eb139d9202d7adb5",
+        "docs/captures/phone-connection/card-current-dark-en.png 0fb476d6f7d9ce577d4d0d4f32a77dc8",
+        "docs/captures/phone-connection/card-current-light-en.png 43e41bc916121d2e8d848ef0a1ba98aa",
+        "docs/captures/phone-connection/tasks-connecting-light-en.png 9f02c72251619ab2cb24575c00c4ce63",
+        "docs/captures/phone-connection/tasks-connecting-light-es.png 03d81a00b5480c9e224c5fdc5faaf49a",
+        "docs/captures/phone-connection/waiting-connecting-before-light-en.png 87489da941a8ee74158c9e4452e3d54b",
+        "docs/captures/phone-connection/waiting-connecting-dark-en.png 894e2d27a0341e11e894e651f9dfd2cb",
+        "docs/captures/phone-connection/waiting-connecting-dark-es.png bd40ea65a2e9bdd7d6d7f8c4c6dc1ba4",
+        "docs/captures/phone-connection/waiting-connecting-light-en.png 9121113aeab8429c3ac11cec7ced0332",
+        "docs/captures/phone-connection/waiting-connecting-light-es.png 8f09c0f2df54181a73eca6fbe326f70c",
+        "docs/captures/phone-connection/waiting-current-dark-en.png 101fd58e5462021af404f320520d912e",
+        "docs/captures/phone-connection/waiting-current-light-en.png 84361b562926baa100e87e3bdd72b84f",
+        "docs/captures/phone-connection/waiting-updating-light-en.png 69ec795829c90cd28f77658e507d9985",
+        "docs/captures/phone-connection/waiting-updating-light-es.png 25055db026cbcaf347f6a24b35b37c1f"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "de58774b6b02d1059459c9aea4b30ebf"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/card-connecting-dark-en.png",
+          "digest": "67e0df938600c09f75ee49964a173007"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/card-connecting-dark-es.png",
+          "digest": "0396a185acee8b2fc3bc71d7afc7c7ed"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/card-connecting-light-en.png",
+          "digest": "6572e624cb969d0c8d8c61a564f91cfe"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/card-connecting-light-es.png",
+          "digest": "4522f3ab4a37cc85eb139d9202d7adb5"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/card-current-dark-en.png",
+          "digest": "0fb476d6f7d9ce577d4d0d4f32a77dc8"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/card-current-light-en.png",
+          "digest": "43e41bc916121d2e8d848ef0a1ba98aa"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/tasks-connecting-light-en.png",
+          "digest": "9f02c72251619ab2cb24575c00c4ce63"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/tasks-connecting-light-es.png",
+          "digest": "03d81a00b5480c9e224c5fdc5faaf49a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/waiting-connecting-before-light-en.png",
+          "digest": "87489da941a8ee74158c9e4452e3d54b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/waiting-connecting-dark-en.png",
+          "digest": "894e2d27a0341e11e894e651f9dfd2cb"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/waiting-connecting-dark-es.png",
+          "digest": "bd40ea65a2e9bdd7d6d7f8c4c6dc1ba4"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/waiting-connecting-light-en.png",
+          "digest": "9121113aeab8429c3ac11cec7ced0332"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/waiting-connecting-light-es.png",
+          "digest": "8f09c0f2df54181a73eca6fbe326f70c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/waiting-current-dark-en.png",
+          "digest": "101fd58e5462021af404f320520d912e"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/waiting-current-light-en.png",
+          "digest": "84361b562926baa100e87e3bdd72b84f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/waiting-updating-light-en.png",
+          "digest": "69ec795829c90cd28f77658e507d9985"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/phone-connection/waiting-updating-light-es.png",
+          "digest": "25055db026cbcaf347f6a24b35b37c1f"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "68e83e0179ed8a244f4ce3c884199ca3"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
