@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0f207ea9203a0b57e14e055ee35ff26d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/each-finish-told-once",
+          "digest": "3154bdcc390f44684fde05cd5481c850ad5e52c15b3432db53ca7732b28a0b64"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/failed-checks-wake-the-node",
+          "digest": "4995d0d0138bd792637f8e9bb9267cfb66bc6827d322719eec9300233f2ff99b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/kept-while-busy-or-waiting",
+          "digest": "0be6c8a5f0cc8cb16f3a79a3506df72a26becf35c7be4e0347a92079d203ce94"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/old-news-is-dropped",
+          "digest": "c946140b3b649eb1de05b6a5e3b439700fc96b8fab578e0c6368c2dca5c13bc1"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/optional-failure-delivers",
+          "digest": "09ac272c09447f9ba36a41728ef86c52fcd9cce37a8d12a71a28032b7112eb11"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/passed-checks-wake-the-node",
+          "digest": "a629b557294ce737ecbfe94e4a924fc1b338a1da955ded59630040483ace82ae"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/restart-neither-loses-nor-repeats",
+          "digest": "1f04d85146fff0b1781c9decddeb9cf25b12e5c134a8f7ac42c6366486645f0d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/row-says-the-failure",
+          "digest": "b9a6a3840cbabb2a85bf69fd646883f259382da1a784bd26e810045d1ca4db7b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/row-stops-saying-it",
+          "digest": "06084973fc54c0b0564dee0f07ea0ccae753e39730772a5919f70c4265961bbf"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/sent-back-carries-the-failure",
+          "digest": "6f018abe2c4e81144462c1c87354f4d69ce83ba5ba1105e03346f4e3bd4743fd"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/several-pull-requests-one-turn",
+          "digest": "a2b6d4ffc35c549e2b00676a31e072fb2f971e73f201f0dc0e8634d9f5fd66b6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/told-after-the-running-turn",
+          "digest": "f5f76d29bb357c701ec067182a8a74319ad4e45ba26b04476ae90dece4ec9ce6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/finished-checks/validation-wakes-nobody",
+          "digest": "62102e72e94d2089f58bdb229e3ba7247b0ff04f8b641c49da528329d520a35f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
