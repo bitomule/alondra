@@ -42,6 +42,10 @@ Read this before you plan a change to this repository. The core rules are in
   bytes it had uploaded. `deploy/brew/release.sh <version>` makes a whole release on the maintainer's
   Mac, only in reserve, and refuses to run inside GitHub Actions. `docs/releasing.md` has the flow, the
   secrets and their rotation.
+- A release made on the Mac also publishes the TestFlight beta of the apps when they changed. Before it, run
+  `make beta-status` and, when a beta is due, write its notes for `--beta-notes`. **Exit 3 means the release is
+  published and the beta is not**: tell the maintainer with a card that has the reason `release.sh` printed,
+  never only in your last message.
 - `ci-release.py --dry-run` goes through every step but the upload, the tag and the publication and
   reports its seconds; a pull request that changes the release files runs it with no secret.
 - A maintainer may manually dispatch the same read-only checks to probe runners and timings.

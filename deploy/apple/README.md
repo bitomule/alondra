@@ -1,9 +1,14 @@
 <!-- implements: apple-beta -->
 # Apple apps: TestFlight betas
 
-Betas of the iOS and Mac apps go out with the `/beta` skill
-(`~/.claude/skills/beta`, script `scripts/beta.sh`), run from a clean, up-to-date
-`main`. The skill reads its settings from the `Makefile`:
+A release made on the maintainer's Mac publishes a beta of the iOS and Mac apps when
+they changed since the last one ([releasing](../../docs/releasing.md)). `make beta`
+does the same without a release, and `make beta-status` only says whether one is due.
+Both are `deploy/apple/beta.py`, which raises the build number on `main` from a
+temporary clone and runs there the script of the `/beta` skill
+(`~/.claude/skills/beta/scripts/beta.sh`, or the path in `ALONDRA_BETA_SCRIPT`).
+`/beta` also works by hand, from a clean, up-to-date `main`. The skill reads its
+settings from the `Makefile`:
 
 | Variable | Value | Meaning |
 | --- | --- | --- |
@@ -41,7 +46,7 @@ included.
 - Raise `version` by hand, in a reviewed PR.
 - Never edit `build_number`: `make increment-version` bumps it, commits
   `🔖 Release <version> (<build>)` and tags `v<version>-<build>`; `/beta` then
-  raises it further if App Store Connect is ahead.
+  raises it further if App Store Connect is ahead. `NEW_BUILD=<n>` picks the number.
 
 The app version is independent from the daemon's. Builds up to iOS 36 / Mac 12
 were uploaded with the daemon version (up to 0.2.49), so the apps restart at 0.3.0.
@@ -54,7 +59,8 @@ higher one installed. `make increment-version` and `make build-release` both run
 ## Release notes
 
 `/beta` writes `.beta_notes` in the repo root before the run and deletes it after.
-It is never committed. Each section name is the App Store Connect locale:
+It is never committed. `release.sh --beta-notes <file>` and `make beta NOTES=<file>`
+take a file with the same format. Each section name is the App Store Connect locale:
 
 ```text
 [en-US]
@@ -106,7 +112,7 @@ checks identities and profiles without building.
 ## Tests
 
 ```sh
-bazelisk test //deploy/apple:prepare_test //deploy/apple:version_guard_test
+bazelisk test //deploy/apple/...
 ```
 
 They exercise the packaging gates with real plist and ZIP fixtures and the version

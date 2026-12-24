@@ -136,6 +136,7 @@ class LocalReleaseTests(unittest.TestCase):
         patch.object(l, 'ROOT', self.root).start()
         patch.object(l, 'worktree_lock_state', return_value=(False, False)).start()
         patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}).start()
+        patch.object(l, 'apple_beta').start()
         self.listing = patch.object(l, 'spec_listing', return_value={'items': []})
         self.listing.start()
 
