@@ -78,6 +78,11 @@ pub trait SpecWorktrees: Send + Sync {
     fn probata_proposal(&self, _root: &Path, _changes: &SpecFiles) -> Result<Vec<ProbataProblem>, String> {
         Err("nothing here reads Probata specs".into())
     }
+    /// What Probata's views say of the specs of `rev`, checked out at `root`, with `draft` over
+    /// them, or the errors that keep Probata from reading them. Nothing is written.
+    fn probata_views(&self, _root: &Path, _rev: &str, _draft: &[(String, Option<String>)], _only: Option<&str>) -> Result<serde_json::Value, String> {
+        Err("nothing here reads Probata specs".into())
+    }
     /// The bytes of the settings file at `root`, `None` when it has none.
     fn settings(&self, root: &Path) -> Result<Option<Vec<u8>>, String>;
     /// The bytes of the file at `path` of the worktree at `root` as it is on disk, at most `limit`

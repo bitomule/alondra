@@ -7,6 +7,7 @@ use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataCheck, Probat
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use alondra_spec_cli::changed_files::{files_of, marks, uncovered};
 use probata::{ledger, model::Model, rules, verify, Source, Workspace};
+use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -451,6 +452,45 @@ pub(crate) fn proposal(root: &Path, changes: &SpecFiles) -> Result<Vec<ProbataPr
     let base = if folder[0].is_dir() { Source::Commit("HEAD") } else { Source::Folder };
     let workspace = probata::read(&Source::Proposed { base: &base, files: &files }, &folder, root)?;
     Ok(problems(root, &workspace, true))
+}
+
+/// Probata's views of the specs of the commit `rev`, checked out at `root`, with `draft` over
+/// them and every item marked against that commit; the errors instead when it cannot read them.
+/// Files are named from the worktree.
+// implements: spec-summaries
+pub(crate) fn views(root: &Path, rev: &str, draft: &[(String, Option<String>)], only: Option<&str>) -> Result<Value, String> {
+    let settings = settings(&Commit::of(root, rev)?)?;
+    let folder: [PathBuf; 1] = [root.join(&settings.specs.dir)];
+    let specs = format!("{}/", settings.specs.dir.trim_end_matches('/'));
+    let files: Vec<(String, Option<String>)> = draft.iter()
+        .filter(|(path, _)| path.starts_with(&specs))
+        .map(|(path, text)| (root.join(path).display().to_string(), text.clone()))
+        .collect();
+    let base = if folder[0].is_dir() { Source::Commit(rev) } else { Source::Folder };
+    let workspace = probata::read(&Source::Proposed { base: &base, files: &files }, &folder, root)?;
+    let found: Vec<Value> = workspace.errors().chain(workspace.diags.iter().filter(|found| found.code == NOT_A_SPEC))
+        .map(|found| json!({ "file": found.file, "line": found.pos.line, "code": found.code, "message": found.message }))
+        .collect();
+    let mut answer = if found.is_empty() {
+        let committed = probata::changes::baseline(rev, &folder)?;
+        let mut answer = probata::view::views_against(&workspace.model, only, Some(&committed), None);
+        answer["problems"] = json!([]);
+        answer
+    } else {
+        json!({ "schema": probata::view::SCHEMA, "components": [], "views": [], "problems": found })
+    };
+    named_from(&mut answer, &format!("{}/", root.display()));
+    Ok(answer)
+}
+
+/// Takes the folder of the worktree out of every file `value` names.
+fn named_from(value: &mut Value, root: &str) {
+    match value {
+        Value::String(text) if text.contains(root) => *text = text.replace(root, ""),
+        Value::Array(items) => items.iter_mut().for_each(|item| named_from(item, root)),
+        Value::Object(fields) => fields.values_mut().for_each(|field| named_from(field, root)),
+        _ => {}
+    }
 }
 
 #[cfg(test)]
