@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9eeba794ad732ef46a2f19b410db7c41",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "deploy/apple/BUILD.bazel",
+          "digest": "8f1d34caefd465058ca255679ec36c93"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/apple/README.md",
+          "digest": "debe241921f9504d6b0b2be8b811b7b5"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/apple/increment_version_test.sh",
+          "digest": "c7a74d6044df7408eb8f68d19011f4ad"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/apple/version_guard.py",
+          "digest": "f4eeceb45a2d09ebe18b60196147564e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "9f6a399b2153632d7a3cb14455f3a786"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "deploy/apple/test_version_guard.py",
+          "digest": "cd9b136d12c0a55bdb27eef62e64473e"
+        }
+      ]
+    }
+  ]
+}

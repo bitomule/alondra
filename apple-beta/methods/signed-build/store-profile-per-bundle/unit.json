@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "42aa1464c79bc3f8bafcce0a613c89a8",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "deploy/apple/BUILD.bazel",
+          "digest": "8f1d34caefd465058ca255679ec36c93"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/apple/README.md",
+          "digest": "debe241921f9504d6b0b2be8b811b7b5"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/apple/prepare.py",
+          "digest": "211e6d944a3afbf4e3eaa69eee6d6666"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "b7d39f0a887b465904be23939df55e40"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "deploy/apple/test_prepare.py",
+          "digest": "5f1e37527b2c021b44ead4655df6cc37"
+        }
+      ]
+    }
+  ]
+}
