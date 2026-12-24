@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "12e1cdedfeea5e528042c1d54045f56f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "metrics-report/estimated-costs/averages-include-them",
+          "digest": "80435dca428082ba65a8b8868610d9e88a8f8a283203ca94cd695078cfac6f15"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/estimated-costs/json-gains-a-field",
+          "digest": "096f0e909011b4c5a99070acde25044fcefcff5d684dffd9476e1732bdd84853"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/estimated-costs/kept-by-week",
+          "digest": "033588a64d7286644264b929c2e6ca5ed847eb6e3ce823effce1d572d3343b84"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/estimated-costs/model-row-is-marked",
+          "digest": "4d4bcf837e5b6dfad292dd51c2c43cce541843b7a13bf1ad54c91ccc992d46f8"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/estimated-costs/nothing-estimated",
+          "digest": "1db5ee9e27a01bd54380ad0cba087e190d67b9f3e2deb93f084d866fa613bb4a"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/estimated-costs/orchestrator-on-codex",
+          "digest": "80a488946aefb231ee216300e2f2eca6ce6e2be678d569beb80f3c2273197b51"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/estimated-costs/total-says-its-estimated-part",
+          "digest": "12dcb0a715c8e379df54910c33e094d7a44b17fcfe9e925b95f658d38f334d7b"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
