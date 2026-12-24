@@ -42,7 +42,7 @@ pub async fn pass(domain: &Arc<dyn Runtime>, moves: &mut Moves) -> usize {
     let worktrees = domain.ports().worktrees();
     let state = domain.state();
     let waiting: Vec<TaskId> = state.tasks.values()
-        .filter(|task| !task.over() && !task.ending() && !state.in_cleanup(task) && !state.node_closing(task)
+        .filter(|task| !task.over() && !task.ending() && (!state.in_cleanup(task) || state.post_merge_owed(task)) && !state.node_closing(task)
             && to_move(&state, task, &root, &*worktrees).next().is_some() && !state.commands_use_worktree(&task.id))
         .map(|task| task.id.clone()).collect();
     moves.0.retain(|task, _| waiting.contains(task));
