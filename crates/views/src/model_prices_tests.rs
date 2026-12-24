@@ -98,7 +98,7 @@ fn what_an_update_changed_is_listed_with_its_day() {
     assert_eq!(notices(section(&empty, "changes")), ["Nothing has changed yet"]);
 }
 
-// spec: settings-screen/models-and-prices/your-price-is-wrong [unit]
+// spec: model-catalog/prices/your-price-is-wrong [unit]
 #[test]
 fn a_mistake_in_the_users_file_is_said() {
     for (file, said) in [

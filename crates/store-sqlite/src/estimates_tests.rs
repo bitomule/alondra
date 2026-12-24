@@ -131,6 +131,27 @@ fn a_task_with_no_price_gets_its_cost_with_the_first_one() {
     assert_eq!(cost(&conn, "usage_sessions", "t"), Some(3_000_000));
 }
 
+// spec: model-catalog/estimated-cost/no-price-after-90-days [unit]
+#[test]
+fn a_task_added_up_into_its_week_keeps_no_price() {
+    let fixture = crate::testing::Fixture::new();
+    let mut store = crate::DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    store.conn.execute(
+        "INSERT INTO task_metrics(task_id,project,outcome,finished_at,clean,change_rounds,reviewer_rounds,interventions,reopened,relaunched,work_ms,waiting_user_ms,queued_ms,blocked_ms,measured,sessions,steps,subagent_steps,looks,polls,pr_merged,folded_revision)
+         VALUES('t','p','done',?1,1,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,1)",
+        params![109 * DAY],
+    ).unwrap();
+    folded(&store.conn, "t");
+    let tx = store.conn.transaction().unwrap();
+    assert_eq!(super::super::metrics_fold::tasks_into_weeks(&tx, 200 * DAY, 100).unwrap(), 1);
+    tx.commit().unwrap();
+    let before = report_of(&store);
+    assert_eq!(store.fix_estimates(&sol(2.0)).unwrap(), 0);
+    let after = report_of(&store);
+    assert_eq!((after.figures.sums.cost_micros, after.figures.sums.costed, after.estimated_cost_micros), (before.figures.sums.cost_micros, 0, 0));
+    assert_eq!(after.figures.sums.tokens.total(), 20_500_000);
+}
+
 #[test]
 fn the_days_of_the_orchestrator_are_estimated_and_those_of_ended_tasks_are_not() {
     let conn = connection();
