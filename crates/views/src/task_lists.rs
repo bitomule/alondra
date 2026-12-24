@@ -178,15 +178,12 @@ fn listed_active<'a>(domain: &'a DomainState, buckets: &BTreeMap<&RequestId, Buc
 }
 
 /// Where a task goes inside its block: what needs the user longest waiting first; what works most recently active
-/// first; the queue by its place, then the rest most recent first.
+/// first; the queue by its place, whatever else its row says, then the rest most recent first.
 fn order_of(presentation: &task_state::Presentation) -> Order {
-    order(presentation.block(), presentation.queue(), presentation.since().map(str::to_owned))
-}
-
-fn order(block: Block, queue: Option<usize>, at: Option<String>) -> Order {
-    match (block, queue) {
+    let at = presentation.since().map(str::to_owned);
+    match (presentation.block(), presentation.queue()) {
         (Block::ForYou, _) => (0, 0, at.unwrap_or_else(|| "~".into()), Reverse(String::new())),
-        (Block::Waiting, Some(place)) => (0, place, String::new(), Reverse(String::new())),
+        (_, Some(place)) if presentation.tally() == Tally::Queued => (0, place, String::new(), Reverse(String::new())),
         _ => (1, 0, String::new(), Reverse(at.unwrap_or_default())),
     }
 }

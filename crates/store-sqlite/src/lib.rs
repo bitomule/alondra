@@ -78,6 +78,9 @@ const TASK_ACCOUNTS: &str = "CREATE TABLE IF NOT EXISTS task_accounts(task_id TE
 /// What GitHub last said of merging each PR, for the head it names; created on every open like task_models.
 const BRANCH_REFRESHES: &str = "CREATE TABLE IF NOT EXISTS branch_refreshes(pr_id TEXT PRIMARY KEY, from_head TEXT NOT NULL CHECK(length(from_head)>0), to_head TEXT NOT NULL CHECK(length(to_head)>0), state TEXT NOT NULL CHECK(state IN ('planned','pushed','settled','dropped')));";
 const MERGE_VERDICTS: &str = "CREATE TABLE IF NOT EXISTS merge_verdicts(pr_id TEXT PRIMARY KEY, head TEXT NOT NULL CHECK(length(head)>0), verdict TEXT NOT NULL CHECK(json_valid(verdict)));";
+/// The checks of each PR as last read for the head they name, and whether its node was told that they
+/// finished; created on every open like task_models.
+const PR_CHECKS: &str = "CREATE TABLE IF NOT EXISTS pr_checks(pr_id TEXT PRIMARY KEY, head TEXT NOT NULL CHECK(length(head)>0), checks TEXT NOT NULL CHECK(json_valid(checks)));";
 const TASK_USER_INPUTS: &str = "CREATE TABLE IF NOT EXISTS task_user_inputs(task_id TEXT PRIMARY KEY REFERENCES tasks(id), inputs TEXT NOT NULL CHECK(json_valid(inputs)));";
 /// The project each Task belongs to, set when it was created; created on every open like task_models.
 /// The task each task carries on, in the same request.
@@ -215,6 +218,16 @@ const TASK_PRIORITIES: &str = "CREATE TABLE IF NOT EXISTS task_priorities(\
 const TASK_QUEUE_PAUSES: &str = "CREATE TABLE IF NOT EXISTS task_queue_pauses(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
  since INTEGER NOT NULL);";
+/// The host of a task and the turn it waits for in the gate, kept beside the task;
+/// created on every open like task_relations.
+const TASK_SLOTS: &str = "CREATE TABLE IF NOT EXISTS task_slots(\
+ task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
+ slot TEXT NOT NULL);";
+/// The hosts of a task that failed since one of them last gave a result; created on every open like
+/// task_relations.
+const TASK_HOST_FAILURES: &str = "CREATE TABLE IF NOT EXISTS task_host_failures(\
+ task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
+ failures TEXT NOT NULL);";
 /// How many times a task's node stopped since the task last moved on, and how the task closed
 /// when it kept stopping; created on every open like task_relations.
 const TASK_STALLS: &str = "CREATE TABLE IF NOT EXISTS task_stalls(\
@@ -340,7 +353,7 @@ const TASK_WORKTREE_RECORDS: &str = "CREATE TABLE IF NOT EXISTS task_worktree_re
  origin TEXT NOT NULL CHECK(origin IN('task','inherited','subagent','entered')),\
  branch TEXT,\
  discard INTEGER NOT NULL CHECK(discard IN(0,1)),\
- end TEXT CHECK(end IS NULL OR end IN('removed','kept_by_user','users_own','handed_over','released_while_idle')),\
+ end TEXT CHECK(end IS NULL OR end IN('removed','kept_by_user','users_own','handed_over','released_while_idle','left_locked')),\
  PRIMARY KEY(task_id,path));";
 /// What the user allowed for the rest of each open task, by the permission card it was allowed on.
 const TASK_GRANTS: &str = "CREATE TABLE IF NOT EXISTS task_permission_grants(\
@@ -720,6 +733,7 @@ impl DomainStore {
         tx.execute_batch(TASK_CREATIONS)?;
         tx.execute_batch(TASK_USER_INPUTS)?;
         tx.execute_batch(MERGE_VERDICTS)?;
+        tx.execute_batch(PR_CHECKS)?;
         tx.execute_batch(BRANCH_REFRESHES)?;
         tx.execute_batch(NODE_LAST_WORDS)?;
         tx.execute_batch(STOPPED_NODES)?;
@@ -766,6 +780,8 @@ impl DomainStore {
         tx.execute_batch(TASK_MERGED_ENDS)?;
         tx.execute_batch(TASK_PRIORITIES)?;
         tx.execute_batch(TASK_QUEUE_PAUSES)?;
+        tx.execute_batch(TASK_SLOTS)?;
+        tx.execute_batch(TASK_HOST_FAILURES)?;
         tx.execute_batch(TASK_STALLS)?;
         tx.execute_batch(TASK_OPEN_PRS)?;
         tx.execute_batch(TASK_RELEASED_NODES)?;

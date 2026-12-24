@@ -22,7 +22,7 @@ use recheck::{Recheck, chosen};
 pub mod contradiction;
 pub use contradiction::{ContradictionRecord, HostReport, NativeRecord, OwnerEndCause, RecoveryRecord, UnappliedEvidence};
 pub use stall::{STALL_ATTEMPTS, STALL_CLOSE, STALL_INSTRUCT, STALL_TEXT_MAX, STALLED_PREFIX, UNSETTLED_RESPONDER, StallOutcome, UNSETTLED_AFTER_MERGE, UNSETTLED_DELIVERY, UNSETTLED_INSTRUCT, NOT_VALIDATED_RESULT, REVIEWED_AS_IS, STOPPED_CANCEL, STOPPED_GO_ON, STOPPED_REVIEW_AS_IS, is_stall_case, is_stopped_card, stalled_card_id};
-pub(in crate) use stall::{stalled_before, stalled_in_place_of};
+pub(in crate) use stall::{stall_case, stalled_before, stalled_in_place_of};
 pub mod turn_result;
 pub use turn_result::TurnResult;
 pub use plan_review::{PLAN_REVIEW_KEEP_PLANS, PLAN_REVIEW_PROBLEM_PREFIX, PLAN_REVIEW_REMIND, PlanReviewProblem};
@@ -413,6 +413,10 @@ and the task is in progress again. When the work is ready, present your result a
 pub fn delivery_withdrawn_base_moved(number: u64, base: &str) -> String {
     format!("Pull request #{number} now targets {base}, a branch your final delivery was not validated against, so that delivery was withdrawn \
 and the task is in progress again. Present your result again so its commit is read against that branch.")
+}
+pub fn opened_after_acceptance(number: u64) -> String {
+    format!("You opened pull request #{number} after the user accepted your result, so nobody reviewed it and the task \
+is in progress again. Present your final result with that pull request, or close it on GitHub if the work does not need it.")
 }
 pub fn delivery_replaced() -> String {
     "Your new final delivery replaces the one you presented before, which was withdrawn. Nothing else is needed \
@@ -1771,6 +1775,7 @@ impl DomainState {
             | Command::ReviseSpecs { task_id, .. }
             | Command::RecordSpecSettings { task_id, .. }
             | Command::RecordSpecsWritten { task_id, .. }
+            | Command::RecordSpecsUnwritten { task_id, .. }
             | Command::RequestSpecChange { task_id, .. }
             | Command::ProposeAmendment { task_id, .. }
             | Command::ProposeDecision { task_id, .. }
@@ -1790,6 +1795,9 @@ impl DomainState {
             | Command::RecordUnappliedEvidence { task_id, .. }
             | Command::RecordHostState { task_id, .. }
             | Command::RecordOwnerEnded { task_id, .. }
+            | Command::RecordHostStarted { task_id, .. }
+            | Command::RecordHostExited { task_id, .. }
+            | Command::GrantSlot { task_id }
             | Command::RecordForceUnapplied { task_id, .. }
             | Command::RecordProviderIdle { task_id, .. }
             | Command::RecordInterruptAccepted { task_id, .. }
@@ -1867,6 +1875,7 @@ impl DomainState {
             ),
             Command::ObservePrState { pr_id, .. }
             | Command::ObserveMergeVerdict { pr_id, .. }
+            | Command::ObservePrChecks { pr_id, .. }
             | Command::RecordBranchRefresh { pr_id, .. }
             | Command::SettleBranchRefresh { pr_id }
             | Command::DropBranchRefresh { pr_id }

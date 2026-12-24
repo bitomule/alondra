@@ -9,6 +9,10 @@ the volume keeps worktrees inside the repository. `alondra doctor` names every o
 worktree is outside the configured folder. Worktrees that open tasks already had elsewhere are moved
 there, as the next section says.
 
+Claude Code also makes worktrees of its own, for an isolated subagent or when an agent enters a new
+worktree. In a task, the node plugin hands that to Alondra, which makes it in the same folder, beside
+the task's, and records it as the task's.
+
 ## Moving the worktrees that already exist
 <!-- section: worktree-volume.existing-worktrees-overview explains: worktree-volume.existing-worktrees, decision:a-worktree-moves-while-no-agent-has-it -->
 

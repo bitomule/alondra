@@ -54,8 +54,8 @@ struct State {
     /// none is one its default branch holds.
     tips: BTreeMap<PathBuf, String>,
     next_commit: u64,
-    /// The checkouts locked for an open task, by their key, and the task each lock names.
-    locked: BTreeMap<PathBuf, String>,
+    /// The locked checkouts, by their key.
+    locked: BTreeMap<PathBuf, Lock>,
     /// Why the worktrees whose copy fails cannot be copied, by their top.
     uncopyable: BTreeMap<PathBuf, String>,
     /// What happens while the worktree at each top is copied.
@@ -64,6 +64,15 @@ struct State {
     originals_stay: BTreeSet<PathBuf>,
     /// The worktrees copied so far, in order.
     copied: Vec<PathBuf>,
+}
+
+/// Who locked a worktree.
+#[derive(Clone, PartialEq)]
+enum Lock {
+    /// Alondra, for the open task it names.
+    Task(String),
+    /// Another program, with its reason.
+    Other(String),
 }
 
 /// A file of this name in a folder makes git impossible to launch anywhere under it.
@@ -178,10 +187,10 @@ impl Worktrees {
         })
     }
 
-    /// The task's worktree `original` was in, now gone or broken, named `slug`: in its repository's
-    /// `.claude/worktrees`, or in a worktrees folder beside the record of its repository.
-    fn lost(&self, original: &Path, slug: &str) -> Option<(PathBuf, PathBuf, Option<Repository>)> {
-        let worktree = original.ancestors().find(|path| path.file_name().is_some_and(|name| name == slug))?;
+    /// The worktree `original` was in, now gone or broken: in its repository's `.claude/worktrees`, or
+    /// in a worktrees folder beside the record of its repository.
+    fn lost(&self, original: &Path) -> Option<(PathBuf, PathBuf, Option<Repository>)> {
+        let worktree = original.ancestors().find(|path| path.parent().is_some_and(|parent| parent.ends_with(".claude/worktrees")) || self.stored(path).is_some())?;
         if worktree.exists() && !self.is_broken(worktree) {
             return None;
         }
@@ -208,21 +217,42 @@ fn state() -> std::sync::MutexGuard<'static, State> {
     STATE.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Whether the worktree at `top` is locked for its open task.
+/// Whether the worktree at `top` is locked, for its open task or by another program.
 pub fn is_locked(top: &Path) -> bool {
     linked_top(top).is_some_and(|top| state().locked.contains_key(&key(&top)))
 }
 
-/// Locks the worktree at `top` as another program does.
-pub fn lock_by_other(top: &Path) {
+/// Locks the worktree at `top` with `reason`, as another program does.
+pub fn lock_by_other(top: &Path, reason: &str) {
     if let Some(top) = linked_top(top) {
-        state().locked.insert(key(&top), "another program".into());
+        state().locked.insert(key(&top), Lock::Other(reason.to_owned()));
+    }
+}
+
+/// Takes off the lock another program put on the worktree at `top`.
+pub fn unlock_by_other(top: &Path) {
+    if let Some(top) = linked_top(top) {
+        let mut state = state();
+        if matches!(state.locked.get(&key(&top)), Some(Lock::Other(_))) {
+            state.locked.remove(&key(&top));
+        }
+    }
+}
+
+/// The reason another program locked the worktree at `top` with, while it does.
+pub fn reason_of_other(top: &Path) -> Option<String> {
+    match state().locked.get(&key(&linked_top(top)?))? {
+        Lock::Other(reason) => Some(reason.clone()),
+        Lock::Task(_) => None,
     }
 }
 
 /// The task the lock of the worktree at `top` names, when it is locked.
 pub fn locked_for(top: &Path) -> Option<String> {
-    linked_top(top).and_then(|top| state().locked.get(&key(&top)).cloned())
+    match state().locked.get(&key(&linked_top(top)?))? {
+        Lock::Task(task) => Some(task.clone()),
+        Lock::Other(_) => None,
+    }
 }
 
 /// How many of the worktrees of the repository whose checkout is `repository` are locked for an
@@ -422,6 +452,13 @@ pub mod testing {
         let remote = repository.join(".git/refs/remotes/origin");
         std::fs::create_dir_all(&remote).unwrap();
         std::fs::write(remote.join(format!("worktree-{slug}")), "c2\n").unwrap();
+    }
+
+    /// The branch of the worktree at `worktree` is gone from its repository and from the remote.
+    pub fn branch_is_gone(worktree: &Path) {
+        let repository = super::repository_of(&super::linked_top(worktree).expect("a linked worktree")).expect("its repository");
+        let name = worktree.file_name().unwrap().to_string_lossy().into_owned();
+        super::state().branches.remove(&(super::canonical(&repository), name));
     }
 
     /// The next deletion of the worktree at `worktree` cannot delete every file of it.
@@ -663,6 +700,25 @@ impl Port for Worktrees {
         })
     }
 
+    fn isolate_subagent<'a>(&'a self, cwd: &'a Path, task: &'a str, name: &'a str, _from_head: bool, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<PathBuf, LaunchError>> {
+        answer(async move {
+            let top = linked_top(cwd).or_else(|| main_top(cwd)).ok_or_else(|| format!("{} is not in a git repository", cwd.display()))?;
+            let repository = repository_of(&top).ok_or_else(|| format!("{} has no repository", top.display()))?;
+            let dir = match root {
+                Some(root) => root.path.join(repository.file_name().unwrap_or_default()).join(format!("{}--{name}", alondra_engine_ports::worktrees::slug(task))),
+                None => repository.join(".claude/worktrees").join(name),
+            };
+            if !dir.exists() {
+                make_worktree(&repository, &dir)?;
+            }
+            if let (Some(root), Some(folder)) = (root, dir.parent()) {
+                let record = Repository { repository, root: root.clone() };
+                std::fs::write(folder.join(RECORD), serde_json::to_vec(&record).map_err(|why| why.to_string())?).map_err(|why| why.to_string())?;
+            }
+            Ok(dir)
+        })
+    }
+
     fn release_task_worktree<'a>(&'a self, dir: &'a Path, slug: &'a str, remove: bool) -> Git<'a, Result<TaskWorktree, String>> {
         answer(async move { self.release(dir, |top| top.file_name().is_some_and(|name| name == slug), false, remove) })
     }
@@ -740,8 +796,8 @@ impl Port for Worktrees {
                 }
                 let checked_out = self.state().checked_out.get(&path).cloned();
                 let branch = checked_out.or_else(|| Some(format!("worktree-{}", path.file_name()?.to_string_lossy())));
-                let locked = self.state().locked.contains_key(&key(&path));
-                listed.push(Listed { path, branch, main: false, locked });
+                let lock = self.state().locked.get(&key(&path)).cloned();
+                listed.push(Listed { path, branch, main: matches!(lock, Some(Lock::Other(_))), locked: lock.is_some() });
             }
             Ok(listed)
         })
@@ -914,7 +970,7 @@ impl Port for Worktrees {
                     return Ok((workplace, true));
                 }
             }
-            if let Some((repository, worktree, record)) = self.lost(original, slug) {
+            if let Some((repository, worktree, record)) = self.lost(original).filter(|(_, worktree, _)| worktree.file_name().is_some_and(|name| name == slug)) {
                 let name = worktree.file_name().unwrap_or_default().to_string_lossy().into_owned();
                 if self.state().branches.contains(&(canonical(&repository), name)) {
                     if let Some(record) = &record {
@@ -928,10 +984,14 @@ impl Port for Worktrees {
         })
     }
 
+    fn locked_by_another(&self, dir: &Path) -> bool {
+        linked_top(dir).is_some_and(|top| matches!(self.state().locked.get(&key(&top)), Some(Lock::Other(_))))
+    }
+
     fn lock<'a>(&'a self, dir: &'a Path, task: &'a str) -> Git<'a, ()> {
         answer(async move {
             if let Some(top) = linked_top(dir) {
-                self.state().locked.insert(key(&top), task.to_owned());
+                self.state().locked.entry(key(&top)).or_insert_with(|| Lock::Task(task.to_owned()));
             }
         })
     }
@@ -939,7 +999,10 @@ impl Port for Worktrees {
     fn unlock<'a>(&'a self, dir: &'a Path) -> Git<'a, ()> {
         answer(async move {
             if let Some(top) = linked_top(dir) {
-                self.state().locked.remove(&key(&top));
+                let mut state = self.state();
+                if matches!(state.locked.get(&key(&top)), Some(Lock::Task(_))) {
+                    state.locked.remove(&key(&top));
+                }
             }
         })
     }
@@ -950,9 +1013,28 @@ impl Port for Worktrees {
             && (!top.join(".git").exists() || leftover(top).exists()))
     }
 
+    fn replace<'a>(&'a self, lost: &'a Path, slug: &'a str, branch: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<(PathBuf, Recreated), LaunchError>> {
+        answer(async move {
+            let Some((repository, worktree, record)) = self.lost(lost) else {
+                return Err(LaunchError::Workspace(format!("the repository of {} is not known", lost.display())));
+            };
+            let name = worktree.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let branch = branch.map_or_else(|| format!("worktree-{name}"), str::to_owned);
+            let has_branch = self.state().branches.contains(&(canonical(&repository), name)) || repository.join(".git/refs/heads").join(&branch).is_file()
+                || repository.join(".git/refs/remotes/origin").join(&branch).is_file();
+            let root = root.cloned().or(record.map(|record| record.root));
+            let workplace = self.isolate(&repository, &format!("{slug}-reopened-{}", alondra_foundation::random_hex(4)), None, None, root.as_ref()).await?;
+            let new = workplace.dir().to_path_buf();
+            let mut state = self.state();
+            state.locked.insert(key(&new), Lock::Task(slug.to_owned()));
+            state.checked_out.insert(canonical(&new), branch);
+            Ok((new, if has_branch { Recreated::FromBranch } else { Recreated::FromBase("main".to_owned()) }))
+        })
+    }
+
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<Recreated, LaunchError>> {
         answer(async move {
-            let Some((repository, worktree, record)) = self.lost(original, slug) else {
+            let Some((repository, worktree, record)) = self.lost(original) else {
                 return Err(LaunchError::Workspace(format!("{} is not a work folder of {slug} that can be made again", original.display())));
             };
             if let Some(record) = &record {
@@ -983,7 +1065,7 @@ impl Port for Worktrees {
             }
             make_worktree(&repository, &worktree).map_err(LaunchError::Workspace)?;
             put_back(&worktree).map_err(broke)?;
-            self.state().locked.insert(key(&worktree), slug.to_owned());
+            self.state().locked.insert(key(&worktree), Lock::Task(slug.to_owned()));
             if let Some(branch) = branch {
                 self.state().checked_out.insert(canonical(&worktree), branch.to_owned());
             }

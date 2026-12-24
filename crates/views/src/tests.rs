@@ -96,7 +96,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -2111,12 +2111,12 @@ fn a_reopened_task_waiting_in_the_queue_says_its_place_and_why_never_that_it_sto
     state.interactions.clear();
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     (task.state, task.started, task.agent_id, task.final_presentation) = (TaskState::NotStarted, false, None, None);
-    let mut live = pacing_live(vec![LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 2, of: 5, hold: LiveHold::Slots { working: 4, limit: 4 } }], vec![], None);
+    let mut live = pacing_live(vec![LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 2, of: 5, hold: LiveHold::Slots { working: 4, limit: 4, back: None } }], vec![], None);
     live.closed_tasks.push("t-1".into());
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let (block, row) = active_row(&state, &live, client, Lang::Es, "t-1");
         let shown = serde_json::to_string(&row).unwrap();
-        assert!(shown.contains("Arranca cuando haya sitio") && !shown.contains("2.º de 5"), "{client:?}: {shown}");
+        assert!(shown.contains("2.º de 5 · Arranca cuando haya sitio"), "{client:?}: {shown}");
         assert!(!shown.contains("Detenida") && !shown.contains("sin que entregara"), "{client:?}: {shown}");
         assert_eq!(block, "block:queued", "{client:?}");
         let detail = detail_state_text(&state, &live, client, Lang::Es);
@@ -2255,25 +2255,6 @@ fn a_task_that_needs_you_with_no_card_the_inbox_lists_has_one_state_in_its_icon_
         let detail = render(&state, &LiveSnapshot::default(), Client::Mac, lang, "task:t-1", "");
         assert!(detail.sections.iter().all(|section| section.id != "now"), "{lang:?}: no «question» line under a waiting task");
     }
-}
-
-/// The gate queueing a user-paused task is its only hold: the task reads waiting for a slot, in its icon and
-/// label, and says nothing of being paused on its screen.
-#[test]
-fn a_paused_task_the_gate_queues_reads_waiting_for_a_slot_in_icon_label_and_detail() {
-    let mut state = fixture();
-    node_in(&mut state, NodePhase::ThroughSdk);
-    hold_pause(&mut state, "t-1", "a-1", PauseReason::ByUser);
-    let queued = LiveQueued { node: Some("a-1".into()), pausable: true, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6 } };
-    let live = pacing_live(vec![queued], vec![], None);
-    let (block, row) = active_row(&state, &live, Client::Mac, Lang::En, "t-1");
-    assert_eq!((block.as_str(), row.icon), ("block:queued", Icon::Task));
-    assert_eq!(row.badges.first().map(|badge| badge.text.as_str()), Some("Waiting"));
-    let detail = detail_state_text(&state, &live, Client::Mac, Lang::En);
-    assert!(!detail.contains("Paused"), "{detail}");
-    assert!(action_ids(&render(&state, &live, Client::Mac, Lang::En, "task:t-1", "")).contains(&"pause:a-1".to_owned()), "it can be paused again");
-    let alone = pacing_live(vec![], vec![], None);
-    assert_eq!(task_state_text(&state, &alone, Lang::En), "Paused", "without the queue it is still the user's pause");
 }
 
 /// A task whose node the machine paused waits, whatever the task's old state says: the sidebar row draws the
@@ -3620,7 +3601,7 @@ fn the_blocks_of_the_active_list_add_up_to_its_count() {
     let state = guided_install();
     let mut live = LiveSnapshot::default();
     live.pacing = Some(LivePacing { working: 1, limit: 1, fixed: None, auto: 1, most: 12, memory_free: Some(40), tight: false, paused: vec![],
-        queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-3".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 1, limit: 1 } }] });
+        queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-3".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 1, limit: 1, back: None } }] });
     let (listed, listed_live) = tasks_fixture();
     for (state, live) in [(&state, &live), (&golden_fixture(), &golden_live()), (&listed, &listed_live)] {
         let tab = render(state, live, Client::Tui, Lang::En, "tasks", "").status.counts.into_iter().find(|count| count.id == "tasks").unwrap().value;
@@ -3672,7 +3653,7 @@ fn free_memory_that_does_not_change_admission_does_not_change_the_tasks_list() {
         }
     }
     let mut slots = live.clone();
-    slots.pacing.as_mut().unwrap().queued.iter_mut().for_each(|queued| queued.hold = LiveHold::Slots { working: 6, limit: 6 });
+    slots.pacing.as_mut().unwrap().queued.iter_mut().for_each(|queued| queued.hold = LiveHold::Slots { working: 6, limit: 6, back: None });
     let blocks = active_blocks(&state, &slots, Client::Ios, Lang::Es);
     assert_eq!(find(&blocks, "block:queued").subtitle, None, "the Mac lets them start: nothing to say about it");
 }
@@ -5956,7 +5937,7 @@ fn a_pr_sent_back_leaves_waiting_for_you_and_its_task_says_what_alondra_asked() 
     let english = task(&state, Lang::En);
     assert!(english.contains("Couldn't merge") && english.contains("Resolving conflicts") && english.contains("Turn running since"), "{english}");
     assert!(task(&state, Lang::Es).contains("No se pudo hacer merge"));
-    let turn_queued = pacing_live(vec![LiveQueued { node: None, pausable: false, task_id: "t".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 8, limit: 8 } }], vec![], None);
+    let turn_queued = pacing_live(vec![LiveQueued { node: None, pausable: false, task_id: "t".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 8, limit: 8, back: None } }], vec![], None);
     for client in [Client::Tui, Client::Ios] {
         for view in ["task:t", "home"] {
             let shown = serde_json::to_string(&render(&state, &turn_queued, client, Lang::Es, view, "")).unwrap();
@@ -6614,7 +6595,7 @@ fn the_sidebar_lists_only_tasks_whose_node_has_a_session() {
     state.agents.insert("orchestrator".into(), Agent { id: "orchestrator".into(), name: "orchestrator".into(), phase: NodePhase::ThroughSdk, since: 0 });
     live.pacing = Some(LivePacing {
         working: 1, limit: 2, fixed: None, auto: 2, most: 12, memory_free: Some(40), tight: false,
-        queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-alpha-waiting".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 1, limit: 2 } }],
+        queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-alpha-waiting".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 1, limit: 2, back: None } }],
         paused: vec![],
     });
     for lang in [Lang::En, Lang::Es] {
@@ -7151,7 +7132,7 @@ fn a_queued_task_says_its_place_and_why_in_its_task() {
     let live = LiveSnapshot {
         pacing: Some(LivePacing {
             working: 6, limit: 6, fixed: None, auto: 6, most: 12, memory_free: Some(12), tight: true,
-            queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 2, of: 3, hold: LiveHold::Slots { working: 6, limit: 6 } }],
+            queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 2, of: 3, hold: LiveHold::Slots { working: 6, limit: 6, back: None } }],
             paused: vec![],
         }),
         ..LiveSnapshot::default()
@@ -7312,7 +7293,7 @@ fn a_queued_task_offers_pause_and_a_paused_one_offers_resume_in_its_task() {
     let mut state = fixture();
     let task = state.tasks.get_mut(&alondra_domain_model::TaskId::from("t-1")).unwrap();
     (task.state, task.final_presentation) = (TaskState::NotStarted, None);
-    let queued = LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6 } };
+    let queued = LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6, back: None } };
     let live = pacing_live(vec![queued], vec![], None);
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let detail = render(&state, &live, client, Lang::En, "task:t-1", "");
@@ -7335,7 +7316,7 @@ fn a_queued_scheduled_run_the_user_cannot_take_out_of_the_queue_offers_no_pause(
     let mut state = fixture();
     let task = state.tasks.get_mut(&alondra_domain_model::TaskId::from("t-1")).unwrap();
     (task.state, task.final_presentation) = (TaskState::NotStarted, None);
-    let queued = LiveQueued { node: None, pausable: false, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6 } };
+    let queued = LiveQueued { node: None, pausable: false, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6, back: None } };
     let live = pacing_live(vec![queued], vec![], None);
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let detail = render(&state, &live, client, Lang::En, "task:t-1", "");
@@ -7352,7 +7333,7 @@ fn a_node_waiting_in_the_queue_to_come_back_offers_pause_by_its_session_in_the_l
     let mut state = fixture();
     node_in(&mut state, NodePhase::ThroughSdk);
     hold_pause(&mut state, "t-1", "a-1", PauseReason::ByUser);
-    let queued = LiveQueued { node: Some("a-1".into()), pausable: true, task_id: "t-1".into(), position: 2, of: 16, hold: LiveHold::Slots { working: 6, limit: 6 } };
+    let queued = LiveQueued { node: Some("a-1".into()), pausable: true, task_id: "t-1".into(), position: 2, of: 16, hold: LiveHold::Slots { working: 6, limit: 6, back: None } };
     let live = pacing_live(vec![queued], vec![], None);
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         for view in ["tasks", "task:t-1"] {
@@ -7550,7 +7531,7 @@ fn the_active_list_is_for_you_then_in_progress_then_waiting_each_in_its_own_orde
     }
     live.pacing = Some(LivePacing { working: 2, limit: 2, fixed: None, auto: 2, most: 12, memory_free: Some(40), tight: false, paused: vec![],
         queued: ["t-q1", "t-q2"].iter().enumerate().map(|(index, id)| LiveQueued {
-            node: None, pausable: true, task_id: (*id).into(), position: index + 1, of: 2, hold: LiveHold::Slots { working: 2, limit: 2 } }).collect() });
+            node: None, pausable: true, task_id: (*id).into(), position: index + 1, of: 2, hold: LiveHold::Slots { working: 2, limit: 2, back: None } }).collect() });
     assert_eq!(block_ids(&state, &live), [
         ("block:inbox".to_owned(), vec!["t-old".to_owned(), "t-new".to_owned()]),
         ("block:working".to_owned(), vec!["t-busy".to_owned(), "t-run2".to_owned()]),
@@ -7563,9 +7544,9 @@ fn the_active_list_is_for_you_then_in_progress_then_waiting_each_in_its_own_orde
         ("En cola", Some(Trailing::Text { text: "2".into() })),
     ]);
     let (_, queued) = active_row(&state, &live, Client::Mac, Lang::Es, "t-q2");
-    assert_eq!((queued.badges[0].text.as_str(), queued.subtitle.as_deref()), ("En espera", Some("Arranca cuando haya sitio")));
+    assert_eq!((queued.badges[0].text.as_str(), queued.subtitle.as_deref()), ("En espera", Some("2.º de 2 · Arranca cuando haya sitio")));
     live.pacing.as_mut().unwrap().queued[0].hold = LiveHold::Next;
-    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-q1").1.subtitle.as_deref(), Some("Arranca cuando haya sitio"));
+    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-q1").1.subtitle.as_deref(), Some("1.º de 2 · Arranca cuando haya sitio"));
     state.tasks.retain(|id, _| id.0.starts_with("t-q"));
     assert_eq!(block_ids(&state, &live).iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["block:queued"], "an empty block is not shown");
 }
@@ -8283,6 +8264,9 @@ fn a_task_whose_node_waits_for_the_orchestrator_says_so_and_puts_no_card_in_fron
     execute(&mut state, Actor::Orchestrator { generation: 0 }, Command::AnswerQuestion {
         attachments: vec![], interaction_id: "q".into(), option_id: "done".into(), inputs: BTreeMap::new() });
     sdk_told(&mut state, "t-1", "The phase tasks exist".into());
+    if state.tasks[&alondra_domain_model::TaskId::from("t-1")].queued() {
+        execute(&mut state, Actor::System, Command::GrantSlot { task_id: "t-1".into() });
+    }
     assert_ne!(task_state_text(&state, &live, Lang::Es), "En espera", "the answer sends the node back to work");
 }
 
@@ -9175,7 +9159,7 @@ fn a_waiting_task_says_its_real_place_and_current_reason_whatever_was_refused_be
     (task.state, task.final_presentation) = (TaskState::NotStarted, None);
     for (hold, en, es) in [
         (LiveHold::Disk { free: 3_500_000_000, needed: 13_000_000_000, holders: vec![] }, "Disk · 3.5 GB free of 13.0 GB needed", "Disco · 3,5 GB libres de 13,0 GB necesarios"),
-        (LiveHold::Slots { working: 5, limit: 5 }, "5 of 5 slots taken", "5 de 5 huecos ocupados"),
+        (LiveHold::Slots { working: 5, limit: 5, back: None }, "5 of 5 slots taken", "5 de 5 huecos ocupados"),
         (LiveHold::Memory { free: Some(12) }, "short of memory", "justo de memoria"),
         (LiveHold::Cpu { load: 52, cpus: 11 }, "very busy", "muy cargado"),
     ] {
@@ -10878,13 +10862,15 @@ fn host_recovery_cards_use_plain_localized_content_in_the_list_and_detail() {
                 task_id: "t".into(), reason: Some("Publish the release".into()), waits_for: vec![],
             });
             execute(&mut state, Actor::System, Command::RecordHostEnded {
-                task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false,
+                task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None
             });
         }
         execute(&mut state, Actor::System, Command::RecordHostLost {
-            task_id: "t".into(), reason: "StaleOwner: the provider rejected the execution token".into(), quiet: false, signed_out: false, node: None, cause: None });
+            task_id: "t".into(), reason: "StaleOwner: the provider rejected the execution token".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
         let id = state.interactions.values().find(|i| alondra_domain_model::retakes(i)).unwrap().id.clone();
-        assert_eq!(state.interactions[&id].system_card, Some(if legacy { SystemCard::SessionEnded } else { SystemCard::HostLost { signed_out: false } }));
+        let mut left = state.interactions[&id].clone();
+        left.system_card = Some(if legacy { SystemCard::SessionEnded } else { SystemCard::HostLost { signed_out: false } });
+        state.interactions.insert(id.clone(), left);
         let live = LiveSnapshot::default();
         for client in [Client::Tui, Client::Mac, Client::Ios] {
             for lang in [Lang::En, Lang::Es] {

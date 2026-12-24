@@ -38,7 +38,10 @@ incremental_rust_test(
     size = "small",
     timeout = "moderate",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
-    compile_data = ["//launchd:alondra.plist.in"],
+    compile_data = [
+        "//:plugin/hooks/hooks.json",
+        "//launchd:alondra.plist.in",
+    ],
     crate_name = "alondra_cli",
     crate_root = "src/lib.rs",
     data = ["//fixtures/cli"],

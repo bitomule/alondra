@@ -1,3 +1,4 @@
+// implements: node-environment/account
 //! The SDK backend names the host, the native Claude, each with its SHA256, and the exact
 //! environments they get. A release runs the host it installed beside its binaries with the
 //! Claude Code the user installed; a configuration file in the home replaces both (a sandbox, the
@@ -746,11 +747,23 @@ fn native_of(provider: alondra_core::accounts::Provider) -> (&'static str, &'sta
     }
 }
 
+const CODEX_CREDENTIALS: [&str; 6] = ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_FEDERATION_RULE_ID", "OPENAI_IDENTITY_TOKEN_FILE", "OPENAI_WORKLOAD_IDENTITY_CONTEXT"];
+
+/// The variables that pick the account of a provider's node or sign it in: only the account Alondra
+/// selected sets them. Another provider's do not touch it, and an MCP server may need them.
+pub fn selects_account(provider: alondra_core::accounts::Provider, name: &str) -> bool {
+    match provider {
+        alondra_core::accounts::Provider::Claude => DEFAULT_PROFILE.contains(&name) || ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"].contains(&name),
+        alondra_core::accounts::Provider::Codex => name == "CODEX_HOME" || CODEX_CREDENTIALS.contains(&name),
+        alondra_core::accounts::Provider::Antigravity => alondra_core::antigravity_account::CREDENTIAL_VARIABLES.contains(&name),
+    }
+}
+
 /// A node runs only on its own account's credentials, never on ones the daemon was started with.
 fn remove_auth_environment(provider: alondra_core::accounts::Provider, environment: &mut BTreeMap<String, String>) {
     match provider {
         alondra_core::accounts::Provider::Claude => {}
-        alondra_core::accounts::Provider::Codex => for key in ["OPENAI_API_KEY","CODEX_API_KEY","CODEX_ACCESS_TOKEN","OPENAI_FEDERATION_RULE_ID","OPENAI_IDENTITY_TOKEN_FILE","OPENAI_WORKLOAD_IDENTITY_CONTEXT"] { environment.remove(key); },
+        alondra_core::accounts::Provider::Codex => for key in CODEX_CREDENTIALS { environment.remove(key); },
         alondra_core::accounts::Provider::Antigravity => alondra_core::antigravity_account::remove_credentials(environment),
     }
 }

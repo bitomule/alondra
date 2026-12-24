@@ -39,9 +39,38 @@ If another repository has the same name, its folder gets an eight-character suff
 its canonical checkout path. Existing folders belonging to another checkout are never reused.
 
 Git's common directory identifies the project and the main checkout, regardless of the task's
-folder. Claude Code subagent worktrees belong to that Git repository; Alondra records paths
-reported by Claude Code and derives background subagent paths from the common directory, or from
-the task's launch folder when the task has no worktree of its own. Before closing or cancelling a
+folder.
+
+## Subagent worktrees
+
+Claude Code makes a worktree for a subagent launched with `isolation: "worktree"` and for
+`EnterWorktree`, by itself inside the repository (`<repository>/.claude/worktrees/<name>`). The
+node plugin registers the `WorktreeCreate` and `WorktreeRemove`
+[hooks](https://code.claude.com/docs/en/hooks), both run by `alondra hook`, which asks the daemon
+with the node's own capability. The daemon makes the worktree and records it as the task's in the
+same step, so no path has to be derived afterwards:
+
+- With a worktrees folder, `worktrees_root` or else the Mac's volume: `<folder>/<repository-name>/<task>--<name>`, beside the task's and never
+  inside it, since Claude Code refuses a hook's folder that Git resolves to another checkout.
+- Without it: `<repository>/.claude/worktrees/<name>`, where Claude Code puts its own.
+- On branch `worktree-<name>` (a `/` in the name becomes `+`), from the remote's default branch, or
+  from the node's commit when `worktree.baseRef` is `head` in Claude Code's settings. It brings the
+  files `.worktreeinclude` lists and is locked like the task's own.
+- With the folder unavailable the hook fails and no worktree is made anywhere else.
+
+`WorktreeRemove` removes only a worktree of the task made this way, with Git's record and its
+branch when the branch has nothing of its own to keep. One with uncommitted files or commits no
+remote has stays, and the hook fails. Claude Code does not run this hook when a subagent ends, so
+those worktrees stay until the task closes, also the unchanged ones.
+
+A hook replaces Claude Code's own creation: its `worktree.symlinkDirectories` and
+`worktree.sparsePaths` settings do not apply. A session Alondra did not start has no capability, so
+the hook fails there and says to disable the plugin. Codex and Antigravity make no worktrees of
+their own under Alondra: they work in the task's.
+
+## Worktrees of a task
+
+Before closing or cancelling a
 task, Alondra asks each provider which worktrees the sessions of the task's conversations made
 (the provider contract's `SessionWorktrees`) and records each one that still exists, is a worktree
 Git lists and no task holds, so a worktree whose making the daemon missed is settled under the same

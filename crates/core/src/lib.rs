@@ -53,6 +53,7 @@ pub mod task_tags;
 pub mod metrics;
 pub mod update;
 pub mod user_language;
+pub mod unrecorded_worktrees;
 pub mod upkeep;
 pub mod usage;
 pub mod view;

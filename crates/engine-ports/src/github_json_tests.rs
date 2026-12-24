@@ -28,6 +28,22 @@ fn readiness_is_read_from_githubs_typed_fields() {
         (PrMergeable::Other, PrChecks::ActionRequired { names: vec!["deploy".into()] }));
 }
 
+// spec: task-flow/finished-checks/each-finish-told-once [unit]
+#[test]
+fn checks_finish_once_none_runs_and_only_the_failed_ones_failed() {
+    let read = |rollup: Value| pr_facts(&json!({"state": "OPEN", "headRefOid": HEAD, "baseRefName": "main", "statusCheckRollup": rollup})).unwrap().checks_run;
+    let run = |name: &str, status: &str, conclusion: &str| json!({"__typename": "CheckRun", "name": name, "status": status, "conclusion": conclusion});
+    let finished = |failed: &[&str]| ChecksRead::Finished { failed: failed.iter().map(|name| (*name).to_owned()).collect() };
+    assert_eq!(read(json!([])), ChecksRead::Unreported);
+    assert_eq!(read(Value::Null), ChecksRead::Unreported);
+    assert_eq!(read(json!([run("test", "COMPLETED", "FAILURE"), run("lint", "IN_PROGRESS", "")])), ChecksRead::Running, "one that still runs may fail too");
+    assert_eq!(read(json!([run("test", "COMPLETED", "SUCCESS"), json!({"context": "ci/legacy", "state": "PENDING"})])), ChecksRead::Running);
+    assert_eq!(read(json!([run("test", "COMPLETED", "FAILURE"), run("lint", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "TIMED_OUT")])), finished(&["test", "build"]));
+    for conclusion in ["SUCCESS", "SKIPPED", "NEUTRAL", "CANCELLED", "STALE", "ACTION_REQUIRED"] {
+        assert_eq!(read(json!([run("test", "COMPLETED", conclusion)])), finished(&[]), "{conclusion} is no failure");
+    }
+}
+
 /// T16: what `gh pr view --json` says about which pull request answered, read from GitHub's own
 /// JSON: the database id is the key, the node id the locator, and the URL GitHub answers with,
 /// after the redirect of a moved repository, the address the pull request lives at now.

@@ -13,6 +13,7 @@ a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user	5.6
 a-pull-request-of-another-repository-whose-worktree-the-node-made-is-delivered	5.60
 a-record-alondra-could-not-check-leaves-once-it-adds-the-open-pull-request	3.30
 a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.92
+a-task-ends-although-another-program-locked-its-worktree	4.30
 a-task-that-ended-is-reopened-after-a-restart-and-goes-on-where-it-stopped	4.25
 a-task-without-approved-specs-is-not-delivered-while-its-commit-lists-scenarios-as-not-validated	3.65
 a-task-without-stages-validates-what-its-change-left-stale-before-its-first-delivery	4.50
@@ -48,12 +49,14 @@ held-input-vanished	0.16
 held-task-goes-on-in-the-same-conversation-on-another-account	0.34
 held-task-keeps-its-account-while-its-cache-outlives-the-limit	1.27
 held-task-waits-on-its-account-while-moving-is-off	8.28
+host-exits-cleanly-without-its-session	0.30
 host-storage-uncertain	1.37
 integrated-delivery-presented-again-is-a-report	2.62
 login-expired-holds-only-its-account	1.22
 manually-opened-pr-is-never-adopted	0.89
 merge-of-resting-node-takes-over-once	13.75
 merge-waits-for-the-review-github-requires	0.57
+message-to-a-task-whose-inherited-folder-was-deleted	0.30
 moved-task-starts-without-a-relaunch-card	3.09
 moving-a-resting-task-to-another-account-leaves-no-card	2.00
 new-session-that-hit-the-limit-goes-on-itself	2.47
@@ -104,3 +107,5 @@ a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is	4.0
 bounded-api-recovery	1.22
 a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short	1.17
 a-validator-takes-what-it-could-not-run-to-the-implementer	3.0
+a-pull-request-opened-after-the-result-was-accepted-is-reviewed-and-its-task-closes	2.00
+the-checks-of-a-pull-request-that-finish-wake-its-node-once	3.50

@@ -21,6 +21,7 @@ sys.path.insert(0, str(SCRIPT.parent))
 SPEC = importlib.util.spec_from_file_location('local_release', SCRIPT)
 l = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(l)
+WORKTREE_LOCK_STATE = l.worktree_lock_state
 
 
 def archives(directory, ver='0.1.2'):
@@ -41,19 +42,20 @@ def rehearsed(directory, ver='0.1.2'):
     (directory / l.REHEARSAL).write_text(json.dumps(record))
 
 
-CLEAN = json.dumps({'items': [{'component': 'legacy', 'kind': 'passes', 'state': 'valid'}]})
-LISTED = json.dumps({'items': [{'component': 'legacy', 'kind': 'passes', 'state': 'valid'},
-                               {'component': 'views', 'kind': 'passes', 'state': 'stale'},
-                               {'component': 'views', 'kind': 'adequate', 'state': 'stale'}]})
-SUITES = json.dumps({'components': [
-    {'id': 'legacy', 'suites': [{'run': ['bazelisk', 'test', '//...']}]},
-    {'id': 'views', 'suites': [{'run': ['bazelisk', 'test', '//crates/views:views_test']},
-                               {'run': ['bazelisk', 'test', '//crates/views:views_test']}]}]})
+CLEAN = json.dumps({'engine': {'name': 'probata'}, 'status': 'clean', 'items': []})
+LISTED = json.dumps({'engine': {'name': 'probata'}, 'status': 'pending', 'items': [
+    {'kind': 'composition', 'state': 'unmet', 'subject': 'disk-gate/reservation'},
+    {'kind': 'judgment', 'state': 'stale', 'subject': 'node-calls/validation-batch', 'method': 'review'},
+    {'kind': 'test', 'state': 'stale', 'subject': 'views/render'},
+    {'kind': 'test', 'state': 'stale', 'subject': 'views/refresh'}]})
+JUDGED_ONLY = json.dumps({'engine': {'name': 'probata'}, 'status': 'pending', 'items': [
+    {'kind': 'composition', 'state': 'unmet', 'subject': 'disk-gate/reservation'},
+    {'kind': 'judgment', 'state': 'stale', 'subject': 'node-calls/validation-batch', 'method': 'review'}]})
 
 
 def alondra(validated):
     def answer(*args, **kwargs):
-        return validated if args[2] == 'validate' else SUITES
+        return validated
     return answer
 
 
@@ -132,6 +134,7 @@ class LocalReleaseTests(unittest.TestCase):
         (self.root / 'Cargo.toml').write_text('[workspace.package]\nversion="0.1.2"\n')
         self.addCleanup(patch.stopall)
         patch.object(l, 'ROOT', self.root).start()
+        patch.object(l, 'worktree_lock_state', return_value=(False, False)).start()
         patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}).start()
         self.listing = patch.object(l, 'spec_listing', return_value={'items': []})
         self.listing.start()
@@ -280,9 +283,13 @@ class LocalReleaseTests(unittest.TestCase):
         with patch.object(l, 'run', side_effect=alondra(CLEAN)):
             self.assertEqual(l.unvalidated_suites(), [])
 
-    def test_a_release_runs_only_the_suites_the_ledger_lists_each_once(self):
+    def test_a_release_reruns_the_expired_tests_probata_lists_once(self):
         with patch.object(l, 'run', side_effect=alondra(LISTED)):
-            self.assertEqual(l.unvalidated_suites(), [['bazelisk', 'test', '//crates/views:views_test']])
+            self.assertEqual(l.unvalidated_suites(), [['alondra', 'spec', 'run']])
+
+    def test_a_release_leaves_compositions_and_judgments_to_the_session_that_judges(self):
+        with patch.object(l, 'run', side_effect=alondra(JUDGED_ONLY)):
+            self.assertEqual(l.unvalidated_suites(), [])
 
     def test_release_checks_run_the_listed_suites_then_what_belongs_to_the_release(self):
         calls = []
@@ -291,7 +298,7 @@ class LocalReleaseTests(unittest.TestCase):
             return alondra(LISTED)(*args) if args[0] == 'alondra' else ''
         with patch.object(l, 'run', side_effect=fake):
             l.release_checks()
-        self.assertEqual(calls[2:], [('bazelisk', 'test', '//crates/views:views_test'),
+        self.assertEqual(calls[1:], [('alondra', 'spec', 'run'),
                                      ('bazelisk', 'test', l.RELEASE_CONFIG, '--config=upload', l.TEST_WRAPPER,
                                       '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS)])
 
@@ -373,6 +380,57 @@ class LocalReleaseTests(unittest.TestCase):
         (output / 'manifest.json').write_text('{}')
         with patch.object(l, 'run') as runner, self.assertRaises(RuntimeError): l.publish('0.1.2', 'source', output)
         runner.assert_not_called()
+
+    def worktrees(self, root_block):
+        listing = f'worktree /Users/ana/alondra\nHEAD {"a" * 40}\nbranch refs/heads/main\n\n{root_block}\n'
+        calls = []
+
+        def fake(*args, capture=False, env=None, check=True):
+            calls.append(args)
+            return listing if args[:3] == ('git', 'worktree', 'list') else ''
+        return fake, calls
+
+    def test_release_locks_its_linked_worktree_while_it_runs_and_unlocks_it_however_it_ends(self):
+        unlocked = f'worktree {l.ROOT}\nHEAD {"b" * 40}\nbranch refs/heads/release-0-1-2'
+        for stops in (False, True):
+            fake, calls = self.worktrees(unlocked)
+            with self.subTest(stops=stops), patch.object(l, 'run', side_effect=fake), \
+                 patch.object(l, 'worktree_lock_state', WORKTREE_LOCK_STATE):
+                try:
+                    with l.locked_worktree('0.1.2'):
+                        self.assertEqual(calls[-1], ('git', 'worktree', 'lock', '--reason', 'the release of Alondra 0.1.2 runs here', l.ROOT))
+                        if stops:
+                            raise RuntimeError('network')
+                except RuntimeError:
+                    pass
+                self.assertEqual(calls[-1], ('git', 'worktree', 'unlock', l.ROOT))
+
+    def test_release_leaves_a_lock_it_did_not_take_and_the_main_checkout_alone(self):
+        for block in (f'worktree {l.ROOT}\nHEAD {"b" * 40}\nbranch refs/heads/t\nlocked t-admission', ''):
+            fake, calls = self.worktrees(block)
+            main = f'worktree {l.ROOT}\nHEAD {"a" * 40}\nbranch refs/heads/main\n'
+            with self.subTest(block=block), patch.object(l, 'worktree_lock_state', WORKTREE_LOCK_STATE), \
+                 patch.object(l, 'run', side_effect=fake if block else lambda *args, **_: calls.append(args) or main):
+                with l.locked_worktree('0.1.2'):
+                    pass
+            self.assertEqual([call for call in calls if call[:3] != ('git', 'worktree', 'list')], [])
+
+    def test_main_runs_the_whole_release_inside_the_worktree_lock(self):
+        events = []
+
+        @l.contextlib.contextmanager
+        def lock(ver):
+            events.append(('lock', ver))
+            yield
+            events.append(('unlock', ver))
+        with patch.dict(os.environ, {'ALONDRA_RELEASE_DIR': str(self.root / 'artifacts')}), \
+             patch.object(sys, 'argv', ['local-release.py', '0.1.2', '--prepare']), \
+             patch.object(l, 'locked_worktree', lock), \
+             patch.object(l, 'preflight', side_effect=lambda *_, **__: events.append('preflight') or 'source'), \
+             patch.object(l, 'tag_state'), patch.object(l, 'finished_preparation', return_value=False), \
+             patch.object(l, 'prepare', side_effect=lambda *_: events.append('prepare')):
+            l.main()
+        self.assertEqual(events, [('lock', '0.1.2'), 'preflight', 'prepare', ('unlock', '0.1.2')])
 
     def test_retry_accepts_original_clean_commit_when_main_advanced_but_requires_ancestry(self):
         with patch.object(l, 'run', side_effect=self.git) as runner:

@@ -6,7 +6,7 @@ use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use crate::checkpoint::{self, Files};
 use crate::claude_peer::{Activity, Hosts, Seen};
 use crate::error::ScenarioError;
-use crate::format::{Checkpoint, Expect, GithubChange, Scenario, Step, parse_duration};
+use crate::format::{Checkpoint, ChecksState, Expect, GithubChange, Scenario, Step, parse_duration};
 use crate::http::{PHONE_SECRET, Phone};
 use crate::timing::{self, Timings};
 use alondra_agent_runtime::owned_host::{HostLauncher, HostSpawn, Launcher};
@@ -373,6 +373,8 @@ struct Context<'a> {
     origins: BTreeMap<String, PathBuf>,
     /// The worktree each task opened of another repository, by task and repository.
     others: BTreeMap<(String, String), PathBuf>,
+    /// The worktrees another program added that no task records, by name.
+    unrecorded: BTreeMap<String, PathBuf>,
     /// The repository of each pull request opened in another repository than the scenario's.
     pr_repositories: BTreeMap<u64, String>,
     commands: u64,
@@ -500,6 +502,7 @@ async fn execute(
         worktrees: BTreeMap::new(),
         origins: BTreeMap::new(),
         others: BTreeMap::new(),
+        unrecorded: BTreeMap::new(),
         pr_repositories: BTreeMap::new(),
         commands: 0,
         spent: Duration::ZERO,
@@ -978,6 +981,15 @@ impl Context<'_> {
                 GithubChange::ApproveReview { number } => self.github.set_verdict(*number, alondra_domain_model::MergeVerdict::mergeable()),
                 GithubChange::Conflict { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Conflicting),
                 GithubChange::Resolve { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Clean),
+                GithubChange::Checks { number, run, failed, required } => {
+                    use alondra_engine_ports::github::Checks;
+                    self.github.require_checks(*number, &required.iter().map(String::as_str).collect::<Vec<_>>());
+                    self.github.set_checks(*number, match run {
+                        ChecksState::Running => Checks::Pending,
+                        ChecksState::Finished if failed.is_empty() => Checks::Passed,
+                        ChecksState::Finished => Checks::Failed(failed.clone()),
+                    });
+                }
                 GithubChange::RateLimit { lasts } => self.github.rate_limit(parse_duration(lasts)?),
                 GithubChange::HoldGraphql { lasts } => self.github.hold_graphql(parse_duration(lasts)?),
             },
@@ -1270,9 +1282,12 @@ impl Context<'_> {
             Step::HostCanStart { task } => self.edge(index)?.set_startable(task, true),
             Step::HistoryLost { task } => self.edge(index)?.forget_history(task).map_err(|why| Self::failed(index, why))?,
             Step::SessionUnopenable { task } => self.edge(index)?.forget_sessions(task, false).map_err(|why| Self::failed(index, why))?,
-            Step::ClaudeBroken { task, broken } => self.edge(index)?.set_claude_broken(task, *broken),
+            Step::ClaudeBroken { task, starts: Some(starts), .. } => self.edge(index)?.break_claude_starts(task, *starts),
+            Step::ClaudeBroken { task, broken, starts: None } => self.edge(index)?.set_claude_broken(task, *broken),
             Step::LaunchRefused { task, refused } => self.edge(index)?.set_launch_refused(task, *refused),
             Step::NewSessionUnstartable { task, unstartable } => self.edge(index)?.set_new_session_unstartable(task, *unstartable),
+            Step::UnrecordedWorktree { task, name } => self.unrecorded_worktree(index, task, name)?,
+            Step::LockWorktree { task, locked } => self.lock_worktree(index, task, *locked)?,
             Step::DeleteWorktree { task, branch, leaves } => {
                 self.delete_worktree(index, task, *branch)?;
                 if let Some(file) = leaves {
@@ -1496,7 +1511,8 @@ impl Context<'_> {
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
         let journal = state.lifecycle_journal.get(&task.to_owned().into());
         Ok(journal.into_iter().flat_map(|journal| journal.iter()).filter_map(|record| match record {
-            alondra_domain_model::LifecycleRecord::Told { input, .. } => Some(input.clone()),
+            alondra_domain_model::LifecycleRecord::Told { input, .. }
+                | alondra_domain_model::LifecycleRecord::Resumed { input, text: Some(_), .. } => Some(input.clone()),
             _ => None,
         }).collect())
     }
@@ -1649,6 +1665,26 @@ impl Context<'_> {
             task_id: task.to_owned().into(), path: top.display().to_string(), origin: alondra_domain_model::WorktreeOrigin::Task, branch: Some(branch),
         })?;
         self.worktrees.insert(task.to_owned(), top);
+        Ok(())
+    }
+
+    fn lock_worktree(&self, index: usize, task: &str, locked: bool) -> Result<(), ScenarioError> {
+        let unlocked = self.git_output(index, task, &["worktree", "unlock", "."]);
+        if !locked {
+            return unlocked.map(|_| ());
+        }
+        self.git_output(index, task, &["worktree", "lock", "--reason", "release running", "."]).map(|_| ())
+    }
+
+    /// The worktree `name` another program adds to the repository of `task`, as
+    /// `Step::UnrecordedWorktree` says.
+    fn unrecorded_worktree(&mut self, index: usize, task: &str, name: &str) -> Result<(), ScenarioError> {
+        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
+        let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(task);
+        let top = place.join(".claude").join("worktrees").join(name);
+        git_output(&place, &["worktree", "add", "-q", "-b", name, &top.display().to_string(), "main"]).map_err(|e| failed(&e))?;
+        let top = top.canonicalize().map_err(|e| failed(&e))?;
+        self.unrecorded.insert(name.to_owned(), top);
         Ok(())
     }
 
@@ -2478,6 +2514,16 @@ impl Context<'_> {
                 let top = self.worktrees.get(task).ok_or_else(|| ScenarioError::Invalid(format!("task {task} has no worktree")))?;
                 if top.exists() {
                     return Err(failed(format!("the worktree of {task} is removed"), format!("{} is on disk", top.display())));
+                }
+            }
+            Expect::UnrecordedWorktreeKept { name } => {
+                let top = self.unrecorded.get(name).ok_or_else(|| ScenarioError::Invalid(format!("no worktree {name} was added")))?;
+                if !top.is_dir() {
+                    return Err(failed(format!("the worktree {name} no task recorded is on disk"), format!("{} is gone", top.display())));
+                }
+                let listed: Vec<PathBuf> = alondra_core::unrecorded_worktrees::read(&self.config.home).into_iter().map(|path| path.canonicalize().unwrap_or(path)).collect();
+                if !listed.contains(top) {
+                    return Err(failed(format!("the home lists {} for doctor", top.display()), format!("{listed:?}")));
                 }
             }
             Expect::WorktreeFile { task, path, text, png } => {
