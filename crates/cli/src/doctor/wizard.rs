@@ -34,7 +34,7 @@ pub fn steps() -> Vec<Step> {
         Step { name: tr!("Worktrees folder", "Carpeta de worktrees"), checks: &["worktrees", "worktrees.outside", "worktrees.unrecorded"], show: Show::Always },
         Step {
             name: tr!("Background service", "Servicio en segundo plano"),
-            checks: &["config", "service", "alondrad", "login-item", "state", "startup", "upgrade", "update", "hooks"],
+            checks: &["config", "service", "alondrad", "login-item", "state", "startup", "upgrade", "update"],
             show: Show::Always,
         },
         Step { name: tr!("Codex sign-in", "Sesión de Codex"), checks: &["codex.signin"], show: Show::Always },

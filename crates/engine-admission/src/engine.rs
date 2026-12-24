@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What the gate asks of the rest of the engine, through the ports the daemon wires: the owner of
 //! the SDK hosts (`SdkHosts`) and the engine (`AdmissionEngine`), each bound to the runtime the gate
 //! runs in.
@@ -74,10 +75,6 @@ impl<'a> Engine<'a> {
         self.port.turn(self.runtime, session)
     }
 
-    pub fn interrupt(&self, session: &str) -> bool {
-        self.port.interrupt(self.runtime, session)
-    }
-
     pub fn is_closed(&self, session: &str) -> bool {
         self.port.is_closed(self.runtime, session)
     }
@@ -103,7 +100,7 @@ impl<'a> Engine<'a> {
     }
 
     pub fn tell_session(&self, session: &str, text: &str) -> bool {
-        self.port.tell_session(self.runtime, session, text, true)
+        self.port.tell_session(self.runtime, session, text)
     }
 
     pub fn node_event(&self, agent: &AgentId, event: NodeEvent) -> Result<bool, String> {
