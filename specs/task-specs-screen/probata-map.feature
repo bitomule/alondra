@@ -5,11 +5,15 @@ Feature: The map of a Probata project holds what Probata reads
   delivery and the task's detail hold one map: a summary, the components the change touches, each
   with its specs and their scenarios, the decisions, and the changed files as text. The tree, the
   marks, the counts and the states are the ones Probata gave when the specs were proposed or
-  delivered; Alondra puts them in the user's language and never works one out.
+  delivered; Alondra puts them in the user's language and never works out what changed.
 
-  Probata gives no prose of a spec, no mark on a single step and no count per component, so the map
-  has none of them. What a change alters that Probata's views do not show, such as that prose or the
-  settings of the methods, is read in the group of files, so nothing is approved unseen.
+  Probata marks a component or a spec only for what changes in itself, never for what changes under
+  it. So that the map never says "unchanged" over a change, Alondra adds up the marks Probata gave to
+  what is under each one and says that count, which agrees with the count of the whole change.
+
+  Probata gives no prose of a spec and no mark on a single step, so the map has none of them. What a
+  change alters that Probata's views do not show, such as that prose or the settings of the methods,
+  is read in the group of files, so nothing is approved unseen.
 
   Specs are never edited from this map: the user asks for a change on any of its nodes. A project of
   the previous engine keeps the cards and the editor it had, in every client.
@@ -51,6 +55,50 @@ Feature: The map of a Probata project holds what Probata reads
       | renamed   | ~    | renamed   | renombrado  |
       | removed   | −    | removed   | eliminado   |
       | unchanged | ·    | unchanged | sin cambios |
+
+  @id:spec-says-what-is-under-it @unit
+  Scenario Outline: A spec says what changes in its scenarios
+    Given Probata marks a spec as "<own>" and, of its scenarios, <under>
+    When the map is built
+    Then the mark of that spec is "<mark>" and its word is "<english>" in English and «<spanish>» in Spanish, the same in the tree, in its node and in the line of its component
+
+    Examples:
+      | own       | under                              | mark | english                  | spanish                      |
+      | unchanged | one as "changed", one as "removed" | ~    | 1 changed, 1 removed     | 1 cambiado, 1 eliminado      |
+      | unchanged | two as "new"                       | ~    | 2 new                    | 2 nuevos                     |
+      | unchanged | all as "unchanged"                 | ·    | unchanged                | sin cambios                  |
+      | changed   | all as "unchanged"                 | ~    | changed                  | cambiada                     |
+      | changed   | one as "new"                       | ~    | changed; inside: 1 new   | cambiada; dentro: 1 nuevo    |
+      | renamed   | one as "moved"                     | ~    | renamed; inside: 1 moved | renombrada; dentro: 1 movido |
+      | new       | two as "new"                       | +    | new                      | nueva                        |
+      | removed   | two as "removed"                   | −    | removed                  | eliminada                    |
+
+  @id:component-says-what-is-under-it @unit
+  Scenario Outline: A component says what changes in its specs and scenarios
+    Given Probata marks a component as "<own>" and, of its specs and scenarios together, <under>
+    When the map is built
+    Then the mark of that component is "<mark>" and its word is "<english>" in English and «<spanish>» in Spanish, the same in the tree, in its node and in the line of "Summary"
+
+    Examples:
+      | own       | under                                              | mark | english                           | spanish                                 |
+      | unchanged | three as "new", one as "changed", one as "removed" | ~    | 3 new, 1 changed, 1 removed       | 3 nuevos, 1 cambiado, 1 eliminado       |
+      | unchanged | all as "unchanged"                                 | ·    | unchanged                         | sin cambios                             |
+      | changed   | all as "unchanged"                                 | ~    | changed                           | cambiado                                |
+      | changed   | three as "new", one as "removed"                   | ~    | changed; inside: 3 new, 1 removed | cambiado; dentro: 3 nuevos, 1 eliminado |
+      | new       | two as "new"                                       | +    | new; inside: 2 new                | nuevo; dentro: 2 nuevos                 |
+
+  @id:counts-agree @unit
+  Scenario Outline: The components of the summary add up to the count of the whole change
+    Given the plan also adds to the component "shipping" the spec "Parcels" with the scenario "One parcel"
+    When the map of <card> is built in Spanish
+    Then its summary line starts with «Specs y escenarios: 5 nuevos, 1 cambiado, 1 eliminado»
+    And in "Summary" the line of "billing" says «3 nuevos, 1 cambiado, 1 eliminado» and the line of "shipping" says «2 nuevos»
+    And under "billing" the spec "Refunds" says «1 cambiado, 1 eliminado», "Partial refunds" says «nueva» and "Receipts" says «sin cambios»
+
+    Examples:
+      | card                              |
+      | the plan's card                   |
+      | the final delivery that builds it |
 
   @id:component-node @unit
   Scenario: A component shows what it depends on and its specs
