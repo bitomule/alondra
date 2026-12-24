@@ -1562,7 +1562,12 @@ fn map_merge(
         && upstream.same_repository_as(pr) && upstream.head == pr.base) {
         return Err(Refusal::UpstreamPrOpen { number: upstream.number });
     }
-    let chosen = request.option_id.as_deref().map(|id| id.strip_prefix(DROP).map_or(id, |method| method.trim_start_matches('_')));
+    let (dropping, chosen) = match request.option_id.as_deref() {
+        Some("drop_merge") => (true, Some("merge")),
+        Some("drop_squash") => (true, Some("squash")),
+        Some("drop_rebase") => (true, Some("rebase")),
+        option => (false, option),
+    };
     let method = match (chosen.filter(|id| !id.is_empty()), pr.allowed_methods.as_slice()) {
         (Some("merge"), _) => MergeMethod::Merge,
         (Some("squash"), _) => MergeMethod::Squash,
@@ -1587,7 +1592,6 @@ fn map_merge(
         expected_head: head, method,
         despite_pending_message: action.extra.as_deref().is_some_and(|extra| extra.starts_with(alondra_view_model::action_id::MERGE_ANYWAY)),
     };
-    let dropping = request.option_id.as_deref().is_some_and(|option| option.starts_with(DROP));
     Ok((if dropping { Command::DroppingRequestedChanges { take: Box::new(merge) } } else { merge }, stamp.to_owned()))
 }
 
