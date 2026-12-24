@@ -401,10 +401,11 @@ pub enum Step {
     WriteHome { #[serde(rename = "file")] files: Vec<HomeFile> },
     /// The worktree Alondra makes for `task`: a linked worktree of a new repository, in its
     /// `.claude/worktrees`, holding `files`, and `outside_link`, a link to a folder outside it.
-    /// With `from`, the node of `task` enters the worktree of that other task instead.
+    /// With `from`, the node of `task` enters the worktree of that other task instead. With
+    /// `beside`, the worktree is another one of that task's repository, from its `main` there.
     /// With `base`, those files are committed on the repository's `main` before the worktree
     /// branches from it.
-    Worktree { task: String, #[serde(default)] files: Vec<String>, #[serde(default)] outside_link: Option<String>, #[serde(default)] from: Option<String>,
+    Worktree { task: String, #[serde(default)] files: Vec<String>, #[serde(default)] outside_link: Option<String>, #[serde(default)] from: Option<String>, #[serde(default)] beside: Option<String>,
         #[serde(default)] base: Vec<HomeFile>,
         /// `main` also holds the ledger entries the spec engine owes for `base`, as a validated
         /// `main` does.
