@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a1cb5f5d95769838e61eee69738680d8",
+      "fingerprint": "11e403515dff9bbfe94a475efe6b6144",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,12 +19,12 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/BUILD.bazel",
-          "digest": "f3aa5d66d868df9288f75a559ea29a58"
+          "digest": "a77dfd779f056a1b118146d641bee9fe"
         },
         {
           "role": "implementation",
           "id": "crates/spec-cli/Cargo.toml",
-          "digest": "c3375705c0257ccb682c6db7601c58ea"
+          "digest": "4793f744e86ae8203adef6c8b8fc87b7"
         },
         {
           "role": "implementation",
@@ -69,12 +69,17 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/probata_project.rs",
-          "digest": "89cf5d7f025724b1070bebc6df1e3743"
+          "digest": "76eeac3609c246eab685775777e337b5"
         },
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/replay.rs",
           "digest": "57e86486b828b7f7ecd4241a5d3b0bee"
+        },
+        {
+          "role": "implementation",
+          "id": "extensions/bazel/README.md#Bazel runner for Probata methods",
+          "digest": "b749c20d342d26c61a66cb1517a5166b"
         },
         {
           "role": "meaning",
@@ -84,12 +89,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -97,6 +102,11 @@
           "digest": "897002c93c22946e95e449f37a88c465"
         }
       ]
+    },
+    {
+      "fingerprint": "a1cb5f5d95769838e61eee69738680d8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7eba93b695c026f5433aaa1a5006f81c",
@@ -405,11 +415,6 @@
     },
     {
       "fingerprint": "b86ac7307bf13e6391e36ddbddae7157",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2879e9d171af37ac84439e9938be1b65",
       "verdict": "met",
       "evidence": []
     }
