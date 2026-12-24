@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ab161472a2c64f0a8afb744c3e990b5b",
-      "verdict": "met",
+      "fingerprint": "a6a9f844a3f1c373fe90c2f24b986a1a",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "b505004733a44a9d929c79701fb256c5"
+          "digest": "31fa264483db6a62ae5f2f90a44ed7a5"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "06556a130d5c9e856f1e29d826a98289"
+          "digest": "89954ae20cee710c3e92302625c5492b"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/spec_worktrees.rs",
-          "digest": "40d2a70005d89dcabdf32566114481ac"
+          "digest": "38fded211ba1ca0bf751d6f9bb8d8587"
         },
         {
           "role": "implementation",
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/release_tests.rs",
-          "digest": "a023167218e3ca822d805a1449e5a37e"
+          "digest": "42ed66e0088b430b4f10f895e3e8151f"
         },
         {
           "role": "implementation",
@@ -209,9 +209,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/task_closer/task_close_tests.rs",
-          "digest": "b15061fa1af159bacf5669759d2b2aea"
+          "digest": "336f7766199995489c22497392ba3afb"
         }
       ]
+    },
+    {
+      "fingerprint": "ab161472a2c64f0a8afb744c3e990b5b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ea0ff7008b6ec69941fb16045154e654",
@@ -520,11 +525,6 @@
     },
     {
       "fingerprint": "45c4bfffd316450df8c80dd42bfb4bce",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "dccfef55e5c5561704b6209e9fbc0ad2",
       "verdict": "met",
       "evidence": []
     }
