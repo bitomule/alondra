@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0528ca24609d77f9d6a7d532061b145e",
+      "fingerprint": "28c6a4f1ed30bbb75567b73f084cc7c8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -128,6 +128,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-kernel/src/retention.rs",
+          "digest": "a0e9c222b4d11f3e73b27f5427fe15a9"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-ports/src/github.rs",
           "digest": "374449daeac2357dfd88ecaadf9c02e7"
         },
@@ -242,6 +247,11 @@
           "digest": "ea3d3be88d721869c4cd87ce448c1a5e"
         }
       ]
+    },
+    {
+      "fingerprint": "0528ca24609d77f9d6a7d532061b145e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "acf130a5bbbd8371405d86b8d0c32b10",
@@ -550,11 +560,6 @@
     },
     {
       "fingerprint": "b54bea7d7cbdad6876b48e3f71ff20e2",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "485921e188bf238b03fa97d0d8454ef7",
       "verdict": "met",
       "evidence": []
     }
