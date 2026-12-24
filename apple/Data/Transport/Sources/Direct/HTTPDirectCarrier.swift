@@ -1,3 +1,4 @@
+// implements: app-resend
 import Foundation
 
 /// Sealed requests over the Mac's direct HTTP port, on whichever address the router picks.
@@ -8,14 +9,14 @@ struct HTTPDirectCarrier: EnvelopeCarrier {
 
     /// Up to `attempts` tries, re-picking the route after a network failure or an impostor. A mutation that may have
     /// reached the Mac without an answer is `.unknown`, never silently dropped.
-    func deliver(_ body: Data, open: @escaping @Sendable (Envelope) throws -> APIResponse, mutation: Bool,
+    func deliver(_ bytes: @escaping SealedBytes, open: @escaping @Sendable (Envelope) throws -> APIResponse, mutation: Bool,
                  timeout: Duration, attempts: Int, lifetime: DirectSessionLifetime) async throws -> CarrierAnswer {
         var mayHaveArrived = false
         var routeError = DirectRouteError.unreachable
         for attempt in 0..<attempts {
             try MutationScope.check()
             guard lifetime.isActive else { throw CancellationError() }
-            if attempt > 0 { try await pause(.milliseconds(500 * attempt)) }
+            if attempt > 0 { try await pause(.milliseconds(500)) }
             try MutationScope.check()
             let endpoint: DirectEndpoint
             do { endpoint = try await router.endpoint() }
@@ -25,6 +26,8 @@ struct HTTPDirectCarrier: EnvelopeCarrier {
             }
             try MutationScope.check()
             let context = await router.requestContext()
+            try MutationScope.check()
+            guard let body = try await bytes(mayHaveArrived) else { return .unknown }
             try MutationScope.check()
             let reply: HTTPReply
             do { reply = try await http.post(endpoint, path: "/direct/request", body: body, timeout: timeout) }
@@ -51,7 +54,8 @@ struct HTTPDirectCarrier: EnvelopeCarrier {
             if reply.status == 401, let envelope = try? JSONDecoder().decode(Envelope.self, from: reply.body),
                case let .completed(_, refusal)? = try? open(envelope), let late = Self.lateness(refusal) {
                 await router.proved(endpoint, in: context, response: .completed(status: 401, body: refusal), lifetime: lifetime)
-                return .late(macNowMilliseconds: late)
+                // An earlier try may have run it: the Mac has to be asked, not sent new bytes.
+                return mutation && mayHaveArrived ? .unknown : .late(macNowMilliseconds: late)
             }
             // A bare status is not signed, so it never says anything about the Mac or this device,
             // not even from an address proved on this network: it only rules out that address.

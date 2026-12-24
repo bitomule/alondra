@@ -1,3 +1,4 @@
+# implements: ci/release-from-ci
 load("//bazel/rules:tree.bzl", "repo_tree")
 filegroup(
     name = "license_inputs",
@@ -47,6 +48,14 @@ sh_test(
     ],
 )
 
+# The targets the view budget compiles: local_release_test holds the inputs of its check to them.
+genquery(
+    name = "views_budget_deps",
+    testonly = True,
+    expression = "deps(//crates/views:views_budget_test_at_opt)",
+    scope = ["//crates/views:views_budget_test_at_opt"],
+)
+
 sh_test(
     name = "local_release_test",
     env = {"TEST_EXECS": "/bin/sh tmpdir"},
@@ -59,6 +68,9 @@ sh_test(
         "release.py",
         "release.sh",
         "tests/test_local_release.py",
+        "upgrade-rehearsal.py",
+        ":views_budget_deps",
+        "//:specs/probata.toml",
         "//crates/alondrad:BUILD.bazel",
         "//crates/engine-sdk:BUILD.bazel",
         "//crates/views:BUILD.bazel",
@@ -71,7 +83,7 @@ sh_test(
         "//crates:workspace_manifests",
         "//crates/alondrad:Info.plist",
     ],
-    tags = ["no-sandbox"],
+    tags = ["no-sandbox", "probata-data-tests"],
 )
 
 sh_test(
@@ -107,10 +119,11 @@ sh_test(
         "release.py",
         "tests/fakes/programs.py",
         "tests/test_ci_release.py",
+        "upgrade-rehearsal.py",
         "//.github:tree",
         "//agent-host:host-entitlements.plist",
     ],
-    tags = ["no-sandbox"],
+    tags = ["no-sandbox", "probata-data-tests"],
 )
 
 # Read by the guard that keeps every Bazel call of a release in the release configuration.

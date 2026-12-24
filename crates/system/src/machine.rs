@@ -81,7 +81,7 @@ fn biggest_outside_alondra(sys: &System) -> Vec<(String, u64)> {
         .filter(|(pid, _)| !descends(**pid))
         .map(|(_, process)| (process.name().to_string_lossy().into_owned(), process.memory()))
         .collect();
-    others.sort_by(|a, b| b.1.cmp(&a.1));
+    others.sort_by_key(|other| std::cmp::Reverse(other.1));
     others.truncate(BIGGEST_OTHERS);
     others
 }

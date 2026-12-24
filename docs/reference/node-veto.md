@@ -15,8 +15,10 @@ cards consistent with. The user's signing key is out of reach of every tool. Oth
 are refused because macOS then asks the user, again and again, to let Alondra read them. A command
 run with Monitor is checked like a Bash command.
 
-The rules exist twice for now, in the host and in the daemon, and both are tested against the same
-list of cases, with the exact text each refusal gives.
+The rules live only in the hosts, tested against one list of cases with the exact text each refusal
+gives. A host started by a release older than the veto of its harness (0.3.90 for Claude, 0.3.91 for
+Codex, 0.3.105 for Antigravity) does not have them, so after an update the daemon replaces it with a
+new host that resumes the same session.
 
 ## How the Claude host refuses
 <!-- section: node-veto.hook-overview explains: node-veto.hook -->

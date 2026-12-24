@@ -494,6 +494,41 @@ fn context_lines(item: &InboxItem, context: &RenderContext<'_>) -> Vec<ContextLi
     lines
 }
 
+/// Where the pull request of a card sits in its stack and what it waits for, then whether GitHub
+/// checked anything: information only, nothing the user has to do.
+fn stack_notices(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
+    let domain = context.domain;
+    let lang = context.lang;
+    let Some(interaction) = interaction_of(item, domain) else { return vec![] };
+    let Some(pr) = card_pr(item, interaction, domain) else { return vec![] };
+    let notice = |text: String, tone: Tone| Item::Notice(Notice { text, tone, action: None });
+    let mut notices = vec![];
+    let chain = domain.stack_of(pr);
+    if let Some(at) = chain.iter().position(|member| member.id == pr.id).filter(|_| chain.len() > 1) {
+        let below = domain.stack_below(pr);
+        if let Some(below) = below {
+            let title = live_pr(below, context).and_then(|detail| detail.title.as_deref());
+            notices.push(notice(match title {
+                Some(title) => tf!(lang, "Depends on #{number} · {title}", "Depende de #{number} · {title}", number = below.number, title = title),
+                None => tf!(lang, "Depends on #{number}", "Depende de #{number}", number = below.number),
+            }, Tone::Neutral));
+        }
+        notices.push(notice(tf!(lang, "{place} of {total} in the stack", "{place} de {total} en la pila", place = at + 1, total = chain.len()), Tone::Neutral));
+        if let Some(below) = below.filter(|_| merge_accepted(domain, pr)) {
+            notices.push(notice(tf!(lang, "Queued: merges after #{number}", "En cola: se fusiona después de #{number}", number = below.number), Tone::Info));
+        }
+    }
+    if live_pr(pr, context).is_some_and(|detail| detail.fetched && detail.checks.is_empty() && !detail.blocked && !detail.mergeability_unknown) {
+        notices.push(notice(t!(lang, "This repository has no CI: GitHub checked nothing", "Este repositorio no tiene CI: GitHub no comprobó nada").into(), Tone::Neutral));
+    }
+    notices
+}
+
+/// Whether the user already asked to merge `pr` at the commit it is at.
+fn merge_accepted(domain: &DomainState, pr: &PullRequest) -> bool {
+    domain.merge_authorizations.values().any(|authorization| authorization.valid && authorization.pr_id == pr.id && authorization.head == pr.head)
+}
+
 /// The pull request of a card Alondra cannot check: which one it is is unknown, so the card says
 /// why and offers only to take it out of Alondra (`detach_action`).
 fn uncheckable_pr<'a>(item: &InboxItem, context: &RenderContext<'a>) -> Option<&'a PullRequest> {
@@ -537,7 +572,7 @@ fn merge_unavailable(item: &InboxItem, context: &RenderContext<'_>) -> Option<St
         return Some(super::messages::refusal_text(&alondra_domain_model::Refusal::PrNotCheckedYet, context.lang));
     }
     let live = live_pr(pr, context);
-    if blocked_reason(item, context).is_some() || live.is_some_and(|detail| detail.conflicts || detail.stacked_on.is_some()) {
+    if blocked_reason(item, context).is_some() || live.is_some_and(|detail| detail.conflicts) {
         return None;
     }
     let merge = item.available_actions.iter().find(|action| action.kind == "authorize_merge" && !action.enabled)?;
@@ -1413,6 +1448,24 @@ fn unretryable_text(interaction: &Interaction, domain: &DomainState, lang: Lang)
             }
             Some((need, why))
         }
+        Some(SystemCard::LaunchRefusedAnew { cause }) => {
+            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: its host does not start even in a new session", "«{title}» se paró: su host no arranca ni en una sesión nueva"));
+            let mut why = match cause {
+                alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge => t!(lang,
+                    "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
+                    "Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló."),
+                alondra_domain_model::RefusedLaunchCause::StartupDataEmpty => t!(lang,
+                    "Alondra did not start its host because its startup data is empty, and a new session did not fix it either.",
+                    "Alondra no arrancó su host porque sus datos de arranque están vacíos, y una sesión nueva tampoco lo arregló."),
+            }.to_owned();
+            let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));
+            if !can_move {
+                let provider = crate::accounts::provider_name(domain.tasks.get(task_id)?.provider);
+                why.push(' ');
+                why.push_str(&tf!(lang, "Sign in to another {provider} account to be able to move it to it.", "Inicia sesión en otra cuenta de {provider} para poder pasarla a ella."));
+            }
+            Some((need, why))
+        }
         Some(SystemCard::WorktreeUnrecoverable) => {
             let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: its work folder was deleted and could not be recreated", "«{title}» se paró: su carpeta de trabajo se borró y no se pudo recrear"));
             Some((need, t!(lang, "Git could not make the task's work folder again; the details say what it said.", "Git no pudo volver a crear la carpeta de trabajo de la tarea; el detalle dice lo que respondió.").into()))
@@ -1904,7 +1957,15 @@ fn merge_button(subject: &str, interaction: &Interaction, pr: &PullRequest, head
     let extra = merge_extra(head, &interaction.id.0);
     let extra = if unanswered { format!("{}{extra}", super::action_id::MERGE_ANYWAY) } else { extra };
     let id = action_id(Verb::Merge, subject, interaction.revision, Some(extra))?;
+    let below = context.domain.stack_below(pr);
+    if below.is_some() && merge_accepted(context.domain, pr) {
+        return None;
+    }
     let mut merge = super::merge_method::pr_action(id.to_string(), pr, context)?;
+    if let Some(below) = below {
+        merge.label = tf!(lang, "Merge after #{number}", "Hacer merge después de #{number}", number = below.number);
+        merge.stamp = Some(t!(lang, "Queued…", "En cola…").into());
+    }
     if unanswered {
         merge.confirm = Some(super::Confirm {
             title: t!(lang, "Merge without waiting for your message?", "¿Hacer merge sin esperar a tu mensaje?").into(),
@@ -1941,7 +2002,8 @@ fn unanswered_message_line(item: &InboxItem, context: &RenderContext<'_>) -> Opt
     }
     let at = context.live.message_times.get(&interaction.id.0).map(|at| super::task_state::clock(at).to_owned());
     let lang = context.lang;
-    Some(match (domain.node_attends(interaction), at) {
+    let attends = domain.node_attends(interaction) && !matches!(&interaction.scope, Scope::Task { task_id } if domain.cannot_start(task_id));
+    Some(match (attends, at) {
         (true, Some(at)) => tf!(lang, "Working on your message from {at}", "Atendiendo tu mensaje de las {at}", at = at),
         (true, None) => t!(lang, "Working on your message", "Atendiendo tu mensaje").into(),
         (false, Some(at)) => tf!(lang, "Your message from {at} waits for the task to resume", "Tu mensaje de las {at} espera a que la tarea se reanude", at = at),
@@ -2045,8 +2107,7 @@ fn delivery_actions(
         .filter(|(target, _)| target.state == PrState::Open && (own_pr(item).is_none() || target.id == pr.id))
         .collect();
     let conflicts = live.is_some_and(|detail| detail.conflicts);
-    let stacked = live.is_some_and(|detail| detail.stacked_on.is_some());
-    if held || conflicts || stacked {
+    if held || conflicts {
         // The task shows what it waits for; the card has nothing to press until that is over.
     } else if own_pr(item).is_some() {
         visible.extend(open.first().and_then(|(pr, head)| merge_of(item, interaction, pr, head, context)
@@ -2290,6 +2351,11 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
     }
     if let Some(content) = start_problem_card(interaction, domain, lang).and_then(|card| card.content) {
         out.push(markdown(content.body));
+        return out;
+    }
+    if interaction.author == Author::System && matches!(interaction.system_card, Some(SystemCard::LaunchRefusedAnew { .. })) {
+        let heading = t!(lang, "Technical detail", "Detalle técnico");
+        out.push(markdown(format!("## {heading}\n\n{}", interaction.body.trim())));
         return out;
     }
     if interaction.author == Author::System
@@ -2553,11 +2619,12 @@ fn context_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
     let node = item.agent_id.as_ref().map(|_| node_name(item, context));
     let node = node.filter(|node| task.as_deref().is_none_or(|task| !task.trim().eq_ignore_ascii_case(node.trim())));
     let line = [task, node].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    if line.is_empty() {
-        return vec![];
+    let mut items = stack_notices(item, context);
+    if !line.is_empty() {
+        let link = item.task_id.as_ref().map(|id| Link::View { key: format!("task:{id}") });
+        items.push(Item::Facts(Facts { items: vec![Fact { kind: None, label: t!(context.lang, "Task", "Tarea").into(), value: line, tone: None, link }] }));
     }
-    let link = item.task_id.as_ref().map(|id| Link::View { key: format!("task:{id}") });
-    vec![Item::Facts(Facts { items: vec![Fact { kind: None, label: t!(context.lang, "Task", "Tarea").into(), value: line, tone: None, link }] })]
+    items
 }
 
 /// The points of the task's approved plan its final delivery marked done, each with the evidence

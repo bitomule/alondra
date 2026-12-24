@@ -1,3 +1,4 @@
+// implements: worktree-volume
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::engine::OrchestratorOf as _;
 use crate::domain_store::batch_effects::BatchReport;
@@ -363,7 +364,7 @@ fn configuration(batch: &Batch) -> anyhow::Result<(WorkerConfiguration, alondra_
     Ok((WorkerConfiguration {
         artifact: VerifiedArtifact::verify(&backend.node, &backend.host, &backend.node_sha256, &backend.host_sha256)?,
         state_directory, host_environment: backend.host_environment, native_executable: backend.native,
-        native_directory: batch.directory.clone(), native_environment, profile_id: "alondra".into(),
+        native_directory: batch.directory.clone(), earlier_directories: vec![], native_environment, profile_id: "alondra".into(),
         account_id: batch.selection.account.account.as_str().to_owned(), host_release: env!("CARGO_PKG_VERSION").into(),
         io_timeout: Duration::from_secs(backend.io_timeout_seconds), confinement: backend.confinement, hosts: alondra_engine_ports::agent_host::of(batch.domain.ports())?, worker: None,
     }, preparing))

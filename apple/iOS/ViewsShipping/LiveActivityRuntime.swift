@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraLiveActivity
 import AlondraNotifications
 import AlondraTransport
@@ -42,6 +43,8 @@ import os
             for await event in ActivityKitHost.registrationEvents() { self?.registrar?.handle(event) }
         }
     }
+
+    func retry() { registrar?.retry() }
 
     func enteredForeground() {
         controller.enteredForeground()

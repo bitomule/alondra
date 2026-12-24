@@ -7,7 +7,7 @@
       "client": "ios",
       "cursor": "<cursor>",
       "data_epoch": "<data_epoch>",
-      "key": "card:claude-signed-out-t1-19",
+      "key": "card:claude-signed-out-t1-21",
       "protocol": 1,
       "sections": [
         {
@@ -19,7 +19,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "ans:claude-signed-out-t1-19@<revision>",
+                  "id": "ans:claude-signed-out-t1-21@<revision>",
                   "input": {
                     "kind": "none"
                   },
@@ -52,10 +52,10 @@
                 "tone": "critical"
               },
               "icon": "warning",
-              "id": "claude-signed-out-t1-19",
+              "id": "claude-signed-out-t1-21",
               "kind": "problem",
               "link": {
-                "key": "card:claude-signed-out-t1-19",
+                "key": "card:claude-signed-out-t1-21",
                 "kind": "view"
               },
               "meta": "Alondra",
@@ -132,17 +132,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -225,7 +220,7 @@
   "sections": [
     {
       "card_ids": [
-        "claude-signed-out-t1-19"
+        "claude-signed-out-t1-21"
       ],
       "card_waits": [
         "question"
@@ -271,17 +266,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

@@ -13,10 +13,6 @@ use crate::{
     sandbox::Sandbox,
 };
 
-/// How many times Alondra hands a stopped node its turn back before the next stop is a case for the
-/// orchestrator (`EMPTY_TURN_WAKES`).
-const WAKES_BEFORE_THE_CASE: u32 = 3;
-
 fn reworking(request: &str, task: &str, title: &str, pr: u64, file: &str) -> RequestScript {
     let mut script = task_script(request, task, title);
     script.tasks[0].on_feedback = vec![
@@ -234,61 +230,6 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
             }
         })?;
 
-        let unpresented = [
-            ("unpresented", "Validate the ignored parent folder", 49, "ignored-parent.txt", Checks::Mixed, false),
-            ("unpresented-green", "Trim the release notes", 50, "release-notes.txt", Checks::Success, false),
-            ("unpresented-conflicts", "Rename the cache folder", 53, "cache.txt", Checks::Success, true),
-        ];
-        for (slug, title, number, file, checks, conflicts) in unpresented {
-            let task = format!("t-pr-{slug}");
-            request(report, &fakes, &user, &task_script(&format!("req-pr-{slug}"), &task, title), title)?;
-            let node = launched(report, &fakes, &task)?;
-            state(report, &user, &task, WORKING)?;
-            report.step(&format!("the orchestrator will close {task} once its node keeps stopping"), || {
-                let orchestrator = fakes.dir.join("orchestrator");
-                std::fs::create_dir_all(&orchestrator)?;
-                let result = format!("The fix and its test are in PR #{number}.");
-                std::fs::write(orchestrator.join("stall.json"), serde_json::json!({"kind": "close", "result": result}).to_string())?;
-                Ok(())
-            })?;
-            let mut opens = Step::work_checked(number, file, checks);
-            opens.pop();
-            opens.push(Step::Speak { said: format!("The fix is in PR #{number}."), behind: None, listed: None });
-            act(report, &fakes, &node, &format!("the node opens PR #{number} and stops without presenting it"), &opens)?;
-            if conflicts {
-                fakes.update_pr(number, |pr| {
-                    if let Some(pr) = pr {
-                        pr.conflicts = true;
-                    }
-                })?;
-            }
-            wait(report, &format!("Alondra wakes the node to present PR #{number}"), || told(&fakes, &node, &format!("#{number}")))?;
-            for stop in 2..=WAKES_BEFORE_THE_CASE + 1 {
-                let before = fakes.received(&node.short)?.len();
-                act(report, &fakes, &node, &format!("the woken node stops again (stop {stop})"), &[Step::Speak { said: "Done.".into(), behind: None, listed: None }])?;
-                if stop <= WAKES_BEFORE_THE_CASE {
-                    wait(report, "Alondra wakes the node again", || {
-                        let inputs = fakes.received(&node.short)?.len();
-                        Ok(((inputs > before).then_some(()), format!("{inputs} inputs")))
-                    })?;
-                }
-            }
-            if conflicts {
-                wait(report, &format!("the orchestrator closes {task}, Alondra delivers PR #{number} and hands it back to its node to resolve the conflicts"), || {
-                    told(&fakes, &node, &format!("/pull/{number} with main"))
-                })?;
-            } else {
-                wait(report, &format!("the orchestrator closes {task} and Alondra delivers its open PR #{number} instead of cancelling it"), || {
-                    card_in_inbox(&user, &format!("open-pr-{task}-")).map(|(card, seen)| (card.map(drop), seen))
-                })?;
-            }
-            report.step(&format!("PR #{number} stays open on GitHub"), || {
-                let state = fakes.pr(number)?.map(|pr| pr.state);
-                anyhow::ensure!(state.as_deref() == Some("OPEN"), "PR #{number} is {state:?}");
-                Ok(())
-            })?;
-        }
-
         request(report, &fakes, &user, &task_script("req-screenshots", "t-screenshots", "Dark mode for the recipe list"), "Dark mode for the recipe list")?;
         let styling = launched(report, &fakes, "t-screenshots")?;
         state(report, &user, "t-screenshots", WORKING)?;
@@ -369,6 +310,6 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
     if summary.contains("❌") {
         bail!("seeding failed:\n{summary}");
     }
-    println!("Seeded: working, one waiting for it, question, a card with an image and a video, research with documents, a delivery with a table of screenshots, secret, reviews (checks passed, failing, running, no CI, conflicts), open PRs Alondra delivered when their tasks were closed (failing checks, green, and one handed back to resolve its conflicts), finished, after-merge and interrupted tasks on Mac 1, an answered request, a review on Mac 2, a pairing request on Mac 1.");
+    println!("Seeded: working, one waiting for it, question, a card with an image and a video, research with documents, a delivery with a table of screenshots, secret, reviews (checks passed, failing, running, no CI, conflicts), finished, after-merge and interrupted tasks on Mac 1, an answered request, a review on Mac 2, a pairing request on Mac 1.");
     Ok(())
 }

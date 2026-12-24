@@ -1,3 +1,4 @@
+// implements: command-runs
 //! What the engine asks of the admission gate, which `engine-admission` provides, and the values
 //! both speak in: what waits at the gate, why it waits, and the pauses the gate keeps.
 use crate::Runtime;
@@ -201,9 +202,6 @@ pub trait AdmissionGate: Send + Sync {
     /// Whether a command `task` handed Alondra may start now: its task holds a slot, or the gate
     /// gives it one, counted at once. A task whose node the gate does not govern starts it at once.
     fn may_run_commands(&self, runtime: &dyn Runtime, task: &TaskId, now: Millis) -> bool;
-    /// A command of `task` ended by itself: the slot its commands held passes to the turn that
-    /// reads how they ended, without going through the queue.
-    fn commands_ended(&self, runtime: &dyn Runtime, task: &TaskId);
     /// Records what holds each waiting turn now, ahead of the next pass.
     fn record_turn_holds(&self, runtime: &dyn Runtime, now: Millis);
     /// The owner of `task` ends: nothing of it holds a slot. `ends` marks it ended holding the gate,

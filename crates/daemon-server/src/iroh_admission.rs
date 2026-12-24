@@ -1,3 +1,4 @@
+// implements: direct-connection
 //! Which iroh connections the endpoint keeps. A connection waits for its hello in a small pool
 //! where the newest arrival closes the oldest; once a device approved here proves itself, it moves
 //! to the main pool, where each device holds a few connections and its newest closes its oldest.

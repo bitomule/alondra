@@ -105,7 +105,7 @@ fn a_task_waits_when_a_link_of_its_checkout_leads_to_a_low_volume() {
     assert_eq!(ask(&domain, "echo", SAMPLE), Err(build_disk_hold(32 * MB, "/code/app/.bazel-links/bazel-out")));
     let state = domain.state().unwrap();
     let hold = ask(&domain, "echo", SAMPLE).unwrap_err();
-    assert_eq!(hold_line(&state, 1, "echo", TaskPriority::Normal, &hold, &[], &[], 0).unwrap(),
+    assert_eq!(hold_line(&state, 1, "echo", TaskPriority::Normal, &hold, None, &[], &[], 0).unwrap(),
         "the admission gate holds 1 waiting (next echo, Normal): the disk “Build” has no room for one more build: 32 MB free of 5.0 GB needed, reached through /code/app/.bazel-links/bazel-out");
     assert_eq!(queued_text(&*domain, &"echo".into(), SAMPLE),
         "It waits in the queue, 1 of 1: the disk “Build” has no room for one more build (32 MB free of 5.0 GB needed, reached through /code/app/.bazel-links/bazel-out). Alondra starts it by itself when its turn comes; you do not need to launch it again.");

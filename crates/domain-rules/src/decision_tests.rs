@@ -1,3 +1,4 @@
+// implements: node-veto/refusals
 //! Decisions Claude asks for through a task's SDK execution: what Alondra decides by itself, the
 //! cards the user decides the rest on, and what each answer tells Claude.
 use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, kinds, last, must, node, refused_unchanged, sdk_turn, task, user, world};
@@ -172,37 +173,30 @@ fn alondras_own_tools_pass_only_from_the_alondra_plugins_server() {
         (Some("Bash"), Some(alondra_server()), false),
         (None, Some(alondra_server()), false),
     ] {
-        let decided = decision_policy(Hold::Permission, tool, &json!({}), origin.as_ref(), None);
+        let decided = decision_policy(Hold::Permission, tool, origin.as_ref(), None);
         assert_eq!(decided, allowed.then_some(DecisionRecord::Allow), "{tool:?} from {origin:?}");
     }
     for hold in [Hold::Question, Hold::Elicitation] {
-        assert_eq!(decision_policy(hold, ask, &json!({}), Some(&alondra_server()), None), None, "{hold:?} is always asked");
+        assert_eq!(decision_policy(hold, ask, Some(&alondra_server()), None), None, "{hold:?} is always asked");
     }
 }
 
 #[test]
-fn what_nodes_may_never_do_and_a_plan_without_its_checklist_are_denied() {
-    let deny = |tool: &str, input: serde_json::Value| decision_policy(Hold::Permission, Some(tool), &input, None, None);
-    let Some(DecisionRecord::Deny { message }) = deny("Bash", json!({"command": "alondra answer 55 Merge"})) else { panic!("a user-only command") };
-    assert!(message.contains("act as the user"), "{message}");
-    let Some(DecisionRecord::Deny { message }) = deny("Bash", json!({"command": "sqlite3 /Users/x/.alondra/domain.db 'select 1'"})) else { panic!("a writable database") };
-    assert!(message.contains("sqlite3 -readonly"), "{message}");
-    assert_eq!(deny("Bash", json!({"command": "sqlite3 -readonly /Users/x/.alondra/domain.db 'select 1'"})), None);
-    assert_eq!(deny("Bash", json!({"command": "make test"})), None);
-    assert!(matches!(decision_policy(Hold::Plan, Some("ExitPlanMode"), &json!({}), None, Some(&plan(false))), Some(DecisionRecord::Deny { .. })));
-    assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), &json!({}), None, Some(&plan(true))), None);
+fn a_plan_without_its_checklist_is_denied() {
+    assert!(matches!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, Some(&plan(false))), Some(DecisionRecord::Deny { .. })));
+    assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, Some(&plan(true))), None);
 }
 
 #[test]
 fn a_plan_that_only_mentions_a_markdown_file_it_will_create_is_put_to_the_user() {
     let plan = "- [ ] Ship\n\nCreate `docs/new.md` later";
-    assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), &json!({}), None, Some(plan)), None);
+    assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, Some(plan)), None);
 }
 
 #[test]
 fn a_plan_claude_never_wrote_is_sent_back_to_be_written() {
     for unwritten in [None, Some(""), Some(" \n")] {
-        assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), &json!({}), None, unwritten),
+        assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, unwritten),
             Some(DecisionRecord::Deny { message: crate::UNWRITTEN_PLAN.into() }), "{unwritten:?}");
     }
 }
@@ -363,16 +357,13 @@ fn questions_asked_together_are_answered_in_any_order_and_decided_once() {
 }
 
 #[test]
-fn alondra_and_forbidden_tools_are_decided_without_a_card() {
+fn alondras_tools_and_a_plan_without_its_checklist_are_decided_without_a_card() {
     let ask = Some("mcp__plugin_alondra_alondra__ask");
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
     let cards = s.interactions.len();
     must(&mut s, Actor::System, request(1, Hold::Permission, ask, json!({}), Some(alondra_server()), card_prompt(Hold::Permission, "Ask the user")));
     assert_eq!(last(&s, "t"), LifecycleRecord::DecidedByPolicy { epoch: 1, decision: DecisionRecord::Allow });
-    must(&mut s, Actor::System, bash(2, "alondra send orchestrator hello"));
-    let LifecycleRecord::DecidedByPolicy { epoch: 2, decision: DecisionRecord::Deny { message } } = last(&s, "t") else { panic!("denied by policy") };
-    assert!(message.contains("act as the user"), "{message}");
     must(&mut s, Actor::System, request(3, Hold::Plan, Some("ExitPlanMode"), json!({}), None, card_prompt(Hold::Plan, &plan(false))));
     assert!(matches!(last(&s, "t"), LifecycleRecord::DecidedByPolicy { epoch: 3, decision: DecisionRecord::Deny { .. } }));
     assert_eq!(s.interactions.len(), cards, "no card for what Alondra decides");
@@ -593,6 +584,48 @@ fn a_deletion_allowed_in_the_task_runs_again_only_as_the_same_command_from_the_s
     let next = ask(&mut s, 8, "rm -rf build/b", WORKTREE).expect("a deletion never covers another");
     decide(&mut s, 8, &next, Hold::ALLOW);
     assert_eq!(allowed(&s).len(), 3);
+    assert_aggregate_rules(&s);
+}
+
+/// A command agy's `run_command` asks to run outside its sandbox from the worktree, carded as the
+/// daemon cards it, for the task `task`.
+fn agy_command_in(task: &str, epoch: u64, command: &str) -> Command {
+    let input = json!({"command": command, "description": "Commit", "toolCall": {"name": "run_command", "args": {"BypassSandbox": true, "CommandLine": command, "toolSummary": "Commit"}}});
+    let prompt = alondra_core::allow_for_task::Prompt { tool: Some("run_command"), input: &input, cwd: Some(WORKTREE), persistent_refused: false, ask_rule: false };
+    let offer = alondra_core::allow_for_task::assess(&prompt, &[std::path::PathBuf::from(WORKTREE)]);
+    let options = Hold::Permission.permission_offering(false, offer.offered());
+    let mut card = CardSpec::new(CardKind::Authorize, format!("run_command: {command}"));
+    card.allow_for_task = Some(offer);
+    Command::RecordDecisionRequest { task_id: task.into(), generation: 1, epoch, hold: Hold::Permission, tool: Some("run_command".into()), input, mcp_server: None,
+        prompt: DecisionPrompt::Card { body: format!("```\n{command}\n```"), options, card } }
+}
+
+// spec: antigravity/sandbox/allowed-in-the-task-is-answered-by-the-host [unit]
+#[test]
+fn an_antigravity_command_allowed_in_the_task_is_answered_by_alondra_only_when_the_same_command_comes_again() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    let first = must(&mut s, Actor::System, agy_command_in("t", 1, "git commit -m wip"));
+    let card = first.created_ids[0].clone();
+    let options: Vec<String> = match &s.interactions[&InteractionId::from(card.as_str())].payload {
+        InteractionPayload::Question { options, .. } => options.iter().map(|option| option.id.clone()).collect(),
+        _ => panic!("a question"),
+    };
+    assert_eq!(options, [Hold::ALLOW, Hold::FOR_TASK, Hold::DENY], "no option writes a rule into agy's settings");
+    decide(&mut s, 1, &card, Hold::FOR_TASK);
+    let again = must(&mut s, Actor::System, agy_command_in("t", 2, "git commit -m wip"));
+    assert!(again.created_ids.is_empty(), "the same command in the same task brings no card");
+    assert_eq!(last(&s, "t"), LifecycleRecord::DecidedByPolicy { epoch: 2, decision: DecisionRecord::Allow }, "Alondra answers it allow");
+    settle(&mut s, 2);
+    assert_eq!(allowed(&s), [(card, 1)]);
+    for (epoch, command) in [(3, "git commit -m second"), (4, "git push --force")] {
+        let outcome = must(&mut s, Actor::System, agy_command_in("t", epoch, command));
+        assert_eq!(outcome.created_ids.len(), 1, "{command} reaches the user as a card");
+        decide(&mut s, epoch, &outcome.created_ids[0], Hold::ALLOW);
+    }
+    sdk_turn(&mut s, "u", "b");
+    let elsewhere = must(&mut s, Actor::System, agy_command_in("u", 1, "git commit -m wip"));
+    assert_eq!(elsewhere.created_ids.len(), 1, "in another task the same command reaches the user as a card");
     assert_aggregate_rules(&s);
 }
 

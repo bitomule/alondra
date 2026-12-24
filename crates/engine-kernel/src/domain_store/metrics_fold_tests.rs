@@ -1,3 +1,4 @@
+// implements: metrics-report
 use super::*;
 use crate::domain_store::model_metrics::{Decision as Chosen, DecisionKind as ChosenKind};
 use crate::domain_store::testing::{Fixture, seeded};
@@ -318,7 +319,7 @@ fn a_folded_task_keeps_how_much_of_its_validation_came_back_and_its_week_adds_it
     let mut store = done_task(&fixture);
     let unmet = |kind, subject: &str| RoundItem { subject: subject.into(), kind, inputs: "fingerprint".into(), state: ValidationState::Unmet, reason: None };
     let round = |number, state, items| ValidationRound {
-        number, head: "head".into(), implemented: "head".into(), items, scope: vec![], state, generation: None, findings: None, retried: false,
+        number, head: "head".into(), implemented: "head".into(), items, scope: vec![], state, generation: None, findings: None, retried: false, returned: false,
     };
     let validation = TaskValidation {
         rounds: vec![
@@ -356,7 +357,7 @@ fn a_folded_task_keeps_its_validators_turns_and_each_session_and_its_week_adds_t
     let stages = serde_json::json!({"staged": true, "runs": [run(1, "agent-1", "implementer"), run(2, "validator-1", "validator"), run(3, "validator-2", "validator")]});
     store.conn.execute("INSERT INTO task_stages(task_id,stages) VALUES('task-1',?1)", [stages.to_string()]).unwrap();
     let round = |number, state| ValidationRound {
-        number, head: "head".into(), implemented: "head".into(), items: vec![], scope: vec![], state, generation: None, findings: None, retried: false,
+        number, head: "head".into(), implemented: "head".into(), items: vec![], scope: vec![], state, generation: None, findings: None, retried: false, returned: false,
     };
     let validation = TaskValidation { rounds: vec![round(1, RoundState::Failed), round(2, RoundState::Delivered)], ..TaskValidation::default() };
     store.conn.execute("INSERT INTO task_validations(task_id,validation) VALUES('task-1',?1)", [serde_json::to_string(&validation).unwrap()]).unwrap();

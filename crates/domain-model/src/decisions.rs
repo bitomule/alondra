@@ -1,7 +1,7 @@
+// implements: node-veto/refusals
 //! The decisions Claude asks for through a task's SDK execution: the rules Alondra decides some by
 //! itself, the cards the user decides the rest on, and how their answers become the decision.
 use super::*;
-use alondra_core::node_guard::forbidden_for_nodes;
 
 /// The MCP server the Alondra plugin registers in a node's Claude Code.
 pub const ALONDRA_MCP_SERVER: &str = "plugin:alondra:alondra";
@@ -17,14 +17,12 @@ pub const UNWRITTEN_PLAN: &str = "There is no plan to review: write your plan to
 
 /// What Alondra decides by itself for a request, before anyone is asked; `None` puts it to the
 /// user. Nothing is allowed by default: only Alondra's own tools, served by the Alondra plugin's
-/// server as the SDK reports it, pass without a card. What nodes may never do is denied, and so is
-/// a plan Claude has not written or without the checklist its delivery is held to.
-pub fn decision_policy(hold: Hold, tool: Option<&str>, input: &serde_json::Value, mcp_server: Option<&McpServerOrigin>, plan: Option<&str>) -> Option<DecisionRecord> {
+/// server as the SDK reports it, pass without a card. A plan Claude has not written, or without the
+/// checklist its delivery is held to, is denied. What nodes may never do is refused before it gets
+/// here, by the host of each provider (`agent-host/node-veto.ts`).
+pub fn decision_policy(hold: Hold, tool: Option<&str>, mcp_server: Option<&McpServerOrigin>, plan: Option<&str>) -> Option<DecisionRecord> {
     match hold {
         Hold::Permission => {
-            if let Some(reason) = forbidden_for_nodes(tool, Some(input)) {
-                return Some(DecisionRecord::Deny { message: reason });
-            }
             let alondra = tool.is_some_and(|tool| tool.starts_with(alondra_core::activity::ALONDRA_TOOLS))
                 && mcp_server.is_some_and(|server| server.source == PLUGIN_SOURCE && server.name == ALONDRA_MCP_SERVER);
             alondra.then_some(DecisionRecord::Allow)

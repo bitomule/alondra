@@ -51,21 +51,29 @@ fn open_validation_round<'a>(domain: &'a DomainState, task_id: &TaskId) -> Resul
     match domain.tasks.get(task_id).and_then(|task| task.validation.current()) {
         Some(round) if round.state == RoundState::Validating && round.generation.is_some() => Ok(round),
         _ => refuse("no_validation", "task_id",
-            "No round of validation is open for you: the implementer says the work is ready with ready_for_validation, and a validator records only inside that round"),
+            "No round of validation is open for you: call ready_for_validation first. It opens the round on your commit: in a task in stages its implementer calls it and a validator records inside that round; \
+             the agent of a task without stages in a project with specs calls it itself and records inside the round it opens"),
     }
 }
 
 /// The implementer says its work is ready: a new execution, the validator, checks what the
-/// spec engine lists on its commit. In a task without stages whose specs the user approved, the
-/// same agent validates it: its round opens at once, with that agent as its validator.
+/// spec engine lists on its commit. In a task without stages in a project with specs, the same
+/// agent validates it: its round opens at once, with that agent as its validator. Alondra stamps
+/// `head` only on a commit the spec engine reads as a project with specs, so that commit is enough
+/// for it, before any delivery of the task was read as after.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, head: &str, items: &[ValidationItem], scope: &[String], unpassed: &[String], lifecycles: &mut Lifecycles) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::ReadyForValidation)?;
     let task = domain.assigned(actor, task_id)?;
-    let itself = task.validates_itself();
-    if task.stages.role() != Some(ExecutionRole::Implementer) && !itself {
+    let itself = !task.stages.staged && (task.validates_itself() || is_commit_sha(head));
+    if task.stages.staged && task.stages.role() != Some(ExecutionRole::Implementer) {
         return refuse("validation_needs_stages", "task_id",
-            "Only the implementer of a task in stages, or the agent of a task in a project with specs, asks for validation. Deliver with present_result as usual");
+            "In a task in stages only its implementer asks for validation, and a validator records it inside the round that call opens");
+    }
+    if !task.stages.staged && !itself {
+        return refuse("validation_needs_stages", "task_id",
+            "Alondra read no commit of this task as a project with specs: nothing here needs validating, so deliver with present_result as usual. \
+             In a project with specs, commit your work in this task's worktree and call ready_for_validation again: you validate your own work in the round it opens");
     }
     if itself && task.validation.current().is_some_and(|round| round.state == RoundState::Validating) {
         return refuse("validation_open", "task_id",
@@ -111,7 +119,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
         state: RoundState::Requested,
         generation: None,
         findings: None,
-        retried: false,
+        retried: false, returned: false,
     };
     let generation = itself.then(|| task.stages.runs.last().map(|run| run.generation)).flatten();
     let round = if itself { ValidationRound { state: RoundState::Validating, generation: generation.or(Some(0)), ..round } } else { round };
@@ -374,6 +382,38 @@ pub(crate) fn settle_judgment_card(domain: &mut DomainState, card: &InteractionI
 /// validation is met ends as blocked: something outside the specs keeps it from being delivered,
 /// and an implementer resolves it without the round counting as failed. Alondra decides on the
 /// states of the round's validations, never on the findings.
+/// The pull request `pr_id` of `task_id` was closed without merging: the open round on its commit,
+/// or the one left once no other pull request of its repository is open, validates what nobody will
+/// deliver, so it ends. A validator on it, or coming for it, hands the work to an implementer.
+pub(crate) fn end_round_of_closed_pr(domain: &mut DomainState, task_id: &TaskId, pr_id: &PrId, lifecycles: &mut Lifecycles) -> Result<()> {
+    let (Some(task), Some(pr)) = (domain.tasks.get(task_id), domain.pull_requests.get(pr_id)) else { return Ok(()) };
+    let Some(round) = task.validation.open_round() else { return Ok(()) };
+    let of_its_commit = round.head == pr.head || round.implemented == pr.head;
+    let own_repository = task.validation.reading_of(&pr.head, false).is_none_or(|reading| reading.repository.is_none());
+    let last_of_its_repository = own_repository && !domain.open_prs(task)
+        .any(|other| other.host == pr.host && normalize_pr_repository(&other.repository) == normalize_pr_repository(&pr.repository));
+    if !of_its_commit && !last_of_its_repository {
+        return Ok(());
+    }
+    let (number, held) = (round.number, task.round_awaiting_validator().is_some());
+    let findings = format!("Pull request {}#{} was closed without merging, so nobody will deliver the commit this round validates.", pr.repository, pr.number);
+    let task = domain.tasks.get_mut(task_id).expect("found above");
+    let staged = task.stages.staged;
+    let round = task.validation.current_mut().expect("open above");
+    round.state = RoundState::Blocked;
+    for item in round.items.iter_mut().filter(|item| item.state == ValidationState::Running) {
+        item.state = ValidationState::Incomplete;
+        item.reason = Some(findings.clone());
+    }
+    round.findings = Some(findings);
+    if !staged || !held {
+        return Ok(());
+    }
+    task.stages.handover = Some(handover(ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: number }));
+    let input = domain.next_input(task_id);
+    domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(stage_input(ExecutionRole::Implementer)), answers: None })
+}
+
 pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, findings: &str,
     effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::EndValidation)?;
@@ -386,7 +426,9 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
     let owed = round.owed().count() > 0;
     let moved = round.head != round.implemented;
     let (number, retried) = (round.number, round.retried);
+    let returned_before = domain.tasks[task_id].validation.rounds.iter().any(|round| round.returned);
     let task = domain.tasks.get_mut(task_id).expect("assigned");
+    let itself = task.validates_itself();
     let round = task.validation.current_mut().expect("open above");
     round.findings = Some(findings.clone());
     if !unmet && !owed && !moved {
@@ -394,8 +436,8 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
         if task.validates_itself() {
             let text = format!(
                 "Your round of validation ended as blocked: every validation of it is met and stays recorded, and you said this keeps the work from being delivered: {findings}. \
-                 Fix what blocks the delivery, commit and push, then call ready_for_validation: it lists what your new commit still needs validated, \
-                 ledger entries no validator recorded included, and you validate only that. When it answers nothing_to_validate, deliver with present_result.");
+                 Fix what blocks the delivery, commit and push, then call ready_for_validation: it lists what the spec engine finds not valid on your new commit, \
+                 and you validate only that. When it answers nothing_to_validate, deliver with present_result.");
             return tell(domain, task_id, text, lifecycles);
         }
         task.stages.handover = Some(handover(ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: number }));
@@ -425,7 +467,17 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
             item.state = ValidationState::Incomplete;
             item.reason = Some(findings.clone());
         }
-        if retried {
+        if retried && !returned_before {
+            round.returned = true;
+            round.state = RoundState::Blocked;
+            if itself {
+                let text = format!(
+                    "Two validators could not run all of your round, and they said why: {findings}. Fix what keeps it from running, commit and push, then call ready_for_validation: \
+                     it lists what your new commit still needs validated.");
+                return tell(domain, task_id, text, lifecycles);
+            }
+            task.stages.handover = Some(handover(ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: number }));
+        } else if retried {
             let card_id = InteractionId(format!("{VALIDATION_PREFIX}{}-{number}-stuck", task_id.0));
             if domain.interactions.contains_key(&card_id) {
                 let task = domain.tasks.get_mut(task_id).expect("assigned");
@@ -446,14 +498,15 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
             domain.tasks.get_mut(task_id).expect("assigned").validation.exhausted = Some(card_id.clone());
             let body = SpecCard::ValidationStuck { task: task_id.0.clone(), round: number };
             return raise_spec_card(domain, &card_id, task_id, &body, effects, created);
+        } else {
+            round.retried = true;
+            if itself {
+                let text = format!(
+                    "Your round of validation ended without running all of it: {findings}. Fix what kept it from running, commit, and call ready_for_validation again.");
+                return tell(domain, task_id, text, lifecycles);
+            }
+            task.stages.handover = Some(handover(ExecutionRole::Validator, HandoverCause::ValidatorRetry { round: number }));
         }
-        round.retried = true;
-        if task.validates_itself() {
-            let text = format!(
-                "Your round of validation ended without running all of it: {findings}. Fix what kept it from running, commit, and call ready_for_validation again.");
-            return tell(domain, task_id, text, lifecycles);
-        }
-        task.stages.handover = Some(handover(ExecutionRole::Validator, HandoverCause::ValidatorRetry { round: number }));
     }
     let to = domain.tasks[task_id].stages.handover.as_ref().expect("set above").to;
     let input = domain.next_input(task_id);

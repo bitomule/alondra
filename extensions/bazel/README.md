@@ -1,4 +1,5 @@
 # Bazel runner for Probata methods
+<!-- implements: spec-cli/migrate/installs-extensions -->
 
 Install this folder as extensions/bazel. The versioned extension.json declares
 the bazel/test capability. Declare `[method.unit]` with `uses = "bazel/test"` in `probata.toml`.
@@ -12,7 +13,8 @@ the legacy direct runner interface.
 
 A project with ordinary test rules needs no mapping table. Given a mark
 for a declared method, the runner uses Bazel's own graph to find the test
-targets that list the marked file in `srcs`.
+targets that list the marked file in `srcs`, or name it as their
+`entry_point` (`js_test`).
 
 ```toml
 [method.cli]

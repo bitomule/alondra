@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The owner's tests with Codex nodes, on the Codex host model or, with the feature real-hosts, the
 //! real Codex host and a fake native Codex.
 use alondra_engine_live::node_reports::ReportsOf as _;
@@ -831,6 +832,38 @@ fn initial_native_policy_rejection_keeps_original_mission_for_explicit_same_acco
     let db=slice.observer();let checkpoint:Vec<u8>=db.query_row("SELECT bytes FROM provider_normalization_checkpoints WHERE task_id=?1",[TASK],|row|row.get(0)).unwrap();assert!(alondra_provider_codex::blocked_policy(&checkpoint).is_none());drop(db);resumed.stop().unwrap();
 }
 
+// «Try again» on the card of a refused account, pressed after the port answers and before the start
+// takes its hosts over: the takeover of that start tries the account again, as the button says,
+// instead of reading the refusal the ended host left.
+// spec: session-recovery/host-outcome/try-again-before-the-takeover [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn try_again_pressed_before_the_start_takes_the_hosts_over_tries_the_account_again() {
+    let slice = Slice::new();
+    let trace = configured(&slice, "complete");
+    let account = slice._home.join("codex-native.account.json");
+    std::fs::write(&account, serde_json::to_vec(&serde_json::json!({"accountRead": {"account": {"type": "apiKey"}, "requiresOpenaiAuth": true}, "authStatus": {"authMethod": "apikey", "authToken": null, "requiresOpenaiAuth": true}})).unwrap()).unwrap();
+    let mut refused = launch(&slice);
+    let agent = refused.agent().clone();
+    let failure = refused.observe().unwrap_err();
+    assert!(failure.to_string().contains("original paid authorization"), "{failure}");
+    refused.stop().unwrap();
+    drop(refused);
+    std::fs::write(&account, b"{}").unwrap();
+    let restarted = slice.restart();
+    backend::announce(&*restarted);
+    lost_on(&*restarted, &TASK.into(), "its Codex account is not signed in", true);
+    answer(&restarted, &open_card(&restarted, HOST_LOST_PREFIX).expect("the refused account has its card").id, alondra_domain_model::RETAKE);
+    assert!(!restarted.owns_sdk_host(&agent), "nothing takes the task before the start does");
+    restarted.enable_sdk(slice.backend.clone());
+    adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    restarted.join_retakes();
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "the account was tried again");
+    until_traced(&trace, "turn/start", 1);
+    assert!(restarted.owns_sdk_host(&agent), "a host took the session over");
+    restarted.stop_sdk_owners();
+}
+
 pub fn turns_started(domain: &DomainRuntime) -> usize {
     domain.read().state().lifecycle_journal[&TaskId::from(TASK)].iter().filter(|record| matches!(record, alondra_domain_model::LifecycleRecord::TurnStarted { .. })).count()
 }
@@ -1197,44 +1230,12 @@ async fn a_codex_host_that_could_not_start_its_session_is_relaunched_and_the_nod
     owner.stop().unwrap();
 }
 
-// 2026-11-09, after the update to 0.3.24: three Codex sessions that would not open ran out of
-// relaunches and each put a host-lost card in front of the user. A session that cannot open is a
-// technical end: its host is relaunched again and again, waiting longer each time, and nobody is
-// asked.
-#[cfg(not(feature = "real-hosts"))]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_codex_session_that_never_starts_is_relaunched_past_the_old_limit_without_a_card() {
-    let slice = Slice::new();
-    let trace = configured(&slice, "hold");
-    let mut driver = launch(&slice);
-    while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
-    slice.kill_host_and_daemon(driver);
-    for saved in std::fs::read_dir(slice.backend.state_root.join("native-threads")).unwrap() {
-        std::fs::remove_file(saved.unwrap().path()).unwrap();
-    }
-    let restarted = slice.restart();
-    restarted.enable_sdk(slice.backend.clone());
-    let mut changed = restarted.subscribe();
-    let owner = Owner::spawn(slice.take_over(&restarted));
-    let reader = Arc::clone(&restarted);
-    let relaunched = |trace: &Path| transcript(trace).into_iter().filter(|message| message["method"] == "initialize").count();
-    let past_the_old_limit = 2 + 3 + 3;
-    changed.wait_for(|_| {
-        assert!(open_card(&reader, HOST_LOST_PREFIX).is_none(), "a session that cannot open never asks the user");
-        relaunched(&trace) >= past_the_old_limit
-    }).await.unwrap();
-    assert!(!owner.ended(), "the owner keeps relaunching its host");
-    assert_eq!(turns_started(&restarted), 1, "no turn ran after the restart");
-    drop(owner);
-    drop(slice);
-}
-
 // A turn whose hosts keep ending is never resumed in a loop: the domain counts its ends since a
-// turn last finished, durably, and past the limit the owner stops and the task shows the turn as
-// one Alondra could not resume.
+// turn last finished, durably, a new session takes the task over, and past its own limit the task
+// cannot start and the orchestrator has the case. Nobody asks the user.
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_turn_whose_hosts_keep_ending_stops_on_a_card_once_its_resumes_run_out() {
+async fn a_turn_whose_hosts_keep_ending_ends_in_the_orchestrators_case() {
     let slice = Slice::new();
     let trace = configured(&slice, "hold");
     let mut driver = launch(&slice);
@@ -1248,11 +1249,11 @@ async fn a_turn_whose_hosts_keep_ending_stops_on_a_card_once_its_resumes_run_out
     let mut changed = restarted.subscribe();
     let owner = Owner::spawn(slice.take_over(&restarted));
     let reader = Arc::clone(&restarted);
-    tokio::time::timeout(std::time::Duration::from_secs(120), changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some())).await
-        .expect("the turn ends on a card once its resumes run out").unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(120), changed.wait_for(|_| cannot_start(&reader).is_some() || reader.state().unwrap().next_host(&TASK.into()) == alondra_domain_model::NextHost::StartsAnew)).await
+        .expect("its failures run out").unwrap();
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none());
     let relaunched = transcript(&trace).into_iter().filter(|message| message["method"] == "initialize").count();
-    assert!(relaunched >= alondra_domain_model::RESUMES_WITHOUT_PROGRESS, "every resume it had was tried: {relaunched}");
-    assert!(!restarted.read().state().resumes_left(&TaskId::from(TASK)));
+    assert!(relaunched >= alondra_domain_model::HOST_FAILURES_IN_A_ROW as usize, "every resume it had was tried: {relaunched}");
     drop(owner);
     drop(slice);
 }
@@ -1388,7 +1389,7 @@ fn a_host_left_running_for_a_task_that_ended_is_ended_when_the_daemon_starts() {
     let agent = driver.agent().clone();
     drop(driver);
     slice.run(&user(), "cancel-ownerless-codex", Command::CancelTask { task_id: TASK.into(), reason: None });
-    slice.run(&system(), "ended-ownerless-codex", Command::RecordHostEnded { task_id: TASK.into(), generation, resumes: false, ended_work: vec![], by_alondra: true });
+    slice.run(&system(), "ended-ownerless-codex", Command::RecordHostEnded { task_id: TASK.into(), generation, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     slice.run(&system(), "gone-ownerless-codex", Command::RecordNodeEnd { task_id: TASK.into(), end: NodeEnd::Gone, agent_id: Some(agent) });
     assert_eq!(Slice::lifecycle(&*slice.domain).phase(), alondra_domain::TaskPhase::Cancelled);
     assert!(slice.hosts.runs_in(&folder), "the fixture leaves the host of the cancelled task running with no owner");
@@ -1931,6 +1932,7 @@ async fn a_task_moved_while_the_gate_has_no_room_waits_for_room_without_a_card_a
         chosen_by:ModelChooser::Orchestrator,reason:None,title:"Codex release notes".into(),provider:Some(Provider::Codex),tags:None,
     }).unwrap();
     slice.settle(&mut driver);
+    slice.give_slots_back(&[TASK]);
     slice.domain.add_sdk_owner(Owner::spawn(driver));
     let limit=|slots|slice.domain.admission().tune(crate::admission::Tuning{spacing:0,limit:Some(crate::admission::Limit::Fixed(slots))});
     limit(0);
@@ -2469,6 +2471,7 @@ async fn a_delivery_moved_while_reviewed_waits_for_the_user_and_starts_on_the_ne
     assert_eq!(admissions(&slice),1);
     slice.domain.admission().ignore_mac();
     slice.domain.admission().tune(crate::admission::Tuning{spacing:0,limit:Some(crate::admission::Limit::Fixed(0))});
+    slice.run(&Actor::System,"return-slot",Command::ReturnSlots{task_ids:[task.clone()].into()});
     slice.run(&user(),"send-back",Command::SubmitFeedback{merge_failure:None,attachments:vec![],presentation_id:"notes".into(),
         targets:targets.clone(),body:"Add the date".into(),instruction:alondra_domain_model::Instruction::Changes});
     assert_eq!(Slice::lifecycle(&*slice.domain).obligation().map(|o|(o.party,o.owed)), Some((alondra_domain::Party::Alondra,alondra_domain::Owed::Start)));

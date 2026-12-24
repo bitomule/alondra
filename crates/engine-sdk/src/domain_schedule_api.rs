@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Schedule v2 presentation and trusted draft materialization. The launcher is P4.
 use alondra_engine_ports::Runtime;
 use crate::domain_store::{StoreError, TransportIdentity};
@@ -116,6 +117,16 @@ fn old_frequency(frequency: d::ScheduleFrequency) -> crate::schedules::Frequency
 }
 
 impl ScheduleDraft {
+    /// Only the user lets a schedule's work merge without review: a draft from anyone else asks
+    /// for review, whatever the project's default.
+    fn keep_review(&mut self) -> Result<(), d::DomainError> {
+        match self.options.entry(options::PR.into()).or_insert_with(|| Choice::Value(options::REVIEW.into())) {
+            Choice::Value(pr) if pr == options::AUTO_MERGE =>
+                Err(d::DomainError::new("forbidden", "An orchestrator-created schedule waits for review before merging; a user may choose automatic merge in Schedules")),
+            _ => Ok(()),
+        }
+    }
+
     fn materialize(mut self, domain: &dyn Runtime, home: &Path, schedule_id: d::ScheduleId, revision: i64, verified_user: bool) -> Result<d::Schedule, String> {
         let file = alondra_daemon_engine_model::options::options_at(home).map_err(|error| error.to_string())?;
         let resolved = file.resolve(self.project.as_deref(), &self.options)?;
@@ -267,10 +278,11 @@ fn mutation_with_source(
             schedule_id, deleted_at: now_millis(), expected_schedule_revision,
         }
     } else {
-        let draft: ScheduleDraft = match body.cloned().and_then(|body| serde_json::from_value(body).ok()) {
+        let mut draft: ScheduleDraft = match body.cloned().and_then(|body| serde_json::from_value(body).ok()) {
             Some(draft) => draft,
             None => return error("invalid_input", "invalid Schedule draft"),
         };
+        if !verified_user && let Err(refused) = draft.keep_review() { return error(&refused.code, &refused.message); }
         if method == "POST" {
             let revision = 1;
             let schedule = match draft.materialize(domain, home, alondra_foundation::random_hex(16).into(), revision, verified_user) {
@@ -393,6 +405,35 @@ mod tests {
         accounts.refuse_trust_saves(false);
         assert_eq!(create()["status"], 201);
         assert!(accepted());
+    }
+
+    #[test]
+    fn a_schedule_the_orchestrator_writes_never_merges_on_its_own() {
+        let fixture = Fixture::new();
+        let options_path = options::path_in(&fixture.home);
+        let mut file = fs::read_to_string(&options_path).unwrap();
+        file.push_str("[defaults]\npr = \"auto_merge\"\n");
+        fs::write(&options_path, file).unwrap();
+        let orchestrator = |draft: &Value| orchestrator_mutation(&*fixture.domain, &fixture.home, "POST", "/schedules", Some(draft), None, || Ok(()));
+        let merges = |id: &Value| {
+            let state = fixture.domain.state().unwrap();
+            let schedule = &state.schedule.schedules[&d::ScheduleId(id.as_str().unwrap().into())];
+            alondra_daemon_engine_model::options::options_at(&fixture.home).unwrap().resolve(None, &schedule.options).unwrap().auto_merge
+        };
+
+        let mut asked = Fixture::draft();
+        asked["options"] = json!({"pr": "auto_merge"});
+        let refused = orchestrator(&asked);
+        assert_eq!(refused["status"], 403);
+        assert!(fixture.domain.state().unwrap().schedule.schedules.is_empty());
+
+        let created = orchestrator(&Fixture::draft());
+        assert_eq!(created["status"], 201);
+        assert!(!merges(&created["body"]["id"]), "the project's default does not stand in for the user");
+
+        let users = mutation(&*fixture.domain, &fixture.home, "POST", "/schedules", Some(&Fixture::draft()), None, || Ok(()));
+        assert_eq!(users["status"], 201);
+        assert!(merges(&users["body"]["id"]), "the user's own schedule takes the default they set");
     }
 
     #[tokio::test(flavor = "multi_thread")]

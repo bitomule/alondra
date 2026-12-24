@@ -4,13 +4,13 @@
   "view": "mcp_servers",
   "key": "mcp_servers",
   "client": "ios",
-  "version": "vf049c43a418e2d3b",
+  "version": "v30e1760b5d4d2497",
   "cursor": "cursor-1",
   "title": "Servidores MCP",
   "summary": "9 servidores · 3 piden iniciar sesión",
   "status": {
-    "version": "vf64eb2cf7586b7df",
-    "summary": "2 preguntas · 3 por leer · 1 tarea trabajando",
+    "version": "vf945d18f6e38b31d",
+    "summary": "2 preguntas · 3 por leer · 2 tareas trabajando",
     "summary_parts": [
       {
         "id": "questions",
@@ -26,7 +26,7 @@
       },
       {
         "id": "working",
-        "count": 1,
+        "count": 2,
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"
       }
@@ -46,22 +46,17 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 1
+        "value": 2
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 2
+        "id": "queued",
+        "label": "en cola",
+        "value": 1
       }
     ],
     "gauges": [

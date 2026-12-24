@@ -31,6 +31,58 @@
         {
           "children": [
             {
+              "badges": [
+                {
+                  "text": "Needs you",
+                  "tone": "warning"
+                },
+                {
+                  "elapsed": {
+                    "since": "2026-11-15T09:01:43.000+00:00"
+                  },
+                  "text": "since 09:01",
+                  "tone": "neutral"
+                }
+              ],
+              "children": [
+                {
+                  "depth": 0,
+                  "icon": "notice",
+                  "id": "activity",
+                  "struck": false,
+                  "title": "“Pick the build profile” · Speed up the core build"
+                }
+              ],
+              "depth": 1,
+              "icon": "action",
+              "id": "t-a",
+              "link": {
+                "key": "task:t-a",
+                "kind": "view"
+              },
+              "struck": false,
+              "subtitle": "Needs you",
+              "title": "Speed up the core build",
+              "trailing": {
+                "kind": "count",
+                "value": 1
+              }
+            }
+          ],
+          "depth": 0,
+          "icon": "task",
+          "id": "block:inbox",
+          "struck": false,
+          "title": "Inbox",
+          "trailing": {
+            "kind": "text",
+            "text": "1"
+          },
+          "type": "row"
+        },
+        {
+          "children": [
+            {
               "children": [
                 {
                   "badges": [
@@ -155,77 +207,6 @@
             "text": "2"
           },
           "type": "row"
-        },
-        {
-          "children": [
-            {
-              "actions": [
-                {
-                  "attachments": false,
-                  "enabled": true,
-                  "id": "pause:<node>@<revision>",
-                  "input": {
-                    "kind": "none"
-                  },
-                  "label": "Pause",
-                  "presentation": "button",
-                  "resolves_card": false,
-                  "role": "neutral",
-                  "stamp": "Paused",
-                  "style": "secondary"
-                }
-              ],
-              "badges": [
-                {
-                  "text": "Waiting",
-                  "tone": "neutral"
-                },
-                {
-                  "elapsed": {
-                    "since": "2026-11-15T09:00:10.000+00:00"
-                  },
-                  "text": "since 09:00",
-                  "tone": "neutral"
-                }
-              ],
-              "children": [
-                {
-                  "depth": 0,
-                  "icon": "notice",
-                  "id": "activity",
-                  "struck": false,
-                  "title": "Running · waits for its turn · 1st of 1 · 2 of 2 slots taken · Speed up the core build"
-                }
-              ],
-              "depth": 1,
-              "icon": "task",
-              "id": "t-a",
-              "link": {
-                "key": "task:t-a",
-                "kind": "view"
-              },
-              "struck": false,
-              "subtitle": "Waiting",
-              "title": "Speed up the core build",
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "worktrees": [
-                "<scenario>/repos/t-a/.claude/worktrees/t-a"
-              ]
-            }
-          ],
-          "depth": 0,
-          "icon": "task",
-          "id": "block:waiting",
-          "struck": false,
-          "title": "Waiting",
-          "trailing": {
-            "kind": "text",
-            "text": "1"
-          },
-          "type": "row"
         }
       ],
       "title": "Active"
@@ -235,7 +216,14 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completed"
+      "title": "Delivered"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Cancelled"
     }
   ],
   "service": {
@@ -253,12 +241,12 @@
     }
   },
   "status": {
-    "badge": 0,
+    "badge": 1,
     "counts": [
       {
         "id": "inbox",
         "label": "Inbox",
-        "value": 0
+        "value": 1
       },
       {
         "id": "tasks",
@@ -272,18 +260,13 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
-        "value": 0
-      },
-      {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "label": "in inbox",
         "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
       }
     ],
     "gauges": [
@@ -334,8 +317,14 @@
       "text": "idle",
       "tone": "neutral"
     },
-    "summary": "2 tasks working",
+    "summary": "1 question · 2 tasks working",
     "summary_parts": [
+      {
+        "count": 1,
+        "id": "questions",
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
       {
         "count": 2,
         "id": "working",

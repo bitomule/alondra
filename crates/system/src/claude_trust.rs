@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! `claude --bg` refuses a git repository the user never trusted (Claude Code 2.1.281+). Claude
 //! Code looks for trust from the folder up to the repository's root and stops there, so a trusted
 //! parent folder does not count, and it keeps it in `~/.claude.json` under the repository's root,
@@ -39,6 +40,20 @@ pub fn grant(repository: &Path, profiles: &[PathBuf]) -> Result<(), String> {
     grant_in(&config, repository)?;
     for profile in profiles.iter().filter(|profile| profile.is_dir()) {
         grant_in(&profile.join(CONFIG), repository)?;
+    }
+    Ok(())
+}
+
+/// Gives `to` the trust each of those settings keeps under `from` itself, not under its repository,
+/// which a moved worktree still belongs to.
+pub fn carry(from: &Path, to: &Path, profiles: &[PathBuf]) -> Result<(), String> {
+    let configs = config_path().into_iter().chain(profiles.iter().filter(|profile| profile.is_dir()).map(|profile| profile.join(CONFIG)));
+    for config in configs {
+        let document: Option<Value> = std::fs::read_to_string(&config).ok().and_then(|text| serde_json::from_str(&text).ok());
+        let accepted = |dir: &Path| dir.to_str().and_then(|dir| document.as_ref()?.get("projects")?.get(dir)?.get("hasTrustDialogAccepted")) == Some(&Value::Bool(true));
+        if accepted(from) || from.canonicalize().is_ok_and(|from| accepted(&from)) {
+            accept_in(&config, to)?;
+        }
     }
     Ok(())
 }
@@ -119,8 +134,12 @@ fn ensure_in(config: &Path, cwd: &Path, projects_root: Option<&Path>, home: &Pat
 
 fn grant_in(config: &Path, folder: &Path) -> Result<(), String> {
     let folder = folder.canonicalize().map_err(|error| format!("{} cannot be opened ({error})", folder.display()))?;
-    let repository = main_checkout(&folder).unwrap_or(folder);
-    let key = repository.to_str().ok_or_else(|| format!("{} is not a path Claude Code can store", repository.display()))?;
+    accept_in(config, &main_checkout(&folder).unwrap_or(folder))
+}
+
+/// Records `folder` itself as one the user trusts.
+fn accept_in(config: &Path, folder: &Path) -> Result<(), String> {
+    let key = folder.to_str().ok_or_else(|| format!("{} is not a path Claude Code can store", folder.display()))?;
     let _lock = ConfigLock::take(config)?;
     let target = config.canonicalize().unwrap_or_else(|_| config.to_path_buf());
     let shown = target.display();

@@ -81,6 +81,13 @@ pub fn stage_packet(state: &DomainState, task: &Task, role: ExecutionRole, workt
         lines.extend([String::new(), "Its pull requests:".to_owned()]);
         lines.extend(prs);
     }
+    if role == ExecutionRole::Implementer {
+        let checks = state.told_checks(task);
+        if !checks.is_empty() {
+            lines.push(String::new());
+            lines.extend(checks);
+        }
+    }
     if !stage_plan(state, task).is_empty() {
         lines.extend([String::new(), "## The plan the user approved".to_owned(), String::new(), format!(
             "The plan the user approved is in {folder}/{PLAN_FILE}: read it there before you start. It is already this task's approved plan, so do not plan again or send it for approval.{} Implement it, and mark every point of yours done with its evidence in your final result. If a point turns out wrong or impossible, send a revised plan with ExitPlanMode.",
@@ -129,7 +136,10 @@ pub fn spec_packet(task: &Task, role: ExecutionRole, folder: &str) -> String {
         }
         _ if approved.unwritten.is_empty() => out.push(format!(
             "Alondra wrote the approved spec files into the worktree: {}. Read them in the worktree before you start, and commit them exactly as they are, in a commit of their own if they are not committed yet.", paths.join(", "))),
-        _ => out.push(format!("Alondra writes these approved spec files into the worktree: {}. Read them in the worktree before you start.", paths.join(", "))),
+        _ => out.push(match &task.specs.write_failure {
+            Some(reason) => format!("Alondra could not write these approved spec files into the worktree yet: {} ({reason}). Fix what stops it if it is in your worktree or on your disk, and go on meanwhile with what does not need them. Alondra keeps trying and tells you once they are there.", paths.join(", ")),
+            None => format!("Alondra writes these approved spec files into the worktree: {}. Read them in the worktree before you start.", paths.join(", ")),
+        }),
     }
     let removed: Vec<&str> = approved.files.iter().filter(|(_, content)| content.is_none()).map(|(path, _)| path.as_str()).collect();
     if !removed.is_empty() {
@@ -181,8 +191,8 @@ const RULE_CLASH: &str = "When a scenario asks for something a rule of the repos
     until, after the later of those rounds, you ask for a change of specs the user decides or ask the user a question the user answers.";
 
 /// What an implementer does before it asks for validation again.
-const SUITES_FIRST: &str = "Before ready_for_validation, run `alondra spec run <component>` for every component the work changed, and `alondra spec run legacy` last, \
-    on the final commit you hand over, and commit the ledger entries they write: ready_for_validation is refused while a suite holds no pass on that commit, \
+const SUITES_FIRST: &str = "Before ready_for_validation, run `alondra spec run` without a component \
+    on the final commit you hand over, and commit the ledger entries it writes: ready_for_validation is refused while a suite holds no pass on that commit, \
     and a suite that fails writes no entry.";
 
 /// The same when Probata reads the specs: its results live outside every branch.
@@ -232,13 +242,16 @@ pub fn validation_packet(state: &DomainState, task: &Task, role: ExecutionRole) 
         }
         ExecutionRole::Implementer if round.state == RoundState::Blocked => {
             let findings = round.findings.as_deref().unwrap_or_default();
+            let not_met = alondra_domain_model::spec_card::failing(&task.validation, round.number, Lang::En);
+            let recorded = if round.returned { format!("What round {} validated", round.number) } else { format!("Every validation of round {} is met and", round.number) };
+            let not_run = if round.returned { format!("Two validators could not run all of round {n}; what they left unrun stays owed:\n\n{not_met}\n\n", n = round.number) } else { String::new() };
             format!("## The validator could not deliver validated work (round {n})\n\n\
-                Every validation of round {n} is met and stays recorded at its fingerprint. Its validator said this keeps the work from being delivered:\n\n{findings}\n\n\
+                {recorded} stays recorded at its fingerprint. Its validator said this keeps the work from being delivered:\n\n{findings}\n\n{not_run}\
                 Resolve what blocks the delivery, commit and push, then run alondra spec validate. When it lists something, call ready_for_validation: a new validator checks only that. \
                 When it lists nothing, deliver with present_result yourself.\n\n{first}", n = round.number)
         }
         ExecutionRole::Implementer => {
-            let feedback = task.final_presentation.as_ref().or(state.interactions.values().filter(|i| i.scope == alondra_domain_model::Scope::Task { task_id: task.id.clone() }).filter(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })).map(|i| &i.id).last());
+            let feedback = task.final_presentation.as_ref().or(state.interactions.values().filter(|i| i.scope == alondra_domain_model::Scope::Task { task_id: task.id.clone() }).filter(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })).map(|i| &i.id).next_back());
             let said = feedback.and_then(|id| state.interactions.get(id)).and_then(|i| match &i.payload {
                 InteractionPayload::Delivery { feedback, .. } => feedback.last().map(|f| f.body.trim().to_owned()),
                 _ => None,

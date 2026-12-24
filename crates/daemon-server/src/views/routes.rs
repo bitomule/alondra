@@ -1,3 +1,4 @@
+// implements: task-lists
 use alondra_domain_model::DomainError;
 use alondra_view_model::{BuildError, Client, ClientCapabilities, Lang, Transport, VIEWS_PROTOCOL};
 use axum::extract::{Path, State};
@@ -340,7 +341,7 @@ fn view_key(base: &str, options: &ViewOptions) -> Option<String> {
     if base == "tasks" && focus.is_none() && project.is_none() && q.is_none() && refresh.is_none() {
         return match (section.as_deref(), after.as_deref()) {
             (None, None) => Some(base.into()),
-            (Some("active" | "finished"), Some(n)) if n.parse::<usize>().is_ok() => {
+            (Some("active" | "finished" | "cancelled"), Some(n)) if n.parse::<usize>().is_ok() => {
                 Some(format!("tasks?section={}&after={n}", section.as_deref()?))
             }
             _ => None,
@@ -432,8 +433,8 @@ pub(super) fn valid_open_key(key: &str) -> bool {
 
 /// The views without an id and the prefixes of those with one. `fixtures/views/routes/keys.txt`
 /// names each of them, and the Apple apps' tests load every key it holds.
-const PLAIN_VIEWS: [&str; 12] = [
-    "home", "sidebar", "tasks", "orchestrator", "schedules", "new_request", "issue_picker", "search", "machine", "mcp_servers", "accounts", "metrics",
+const PLAIN_VIEWS: [&str; 13] = [
+    "home", "sidebar", "tasks", "orchestrator", "schedules", "new_request", "issue_picker", "search", "machine", "mcp_servers", "model_prices", "accounts", "metrics",
 ];
 const NAMED_VIEWS: [&str; 10] = [
     "card", "document", "pull_request", "task", "request", "schedule", "model_profile", "task_selection", "task_specs", "delivery_spec",
@@ -547,7 +548,7 @@ mod tests {
 
     #[test]
     fn every_family_of_views_is_reached_by_a_device() {
-        let keys = ["home", "sidebar", "tasks", "orchestrator", "schedules", "new_request", "issue_picker", "search", "machine", "mcp_servers", "accounts", "metrics",
+        let keys = ["home", "sidebar", "tasks", "orchestrator", "schedules", "new_request", "issue_picker", "search", "machine", "mcp_servers", "model_prices", "accounts", "metrics",
             "card:i-1", "document:rev-1", "document:i-1.report", "document:i-1.file-2", "pull_request:pr-1", "task:t-1", "request:r-1", "schedule:s-1", "model_profile:claude-orchestrator", "task_selection:t-1", "task_specs:t-1", "task_specs:t-1:scenario:0123456789ab", "delivery_spec:i-3:task-flow.stalls"];
         for key in keys {
             assert_eq!(normalize_key(key).as_deref(), Some(key), "{key}");

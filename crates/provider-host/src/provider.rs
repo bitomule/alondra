@@ -1,6 +1,7 @@
 //! What a provider's adapter gives the host transport: the native SDK its host runs, what that host
 //! must declare and can do, and the translation of what the host sees and is told. The transport
 //! itself is the same for every provider.
+// implements: antigravity/token-spend
 use crate::records::SessionRecord;
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Decision as WireDecision, Fence, NativeState, Observation as WireObservation, SdkRelease};
@@ -74,6 +75,9 @@ pub trait NativeProvider: Sized + 'static {
     fn codex_message(_batch: &OrderedObservation) -> Option<Value> {
         None
     }
+    fn antigravity_message(_batch: &OrderedObservation) -> Option<Value> {
+        None
+    }
 }
 
 /// What the normalizer knows of the host whose events it reads.
@@ -139,6 +143,9 @@ impl<P: NativeProvider> ObservationNormalizer for HostNormalizer<P> {
     }
     fn codex_message(&self, batch: &OrderedObservation) -> Option<Value> {
         P::codex_message(batch)
+    }
+    fn antigravity_message(&self, batch: &OrderedObservation) -> Option<Value> {
+        P::antigravity_message(batch)
     }
 }
 

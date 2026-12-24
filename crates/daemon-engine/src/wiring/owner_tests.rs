@@ -868,6 +868,53 @@ fn a_returned_sign_in_has_the_node_connect_the_server_again(watcher_starts_after
     }
 }
 
+// 24 Dec: Connect woke a node that rested, and the first press did nothing. The node's host had to
+// start and its Claude resume before it could open the sign-in, which took longer than Connect
+// waited, so Connect failed while Claude went on to open it for nobody. Connect now says Claude is
+// still opening it, and the next Connect waits for that same sign-in instead of asking again.
+// spec: mcp-sign-in/connect-while-opening/still-opening-answer [unit]
+#[test]
+fn connect_waits_for_the_sign_in_claude_is_still_opening_and_asks_for_no_other() {
+    use crate::mcp_waits::{Opened, connect};
+    use alondra_provider_contract::McpSignInReport;
+    let mcp = binding_with(BTreeSet::from([Capability::OfferInput, Capability::McpStatus, Capability::McpReconnect, Capability::McpSignIn]));
+    let (fixture, store, execution) = running_with(&mcp);
+    let runtime = Arc::new(runtime(&fixture, store));
+    let cursor = std::sync::atomic::AtomicU64::new(0);
+    let observe = |facts: Vec<Observation>| {
+        let state = Arc::clone(runtime.read().state());
+        let at = cursor.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        runtime.own(scope_of(&state), |owner| owner.stage_observation(&mcp, 1, &batch(&execution, at), &Normalizer::Facts(facts), no_home(), false)).unwrap();
+    };
+    let controls = |kind: &str| -> usize {
+        runtime.read().state().lifecycle_journal[&task()].iter().filter(|record| matches!(record,
+            LifecycleRecord::ControlRequested { operation, .. } if format!("{operation:?}").starts_with(kind))).count()
+    };
+    observe(vec![Observation::Available, mcp_report("needs-auth")]);
+    let state = runtime.read().state().clone();
+    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-linear", Command::WaitForMcp { task_id: task(), server: "linear".into() }) };
+    runtime.execute(&agent(), &wait, None, || Ok(())).unwrap();
+    let card = crate::mcp_waits::Target::Card(runtime.read().state().mcp_waiting()[0].card.clone());
+    let tokio = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+
+    assert_eq!(tokio.block_on(connect(&*runtime, &card)), Ok(Opened::Opening { server: "linear".into() }), "Claude has not answered yet");
+    assert_eq!(controls("StartMcpSignIn"), 1);
+    let again = tokio.spawn({
+        let (runtime, card) = (runtime.clone(), card.clone());
+        async move { connect(&*runtime, &card).await }
+    });
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let port = 49_202;
+    observe(vec![Observation::McpSignIn { server: "linear".into(), sign_in: McpSignInReport::Browser {
+        url: "https://linear.app/oauth/authorize?state=s1".into(), callback_port: Some(port), state: Some("s1".into()),
+    } }]);
+    let page = Opened::Browser { server: "linear".into(), url: "https://linear.app/oauth/authorize?state=s1".into(), port: Some(port) };
+    assert_eq!(tokio.block_on(again).unwrap(), Ok(page.clone()), "the next Connect gets the page Claude opened");
+    assert_eq!(controls("StartMcpSignIn"), 1, "Claude was asked to open one sign-in");
+    assert_eq!(tokio.block_on(connect(&*runtime, &card)), Ok(page), "and every Connect after gets the same page while Claude listens");
+    assert_eq!(controls("StartMcpSignIn"), 1);
+}
+
 // The MCP servers screen acts on a server no task waits for: Connect opens its sign-in on the
 // node that uses it, and Sign out has Claude forget its sign-in to it. A server only Alondra's
 // screen names, by an opaque target, is the one the node reported.
@@ -1077,6 +1124,35 @@ fn a_codex_turn_the_usage_limit_ended_holds_its_task_even_when_its_account_is_no
     observe(2,vec![Observation::TurnEnded{turn,outcome:TurnOutcome::ApiFailed(ApiFailure {error:"rate_limit".into(),status:Some(429),resets_at:Some(4_102_444_800), ..Default::default() }), disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
     let state=runtime.read();
     assert!(state.state().claude_held().iter().any(|held|held.task==task() && held.hold==ProviderHold::Usage),"the limit holds the task until the provider's reset");
+}
+
+/// Whether the Antigravity account `default`, of `access`, still takes new nodes at `now` after
+/// one of its turns ended because the quota ran out until 2100-01-01.
+fn antigravity_takes_nodes_after_a_used_up_quota(access:alondra_core::antigravity_account::Access,now:alondra_core::Millis)->bool{
+    use alondra_core::accounts::{AccountId,AccountState,AccountStatus,AntigravityStatus,Provider};
+    use alondra_provider_contract::{ApiFailure,TurnOutcome};
+    let native=ProviderBinding::new("composite-binding".into(),"antigravity-acp".into(),"fixture-instance".into(),"fixture-config".into(),1,1,BTreeSet::from([Capability::OfferInput]),"default".into(),1).unwrap();
+    let (fixture,store,execution)=running_with(&native);let runtime=runtime(&fixture,store);
+    let account=AccountStatus{antigravity:Some(AntigravityStatus{access,project:None,location:None,key_set:true,unavailable:None}),provider:Provider::Antigravity,id:AccountId::default_account(),name:"Antigravity".into(),state:AccountState::SignedIn,native_identity:None,email:None,plan:None,billing:access.default_billing(),sign_ins:0,profile:None};
+    let state=runtime.read();
+    runtime.execute_as_system(envelope(state.state(),"antigravity-account",Command::RecordAccounts{accounts:vec![account],reserve:alondra_core::usage::default_reserve()})).unwrap();
+    drop(state);
+    let input=runtime.read().state().lifecycle_of(&task()).unwrap().pending_inputs()[0].clone();let turn=TurnId::new("antigravity-quota-turn").unwrap();
+    let observe=|cursor:u64,facts:Vec<Observation>|{let state=Arc::clone(runtime.read().state());runtime.own(scope_of(&state),|owner|owner.stage_observation(&native,1,&batch(&execution,cursor),&Normalizer::Facts(facts),no_home(),false)).unwrap();};
+    observe(1,vec![Observation::Available,Observation::TurnStarted{input,turn:turn.clone()}]);
+    observe(2,vec![Observation::TurnEnded{turn,outcome:TurnOutcome::ApiFailed(ApiFailure {error:"rate_limit".into(),status:Some(429),resets_at:Some(4_102_444_800), ..Default::default() }), disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
+    let state=runtime.read();
+    !state.state().account_usage.iter().any(|usage|usage.provider==Provider::Antigravity && usage.account.is_default() && usage.plan_exhausted(now))
+}
+
+// spec: antigravity/quota/billed-per-use-is-never-held [unit]
+#[test]
+fn an_antigravity_account_billed_per_use_is_never_held_for_a_used_up_quota(){
+    use alondra_core::antigravity_account::Access;
+    let now=alondra_core::now_millis();
+    assert!(antigravity_takes_nodes_after_a_used_up_quota(Access::ApiKey,now),"an api_key account takes new nodes");
+    assert!(antigravity_takes_nodes_after_a_used_up_quota(Access::CloudProject,now),"a cloud_project account takes new nodes");
+    assert!(!antigravity_takes_nodes_after_a_used_up_quota(Access::Enterprise,now),"a Gemini Enterprise account is held until the reset");
 }
 
 #[test]

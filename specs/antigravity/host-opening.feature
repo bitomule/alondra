@@ -20,7 +20,7 @@ Feature: The Antigravity host opens agy for one node
   Scenario: The host starts "agy acp" and introduces itself as Alondra
     Given a node on the default Google account
     When the host opens its session
-    Then the only process it starts is agy with the arguments "acp"
+    Then the only process it starts is agy with the arguments "acp" and "--sandbox"
     And agy receives "initialize" with protocol version 1, no file system or terminal capability, and client "alondra" titled "Alondra" with the host's release as its version
     And the host sends no "authenticate": agy signs a Google account in by itself
 
@@ -109,7 +109,7 @@ Feature: The Antigravity host opens agy for one node
     Given a named Google account "work" whose folder is "/Users/ana/.alondra/provider-accounts/antigravity/work"
     And a host that inherited "GEMINI_API_KEY", "GOOGLE_CLOUD_PROJECT" and "GEMINI_HOME"
     When the session opens
-    Then agy starts with the arguments "acp", "--gemini-dir" and that folder, in the node's working folder
+    Then agy starts with the arguments "acp", "--gemini-dir", that folder and "--sandbox", in the node's working folder
     And its environment has "GEMINI_HOME" set to that folder, "AGY_ACP_FORCE_FILE_STORAGE" "1", "SSH_CONNECTION" "127.0.0.1 0 127.0.0.1 0" and "AGY_CLI_DISABLE_AUTO_UPDATE" "1"
     And it has no "GEMINI_API_KEY" and no "GOOGLE_CLOUD_PROJECT"
 

@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -5,8 +6,8 @@ import Foundation
 
 /// Loads one server view and keeps it current: the load and refresh plumbing every screen
 /// embeds, with no rendering. The screen starts it from `.task`, so it stops when the screen leaves.
-/// A load that fails is tried again on its own, slower each time, and at once when the app
-/// retries the connection; what was already shown stays on screen meanwhile. A failure that
+/// A load that fails is tried again when the Mac answers or the app retries the
+/// connection; what was already shown stays on screen meanwhile. A failure that
 /// usually clears by itself is never the screen's to show: the connection state says why the Mac
 /// is not answering, once it has gone long enough without.
 @Reducer
@@ -48,8 +49,6 @@ public struct ScreenFeature: Sendable {
     }
 
     @Dependency(\.viewsClient) var viewsClient
-    @Dependency(\.continuousClock) var clock
-    @Dependency(\.withRandomNumberGenerator) var withRandomNumberGenerator
     /// One per view: a screen stopping or reloading its own view never cancels another screen's,
     /// which TCA would otherwise do for every screen below it (a card's detail under the queue).
     private enum CancelID: Hashable { case observe(String), retry(String) }
@@ -105,13 +104,10 @@ public struct ScreenFeature: Sendable {
         }
     }
 
-    /// Waits out the backoff for this many failures, or less if the app retries the connection
-    /// or the Mac starts answering again.
+    /// Waits for the Mac to answer or the app to retry the connection.
     private func retryLater(_ state: State) -> Effect<Action> {
-        let random = withRandomNumberGenerator { Double.random(in: 0...1, using: &$0) }
-        let delay = ConnectionBackoff.standard.delay(attempt: state.attempt - 1, random: random)
-        return .run { [clock, viewsClient] send in
-            await viewsClient.waitToRetry(after: delay, clock: clock)
+        .run { [viewsClient] send in
+            await viewsClient.waitToRetry()
             guard !Task.isCancelled else { return }
             await send(.retry)
         }

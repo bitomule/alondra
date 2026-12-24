@@ -258,9 +258,6 @@ impl DomainState {
             match self.attention(t) {
                 Attention::Act(_) => return Ok(Holder::User(UserCause::Review)),
                 Attention::Wait(WaitReason::BlockedBy { task }) => return Ok(Holder::Task(task)),
-                Attention::Wait(WaitReason::UpstreamPr { .. }) => {
-                    return t.stack.as_ref().map_or_else(|| ownerless("stacked on a PR of no task"), |stack| Ok(Holder::Task(stack.upstream_task.clone())));
-                }
                 Attention::Wait(WaitReason::Answer { .. }) => return ownerless("waits for an answer to a card that is not open"),
                 Attention::Wait(WaitReason::Merging { .. } | WaitReason::Closing) => return Ok(Holder::Closing),
                 Attention::Wait(WaitReason::NodeFixing { .. }) | Attention::Idle => {}
@@ -383,9 +380,9 @@ impl DomainState {
             let relaunch = answered_retry(problems.last(&t.id), t, true);
             if (f.start == Start::Blocked && answered_retry(problems.last(&t.id), t, false)) || (f.start == Start::Launched && relaunch) {
                 out.push(Reaction::Retry(t.id.clone()));
-            } else if !relaunch && f.closed && matches!(f.start, Start::Launched | Start::Ready) {
-                out.push(Reaction::Ask(t.id.clone(), StartProblem::NodeClosed));
-            } else if f.start == Start::Launched && self.holder(t, f).is_err() {
+            } else if (!relaunch && f.closed && matches!(f.start, Start::Launched | Start::Ready))
+                || (f.start == Start::Launched && self.holder(t, f).is_err())
+            {
                 out.push(Reaction::Ask(t.id.clone(), StartProblem::NodeClosed));
             }
         }

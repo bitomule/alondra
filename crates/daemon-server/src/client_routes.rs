@@ -70,6 +70,7 @@ pub struct Client {
     pub(crate) live_snapshots: crate::views::live::LiveSnapshots,
     pub(crate) view_observation: crate::views::observation::Observation,
     pub(crate) mcp_probes: Arc<alondra_engine_ports::mcp::McpProbes>,
+    pub(crate) models: Arc<crate::model_data::ModelData>,
     /// A holder that panics leaves it whole, so it is recovered: assigned only after the file is
     /// saved.
     device_languages: std::sync::Mutex<std::collections::HashMap<String, alondra_view_model::Lang>>,
@@ -227,7 +228,35 @@ pub(crate) fn upload_step(path: &str) -> Option<&str> {
     path.strip_prefix("/uploads/").filter(|step| matches!(*step, "start" | "chunk" | "finish" | "cancel"))
 }
 
+/// The catalog and prices of this daemon, listing what its accounts offer and its tasks used.
+fn model_data(home: &Path, shared: std::sync::Weak<Client>) -> Arc<crate::model_data::ModelData> {
+    let (catalog_url, prices_url) = crate::model_data::ModelData::urls(|name| std::env::var(name).ok());
+    let listed = shared.clone();
+    let relevant: crate::model_data::Relevant = Box::new(move || {
+        let Some(client) = listed.upgrade() else { return Default::default() };
+        let used = client.domain.live_read().used_models().unwrap_or_else(|error| {
+            log!("cannot read the models the tasks used: {error:#}");
+            Default::default()
+        });
+        crate::model_data::relevant_models(used, client.domain.read().state().model_catalogs.iter())
+    });
+    let changed: crate::model_data::Changed = Box::new(move || {
+        let Some(client) = shared.upgrade() else { return };
+        if let Err(error) = client.domain.fix_estimates() {
+            log!("cannot estimate the cost of ended tasks: {error:#}");
+        }
+        client.feeds.wake();
+    });
+    let data = crate::model_data::ModelData::open(home.to_owned(), catalog_url, prices_url, relevant, changed);
+    data.publish();
+    data
+}
+
 impl Client {
+    pub fn models(&self) -> Arc<crate::model_data::ModelData> {
+        self.models.clone()
+    }
+
     pub fn clear_scenario_gauges(&self) {
         *self.views_gauges.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
@@ -327,6 +356,7 @@ impl Client {
             live_snapshots: Default::default(),
             view_observation,
             mcp_probes: Default::default(),
+            models: model_data(home, shared.clone()),
             device_languages: std::sync::Mutex::new(device_languages),
             device_languages_path,
             report_cli: std::sync::Mutex::new(alondra_host::brew::own_cli()),
@@ -407,8 +437,8 @@ impl Client {
             let state = self.domain.state();
             self.details.refresh(&state, &*source).await;
             self.bring_pr_images(&state).await;
-            let taken = self.bring_delivered_up_to_date().await;
-            pr_details::hand_back_conflicts_except(&*self.domain, &self.details, &alondra_core::config::user_name(), &taken);
+            let only_derived = self.derived_only_conflicts().await;
+            pr_details::hand_back_conflicts_except(&*self.domain, &self.details, &alondra_core::config::user_name(), &only_derived);
             alondra_core::clock::sleep(alondra_engine_ports::github::DETAILS_INTERVAL).await;
         }
     }

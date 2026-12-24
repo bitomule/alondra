@@ -4,12 +4,12 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "v8db0aad8298adf56",
+  "version": "vfa73b2a0126f6bfe",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
-    "version": "v7a40439d5dbec712",
-    "summary": "2 questions · 3 to read · 2 tasks working",
+    "version": "vcac9666ab34e3ac0",
+    "summary": "2 questions · 3 to read · 3 tasks working",
     "summary_parts": [
       {
         "id": "questions",
@@ -25,7 +25,7 @@
       },
       {
         "id": "working",
-        "count": 2,
+        "count": 3,
         "one": "{count} task working",
         "other": "{count} tasks working"
       }
@@ -45,22 +45,17 @@
       {
         "id": "working",
         "label": "working",
-        "value": 2
+        "value": 3
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
-        "value": 3
+        "id": "queued",
+        "label": "queued",
+        "value": 2
       }
     ],
     "gauges": [
@@ -111,9 +106,9 @@
       "items": [
         {
           "type": "row",
-          "id": "block:for-you",
+          "id": "block:inbox",
           "icon": "task",
-          "title": "Waiting for you",
+          "title": "Inbox",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -172,7 +167,7 @@
           "title": "Working",
           "trailing": {
             "kind": "text",
-            "text": "2"
+            "text": "3"
           },
           "depth": 0,
           "struck": false,
@@ -284,17 +279,52 @@
                   "resolves_card": false
                 }
               ]
+            },
+            {
+              "id": "t-alpha-waiting",
+              "link": {
+                "kind": "view",
+                "key": "task:t-alpha-waiting"
+              },
+              "icon": "mission",
+              "title": "Plan the migration",
+              "subtitle": "Working",
+              "badges": [
+                {
+                  "text": "Working",
+                  "tone": "accent"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Starting",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
             }
           ]
         },
         {
           "type": "row",
-          "id": "block:waiting",
+          "id": "block:queued",
           "icon": "task",
-          "title": "Waiting",
+          "title": "Queued",
           "trailing": {
             "kind": "text",
-            "text": "3"
+            "text": "2"
           },
           "depth": 0,
           "struck": false,
@@ -329,41 +359,6 @@
                   "id": "activity",
                   "icon": "notice",
                   "title": "Waits for “Restore the native review experience” · Polish the Alondra beta",
-                  "depth": 0,
-                  "struck": false
-                }
-              ]
-            },
-            {
-              "id": "t-alpha-waiting",
-              "link": {
-                "kind": "view",
-                "key": "task:t-alpha-waiting"
-              },
-              "icon": "task",
-              "title": "Plan the migration",
-              "subtitle": "Waiting",
-              "badges": [
-                {
-                  "text": "Waiting",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "Demo Garden",
-                  "tone": "neutral"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "Starting",
                   "depth": 0,
                   "struck": false
                 }
@@ -427,7 +422,7 @@
     },
     {
       "id": "finished",
-      "title": "Completed",
+      "title": "Delivered",
       "count": 1,
       "collapsed": true,
       "items": [],
@@ -450,6 +445,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

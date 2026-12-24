@@ -196,6 +196,21 @@ pr = 7
 state = "merged"
 
 [[step.expect]]
+check = "no_cards"
+task = "t1"
+
+[[step.expect]]
+check = "node_told"
+text = "Alondra brought pull request #7"
+times = 0
+
+[[step.expect]]
+check = "worktree_file"
+task = "t1"
+path = "specs/ledger/billing/suites/unit.toml"
+text = "inputs = [\"sha256:56936ef54205772625f1e345a7b0684e0d14394d69b34665783fe529c3004557\", \"sha256:67a47f06531688373602f456b8c1795f1e254a5e7ac457768940f63ad4115668\", \"sha256:f615a1f6be3a3fb96d2487a49eb565cf2d3d745b9088866ab5a7090cb2ecf064\", \"sha256:0726b207cf4b40ca7e3598b5afc676d03e4e856ca199977bc6b81a1dc3fd0175\"]\n"
+
+[[step.expect]]
 check = "node_told"
 text = "it has conflicts with"
 times = 0

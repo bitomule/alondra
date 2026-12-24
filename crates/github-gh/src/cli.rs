@@ -1,7 +1,7 @@
 // implements: github-reads
 //! `gh` itself: running it, reading what it answers, and observing a pull request with it.
 use alondra_core::clock;
-use alondra_domain_model::{MergeMethod, ProviderLocator, ProviderPrKey};
+use alondra_domain_model::{MergeMethod, MergeVerdict, PullRequest, ProviderLocator, ProviderPrKey};
 use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, ObservedMany, PrObserver, ReadIdentity, address, identity, pr_facts, pr_url};
 use alondra_engine_ports::github_limit::{Budget, GithubCalls, GithubPause, Origin, RateLimit, current_origin};
 use alondra_engine_ports::github_reads::{Changes, Memo};
@@ -207,6 +207,9 @@ impl PrObserver for GhCli {
     fn limited(&self) -> Option<RateLimit> {
         self.paused()
     }
+    fn verdict_of<'a>(&'a self, pr: &'a PullRequest) -> alondra_engine_ports::github::Pending<'a, MergeVerdict> {
+        alondra_engine_ports::github::PrMerger::verdict(self, pr)
+    }
     /// `gh pr close` cannot check which pull request it closes, so the key is the one the
     /// observer read at this address just before, in the same round.
     fn close<'a>(&'a self, host: &'a str, repository: &'a str, number: u64, _expected: &'a ProviderPrKey, comment: &'a str) -> Closed<'a> {
@@ -322,7 +325,7 @@ impl GhCli {
 
     async fn output(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<std::process::Output, GhFailure> {
         self.starting(args)?;
-        let mut command = tokio::process::Command::new(&self.program);
+        let mut command = alondra_foundation::outside::AsyncCommand::new(&self.program);
         command.args(args).kill_on_drop(true);
         if self.authenticated && args.first() != Some(&"auth") {
             let host = host_of(args);
@@ -345,7 +348,7 @@ impl GhCli {
         if let Some(token) = self.tokens.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(host) {
             return Ok(token.clone());
         }
-        let mut command = tokio::process::Command::new(&self.program);
+        let mut command = alondra_foundation::outside::AsyncCommand::new(&self.program);
         command.args(["auth", "token", "--hostname", host]).kill_on_drop(true);
         let signed_out = || GhFailure::Exit(Some(4), format!("gh has no sign-in for {host}"));
         let output = match self.within(limit, command.output()).await {

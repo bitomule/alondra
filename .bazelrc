@@ -1,4 +1,5 @@
 # implements: ci/pull-request-check
+# implements: ci/forbidden-methods
 startup --digest_function=blake3
 common --cache_computed_file_digests=500000
 common --noworker_sandboxing
@@ -32,6 +33,10 @@ build --@rules_rust//rust/settings:clippy.toml=//:clippy.toml
 build --@rules_rust//rust/settings:clippy_flags=-Aclippy::all,-Dclippy::disallowed_methods
 build --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
 build --output_groups=+clippy_checks
+
+# The full lint: every clippy group and every rustc warning is an error. The aspect and output
+# group come from `build` above, so only the flags change; tests keep the narrower flags.
+build:clippy --@rules_rust//rust/settings:clippy_flags=-Dwarnings,-Dclippy::all,-Cincremental=../../rustc-incremental-clippy
 
 # BuildBuddy remote cache, opt-in: `--config=buildbuddy` reads it, `--config=upload` also writes.
 # A fresh clone builds without sending anything to a third party. On the maintainer's Mac,

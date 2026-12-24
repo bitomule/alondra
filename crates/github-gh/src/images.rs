@@ -10,7 +10,7 @@ const LIMIT: Duration = Duration::from_secs(30);
 impl GhCli {
     fn web(&self) -> &reqwest::Client {
         self.web.get_or_init(|| {
-            reqwest::Client::builder()
+            alondra_engine_ports::web::client()
                 .timeout(LIMIT)
                 .redirect(reqwest::redirect::Policy::none())
                 .build()

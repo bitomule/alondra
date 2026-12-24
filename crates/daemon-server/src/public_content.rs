@@ -1,3 +1,4 @@
+// implements: task-flow/own-stack
 //! Checks configured private names before a node delivers a public pull request.
 use std::path::Path;
 use std::sync::Arc;
@@ -252,6 +253,9 @@ async fn review_concurrently(
 pub(crate) struct Reviewed {
     task: TaskId,
     interaction: InteractionId,
+    /// The targets as the node sent them.
+    sent: Vec<DeliveryTarget>,
+    /// Those and the open PRs the delivery carries with them.
     targets: Vec<DeliveryTarget>,
     prs: Vec<PullRequest>,
 }
@@ -262,7 +266,7 @@ impl Reviewed {
         if state.interactions.contains_key(&self.interaction) {
             return Ok(());
         }
-        let same = state.with_open_prs(&self.task, &self.targets) == self.targets
+        let same = state.with_open_prs(&self.task, &self.sent) == self.targets
             && self
                 .prs
                 .iter()
@@ -333,6 +337,7 @@ pub(crate) async fn check(
     Ok(Some(Reviewed {
         task: task_id.clone(),
         interaction: interaction_id.clone(),
+        sent: targets.clone(),
         targets: all.clone(),
         prs: prs.into_iter().map(|(pr, _)| pr.clone()).collect(),
     }))

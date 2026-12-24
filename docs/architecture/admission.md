@@ -1,3 +1,4 @@
+<!-- implements: command-runs -->
 # Admission of agents
 
 The gate (`crates/engine-admission/src/admission.rs`) decides when a waiting task's node starts or a
@@ -62,27 +63,42 @@ or puts the card to try again or cancel the task when that fails.
 
 | Counts | Does not count |
 | --- | --- |
-| Starting, or brought back and restarting | Waiting for the user |
-| Working: a turn runs, or a turn it runs after delivering | Paused |
-| In the background: its turn ended on work of its own | Waiting for another task |
-| A turn the gate gave a slot | Resting, or waiting for capacity |
-| Its own commands run (run_command), however many | Closing |
-| The turn that reads its commands' outcome | |
+| A turn runs, or its node starts or restarts | Waiting for the user: a question, a permission or the review of its delivery |
+| Its own work runs in the background, or commands it handed Alondra (`run_command`), however many | Paused, or stopped by a usage limit, memory, the disk or its provider |
+| It owns a slot and Alondra does something for it: CI, validation, the merge, a build, a message or an answer on its way, closing it | Waiting for another task |
+| | Waiting for its first slot |
 
-Slots belong to tasks (`DomainState::takes_slot`): a task whose commands handed to Alondra started
-and have not ended counts once, whatever its node does, even paused, resting or waiting for the user.
-When the last of them ends the gate keeps the slot for the turn that tells the node
-(`Admission::commands_ended`), so that turn does not queue; a message to a task whose commands still
-run also goes on with the slot they hold. That hand-over lives in memory only: after a restart the
-commands Alondra cut free their slot, and the turn that reads it queues like any other. A command of a
-task that holds no slot does not start (`Runs::reconcile` asks `Admission::may_run_commands`): the
-task waits for its turn in the same queue as resumes, as a started task, ahead of new starts of the
-same priority, and the command starts once the gate gives the slot. Lowering the limit cuts nothing.
-Specs: `command-runs.slot`.
+A task owns the slot it got (`Task::slot_since`) until it ends or waits for another task. Only
+`DomainState::settle_slots` says so, at the end of every command, and it is stored with the task, so a
+restart or an update takes no slot away. A task stored before slots had an owner gets one when it works.
+What the task keeps beside that (`Task::slot`) is its host, and the turn it waits for with the time it
+started waiting. A task that waits for a turn and owns no slot is in the queue (`Task::queued`). The end
+of a host is recorded in one step, and a start of Alondra records in one step the hosts that are gone;
+neither takes a slot away.
+Whether it uses its slot or lends it is never stored: `DomainState::takes_slot` reads it from the
+situation every screen reads, so the gate and the lists count the same.
+
+- **Lending.** A task that waits for the user, or that nobody can move, does not count, so another one
+  enters.
+- **Going on.** Once the user answers, or what stopped it ends, it goes on in that same look, ahead of
+  every other task and over the limit if it must (`carries_its_slot`). If it needs a new process it waits
+  only for memory and the disk.
+- **Giving it back.** While more tasks work than the limit, the ones among them that got their slot
+  after the first `limit` give it back at their next pause: the turn ended and none of their commands
+  runs (`DomainState::slots_to_return`). A task that lends its slot is not counted among those first ones,
+  so the one that came back keeps its slot and the last to enter gives it back. It does not matter how the turn ended, and
+  nothing that runs is cut. They then queue like any task without a slot. If the lender still waits, or
+  ended, nobody gives anything back.
+
+So more tasks than the limit work only after a task came back to its own slot, or after the limit was
+lowered. A command of a task that holds no slot does not start (`Runs::reconcile` asks
+`Admission::may_run_commands`): the task waits for its turn in the same queue as resumes, as a started
+task, ahead of new starts of the same priority, and the command starts once the gate gives the slot.
+Specs: `task-flow.kept-slot`, `task-flow.slot`, `command-runs.slot`.
 
 A node in the background keeps its process and its memory, and it wakes without passing the gate,
-so it keeps its slot. A delivered node whose leftover work still runs waits for the user and takes
-none.
+so it keeps its slot. A delivered node whose leftover work still runs waits for the user and lends
+it.
 
 A node that waits for an external queue, such as the build queue, counts. It is a live process
 running a command, and the daemon has no typed fact that tells that command from any other work. With
@@ -101,15 +117,13 @@ session on its first input.
 What does not fit stays as the task's pending input, with no card and no slot, and the task reads
 «Waiting for capacity» with its place in the queue. The queue comes from the domain's state
 (`DomainState::waits_for_turn`), not from who asked: an input or an answer waits there whether or not
-its owner is looking, and asking only lets it go on in the same look when there is room. A turn whose
-answer has not reached it yet holds no slot while it waits for one (`TaskLifecycle::holds_slot`). The
-gate gives the slot when one frees, by priority and then age, in the same queue as starts and
+its owner is looking, and asking only lets it go on in the same look when its task owns a slot or there
+is room. The gate gives a slot to a task without one when one frees, by priority and then age, in the same queue as starts and
 resumes, and wakes the owner; a task with no owner in this daemon is taken over. The slot counts from
 then until what waited reaches the node; something that waits after it queues again. The age lives
-in `admission.json`, also for a turn given a slot whose owner had not taken it when the daemon
-restarted: it waits again from when it first waited.
+in the task (`Task::slot`), stored with it, so a restart of the daemon keeps its place.
 
-A turn only needs a slot. Neither memory nor the spacing of starts holds it: its process exists or
+A turn of a live host only needs a slot. Neither memory nor the spacing of starts holds it: its process exists or
 costs little to resume, and the user's answers do not go out one a minute. The first start of the
 queue, when it is ahead of a turn, keeps a slot if only the spacing holds it. A start memory or the
 disk holds keeps none, so what cannot use a slot never holds back what can.

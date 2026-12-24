@@ -1,3 +1,4 @@
+// implements: app-resend
 @testable import AlondraTransport
 import AlondraTestSupport
 import CryptoKit
@@ -84,7 +85,7 @@ extension ActionJournalControlTests {
         let identity = LoopbackIdentityStore(directory: try TestFiles.directory(), makeKey: { .software(key) })
         _ = try await identity.signingKey()
         try await identity.save(deviceID: "fixture-client")
-        let session = LoopbackSession(identity: identity, deviceName: "Fixture", requestClock: .continuous,
+        let session = LoopbackSession(identity: identity, deviceName: "Fixture", requestClock: .running,
             transport: SuccessfulJournalHTTP())
         let request = try APIRequest(endpoint: Endpoint<Data>.data(.post, path: ["operation-journal", "ack"],
             body: Data("{}".utf8)), operationID: "control-fixture")

@@ -47,7 +47,7 @@ fn real_size() -> DomainState {
         for notice in 0..NOTICES {
             let mut item = template.interactions[&"template-notice".into()].clone();
             item.id = format!("notice-{unit:05}-{notice}").into(); item.scope = Scope::Task { task_id: task_id.clone() };
-            if (unit * NOTICES + notice) % 10 != 0
+            if !(unit * NOTICES + notice).is_multiple_of(10)
                 && let InteractionPayload::Information { read_by } = &mut item.payload {
                 read_by.insert("fixture-user".into());
             }

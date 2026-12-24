@@ -1,3 +1,4 @@
+// implements: task-screens/waiting-group/other-tasks-is-queued
 use std::cell::Cell;
 use std::sync::OnceLock;
 
@@ -77,7 +78,8 @@ pub fn node_state(n: &Node) -> &'static str {
 pub fn task_state(s: TaskState) -> &'static str {
     match s {
         TaskState::NotStarted => tr!("not started", "por empezar"),
-        TaskState::WaitingDependency | TaskState::Running | TaskState::Closing => tr!("running", "en marcha"),
+        TaskState::WaitingDependency => tr!("queued", "en cola"),
+        TaskState::Running | TaskState::Closing => tr!("running", "en marcha"),
         TaskState::NeedsYou | TaskState::InReview => tr!("needs you", "te espera"),
         TaskState::Done => tr!("finished", "terminada"),
         TaskState::Cancelled => tr!("cancelled", "descartada"),
@@ -294,7 +296,7 @@ mod tests {
     fn task_request_and_node_labels_read_as_the_apps_do() {
         set_for_this_thread(Lang::Es);
         let tasks: Vec<&str> = TaskState::ALL.iter().map(|s| task_state(*s)).collect();
-        assert_eq!(tasks, ["por empezar", "en marcha", "en marcha", "te espera", "te espera", "en marcha", "terminada", "descartada"]);
+        assert_eq!(tasks, ["por empezar", "en cola", "en marcha", "te espera", "te espera", "en marcha", "terminada", "descartada"]);
         assert_eq!(request_state(RequestState::Done), "terminada");
         assert_eq!(request_state(RequestState::Defining), "definiendo");
         let mut n = Node::new("s", 0);
@@ -303,7 +305,7 @@ mod tests {
         n.state = NodeState::WaitingMerge;
         assert_eq!(occupancy_label(&n), "libre");
         set_for_this_thread(Lang::En);
-        assert_eq!(task_state(TaskState::WaitingDependency), "running");
+        assert_eq!(task_state(TaskState::WaitingDependency), "queued");
         assert_eq!(task_state(TaskState::Done), "finished");
     }
 }

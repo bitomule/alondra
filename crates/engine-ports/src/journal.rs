@@ -184,6 +184,7 @@ pub trait Journal: Send {
     fn protect(&mut self, protected: crate::worktrees::WorktreeRules);
     fn protected(&self) -> &crate::worktrees::WorktreeRules;
     fn provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;
+    fn execution_handover(&self, task:&TaskId, generation:u64) ->Result<Option<alondra_store::PreparedHandoff>>;
     fn latest_provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;
     fn provider_transition_finished(&self, id:&str) ->Result<bool>;
     fn provider_transitions(&self) ->Result<Vec<Transition>>;
@@ -237,6 +238,12 @@ pub trait Journal: Send {
     fn task_history(&self, task_id: &TaskId) -> Result<Vec<HistoryStep>>;
     fn task_roles(&self) -> Result<std::collections::BTreeMap<TaskId, String>>;
     fn task_spend(&self, task: &str) -> Result<(BTreeMap<String, i64>, Option<i64>)>;
+    /// The estimated cost of each session of a task and of the task as a whole.
+    fn task_estimates(&self, task: &str) -> Result<(BTreeMap<String, alondra_core::model_prices::Estimate>, alondra_core::model_prices::Estimate)>;
+    /// Prices what ended tasks spent and was not priced yet, with the prices of now.
+    fn fix_estimates(&mut self) -> Result<usize>;
+    /// The models the stored tasks of the last 90 days used.
+    fn used_models(&self) -> Result<std::collections::BTreeSet<(alondra_core::accounts::Provider, String)>>;
     fn task_started_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>>;
     fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>>;
     fn task_was_launched(&self, task_id: &TaskId) -> Result<bool>;
@@ -253,6 +260,12 @@ pub trait Journal: Send {
     fn user_push_handed(&self, interaction_ids: &[InteractionId]) -> Result<bool>;
     fn user_push_history(&self, message_id: i64) -> Result<UserPushHistory>;
     fn was_schedule_launch_failed(&self, request_id: &RequestId) -> Result<bool>;
+    /// The moves of the worktrees of `task_id`, oldest first.
+    fn worktree_moves(&self, task_id: &TaskId) -> Result<Vec<crate::worktrees::WorktreeMove>>;
+    /// The moves whose original may still be on disk.
+    fn worktree_moves_with_original(&self) -> Result<Vec<crate::worktrees::WorktreeMove>>;
+    /// The original of `step` is gone.
+    fn worktree_original_deleted(&mut self, step: &crate::worktrees::WorktreeMove) -> Result<()>;
     fn worktree_storage(&self, path: &str) -> Result<Option<records::Repository>>;
     fn worktree_storage_at(&self, path: &str) -> Result<Option<(std::path::PathBuf, records::Repository)>>;
     fn write_mark(&self) -> Result<(u64, Revision)>;

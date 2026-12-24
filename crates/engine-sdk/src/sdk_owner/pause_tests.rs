@@ -70,7 +70,7 @@ fn privacy_recovery_never_adds_input_to_a_paused_task() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn privacy_recovery_replaces_only_the_sampled_host_and_delivers_its_reason() {
-    use super::fixtures::{Hosts as _, TASK};
+    use super::fixtures::TASK;
     let slice = Slice::new();
     super::step_fixtures::release::enable(&slice);
     let driver = slice.launch_working();
@@ -339,6 +339,8 @@ mod held_turns {
         let now = alondra_core::now_millis();
         measure_memory(&slice, 3, now - 600_000);
         tell(&slice);
+        slice.domain.join_retakes();
+        assert_eq!(slice.starts().len(), starts, "the message alone starts no host: the gate looks for room first");
         gate_look(&slice).await;
         assert_eq!(slice.starts().len(), starts, "no host starts while the gate holds the turn");
         assert_eq!(running_reason(&slice.domain), Some(RunningReason::Memory));
@@ -380,6 +382,7 @@ mod held_turns {
         slice.settle(&mut driver);
         while !driver.settle_release().unwrap() {}
         assert!(driver.releases, "the node rests with nothing in its host");
+        slice.give_slots_back(&[TASK]);
         tell(&slice);
         slice.domain.admission().tune(crate::admission::Tuning { spacing: 0, limit: Some(crate::admission::Limit::Fixed(0)) });
         assert!(driver.release_host().is_err(), "a task that moved on does not stay without a host");

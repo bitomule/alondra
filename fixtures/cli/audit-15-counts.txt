@@ -1,4 +1,4 @@
- Alondra   Inbox 1  Tasks 1          0 working · 1 waiting for you ▰▰▱▱ 6.1 GB of 16 GB ▰▰▰▱ 120 GB
+ Alondra   Inbox 1  Tasks 1                 1 in inbox · 0 working ▰▰▱▱ 6.1 GB of 16 GB ▰▰▰▱ 120 GB
 ╭ Inbox ───────────────────────────────╮╭ Detail ──────────────────────────────────────────────────╮
 │ WAITING FOR YOU 1                    ││                                                          │
 │▌? Choose the welcome copy            ││                                                          │

@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! One orchestrator batch through the Agent SDK host, in a sandbox daemon with an SDK backend.
 //! The batch's claim owns the host; its one prompt is the batch, and the host takes no other, so
 //! a message that arrives during the turn waits for the next batch. What Claude reported goes
@@ -205,7 +206,7 @@ fn configuration(batch: &Batch) -> Result<(WorkerConfiguration, Preparing), Stri
         state_directory,
         host_environment: backend.host_environment.clone(),
         native_executable: backend.native.clone(),
-        native_directory: batch.directory.clone(),
+        native_directory: batch.directory.clone(), earlier_directories: vec![],
         native_environment,
         profile_id: "alondra".into(),
         account_id: batch.selection.account.account.to_string(),

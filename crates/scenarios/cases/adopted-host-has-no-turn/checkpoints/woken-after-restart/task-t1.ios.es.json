@@ -14,8 +14,8 @@
             {
               "kind": "state",
               "label": "Estado",
-              "tone": "neutral",
-              "value": "En espera · Alondra le entrega tu mensaje · desde las 09:00"
+              "tone": "accent",
+              "value": "Trabajando · Alondra le entrega tu mensaje · desde las 09:00"
             },
             {
               "kind": "request",
@@ -302,22 +302,17 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 0
+        "value": 1
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 1
       }
     ],
     "gauges": [
@@ -370,10 +365,10 @@
       "text": "No hay ninguna cuenta de proveedor disponible · revisa Cuentas",
       "tone": "warning"
     },
-    "summary": "0 tareas trabajando",
+    "summary": "1 tarea trabajando",
     "summary_parts": [
       {
-        "count": 0,
+        "count": 1,
         "id": "working",
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"

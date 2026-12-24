@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:github.com/acme/storefront#6",
   "client": "ios",
-  "version": "v4abca927a157b7ef",
+  "version": "v35a6ba64780bb1fc",
   "cursor": "cursor-1",
   "title": "Review the result · storefront#6",
   "status": {
-    "version": "vd00da76e647f2452",
+    "version": "vef2ad31af3eedaad",
     "summary": "2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],
@@ -137,7 +132,7 @@
           "actions": [
             {
               "id": "merge:github.com/acme/storefront#6@8~66666666-final",
-              "label": "Squash and merge",
+              "label": "Squash y merge",
               "style": "primary",
               "role": "advance",
               "option_id": "squash",

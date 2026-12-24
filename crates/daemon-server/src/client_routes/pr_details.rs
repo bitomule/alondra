@@ -435,10 +435,9 @@ impl super::Client {
             if *head != pr.head {
                 continue;
             }
-            if self.merge_state(pr, head, PRESENT_ATTEMPTS, PRESENT_PAUSE).await == Merge::Conflicts {
-                if let Some(updated) = self.bring_up_to_date(&state, task_id, pr).await {
-                    return Err(updated);
-                }
+            if self.merge_state(pr, head, PRESENT_ATTEMPTS, PRESENT_PAUSE).await == Merge::Conflicts
+                && !self.conflicts_only_in_derived_files(&state, &pr.task_id, pr).await
+            {
                 return Err(conflicts_refusal(&state, task_id, pr));
             }
             let missing = self.missing_images(pr).await;
@@ -456,52 +455,49 @@ impl super::Client {
         Ok(())
     }
 
-    /// A conflicting PR whose only files in conflict are derived is brought up to date with its
-    /// base in the task's own worktree, and the node is told the head to present again: `None` when
-    /// that cannot be done, and the conflict is the node's to resolve.
-    async fn bring_up_to_date(&self, state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> Option<DomainError> {
-        let refresher = self.domain.ports().branch_refresher()?;
-        let worktree = self.domain.ports().spec_worktrees()?.own(state, task_id)?;
+    /// Whether the only files `pr` conflicts with its base in are derived: it is then delivered as the
+    /// node pushed it, and the merge queue brings it up to date once the user accepts it. Nothing is
+    /// pushed and nothing in the worktree or on the remote changes.
+    pub(crate) async fn conflicts_only_in_derived_files(&self, state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> bool {
+        let Some(refresher) = self.domain.ports().branch_refresher() else { return false };
+        let Some(worktree) = self.domain.ports().spec_worktrees().and_then(|port| port.own(state, task_id)) else { return false };
         let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
-        let facts = self.pr_view().view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok())?;
-        let head_ref = facts.identity.map(|identity| identity.head_ref).filter(|head_ref| !head_ref.is_empty())?;
+        let Some(facts) = self.pr_view().view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok()) else { return false };
+        let Some(head_ref) = facts.identity.map(|identity| identity.head_ref).filter(|head_ref| !head_ref.is_empty()) else { return false };
         let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref, head: pr.head.clone(), method: state.branch_update, merged_below: vec![] };
-        let work = alondra_core::clock::spawn_blocking(move || match refresher.plan(&request) {
-            Planned::Ready(refresh) => refresher.publish(&request, &refresh).map(|()| refresh),
-            Planned::NotDerived { conflicted } => Err(format!("files that are not derived conflict: {}", conflicted.join(", "))),
-            Planned::Unavailable(reason) => Err(reason),
-            Planned::NotStacked => Err("the branch is not stacked".into()),
-        });
-        match alondra_core::clock::timeout(REFRESH_LIMIT, work).await {
-            Ok(Ok(Ok(refresh))) => {
-                log!("brought {} up to date with {} at {}, taking {} derived files from it", pr.id, pr.base, refresh.new_head, refresh.taken.len());
-                Some(alondra_domain_model::presentation_brought_up_to_date(&url, &pr.base, &refresh.new_head, &refresh.taken))
+        match alondra_core::clock::timeout(REFRESH_LIMIT, alondra_core::clock::spawn_blocking(move || refresher.plan(&request))).await {
+            Ok(Ok(Planned::Ready(_))) => true,
+            Ok(Ok(Planned::NotDerived { conflicted })) => {
+                log!("{} conflicts with {} in files that are not derived: {}", pr.id, pr.base, conflicted.join(", "));
+                false
             }
-            Ok(Ok(Err(reason))) => {
-                log!("did not bring {} up to date with {}: {reason}", pr.id, pr.base);
-                None
+            Ok(Ok(Planned::Unavailable(reason))) => {
+                log!("could not tell which files {} conflicts with {} in: {reason}", pr.id, pr.base);
+                false
+            }
+            Ok(Ok(Planned::UpToDate)) => {
+                log!("{} conflicts with {}, yet its branch already holds it", pr.id, pr.base);
+                false
+            }
+            Ok(Ok(Planned::NotStacked)) => {
+                log!("{} conflicts with {}, yet its branch is not stacked on what merged", pr.id, pr.base);
+                false
             }
             Ok(Err(_)) | Err(_) => {
-                log!("bringing {} up to date with {} did not finish", pr.id, pr.base);
-                None
+                log!("which files {} conflicts with {} in could not be read in time", pr.id, pr.base);
+                false
             }
         }
     }
 
-    /// A delivered pull request the user has not accepted that conflicts with its base only in derived
-    /// files is brought up to date, and one Alondra already updated is settled. The pull requests it
-    /// took in hand, or is waiting on GitHub for, are returned: their conflict is not the node's.
-    pub(crate) async fn bring_delivered_up_to_date(&self) -> std::collections::BTreeSet<alondra_domain_model::PrId> {
-        use alondra_engine_ports::branch_refresh::Outcome;
-        use alondra_engine_ports::github::PrMerger as _;
-        let mut taken = std::collections::BTreeSet::new();
-        let Some(updates) = self.domain.ports().delivered_updates() else { return taken };
+    /// The delivered pull requests the user has not accepted whose conflicts with their base are only
+    /// in derived files: their conflict is not the node's, and they stay as the node pushed them.
+    pub(crate) async fn derived_only_conflicts(&self) -> std::collections::BTreeSet<alondra_domain_model::PrId> {
+        let mut only_derived = std::collections::BTreeSet::new();
         let state = self.domain.state();
-        let github = self.pr_merger();
         for pr in state.pull_requests.values().filter(|pr| pr.state == PrState::Open) {
-            let live = state.live_refresh(&pr.id).is_some();
             let conflicting = self.details.get(&pr.id.0).is_some_and(|details| details.conflicts && details.matches_revision(&pr.head, &pr.base));
-            if !live && !conflicting {
+            if !conflicting {
                 continue;
             }
             let Some(presentation) = crate::views::actions::pr_presentation(&state, pr) else { continue };
@@ -509,22 +505,11 @@ impl super::Client {
             if acceptance.as_ref().is_some_and(|acceptance| acceptance.valid) || state.handed_back(presentation).is_some() || conflicts_sent(&state, pr) {
                 continue;
             }
-            let Ok(status) = github.status(pr).await else { continue };
-            match updates.bring_up_to_date(&*self.domain, pr, &status).await {
-                Ok(Outcome::Declined(reason)) => log!("{} is not brought up to date with {}: {reason}", pr.id, pr.base),
-                Ok(Outcome::Pending | Outcome::Current { .. }) => {
-                    taken.insert(pr.id.clone());
-                }
-                Ok(Outcome::Expired { head, what }) => {
-                    taken.insert(pr.id.clone());
-                    if let Err(error) = updates.hand_back_expired(&*self.domain, &pr.id, &head, &what) {
-                        log!("could not hand {} back to its node: {error:#}", pr.id);
-                    }
-                }
-                Err(error) => log!("could not bring {} up to date: {error:#}", pr.id),
+            if self.conflicts_only_in_derived_files(&state, &pr.task_id, pr).await {
+                only_derived.insert(pr.id.clone());
             }
         }
-        taken
+        only_derived
     }
 
     /// A node presenting a result is judged on every PR of its task, the ones it just opened too.
@@ -1197,7 +1182,7 @@ mod tests {
         let task = state.tasks.get_mut(&pr.task_id).unwrap();
         task.stages.staged = true;
         for role in [alondra_domain_model::ExecutionRole::Implementer, alondra_domain_model::ExecutionRole::Validator] {
-            task.stages.runs.push(alondra_domain_model::TaskRun { generation: 3, agent: "agent".into(), role: Some(role), provider: Default::default(), account: None, model: None });
+            task.stages.runs.push(alondra_domain_model::TaskRun { generation: 3, agent: "agent".into(), role: Some(role), provider: Default::default(), account: None, model: None, reported: None });
         }
         let implementer = { let mut state = state.clone(); state.tasks.get_mut(&pr.task_id).unwrap().stages.runs.pop(); state };
         assert!(super::conflicts_refusal(&implementer, &pr.task_id, &pr).message.contains("rebase"), "an implementer resolves the conflicts itself");

@@ -1,6 +1,5 @@
 # spec: session-recovery/launch-check/every-launch-checks [unit]
-# spec: session-recovery/old-cards/old-retry-recovers-deleted-folder [unit]
-name = "answering Try again on a card of the previous version for a task whose work folder was deleted makes the folder again and starts a new session, with no card left"
+name = "what the user writes to a task that cannot start and whose work folder was deleted makes the folder again and starts a new session, with no card at any time"
 max_virtual = "1h"
 
 [[step]]
@@ -53,9 +52,9 @@ do = "host_can_start"
 task = "t1"
 
 [[step]]
-do = "answer"
-card = "host-lost-t1"
-option = "retake"
+do = "tell"
+task = "t1"
+text = "Go on, please"
 
 [[step]]
 do = "rest"

@@ -1,4 +1,5 @@
-name = "a restart that loses a node's host, its journal left with an event twice by a full disk, asks the user; trying again while no host can start leaves the task on the card, with no takeover of the gate's own, and trying again once one can starts a host that resumes the same session"
+# implements: session-recovery
+name = "a restart that loses a node's host, its journal left with an event twice by a full disk, asks the user nothing: while no host can start the task reads that it cannot, each message tries once more, and one sent once a host can starts it"
 max_virtual = "1h"
 
 [[step]]
@@ -26,13 +27,20 @@ max = "10m"
 
 [[step]]
 do = "checkpoint"
-name = "host-lost"
+name = "cannot-start"
 screens = ["home", "task:t1"]
+pushes = true
 
 [[step.expect]]
 check = "view_shows"
 screen = "home"
 text = "host-lost-t1"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Cannot start · Alondra is looking into it"
 
 [[step.expect]]
 check = "hosts"
@@ -42,9 +50,9 @@ running = 0
 sessions = 1
 
 [[step]]
-do = "answer"
-card = "host-lost-t1"
-option = "retake"
+do = "tell"
+task = "t1"
+text = "Are you there?"
 
 [[step]]
 do = "rest"
@@ -52,13 +60,20 @@ max = "10m"
 
 [[step]]
 do = "checkpoint"
-name = "retake-failed"
-screens = ["home"]
+name = "still-cannot-start"
+screens = ["home", "task:t1"]
+pushes = true
 
 [[step.expect]]
 check = "view_shows"
 screen = "home"
 text = "host-lost-t1"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Cannot start · Alondra is looking into it"
 
 [[step.expect]]
 check = "hosts"
@@ -72,9 +87,9 @@ do = "host_can_start"
 task = "t1"
 
 [[step]]
-do = "answer"
-card = "host-lost-t1"
-option = "retake"
+do = "tell"
+task = "t1"
+text = "Go on, please"
 
 [[step]]
 do = "rest"
@@ -82,13 +97,20 @@ max = "10m"
 
 [[step]]
 do = "checkpoint"
-name = "taken-again"
+name = "started-by-the-message"
 screens = ["home", "task:t1"]
+pushes = true
 
 [[step.expect]]
 check = "view_shows"
 screen = "home"
 text = "host-lost-t1"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Cannot start · Alondra is looking into it"
 present = false
 
 [[step.expect]]

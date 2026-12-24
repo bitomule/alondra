@@ -96,6 +96,12 @@ def discover(command, files, data):
     for label, rule in tests.items():
         for file in linked(rule, "srcs", set()):
             sources.setdefault(file, set()).add(label)
+        entry = rule.find("label[@name='entry_point']")
+        if entry is not None and LABEL.fullmatch(entry.get("value", "")):
+            package, name = entry.get("value").split("//", 1)[1].split(":")
+            file = f"{package}/{name}" if package else name
+            if file in files:
+                sources.setdefault(file, set()).add(label)
         crate = rule.find("label[@name='crate']")
         if crate is not None and crate.get("value") in crates:
             for file in linked(crates[crate.get("value")], "srcs", set()):
@@ -103,7 +109,28 @@ def discover(command, files, data):
         if label in data:
             for file in linked(rule, "data", set()):
                 wrappers.setdefault(file, set()).add(label)
-    return {f: sources.get(f) or wrappers.get(f, set()) for f in files}
+
+    # A manual test that another test runs, such as the optimized build an opt_test wraps, is proven
+    # through the test that runs it, never on its own.
+    runner_of = {}
+    for label, rule in tests.items():
+        inner = rule.find("label[@name='test']")
+        if inner is not None and inner.get("value") in tests:
+            runner_of.setdefault(inner.get("value"), set()).add(label)
+
+    def manual(label):
+        return tests[label].find("list[@name='tags']/string[@value='manual']") is not None
+
+    def runnable(labels):
+        out = set()
+        for label in labels:
+            if label in runner_of:
+                out |= runner_of[label]
+            elif not manual(label):
+                out.add(label)
+        return out
+
+    return {f: runnable(sources.get(f, set())) or runnable(wrappers.get(f, set())) for f in files}
 
 
 def resolve(req):

@@ -68,7 +68,7 @@ screens = ["tasks", "task:t1"]
 [[step.expect]]
 check = "view_shows"
 screen = "tasks"
-text = "Running · waits for room on the disk"
+text = "Queued · waits for room on the disk"
 
 [[step.expect]]
 check = "hosts"

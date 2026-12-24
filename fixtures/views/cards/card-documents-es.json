@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:result-1",
   "client": "ios",
-  "version": "ve4094e0f727ba67c",
+  "version": "v4f4ec17792ee9ed1",
   "cursor": "cursor-1",
   "title": "Approve the plan to index Redraft's whole library",
   "status": {
-    "version": "v59477369d15f9dc7",
+    "version": "v6b2aa61a08a33689",
     "summary": "1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

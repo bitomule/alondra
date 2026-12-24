@@ -1,0 +1,96 @@
+# spec: task-flow/stacked-delivery/all-cards-at-once [unit]
+name = "a delivery of two pull requests, the second on the branch of the first, gives both cards at once in stack order and one push, and the second waits in line once accepted"
+max_virtual = "1h"
+
+[world]
+squash_merges = true
+
+[[step]]
+do = "request"
+text = "Export the report as CSV and then as PDF"
+task = "t1"
+title = "Add the CSV and PDF exports"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "csv-export"
+base = "main"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 8
+head = "pdf-export"
+base = "csv-export"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 8
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [8, 7]
+body = "Both exports are ready"
+
+[[step]]
+do = "checkpoint"
+name = "both-cards"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "#7"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "#8"
+
+[[step]]
+do = "checkpoint"
+name = "second-can-be-accepted"
+screens = ["home"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Merge after #7"
+
+[[step]]
+do = "press"
+presentation = "pr8"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "second-accepted-and-waiting"
+screens = ["home"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Queued: merges after #7"
+
+[[step.expect]]
+check = "gh_calls"
+calls = []

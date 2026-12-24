@@ -1,6 +1,6 @@
 //! The screens port: what a client renders, asked of whichever crate the root registered.
 use crate::text::{t, Lang};
-use crate::{ClientCapabilities, LiveSnapshot, ProtocolRange, Service, View, Client, Transport, mcp, metrics};
+use crate::{ClientCapabilities, LiveSnapshot, ProtocolRange, Service, View, Client, Transport, mcp, models, metrics};
 use alondra_domain_model::{ActivityCounts, DomainState, InboxItem, Interaction, QuestionOption, ReadIndex, ReadSnapshot, Task, TaskId, TaskReading};
 use sha2::{Digest, Sha256};
 
@@ -122,7 +122,7 @@ macro_rules! families {
     };
 }
 families!(Home, Card, Document, PullRequest, Sidebar, Tasks, Task, Request, Orchestrator, Schedules, Schedule, NewRequest,
-    IssuePicker, Search, Machine, McpServers, Accounts, ModelProfile, TaskSelection, Metrics, TaskSpecs, DeliverySpec);
+    IssuePicker, Search, Machine, McpServers, ModelPrices, Accounts, ModelProfile, TaskSelection, Metrics, TaskSpecs, DeliverySpec);
 
 impl Family {
     /// The family a key belongs to, or none for a key no view answers.
@@ -168,6 +168,8 @@ impl Family {
             Family::Machine
         } else if key == mcp::SERVERS_KEY {
             Family::McpServers
+        } else if key == models::MODELS_KEY {
+            Family::ModelPrices
         } else if key == "accounts" {
             Family::Accounts
         } else if listed(metrics::KEY) {

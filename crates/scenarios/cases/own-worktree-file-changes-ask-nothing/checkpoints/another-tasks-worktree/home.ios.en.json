@@ -137,7 +137,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n- `rm` / `clean`: borra ficheros sin pasar por la papelera\n\n```\nrm shared/secret\n```\n````",
+              "text": "```\n- `rm` / `clean`: borra ficheros sin pasar por la papelera\n\nrm shared/secret\n```",
               "truncated": false,
               "type": "markdown"
             },
@@ -190,17 +190,12 @@
           },
           {
             "id": "needs_you",
-            "label": "waiting for you",
+            "label": "in inbox",
             "value": 2
           },
           {
-            "id": "paused",
-            "label": "paused",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "waiting",
+            "id": "queued",
+            "label": "queued",
             "value": 0
           }
         ],
@@ -407,7 +402,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n- `rm` / `clean`: borra ficheros sin pasar por la papelera\n\n```\nrm src/a.rs\n```\n````",
+              "text": "```\n- `rm` / `clean`: borra ficheros sin pasar por la papelera\n\nrm src/a.rs\n```",
               "truncated": false,
               "type": "markdown"
             },
@@ -460,17 +455,12 @@
           },
           {
             "id": "needs_you",
-            "label": "waiting for you",
+            "label": "in inbox",
             "value": 2
           },
           {
-            "id": "paused",
-            "label": "paused",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "waiting",
+            "id": "queued",
+            "label": "queued",
             "value": 0
           }
         ],
@@ -597,17 +587,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 2
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

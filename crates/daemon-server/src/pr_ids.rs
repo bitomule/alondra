@@ -4,7 +4,7 @@
 //! that later names "its PR" gets a registered PR of its own task. Explicit registered targets
 //! keep their identity so the domain can validate their ownership and state.
 
-use alondra_domain_model::{hosted_pr_id, normalize_pr_host, normalize_pr_repository, DomainError, DomainState, InteractionId, PrId, PullRequest, Scope, TaskId};
+use alondra_domain_model::{hosted_pr_id, normalize_pr_host, normalize_pr_repository, DeliveryTarget, DomainError, DomainState, InteractionId, PrId, PullRequest, Scope, TaskId};
 use serde_json::Value;
 
 pub fn assign(state: &DomainState, method: &str, path: &str, id: Option<&str>, body: &mut Value) -> Result<(), DomainError> {
@@ -26,7 +26,7 @@ pub fn assign(state: &DomainState, method: &str, path: &str, id: Option<&str>, b
                 }
                 return Ok(());
             };
-            name_targets(body, &open_prs(state, &task), &own, state);
+            name_targets(body, &open_prs(state, &task), &own, state)?;
             for mark in array(body, "checklist") {
                 for evidence in mark.get_mut("evidence").and_then(Value::as_array_mut).into_iter().flatten() {
                     let named = evidence["value"].as_str().is_some_and(|value| state.pull_requests.get(&PrId(value.to_owned())).is_some_and(|pr| pr.task_id == task));
@@ -83,8 +83,13 @@ fn open_prs<'a>(state: &'a DomainState, task: &TaskId) -> Vec<&'a PullRequest> {
 
 /// Which PR of the task each PR target means: the open one at the head it gives, else the one a
 /// delivery means by "my PR". With several open a head none is at is left out: the domain presents
-/// the commit each is at, and it adds the open PRs no target names.
-fn name_targets(body: &mut Value, open: &[&PullRequest], own: &PrId, state: &DomainState) {
+/// the commit each is at, and it adds the open PRs no target names. In a stack the head also says
+/// which of them stay out, so one none is at is refused rather than taken as all of them.
+fn name_targets(body: &mut Value, open: &[&PullRequest], own: &PrId, state: &DomainState) -> Result<(), DomainError> {
+    let stacked = open.iter().any(|below| {
+        let target = DeliveryTarget::PullRequest { pr_id: below.id.clone(), head: below.head.clone() };
+        !state.stacked_above(&below.task_id, &[target]).is_empty()
+    });
     for target in array(body, "targets").filter(|t| t["kind"] == "pull_request") {
         // A named registered target of this task is intentional, even when closed: the domain must reject it,
         // rather than silently deliver a different PR.
@@ -92,11 +97,19 @@ fn name_targets(body: &mut Value, open: &[&PullRequest], own: &PrId, state: &Dom
             .is_some_and(|pr| pr.task_id == state.pull_requests[own].task_id) { continue; }
         let head = target.get("head").and_then(Value::as_str).map(str::to_owned);
         let at = open.iter().find(|pr| head.as_deref() == Some(pr.head.as_str()));
+        if let Some(head) = head.as_deref().filter(|_| at.is_none() && stacked) {
+            let mut error = DomainError::new("pr_mismatch", format!(
+                "targets.head: no open PR of your task is at {head} as far as Alondra has read from GitHub, and your PRs are stacked, so the commit says which ones you deliver. \
+                 Send the same result again in a moment if you just pushed it, give the commit of another PR, or leave head out to deliver every open PR"));
+            error.subject = Some("targets.head".into());
+            return Err(error);
+        }
         target["pr_id"] = Value::String(at.map_or(&own.0, |pr| &pr.id.0).clone());
         if at.is_none() && open.len() > 1 {
             target.as_object_mut().map(|target| target.remove("head"));
         }
     }
+    Ok(())
 }
 
 fn array<'a>(body: &'a mut Value, key: &str) -> impl Iterator<Item = &'a mut Value> {
@@ -155,6 +168,23 @@ mod tests {
         let mut body = json!({"targets":[{"kind":"pull_request","head":"ccc"}]});
         assign(&state, "POST", "/tasks/t/results", Some("t"), &mut body).unwrap();
         assert_eq!(body["targets"][0], json!({"kind":"pull_request","pr_id":"github.com/me/app#1"}));
+    }
+
+    // spec: task-flow/own-stack/only-the-lowest [unit]
+    #[test]
+    fn in_a_stack_a_commit_no_open_pr_is_at_is_refused_instead_of_delivering_them_all() {
+        let mut state = task_with_two_open_prs();
+        for (id, branch, base) in [("github.com/me/app#1", "parser", "main"), ("github.com/me/site#2", "printer", "parser")] {
+            let pr = state.pull_requests.get_mut(&id.into()).unwrap();
+            (pr.repository, pr.branch, pr.base) = ("me/app".into(), Some(branch.into()), base.into());
+        }
+        let mut body = json!({"targets":[{"kind":"pull_request","head":"aaa"}]});
+        assign(&state, "POST", "/tasks/t/results", Some("t"), &mut body).unwrap();
+        assert_eq!(body["targets"][0], json!({"kind":"pull_request","pr_id":"github.com/me/app#1","head":"aaa"}));
+        let mut body = json!({"targets":[{"kind":"pull_request","head":"ccc"}]});
+        let error = assign(&state, "POST", "/tasks/t/results", Some("t"), &mut body).unwrap_err();
+        assert_eq!(error.code, "pr_mismatch");
+        assert!(error.message.contains("ccc"), "{}", error.message);
     }
 
     #[test]

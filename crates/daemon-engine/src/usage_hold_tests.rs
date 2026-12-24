@@ -197,6 +197,45 @@ fn a_reset_the_provider_gave_sends_the_task_on_once() {
     assert_eq!(world.look(at(18, 1)), sent(Provider::Claude));
 }
 
+/// The Gemini Enterprise account `default` of Antigravity's, which has no usage reading.
+fn enterprise_account(world: &mut World) {
+    let mut account = named(Provider::Antigravity, "default", AccountState::SignedIn, AccountBilling::default());
+    account.antigravity = Some(alondra_core::accounts::AntigravityStatus { access: alondra_core::antigravity_account::Access::Enterprise, project: None, location: None, key_set: false, unavailable: None });
+    world.state.accounts.push(account);
+}
+
+// spec: antigravity/quota/used-up-quota-holds-the-task-and-the-account [unit]
+#[test]
+fn an_antigravity_quota_used_up_until_its_reset_sends_the_task_on_at_the_reset() {
+    let mut world = World::new();
+    enterprise_account(&mut world);
+    world.hold("t", Provider::Antigravity, "default", at(10, 0), Some(at(10, 51)));
+    assert_eq!(world.next_look(at(10, 0)), Some(at(10, 51)), "the daemon wakes up at the quota's reset");
+    assert!(world.watch(at(10, 0), at(10, 50)).is_empty());
+    assert_eq!(world.look_and_send(at(10, 51)), sent(Provider::Antigravity));
+    // The reading the store records for the turn: the account's session ran out until the reset.
+    let reading = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Session, used: Share::NONE, resets_at: Some(at(10, 51)), exhausted: true }] };
+    let usage = alondra_core::usage::record(None, Provider::Antigravity, &AccountId::parse("default").unwrap(), &reading, at(10, 0), "2026-11-30");
+    assert!(usage.plan_exhausted(at(10, 0)), "the account starts no new node until the reset");
+    assert!(!usage.plan_exhausted(at(10, 51)), "and takes nodes again from then");
+}
+
+// spec: antigravity/quota/turn-without-usage-and-no-quota-error-tries-again [unit]
+#[test]
+fn an_antigravity_enterprise_hold_without_a_reset_tries_again_30_minutes_later() {
+    let mut world = World::new();
+    enterprise_account(&mut world);
+    world.hold("t", Provider::Antigravity, "default", at(10, 0), None);
+    assert_eq!(world.next_look(at(10, 0)), Some(at(10, 30)));
+    assert!(world.watch(at(10, 0), at(10, 29)).is_empty());
+    assert_eq!(world.look_and_send(at(10, 30)), sent(Provider::Antigravity));
+    world.hold("t", Provider::Antigravity, "default", at(10, 31), None);
+    assert_eq!(world.next_look(at(10, 31)), Some(at(11, 1)), "each refusal waits 30 minutes again");
+    let mut google = World::new();
+    google.hold("t", Provider::Antigravity, "default", at(10, 0), None);
+    assert!(google.watch(at(10, 0), at(12, 0)).is_empty(), "an account with a usage reading waits for its next reading");
+}
+
 // spec: usage-hold/resume-on-margin/other-provider-room-keeps-hold [unit]
 #[test]
 fn room_on_another_account_leaves_the_held_task_waiting() {

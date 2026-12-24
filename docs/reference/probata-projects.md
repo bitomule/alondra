@@ -10,15 +10,16 @@ still owes, Alondra asks the Probata library in the worktree the task already ha
 results GitHub holds. It makes no other copy of the project, runs no test and moves no branch. The
 worktree has to be at that exact commit with nothing left to commit: otherwise Alondra reads nothing
 and says which file or commit differs. When two clones disagree about the same check, the failure
-wins. The reading also says which checks rest on something the branch changed, and which results
-GitHub does not hold yet.
+wins. The reading also says which results GitHub does not hold yet. It never compares the results
+with the base: a valid result counts whichever branch or task recorded it.
 
 ## Validating and delivering
-<!-- section: task-flow.probata-delivery-overview explains: task-flow.probata-delivery -->
+<!-- section: task-flow.probata-delivery-overview explains: task-flow.probata-delivery, decision:a-delivery-answers-for-the-ledger-of-its-commit -->
 
 The gate is the one of any project with specs: tests passed before asking for validation, every
-check recorded by a validator at the fingerprint Alondra reads, and nothing but that commit
-delivered. Each check is named by its rule and its method, such as
+check holding a valid result at the fingerprint Alondra reads, and nothing but that commit
+delivered. A round lists only what the ledger does not hold valid, so a branch is never asked to
+validate what another task already recorded. Each check is named by its rule and its method, such as
 `billing/refund-what-is-left [unit]`. Nothing of the ledger is committed, so the commit that was
 validated is the one delivered. Whether a test really checks its rule is not listed: Probata answers
 that on demand. A delivery is refused when GitHub does not hold the results yet: continuous

@@ -16,9 +16,9 @@ use alondra_view_model::{LiveMcpProbe, LiveMcpRemoval};
 use alondra_foundation::{McpOrigin, McpTraits};
 use std::collections::BTreeMap;
 use std::io::Read;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
+use alondra_foundation::outside::Command;
 use std::time::Duration;
 
 /// Claude reads and writes its settings well within this.

@@ -1,3 +1,4 @@
+// implements: app-resend
 import Foundation
 
 /// Why the app cannot reach the Mac, in terms a person can act on. Every surface that shows a
@@ -51,26 +52,5 @@ public enum ConnectionProblem: Equatable, Sendable {
         case .sessionExpired, .deviceRevoked, .removedFromWeb, .signOutIncomplete, .localNetworkDenied: true
         default: false
         }
-    }
-}
-
-/// Exponential backoff with equal jitter: the ceiling doubles from 1 s up to 60 s, and each wait
-/// is between half the ceiling and the ceiling so many clients do not retry in lockstep.
-public struct ConnectionBackoff: Sendable {
-    public static let standard = ConnectionBackoff()
-
-    public let initial: Duration
-    public let maximum: Duration
-
-    public init(initial: Duration = .seconds(1), maximum: Duration = .seconds(60)) {
-        self.initial = initial
-        self.maximum = maximum
-    }
-
-    /// `attempt` counts consecutive failures, starting at 0. `random` is in 0...1.
-    public func delay(attempt: Int, random: Double) -> Duration {
-        let ceiling = min(maximum, initial * Double(1 << min(max(attempt, 0), 30)))
-        let half = ceiling / 2
-        return half + half * min(max(random, 0), 1)
     }
 }

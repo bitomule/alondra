@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! The keys of the state on screen, in one table: the key bar, the reader's panel, the help screen
 //! and the key handler all read it, so a key is shown exactly when it does something.
 
@@ -31,7 +32,7 @@ pub(super) enum Act {
     RemoveRule,
     McpServers,
     CloseMcpServers,
-    OpenMcpDetail,
+    OpenSettingsDetail,
     RetrySettings,
     McpAction(usize),
     OpenAccountDetail,
@@ -299,7 +300,7 @@ impl App {
     fn typing_in_a_box(&self) -> bool {
         let finding = self.reader.as_ref().is_some_and(|r| r.find.as_ref().is_some_and(|find| find.editing));
         let searching = self.screen == Screen::Tasks && self.reader.is_none() && !self.schedules_open
-            && self.search.as_ref().is_some_and(|search| search.editing);
+            && self.search.is_some();
         (self.composer.is_some() || self.cmdline.is_some() || finding || searching) && self.modal.is_none()
     }
 
@@ -615,15 +616,15 @@ impl App {
         if screen.account_detail.is_none() && screen.selected().is_some_and(|row| row.account.is_some()) {
             t.add(vec![plain(KeyCode::Enter)], "Enter", tr!("account details", "detalles de cuenta"), Act::OpenAccountDetail);
         }
-        if !screen.detail && screen.accounts.as_ref().is_some_and(|view| view.sections.iter().flat_map(|section| &section.actions).any(|action| action.enabled && action.id.starts_with("account_order:"))) {
+        if screen.detail.is_none() && screen.accounts.as_ref().is_some_and(|view| view.sections.iter().flat_map(|section| &section.actions).any(|action| action.enabled && action.id.starts_with("account_order:"))) {
             t.add(vec![char('o')], "o", tr!("reorder accounts", "ordenar cuentas"), Act::BeginAccountOrder);
         }
         if screen.on_retry_row().is_some() {
             t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("retry", "reintentar"), Act::RetrySettings);
         } else if screen.on_report_row() {
             t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("open", "abrir"), Act::CrashReport);
-        } else if screen.on_servers_row() {
-            t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("open", "abrir"), Act::OpenMcpDetail);
+        } else if screen.opens().is_some() {
+            t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("open", "abrir"), Act::OpenSettingsDetail);
         } else if screen.on_metrics_row() {
             t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("open", "abrir"), Act::Metrics);
         } else if let Some(row) = screen.selected() {
@@ -826,9 +827,9 @@ impl App {
             Act::TaskRules(task) => self.open_rules(super::rules::Source::Task(task)),
             Act::CloseRules => self.close_rules(),
             Act::RemoveRule => self.remove_rule(),
-            Act::McpServers => self.open_mcp_servers(false),
+            Act::McpServers => self.open_mcp_servers(None),
             Act::CloseMcpServers => self.close_mcp_servers(),
-            Act::OpenMcpDetail => self.open_mcp_detail(),
+            Act::OpenSettingsDetail => self.open_settings_detail(),
             Act::RetrySettings => self.retry_settings(),
             Act::McpAction(index) => return self.mcp_server_action(index),
             Act::OpenAccountDetail => self.open_account_detail(),
@@ -845,15 +846,7 @@ impl App {
             Act::Metrics => self.open_metrics(),
             Act::MetricsOpen => self.metrics_open_row(),
             Act::MetricsBack => self.metrics_back(),
-            Act::Search => {
-                self.search = Some(super::Search {
-                    input: super::TextInput::default(),
-                    editing: true,
-                    typed_at: alondra_core::now_millis(),
-                    remote: super::Remote::Idle,
-                });
-                self.navigate_view("search");
-            }
+            Act::Search => self.open_search(),
             Act::Quit => return Flow::Quit,
             Act::Help => {
                 self.help = true;

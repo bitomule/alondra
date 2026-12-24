@@ -55,7 +55,6 @@ impl GithubSeams {
     /// Gives the registry this GitHub, as the daemon does before it serves.
     pub fn wire(&self, registry: &alondra_engine_ports::Registry) {
         registry.provide(Arc::new(self.port()));
-        registry.provide::<dyn alondra_engine_ports::branch_refresh::DeliveredUpdates>(Arc::new(alondra_engine_github::branch_refresh_flow::Updates));
     }
 }
 
@@ -309,6 +308,10 @@ pub(crate) async fn assemble_with(
     let state_auth = auth.clone();
     let gauges = state.gauges();
     let client = state.client();
+    let client_models = client.models();
+    if let Err(error) = state.domain().fix_estimates() {
+        log!("cannot estimate the cost of ended tasks: {error:#}");
+    }
     let push = Arc::new(push::Push::open(&config.home)?);
     let addr = SocketAddr::new(config.listen, config.port);
     let listener = match &seams.listener {
@@ -402,6 +405,7 @@ pub(crate) async fn assemble_with(
     tasks.spawn(alondra_daemon_engine::report_held_card::run(domain.clone(), config.home.clone(), seams.own_cli.clone(), config.fast_timing));
     let release = if config.fast_timing { &idle_release::Timing::SANDBOX } else { &idle_release::Timing::LIVE };
     tasks.spawn(idle_release::run(state_domain.clone(), release));
+    tasks.spawn(worktree_moves::run(state_domain.clone()));
     let closer = if config.fast_timing { task_closer::Timing::sandbox(config.close_free_nodes_after) } else { task_closer::Timing::new(config.close_free_nodes_after) };
     tasks.spawn(task_closer::run(state_domain.clone(), client.sessions(), closer));
     let merges_domain = domain.clone();
@@ -451,6 +455,7 @@ pub(crate) async fn assemble_with(
         .map(|service| tasks.spawn(async move { service.run().await }));
     if real {
         tasks.spawn(updates::updater(config).run());
+        tasks.spawn(client_models.run());
         tasks.spawn(reports::retry_pending(config.home.clone(), alondra_host::brew::own_cli(), config.fast_timing));
     }
     Ok(Assembled {

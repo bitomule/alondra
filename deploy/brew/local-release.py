@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""On-demand local release; never exports signing keys or starts hosted jobs."""
+# implements: ci/release-from-ci
+"""A whole release on the maintainer's Mac, the reserve for a day GitHub Actions cannot make one
+(ci-release.py); never exports signing keys or starts hosted jobs."""
 import argparse
 import collections
 import contextlib
 import fcntl
+import importlib.util
 import json
 import os
 import pathlib
@@ -20,6 +23,12 @@ import zipfile
 
 import release
 
+_REHEARSAL = importlib.util.spec_from_file_location('upgrade_rehearsal', pathlib.Path(__file__).resolve().with_name('upgrade-rehearsal.py'))
+rehearsal = importlib.util.module_from_spec(_REHEARSAL)
+_REHEARSAL.loader.exec_module(rehearsal)
+
+# implements: ci/changed-files
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 IDENTITY = '137E48D7AF54AAA3DFC56B9820DACC897C20AF15'
 TEAM = '658YBSK6MG'
@@ -27,18 +36,18 @@ LOW_FREE = 8 * 1024**3
 REHEARSAL = 'upgrade-rehearsal.json'
 MANIFEST = 'manifest.json'
 UNFINISHED_MANIFEST = MANIFEST + '.partial'
-SDK_HANDOVER = 'sdk-handover'
-FIRST_SDK_RELEASE = (0, 3, 0)
-FRESH_SDK = 'fresh-sdk'
-PREVIOUS_DOCTOR = 'previous-doctor'
+SDK_HANDOVER, FRESH_SDK, PREVIOUS_DOCTOR = rehearsal.SDK_CASE, rehearsal.FRESH_SDK_CASE, rehearsal.READER_CASE
 HANDOVER_CRASHES = ('planned', 'bg_stopped', 'sdk_admitted')
 SDK_REHEARSAL = {'--sandbox-tool': '//tools/sandbox:alondra-sandbox'}
 RELEASE_CONFIG = '--config=release'
-# What the release compiles goes to the remote cache, so the next one starts from it.
-UPLOAD_CONFIG = '--config=upload'
+# How a release uses the remote cache: options before the command, configurations after the release
+# one, and options that must win over every other, last of all.
+Cache = collections.namedtuple('Cache', 'startup configs last', defaults=((), (), ()))
+# What a release on this Mac compiles goes to the remote cache, so the next one starts from it.
+CACHE = Cache(configs=('--config=upload',))
 # End-to-end tests, which no wildcard runs: a release names them. They start the real daemon or the
 # real hosts and their fake native Claude and Codex.
-RELEASE_ONLY_TESTS = ('//crates/alondrad:codex_adoption_process_test', '//crates/engine-sdk:engine_sdk_host_test', '//crates/views:views_budget_test')
+RELEASE_ONLY_TESTS = ('//crates/alondrad:codex_adoption_process_test', '//crates/engine-sdk:engine_sdk_host_test')
 # The repository's test wrapper and its guard, whatever --run_under the user's own bazelrc sets, and
 # the test that fails when the tests ran under another one.
 TEST_WRAPPER = '--run_under=//tools:test_tmpdir'
@@ -54,6 +63,8 @@ RELEASE_TARGETS = {
     'alondra-codex-host': '//agent-host:codex_release_host',
     'alondra-antigravity-host': '//agent-host:antigravity_release_host',
 }
+SPEC_VALIDATOR = '//crates/alondra:alondra-spec'
+CHANGED_FILES_RULE = 'specs/ci/changed-files.feature'
 HOST_IDENTIFIER = 'com.bitomule.alondra-host'
 CODEX_HOST_IDENTIFIER = 'com.bitomule.alondra-codex-host'
 ANTIGRAVITY_HOST_IDENTIFIER = 'com.bitomule.alondra-antigravity-host'
@@ -66,38 +77,64 @@ AD_HOC = Signing('-')
 PACKAGE_AD_HOC = 'ALONDRA_PACKAGE_AD_HOC'
 NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER = 'ALONDRA_NOTARY_KEY', 'ALONDRA_NOTARY_KEY_ID', 'ALONDRA_NOTARY_ISSUER'
 ACCEPTED = 'Accepted'
+# The token `gh` reads and writes the tap with. No Bazel call, and so no test, gets it.
+TAP_TOKEN = 'GH_TOKEN'
 SIGNED_HOSTS = {'alondra-host': HOST_IDENTIFIER, 'alondra-codex-host': CODEX_HOST_IDENTIFIER,
                 'alondra-antigravity-host': ANTIGRAVITY_HOST_IDENTIFIER}
 # V8 compiles JavaScript at run time; the hardened runtime allows it only with this entitlement.
 HOST_ENTITLEMENTS = ROOT / 'agent-host/host-entitlements.plist'
 
 
-def run(*args, capture=False, env=None, check=True):
-    return subprocess.run(list(map(str, args)), cwd=ROOT, env=env, check=check,
-                          text=True, stdout=subprocess.PIPE if capture else None).stdout
+def run(*args, capture=False, env=None, check=True, errors=False):
+    """`errors` keeps what the program says on stderr for the CalledProcessError a failure raises."""
+    return subprocess.run(list(map(str, args)), cwd=ROOT, env=env, check=check, text=True,
+                          stdout=subprocess.PIPE if capture else None, stderr=subprocess.PIPE if errors else None).stdout
 
 
 def bazel(command, *args, capture=False):
     """Every Bazel call of a release, in the release configuration: compiled from scratch, never
     incrementally like the edit loop, so the tests and the shipped binaries share one build."""
-    return run('bazelisk', command, RELEASE_CONFIG, UPLOAD_CONFIG, *args, capture=capture)
+    environment = {name: value for name, value in os.environ.items() if name != TAP_TOKEN}
+    return run('bazelisk', *CACHE.startup, command, RELEASE_CONFIG, *CACHE.configs, *args, *CACHE.last, capture=capture, env=environment)
+
+
+def changed_since():
+    """The commit a release compares its files with: the previous release, or the commit that brought
+    the rule that every changed file has a spec when that one is later."""
+    rule = run('git', 'log', '--first-parent', '--diff-filter=A', '--format=%H', '-1', '--', CHANGED_FILES_RULE, capture=True).strip()
+    tag = run('git', 'describe', '--tags', '--abbrev=0', '--match', 'alondra-v*', 'HEAD', capture=True, check=False).strip()
+    if not rule:
+        raise RuntimeError(f'No commit of this history adds {CHANGED_FILES_RULE}: the checkout is not complete')
+    if tag:
+        common = run('git', 'merge-base', rule, tag, capture=True).strip()
+        if common == rule:
+            return tag
+    return rule
+
+
+def spec_listing():
+    """What `alondra-spec`, built from this commit, lists as left to validate since the last release."""
+    bazel('build', SPEC_VALIDATOR)
+    listing = json.loads(run(bazel_file(SPEC_VALIDATOR), 'validate', '--json', '--base', changed_since(), capture=True, check=False))
+    if listing.get('status') == 'unreadable':
+        raise RuntimeError(f'The specs of this commit cannot be read: {"; ".join(problem["message"] for problem in listing["problems"])}')
+    return listing
+
+
+def refuse_files_without_spec(listing):
+    files = [item['subject'] for item in listing['items'] if item['kind'] == 'file']
+    if files:
+        raise RuntimeError(f'These changed files have no spec: {", ".join(files)}')
 
 
 def unvalidated_suites():
-    """The commands of the suites the spec ledger does not give as passed on this commit, each once.
-    Whatever the ledger lists is run as the suite declares it; nothing it already validated runs again."""
+    """The commands that run the tests Probata lists as not valid on this commit: one `alondra spec run`,
+    which runs each expired test once and records it. Compositions and judgments are recorded by a
+    session that judges them, never by a release."""
     listing = json.loads(run('alondra', 'spec', 'validate', '--json', capture=True, check=False))
-    components = {item['component'] for item in listing['items'] if item['kind'] == 'passes' and item['state'] != 'valid'}
-    if not components:
-        return []
-    boundaries = json.loads(run('alondra', 'spec', 'list', capture=True))['components']
-    commands = []
-    for component in boundaries:
-        if component['id'] in components:
-            for suite in component['suites']:
-                if suite['run'] not in commands:
-                    commands.append(suite['run'])
-    return commands
+    if any(item['kind'] == 'test' and item['state'] != 'valid' for item in listing['items']):
+        return [['alondra', 'spec', 'run']]
+    return []
 
 
 def release_checks():
@@ -107,8 +144,7 @@ def release_checks():
 
 
 def local_guard():
-    if os.environ.get('GITHUB_ACTIONS') == 'true':
-        raise RuntimeError('Releases must run locally, never inside GitHub Actions')
+    release.refuse_in_actions()
 
 
 def preflight(ver, retry_source=None):
@@ -209,14 +245,17 @@ def check_versions(ver, built):
         raise RuntimeError(f'alondra reports {cli!r}, not {ver}: bump version.bzl with Cargo.toml')
 
 
-def rehearse_upgrade(ver, output):
-    """The previous release must replace itself with these bytes on copies of this Mac's HOME, and
-    its claude --bg nodes move to the Agent SDK with their sessions."""
+def rehearse_upgrade(ver, output, signed=True):
+    """The previous release must replace itself with these bytes on homes the two write, and the
+    nodes it leaves keep their sessions. `signed` is False for a dry run's ad hoc signature."""
     archive = output / f'alondra-{ver}-{release.TARGETS[0]}.tar.gz'
     bazel('build', *SDK_REHEARSAL.values())
     artifacts = [value for flag, label in SDK_REHEARSAL.items() for value in (flag, bazel_file(label))]
-    run(sys.executable, ROOT / 'deploy/brew/upgrade-rehearsal.py', '--new', archive, *artifacts,
-        '--sdk-fixtures', ROOT / 'agent-host', '--output', output / REHEARSAL)
+    try:
+        run(sys.executable, ROOT / 'deploy/brew/upgrade-rehearsal.py', '--new', archive, *artifacts,
+            '--sdk-fixtures', ROOT / 'agent-host', '--output', output / REHEARSAL, *(() if signed else ('--ad-hoc',)), errors=True)
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(f'The upgrade rehearsal did not pass: {(error.stderr or "").strip()}') from None
 
 
 def verify_rehearsal(ver, output):
@@ -228,13 +267,16 @@ def verify_rehearsal(ver, output):
     rehearsed = saved.get('archive') or {}
     if saved.get('to') != ver or rehearsed.get('name') != archive or rehearsed.get('sha256') != release.sha(output / archive):
         raise RuntimeError('The upgrade rehearsal ran on other bytes than the prepared archive; prepare them again')
-    handover = saved.get('cases', {}).get(SDK_HANDOVER) or {}
-    leaves_claude_bg = tuple(int(part) for part in str(saved.get('from', '0')).split('.')[:3]) < FIRST_SDK_RELEASE
-    if leaves_claude_bg and handover.get('crashed_after') != list(HANDOVER_CRASHES):
+    cases = saved.get('cases') or {}
+    planned = rehearsal.chosen_cases(release.version(saved.get('from') or ''), sdk=True)
+    missing = [case for case in planned if case not in cases]
+    if missing:
+        raise RuntimeError(f'The result of the upgrade rehearsal lacks {", ".join(missing)}; prepare the artifacts again')
+    if SDK_HANDOVER in planned and (cases[SDK_HANDOVER] or {}).get('crashed_after') != list(HANDOVER_CRASHES):
         raise RuntimeError('The upgrade rehearsal did not move claude --bg nodes to the Agent SDK with a crash after each step; prepare them again')
-    if not (saved.get('cases', {}).get(FRESH_SDK) or {}).get('session'):
+    if not (cases[FRESH_SDK] or {}).get('session'):
         raise RuntimeError('The upgrade rehearsal did not run a task of a fresh install through its own Agent SDK host; prepare them again')
-    reader = saved.get('cases', {}).get(PREVIOUS_DOCTOR) or {}
+    reader = cases[PREVIOUS_DOCTOR] or {}
     if reader.get('doctor_exit_code') != 0 or not reader.get('options_sha256'):
         raise RuntimeError('The previous doctor did not read the HOME written by the new daemon; prepare them again')
 
@@ -460,6 +502,7 @@ def prepare(ver, source, output):
     discard_unfinished_preparation(ver, output)
     output.mkdir(parents=True, exist_ok=True)
     output.chmod(0o700)
+    refuse_files_without_spec(spec_listing())
     release_checks()
     built = release_build(ver)
     package_targets(ver, built, output, DEVELOPER_ID, credentials)
@@ -467,62 +510,6 @@ def prepare(ver, source, output):
     write_manifest(ver, source, output, credentials is not None)
     verify_prepared(ver, source, output)
     print(f'Prepared immutable release artifacts: {output}')
-
-
-def reset_download(ver, output):
-    """Only what a download itself writes is removed before it starts again."""
-    if not output.exists():
-        return
-    owned = {REHEARSAL, MANIFEST, UNFINISHED_MANIFEST, *(f'alondra-{ver}-{target}.tar.gz' for target in release.TARGETS)}
-    strangers = sorted(entry.name for entry in output.iterdir() if entry.name not in owned)
-    if strangers:
-        raise RuntimeError(f'The release directory holds files a download never writes ({", ".join(strangers)}); '
-                           'move that directory aside to download again')
-    for entry in output.iterdir():
-        entry.unlink()
-
-
-def download_draft(ver, source, output):
-    """Fetches the archives and manifest of the draft CI left in the tap and refuses anything that does
-    not match this checkout, the manifest or a notarized release."""
-    draft = release.lookup_release(f'alondra-v{ver}')
-    if draft is None or draft.get('draft') is not True:
-        raise RuntimeError(f'The tap holds no draft release alondra-v{ver}')
-    assets = release.release_assets(draft['id'])
-    if MANIFEST not in assets:
-        raise RuntimeError('The draft has no manifest')
-    reset_download(ver, output)
-    output.mkdir(parents=True, exist_ok=True)
-    output.chmod(0o700)
-    release.download_asset(assets[MANIFEST]['id'], output / MANIFEST)
-    saved = json.loads((output / MANIFEST).read_text())
-    if saved.get('version') != ver:
-        raise RuntimeError('The draft was prepared for another version')
-    if saved.get('source') != source:
-        raise RuntimeError('The draft was prepared from another commit')
-    if saved.get('notarized') is not True:
-        raise RuntimeError('The draft is not notarized')
-    names = {f'alondra-{ver}-{target}.tar.gz' for target in release.TARGETS}
-    if set(saved.get('archives') or {}) != names:
-        raise RuntimeError('Draft archive differs from its manifest')
-    for name in sorted(names):
-        if name not in assets:
-            raise RuntimeError(f'The draft has no archive {name}')
-        release.download_asset(assets[name]['id'], output / name)
-        if release.sha(output / name) != saved['archives'][name]:
-            raise RuntimeError('Draft archive differs from its manifest')
-
-
-def prepare_from_draft(ver, source, output):
-    """The bytes CI signed are the bytes this Mac rehearses and publishes: nothing is built or signed."""
-    local_guard()
-    if platform.system() != 'Darwin' or platform.machine() != 'arm64':
-        raise RuntimeError('The rehearsal requires this Apple Silicon Mac')
-    require_disk_space(output)
-    download_draft(ver, source, output)
-    bazel('test', TEST_WRAPPER, WRAPPER_TEST, *RELEASE_ONLY_TESTS)
-    rehearse_upgrade(ver, output)
-    verify_prepared(ver, source, output)
 
 
 def publish(ver, source, output, retry=False):
@@ -540,6 +527,32 @@ def publish(ver, source, output, retry=False):
     release.publish(ver, output)
 
 
+def worktree_lock_state():
+    """Whether this checkout is a linked worktree, and whether something locked it already."""
+    listing = run('git', 'worktree', 'list', '--porcelain', capture=True)
+    root = os.path.realpath(ROOT)
+    for index, block in enumerate(listing.strip().split('\n\n')):
+        lines = block.splitlines()
+        if lines and os.path.realpath(lines[0].removeprefix('worktree ')) == root:
+            return index > 0, any(line == 'locked' or line.startswith('locked ') for line in lines)
+    return False, False
+
+
+@contextlib.contextmanager
+def locked_worktree(ver):
+    """Locks the linked worktree the release runs in until it ends, however it ends, so no sweep
+    removes it once its branch is pushed. A lock someone else holds stays theirs."""
+    linked, locked = worktree_lock_state()
+    if not linked or locked:
+        yield
+        return
+    run('git', 'worktree', 'lock', '--reason', f'the release of Alondra {ver} runs here', ROOT)
+    try:
+        yield
+    finally:
+        run('git', 'worktree', 'unlock', ROOT, check=False)
+
+
 def main():
     local_guard()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -547,7 +560,6 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--prepare', action='store_true', help='Build, verify and preserve artifacts without tagging or publishing')
     modes.add_argument('--retry-publish', action='store_true', help='Publish only the original prepared bytes; never rebuild or sign')
-    modes.add_argument('--from-draft', action='store_true', help='Download the draft GitHub Actions prepared, rehearse and publish those bytes; never build or sign')
     args = parser.parse_args()
     ver = release.version(args.version)
     output = pathlib.Path(os.environ.get('ALONDRA_RELEASE_DIR', str(pathlib.Path.home() / 'Library/Caches/Alondra/releases' / ver))).expanduser().resolve()
@@ -557,21 +569,20 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError('Another local release of this version is running') from None
-        retry_source = None
-        if args.retry_publish:
-            retry_source = json.loads((output / MANIFEST).read_text())['source']
-            verify_prepared(ver, retry_source, output)
-        source = preflight(ver, retry_source=retry_source)
-        tag_state(ver, source, args.retry_publish)
-        if args.from_draft:
-            prepare_from_draft(ver, source, output)
-        elif not args.retry_publish:
-            if finished_preparation(ver, source, output):
-                print(f'Reusing the verified artifacts already prepared: {output}')
-            else:
-                prepare(ver, source, output)
-        if not args.prepare:
-            publish(ver, source, output, retry=args.retry_publish)
+        with locked_worktree(ver):
+            retry_source = None
+            if args.retry_publish:
+                retry_source = json.loads((output / MANIFEST).read_text())['source']
+                verify_prepared(ver, retry_source, output)
+            source = preflight(ver, retry_source=retry_source)
+            tag_state(ver, source, args.retry_publish)
+            if not args.retry_publish:
+                if finished_preparation(ver, source, output):
+                    print(f'Reusing the verified artifacts already prepared: {output}')
+                else:
+                    prepare(ver, source, output)
+            if not args.prepare:
+                publish(ver, source, output, retry=args.retry_publish)
 
 
 if __name__ == '__main__':

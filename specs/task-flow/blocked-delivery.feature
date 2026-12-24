@@ -1,5 +1,6 @@
 @spec:task-flow.blocked-delivery
 @decision:a-validator-judges-only-the-code-against-its-specs
+@decision:a-delivery-answers-for-the-ledger-of-its-commit
 Feature: A validator hands back validated work it cannot deliver
   A validator judges the code against its specs and nothing else. When every validation of
   its round is met but something outside the specs keeps the work from being delivered (its
@@ -11,8 +12,8 @@ Feature: A validator hands back validated work it cannot deliver
   validator recorded keeps counting, so after the implementer's update only what the spec
   engine lists again is validated again, and when it lists nothing the implementer delivers.
   What asking for validation lists on a commit is exactly what its delivery needs: what the spec
-  engine finds not valid, and every ledger entry the branch changed that no validator recorded
-  in Alondra with that fingerprint and verdict.
+  engine finds not valid there. A result the ledger holds valid counts whoever recorded it, and a
+  ledger file no check explains blocks nothing.
 
   @id:met-round-hands-back @unit
   Scenario: A validator whose round is all met hands the work back
@@ -89,29 +90,29 @@ Feature: A validator hands back validated work it cannot deliver
     And the refusal tells the agent that work it changed after the commit its round validates, for a reason outside its specs, ends the round with "end_validation" saying what changed and why
     And the refusal tells the agent to call "ready_for_validation" on its new commit after that
 
-  @id:lists-unrecorded-ledger-entries @unit
-  Scenario: Asking for validation lists the ledger entries no validator recorded
-    Given a task whose round 1 on commit "c1" ended as blocked with "billing.partial/part" and "billing/unit" recorded as met
+  @id:a-valid-entry-needs-no-validation @unit
+  Scenario: A valid ledger entry no validator recorded needs no validation
+    Given a task without stages whose round 1 on commit "c1" ended as blocked with "billing.partial/part" and "billing/unit" recorded as met
     And commit "c2" of the task holds the ledger entry "billing/unit" (suite) met at fingerprint "sha256:unit-c2", which no validator recorded in Alondra
     And the spec engine lists nothing to validate on "c2"
     When "ready_for_validation" is called on "c2"
-    Then round 2 opens on "c2" with exactly the item "billing/unit" (suite) at fingerprint "sha256:unit-c2"
+    Then it is refused with "nothing_to_validate" and no round opens
+    And when the agent presents its result at "c2", the delivery is accepted
 
   @id:round-and-delivery-agree @unit
   Scenario: Recording what a round lists lets its delivery through
-    Given round 2 of a task without stages opened on commit "c2" with exactly the item "billing/unit" (suite) at fingerprint "sha256:unit-c2", a ledger entry no validator had recorded
-    When the agent records "billing/unit" (suite) as met
-    And the agent presents its pull request at "c2" as its final result
+    Given round 2 of a task without stages opened on commit "c2" with exactly the item "billing/unit" (suite) at fingerprint "sha256:unit-c2", which the spec engine listed as not valid
+    When the agent records "billing/unit" (suite) as met and commits the ledger entry it writes as commit "c3"
+    And the agent presents its pull request at "c3" as its final result
     Then the delivery is accepted
-    And the ledger of "c2" is the one it held before the round: no entry was removed
 
-  @id:unrecorded-refusal-names-the-exit @unit
-  Scenario: The refusal of an unrecorded ledger entry names the way out when no round is open
-    Given a task without stages whose round 1 ended as blocked
-    And its commit "c2" holds the ledger entry "billing/unit" (suite) met at fingerprint "sha256:unit-c2", which no validator recorded in Alondra
-    When the agent presents its result at "c2"
-    Then it is refused with "ledger_unrecorded" naming "billing/unit (suite)"
-    And the refusal tells the agent to call "ready_for_validation", which lists that entry to validate and record, without removing it from the ledger
+  @id:a-stray-ledger-file-blocks-nothing @unit
+  Scenario: A ledger file no check explains blocks nothing
+    Given commit "c2" of a task without stages adds "specs/ledger/billing/gone.json", which no item of the spec engine explains
+    And the spec engine lists nothing to validate on "c2"
+    When the agent calls "ready_for_validation" on "c2"
+    Then it is refused with "nothing_to_validate"
+    And when the agent presents its result at "c2", the delivery is accepted
 
   @id:base-missing-is-refused @unit
   Scenario: Asking for validation on a base the worktree lacks is refused
@@ -119,4 +120,13 @@ Feature: A validator hands back validated work it cannot deliver
     When the agent calls "ready_for_validation"
     Then the call is refused with "base_missing"
     And the refusal tells the agent to run "git fetch origin main" and rebase
-    And no round opens listing every ledger entry as changed by the branch
+    And no round opens
+
+  @id:unrun-twice-returns-to-the-implementer @unit
+  Scenario: Work two validators could not run all of goes to an implementer, not to the user
+    Given a task in stages whose validator recorded "billing.partial/part" as met and "billing/unit" as incomplete in round 1 and ended it
+    And a second validator took the round, owed "billing/unit" again and ended it too
+    When the second validator's end is accepted
+    Then round 1 ends with state "blocked" and the task hands over to a new implementer
+    And the task's count of failed rounds is 0
+    And no card asks the user how the task goes on

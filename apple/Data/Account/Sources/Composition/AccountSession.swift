@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import AlondraNetworkReachability
 import AlondraTransport
@@ -60,6 +61,7 @@ public final class AccountSession {
     @ObservationIgnored private var keepingRoutes: Task<Void, Never>?
     @ObservationIgnored private var routeLearning: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var accountCheck: Task<Void, Never>?
+    @ObservationIgnored private var accountWake: AsyncStream<Void>.Continuation?
     @ObservationIgnored private let browse: @Sendable () -> AsyncStream<MacBrowser.Update>
     private nonisolated let localNetwork: LocalNetworkAccess
     /// This Mac's own ID in the Mac app, so Find a Mac never offers the Mac it runs on.
@@ -383,12 +385,14 @@ public final class AccountSession {
     /// one on screen, so switching Macs never waits for one.
     public func goLive() async {
         isLive = true
+        accountWake?.yield()
         for entry in registry.snapshot.entries { await entry.session.goLive() }
     }
 
     /// A push arrived from one of the paired Macs: every Mac's waiting answers go now, the one on
     /// screen or not, since the push does not say which connection it reached.
     public func macReached() async {
+        accountWake?.yield()
         for entry in registry.snapshot.entries { await entry.session.macReached() }
     }
 
@@ -457,17 +461,18 @@ public final class AccountSession {
         collection.selected?.ownerSub ?? collection.pairings.lazy.compactMap(\.ownerSub).first
     }
 
-    /// Asks the account again until it answers. The same account keeps everything as it is;
+    /// Asks the account again on each network change, return to the front or push until it answers. The same account keeps everything as it is;
     /// another one replaces the account's Macs; a real refusal leaves them showing that the
     /// session expired, which is where the person signs in again.
     private func verifyAccountLater(generation started: Int) {
         accountCheck?.cancel()
+        let (wakes, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        accountWake = wake
+        let moves = NetworkReachability.shared.moves()
         accountCheck = Task { [weak self] in
-            var attempt = 0
-            while !Task.isCancelled {
-                let delay = ConnectionBackoff.standard.delay(attempt: attempt, random: Double.random(in: 0...1))
-                try? await Task.sleep(for: delay)
-                attempt += 1
+            let forwarding = Task { for await _ in moves { wake.yield() } }
+            defer { forwarding.cancel() }
+            for await _ in wakes {
                 guard let self, self.generation == started else { return }
                 let collection: ApprovedPairingCollection
                 do { collection = try await self.pairing.approvedPairings() } catch { continue }

@@ -1,3 +1,4 @@
+// implements: antigravity/quota
 //! The domain stores and runtimes an SDK node's owner works on, as the owner's tests here and in
 //! the crates above build them. They read the SQLite journal itself, so no production crate
 //! compiles them: each test binary that uses them includes this file (`#[path]`).
@@ -167,7 +168,12 @@ impl ObservationNormalizer for Normalizer {
 
 /// The SDK host takes the task: the domain admits an execution of its own.
 pub fn admit(label: &str) -> Command {
-    Command::AdmitExecution { provider: alondra_core::accounts::Provider::Claude,
+    admit_on(label, alondra_core::accounts::Provider::Claude)
+}
+
+/// The SDK host takes the task on `provider`: the domain admits an execution of its own.
+pub fn admit_on(label: &str, provider: alondra_core::accounts::Provider) -> Command {
+    Command::AdmitExecution { provider,
         task_id: task(),
         agent_id: "agent-1".into(),
         conversation: format!("conversation-{label}"),
@@ -198,7 +204,7 @@ pub fn running_with(binding: &ProviderBinding) -> (Fixture, DomainStore, Executi
     let state = store.load().unwrap();
     let (execution, _) = store
         .own(scope_of(&state), |owner| {
-            owner.stage_command(&Actor::System, &envelope(&state, "fixture-admit", admit("running")), Attached::None)?;
+            owner.stage_command(&Actor::System, &envelope(&state, "fixture-admit", admit_on("running", alondra_core::accounts::Provider::from_driver(binding.driver()).unwrap_or(alondra_core::accounts::Provider::Claude))), Attached::None)?;
             let journal = owner.journal();
             let pending = journal.load(&task())?.pending_inputs()[0].clone();
             journal.give_input_text(&task(), InputPayload::new(pending, "Authorized fixture input").unwrap())?;

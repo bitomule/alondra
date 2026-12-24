@@ -577,6 +577,10 @@ pub struct Row {
     /// The folders of the worktrees a live task still holds, whatever made them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub worktrees: Vec<String>,
+    /// The section of Tasks that lists the task of a search result, for the terminal to go there;
+    /// absent when no list shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed_in: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

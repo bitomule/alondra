@@ -1,10 +1,13 @@
+# implements: ci/release-from-ci
+# implements: ci/changed-files
 """In-process doubles of the programs a release runs: git, bazelisk, the packager, codesign, security,
-notarytool and gh (the tap's REST API). `subprocess.run` is replaced, so nothing is executed and every
-call is recorded."""
+notarytool, the upgrade rehearsal and gh (the REST API of the tap and of the source repository).
+`subprocess.run` is replaced, so nothing is executed and every call is recorded."""
 import gzip
 import hashlib
 import io
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -16,7 +19,13 @@ from unittest.mock import patch
 IDENTITY = '137E48D7AF54AAA3DFC56B9820DACC897C20AF15'
 SUBMISSION = '00000000-0000-0000-0000-000000000001'
 TAP = 'bitomule/homebrew-tap'
+SOURCE = 'bitomule/alondra'
+PREVIOUS = '0.3.104'
 LOGIN_KEYCHAIN = '/Users/ana/Library/Keychains/login.keychain-db'
+
+
+class Cut(Exception):
+    """The runner went away: the request never left."""
 
 
 class Tap:
@@ -97,6 +106,26 @@ class Tap:
         raise AssertionError(f'Unknown asset {asset_id}')
 
 
+class Source:
+    """The tags of the source repository, by the commit each names, and every request made to it."""
+
+    def __init__(self):
+        self.tags = {}
+        self.objects = {}
+        self.requests = []
+
+    def answer(self, method, endpoint, payload):
+        self.requests.append((method, endpoint))
+        if (method, endpoint) == ('POST', f'repos/{SOURCE}/git/tags'):
+            created = f'tag-object-{len(self.objects) + 1}'
+            self.objects[created] = payload
+            return {'sha': created}
+        if (method, endpoint) == ('POST', f'repos/{SOURCE}/git/refs'):
+            self.tags[payload['ref'].removeprefix('refs/tags/')] = self.objects[payload['sha']]['object']
+            return {'ref': payload['ref']}
+        raise AssertionError(f'Unexpected request to the source repository: {method} {endpoint}')
+
+
 class World:
     """One checkout, one runner or Mac, and the tap, as the programs of a release see them."""
 
@@ -107,8 +136,15 @@ class World:
         self.ver = ver
         self.source = 'c0ffee'
         self.on_main = True
-        self.tags = set()
+        self.repository = Source()
+        self.tags = self.repository.tags
         self.ledger = []
+        self.ledger_unreadable = False
+        self.failing_tests = set()
+        self.failing_case = None
+        self.rehearsed = lambda record: record
+        self.cut_at = None
+        self.environments = []
         self.notary_status = 'Accepted'
         self.imported = [IDENTITY]
         self.tap = Tap()
@@ -117,6 +153,11 @@ class World:
         self.packaged = []
         self.notarized = []
         self.key_files = []
+        self.without_spec = []
+        self.unreadable = []
+        self.rule, self.previous, self.rule_released = 'ru1e', 'alondra-v0.3.105', False
+        self.compared_with = None
+        self.shallow, self.history_unreadable = False, False
         self.keychains = {}
         self.search_list = [LOGIN_KEYCHAIN]
         self.deleted_keychains = []
@@ -151,6 +192,7 @@ class World:
         argv = [str(part) for part in argv]
         self.calls.append(tuple(argv))
         self.environment = env
+        self.environments.append((tuple(argv), dict(os.environ if env is None else env)))
         out, err, code = self.dispatch(argv, input, stdout)
         if check and code:
             raise subprocess.CalledProcessError(code, argv, out, err)
@@ -176,8 +218,12 @@ class World:
         if program == 'gh':
             return self.gh(argv[1:], input, stdout)
         if program == 'alondra-spec':
+            self.compared_with = argv[argv.index('--base') + 1]
+            if self.unreadable:
+                return json.dumps({'status': 'unreadable', 'problems': self.unreadable, 'items': []}), '', 2
             items = [{'subject': subject, 'kind': 'suite', 'state': 'missing'} for subject in self.ledger]
-            return json.dumps({'items': items or [{'subject': 'legacy/all-tests', 'kind': 'suite', 'state': 'valid'}]}), '', 1 if self.ledger else 0
+            items += [{'subject': path, 'kind': 'file', 'state': 'uncovered'} for path in self.without_spec]
+            return json.dumps({'items': items or [{'subject': 'legacy/all-tests', 'kind': 'suite', 'state': 'valid'}]}), '', 1 if items else 0
         if program in ('alondra', 'alondrad'):
             return (f'{program} {self.ver}' if program == 'alondrad' else f'alondra {self.ver} (abc)'), '', 0
         if argv[0] == sys.executable and argv[1].endswith('upgrade-rehearsal.py'):
@@ -187,31 +233,49 @@ class World:
     def git(self, args):
         if args[:2] == ['status', '--porcelain']:
             return '', '', 0
-        if args[0] == 'fetch':
+        if args[0] == 'log' and args[-1] == self.local.CHANGED_FILES_RULE:
+            return (self.source if self.shallow else self.rule) + '\n', '', 0
+        if args[0] == 'describe':
+            return ('', 'fatal: No names found\n', 128) if self.shallow else (self.previous + '\n', '', 0)
+        if args == ['rev-parse', '--is-shallow-repository']:
+            return f'{str(self.shallow).lower()}\n', '', 0
+        if args[:2] == ['fetch', '--unshallow']:
+            if self.history_unreadable:
+                return '', '', 128
+            self.shallow = False
             return '', '', 0
+        if args[0] == 'merge-base' and args[1] == self.rule:
+            return (self.rule if self.rule_released else 'older') + '\n', '', 0
+        if args[0] == 'fetch':
+            return '', '', 128 if self.ledger_unreadable and any('refs/probata' in arg for arg in args) else 0
         if args[:2] == ['rev-parse', 'HEAD']:
             return self.source + '\n', '', 0
         if args[:2] == ['merge-base', '--is-ancestor']:
             return '', '', 0 if self.on_main else 1
         if args[0] == 'ls-remote':
             tag = args[2].removeprefix('refs/tags/')
-            return (f'{self.source}\trefs/tags/{tag}\n' if tag in self.tags else ''), '', 0
+            return (f'tag-object\trefs/tags/{tag}\n{self.tags[tag]}\trefs/tags/{tag}^{{}}\n' if tag in self.tags else ''), '', 0
         if args[:2] == ['tag', '--list']:
             return '', '', 0
         if args[0] == 'tag':
-            self.tags.add(args[2])
+            self.tags[args[2]] = args[3]
             return '', '', 0
         if args[0] == 'push':
             return '', '', 0
         if args[0] == 'rev-parse':
             return self.source + '\n', '', 0
+        if args[:2] == ['worktree', 'list']:
+            return '', '', 0
         raise AssertionError(f'Unexpected git call: {args}')
 
     def bazel(self, args):
+        args = [arg for arg in args if not arg.startswith('--bazelrc=')]
+        if args[0] == 'test' and self.failing_tests & set(args):
+            return '', '', 3
         if args[0] == 'info':
             return str(self.execroot) + '\n', '', 0
         if args[0] == 'cquery':
-            label = args[-1]
+            label = next(arg for arg in args if arg.startswith('//'))
             built = self.built_file(label).relative_to(self.execroot)
             if label == '//crates/alondra:alondra-spec':
                 return f'{built}\n', '', 0
@@ -293,19 +357,24 @@ class World:
         return json.dumps({'id': SUBMISSION, 'status': self.notary_status}), '', 0
 
     def rehearse(self, args):
+        self.tap.requests.append(('GET', f'the published release {PREVIOUS}'))
+        if self.failing_case:
+            return '', f'Upgrade rehearsal failed: case {self.failing_case}: synthetic\n', 1
         archive = pathlib.Path(args[args.index('--new') + 1])
-        record = {'schema': 1, 'from': '0.3.102', 'to': self.ver,
-                  'archive': {'name': archive.name, 'sha256': hashlib.sha256(archive.read_bytes()).hexdigest()},
-                  'cases': {self.local.SDK_HANDOVER: {'crashed_after': list(self.local.HANDOVER_CRASHES)},
-                            self.local.FRESH_SDK: {'session': 'fresh-session'},
-                            self.local.PREVIOUS_DOCTOR: {'doctor_exit_code': 0, 'options_sha256': 'a' * 64}}}
-        pathlib.Path(args[args.index('--output') + 1]).write_text(json.dumps(record))
+        cases = {case: {} for case in self.local.rehearsal.chosen_cases(PREVIOUS, sdk=True)}
+        cases[self.local.FRESH_SDK] = {'session': 'fresh-session'}
+        cases[self.local.PREVIOUS_DOCTOR] = {'doctor_exit_code': 0, 'options_sha256': 'a' * 64}
+        record = {'schema': 1, 'from': PREVIOUS, 'to': self.ver, 'cases': cases,
+                  'archive': {'name': archive.name, 'sha256': hashlib.sha256(archive.read_bytes()).hexdigest()}}
+        pathlib.Path(args[args.index('--output') + 1]).write_text(json.dumps(self.rehearsed(record)))
         return '', '', 0
 
     def gh(self, args, input, stdout):
         assert args[0] == 'api'
         method = args[args.index('--method') + 1] if '--method' in args else 'GET'
         endpoint = args[3]
+        if self.cut_at and self.cut_at(method, endpoint):
+            raise Cut(f'{method} {endpoint}')
         try:
             if args[2] == 'uploads.github.com':
                 answer = self.tap.upload(endpoint, pathlib.Path(args[args.index('--input') + 1]).read_bytes())
@@ -313,6 +382,8 @@ class World:
                 data = self.tap.download(int(endpoint.rsplit('/', 1)[1]))
                 stdout.write(data)
                 return b'', b'', 0
+            elif endpoint.startswith(f'repos/{SOURCE}/'):
+                answer = self.repository.answer(method, endpoint, json.loads(input))
             else:
                 answer = self.tap.answer(method, endpoint, json.loads(input) if input else None)
         except LookupError as error:

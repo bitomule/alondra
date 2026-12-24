@@ -2,17 +2,22 @@
 @decision:derived-files-take-the-base-version
 @decision:branch-update-joins-the-ledger
 @decision:a-branch-update-is-recorded-before-it-is-pushed
-Feature: A delivered or accepted pull request that conflicts only in derived files is brought up to date
-  Alondra brings up to date by itself a pull request already in the user's hands that conflicts
-  with its base, when every file in conflict is derived, as it does when a node presents it. The
-  user decided on 2 December that an accepted pull request brought up to date with nothing
-  expired is merged without asking again: what only came from the base needs no new look.
-  Should an entry no longer hold after the join, the node is woken with only that list to
-  validate. A conflict in any other file goes back to the node as before. A pull request stacked
-  on another that is still open is not brought up to date: once the one below merges it is
-  rebased onto the default branch, as `branch-update.stacked-pr` says. One that targets a branch
-  other than the repository's default and stacks on nothing is left as before for now. The
-  project here declares "format = 2", so ledger entries both sides changed are joined.
+@decision:a-pull-request-is-brought-up-to-date-only-to-merge
+Feature: An accepted pull request that conflicts only in derived files is brought up to date
+  Alondra brings up to date by itself a pull request the user accepted that conflicts with its
+  base, when every file in conflict is derived. The user decided on 2 December that an accepted
+  pull request brought up to date with nothing expired is merged without asking again: what only
+  came from the base needs no new look. The user decided on 11 December that a pull request
+  waiting for the user's review is left as the node pushed it: it is brought up to date only to
+  merge it. The project here is one Alondra's own engine still reads and declares "format = 2",
+  so ledger entries both sides changed are joined, and should an entry no longer hold after the
+  join, the node is woken with only that list to validate. What expires in a Probata project is
+  the subject of "merge-queue.expired-suites". A conflict in any other file goes back to the node
+  as before. A pull request stacked on another that is still open is not brought up to date: once
+  the one below merges it is rebased onto the default branch, as `branch-update.stacked-pr` says.
+  One that targets a branch other than the repository's default and stacks on nothing is left as
+  before for now. Some scenario identifiers keep the names they had before the decision of
+  11 December, because identifiers never change.
 
   Background:
     Given task "t1" without stages delivered pull request 7, which targets the default branch "main", from its own clean worktree
@@ -54,13 +59,13 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
     And the remote branch and the node's worktree stay at the head the node pushed
 
   @id:awaiting-review-is-brought-up-to-date @unit
-  Scenario: A delivered pull request the user has not decided on is brought up to date and stays on their screen
+  Scenario: A delivered pull request the user has not decided on is left at the head the node pushed
     Given the user has not decided on the delivery
-    And the ledger entry on the updated branch holds the fingerprint of the suite's inputs there
     When Alondra reads that pull request 7 conflicts with "main"
-    Then the delivery targets pull request 7 at the new head of the branch
+    Then the remote branch and the node's worktree stay at the head the node pushed
+    And no branch update is recorded for pull request 7
     And the node got no message
-    And the user still has the delivery to decide on
+    And the user still has the delivery to decide on at that head
 
   @id:restart-after-the-push @unit
   Scenario: A restart between the push and Alondra recording it carries the delivery to the new head

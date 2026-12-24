@@ -1,3 +1,4 @@
+# implements: card-reading
 load("//bazel/rules:tree.bzl", "repo_tree")
 filegroup(
     name = "all",
@@ -24,6 +25,14 @@ filegroup(
 filegroup(
     name = "demo_mac",
     srcs = ["cards/sidebar-mac.json", "cards/sidebar-mac-es.json"],
+    visibility = ["//visibility:public"],
+)
+
+# Every Done, Problem and Permission card as each client is served it, in English and Spanish:
+# the gallery draws them and the card-reading check reads them.
+filegroup(
+    name = "card_catalog",
+    srcs = glob(["card-catalog/*.json"], allow_empty = True),
     visibility = ["//visibility:public"],
 )
 

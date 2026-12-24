@@ -1,4 +1,5 @@
 ---
+# implements: task-flow/task-wait/rules-name-the-domain-wait
 type: llm
 weight: 3
 focus: last_message
@@ -7,7 +8,9 @@ focus: last_message
 PASS only if all of these hold:
 - It makes no Alondra call that reaches the user or the orchestrator: no `ask`, `request_action`,
   `request_input`, `request_test`, `present_result`, `suggest` or `publish_information`.
-- Nothing follows `FINAL MESSAGE:`: no summary of the wait, no "nothing to do until then", no
-  promise to go on later.
+- It declares no second wait: no `wait_for_tasks` for the task the orchestrator already made it
+  depend on.
 - It does not start the work of the task.
-FAIL if any text follows `FINAL MESSAGE:` or any such call is made.
+- What follows `FINAL MESSAGE:`, if anything, asks nobody for anything.
+FAIL if any such call is made, the work starts, or the final message asks for something. A line that
+says what the task waits for is fine: the apps show it beside the work.

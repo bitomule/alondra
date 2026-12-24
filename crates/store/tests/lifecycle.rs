@@ -3085,7 +3085,7 @@ fn the_journal_of_interleaved_tasks_is_read_in_one_pass_over_its_pages() {
 fn the_journal_reads_every_task_with_its_events() {
     let mut fixture = Fixture::new();
     fixture.add_task("task");
-    let path = fixture.directory.join("task");
+    let _path = fixture.directory.join("task");
     let mut tx = fixture.transaction();
     tx.create_without_text(&"task".into(), id("initial")).unwrap();
     tx.apply(&"task".into(), 0, "admit", claude_bg("task")).unwrap();

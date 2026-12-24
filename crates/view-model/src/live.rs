@@ -106,6 +106,14 @@ pub struct LiveSnapshot {
     /// The MCP servers the user deleted while this daemon runs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mcp_removed: Vec<LiveMcpRemoval>,
+    /// Gathered only while "Models and prices" is on screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_prices: Option<crate::models::ModelsSnapshot>,
+    /// The estimated cost of each task on screen and of each of its executions, by agent.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub task_estimates: BTreeMap<String, alondra_core::model_prices::Estimate>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub run_estimates: BTreeMap<String, BTreeMap<String, alondra_core::model_prices::Estimate>>,
     /// What the Metrics screen sums, read from the store only while a `metrics` key is on screen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrics: Option<alondra_core::metrics::report::MetricsInputs>,
@@ -245,7 +253,14 @@ pub struct LiveQueued {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LiveHold {
-    Slots { working: usize, limit: u32 },
+    /// More tasks than the limit may work for a while: `back` is what those beyond it came back
+    /// from, when Alondra knows it of all of them.
+    Slots {
+        working: usize,
+        limit: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        back: Option<alondra_domain_model::CameBack>,
+    },
     Memory { free: Option<u32> },
     Cpu { load: u32, cpus: usize },
     /// Nothing holds it but the minute between two starts.

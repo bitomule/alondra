@@ -58,6 +58,8 @@ mod move_tests;
 #[cfg(test)]
 mod fresh_session_tests;
 #[cfg(test)]
+mod finished_checks_tests;
+#[cfg(test)]
 mod session_recovery_tests;
 #[cfg(test)]
 mod node_machine_tests;
@@ -135,6 +137,8 @@ mod tests;
 mod transition_cost_tests;
 #[cfg(test)]
 mod task_wait_tests;
+#[cfg(test)]
+mod kept_slot_tests;
 #[cfg(test)]
 mod running_reason_tests;
 #[cfg(test)]

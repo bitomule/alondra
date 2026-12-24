@@ -31,7 +31,7 @@ fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
     let started = &recorded(&record, "starts.jsonl")[0];
     assert_eq!(started["values"]["AGY_CLI_DISABLE_AUTO_UPDATE"], "1");
     assert!(started["values"].get("GEMINI_HOME").is_none(), "the default account is agy's own");
-    assert_eq!(started["argv"], serde_json::json!(["acp"]));
+    assert_eq!(started["argv"], serde_json::json!(["acp", "--sandbox"]));
     let public: Vec<String> = slice.observer().prepare("SELECT content FROM task_context_items WHERE task_id=?1 AND source='assistant'").unwrap()
         .query_map([TASK], |row| row.get(0)).unwrap().map(Result::unwrap).collect();
     assert!(public.iter().any(|text| text.contains("Hello from Antigravity")), "what agy answered is the node's answer: {public:?}");
@@ -193,12 +193,13 @@ fn a_launch_whose_model_does_not_offer_the_asked_level_is_refused_before_any_hos
 enum Forgotten { HostDied, NewDaemonTookOver }
 
 /// The node's first turn ends without a result and its host ends: the input Alondra sends next, the
-/// reminder of that turn, goes to a new host whose agy no longer holds the stored session. The new
-/// session's first prompt carries the node's instructions, the task's handoff and that input, in
-/// that order.
-fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
-    let slice = Slice::new();
-    let script = serde_json::json!([[{"message": "First draft of the notes written"}, {"end": "end_turn"}], [{"message": "Notes delivered"}, {"end": "end_turn"}]]);
+/// reminder of that turn, goes to a new host whose agy no longer holds the stored session. Returns
+/// the new session's first prompt, and the slice whose task's folder holds the files it names.
+fn forgotten_session_first_prompt(event: Forgotten, request: &str, first_answer: serde_json::Value) -> (Slice, String) {
+    let slice = <Slice>::with_request_body(Default::default(), "domain.sqlite", request);
+    let mut first_turn = first_answer.as_array().cloned().unwrap_or_else(|| vec![serde_json::json!({"message": first_answer})]);
+    first_turn.push(serde_json::json!({"end": "end_turn"}));
+    let script = serde_json::json!([first_turn, [{"message": "Notes delivered"}, {"end": "end_turn"}]]);
     let record = configured_behaving(&slice, &default_account(), Access::Google, script, &[("ALONDRA_FAKE_AGY_RESUME", "unknown"), ("ALONDRA_FAKE_AGY_SYSTEM_PROMPT", "0")]);
     let mut driver = launch(&slice, &default_account());
     drive_until(&slice, &mut driver, &record, |slice, _| super::codex_tests::turns_started(&slice.domain) >= 1 && Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working);
@@ -223,11 +224,25 @@ fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
     assert_eq!(received(&record, "session/resume").len(), 1, "the new host tried the stored session first");
     assert_eq!(received(&record, "session/new").len(), 2, "and opened a new one when agy refused it");
     let first = received(&record, "session/prompt")[1]["params"]["prompt"][0]["text"].as_str().unwrap().to_owned();
+    next.stop().unwrap();
+    (slice, first)
+}
+
+fn task_folder(slice: &Slice) -> std::path::PathBuf {
+    slice._home.join("files/tasks").join(TASK)
+}
+
+/// The new session's first prompt carries the node's instructions, the task's handoff and that
+/// input, in that order, and the handoff names the file of the task's records.
+fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
+    let (slice, first) = forgotten_session_first_prompt(event, "Write the release notes", "First draft of the notes written".into());
     let at = |part: &str| first.find(part).unwrap_or_else(|| panic!("the new session's first prompt lacks {part:?}: {first}"));
-    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context (public records)"), at("Your turn ended without a result"));
+    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context"), at("Your turn ended without a result"));
     assert!(instructions < handoff && handoff < input, "instructions, handoff and input go in that order: {first}");
     assert!(first[handoff..input].contains("First draft of the notes written"), "the handoff carries what the node answered before: {first}");
-    next.stop().unwrap();
+    let records = task_folder(&slice).join("task-records.md");
+    assert!(first[handoff..input].contains(&records.display().to_string()), "the handoff names the file of the task's records: {first}");
+    assert!(std::fs::read_to_string(&records).unwrap().contains("Write the release notes"), "that file holds the task's records");
 }
 
 // spec: antigravity/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
@@ -240,6 +255,38 @@ fn a_session_agy_forgot_after_its_host_died_starts_with_the_handoff() {
 #[test]
 fn a_session_agy_forgot_after_a_new_daemon_took_over_starts_with_the_handoff() {
     a_session_agy_forgot_starts_with_the_handoff(Forgotten::NewDaemonTookOver);
+}
+
+/// What the daemon and the host accept as a host's startup data.
+const STARTUP_DATA_LIMIT: usize = 64 * 1024;
+
+// spec: antigravity/sessions/a-large-task-starts-after-agy-forgot [unit]
+#[test]
+fn a_task_with_a_long_history_starts_its_host_after_agy_forgot_its_session() {
+    let line = "Every change of the year, one by one. ";
+    let request = format!("Write the release notes. {}", line.repeat(600_000 / line.len() + 1));
+    let draft = "The notes so far list each change in detail. ";
+    let times = 600_000 / draft.len() + 1;
+    assert!(request.len() >= 600_000 && draft.len() * times / 3 >= 200_000, "600 KB of records and 200,000 tokens of conversation");
+    // The fake agy repeats the draft itself: the script travels in its environment, inside the host's startup data.
+    let answer = serde_json::json!([{"message": draft, "repeat": times}, {"message": "END OF THE FIRST DRAFT"}]);
+    let (slice, first) = forgotten_session_first_prompt(Forgotten::HostDied, &request, answer);
+    let handoff = &first[first.find("Alondra task context").unwrap()..first.find("Your turn ended without a result").unwrap()];
+    assert!(handoff.len() < STARTUP_DATA_LIMIT, "the handoff fits the host's startup data: {} bytes", handoff.len());
+    let records = std::fs::read_to_string(task_folder(&slice).join("task-records.md")).unwrap();
+    assert!(records.contains(&request), "the file of the task's records holds all of its records");
+    assert!(handoff.contains("END OF THE FIRST DRAFT") && handoff.len() < 3_000 * 3 + 4_096, "the handoff keeps only the end of the last answer: {} bytes", handoff.len());
+}
+
+// spec: antigravity/sessions/the-handoff-files-are-private [unit]
+#[test]
+fn the_files_the_handoff_names_are_readable_only_by_the_macs_user() {
+    use std::os::unix::fs::PermissionsExt;
+    let (slice, first) = forgotten_session_first_prompt(Forgotten::HostDied, "Write the release notes", "First draft of the notes written".into());
+    let folder = task_folder(&slice);
+    assert!(first.contains(&folder.join("task-records.md").display().to_string()), "{first}");
+    assert!(folder.join("task-records.md").is_file(), "the records file is written before the host starts");
+    assert_eq!(std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777, 0o700);
 }
 
 /// An API key reaches only the agy of its account, from its file, through its environment: no
@@ -258,7 +305,7 @@ fn an_api_key_reaches_only_its_accounts_agy_and_no_file_alondra_writes() {
     assert_eq!(started["geminiKeySha256"], key_digest(KEY), "agy gets the key of its account's file in its environment");
     assert!(started["googleKeySha256"].is_null(), "and no Agent Platform key");
     assert_eq!(started["values"]["GEMINI_HOME"], folder.display().to_string());
-    assert_eq!(started["argv"], serde_json::json!(["acp", "--gemini-dir", folder.display().to_string()]));
+    assert_eq!(started["argv"], serde_json::json!(["acp", "--gemini-dir", folder.display().to_string(), "--sandbox"]));
     driver.stop().unwrap();
     let key_file = folder.join(alondra_core::antigravity_account::KEY_FILE);
     let mut holders = Vec::new();

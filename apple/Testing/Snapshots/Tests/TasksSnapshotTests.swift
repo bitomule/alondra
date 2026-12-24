@@ -1,3 +1,4 @@
+// implements: task-lists
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -66,6 +67,13 @@ final class TasksSnapshotTests: XCTestCase {
     func test_tasks_foldsOpen() throws {
         let document = try SampleViews.document("tasks-populated")
         assertScreen(lightAndDark) {
+            TasksFrame(height: 1400) { TasksView(store: tasks(document, expanded: ["finished"])) }
+        }
+    }
+
+    func test_tasks_foldsOpen_spanish() throws {
+        let document = try SampleViews.document("tasks-populated-es")
+        assertScreen(lightAndDark, language: .spanish) {
             TasksFrame(height: 1400) { TasksView(store: tasks(document, expanded: ["finished"])) }
         }
     }
@@ -174,6 +182,16 @@ final class TasksSnapshotTests: XCTestCase {
     func test_taskDetail_spanish() throws {
         let document = try SampleViews.document("task-detail-es")
         assertScreen(language: .spanish) { TasksFrame(height: 1100) { TaskDetailView(store: task(document)) } }
+    }
+
+    func test_taskDetail_anEstimatedCostSaysSo() throws {
+        let document = try SampleViews.document("task-estimated-cost-ios")
+        assertScreen(lightAndDark, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
+    }
+
+    func test_taskDetail_anEstimatedCostSaysSo_spanish() throws {
+        let document = try SampleViews.document("task-estimated-cost-ios-es")
+        assertScreen(lightAndDark, language: .spanish, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
     }
 
     /// A cancel the Mac has not confirmed after thirty seconds: its button is back on the task and

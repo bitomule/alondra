@@ -27,15 +27,19 @@ Its time grew with the domain as well: each commit compared every task field by 
 the 40 KB validation rounds), checked every invariant over the whole domain, ran rules that walk
 every card, and rebuilt the read index and the inbox. Telling a node took about 1 ms on 100 tasks
 and between 19 and 41 ms on 2,300. Now each copy of the domain remembers what the command wrote,
-so comparing, checking and updating the views reads only that. Some of the work still reads the
-whole domain on every command: the inbox projects every card that waits in it again, about twenty
-rules walk every task, and saving a task re-reads its history from the store.
+so comparing, checking and updating the views reads only that. Whether the running nodes are
+paused is found by looking through the tasks once for all of them, where each running node used to
+cost a look through every task. Some of the work still reads the whole domain on every command:
+the read index lists every card that waits in the inbox again, about twenty rules walk every task,
+and saving a task re-reads its history from the store.
 
 Telling a node is held in bytes allocated, which a busy Mac does not change: on the realistic HOME
 a TellNode may allocate at most 2.5 KB more per extra task of the domain than on a HOME of 100
-tasks (today about 1.7 KB). A walk that allocates nothing would not show in that count.
+tasks (today about 1.7 KB). A walk that allocates nothing would not show in that count, so the
+tasks looked at to find the task of a node are counted too: at most 10 looks per task of the
+domain, however many nodes run.
 
-Asking and answering a question is still held in time. On the realistic HOME it costs at most eight
+Asking and answering a question is still held in time. On the realistic HOME it costs at most four
 times what it costs on a HOME of 100 tasks. That limit is a ratchet: each change that takes one of
 those walks away lowers it, until it reaches the goal of three times. Making the small HOME cheaper
 raises the ratio even when the realistic HOME gets no slower, so a change that removes a fixed cost

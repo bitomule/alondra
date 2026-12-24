@@ -4,13 +4,13 @@
   "view": "mcp_servers",
   "key": "mcp_servers",
   "client": "mac",
-  "version": "va61eb12826799e88",
+  "version": "v1bc69ee0a1a30ead",
   "cursor": "cursor-1",
   "title": "MCP servers",
   "summary": "9 servers · 3 need sign-in",
   "status": {
-    "version": "v9d5400daf57b5b0c",
-    "summary": "2 questions · 3 to read · 1 task working",
+    "version": "v02de2fb1e3b0d673",
+    "summary": "2 questions · 3 to read · 2 tasks working",
     "summary_parts": [
       {
         "id": "questions",
@@ -26,7 +26,7 @@
       },
       {
         "id": "working",
-        "count": 1,
+        "count": 2,
         "one": "{count} task working",
         "other": "{count} tasks working"
       }
@@ -46,22 +46,17 @@
       {
         "id": "working",
         "label": "working",
-        "value": 1
+        "value": 2
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
-        "value": 2
+        "id": "queued",
+        "label": "queued",
+        "value": 1
       }
     ],
     "gauges": [

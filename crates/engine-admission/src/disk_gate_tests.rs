@@ -197,7 +197,7 @@ fn the_gates_log_line_names_every_task_that_holds_the_disk() {
     let (_home, domain, now) = four_reserve_and_echo_waits();
     let snapshot = domain.admission().snapshot(&*domain, now).unwrap();
     let hold = snapshot.hold.expect("the disk holds echo");
-    let line = hold_line(&domain.state().unwrap(), snapshot.queue.len(), "echo", TaskPriority::Normal, &hold, &[], &[], 0).unwrap();
+    let line = hold_line(&domain.state().unwrap(), snapshot.queue.len(), "echo", TaskPriority::Normal, &hold, None, &[], &[], 0).unwrap();
     assert_eq!(line, "the admission gate holds 1 waiting (next echo, Normal): the disk has no room for one more build: 12.0 GB free of 18.0 GB needed, reserved by alpha 4.00 GB, beta 3.00 GB, gamma 2.00 GB, delta 1.00 GB");
 }
 

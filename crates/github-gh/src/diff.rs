@@ -18,7 +18,7 @@ pub(crate) async fn head(gh: &GhCli, url: &str) -> Result<String, HeadError> {
 
 pub(crate) async fn read(gh: &GhCli, url: &str) -> Result<PrDiff, DiffError> {
     gh.starting(&["pr", "diff", url]).map_err(DiffError::Start)?;
-    let mut child = tokio::process::Command::new(gh.program())
+    let mut child = alondra_foundation::outside::AsyncCommand::new(gh.program())
         .args(["pr", "diff", url])
         .stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true)
         .spawn().map_err(|error| DiffError::Start(GhFailure::Launch(error.kind(), error.to_string())))?;
