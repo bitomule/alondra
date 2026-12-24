@@ -1,3 +1,5 @@
+// implements: mcp-sign-in/codex-listener
+import AlondraFeatures
 import Foundation
 import Network
 
@@ -115,14 +117,14 @@ public final class LoopbackReturnListener: Sendable {
         }
     }
 
-    /// `http://localhost:<port>/callback?…` for a request to `/callback` that carries the
+    /// `http://localhost:<port>/callback?…` for a request to `/callback` (or Codex's `/callback/<id>`) that carries the
     /// sign-in's `state` and its `code` or `error`; nil for anything else, such as a favicon.
     public static func address(requestHead: Data, port: UInt16) -> URL? {
         guard let line = String(data: requestHead, encoding: .utf8)?.split(separator: "\r\n", maxSplits: 1).first else { return nil }
         let parts = line.split(separator: " ")
         guard parts.count == 3, parts[0] == "GET", parts[1].hasPrefix("/"), parts[2].hasPrefix("HTTP/1."),
               let components = URLComponents(string: "http://localhost:\(port)" + parts[1]),
-              components.path == "/callback", components.fragment == nil,
+              McpReturnAddress.isCallback(path: components.path), components.fragment == nil,
               let items = components.queryItems, items.contains(where: { $0.name == "state" }),
               items.contains(where: { $0.name == "code" || $0.name == "error" }) else { return nil }
         return components.url

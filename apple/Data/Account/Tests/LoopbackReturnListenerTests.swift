@@ -53,4 +53,14 @@ import Testing
         #expect(head("GET /callback?code=c HTTP/1.1") == nil)
         #expect(head("GET http://evil.example.com/callback?code=c&state=s HTTP/1.1") == nil)
     }
+
+    // spec: mcp-sign-in/codex-listener/apps-take-callback-id [unit]
+    @Test func aReturnToCodexsCallbackWithItsIdIsAReturn() {
+        let head = { (line: String) in LoopbackReturnListener.address(requestHead: Data((line + "\r\nHost: x").utf8), port: 49300) }
+        #expect(head("GET /callback/AbCdEfGhIjKl?code=c1&state=s1 HTTP/1.1")?.absoluteString
+            == "http://localhost:49300/callback/AbCdEfGhIjKl?code=c1&state=s1")
+        #expect(head("GET /callback/a/b?code=c1&state=s1 HTTP/1.1") == nil)
+        #expect(head("GET /callback/?code=c1&state=s1 HTTP/1.1") == nil)
+        #expect(head("GET /other?code=c1&state=s1 HTTP/1.1") == nil)
+    }
 }

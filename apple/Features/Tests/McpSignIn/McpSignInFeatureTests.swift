@@ -228,4 +228,15 @@ final class McpSignInFeatureTests: XCTestCase {
         XCTAssertNil(reply(["url": "javascript:alert(1)", "returns_to_claude": true, "port": 53682]))
         XCTAssertNil(reply(["url": page.absoluteString, "returns_to_claude": true]), "a return to Claude says where")
     }
+
+    // spec: mcp-sign-in/codex-listener/apps-take-callback-id [unit]
+    func testAPastedReturnToCodexsCallbackWithItsIdIsTaken() {
+        XCTAssertEqual(McpReturnAddress.parse(" http://127.0.0.1:49300/callback/AbCdEfGhIjKl?code=c1&state=s1\n", port: 49300)?.absoluteString,
+                       "http://127.0.0.1:49300/callback/AbCdEfGhIjKl?code=c1&state=s1")
+        XCTAssertNotNil(McpReturnAddress.parse("http://localhost:49300/callback?code=c1&state=s1", port: 49300))
+        for refused in ["http://127.0.0.1:49300/callback/a/b?code=c1&state=s1", "http://127.0.0.1:49300/callback/?code=c1&state=s1",
+                        "http://127.0.0.1:49300/other?code=c1&state=s1", "http://127.0.0.1:49301/callback/AbCdEfGhIjKl?code=c1&state=s1"] {
+            XCTAssertNil(McpReturnAddress.parse(refused, port: 49300), refused)
+        }
+    }
 }

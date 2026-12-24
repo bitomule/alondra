@@ -59,8 +59,8 @@ export async function settled(session: { mcpServerStatus(): Promise<readonly Nat
     await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
   }
 }
-/** How the sign-in Claude opened goes on. Claude keeps the flow and what it returns. */
-function signIn(response: unknown): SignIn {
+/** How the sign-in Claude or Codex opened goes on. The agent keeps the flow and what it returns. */
+export function signIn(response: unknown): SignIn {
   const native = (response ?? {}) as { authUrl?: unknown; requiresUserAction?: unknown; callbackPort?: unknown; state?: unknown };
   if (native.requiresUserAction === false) return { outcome: 'connected' };
   const url = typeof native.authUrl === 'string' && Buffer.byteLength(native.authUrl) <= MAX_SIGN_IN_URL_BYTES ? native.authUrl : undefined;
