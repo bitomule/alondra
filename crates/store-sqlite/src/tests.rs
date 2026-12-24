@@ -986,6 +986,36 @@ fn a_cancelled_new_session_survives_a_restart_and_leaves_no_row_once_it_is_asked
     assert_eq!(count(&store, "task_cancelled_new_sessions"), 0);
 }
 
+// spec: task-flow/codex-cut/wait-survives-a-restart [unit]
+#[test]
+fn the_wait_of_a_turn_codex_cut_and_its_counts_survive_a_restart() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    execute(&mut store, &Actor::System, "admit", Command::AdmitExecution {
+        provider: alondra_core::accounts::Provider::Codex, task_id: "task-1".into(), agent_id: "agent-1".into(),
+        conversation: "conversation-1".into(), instance: "resource-1".into(), host: "sdk-host".into(),
+        model: None, account: None, leaves_limit: None,
+    });
+    let running = |store: &mut DomainStore, turn: &str| {
+        let input = store.load().unwrap().lifecycle_of(&"task-1".into()).unwrap().pending_inputs()[0].clone();
+        execute(store, &Actor::System, turn, Command::RecordRuntimeFacts { task_id: "task-1".into(), generation: 1, facts: vec![
+            alondra_domain_model::RuntimeObservation::ResourceAvailable, alondra_domain_model::RuntimeObservation::TurnStarted { turn: turn.into(), input } ] });
+    };
+    let cut = |store: &mut DomainStore, turn: &str, cut, at| execute(store, &Actor::System, &format!("cut-{turn}"), Command::RecordNativeCut { task_id: "task-1".into(), generation: 1, turn: turn.into(), cut, at });
+    running(&mut store, "turn-1");
+    cut(&mut store, "turn-1", alondra_domain_model::NativeCut::Unexplained, 1_000);
+    running(&mut store, "turn-2");
+    cut(&mut store, "turn-2", alondra_domain_model::NativeCut::Transient { code: "serverOverloaded".into() }, 5_000);
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let state = store.load().unwrap();
+    assert_eq!(state.tasks[&"task-1".into()].native_retries, Some(alondra_domain_model::NativeRetries { cuts: vec![1_000], failures: 1, due: Some(7_000) }));
+    assert_eq!(state.next_native_retry(), Some(7_000));
+    execute(&mut store, &Actor::System, "retried", Command::RetryNativeTurns { now: 7_000 });
+    assert_eq!(store.load().unwrap().next_native_retry(), None);
+}
+
 #[test]
 fn a_requests_auto_merge_choice_survives_restart() {
     let fixture = Fixture::new();

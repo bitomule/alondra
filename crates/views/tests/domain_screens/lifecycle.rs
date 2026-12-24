@@ -591,6 +591,8 @@ fn mixed_default_accounts(s: &mut DomainState, codex_state: alondra_core::accoun
     must(s,Actor::System,Command::RecordAccounts {accounts,reserve:alondra_core::usage::default_reserve()});
 }
 
+// spec: task-flow/codex-cut/unexplained-cut-goes-on-twice [unit]
+// spec: task-flow/codex-cut/passing-failure-waits-and-goes-on [unit]
 #[test]
 fn a_task_codex_keeps_cutting_shows_why_with_carry_on_and_move_to_claude_in_each_language() {
     use alondra_core::accounts::{AccountState, Provider};

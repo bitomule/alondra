@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """A fresh sandbox connects Claude, and Codex when asked, without replacing the Mac's other account
 settings."""
 import importlib.util

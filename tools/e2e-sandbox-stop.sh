@@ -1,4 +1,5 @@
 #!/bin/sh
+# implements: outside-world
 # Usage: tools/e2e-sandbox-stop.sh [sandbox dir]
 # Stops the processes tools/e2e-sandbox.sh started there and deletes the directory (KEEP=1 keeps it).
 # Only a PID whose command still belongs to that sandbox is signalled.

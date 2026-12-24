@@ -1,3 +1,4 @@
+# implements: outside-world
 """Gives one sandbox Mac the SDK backend (tools/e2e-sandbox.sh).
 
 Usage: e2e_sdk_backend.py <sandbox dir> <Mac home> <node> <persistent.cjs> <native archive>

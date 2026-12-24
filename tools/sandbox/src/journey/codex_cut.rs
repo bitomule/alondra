@@ -1,3 +1,4 @@
+// implements: task-flow/codex-cut
 //! The world of a task Codex keeps cutting: its node runs on the Codex double (`agent-host/fake-codex.py`
 //! in `cuts_turns`, which `make tui-sandbox SANDBOX_CODEX_MODE=cuts_turns` sets up). The reviewer
 //! stops its first turn, every later turn ends interrupted without a reason, and after Alondra sent

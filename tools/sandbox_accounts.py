@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """Connect Claude, and Codex when the Mac has its backend, on a sandbox Mac before its first request
 can run."""
 import argparse

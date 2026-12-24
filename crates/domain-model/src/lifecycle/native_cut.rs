@@ -1,3 +1,4 @@
+// implements: task-flow/codex-cut
 //! A turn Codex cut by itself, treated by what its typed events say caused it. Its approval
 //! reviewer stopping the turn is no reason to try it again: the node hears which actions were
 //! refused and goes on another way. A cut nothing explains is sent on in the same thread, telling

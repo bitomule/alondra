@@ -1,3 +1,4 @@
+// implements: task-flow/codex-cut
 use alondra_provider_host::{HostScope, InputRecord};
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Body, ControlResult, DecisionKind, DecisionOutcome, FramedReader, Observation as WireObservation, SdkEventKind, SignIn};
@@ -1073,6 +1074,7 @@ mod tests {
         match facts.last() { Some(Observation::TurnEnded { outcome, .. }) => outcome.clone(), other => panic!("{other:?}") }
     }
     fn open_turn() -> Checkpoint { Checkpoint { thread: Some("root".into()), turn: Some("t1".into()), ..Checkpoint::default() } }
+    // spec: task-flow/codex-cut/reviewer-read-from-typed-events [unit]
     #[test]
     fn a_turn_the_approval_reviewer_stops_ends_as_stopped_by_it_with_the_refused_actions() {
         let review = |status: &str, action: Value| ("item/autoApprovalReview/completed", json!({"threadId":"root","turnId":"t1","reviewId":"r","targetItemId":null,"startedAtMs":1,"completedAtMs":2,"decisionSource":"agent","review":{"status":status,"riskLevel":"high","userAuthorization":null,"rationale":"not authorized"},"action":action}));
@@ -1094,6 +1096,7 @@ mod tests {
         assert!(matches!(ended(&mut state, &events), TurnOutcome::ReviewerStopped { .. }));
         assert!(state.reviewed.is_none(), "what the reviewer did ends with its turn");
     }
+    // spec: task-flow/codex-cut/reviewer-read-from-typed-events [unit]
     #[test]
     fn an_interrupted_turn_without_the_reviewer_stopping_it_is_only_interrupted() {
         let interrupted = ("turn/completed", json!({"threadId":"root","turn":{"id":"t1","status":"interrupted","error":null}}));
@@ -1104,12 +1107,15 @@ mod tests {
         let mut state = open_turn();
         assert_eq!(ended(&mut state, &[earlier, ("guardianWarning", json!({"threadId":"other","message":"x"})), interrupted]), TurnOutcome::Interrupted, "another turn's review and another thread's warning are not this turn's");
     }
+    // spec: task-flow/codex-cut/which-failures-pass [unit]
     #[test]
     fn failures_codex_gave_up_on_that_pass_by_themselves_end_as_transient() {
         let failed = |info: Value| ("turn/completed", json!({"threadId":"root","turn":{"id":"t1","status":"failed","error":{"message":"anything","codexErrorInfo":info,"additionalDetails":null}}}));
         for (info, code) in [
             (json!("serverOverloaded"), "serverOverloaded"),
             (json!({"httpConnectionFailed":{"httpStatusCode":null}}), "httpConnectionFailed"),
+            (json!({"httpConnectionFailed":{"httpStatusCode":503}}), "httpConnectionFailed"),
+            (json!({"httpConnectionFailed":{"httpStatusCode":408}}), "httpConnectionFailed"),
             (json!({"responseStreamConnectionFailed":{"httpStatusCode":502}}), "responseStreamConnectionFailed"),
             (json!({"responseStreamDisconnected":{"httpStatusCode":null}}), "responseStreamDisconnected"),
             (json!({"responseTooManyFailedAttempts":{"httpStatusCode":503}}), "responseTooManyFailedAttempts"),

@@ -1,3 +1,4 @@
+// implements: task-flow/codex-cut
 //! A turn Codex cut by itself is treated by its cause: its approval reviewer's stop is told to the
 //! node, an unexplained cut goes on twice in ten minutes, a failure that passes goes on after a
 //! growing wait five times, and past them the user decides on one card.
@@ -46,6 +47,8 @@ fn options(s: &DomainState, card: &InteractionId) -> Vec<String> {
     options.iter().map(|option| option.id.clone()).collect()
 }
 
+// spec: task-flow/codex-cut/reviewer-stop-tells-the-node [unit]
+// spec: task-flow/codex-cut/reviewer-stops-are-not-counted [unit]
 #[test]
 fn the_approval_reviewers_stop_tells_the_node_what_it_refused_and_asks_nobody() {
     let mut s = codex_task(true);
@@ -65,6 +68,8 @@ fn the_approval_reviewers_stop_tells_the_node_what_it_refused_and_asks_nobody() 
     assert_aggregate_rules(&s);
 }
 
+// spec: task-flow/codex-cut/unexplained-cut-goes-on-twice [unit]
+// spec: task-flow/codex-cut/carry-on-is-one-more-try [unit]
 #[test]
 fn an_unexplained_cut_goes_on_twice_in_ten_minutes_and_the_third_asks_the_user() {
     let mut s = codex_task(true);
@@ -91,6 +96,7 @@ fn an_unexplained_cut_goes_on_twice_in_ten_minutes_and_the_third_asks_the_user()
     assert_aggregate_rules(&s);
 }
 
+// spec: task-flow/codex-cut/move-to-claude-goes-on-there [unit]
 #[test]
 fn moving_to_claude_from_the_card_closes_it_and_tells_the_claude_node_how_to_go_on() {
     let mut s = super::move_tests::on_codex();
@@ -113,6 +119,7 @@ fn moving_to_claude_from_the_card_closes_it_and_tells_the_claude_node_how_to_go_
     assert_aggregate_rules(&s);
 }
 
+// spec: task-flow/codex-cut/cuts-far-apart-go-on [unit]
 #[test]
 fn cuts_more_than_ten_minutes_apart_each_go_on() {
     let mut s = codex_task(false);
@@ -126,6 +133,7 @@ fn cuts_more_than_ten_minutes_apart_each_go_on() {
     assert_aggregate_rules(&s);
 }
 
+// spec: task-flow/codex-cut/without-a-claude-account [unit]
 #[test]
 fn without_a_claude_account_the_card_only_tries_codex_again() {
     let mut s = codex_task(false);
@@ -137,6 +145,7 @@ fn without_a_claude_account_the_card_only_tries_codex_again() {
     assert_eq!(options(&s, &turn_ended_card_id(&"t".into(), 1, "turn-3")), [CODEX_AGAIN]);
 }
 
+// spec: task-flow/codex-cut/asked-for-cut-stays-an-interruption [unit]
 #[test]
 fn a_cut_alondra_asked_for_stays_an_interruption() {
     for kind in [NativeCut::Unexplained, NativeCut::Reviewer { denied: vec!["make deploy".into()] }] {
@@ -150,6 +159,7 @@ fn a_cut_alondra_asked_for_stays_an_interruption() {
     }
 }
 
+// spec: task-flow/codex-cut/passing-failure-waits-and-goes-on [unit]
 #[test]
 fn a_failure_that_passes_goes_on_after_a_growing_wait_five_times_then_asks_the_user() {
     let mut s = codex_task(true);
@@ -176,6 +186,7 @@ fn a_failure_that_passes_goes_on_after_a_growing_wait_five_times_then_asks_the_u
     assert_aggregate_rules(&s);
 }
 
+// spec: task-flow/codex-cut/finished-turn-starts-the-count-again [unit]
 #[test]
 fn a_turn_that_goes_through_ends_the_failures_in_a_row() {
     let mut s = codex_task(true);
@@ -192,6 +203,7 @@ fn a_turn_that_goes_through_ends_the_failures_in_a_row() {
     assert_eq!(s.tasks[&TaskId::from("t")].native_retries.as_ref().map(|retries| retries.failures), Some(1));
 }
 
+// spec: task-flow/codex-cut/message-takes-the-place-of-the-retry [unit]
 #[test]
 fn a_message_during_the_wait_takes_the_place_of_the_retry() {
     let mut s = codex_task(true);
