@@ -328,6 +328,7 @@ fn a_probata_component_says_what_changes_in_its_specs_and_scenarios() {
 /// The plan that also adds to "shipping" the spec "Parcels" with one scenario.
 fn with_shipping() -> ProbataMap {
     let mut map = map();
+    map.views["components"][0]["change"] = "unchanged".into();
     for (reference, title, parent) in [("shipping/parcels", "Parcels", None), ("shipping/parcels/one", "One parcel", Some("shipping/parcels"))] {
         let mut added = rule("billing/added", title, "new");
         (added["ref"], added["component"], added["parent"]) = (reference.into(), "shipping".into(), json!(parent));
