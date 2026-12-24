@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7f3f877c72aac95c099f865076c4e5a6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "session-recovery/catalog-change/expired-cache-new-revision",
+          "digest": "452b06b353c1591c24eabe1f4d444f3066c6b67da094f3bfe83f6e43990954fd"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/catalog-change/model-gone-names-it",
+          "digest": "54b5754598bd51f916461365f53d6ffb9f84c774c5e49e6c48d944d6306a5f65"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/catalog-change/never-started-new-revision",
+          "digest": "d6fe92e8683f4754ed3dfb2ffd996aa97142aa705ea51d219829fe036d3e5a6a"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/catalog-change/orchestrator-chooses-another-model",
+          "digest": "c057d56397887ffe419029192b3159a5cbedf678db16578c02bf471f3231c9b3"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/catalog-change/other-model-must-be-offered",
+          "digest": "6942860e2e67df8af2f0470d4d12b20fa8597a426794ebe7c0fe77b236736291"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/catalog-change/stuck-task-goes-on-after-the-update",
+          "digest": "73b10b5abbf213e1eeca0ad6ef5d929641885c600fc62f9f7ee6c225e4507e0e"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "0321148a07b9c29dee9f8e087e19f144e04aa45df0d35bb1de59948f57102988"
+        }
+      ]
+    }
+  ]
+}
