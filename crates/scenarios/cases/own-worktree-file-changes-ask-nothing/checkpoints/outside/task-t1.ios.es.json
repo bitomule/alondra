@@ -118,6 +118,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Nodo · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "action",
             "kind": "command",
@@ -151,7 +157,7 @@
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
-          "need": "Autoriza esta acción",
+          "need": "⚠️ destructivo · Bash: rm shared/secret",
           "state": {
             "text": "Bloquea a Clean up and resolve the merge",
             "tone": "warning"
@@ -164,7 +170,6 @@
             }
           ],
           "title": "⚠️ destructivo · Bash: rm shared/secret",
-          "title_is_separate": true,
           "type": "card"
         }
       ],

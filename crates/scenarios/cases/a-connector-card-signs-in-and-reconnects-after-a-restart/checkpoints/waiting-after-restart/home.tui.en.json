@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -37,8 +43,8 @@
             "key": "card:mcp-sign-in-t1-17",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Check the signup funnel",
+          "need": "Sign in to claude.ai Gmail: a task waits for it",
           "state": {
             "text": "Blocks Check the signup funnel",
             "tone": "warning"
@@ -52,7 +58,6 @@
             }
           ],
           "title": "Sign in to claude.ai Gmail: a task waits for it",
-          "title_is_separate": true,
           "type": "card",
           "why": "claude.ai Gmail is a claude.ai connector. Connect opens it on claude.ai; once it is connected there, press Reconnect and every waiting task goes on. Waiting: “Check the signup funnel”."
         }
@@ -89,6 +94,7 @@
             },
             {
               "attachments": false,
+              "description": "Every task that waits for it goes on without it",
               "enabled": true,
               "id": "ans:mcp-sign-in-t1-17@<revision>",
               "input": {
@@ -125,6 +131,12 @@
               "style": "plain"
             }
           ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -151,8 +163,8 @@
             "key": "card:mcp-sign-in-t1-17",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Check the signup funnel",
+          "need": "Sign in to claude.ai Gmail: a task waits for it",
           "state": {
             "text": "Blocks Check the signup funnel",
             "tone": "warning"
@@ -166,7 +178,6 @@
             }
           ],
           "title": "Sign in to claude.ai Gmail: a task waits for it",
-          "title_is_separate": true,
           "type": "card",
           "why": "claude.ai Gmail is a claude.ai connector. Connect opens it on claude.ai; once it is connected there, press Reconnect and every waiting task goes on. Waiting: “Check the signup funnel”."
         }

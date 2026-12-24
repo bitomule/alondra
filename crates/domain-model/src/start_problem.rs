@@ -13,7 +13,16 @@ pub fn from_body(body: &str) -> Option<StartProblem> {
 /// What the card says about `title`'s problem; `dependency` is the title of the cancelled task it
 /// waited for.
 pub fn card(title: &str, problem: &StartProblem, dependency: Option<&str>, lang: Lang) -> CardSpec {
-    let need = |text: String| clip(&text, CardSpec::NEED_MAX);
+    worded(title, problem, dependency, lang, CardSpec::NEED_MAX)
+}
+
+/// The card's title with every task name whole.
+pub fn headline(title: &str, problem: &StartProblem, dependency: Option<&str>, lang: Lang) -> String {
+    worded(title, problem, dependency, lang, usize::MAX).effective_title().to_owned()
+}
+
+fn worded(title: &str, problem: &StartProblem, dependency: Option<&str>, lang: Lang, need_max: usize) -> CardSpec {
+    let need = |text: String| clip(&text, need_max);
     let why = |text: String| clip(&text, CardSpec::WHY_MAX);
     match problem {
         StartProblem::LaunchFailed { error } => CardSpec::new(CardKind::Problem, need(tf!(lang, "“{title}” does not start", "«{title}» no arranca")))

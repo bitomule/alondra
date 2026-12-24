@@ -118,6 +118,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -144,8 +150,8 @@
             "key": "card:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Choose an option",
+          "meta": "Add the CSV export",
+          "need": "“Add the CSV export” stopped: the Claude account refuses this request",
           "state": {
             "text": "Blocks Add the CSV export",
             "tone": "warning"
@@ -159,7 +165,6 @@
             }
           ],
           "title": "“Add the CSV export” stopped: the Claude account refuses this request",
-          "title_is_separate": true,
           "type": "card",
           "why": "Claude Code cannot use the Claude API until this is fixed outside Alondra. Fix it, then tell the task to go on, or cancel it."
         }

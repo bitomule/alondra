@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:request-done-r-accounts",
   "client": "ios",
-  "version": "v241d467929008074",
+  "version": "v31033c1f332ec81c",
   "cursor": "cursor-1",
   "title": "Hecho en parte: se canceló 1 de 3 tareas",
   "status": {
@@ -67,8 +67,7 @@
           "type": "card",
           "id": "request-done-r-accounts",
           "kind": "know",
-          "need": "Lee esta novedad",
-          "title_is_separate": true,
+          "need": "Hecho en parte: se canceló 1 de 3 tareas",
           "why": "Solo se terminó parte del trabajo; el resto se canceló.",
           "meta": "Dos cuentas de Claude",
           "reply": {
@@ -99,6 +98,12 @@
           },
           "title": "Hecho en parte: se canceló 1 de 3 tareas",
           "subtitle": "Solo se terminó parte del trabajo; el resto se canceló.",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "state": {
             "text": "No bloquea",
             "tone": "neutral"

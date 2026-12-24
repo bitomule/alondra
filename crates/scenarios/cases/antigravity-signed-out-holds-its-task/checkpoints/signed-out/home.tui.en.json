@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "document",
             "kind": "document",
@@ -43,8 +49,8 @@
             "key": "card:host-lost-t1-<revision>",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Add the CSV export",
+          "need": "Sign in to Antigravity outside Alondra",
           "state": {
             "text": "Blocks Add the CSV export",
             "tone": "warning"
@@ -58,7 +64,6 @@
             }
           ],
           "title": "Sign in to Antigravity outside Alondra",
-          "title_is_separate": true,
           "type": "card",
           "why": "Antigravity refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press Try again."
         }
@@ -73,6 +78,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "Alondra starts its session again where it left off",
               "enabled": true,
               "id": "ans:host-lost-t1-<revision>@<revision>",
               "input": {
@@ -89,6 +95,7 @@
             },
             {
               "attachments": false,
+              "description": "The task ends and its execution is closed",
               "enabled": true,
               "id": "ans:host-lost-t1-<revision>@<revision>",
               "input": {
@@ -102,6 +109,12 @@
               "role": "neutral",
               "stamp": "Answered",
               "style": "secondary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "content_row": {
@@ -136,8 +149,8 @@
             "key": "card:host-lost-t1-<revision>",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Add the CSV export",
+          "need": "Sign in to Antigravity outside Alondra",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -169,7 +182,6 @@
             }
           ],
           "title": "Sign in to Antigravity outside Alondra",
-          "title_is_separate": true,
           "type": "card",
           "why": "Antigravity refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press Try again."
         }

@@ -18,6 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "It goes on with its task and asks you through a card when it needs you",
                   "enabled": true,
                   "id": "ans:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010@<revision>",
                   "input": {
@@ -33,6 +34,7 @@
                 },
                 {
                   "attachments": false,
+                  "description": "The task ends and its execution is closed",
                   "enabled": true,
                   "id": "ans:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010@<revision>",
                   "input": {
@@ -45,6 +47,12 @@
                   "role": "neutral",
                   "stamp": "Answered",
                   "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Alondra · Ana's Mac",
+                  "tone": "neutral"
                 }
               ],
               "context": [
@@ -73,8 +81,8 @@
                 "key": "card:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010",
                 "kind": "view"
               },
-              "meta": "Alondra",
-              "need": "Choose an option",
+              "meta": "Add the CSV export",
+              "need": "“Add the CSV export” stopped: the Claude account refuses this request",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -105,49 +113,10 @@
                 }
               ],
               "title": "“Add the CSV export” stopped: the Claude account refuses this request",
-              "title_is_separate": true,
               "type": "card",
               "why": "Claude Code cannot use the Claude API until this is fixed outside Alondra. Fix it, then tell the task to go on, or cancel it."
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "Carry on\n\nIt goes on with its task and asks you through a card when it needs you",
-              "truncated": false,
-              "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Cancel the task\n\nThe task ends and its execution is closed",
-              "truncated": false,
-              "type": "markdown"
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Task",
-                  "link": {
-                    "key": "task:t1",
-                    "kind": "view"
-                  },
-                  "value": "Add the CSV export"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Context"
         }
       ],
       "status": {
