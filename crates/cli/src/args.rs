@@ -256,6 +256,9 @@ pub enum Cmd {
     /// Orchestrator MCP server, started by its separate plugin.
     #[command(hide = true)]
     McpOrchestrator,
+    /// The node plugin's `WorktreeCreate` and `WorktreeRemove` hooks.
+    #[command(hide = true)]
+    Hook,
     /// Prints the raw bytes and the parsed key of every key pressed, to debug terminal input
     #[command(hide = true)]
     Keys,
@@ -513,7 +516,7 @@ pub fn main(run: impl FnOnce(Option<Cmd>, bool, bool) -> Result<()>) -> Result<(
 /// `update` has just replaced this binary, so the service it installed is never newer than the release it ran.
 fn warns_when_older(command: Option<&Cmd>, json: bool) -> bool {
     match command {
-        None | Some(Cmd::ReportWait { .. } | Cmd::McpNode | Cmd::McpOrchestrator | Cmd::Keys | Cmd::Update { .. } | Cmd::Rollback { .. } | Cmd::Spec { .. }) => false,
+        None | Some(Cmd::ReportWait { .. } | Cmd::McpNode | Cmd::McpOrchestrator | Cmd::Hook | Cmd::Keys | Cmd::Update { .. } | Cmd::Rollback { .. } | Cmd::Spec { .. }) => false,
         Some(_) => !json,
     }
 }
@@ -636,6 +639,7 @@ pub fn run(command: Cmd, json: bool, no_input: bool) -> Result<()> {
             OrchestratorCmd::Acknowledge { run_id, confirm: _ } => cli::recover(ops::Recovery::Acknowledge, &run_id),
             OrchestratorCmd::Retry { run_id, confirm: _ } => cli::recover(ops::Recovery::Retry, &run_id),
         },
+        Cmd::Hook => crate::worktree_hook::hook(),
         Cmd::Keys => keys_probe(),
         Cmd::Report { .. } | Cmd::McpNode | Cmd::McpOrchestrator => unreachable!("the root runs the report and the MCP servers"),
     }

@@ -700,6 +700,25 @@ impl Port for Worktrees {
         })
     }
 
+    fn isolate_subagent<'a>(&'a self, cwd: &'a Path, task: &'a str, name: &'a str, _from_head: bool, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<PathBuf, LaunchError>> {
+        answer(async move {
+            let top = linked_top(cwd).or_else(|| main_top(cwd)).ok_or_else(|| format!("{} is not in a git repository", cwd.display()))?;
+            let repository = repository_of(&top).ok_or_else(|| format!("{} has no repository", top.display()))?;
+            let dir = match root {
+                Some(root) => root.path.join(repository.file_name().unwrap_or_default()).join(format!("{}--{name}", alondra_engine_ports::worktrees::slug(task))),
+                None => repository.join(".claude/worktrees").join(name),
+            };
+            if !dir.exists() {
+                make_worktree(&repository, &dir)?;
+            }
+            if let (Some(root), Some(folder)) = (root, dir.parent()) {
+                let record = Repository { repository, root: root.clone() };
+                std::fs::write(folder.join(RECORD), serde_json::to_vec(&record).map_err(|why| why.to_string())?).map_err(|why| why.to_string())?;
+            }
+            Ok(dir)
+        })
+    }
+
     fn release_task_worktree<'a>(&'a self, dir: &'a Path, slug: &'a str, remove: bool) -> Git<'a, Result<TaskWorktree, String>> {
         answer(async move { self.release(dir, |top| top.file_name().is_some_and(|name| name == slug), false, remove) })
     }
