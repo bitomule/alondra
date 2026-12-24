@@ -186,7 +186,8 @@ file asked with its path under `Path` for `read_file` and `edit_file`, the names
 [hooks documentation](https://antigravity.google/docs/hooks/) gives, and under `AbsolutePath` and
 `TargetFile` for the retired `view_file` and `write_to_file`; a prompt ended `cancelled` once `agy` receives
 `session/cancel`; a `usage_update` before an answer that does not end with `end_turn`, as before an
-`end_turn` one; errors with structured `data`, and the exact shape of a used-up quota;
+`end_turn` one; the answer to `session/prompt` carrying the tokens spent in `usage`, as
+`inputTokens`, `outputTokens`, `cachedReadTokens` and `totalTokens`; errors with structured `data`, and the exact shape of a used-up quota;
 `agent-platform` refused with -32602 when `GOOGLE_CLOUD_LOCATION` is missing (only its error text
 says so) and accepted once Application Default Credentials are found, without a browser; a resume
 of an account that is not signed in refused with -32000; a model or thinking level `agy` does not

@@ -240,6 +240,8 @@ pub trait AgentProvider: Send + Sync {
     fn signed_out(&self, observation: &OrderedObservation) -> bool;
     /// Why the native session ended without being asked to, as its host said it.
     fn session_failure(&self, observation: &OrderedObservation) -> Option<String>;
+    /// What the native wrote on its error output, for a provider whose host reports it.
+    fn error_output(&self, _observation: &OrderedObservation) -> Option<String> { None }
     /// A refusal of the account before the provider took the input.
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str>;
     /// The policy a checkpoint says blocked the session.

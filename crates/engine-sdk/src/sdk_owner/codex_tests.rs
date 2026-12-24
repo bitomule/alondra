@@ -832,6 +832,38 @@ fn initial_native_policy_rejection_keeps_original_mission_for_explicit_same_acco
     let db=slice.observer();let checkpoint:Vec<u8>=db.query_row("SELECT bytes FROM provider_normalization_checkpoints WHERE task_id=?1",[TASK],|row|row.get(0)).unwrap();assert!(alondra_provider_codex::blocked_policy(&checkpoint).is_none());drop(db);resumed.stop().unwrap();
 }
 
+// «Try again» on the card of a refused account, pressed after the port answers and before the start
+// takes its hosts over: the takeover of that start tries the account again, as the button says,
+// instead of reading the refusal the ended host left.
+// spec: session-recovery/host-outcome/try-again-before-the-takeover [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn try_again_pressed_before_the_start_takes_the_hosts_over_tries_the_account_again() {
+    let slice = Slice::new();
+    let trace = configured(&slice, "complete");
+    let account = slice._home.join("codex-native.account.json");
+    std::fs::write(&account, serde_json::to_vec(&serde_json::json!({"accountRead": {"account": {"type": "apiKey"}, "requiresOpenaiAuth": true}, "authStatus": {"authMethod": "apikey", "authToken": null, "requiresOpenaiAuth": true}})).unwrap()).unwrap();
+    let mut refused = launch(&slice);
+    let agent = refused.agent().clone();
+    let failure = refused.observe().unwrap_err();
+    assert!(failure.to_string().contains("original paid authorization"), "{failure}");
+    refused.stop().unwrap();
+    drop(refused);
+    std::fs::write(&account, b"{}").unwrap();
+    let restarted = slice.restart();
+    backend::announce(&*restarted);
+    lost_on(&*restarted, &TASK.into(), "its Codex account is not signed in", true);
+    answer(&restarted, &open_card(&restarted, HOST_LOST_PREFIX).expect("the refused account has its card").id, alondra_domain_model::RETAKE);
+    assert!(!restarted.owns_sdk_host(&agent), "nothing takes the task before the start does");
+    restarted.enable_sdk(slice.backend.clone());
+    adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    restarted.join_retakes();
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "the account was tried again");
+    until_traced(&trace, "turn/start", 1);
+    assert!(restarted.owns_sdk_host(&agent), "a host took the session over");
+    restarted.stop_sdk_owners();
+}
+
 pub fn turns_started(domain: &DomainRuntime) -> usize {
     domain.read().state().lifecycle_journal[&TaskId::from(TASK)].iter().filter(|record| matches!(record, alondra_domain_model::LifecycleRecord::TurnStarted { .. })).count()
 }
