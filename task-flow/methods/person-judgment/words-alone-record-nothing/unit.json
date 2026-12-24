@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4ead9ac516ac23e28da06eaba4fcdf01",
+      "fingerprint": "dca95176d18ea7ffd84e2af1be176bb7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/BUILD.bazel",
-          "digest": "2e2bb1d7b6283fc4d72d3ee844884f86"
+          "digest": "a47ed29a03d8888805c0122050b52154"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "a41745125e8b5fa2cd48fe467f9a3a21"
+          "digest": "f5c088e88712030aeeb180d30308e426"
         },
         {
           "role": "implementation",
@@ -372,6 +372,11 @@
           "digest": "5350c207f3f58ea2ce49e8c63b809510"
         }
       ]
+    },
+    {
+      "fingerprint": "4ead9ac516ac23e28da06eaba4fcdf01",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "44f1286de477492ad03465cfbb97f249",
@@ -680,11 +685,6 @@
     },
     {
       "fingerprint": "33193acd8c5f0a6d418416478d3595cb",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "3d4a98d9b2a91142cd1e782e003223a7",
       "verdict": "met",
       "evidence": []
     }
