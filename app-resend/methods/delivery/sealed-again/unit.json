@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ffc6c685e797ad8bb25704b1b3ff0071",
+      "fingerprint": "da5d0a89c9521eb8540ed4dae8c2b528",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "apple/Data/Notifications/Sources/NotificationRoutingCoordinator.swift",
-          "digest": "81ec1fb46eb6bbd313db710f8d75ca33"
+          "digest": "54963b84a24673dea863246ca043af71"
         },
         {
           "role": "implementation",
@@ -237,6 +237,11 @@
           "digest": "7f6600153aba12e5a15ebbdcaf2f3ffa"
         }
       ]
+    },
+    {
+      "fingerprint": "ffc6c685e797ad8bb25704b1b3ff0071",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "18f1dcfb578bd4bebabb0be9ea0ce75a",
