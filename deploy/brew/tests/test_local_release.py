@@ -21,6 +21,7 @@ sys.path.insert(0, str(SCRIPT.parent))
 SPEC = importlib.util.spec_from_file_location('local_release', SCRIPT)
 l = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(l)
+WORKTREE_LOCK_STATE = l.worktree_lock_state
 
 
 def archives(directory, ver='0.1.2'):
@@ -35,9 +36,27 @@ def archives(directory, ver='0.1.2'):
 def rehearsed(directory, ver='0.1.2'):
     archive = directory / f'alondra-{ver}-{l.release.TARGETS[0]}.tar.gz'
     record = {'schema': 1, 'from': '0.1.1', 'to': ver, 'archive': {'name': archive.name, 'sha256': l.release.sha(archive)},
-              'cases': {l.SDK_HANDOVER: {'crashed_after': list(l.HANDOVER_CRASHES)}, l.FRESH_SDK: {'session': 'fresh-session'},
+              'cases': {**{case: {} for case in l.rehearsal.chosen_cases('0.1.1', sdk=True)},
+                        l.SDK_HANDOVER: {'crashed_after': list(l.HANDOVER_CRASHES)}, l.FRESH_SDK: {'session': 'fresh-session'},
                         l.PREVIOUS_DOCTOR: {'doctor_exit_code': 0, 'options_sha256': 'a' * 64}}}
     (directory / l.REHEARSAL).write_text(json.dumps(record))
+
+
+CLEAN = json.dumps({'engine': {'name': 'probata'}, 'status': 'clean', 'items': []})
+LISTED = json.dumps({'engine': {'name': 'probata'}, 'status': 'pending', 'items': [
+    {'kind': 'composition', 'state': 'unmet', 'subject': 'disk-gate/reservation'},
+    {'kind': 'judgment', 'state': 'stale', 'subject': 'node-calls/validation-batch', 'method': 'review'},
+    {'kind': 'test', 'state': 'stale', 'subject': 'views/render'},
+    {'kind': 'test', 'state': 'stale', 'subject': 'views/refresh'}]})
+JUDGED_ONLY = json.dumps({'engine': {'name': 'probata'}, 'status': 'pending', 'items': [
+    {'kind': 'composition', 'state': 'unmet', 'subject': 'disk-gate/reservation'},
+    {'kind': 'judgment', 'state': 'stale', 'subject': 'node-calls/validation-batch', 'method': 'review'}]})
+
+
+def alondra(validated):
+    def answer(*args, **kwargs):
+        return validated
+    return answer
 
 
 def bazel(args):
@@ -115,7 +134,10 @@ class LocalReleaseTests(unittest.TestCase):
         (self.root / 'Cargo.toml').write_text('[workspace.package]\nversion="0.1.2"\n')
         self.addCleanup(patch.stopall)
         patch.object(l, 'ROOT', self.root).start()
+        patch.object(l, 'worktree_lock_state', return_value=(False, False)).start()
         patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}).start()
+        self.listing = patch.object(l, 'spec_listing', return_value={'items': []})
+        self.listing.start()
 
     def git(self, *args, **kwargs):
         values = {('git', 'status', '--porcelain'): '',
@@ -155,9 +177,8 @@ class LocalReleaseTests(unittest.TestCase):
         with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), patch.object(l, 'run') as runner:
             for action in (lambda: l.main(), lambda: l.preflight('0.1.2'),
                            lambda: l.prepare('0.1.2', 'source', output),
-                           lambda: l.publish('0.1.2', 'source', output),
-                           lambda: l.release.publish('0.1.2', output)):
-                with self.subTest(action=action), self.assertRaisesRegex(RuntimeError, 'never inside GitHub Actions'):
+                           lambda: l.publish('0.1.2', 'source', output)):
+                with self.subTest(action=action), self.assertRaisesRegex(RuntimeError, 'only deploy/brew/ci-release.py releases'):
                     action()
             runner.assert_not_called()
         self.assertFalse(output.exists())
@@ -167,7 +188,7 @@ class LocalReleaseTests(unittest.TestCase):
             result = subprocess.run(['bash', str(SCRIPT.with_name('release.sh')), '0.1.2'],
                                     capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
-        self.assertIn('never inside GitHub Actions', result.stderr)
+        self.assertIn('only deploy/brew/ci-release.py releases', result.stderr)
 
     def test_existing_tags_never_rebuild_and_retry_checks_source(self):
         with patch.object(l, 'run', return_value='tag'):
@@ -209,6 +230,8 @@ class LocalReleaseTests(unittest.TestCase):
             calls.append(args)
             if args[:2] == ('bazelisk', 'test'):
                 raise subprocess.CalledProcessError(1, args)
+            if args[:2] == ('alondra', 'spec'):
+                return CLEAN
             if args[0] == 'security': return f'1) {l.IDENTITY} "local identity"'
             return 'x86_64'
         output = self.root / 'artifacts'
@@ -226,16 +249,63 @@ class LocalReleaseTests(unittest.TestCase):
             calls.append(args)
             if args[:2] == ('bazelisk', 'test'):
                 raise subprocess.CalledProcessError(1, args)
+            if args[:2] == ('alondra', 'spec'):
+                return CLEAN
             if args[0] == 'security':
                 return f'1) {l.IDENTITY} "local identity"'
             self.fail(f'Unexpected command before release validation: {args}')
         with patch.object(l, 'run', side_effect=fake), self.assertRaises(subprocess.CalledProcessError):
             l.prepare('0.1.2', 'source', self.root / 'artifacts')
-        self.assertEqual(calls[-1], ('bazelisk', 'test', l.RELEASE_CONFIG, l.TEST_WRAPPER, '//crates/...', '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS))
+        self.assertEqual(calls[-1], ('bazelisk', 'test', l.RELEASE_CONFIG, '--config=upload', l.TEST_WRAPPER, '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS))
+
+    # spec: ci/changed-files/local-release-refuses-uncovered [unit]
+    def test_a_changed_file_without_a_spec_stops_the_release_before_it_builds_or_tests(self):
+        patch.object(l.platform, 'system', return_value='Darwin').start()
+        patch.object(l.platform, 'machine', return_value='arm64').start()
+        patch.object(l, 'require_disk_space').start()
+        self.listing.stop()
+        calls = []
+        def fake(*args, **kwargs):
+            calls.append(tuple(map(str, args)))
+            if args[0] == 'security':
+                return f'1) {l.IDENTITY} "local identity"'
+            if args[0] == 'git':
+                return 'ru1e'
+            if 'validate' in args:
+                return json.dumps({'items': [{'kind': 'file', 'subject': 'tools/report.py', 'state': 'uncovered'}]})
+            return ''
+        with patch.object(l, 'run', side_effect=fake), patch.object(l, 'bazel_file', return_value='alondra-spec'), \
+             self.assertRaisesRegex(RuntimeError, 'These changed files have no spec: tools/report.py'):
+            l.prepare('0.1.2', 'source', self.root / 'artifacts')
+        self.assertEqual([call for call in calls if call[0] == 'bazelisk'], [('bazelisk', *l.CACHE.startup, 'build', l.RELEASE_CONFIG, *l.CACHE.configs, l.SPEC_VALIDATOR, *l.CACHE.last)])
+
+    def test_a_release_the_ledger_validated_runs_no_suite(self):
+        with patch.object(l, 'run', side_effect=alondra(CLEAN)):
+            self.assertEqual(l.unvalidated_suites(), [])
+
+    def test_a_release_reruns_the_expired_tests_probata_lists_once(self):
+        with patch.object(l, 'run', side_effect=alondra(LISTED)):
+            self.assertEqual(l.unvalidated_suites(), [['alondra', 'spec', 'run']])
+
+    def test_a_release_leaves_compositions_and_judgments_to_the_session_that_judges(self):
+        with patch.object(l, 'run', side_effect=alondra(JUDGED_ONLY)):
+            self.assertEqual(l.unvalidated_suites(), [])
+
+    def test_release_checks_run_the_listed_suites_then_what_belongs_to_the_release(self):
+        calls = []
+        def fake(*args, **kwargs):
+            calls.append(args)
+            return alondra(LISTED)(*args) if args[0] == 'alondra' else ''
+        with patch.object(l, 'run', side_effect=fake):
+            l.release_checks()
+        self.assertEqual(calls[1:], [('alondra', 'spec', 'run'),
+                                     ('bazelisk', 'test', l.RELEASE_CONFIG, '--config=upload', l.TEST_WRAPPER,
+                                      '//deploy/brew/...', l.WRAPPER_TEST, *l.RELEASE_ONLY_TESTS)])
 
     def test_a_release_names_tests_that_exist_and_that_no_wildcard_runs(self):
         self.assertIn('//crates/alondrad:codex_adoption_process_test', l.RELEASE_ONLY_TESTS)
         self.assertIn('//crates/engine-sdk:engine_sdk_host_test', l.RELEASE_ONLY_TESTS)
+        self.assertNotIn('//crates/views:views_budget_test', l.RELEASE_ONLY_TESTS, 'the ledger holds its result before a merge')
         for label in l.RELEASE_ONLY_TESTS:
             package, name = label.removeprefix('//').split(':')
             declared = (REPO_ROOT / package / 'BUILD.bazel').read_text()
@@ -245,7 +315,17 @@ class LocalReleaseTests(unittest.TestCase):
             tags = re.search(r'tags = \[([^\]]*)\]', target)
             tags = re.findall(r'"([^"]+)"', tags.group(1)) if tags else []
             self.assertIn('manual', tags, f'{label} runs with every wildcard already')
-            self.assertIn('e2e', tags, f'{label} is no end-to-end test: tag it e2e or let every edit run it')
+            self.assertIn('e2e', tags, f'{label} is not for the release alone: tag it e2e, or let every edit run it')
+
+    # spec: view-protocol/view-budget/reopened-by-what-it-measures [unit]
+    @unittest.skipUnless('TEST_SRCDIR' in os.environ, 'Bazel generates views_budget_deps: run //deploy/brew:local_release_test')
+    def test_a_change_to_a_crate_the_view_budget_measures_asks_for_the_budget_again(self):
+        listed = (REPO_ROOT / 'deploy/brew/views_budget_deps').read_text().split()
+        crates = {label.removeprefix('//').split(':')[0] for label in listed if label.startswith('//crates/')}
+        self.assertLess({'crates/views', 'crates/domain-model', 'crates/domain-rules'}, crates, 'the query names the crates the test builds on')
+        runner = tomllib.loads((REPO_ROOT / 'specs/probata.toml').read_text())['runner']['speed']
+        self.assertEqual(runner['targets'], ['//crates/views:views_budget_test'])
+        self.assertEqual(sorted(crate for crate in crates if f'{crate}/**' not in runner['inputs']), [])
 
     def test_disk_guard_accepts_threshold_and_rejects_below_it(self):
         sufficient = type('Usage', (), {'free': l.LOW_FREE})()
@@ -301,6 +381,57 @@ class LocalReleaseTests(unittest.TestCase):
         with patch.object(l, 'run') as runner, self.assertRaises(RuntimeError): l.publish('0.1.2', 'source', output)
         runner.assert_not_called()
 
+    def worktrees(self, root_block):
+        listing = f'worktree /Users/ana/alondra\nHEAD {"a" * 40}\nbranch refs/heads/main\n\n{root_block}\n'
+        calls = []
+
+        def fake(*args, capture=False, env=None, check=True):
+            calls.append(args)
+            return listing if args[:3] == ('git', 'worktree', 'list') else ''
+        return fake, calls
+
+    def test_release_locks_its_linked_worktree_while_it_runs_and_unlocks_it_however_it_ends(self):
+        unlocked = f'worktree {l.ROOT}\nHEAD {"b" * 40}\nbranch refs/heads/release-0-1-2'
+        for stops in (False, True):
+            fake, calls = self.worktrees(unlocked)
+            with self.subTest(stops=stops), patch.object(l, 'run', side_effect=fake), \
+                 patch.object(l, 'worktree_lock_state', WORKTREE_LOCK_STATE):
+                try:
+                    with l.locked_worktree('0.1.2'):
+                        self.assertEqual(calls[-1], ('git', 'worktree', 'lock', '--reason', 'the release of Alondra 0.1.2 runs here', l.ROOT))
+                        if stops:
+                            raise RuntimeError('network')
+                except RuntimeError:
+                    pass
+                self.assertEqual(calls[-1], ('git', 'worktree', 'unlock', l.ROOT))
+
+    def test_release_leaves_a_lock_it_did_not_take_and_the_main_checkout_alone(self):
+        for block in (f'worktree {l.ROOT}\nHEAD {"b" * 40}\nbranch refs/heads/t\nlocked t-admission', ''):
+            fake, calls = self.worktrees(block)
+            main = f'worktree {l.ROOT}\nHEAD {"a" * 40}\nbranch refs/heads/main\n'
+            with self.subTest(block=block), patch.object(l, 'worktree_lock_state', WORKTREE_LOCK_STATE), \
+                 patch.object(l, 'run', side_effect=fake if block else lambda *args, **_: calls.append(args) or main):
+                with l.locked_worktree('0.1.2'):
+                    pass
+            self.assertEqual([call for call in calls if call[:3] != ('git', 'worktree', 'list')], [])
+
+    def test_main_runs_the_whole_release_inside_the_worktree_lock(self):
+        events = []
+
+        @l.contextlib.contextmanager
+        def lock(ver):
+            events.append(('lock', ver))
+            yield
+            events.append(('unlock', ver))
+        with patch.dict(os.environ, {'ALONDRA_RELEASE_DIR': str(self.root / 'artifacts')}), \
+             patch.object(sys, 'argv', ['local-release.py', '0.1.2', '--prepare']), \
+             patch.object(l, 'locked_worktree', lock), \
+             patch.object(l, 'preflight', side_effect=lambda *_, **__: events.append('preflight') or 'source'), \
+             patch.object(l, 'tag_state'), patch.object(l, 'finished_preparation', return_value=False), \
+             patch.object(l, 'prepare', side_effect=lambda *_: events.append('prepare')):
+            l.main()
+        self.assertEqual(events, [('lock', '0.1.2'), 'preflight', 'prepare', ('unlock', '0.1.2')])
+
     def test_retry_accepts_original_clean_commit_when_main_advanced_but_requires_ancestry(self):
         with patch.object(l, 'run', side_effect=self.git) as runner:
             self.assertEqual(l.preflight('0.1.2', retry_source='source'), 'source')
@@ -319,13 +450,15 @@ class LocalReleaseTests(unittest.TestCase):
         built = {name: execroot / 'bazel-out/release' / label.split(':')[-1] for name, label in l.RELEASE_TARGETS.items()}
         signed, archive_bytes, built_with = [], {}, []
         def fake(*args, **kwargs):
+            if args[:2] == ('alondra', 'spec'):
+                return CLEAN
             if args[0] == 'bazelisk':
-                self.assertEqual([arg for arg in args if str(arg).startswith('--config')], [l.RELEASE_CONFIG],
+                self.assertEqual([arg for arg in args if str(arg).startswith('--config')], [l.RELEASE_CONFIG, '--config=upload'],
                                  'one configuration for the tests and the binaries: the release one')
             if args[:2] == ('bazelisk', 'info'):
                 return f'{execroot}\n'
-            if args[:3] == ('bazelisk', 'build', l.RELEASE_CONFIG) and args[3:] == tuple(l.RELEASE_TARGETS.values()):
-                built_with.append(args[3:])
+            if args[:4] == ('bazelisk', 'build', l.RELEASE_CONFIG, '--config=upload') and args[4:] == tuple(l.RELEASE_TARGETS.values()):
+                built_with.append(args[4:])
                 for name, path in built.items():
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(name.encode())
@@ -349,7 +482,7 @@ class LocalReleaseTests(unittest.TestCase):
             if rehearsal_call(args):
                 self.assertFalse((output / 'manifest.json').exists(), 'the rehearsal runs before the manifest exists')
                 if failure == 'rehearsal':
-                    raise subprocess.CalledProcessError(1, args)
+                    raise subprocess.CalledProcessError(1, args, stderr='case fresh-sdk\n')
                 rehearsed(output)
             elif args[0] == 'security':
                 return f'1) {l.IDENTITY} "local identity"'
@@ -371,7 +504,7 @@ class LocalReleaseTests(unittest.TestCase):
                         item.size = len(data)
                         archive.addfile(item, io.BytesIO(data))
             return ''
-        def sign(binary, identifier, entitlements=None):
+        def sign(binary, identifier, entitlements=None, signing=None):
             signed.append((binary.name, identifier, entitlements))
             binary.write_bytes(binary.read_bytes() + b':signed')
         def smoke(ver, arch, archive):
@@ -479,6 +612,37 @@ class LocalReleaseTests(unittest.TestCase):
         self.publish.assert_called_once_with('0.1.2', 'source', output, retry=False)
         self.assertEqual(before, self.snapshot(output))
 
+    # spec: ci/release-from-ci/old-manifest-reads [unit]
+    def test_a_manifest_written_before_notarization_existed_still_reads(self):
+        output = self.prepared_directory()
+        saved = json.loads((output / l.MANIFEST).read_text())
+        del saved['notarized']
+        (output / l.MANIFEST).write_text(json.dumps(saved))
+        l.verify_prepared('0.1.2', 'source', output)
+        with patch.dict(os.environ, {'ALONDRA_RELEASE_DIR': str(output)}), \
+             patch.object(sys, 'argv', ['local-release.py', '0.1.2', '--retry-publish']), \
+             patch.object(l, 'preflight', return_value='source'), patch.object(l, 'tag_state'), \
+             patch.object(l, 'prepare') as prepare, patch.object(l, 'publish') as publish:
+            l.main()
+        prepare.assert_not_called()
+        publish.assert_called_once_with('0.1.2', 'source', output, retry=True)
+        saved['notarized'] = 'yes'
+        (output / l.MANIFEST).write_text(json.dumps(saved))
+        with self.assertRaisesRegex(RuntimeError, 'manifest'):
+            l.verify_prepared('0.1.2', 'source', output)
+
+    # spec: ci/release-from-ci/only-the-release-job-publishes [unit]
+    def test_the_publisher_refuses_inside_github_actions_before_any_request(self):
+        message = 'Inside GitHub Actions only deploy/brew/ci-release.py releases'
+        with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), patch.object(l.release, 'gh') as requests:
+            for arguments in (['publish', '0.1.2'], ['publish', '0.1.2', str(self.root)]):
+                with patch.object(sys, 'argv', ['release.py', *arguments]), self.assertRaisesRegex(RuntimeError, message):
+                    l.release.main()
+            result = subprocess.run(['bash', str(SCRIPT.with_name('release.sh')), '0.1.2'], capture_output=True, text=True)
+        requests.assert_not_called()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(message, result.stderr)
+
     def test_a_retry_never_replaces_a_preparation_of_another_source_or_a_corrupt_one(self):
         output = self.prepared_directory(source='other source')
         for damage in (None, 'truncated', 'bytes'):
@@ -525,7 +689,7 @@ class LocalReleaseTests(unittest.TestCase):
 
     def test_a_failed_upgrade_rehearsal_leaves_nothing_publishable(self):
         output, *_ = self.release_fixture(failure='rehearsal')
-        with self.assertRaises(subprocess.CalledProcessError):
+        with self.assertRaisesRegex(RuntimeError, 'The upgrade rehearsal did not pass: case fresh-sdk'):
             l.prepare('0.1.2', 'source', output)
         self.assertFalse((output / 'manifest.json').exists())
         self.assertFalse((output / l.REHEARSAL).exists())
@@ -551,28 +715,33 @@ class LocalReleaseTests(unittest.TestCase):
         (output / l.REHEARSAL).write_text(json.dumps(record))
         with self.assertRaisesRegex(RuntimeError, 'other bytes'):
             l.verify_prepared('0.1.2', 'source', output)
-        for crashes in (None, ['planned', 'bg_stopped']):
-            rehearsed(output)
-            record = json.loads((output / l.REHEARSAL).read_text())
-            if crashes is None:
-                del record['cases']
-            else:
-                record['cases'][l.SDK_HANDOVER]['crashed_after'] = crashes
-            (output / l.REHEARSAL).write_text(json.dumps(record))
-            with self.assertRaisesRegex(RuntimeError, 'Agent SDK'):
-                l.verify_prepared('0.1.2', 'source', output)
         rehearsed(output)
         record = json.loads((output / l.REHEARSAL).read_text())
-        del record['cases'][l.FRESH_SDK]
+        record['cases'][l.SDK_HANDOVER]['crashed_after'] = ['planned', 'bg_stopped']
         (output / l.REHEARSAL).write_text(json.dumps(record))
-        with self.assertRaisesRegex(RuntimeError, 'fresh install'):
+        with self.assertRaisesRegex(RuntimeError, 'Agent SDK'):
             l.verify_prepared('0.1.2', 'source', output)
         rehearsed(output)
         record = json.loads((output / l.REHEARSAL).read_text())
-        record['from'] = '0.3.0'
-        del record['cases'][l.SDK_HANDOVER]
+        record['cases'][l.FRESH_SDK] = {}
         (output / l.REHEARSAL).write_text(json.dumps(record))
-        l.verify_prepared('0.1.2', 'source', output)  # 0.3.0 leaves no claude --bg node to move
+        with self.assertRaisesRegex(RuntimeError, 'fresh install'):
+            l.verify_prepared('0.1.2', 'source', output)
+        for previous in ('0.1.1', '0.3.0'):  # 0.3.0 leaves no claude --bg node to move
+            planned = l.rehearsal.chosen_cases(previous, sdk=True)
+            self.assertNotIn('live', planned)
+            for missing in (None, *planned):
+                with self.subTest(previous=previous, missing=missing):
+                    rehearsed(output)
+                    record = json.loads((output / l.REHEARSAL).read_text())
+                    record['from'] = previous
+                    record['cases'] = {case: record['cases'].get(case, {}) for case in planned if case != missing}
+                    (output / l.REHEARSAL).write_text(json.dumps(record))
+                    if missing is None:
+                        l.verify_prepared('0.1.2', 'source', output)
+                        continue
+                    with self.assertRaisesRegex(RuntimeError, f'lacks {missing};'):
+                        l.verify_prepared('0.1.2', 'source', output)
         for reader in (None, {'doctor_exit_code': 1, 'options_sha256': 'a' * 64}, {'doctor_exit_code': 0}):
             rehearsed(output)
             record = json.loads((output / l.REHEARSAL).read_text())

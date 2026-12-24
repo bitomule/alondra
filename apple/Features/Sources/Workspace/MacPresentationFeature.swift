@@ -1,3 +1,4 @@
+// implements: task-lists
 import AlondraContract
 import AlondraDesign
 import Foundation
@@ -68,6 +69,11 @@ public struct MacPresentationFeature: Sendable {
         public var undelivered: Set<String> = []
         /// Whether the sidebar leaves a row out: answered here and not yet given back by the daemon.
         public func hides(_ id: String) -> Bool { optimistic.hides(id, undelivered: undelivered) }
+        /// Whether a section of a view is left out; clearing ended work empties both of its groups, whichever header asked.
+        public func hidesSection(_ id: String) -> Bool {
+            let ended = ["finished", "cancelled"]
+            return ended.contains(id) ? ended.contains(where: hides) : hides(id)
+        }
         public var activeForm: AlondraContract.Form?
         public var pickerFieldID: String?
         public var pickerDocument: ViewDocument?
@@ -327,7 +333,7 @@ public struct MacPresentationFeature: Sendable {
             case .action(.sending(let request)) where SpecEdits.handles(request):
                 let form = state.activeForm
                 state.$specEdits.withLock { $0.begin(request, form: form) }
-                return Optimistic.confirmation(of: request.deliveryCorrelationID, clock: clock,
+                return Optimistic.confirmation(of: request.deliveryCorrelationID, viewsClient: viewsClient,
                                                cancelID: CancelID.specEdit(request.deliveryCorrelationID), overdue: Action.specEditOverdue)
             case .action(.sent(let request)) where SpecEdits.handles(request):
                 state.actionPresented = false
@@ -641,8 +647,8 @@ public struct MacPresentationFeature: Sendable {
     /// An answer the daemon has not confirmed in time brings its card back and says so; until then
     /// it goes on being delivered without showing anything.
     private func confirmationTimer(_ id: String) -> Effect<Action> {
-        .run { [clock] send in
-            try await clock.sleep(for: Optimistic.confirmationTimeout)
+        .run { [viewsClient] send in
+            guard await viewsClient.waitUntilUnreachable(), !Task.isCancelled else { return }
             await send(.answerOverdue(id))
         }
         .cancellable(id: CancelID.confirmation(id), cancelInFlight: true)

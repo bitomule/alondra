@@ -4,11 +4,11 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v369c579794a44167",
+  "version": "vc5aaf11518313a1d",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
-    "version": "vde20dbce9c06d482",
+    "version": "vc639bc370a5a1eed",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],
@@ -1017,7 +1012,7 @@
           "id": "claude-moves",
           "icon": "node",
           "title": "Move a node when its account runs out",
-          "subtitle": "Continue with the next eligible account in your order when quota runs out",
+          "subtitle": "A task held by its account's limit goes on in the same conversation on another account with room, when waiting would lose its cache. Anthropic doesn't say whether switching accounts at the limit is allowed.",
           "badges": [
             {
               "text": "Off",
@@ -1033,7 +1028,7 @@
               "style": "secondary",
               "role": "neutral",
               "option_id": "on",
-              "description": "The node continues with saved context on the next eligible account",
+              "description": "A held task goes on in its conversation on another account with room",
               "presentation": "button",
               "input": {
                 "kind": "none"

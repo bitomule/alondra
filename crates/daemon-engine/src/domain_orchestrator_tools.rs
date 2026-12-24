@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! What the orchestrator does outside the domain, as 8ccd131's orchestrator tools did: launch an
 //! Agent for a Task, type a message into an Agent's session, press Esc in it and read the
 //! machine. Each call carries the orchestrator execution's bearer; the domain changes a call
@@ -51,6 +52,19 @@ pub fn orchestrator(domain: &dyn Runtime, bearer: Option<&str>, what: Option<&st
 
 fn state(domain: &dyn Runtime) -> Result<std::sync::Arc<DomainState>, DomainError> {
     Ok(domain.state())
+}
+
+/// What a node starting on `task` reads: `state` with the details of `task` and of the ended
+/// tasks it builds on in memory, and what its mission adds of them (the approved plan, the
+/// earlier work it builds on and the changes asked of it).
+pub fn start_reading(state: std::sync::Arc<DomainState>, task: &TaskId) -> Result<(std::sync::Arc<DomainState>, String), DomainError> {
+    let whole = match state.with_details_for(task)? {
+        std::borrow::Cow::Owned(whole) => std::sync::Arc::new(whole),
+        std::borrow::Cow::Borrowed(_) => state,
+    };
+    let held = whole.tasks.get(task).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;
+    let context = format!("{}{}{}", prefixed("\n\n", approved_plan(&whole, held)), prefixed("\n\n", follow_up_context(&whole, held)), prefixed("\n\n", alondra_domain_model::asked_changes(&whole, held)));
+    Ok((whole, context))
 }
 
 /// An Agent by its id or its name.
@@ -419,12 +433,26 @@ fn tell_replace_failed(domain: &dyn Runtime, task: &TaskId, error: &DomainError)
     }
 }
 
+/// A start that failed after the worktree was made, of a task that never started: the worktree
+/// goes unless it holds work of its own, and comes back when the task is admitted again.
+async fn release_unstarted(domain: &dyn Runtime, task: &alondra_domain_model::TaskId) {
+    if domain.state().tasks.get(task).is_none_or(|own| own.started) {
+        return;
+    }
+    match alondra_engine_ports::task_worktrees::of(domain.ports()).release_idle(domain, task).await {
+        Ok((0, _)) => {}
+        Ok((_, bytes)) => log!("the start of {task} failed: its worktree went until it starts, freeing {}",
+            alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
+        Err(error) => log!("the start of {task} failed and its worktree could not be released: {error:#}"),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     choices: impl FnOnce(&RequestId) -> Option<Choices>, origin: Origin,
     checked: Option<Box<dyn FnOnce() + Send>>) -> Result<Value, DomainError> {
     let conflict = |message: String| DomainError::new("conflict", message);
-    let current = state(domain)?;
+    let (current, context) = start_reading(state(domain)?, &body.task)?;
     let task = current.tasks.get(&body.task).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;
     if let Some(handover) = task.stages.handover.as_ref().filter(|handover| task.stages.role() != Some(handover.to)) {
         return Err(DomainError::new("stage_handover", format!("{} passes to a new agent as its {}: Alondra starts that agent itself", task.id, handover.to.as_str())));
@@ -539,6 +567,36 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     let account = account.unwrap_or_else(alondra_core::accounts::AccountId::default_account);
     let key = alondra_core::accounts::AccountKey::new(provider, account.clone());
     if !prior_native { crate::accounts::log_choice(domain, &format!("node for {}", task.id), &key, alondra_core::now_millis()); }
+    let Some(plugin) = domain.ports().plugins().node(home) else {
+        return Err(DomainError::new("unavailable", "Alondra's plugin was not found: run `alondra doctor --fix`"));
+    };
+    let request = current.requests.get(&task.request_id);
+    let chosen = task.selection.clone().or_else(|| requested.selection.clone())
+        .unwrap_or_else(|| alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation));
+    let auto = requested.effort == alondra_core::options::AUTO;
+    let model = body.model.as_deref().or(body.relaunch_model.as_deref().filter(|_| auto));
+    let resolved = match &native {
+        Some((resolved, _, _)) => resolved.clone(),
+        None => requested.with_orchestrator_model(&file, model, body.effort.as_deref()).map_err(|reason| DomainError::new("invalid_input", reason))?,
+    };
+    let reason = match (given(body.reason.as_deref()), native.as_ref().map(|(_, _, reason)| reason)) {
+        (Some(intent), Some(actual)) => Some(format!("{intent}. {actual}")),
+        (Some(intent), None) => Some(intent),
+        (None, actual) => actual.cloned(),
+    };
+    if native.is_none() && auto && body.relaunch_model.is_none() && reason.is_none() {
+        return Err(DomainError::new("invalid_input", "effort is auto for this request: pass reason, one short line on what the task is and why this model fits it"));
+    }
+    if origin == Origin::Orchestrator && replaced.is_none() {
+        use alondra_engine_ports::admission::{Key, Waiting};
+        let now = alondra_core::now_millis();
+        let key = Key::Task(task.id.clone());
+        let waiting = Waiting { key: key.clone(), priority: task.priority, resuming: false, since: now };
+        if domain.gate().ask(waiting, now).is_err() {
+            domain.gate().forget(&key);
+            return queue_at_gate(domain, &body, &task.id, &task.title);
+        }
+    }
     let known = if reopening.is_some() {
         domain.hosts().original_directory(&task.id)
             .map_err(|error| DomainError::new("storage_unavailable", error.to_string()))?
@@ -548,17 +606,22 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         Some(path) => domain.store().lock_or_exit("the domain store").worktree_storage(&path.to_string_lossy()).map_err(plan_storage)?,
         None => None,
     };
-    let worktrees_root = recorded.map(|record| record.root).or_else(|| file.worktrees_root.clone());
+    let configured_root = recorded.map(|record| record.root).or_else(|| file.worktrees_root.clone());
+    let adopted = alondra_engine_ports::worktrees::root_for(&*domain.ports().worktrees(), home, configured_root).await;
+    let worktrees_root = adopted.as_ref().ok().cloned().flatten();
     let slug = alondra_engine_ports::worktrees::slug(&task.id.0);
     let pr_head = current.pull_requests.values().filter(|pr| pr.task_id == task.id).map(|pr| pr.head.as_str()).last();
+    if let Err(error) = alondra_engine_ports::task_worktrees::of(domain.ports()).restore_idle(domain, &task.id).await {
+        log!("could not make the released worktree of {} again: {error:#}", task.id);
+    }
     let retained = match &known {
         Some(known) => alondra_engine_ports::task_worktrees::of(domain.ports()).ready(domain, &known.to_string_lossy()).await.map_err(|why| alondra_engine_ports::worktrees::LaunchError::Storage(why.to_string())),
         None => Ok(()),
     };
-    let storage = match retained { Ok(()) if worktrees_root.is_none() => Ok(PathBuf::from(&cwd)), Ok(()) => domain.ports().worktrees().storage_for(Path::new(&cwd), &slug, known.as_deref(), pr_head, worktrees_root.as_ref()).await, Err(why) => Err(why) };
+    let storage = match retained.and_then(|()| adopted.map(drop)) { Ok(()) if worktrees_root.is_none() => Ok(PathBuf::from(&cwd)), Ok(()) => domain.ports().worktrees().storage_for(Path::new(&cwd), &slug, known.as_deref(), pr_head, worktrees_root.as_ref()).await, Err(why) => Err(why) };
     let storage = match storage {
         Ok(storage) => storage,
-        Err(alondra_engine_ports::worktrees::LaunchError::Workspace(why)) => {
+        Err(alondra_engine_ports::worktrees::LaunchError::Workspace(why) | alondra_engine_ports::worktrees::LaunchError::Remote(why)) => {
             return Err(DomainError::new("main_checkout", format!("{why}. {} stays as it is and was not launched", task.id)));
         }
         Err(alondra_engine_ports::worktrees::LaunchError::Storage(why)) => {
@@ -631,36 +694,6 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     }
     own_worktree(domain, &task.id, &workplace).await?;
     let cwd = workplace.dir().to_string_lossy().into_owned();
-    let Some(plugin) = domain.ports().plugins().node(home) else {
-        return Err(DomainError::new("unavailable", "Alondra's plugin was not found: run `alondra doctor --fix`"));
-    };
-    let request = current.requests.get(&task.request_id);
-    let chosen = task.selection.clone().or_else(|| requested.selection.clone())
-        .unwrap_or_else(|| alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation));
-    let auto = requested.effort == alondra_core::options::AUTO;
-    let model = body.model.as_deref().or(body.relaunch_model.as_deref().filter(|_| auto));
-    let resolved = match &native {
-        Some((resolved, _, _)) => resolved.clone(),
-        None => requested.with_orchestrator_model(&file, model, body.effort.as_deref()).map_err(|reason| DomainError::new("invalid_input", reason))?,
-    };
-    let reason = match (given(body.reason.as_deref()), native.as_ref().map(|(_, _, reason)| reason)) {
-        (Some(intent), Some(actual)) => Some(format!("{intent}. {actual}")),
-        (Some(intent), None) => Some(intent),
-        (None, actual) => actual.cloned(),
-    };
-    if native.is_none() && auto && body.relaunch_model.is_none() && reason.is_none() {
-        return Err(DomainError::new("invalid_input", "effort is auto for this request: pass reason, one short line on what the task is and why this model fits it"));
-    }
-    if origin == Origin::Orchestrator && replaced.is_none() {
-        use alondra_engine_ports::admission::{Key, Waiting};
-        let now = alondra_core::now_millis();
-        let key = Key::Task(task.id.clone());
-        let waiting = Waiting { key: key.clone(), priority: task.priority, resuming: false, since: now };
-        if domain.gate().ask(waiting, now).is_err() {
-            domain.gate().forget(&key);
-            return queue_at_gate(domain, &body, &task.id, &task.title);
-        }
-    }
     let mission = body.prompt.clone().unwrap_or_else(|| {
         let body = request.filter(|r| !current.request_plans.contains_key(&r.id)).map(|r| r.body.as_str()).unwrap_or_default();
         let mut text = format!("{}\n\n{body}", task.title);
@@ -674,7 +707,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         }
         text
     });
-    let mission = format!("{mission}{}{}{}", prefixed("\n\n", approved_plan(&current, task)), prefixed("\n\n", follow_up_context(&current, task)), prefixed("\n\n", alondra_domain_model::asked_changes(&current, task)));
+    let mission = format!("{mission}{context}");
     let mission = match (&workplace, &replaced) {
         (Workplace::Made(dir), _) => format!("{mission}\n\n{}", made_for(domain, dir).await),
         (Workplace::Reused(_), _) | (_, Some(_)) => format!("{mission}\n\n{}", continuing_in(domain, Path::new(&cwd)).await),
@@ -691,6 +724,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     };
     let prompt = crate::domain_orchestrator_tools::producer_prompt(&mission, crate::domain_orchestrator_tools::MissionAuthor::Orchestrator, &resolved, &task.id, body.approach.unwrap_or_default());
     if domain.sdk().is_none() {
+        release_unstarted(domain, &task.id).await;
         return Err(DomainError::new("unavailable", crate::sdk_backend::NO_HOST));
     }
     if let Some(checked) = checked {
@@ -731,7 +765,11 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         let name = body.title.clone().unwrap_or(name);
         let launched = domain.hosts().launch(crate::hosts::Launch { task: task.id.clone(), name, directory: cwd.clone(), prompt, plugin, options,
             model: resolved.launch_model(), account }, reopening)
-            .await
+            .await;
+        if launched.is_err() {
+            release_unstarted(domain, &task.id).await;
+        }
+        let launched = launched
             .map_err(|error| match &replaced {
                 Some(_) => DomainError { message: format!("{} The node it replaced was stopped, so Alondra starts a new node for “{}” ({}) by itself.",
                     error.message, task.title, task.id), ..error },

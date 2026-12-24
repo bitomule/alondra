@@ -1,9 +1,9 @@
 """The programs Alondra's checks and snapshot tests need besides a toolchain, fetched by Bazel.
 
 Someone who clones the repository installs none of them by hand: Bazel downloads each from its
-release page, checks the hash below and keeps it in the output base, and `//bazel/env:bazel_env`
-puts the commands on PATH (README.md). This file is the one place that names their versions. Bump a
-tool by changing its url and sha256. Nothing here is downloaded until something needs it.
+release page, checks its hash and keeps it in the output base. The tools a person runs are pinned in
+pins.json, the one place that names their versions, and `make tools` copies each into the Mac's
+cache of pinned tools (README.md). Nothing here is downloaded until something needs it.
 """
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
@@ -21,13 +21,15 @@ _simpool_env = repository_rule(
 )
 
 def _developer_tools_impl(module_ctx):
+    pins = json.decode(module_ctx.read(module_ctx.path(Label("//bazel/env:pins.json"))))
+
     # simpool leases the iOS simulators the snapshot tests run on.
     http_file(
         name = "simpool_bin",
         downloaded_file_path = "simpool",
         executable = True,
-        sha256 = "c55fbeda49955cf9c1911be4477848c66156496a9e4abc74edd2da30af5f0d8a",
-        urls = ["https://github.com/bitomule/simpool/releases/download/v0.35.0/simpool-darwin-arm64"],
+        sha256 = pins["simpool"]["sha256"],
+        urls = [pins["simpool"]["url"]],
     )
 
     # simpool's test runner (`simpool_ios_test_runner`), from the same release as simpool_bin; bump

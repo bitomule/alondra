@@ -1,12 +1,12 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use alondra_spec_engine::{Files, Kind, load};
+use alondra_spec_engine::{Files, Kind, State, Verdict, load};
 use sha2::{Digest, Sha256};
 
 use crate::support::{
     BOUNDARY_PATH, REFUNDS_PATH, Tree, add_component, add_contract_suite, billing, boundary_keys, fingerprints, is_fingerprint,
-    project, rich,
+    project, rich, state,
 };
 
 const LIB: &str = "crates/billing/src/lib.rs";
@@ -19,7 +19,7 @@ fn suite(tree: &Tree) -> String {
     of(tree, "billing/unit", Kind::Suite)
 }
 
-// spec: spec-engine.fingerprints/owned-file-changes-the-suite
+// spec: spec-engine/fingerprints/owned-file-changes-the-suite [unit]
 #[test]
 fn editing_an_owned_file_changes_the_suite() {
     let mut tree = billing();
@@ -30,7 +30,7 @@ fn editing_an_owned_file_changes_the_suite() {
     assert_ne!(suite(&tree), before);
 }
 
-// spec: spec-engine.fingerprints/input-file-changes-the-suite
+// spec: spec-engine/fingerprints/input-file-changes-the-suite [unit]
 #[test]
 fn editing_an_input_changes_the_suite() {
     let mut tree = billing().with("Cargo.toml", "[workspace]\n");
@@ -42,7 +42,7 @@ fn editing_an_input_changes_the_suite() {
     assert_ne!(suite(&tree), before);
 }
 
-// spec: spec-engine.fingerprints/unrelated-file-keeps-the-suite
+// spec: spec-engine/fingerprints/unrelated-file-keeps-the-suite [unit]
 #[test]
 fn editing_a_file_the_component_neither_owns_nor_names_keeps_the_suite() {
     let mut tree = billing().with("crates/ledger/src/lib.rs", "pub fn keep() {}\n");
@@ -53,7 +53,7 @@ fn editing_a_file_the_component_neither_owns_nor_names_keeps_the_suite() {
     assert_eq!(suite(&tree), before);
 }
 
-// spec: spec-engine.fingerprints/dependency-changes-the-suite
+// spec: spec-engine/fingerprints/dependency-changes-the-suite [unit]
 #[test]
 fn editing_a_component_it_depends_on_through_another_changes_the_suite() {
     let mut tree = billing();
@@ -67,7 +67,7 @@ fn editing_a_component_it_depends_on_through_another_changes_the_suite() {
     assert_ne!(suite(&tree), before);
 }
 
-// spec: spec-engine.fingerprints/command-changes-the-suite
+// spec: spec-engine/fingerprints/command-changes-the-suite [unit]
 #[test]
 fn changing_a_command_changes_only_that_suite() {
     let mut tree = billing();
@@ -81,7 +81,7 @@ fn changing_a_command_changes_only_that_suite() {
     assert_eq!(of(&tree, "billing/contract", Kind::Suite), contract);
 }
 
-// spec: spec-engine.fingerprints/new-file-changes-the-suite
+// spec: spec-engine/fingerprints/new-file-changes-the-suite [unit]
 #[test]
 fn adding_an_owned_file_changes_the_suite_and_removing_it_restores_it() {
     let mut tree = billing();
@@ -105,7 +105,7 @@ fn with_tests_outside_the_component() -> Tree {
     tree
 }
 
-// spec: spec-engine.fingerprints/suite-test-file-changes-the-suite
+// spec: spec-engine/fingerprints/suite-test-file-changes-the-suite [unit]
 #[test]
 fn editing_or_emptying_a_test_file_of_the_suite_changes_the_suite() {
     let mut tree = with_tests_outside_the_component();
@@ -121,7 +121,7 @@ fn editing_or_emptying_a_test_file_of_the_suite_changes_the_suite() {
     assert_ne!(emptied, first);
 }
 
-// spec: spec-engine.fingerprints/new-suite-test-file-changes-the-suite
+// spec: spec-engine/fingerprints/new-suite-test-file-changes-the-suite [unit]
 #[test]
 fn adding_a_test_file_of_the_suite_or_changing_its_patterns_changes_the_suite() {
     let mut tree = with_tests_outside_the_component();
@@ -135,7 +135,7 @@ fn adding_a_test_file_of_the_suite_or_changing_its_patterns_changes_the_suite() 
     assert_ne!(suite(&tree), added);
 }
 
-// spec: spec-engine.fingerprints/scenario-text-changes-only-that-scenario
+// spec: spec-engine/fingerprints/scenario-text-changes-only-that-scenario [unit]
 #[test]
 fn rewording_a_step_changes_only_the_adequacy_of_its_scenario() {
     let mut tree = billing();
@@ -150,7 +150,7 @@ fn rewording_a_step_changes_only_the_adequacy_of_its_scenario() {
     assert_eq!(suite(&tree), unit);
 }
 
-// spec: spec-engine.fingerprints/spec-header-changes-every-scenario
+// spec: spec-engine/fingerprints/spec-header-changes-every-scenario [unit]
 #[test]
 fn changing_the_description_or_the_background_changes_every_scenario() {
     let header = "@spec:billing.refunds\nFeature: Refunds return the money\n  A refund returns what the customer paid.\n\n  Background:\n    Given a paid order of 30 EUR\n";
@@ -172,7 +172,7 @@ fn changing_the_description_or_the_background_changes_every_scenario() {
     }
 }
 
-// spec: spec-engine.fingerprints/test-file-changes-the-scenarios-it-declares
+// spec: spec-engine/fingerprints/test-file-changes-the-scenarios-it-declares [unit]
 #[test]
 fn editing_a_test_file_changes_only_the_scenarios_it_declares() {
     let mut tree = billing();
@@ -185,7 +185,110 @@ fn editing_a_test_file_changes_only_the_scenarios_it_declares() {
     assert_eq!(of(&tree, "billing.refunds/partial", Kind::Adequate), partial);
 }
 
-// spec: spec-engine.fingerprints/evidence-changes-the-judgment
+const RUST_TESTS: &str = "use super::*;
+
+// SPEC billing.refunds/full
+#[test]
+fn refunds_in_full(
+    amount: u32,
+) {
+    assert_eq!(refund(30), 30);
+}
+
+// SPEC billing.refunds/partial
+#[test]
+fn refunds_in_part() {
+    assert_eq!(refund(10), 10);
+}
+";
+
+const PYTHON_TESTS: &str = "class Refunds:
+    # SPEC billing.refunds/full
+    def refunds_in_full(
+        self,
+    ):
+        assert refund(30) == 30
+
+    # SPEC billing.refunds/partial
+    @pytest.mark.slow
+    def refunds_in_part(self):
+        assert refund(10) == 10
+";
+
+const SWIFT_TESTS: &str = "struct Refunds {
+    // SPEC billing.refunds/full
+    @Test func refunds_in_full() {
+        #expect(refund(30) == 30)
+    }
+
+    // SPEC billing.refunds/partial
+    @Test func refunds_in_part() {
+        #expect(refund(10) == 10)
+    }
+}
+";
+
+// spec: spec-engine/fingerprints/only-the-marked-test-changes-its-scenario [unit]
+#[test]
+fn editing_one_test_of_a_file_changes_only_the_scenarios_it_declares() {
+    for (path, text, (full_line, full_edit), (partial_line, partial_edit)) in [
+        ("crates/billing/tests/refunds.rs", RUST_TESTS, ("refund(30), 30", "refund(31), 31"), ("refund(10), 10", "refund(11), 11")),
+        ("crates/billing/tests/refunds.py", PYTHON_TESTS, ("refund(30) == 30", "refund(31) == 31"), ("refund(10) == 10", "refund(11) == 11")),
+        ("crates/billing/tests/Refunds.swift", SWIFT_TESTS, ("refund(30) == 30", "refund(31) == 31"), ("refund(10) == 10", "refund(11) == 11")),
+    ] {
+        let mut tree = billing().with(path, &text.replace("SPEC", "spec:"));
+        tree.edit(BOUNDARY_PATH, "crates/billing/tests/**/*.rs", "crates/billing/tests/**/*");
+        tree.put("crates/billing/tests/full.rs", "");
+        tree.put("crates/billing/tests/partial.rs", "");
+        let full = of(&tree, "billing.refunds/full", Kind::Adequate);
+        let partial = of(&tree, "billing.refunds/partial", Kind::Adequate);
+
+        tree.edit(path, partial_line, partial_edit);
+
+        assert_eq!(of(&tree, "billing.refunds/full", Kind::Adequate), full, "{path}");
+        assert_ne!(of(&tree, "billing.refunds/partial", Kind::Adequate), partial, "{path}");
+
+        tree.edit(path, full_line, full_edit);
+
+        assert_ne!(of(&tree, "billing.refunds/full", Kind::Adequate), full, "{path}");
+    }
+}
+
+// spec: spec-engine/fingerprints/unnamed-test-follows-its-file [unit]
+#[test]
+fn a_marker_above_no_named_test_follows_the_whole_file() {
+    let mut tree = billing();
+    tree.put("crates/billing/tests/full.rs", "// spec: billing.refunds/full\nconst CASES: [u32; 1] = [30];\n\n\n\n\n\n\n\n\n\nfn helper() -> u32 {\n    30\n}\n");
+    let full = of(&tree, "billing.refunds/full", Kind::Adequate);
+
+    tree.edit("crates/billing/tests/full.rs", "    30\n", "    31\n");
+
+    assert_ne!(of(&tree, "billing.refunds/full", Kind::Adequate), full);
+}
+
+/// The adequacy fingerprint of "full" in `billing()` as the engine wrote it when the input of each
+/// test was its whole file.
+const WHOLE_FILE_FULL: &str = "sha256:64f342c6891665a759913d7be04fadc75b8a2d0bc560d6e3bec692fc5d07cf23";
+const FULL_ENTRY: &str = "specs/ledger/billing/scenarios/billing.refunds/full.toml";
+
+// spec: spec-engine/fingerprints/whole-file-judgment-holds-until-its-files-change [unit]
+#[test]
+fn an_adequacy_recorded_on_whole_files_holds_until_a_file_changes() {
+    let mut tree = billing().with(FULL_ENTRY, &format!("[adequate]\ninputs = \"{WHOLE_FILE_FULL}\"\nverdict = \"met\"\n"));
+
+    assert_eq!(state(&project(&tree).report(None), "billing.refunds/full", Kind::Adequate), State::Valid);
+
+    tree.edit("crates/billing/tests/full.rs", "#[test]\n", "#[test]\n\n");
+    let loaded = project(&tree);
+    assert_eq!(state(&loaded.report(None), "billing.refunds/full", Kind::Adequate), State::Stale);
+
+    let entry = loaded.verdict("billing.refunds/full", Kind::Adequate, Verdict::Met, &[]).unwrap();
+    let written = String::from_utf8(entry.bytes).unwrap();
+    assert!(written.contains(&of(&tree, "billing.refunds/full", Kind::Adequate)), "{written}");
+    assert_ne!(of(&tree, "billing.refunds/full", Kind::Adequate), WHOLE_FILE_FULL);
+}
+
+// spec: spec-engine/fingerprints/evidence-changes-the-judgment [unit]
 #[test]
 fn replacing_a_capture_changes_the_judgment_and_editing_sources_does_not() {
     let mut tree = billing().with("shots/refund-full.png", "full capture").with("shots/refund-partial.png", "partial capture");
@@ -199,7 +302,7 @@ fn replacing_a_capture_changes_the_judgment_and_editing_sources_does_not() {
     assert_ne!(of(&tree, "billing.refunds/full", Kind::Judged), before);
 }
 
-// spec: spec-engine.fingerprints/judgment-without-evidence-follows-the-component
+// spec: spec-engine/fingerprints/judgment-without-evidence-follows-the-component [unit]
 #[test]
 fn a_judgment_without_an_evidence_pattern_follows_the_component() {
     for tag in ["@judged", "@judged:capture", "@judged:video"] {
@@ -213,7 +316,7 @@ fn a_judgment_without_an_evidence_pattern_follows_the_component() {
     }
 }
 
-// spec: spec-engine.fingerprints/unlisted-file-never-counts
+// spec: spec-engine/fingerprints/unlisted-file-never-counts [unit]
 #[test]
 fn a_file_the_caller_does_not_list_changes_no_fingerprint() {
     let listed = fingerprints(&project(&rich()));
@@ -223,7 +326,7 @@ fn a_file_the_caller_does_not_list_changes_no_fingerprint() {
     assert_eq!(fingerprints(&project(&with_unlisted)), listed);
 }
 
-// spec: spec-engine.fingerprints/fingerprint-format
+// spec: spec-engine/fingerprints/fingerprint-format [unit]
 #[test]
 fn every_fingerprint_is_sha256_and_64_lowercase_hex_digits() {
     let found = fingerprints(&project(&rich()));
@@ -272,7 +375,7 @@ impl Files for Hashing {
     }
 }
 
-// spec: spec-engine.fingerprints/fingerprinted-files-are-hashed-not-read
+// spec: spec-engine/fingerprints/fingerprinted-files-are-hashed-not-read [unit]
 #[test]
 fn a_file_the_engine_only_fingerprints_is_hashed_by_its_caller_and_never_read() {
     let tree = rich();

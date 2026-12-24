@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks?section=finished&after=0",
   "client": "ios",
-  "version": "vbfe7f9386b5f0e95",
+  "version": "ve5fe3d9c6bd0fa9d",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
-    "version": "v1b2113f47e552ec6",
+    "version": "v72c9fbf523877083",
     "summary": "2 questions · 3 to read · 2 tasks working",
     "summary_parts": [
       {
@@ -49,18 +49,13 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 1
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
-        "value": 5
+        "id": "queued",
+        "label": "queued",
+        "value": 6
       }
     ],
     "gauges": [
@@ -111,9 +106,9 @@
       "items": [
         {
           "type": "row",
-          "id": "block:for-you",
+          "id": "block:inbox",
           "icon": "task",
-          "title": "Waiting for you",
+          "title": "Inbox",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -177,19 +172,6 @@
           "depth": 0,
           "struck": false,
           "children": [
-            {
-              "id": "r-new",
-              "icon": "mission",
-              "title": "Import lists from Notes",
-              "subtitle": "Preparing its tasks",
-              "trailing": {
-                "kind": "time",
-                "at": "2026-09-30T09:59:00.000Z",
-                "format": "relative"
-              },
-              "depth": 1,
-              "struck": false
-            },
             {
               "id": "t-badge-count",
               "link": {
@@ -315,62 +297,13 @@
         },
         {
           "type": "row",
-          "id": "block:paused",
+          "id": "block:queued",
           "icon": "task",
-          "title": "Paused",
-          "trailing": {
-            "kind": "text",
-            "text": "1"
-          },
-          "depth": 0,
-          "struck": false,
-          "children": [
-            {
-              "id": "t-hf-share-hint",
-              "link": {
-                "kind": "view",
-                "key": "task:t-hf-share-hint"
-              },
-              "icon": "task",
-              "title": "Photos extension hint after the first blur",
-              "subtitle": "Paused",
-              "badges": [
-                {
-                  "text": "Paused",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "BlurCamera",
-                  "tone": "neutral"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "You paused it · BlurCamera · weekly improvement",
-                  "depth": 0,
-                  "struck": false
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "row",
-          "id": "block:waiting",
-          "icon": "task",
-          "title": "Waiting",
+          "title": "Queued",
           "subtitle": "New starts wait: the Mac is short of memory",
           "trailing": {
             "kind": "text",
-            "text": "5"
+            "text": "6"
           },
           "depth": 0,
           "struck": false,
@@ -404,7 +337,7 @@
                 {
                   "id": "activity",
                   "icon": "notice",
-                  "title": "Starts when there is room",
+                  "title": "1st of 1 · Starts when there is room",
                   "depth": 0,
                   "struck": false
                 }
@@ -497,6 +430,41 @@
               ]
             },
             {
+              "id": "t-hf-share-hint",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-share-hint"
+              },
+              "icon": "task",
+              "title": "Photos extension hint after the first blur",
+              "subtitle": "Paused",
+              "badges": [
+                {
+                  "text": "Paused",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "You paused it · BlurCamera · weekly improvement",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
               "id": "t-legacy-editor",
               "link": {
                 "kind": "view",
@@ -564,7 +532,7 @@
     },
     {
       "id": "finished",
-      "title": "Completed",
+      "title": "Delivered",
       "count": 1,
       "collapsed": false,
       "items": [
@@ -678,6 +646,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

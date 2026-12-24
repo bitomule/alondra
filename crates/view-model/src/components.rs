@@ -201,6 +201,10 @@ pub struct Status {
     /// the top, written out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_wait: Option<Notice>,
+    /// Present while GitHub holds the daemon's calls for a rate limit: one quiet line saying until
+    /// when, never a card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_limit: Option<Notice>,
 }
 /// Claude usage has run out: no account of this Mac can work until `until`. `scope` says what
 /// `macs_exhausted` of `macs_total` covers:
@@ -573,6 +577,10 @@ pub struct Row {
     /// The folders of the worktrees a live task still holds, whatever made them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub worktrees: Vec<String>,
+    /// The section of Tasks that lists the task of a search result, for the terminal to go there;
+    /// absent when no list shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed_in: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

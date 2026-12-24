@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! What the engine relies on from the `Worktrees`, `Disk`, `MachineProbe`, `Accounts`, `Processes`,
 //! `Plugins` and `AgentHost` ports. The doubles of this crate pass it in their unit tests;
 //! `crates/system` passes it with the Mac's own git, disks, gauges, files and processes, and
@@ -5,12 +6,12 @@
 //! daemon really does.
 use crate::test_support::Directory;
 pub mod github;
-use alondra_engine_ports::agent_host::{AdoptedEndpoint, AgentHost, EndedHost, HostFolder, HostLaunch, HostStop, LaunchIdentity, LaunchedHost, Retained, VerifiedArtifact};
+use alondra_engine_ports::agent_host::{AdoptedEndpoint, AgentHost, EndedHost, HostFolder, HostLaunch, HostStop, LaunchIdentity, LaunchRefusal, LaunchedHost, Retained, VerifiedArtifact};
 use alondra_engine_ports::disk::Disk;
 use alondra_engine_ports::machine::MachineProbe;
 use alondra_core::secret_destination::SecretDestination;
 use alondra_domain_model::{Actor, Command, CommandEnvelope, DomainRules, DomainState, LaunchPlan, PROTOCOL_VERSION, TaskId, WorktreeOrigin};
-use alondra_engine_ports::worktrees::{LaunchError, Protected, TaskWorktree, Workplace, Worktrees, CHECK_LIMIT};
+use alondra_engine_ports::worktrees::{Held, LaunchError, Protected, Relocation, TaskWorktree, Workplace, Worktrees, CHECK_LIMIT};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::future::Future as _;
@@ -197,6 +198,49 @@ pub fn worktrees(worktrees: &dyn Worktrees, repository: &dyn Fn(&Path)) {
 
 }
 
+/// A worktree moved to a worktrees folder keeps its branch, its work and its lock, and leaves nothing
+/// behind; one refused room or its record stays where and as it was.
+pub fn relocation(worktrees: &dyn Worktrees, repository: &dyn Fn(&Path)) {
+    let scratch = Directory::new();
+    let (repo, storage) = (scratch.join("repo"), scratch.join("storage"));
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::create_dir_all(&storage).unwrap();
+    std::fs::write(repo.join("README.md"), "work\n").unwrap();
+    repository(&repo);
+    let root = worktrees.capture_root(&storage).unwrap();
+    let from = ready(worktrees.isolate(&repo.canonicalize().unwrap(), "t", None, None, None)).unwrap().dir().to_path_buf();
+    ready(worktrees.lock(&from, "t"));
+    std::fs::write(from.join("draft.txt"), "draft\n").unwrap();
+    let to = root.path.join("repo/t2");
+    let place = |room: &(dyn Fn(u64) -> Result<(), String> + Send + Sync), record: &(dyn Fn(&Path) -> Result<(), String> + Send + Sync)|
+        ready(worktrees.relocate(&from, &Relocation { root: &root, name: "t2", room, record }));
+
+    assert_eq!(place(&|_| Err("no room".into()), &|_| unreachable!()).unwrap_err(), "no room");
+    assert_eq!(place(&|_| Ok(()), &|_| Err("refused".into())).unwrap_err(), "refused");
+    assert!(from.join("draft.txt").is_file() && !to.exists(), "a refused move changes nothing");
+    assert_eq!(ready(worktrees.held(&from, &[])).unwrap(), Held { files: 1, commits: 0 });
+
+    let recorded = std::sync::Mutex::new(None);
+    let moved = place(&|bytes| if bytes > 0 { Ok(()) } else { Err("it has a size".into()) }, &|path| { *recorded.lock().unwrap() = Some(path.to_path_buf()); Ok(()) }).unwrap();
+    assert_eq!((moved.path.as_path(), moved.left), (to.as_path(), None));
+    assert_eq!(recorded.into_inner().unwrap().as_deref(), Some(to.as_path()));
+    assert!(std::fs::symlink_metadata(&from).is_err(), "nothing is left where it was");
+    assert_eq!(std::fs::read_to_string(to.join("draft.txt")).unwrap(), "draft\n");
+    assert_eq!(ready(worktrees.branch_in(&to)).as_deref(), Some("worktree-t"), "it stays on its branch, whatever its new name");
+    assert_eq!(ready(worktrees.held(&to, &[])).unwrap(), Held { files: 1, commits: 0 });
+    let listed = ready(worktrees.list(&repo)).unwrap();
+    assert!(listed.iter().any(|listed| listed.path == to && listed.locked) && listed.iter().all(|listed| listed.path != from), "{listed:?}");
+    assert!(worktrees.stored(&to).is_some(), "it is one of the worktrees folder");
+
+    ready(worktrees.finish_relocation(&from, &to)).unwrap();
+    std::fs::create_dir_all(&from).unwrap();
+    std::fs::write(from.join("later.txt"), "later\n").unwrap();
+    ready(worktrees.finish_relocation(&from, &to)).unwrap();
+    assert!(from.join("later.txt").is_file(), "what something made there later is not its original");
+    assert_eq!(ready(worktrees.relocated_place(&from.with_file_name("gone"), &root, "gone")).unwrap(), root.path.join("repo/gone"));
+    assert!(ready(worktrees.relocated_place(&scratch.join("elsewhere/gone"), &root, "gone")).is_err());
+}
+
 /// The checks of a final delivery in the worktree a task recorded as its own: clean passes, a file
 /// not committed is refused, and a check slower than its limit is refused as not finished, never
 /// taken as clean. `slow` makes every check in the worktree it is given take that long; `rules`
@@ -264,6 +308,48 @@ pub fn saved_work(worktrees: &dyn Worktrees, saving: &Saving) {
     assert_eq!(ready(worktrees.unsaved(&pushed)).unwrap(), None, "pushed work is saved");
     assert!(matches!(ready(worktrees.discard_worktree(&pushed, false)).unwrap(), TaskWorktree::Removed { .. }));
     assert!(!(saving.branch_exists)(&repo, "worktree-u"), "a branch whose commits a remote has goes with its worktree");
+}
+
+/// How a contract test makes a task's worktree at the tip of its remote's default branch, commits
+/// in it, pushes its branch, and reads whether a branch is still there.
+pub struct Idling<'a> {
+    pub fresh_worktree: &'a dyn Fn(&Path, &str) -> PathBuf,
+    pub commit: &'a dyn Fn(&Path),
+    pub push: &'a dyn Fn(&Path),
+    pub branch_exists: &'a dyn Fn(&Path, &str) -> bool,
+}
+
+/// A worktree at the tip of its remote's default branch holds no work of its own; an untracked or
+/// changed file, or a commit over that branch, pushed or not, is work of its own. A worktree removed
+/// with its branch kept is no longer listed, and comes back at the same path on that branch.
+pub fn idle_release(worktrees: &dyn Worktrees, idling: &Idling) {
+    let scratch = Directory::new();
+    let dir = (idling.fresh_worktree)(&scratch, "t");
+    let own = |dir: &Path| ready(worktrees.own_work(dir)).unwrap();
+    assert_eq!(own(&dir), Held::default(), "a fresh worktree holds no work of its own");
+    std::fs::write(dir.join("notes.md"), "draft").unwrap();
+    assert_eq!(own(&dir), Held { files: 1, commits: 0 }, "an untracked file is");
+    (idling.commit)(&dir);
+    assert_eq!(own(&dir), Held { files: 0, commits: 1 }, "a commit no remote has is");
+    (idling.push)(&dir);
+    assert_eq!(own(&dir), Held::default(), "a commit a remote has is not");
+    std::fs::write(dir.join("notes.md"), "second draft").unwrap();
+    assert_eq!(own(&dir), Held { files: 1, commits: 0 }, "a changed file is");
+
+    let other = Directory::new();
+    let clean = (idling.fresh_worktree)(&other, "u");
+    let repo = clean.ancestors().nth(3).unwrap().to_path_buf();
+    let top = clean.canonicalize().unwrap();
+    assert!(matches!(ready(worktrees.remove_linked(&clean)).unwrap(), TaskWorktree::Removed { .. }));
+    assert!(!clean.exists());
+    assert!((idling.branch_exists)(&repo, "worktree-u"), "its branch stays");
+    let listed = ready(worktrees.list(&repo)).unwrap();
+    assert!(listed.iter().all(|entry| entry.path.canonicalize().unwrap_or(entry.path.clone()) != top), "git no longer lists it");
+    let (workplace, original) = ready(worktrees.reopen(&clean, "u", &clean, None, None)).unwrap();
+    assert!(original, "it comes back at its original path: {workplace:?}");
+    assert!(clean.join(".git").is_file());
+    assert_eq!(ready(worktrees.branch_in(&clean)).as_deref(), Some("worktree-u"));
+    assert_eq!(own(&clean), Held::default(), "and holds no work of its own");
 }
 
 /// How a contract test makes a task's worktree and commits in it, returning the commit's id.
@@ -383,6 +469,13 @@ pub fn accounts(accounts: &dyn alondra_engine_ports::accounts::Accounts, trust: 
     assert_eq!(accounts.untrusted(Some(&account), &fjord), Some(fjord.clone()));
     accounts.grant_trust(&fjord, std::slice::from_ref(&account)).unwrap();
     assert_eq!(accounts.untrusted(Some(&account), &fjord), None, "the user's trust holds on every account");
+    let moved = projects.join("Moved");
+    std::fs::create_dir_all(moved.join(".git")).unwrap();
+    let moved = moved.canonicalize().unwrap();
+    accounts.carry_trust(&scratch.join("never-trusted"), &moved, std::slice::from_ref(&account)).unwrap();
+    assert_eq!(accounts.untrusted(Some(&account), &moved), Some(moved.clone()), "no trust is made up");
+    accounts.carry_trust(&fjord, &moved, std::slice::from_ref(&account)).unwrap();
+    assert_eq!(accounts.untrusted(Some(&account), &moved), None, "the trust of the old folder is the new one's");
 }
 
 /// A named Antigravity account's key: written whole to a `0600` file of its private folder and
@@ -636,6 +729,11 @@ pub fn agent_host(hosts: &dyn AgentHost, fixture: &dyn HostFixture) {
     assert_eq!(refused(room.start(&mut |_| Err(io::ErrorKind::InvalidData.into()))), io::ErrorKind::InvalidData, "a launch fails as the build of its bootstrap did");
     assert_eq!(refused(room.start(&mut |_| Ok(vec![]))), io::ErrorKind::PermissionDenied, "an empty bootstrap starts no host");
     assert!(matches!(hosts.claim(state).unwrap(), Retained::Absent), "a launch that failed leaves nothing to claim");
+    let empty = room.start(&mut |_| Ok(vec![])).err().expect("an empty bootstrap starts no host");
+    assert_eq!(LaunchRefusal::of(&empty), Some(LaunchRefusal::StartupDataEmpty), "the refusal says its cause by its type: {empty}");
+    let too_large = room.start(&mut |_| Ok(vec![b'x'; 65_537])).err().expect("a bootstrap over 64 KiB starts no host");
+    assert_eq!(LaunchRefusal::of(&too_large), Some(LaunchRefusal::StartupDataTooLarge), "the refusal says its cause by its type: {too_large}");
+    assert!(matches!(hosts.claim(state).unwrap(), Retained::Absent), "a refused launch leaves nothing to claim");
 
     let mut first = room.launch(b"first bootstrap");
     let process = first.process_id();

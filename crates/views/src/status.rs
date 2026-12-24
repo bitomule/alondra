@@ -54,18 +54,13 @@ pub(super) fn build(context: &RenderContext<'_>) -> Status {
             },
             Count {
                 id: "needs_you".into(),
-                label: t!(context.lang, "waiting for you", "esperando por ti").into(),
+                label: t!(context.lang, "in inbox", "en bandeja").into(),
                 value: activity.needs_you,
             },
             Count {
-                id: "paused".into(),
-                label: t!(context.lang, "paused", "en pausa").into(),
-                value: activity.paused,
-            },
-            Count {
-                id: "other_waiting".into(),
-                label: t!(context.lang, "waiting", "en espera").into(),
-                value: activity.queued + activity.waiting,
+                id: "queued".into(),
+                label: t!(context.lang, "queued", "en cola").into(),
+                value: activity.queued,
             },
         ],
         gauges: context.live.gauges.clone(),
@@ -93,6 +88,14 @@ pub(super) fn build(context: &RenderContext<'_>) -> Status {
                 t!(context.lang, "No provider account is available · check Accounts",
                     "No hay ninguna cuenta de proveedor disponible · revisa Cuentas")
             }.into(),
+            tone: Tone::Warning,
+            action: None,
+        }),
+        github_limit: context.live.github_limited_until.as_ref().map(|until| super::Notice {
+            text: match context.lang {
+                super::Lang::Es => format!("GitHub limita las lecturas hasta las {until}"),
+                super::Lang::En => format!("GitHub limits reads until {until}"),
+            },
             tone: Tone::Warning,
             action: None,
         }),

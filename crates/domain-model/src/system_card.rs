@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! What one of Alondra's own cards is. The command that creates the card says it, and every
 //! effect of the card and every screen that draws it decide on it, never on the card's id: a node
 //! names its cards, and an id it chose must never pause a node or resume a pause of the user.
@@ -40,6 +41,14 @@ pub enum SystemCard {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         signed_out: bool,
     },
+    /// Claude does not start even in a new session of the task, on the account named `account`.
+    SessionNeverStarts { account: String },
+    /// Git could not make the task's work folder again.
+    WorktreeUnrecoverable,
+    /// The new session asked for because the task's session cannot open was cancelled before any host started.
+    NewSessionCancelled,
+    /// Alondra refused to launch the host of the task's new session too, for `cause`.
+    LaunchRefusedAnew { cause: crate::RefusedLaunchCause },
     TurnEnded,
     Stalled,
     SessionEnded,

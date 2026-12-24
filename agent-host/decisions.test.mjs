@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { ownedHosts } from './owned-host.mjs';
 import { HOST_CAPABILITIES } from './persistent.js';
+import './node-veto-hook.test.mjs';
 
 const { startHost, own, lines, cleanup, stderr } = ownedHosts('dt-');
 const applied = { status: 'accepted', phase: 'applied' };

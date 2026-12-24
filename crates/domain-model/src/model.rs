@@ -1,3 +1,4 @@
+// implements: task-flow/stall
 use super::{obligation_policy::Millis, PrIdentity, PrMissing, PrTracking, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, NodeMcp, ScheduleState, TaskEnding, TaskStages};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -171,6 +172,9 @@ pub struct Task {
     /// Satisfied targets stay closed even if a named task is reopened.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ended_task_waits: BTreeMap<TaskId, Landed>,
+    /// The commands its node handed Alondra with `run_command`, until the node was told how they ended.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub command_runs: Vec<crate::command_runs::CommandRun>,
     /// Tasks this one starts after, as soon as they make their final delivery.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub delivered_dependencies: BTreeSet<TaskId>,
@@ -201,6 +205,18 @@ pub struct Task {
     /// Since when the user holds it in the queue before it starts: nothing starts it meanwhile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_in_queue: Option<alondra_core::model::Millis>,
+    /// Why it reads as running; present exactly while `state` is `Running`.
+    #[serde(default)]
+    pub running_reason: Option<crate::running_reason::RunningReason>,
+    /// What the gate holds its waiting turn for.
+    #[serde(default)]
+    pub turn_held: Option<crate::running_reason::TurnHold>,
+    /// Since which revision a working slot is its own: until it ends or waits for another task.
+    #[serde(default)]
+    pub slot_since: Option<Revision>,
+    /// Its host, and the turn it waits for in the gate.
+    #[serde(default, skip_serializing_if = "crate::slot::TaskSlot::is_empty")]
+    pub slot: crate::slot::TaskSlot,
     /// How the task is ending while its state is Closing: read from its lifecycle, which holds
     /// Done or Cancelled back until every receipt of the ending is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -235,7 +251,14 @@ pub struct Task {
     pub move_refused: Option<alondra_core::model_selection::MoveRefused>,
     /// Why a new session took the task over: Claude no longer had the history of the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fresh_session: Option<alondra_core::claude_account::MissingHistory>,
+    pub fresh_session: Option<crate::FreshSessionCause>,
+    /// The new session asked for in place of the task's session that was cancelled before any host
+    /// started in it; it holds only while the task is still in that session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancelled_new_session: Option<crate::CancelledNewSession>,
+    /// Its hosts that failed since one of them last gave the result of a turn.
+    #[serde(default, skip_serializing_if = "crate::HostFailures::is_empty")]
+    pub host_failures: crate::HostFailures,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -387,6 +410,12 @@ pub enum WorktreeEnd {
     UsersOwn,
     /// Another task that has not ended works in it now, and it ends with that task.
     HandedOver,
+    /// Its folder was removed while the task waited with no node, with no work of its own in it;
+    /// its branch stays and the folder comes back at the same path when the task gets a node.
+    ReleasedWhileIdle,
+    /// Its task ended while another program had it locked, so it stays as it is until that lock is
+    /// gone: not final, each start of the daemon tries to release it again.
+    LeftLocked,
 }
 impl Task {
     /// The ids of every PR of the task, the first one first.
@@ -619,6 +648,11 @@ pub enum BranchUpdate {
     Rebase,
     Merge,
 }
+/// Said wherever a node is told to push a rebased branch, whatever harness it runs in.
+pub const LEASE_PUSH_ALLOWED: &str = "That push is allowed even if your harness lists `--force` or `-f` as denied: \
+    `--force-with-lease` is a different, safer command. Do not ask for permission and do not open a card for it. If the harness \
+    really denies it, state the exact command and its denial message, and never work around it with `git merge -s ours` or any other trick.";
+
 impl BranchUpdate {
     pub const ALL: [BranchUpdate; 2] = [BranchUpdate::Rebase, BranchUpdate::Merge];
     pub fn id(self) -> &'static str {
@@ -653,7 +687,7 @@ impl BranchUpdate {
             BranchUpdate::Rebase => format!(
                 "rebase your branch on {base} (`git fetch origin {base}`, `git rebase origin/{base}`), resolve the conflicts, \
                  run the tests and push with `git push --force-with-lease` to your task's own branch only, never to {base} or \
-                 anyone else's branch. If the rebase gets hard (many conflicts in intermediate commits), run `git rebase --abort`, \
+                 anyone else's branch. {LEASE_PUSH_ALLOWED} If the rebase gets hard (many conflicts in intermediate commits), run `git rebase --abort`, \
                  merge origin/{base} into your branch instead this once, and say so in your delivery"
             ),
             BranchUpdate::Merge => format!(
@@ -1551,6 +1585,19 @@ pub struct MergeAuthorization {
     #[serde(default)]
     pub despite_pending_message: bool,
 }
+/// Whether the rules that sweep the whole domain have run on a state since it was read: a state an
+/// older daemon left can hold what they sweep anywhere, one they ran on only where a command
+/// wrote. Neither stored nor compared, since it says how the state was reached, not what it holds.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Swept(pub bool);
+
+impl PartialEq for Swept {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for Swept {}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DomainState {
     pub data_epoch: DataEpoch,
@@ -1563,23 +1610,27 @@ pub struct DomainState {
     /// part of that batch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orchestrator_batch_base: Option<Revision>,
-    pub requests: BTreeMap<RequestId, Request>,
-    pub agents: BTreeMap<AgentId, Agent>,
-    pub tasks: BTreeMap<TaskId, Task>,
+    pub requests: crate::PersistentMap<RequestId, Request>,
+    pub agents: crate::PersistentMap<AgentId, Agent>,
+    pub tasks: crate::PersistentMap<TaskId, Task>,
     /// Work moved to another task; the original request follows that task's outcome.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub task_absorptions: BTreeMap<TaskId, TaskId>,
     pub documents: BTreeMap<DocumentId, Document>,
     pub document_revisions: BTreeMap<DocumentRevisionId, DocumentRevision>,
     pub document_reviews: Vec<DocumentReview>,
-    pub pull_requests: BTreeMap<PrId, PullRequest>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub pr_task_history: BTreeMap<PrId, BTreeSet<TaskId>>,
-    pub interactions: BTreeMap<InteractionId, Interaction>,
-    pub merge_authorizations: BTreeMap<AuthorizationId, MergeAuthorization>,
+    pub pull_requests: crate::PersistentMap<PrId, PullRequest>,
+    #[serde(default, skip_serializing_if = "crate::PersistentMap::is_empty")]
+    pub pr_task_history: crate::PersistentMap<PrId, BTreeSet<TaskId>>,
+    pub interactions: crate::PersistentMap<InteractionId, Interaction>,
+    pub merge_authorizations: crate::PersistentMap<AuthorizationId, MergeAuthorization>,
     /// Whether the provider would let each open PR merge, as last read for the head it names.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub merge_verdicts: BTreeMap<PrId, crate::ObservedVerdict>,
+    /// The checks of each pull request as last read for the head they name, and whether the node of
+    /// its task was told that they finished.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pr_checks: BTreeMap<PrId, crate::ObservedChecks>,
     /// The update of each pull request with its base that Alondra made itself, the last one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub branch_refreshes: BTreeMap<PrId, crate::BranchRefresh>,
@@ -1590,15 +1641,15 @@ pub struct DomainState {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub holds: BTreeMap<InteractionId, Hold>,
     /// Each Task's scope: the points of the last plan the user approved for it.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub checklists: BTreeMap<TaskId, Checklist>,
+    #[serde(default, skip_serializing_if = "crate::PersistentMap::is_empty")]
+    pub checklists: crate::PersistentMap<TaskId, Checklist>,
     /// The points each final delivery marked done, with their evidence.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub checklist_marks: BTreeMap<InteractionId, Vec<ChecklistMark>>,
+    #[serde(default, skip_serializing_if = "crate::PersistentMap::is_empty")]
+    pub checklist_marks: crate::PersistentMap<InteractionId, Vec<ChecklistMark>>,
     /// What each node said last when a turn of it ended: what the user reads if that turn ended
     /// with nothing for them.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub last_words: BTreeMap<AgentId, String>,
+    #[serde(default, skip_serializing_if = "crate::PersistentMap::is_empty")]
+    pub last_words: crate::PersistentMap<AgentId, String>,
     /// The Requests created by approving the plan a final result proposed, with where it came from.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub request_plans: BTreeMap<RequestId, ApprovedPlan>,
@@ -1613,6 +1664,13 @@ pub struct DomainState {
     pub lifecycle_journal: Journals,
     #[serde(skip)]
     pub(super) lifecycles: LifecycleCache,
+    /// Whether a command already swept this state whole, since it was read from the store: its
+    /// rules then read only what each command writes. Neither stored nor compared.
+    #[serde(skip)]
+    pub swept: Swept,
+    /// The ended tasks whose cards, validation, specs and stages are on disk only.
+    #[serde(skip)]
+    pub ended_details: crate::EndedDetails,
     /// The MCP servers each node's current SDK execution reported, and the sign-ins it opened.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mcp: BTreeMap<AgentId, NodeMcp>,
@@ -1651,7 +1709,7 @@ pub struct DomainState {
     #[serde(default, skip_serializing_if = "BranchUpdate::is_default")]
     pub branch_update: BranchUpdate,
     /// Whether the Mac's disk has less room than one more build needs, as the daemon last measured
-    /// it: a turn that ends empty then pauses its node until there is room.
+    /// it: a node woken after an empty turn is then told so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disk_short: bool,
     /// The implementer trial the options configured, with how many tasks it has taken.
@@ -1666,29 +1724,32 @@ impl DomainState {
             orchestrator_generation: 0,
             orchestrator_session: None,
             orchestrator_batch_base: None,
-            requests: BTreeMap::new(),
-            agents: BTreeMap::new(),
-            tasks: BTreeMap::new(),
+            requests: crate::PersistentMap::new(),
+            agents: crate::PersistentMap::new(),
+            tasks: crate::PersistentMap::new(),
             task_absorptions: BTreeMap::new(),
             documents: BTreeMap::new(),
             document_revisions: BTreeMap::new(),
             document_reviews: vec![],
-            pull_requests: BTreeMap::new(),
-            pr_task_history: BTreeMap::new(),
-            interactions: BTreeMap::new(),
-            merge_authorizations: BTreeMap::new(),
+            pull_requests: crate::PersistentMap::new(),
+            pr_task_history: crate::PersistentMap::new(),
+            interactions: crate::PersistentMap::new(),
+            merge_authorizations: crate::PersistentMap::new(),
             merge_verdicts: BTreeMap::new(),
+            pr_checks: BTreeMap::new(),
             branch_refreshes: BTreeMap::new(),
             stack_readiness: BTreeMap::new(),
             schedule: ScheduleState::default(),
             holds: BTreeMap::new(),
-            checklists: BTreeMap::new(),
-            checklist_marks: BTreeMap::new(),
-            last_words: BTreeMap::new(),
+            checklists: crate::PersistentMap::new(),
+            checklist_marks: crate::PersistentMap::new(),
+            last_words: crate::PersistentMap::new(),
             request_plans: BTreeMap::new(),
             plan_reviews: BTreeMap::new(),
             lifecycle_journal: Journals::new(),
             lifecycles: LifecycleCache::default(),
+            swept: Swept::default(),
+            ended_details: crate::EndedDetails::default(),
             mcp: BTreeMap::new(),
             accounts: Vec::new(),
             account_logins: Vec::new(),

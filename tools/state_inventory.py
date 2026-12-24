@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: state-machines/review
 """The state machine inventory, docs/architecture/state-machines.md, matches the code.
 
 Every `### M-…` section of the inventory carries one `toml state-machine` block, and the inventory
@@ -16,7 +17,8 @@ production code of the crates (comments, literals' text and `#[cfg(test)]` items
 (f) every enum named `*State`, `*Phase` or `*Status` is part of a machine;
 (g) a block that declares `initial` and `transitions` (`"From -> To"`) joins only its variants,
     leaves no state that is not terminal without a way out, and reaches every state from `initial`.
-    The machine model checks that the domain makes no move its block does not declare.
+    The machine model checks that the domain makes no move its block does not declare;
+(h) every `path::Symbol` the prose cites is defined in that file, and no citation names a line.
 
 Rules (e) and (f) read the domain and engine crates (`ENGINE`); the others read every scanned crate.
 
@@ -34,7 +36,7 @@ INVENTORY = "docs/architecture/state-machines.md"
 EXEMPT = "tools/state_inventory_exempt.tsv"
 KNOWN = "tools/state_inventory_known.tsv"
 
-NOT_SCANNED = {"e2e", "engine-doubles", "machine-model", "provider-conformance", "scenarios", "scenarios-transcript"}
+NOT_SCANNED = {"e2e", "engine-doubles", "machine-model", "memory-budget", "provider-conformance", "scenarios", "scenarios-transcript"}
 ENGINE = re.compile(r"^(?:domain|domain-model|domain-rules|core|engine-[\w-]+|daemon-[\w-]+|alondrad|store|store-sqlite|agent-[\w-]+|provider-[\w-]+|host|system)$")
 STATE_FILE = re.compile(r"^(?:[\w-]+/)*[\w-][\w.-]*\.(?:json|toml|pending)$")
 SECTION = re.compile(r"^### (M-[A-Z]+-[A-Z0-9-]+) ·", re.M)
@@ -49,10 +51,12 @@ CREATE_TABLE = re.compile(r"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][
 SQLITE_INTERNAL = {"sqlite_schema", "sqlite_master", "sqlite_sequence", "main", "temp"}
 DEFINITION = {
     ".rs": r"\b(?:enum|struct|fn|trait|type|const|static|mod|union|macro_rules!)\s+{}\b",
-    ".ts": r"\b(?:function|class|const|let|type|interface|enum)\s+{}\b",
+    ".ts": r"\b(?:function|class|const|let|type|interface|enum)\s+{0}\b|(?m:^\s*(?:(?:private|public|protected|static|async|override|get|set)\s+)*{0}\s*(?:<[^>\n]*>)?\([^;\n]*(?:\{{|\(|,)\s*$)",
     ".swift": r"\b(?:class|struct|enum|func|actor|protocol|typealias|var|let|extension)\s+{}\b",
     ".sql": r"\bTABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{}\b",
 }
+CITATION = re.compile(r"(?<![\w./-])([\w./-]*\w\.(?:rs|ts|swift|sql))::(\w+)")
+LINE_CITATION = re.compile(r"(?<![\w./-])[\w./-]*\w\.(?:rs|ts|swift|sql|py|toml|md|json|sh|mjs):\d+(?:-\d+)?|(?<=`):\d+(?:-\d+)?(?=`)")
 
 spec = importlib.util.spec_from_file_location("clock_guard", Path(__file__).resolve().parent / "clock_guard.py")
 guard = importlib.util.module_from_spec(spec)
@@ -390,6 +394,14 @@ def check(root, inventory=INVENTORY, exempt=EXEMPT, known=KNOWN):
             reference = f"{source.path}::{match.group(1)}"
             if reference not in referenced and ("enum", reference) not in exempt:
                 fail("enum", reference, f"{source.path}:{line_of(source.text, match.start())}: enum {match.group(1)} is part of no machine")
+
+    prose = FENCE.sub(lambda fence: "\n" * fence.group(0).count("\n"), inventory.text)
+    for match in CITATION.finditer(prose):
+        reference = f"{match.group(1)}::{match.group(2)}"
+        if not defined(root, reference):
+            fail("citation", reference, f"{INVENTORY}:{line_of(prose, match.start())}: cites {reference}, which is not defined")
+    for match in LINE_CITATION.finditer(inventory.text):
+        fail("line", match.group(0), f"{INVENTORY}:{line_of(inventory.text, match.start())}: cites a line, {match.group(0)}: cite the file and the symbol")
 
     for key, messages in sorted(failures.items()):
         if key not in known:

@@ -341,7 +341,7 @@ impl TaskLifecycle {
                     match &awaits {
                         Await::User(card) | Await::Orchestrator(card) => valid_id(&card.0)?,
                         Await::Tasks(tasks) if tasks.iter().any(|task| *task == self.task) => return Err(Refusal::SelfDependency),
-                        Await::Tasks(_) | Await::Machine | Await::Instruction => {}
+                        Await::Tasks(_) | Await::Machine | Await::Instruction | Await::Commands => {}
                     }
                     self.rest_wakes();
                     Activity::Awaiting(awaits)

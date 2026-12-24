@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::client::Client;
 use crate::doctor::Status;
 
-const WAIT: Duration = Duration::from_secs(90);
+pub(crate) const WAIT: Duration = Duration::from_secs(90);
 
 pub fn run(check: bool) -> Result<()> {
     let current = env!("CARGO_PKG_VERSION");
@@ -211,7 +211,7 @@ pub(crate) fn installed_version(daemon: &Path) -> Option<String> {
 /// The service's own repair, run by the CLI that was just installed: the release may launch the
 /// daemon differently (through the launcher that keeps the Local Network permission), and only
 /// the new CLI knows how.
-fn service_repair(prefix: &Path) -> (std::path::PathBuf, [&'static str; 5]) {
+pub(crate) fn service_repair(prefix: &Path) -> (std::path::PathBuf, [&'static str; 5]) {
     (prefix.join("opt/alondra/bin/alondra"), ["doctor", "--fix", "--yes", "--only", "service"])
 }
 
@@ -237,7 +237,7 @@ fn after_update(prefix: &Path) -> Result<i32> {
     status.code().ok_or_else(|| anyhow::anyhow!("{} doctor --after-update: {status}", cli.display()))
 }
 
-fn apply_service(prefix: &Path) -> Result<(), Vec<String>> {
+pub(crate) fn apply_service(prefix: &Path) -> Result<(), Vec<String>> {
     let (cli, args) = service_repair(prefix);
     let title = tr!("The service could not be brought up to date", "No se pudo poner al día el servicio");
     let fix = "→ alondra doctor --fix";
@@ -251,7 +251,7 @@ fn apply_service(prefix: &Path) -> Result<(), Vec<String>> {
     }
 }
 
-fn daemon_info(client: &Client) -> Option<Value> {
+pub(crate) fn daemon_info(client: &Client) -> Option<Value> {
     client.get::<Value>("/daemon").ok()
 }
 
@@ -268,7 +268,7 @@ pub(crate) fn preflight(daemon: &Path) -> Result<(), String> {
 /// A daemon older than self-relaunch never restarts on its own, and one that rejected the new
 /// binary does not try it again for a while: check the new binary the way the daemon would, so a
 /// rejection whose cause is gone does not stand, then restart it leaving its SDK hosts running.
-fn restart_old_daemon() -> Result<(), String> {
+pub(crate) fn restart_old_daemon() -> Result<(), String> {
     let port = alondra_core::config::Config::load().unwrap_or_else(|_| alondra_core::config::Config::defaults()).port;
     crate::setup::inspect().restart_into_installed(port).map_err(|e| format!("{e:#}"))
 }

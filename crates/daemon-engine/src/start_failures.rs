@@ -30,7 +30,7 @@ pub fn facts(domain: &dyn Runtime, state: &DomainState) -> Result<BTreeMap<TaskI
         let moving = store.deferred_move(&task.id)?.is_some_and(|change| awaits_its_start(state, &task.id, change.plan.source.instance.as_str()));
         let start = match (retries.get(&task.id).filter(|(_, at)| *at > now), auto.map(|row| (row.state, row.reason))) {
             (Some((attempt, at)), _) => Start::Retry { attempt: *attempt, at: *at },
-            _ if moving => Start::Launching,
+            _ if moving => Start::Moving,
             (None, Some((AutoLaunchState::Blocked, Some(AutoLaunchReason::UsageExhausted)))) => Start::Ready,
             (None, Some((AutoLaunchState::Blocked, _))) => Start::Blocked,
             (None, Some((AutoLaunchState::Launching, _))) => Start::Launching,

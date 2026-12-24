@@ -1,18 +1,19 @@
-//! Bringing a pull request that is already in the user's hands up to date with its base when only
-//! derived files conflict (machine M-GH-14). The update is recorded before it is pushed, the reading
-//! of GitHub that reports the pushed head carries the delivery and the authorization to merge to it,
-//! and what the new head left expired is settled: nothing expired lets the merge go on, something
-//! expired goes back to the node as exactly that list. Whatever cannot be done leaves the pull
-//! request as it was, for the caller to hand back as it always did.
+// implements: branch-update
+//! Bringing a pull request up to date with its base (machine M-GH-14): one the user accepted just
+//! before it merges, and a stacked one whose lower pull request merged, whose own commits are replayed
+//! onto the default branch. The update is recorded before it is pushed, the reading of GitHub that
+//! reports the pushed head carries the delivery and the authorization to merge to it, and what the new
+//! head left expired is reported: tests the merge queue runs itself, judgments that go back to the
+//! node. Whatever cannot be done leaves the pull request as it was, for the caller to hand back as it
+//! always did.
 use crate::domain_github::execute_system;
 use alondra_engine_ports::github::Status;
 use crate::domain_store::StoreError;
 use alondra_core::clock;
 use alondra_domain_model::{BranchRefreshState, Command, DeliveryTarget, DomainState, Instruction, MergeFailure, PrId, PrState, PullRequest};
 use crate::domain_github::pr_url;
-use alondra_engine_ports::Runtime as _;
 use alondra_engine_ports::Runtime;
-use alondra_engine_ports::branch_refresh::{BranchRefresher, DeliveredUpdates, Outcome, Planned, RefreshRequest, Updating};
+use alondra_engine_ports::branch_refresh::{BranchRefresher, Outcome, Planned, Refresh, RefreshRequest};
 use alondra_engine_ports::github::PrMerger;
 use anyhow::Result;
 use std::sync::Arc;
@@ -21,47 +22,107 @@ use std::time::Duration;
 /// How long git may take to plan or to push one update.
 pub const LIMIT: Duration = Duration::from_secs(300);
 
-/// Brings `pr` up to date, or finishes the update it already has. `status` is what GitHub reported
-/// of it in this same round.
+/// Brings `pr` up to date, or finishes the update it already has, and says what its ledger lacks at
+/// the head it ends at. `status` is what GitHub reported of it in this same round.
 pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status) -> Result<Outcome> {
-    let state = domain.state();
-    if let Some(refresh) = state.live_refresh(&pr.id).cloned() {
-        match refresh.state {
-            BranchRefreshState::Planned if status.head == refresh.to_head && status.state == PrState::Open => {
-                observe_status(domain, &pr.id, status)?;
-                return settle(domain, &pr.id).await;
-            }
-            BranchRefreshState::Planned => {
-                recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
-            }
-            BranchRefreshState::Pushed => return settle(domain, &pr.id).await,
-            BranchRefreshState::Settled | BranchRefreshState::Dropped => {}
-        }
+    let Some(_claim) = domain.ports().branch_update_claims().claim(&pr.id) else { return Ok(Outcome::Pending) };
+    if let Some(outcome) = finish_live(domain, pr, status).await? {
+        return Ok(outcome);
     }
-    let Some(refresher) = domain.ports().branch_refresher() else { return Ok(Outcome::Declined("Alondra has no way to update branches".into())) };
     let state = domain.state();
     let Some(pr) = state.pull_requests.get(&pr.id).filter(|pr| pr.state == PrState::Open) else { return Ok(Outcome::Declined("the pull request is not open".into())) };
-    let Some(task) = state.tasks.get(&pr.task_id) else { return Ok(Outcome::Declined("the pull request has no task".into())) };
-    if task.stack.is_some() {
+    let default = match github.default_branch(pr).await {
+        Ok(default) => default,
+        Err(reason) => return Ok(Outcome::Declined(format!("the default branch could not be read: {reason}"))),
+    };
+    match restack(domain, github, pr, status, &default).await? {
+        Restack::NotStacked => {}
+        Restack::Done(outcome) => return Ok(outcome),
+        Restack::Conflicts(files) => return Ok(Outcome::Declined(format!("files that are not derived conflict: {}", files.join(", ")))),
+    }
+    let upstream_open = state.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref())
+        .is_some_and(|stack| state.pull_requests.get(state.surviving_pr(&stack.pr_id)).is_none_or(|upstream| upstream.state != PrState::Merged));
+    if upstream_open {
         return Ok(Outcome::Declined("the pull request is stacked on another".into()));
     }
-    match github.default_branch(pr).await {
-        Ok(default) if default == pr.base => {}
-        Ok(default) => return Ok(Outcome::Declined(format!("it targets {}, not the default branch {default}", pr.base))),
-        Err(reason) => return Ok(Outcome::Declined(format!("the default branch could not be read: {reason}"))),
+    if default != pr.base {
+        return Ok(Outcome::Declined(format!("it targets {}, not the default branch {default}", pr.base)));
     }
+    match update(domain, github, pr, status, &default, vec![]).await? {
+        Restack::NotStacked => Ok(Outcome::Declined("the branch is not stacked".into())),
+        Restack::Done(outcome) => Ok(outcome),
+        Restack::Conflicts(files) => Ok(Outcome::Declined(format!("files that are not derived conflict: {}", files.join(", ")))),
+    }
+}
+
+/// What replaying a stacked pull request came to.
+pub(crate) enum Restack {
+    /// Nothing below it merged, or its branch carries nothing of what did.
+    NotStacked,
+    Done(Outcome),
+    /// Files that are not derived conflict: nothing was changed.
+    Conflicts(Vec<String>),
+}
+
+/// Once a pull request below `pr` merged into `default`, replays only the commits of `pr` onto it.
+pub(crate) async fn restack_onto(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: &str) -> Result<Restack> {
+    let Some(_claim) = domain.ports().branch_update_claims().claim(&pr.id) else { return Ok(Restack::Done(Outcome::Pending)) };
+    restack(domain, github, pr, status, default).await
+}
+
+async fn restack(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: &str) -> Result<Restack> {
+    if let Some(outcome) = finish_live(domain, pr, status).await? {
+        return Ok(Restack::Done(outcome));
+    }
+    let below = domain.state().merged_below(pr, default);
+    if below.is_empty() {
+        return Ok(Restack::NotStacked);
+    }
+    update(domain, github, pr, status, default, below).await
+}
+
+/// The outcome of an update recorded and not yet settled, if there is one.
+async fn finish_live(domain: &dyn Runtime, pr: &PullRequest, status: &Status) -> Result<Option<Outcome>> {
+    let state = domain.state();
+    let Some(refresh) = state.live_refresh(&pr.id).cloned() else { return Ok(None) };
+    match refresh.state {
+        BranchRefreshState::Planned if status.head == refresh.to_head && status.state == PrState::Open => {
+            observe_status(domain, &pr.id, status)?;
+            settle(domain, &pr.id).await.map(Some)
+        }
+        BranchRefreshState::Planned => {
+            recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
+            Ok(None)
+        }
+        BranchRefreshState::Pushed => settle(domain, &pr.id).await.map(Some),
+        BranchRefreshState::Settled | BranchRefreshState::Dropped => Ok(None),
+    }
+}
+
+async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, status: &Status, base: &str, merged_below: Vec<String>) -> Result<Restack> {
+    let declined = |why: &str| Ok(Restack::Done(Outcome::Declined(why.to_owned())));
+    let Some(refresher) = domain.ports().branch_refresher() else { return declined("Alondra has no way to update branches") };
+    let state = domain.state();
     let Some(worktree) = domain.ports().spec_worktrees().and_then(|port| port.own(&state, &pr.task_id)) else {
-        return Ok(Outcome::Declined("the task has no worktree of its own".into()));
+        return declined("the task has no worktree of its own");
     };
-    let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref: status.head_ref.clone(), head: pr.head.clone(), method: state.branch_update };
+    let request = RefreshRequest { worktree, base: base.to_owned(), head_ref: status.head_ref.clone(), head: pr.head.clone(), method: state.branch_update, merged_below };
     let planner = refresher.clone();
     let planning = request.clone();
     let refresh = match clock::timeout(LIMIT, clock::spawn_blocking(move || planner.plan(&planning))).await {
         Ok(Ok(Planned::Ready(refresh))) => refresh,
-        Ok(Ok(Planned::NotDerived { conflicted })) => return Ok(Outcome::Declined(format!("files that are not derived conflict: {}", conflicted.join(", ")))),
-        Ok(Ok(Planned::Unavailable(reason))) => return Ok(Outcome::Declined(reason)),
-        Ok(Err(_)) | Err(_) => return Ok(Outcome::Declined("planning the update did not finish".into())),
+        Ok(Ok(Planned::UpToDate)) => return Ok(Restack::Done(owed_at(domain, &state, &pr.id, &pr.head, false).await)),
+        Ok(Ok(Planned::NotDerived { conflicted })) => return Ok(Restack::Conflicts(conflicted)),
+        Ok(Ok(Planned::NotStacked)) => return Ok(Restack::NotStacked),
+        Ok(Ok(Planned::Unavailable(reason))) => return declined(&reason),
+        Ok(Err(_)) | Err(_) => return declined("planning the update did not finish"),
     };
+    publish_recorded(domain, github, pr, &refresher, request, refresh).await.map(Restack::Done)
+}
+
+/// Records the update `from` the head `pr` is at `to` `refresh.new_head`, pushes it and, once GitHub
+/// reports the pushed head, settles it.
+async fn publish_recorded<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, refresher: &Arc<dyn BranchRefresher>, request: RefreshRequest, refresh: Refresh) -> Result<Outcome> {
     if !recorded(execute_system(domain, Command::RecordBranchRefresh { pr_id: pr.id.clone(), from_head: pr.head.clone(), to_head: refresh.new_head.clone() }))? {
         return Ok(Outcome::Declined("the update could not be recorded".into()));
     }
@@ -89,9 +150,9 @@ async fn settle(domain: &dyn Runtime, pr_id: &PrId) -> Result<Outcome> {
     let Some(refresh) = state.branch_refreshes.get(pr_id).filter(|refresh| refresh.state == BranchRefreshState::Pushed).cloned() else {
         return Ok(Outcome::Pending);
     };
-    let outcome = expired_at(domain, &state, pr_id, &refresh.to_head).await;
+    let outcome = owed_at(domain, &state, pr_id, &refresh.to_head, true).await;
     recorded(execute_system(domain, Command::SettleBranchRefresh { pr_id: pr_id.clone() }))?;
-    if matches!(outcome, Outcome::Current { .. }) {
+    if matches!(&outcome, Outcome::Settled { owed, .. } if owed.is_empty()) {
         read_new_head(domain, pr_id).await;
     }
     Ok(outcome)
@@ -99,10 +160,11 @@ async fn settle(domain: &dyn Runtime, pr_id: &PrId) -> Result<Outcome> {
 
 /// The delivery goes on at the new head only once Alondra has read it with the spec engine, as it
 /// reads the head a node delivers.
-async fn read_new_head(domain: &dyn Runtime, pr_id: &PrId) {
+pub(crate) async fn read_new_head(domain: &dyn Runtime, pr_id: &PrId) {
     let (Some(github), Some(port)) = (domain.ports().port::<alondra_engine_ports::github::GitHub>(), domain.ports().spec_worktrees()) else { return };
     let state = domain.state();
     let Some(pr) = state.pull_requests.get(pr_id) else { return };
+    if state.tasks.get(&pr.task_id).is_none_or(|task| !task.validation.awaits_reading(&pr.head)) { return }
     let Ok(facts) = github.observer.observe(&pr.host, &pr.repository, pr.number).await else { return };
     let (Some(tip), Ok(default_branch)) = (facts.base_head, github.observer.default_branch_of(&pr.host, &pr.repository).await) else { return };
     let tips = std::collections::BTreeMap::from([(pr.id.clone(), alondra_engine_ports::spec_reading::GitHubBase { branch: facts.base, tip, default_branch })]);
@@ -114,26 +176,44 @@ async fn read_new_head(domain: &dyn Runtime, pr_id: &PrId) {
     }
 }
 
-async fn expired_at(domain: &dyn Runtime, state: &DomainState, pr_id: &PrId, head: &str) -> Outcome {
-    let current = |head: &str| Outcome::Current { head: head.to_owned() };
-    let (Some(refresher), Some(port)) = (domain.ports().branch_refresher(), domain.ports().spec_worktrees()) else { return current(head) };
-    let Some(worktree) = state.pull_requests.get(pr_id).and_then(|pr| port.own(state, &pr.task_id)) else { return current(head) };
+/// What the ledger lacks at `head`, read in the task's worktree. A branch Alondra did not touch and
+/// whose ledger cannot be read is merged as the node pushed it; one Alondra updated and cannot read
+/// goes back to its node.
+async fn owed_at(domain: &dyn Runtime, state: &DomainState, pr_id: &PrId, head: &str, updated: bool) -> Outcome {
+    let settled = |owed| Outcome::Settled { head: head.to_owned(), updated, owed };
+    let unread = |reason: String| match updated {
+        true => Outcome::Unreadable { head: head.to_owned(), what: format!("Alondra could not read which ledger entries expired there ({reason}).") },
+        false => Outcome::Declined(format!("the ledger at {head} could not be read: {reason}")),
+    };
+    let (Some(refresher), Some(port)) = (domain.ports().branch_refresher(), domain.ports().spec_worktrees()) else { return settled(Default::default()) };
+    let Some(worktree) = state.pull_requests.get(pr_id).and_then(|pr| port.own(state, &pr.task_id)) else { return settled(Default::default()) };
     let reader: Arc<dyn BranchRefresher> = refresher;
     let commit = head.to_owned();
     match clock::timeout(LIMIT, clock::spawn_blocking(move || reader.expired(&worktree, &commit))).await {
-        Ok(Ok(Ok(subjects))) if subjects.is_empty() => current(head),
-        Ok(Ok(Ok(subjects))) => Outcome::Expired { head: head.to_owned(), what: alondra_domain_model::expired_entries(&subjects) },
-        Ok(Ok(Err(reason))) => Outcome::Expired { head: head.to_owned(), what: format!("Alondra could not read which ledger entries expired there ({reason}).") },
-        Ok(Err(_)) | Err(_) => Outcome::Expired { head: head.to_owned(), what: "Alondra could not read which ledger entries expired there in time.".into() },
+        Ok(Ok(Ok(owed))) => settled(owed),
+        Ok(Ok(Err(reason))) => unread(reason),
+        Ok(Err(_)) | Err(_) => unread("it took too long".into()),
     }
 }
 
 /// The delivery of `pr_id` goes back to its node, which finds no conflict but `what` to validate
 /// again: Alondra carried the delivery to `head`, and that is the head it is handed back at.
 pub fn hand_back_expired(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str) -> Result<()> {
+    hand_back_at(domain, pr_id, head, what, alondra_domain_model::refreshed_but_expired_text)
+}
+
+/// The delivery of `pr_id` goes back to its node because the tests Alondra ran after the update did
+/// not pass: `what` says how they ended.
+pub fn hand_back_tests(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str) -> Result<()> {
+    hand_back_at(domain, pr_id, head, what, |number, url, base, head, what, _| alondra_domain_model::refreshed_but_tests_failed_text(number, url, base, head, what))
+}
+
+fn hand_back_at(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str, text: fn(u64, &str, &str, &str, &str, bool) -> String) -> Result<()> {
     let state = domain.state();
     let Some(pr) = state.pull_requests.get(pr_id) else { return Ok(()) };
-    let Some(presentation) = state.tasks.get(&pr.task_id).and_then(|task| task.final_presentation.clone()) else {
+    let task = state.tasks.get(&pr.task_id);
+    let shared_ledger = task.is_some_and(|task| task.validation.by_probata());
+    let Some(presentation) = task.and_then(|task| task.final_presentation.clone()) else {
         log!("{} was brought up to date, but its task has no delivery to hand back", pr.id);
         return Ok(());
     };
@@ -143,28 +223,9 @@ pub fn hand_back_expired(domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &
     recorded(execute_system(domain, Command::SubmitFeedback {
         attachments: vec![], presentation_id: presentation,
         targets: vec![DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: head.to_owned() }],
-        body: alondra_domain_model::refreshed_but_expired_text(pr.number, &url, &pr.base, head, what), instruction: Instruction::Conflicts,
+        body: text(pr.number, &url, &pr.base, head, what, shared_ledger), instruction: Instruction::Conflicts,
         merge_failure: Some(MergeFailure { number: pr.number, reason: reason.trim().trim_end_matches('.').to_owned() }),
     })).map(|_| ())
-}
-
-/// The flow as the port the details loop of the daemon reaches it through, on the GitHub the
-/// engine was wired with.
-pub struct Updates;
-
-impl DeliveredUpdates for Updates {
-    fn bring_up_to_date<'a>(&'a self, domain: &'a dyn Runtime, pr: &'a PullRequest, status: &'a Status) -> Updating<'a> {
-        Box::pin(async move {
-            let Some(github) = domain.ports().port::<alondra_engine_ports::github::GitHub>() else {
-                return Ok(Outcome::Declined("Alondra has no GitHub".into()));
-            };
-            bring_up_to_date(domain, &github.merger, pr, status).await
-        })
-    }
-
-    fn hand_back_expired(&self, domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str) -> Result<()> {
-        hand_back_expired(domain, pr_id, head, what)
-    }
 }
 
 pub(crate) fn observe_status(domain: &dyn Runtime, pr_id: &PrId, status: &Status) -> Result<bool> {

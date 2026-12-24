@@ -1,12 +1,13 @@
+// implements: task-flow
 //! No sequence of commands brings a task in stages to a delivery the user sees unless every commit
-//! it delivers was read by Alondra and is covered by what a validator recorded at the fingerprint
-//! read there: whoever delivers (the implementer, the validator, or Alondra delivering the open
+//! it delivers was read by Alondra and the spec engine lists nothing to validate there, at the
+//! fingerprint read: whoever delivers (the implementer, the validator, or Alondra delivering the open
 //! pull request when the task is closed), in any order with what moves the pull request, the specs
 //! and the rounds, across restarts.
 use super::lifecycle_tests::{exec, must, node};
 use super::spec_tests::{admit, begin, implementing};
 use super::*;
-use crate::delivery_validation::{CommitReading, LedgerEntry};
+use crate::delivery_validation::CommitReading;
 use proptest::prelude::*;
 
 const HEADS: [&str; 3] = ["1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222", "3333333333333333333333333333333333333333"];
@@ -27,7 +28,7 @@ enum Step {
     /// The node ends the round.
     End,
     /// Alondra records what it read of a commit.
-    Read { head: usize, worktree: bool, specs: bool, owed: bool, ledger: Vec<(usize, bool, bool)>, stray: bool, implemented: bool, changed: bool, drift: Option<bool>, based: Option<bool>, tipped: bool, side: bool },
+    Read { head: usize, worktree: bool, specs: bool, owed: bool, implemented: bool, changed: bool, drift: Option<bool>, based: Option<bool>, tipped: bool, side: bool },
     /// The pull request receives a commit.
     Move { head: usize },
     /// The pull request is pointed at another base branch, its head unchanged.
@@ -51,8 +52,8 @@ fn step() -> impl Strategy<Value = Step> {
         2 => Just(Step::Start),
         4 => (0..ITEMS.len(), any::<bool>(), any::<bool>()).prop_map(|(item, met, current)| Step::Record { item, met, current }),
         1 => Just(Step::End),
-        5 => (0..HEADS.len(), any::<bool>(), any::<bool>(), any::<bool>(), prop::collection::vec((0..ITEMS.len(), any::<bool>(), any::<bool>()), 0..3), any::<bool>(), any::<bool>(), any::<bool>(), prop::option::weighted(0.2, any::<bool>()), prop::option::weighted(0.9, prop::bool::weighted(0.85)), (prop::bool::weighted(0.85), prop::bool::weighted(0.3)))
-            .prop_map(|(head, worktree, specs, owed, ledger, stray, implemented, changed, drift, based, (tipped, side))| Step::Read { head, worktree, specs, owed, ledger, stray, implemented, changed, drift, based, tipped, side }),
+        5 => (0..HEADS.len(), any::<bool>(), any::<bool>(), any::<bool>(), any::<bool>(), any::<bool>(), prop::option::weighted(0.2, any::<bool>()), prop::option::weighted(0.9, prop::bool::weighted(0.85)), (prop::bool::weighted(0.85), prop::bool::weighted(0.3)))
+            .prop_map(|(head, worktree, specs, owed, implemented, changed, drift, based, (tipped, side))| Step::Read { head, worktree, specs, owed, implemented, changed, drift, based, tipped, side }),
         2 => (0..HEADS.len()).prop_map(|head| Step::Move { head }),
         2 => any::<bool>().prop_map(|side| Step::Rebase { side }),
         3 => Just(Step::PresentPr),
@@ -98,12 +99,12 @@ fn run(s: &mut DomainState, step: &Step, n: usize) {
             let items = ITEMS.iter().enumerate().map(|(index, _)| item(index, true)).collect();
             let head = pr_head(s);
             let actor = agent(s);
-            let _ = exec(s, actor, Command::ReadyForValidation { task_id: "t".into(), head, items, scope: vec![] });
+            let _ = exec(s, actor, Command::ReadyForValidation { task_id: "t".into(), head, items, scope: vec![], unpassed: vec![] });
         }
         Step::TakeOver if task(s).stages.handover.is_some() => {
             let current = generation(s);
             if begin(s, &format!("stage-{n}")).is_ok() {
-                let _ = exec(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: current, resumes: false, ended_work: vec![], by_alondra: true });
+                let _ = exec(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: current, resumes: false, ended_work: vec![], by_alondra: true, end: None });
                 admit(s, &format!("agent-{n}"), current + 1);
             }
         }
@@ -120,29 +121,24 @@ fn run(s: &mut DomainState, step: &Step, n: usize) {
             let actor = agent(s);
             let _ = exec(s, actor, Command::RecordValidation {
                 task_id: "t".into(), subject: it.subject, check: it.kind, verdict, reasoning: Some("Read the test".into()),
-                nearest_wrong: Some("Refunding twice".into()), output: None, evidence: vec![], inputs: it.inputs, listed: None,
+                nearest_wrong: Some("Refunding twice".into()), output: None, evidence: vec![], inputs: it.inputs, listed: None, head: None,
             });
         }
         Step::End => {
             let actor = agent(s);
             let _ = exec(s, actor, Command::EndValidation { task_id: "t".into(), findings: "A refund of zero is accepted".into() });
         }
-        Step::Read { head, worktree, specs, owed, ledger, stray, implemented, changed, drift, based, tipped, side } => {
+        Step::Read { head, worktree, specs, owed, implemented, changed, drift, based, tipped, side } => {
             let since = task(s).validation.current().map(|round| if *implemented { round.implemented.clone() } else { HEADS[2].to_owned() });
             let reading = CommitReading {
                 commit: HEADS[*head].into(), worktree: *worktree, specs: *specs,
                 owed: if *owed { vec![item(0, true)] } else { vec![] },
                 problems: vec![],
-                ledger: ledger.iter().map(|(index, current, met)| {
-                    let it = item(*index, *current);
-                    LedgerEntry { subject: it.subject, kind: it.kind, inputs: it.inputs, verdict: if *met { ValidationVerdict::Met } else { ValidationVerdict::Unmet } }
-                }).collect(),
-                stray: if *stray { vec!["specs/ledger/notes.toml".into()] } else { vec![] },
                 since, changed: if *changed { vec!["crates/billing/src/lib.rs".into()] } else { vec![] },
                 base: based.map(|apart| if apart { BASE.into() } else { HEADS[*head].into() }),
                 tip: tipped.then(|| BASE.into()), pr_base: Some(if *side { "side" } else { "main" }.into()), default_branch: Some("main".into()),
-                spec_changes: drift.iter().map(|approved| crate::SpecFileChange { path: "alondra.toml".into(), approved: *approved }).collect(),
-                uncovered: vec![], uncovered_count: 0,
+                spec_changes: drift.iter().map(|approved| crate::SpecFileChange { path: "alondra.toml".into(), approved: *approved, missing: false }).collect(),
+                uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
             };
             let _ = exec(s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
         }
@@ -174,8 +170,8 @@ fn run(s: &mut DomainState, step: &Step, n: usize) {
     }
 }
 
-/// Why `delivery` should never have reached the user, judged on its own from what Alondra read and
-/// what the validators recorded: `None` when it is covered.
+/// Why `delivery` should never have reached the user, judged on its own from what Alondra read:
+/// `None` when it is covered.
 fn uncovered(s: &DomainState, delivery: &InteractionId, validator: bool) -> Option<String> {
     let t = task(s);
     let InteractionPayload::Delivery { targets, .. } = &s.interactions[delivery].payload else { return Some("not a delivery".into()) };
@@ -209,14 +205,8 @@ fn uncovered(s: &DomainState, delivery: &InteractionId, validator: bool) -> Opti
             continue;
         }
         gated = true;
-        if !reading.owed.is_empty() || !reading.problems.is_empty() || !reading.stray.is_empty() {
+        if !reading.owed.is_empty() || !reading.problems.is_empty() {
             return Some(format!("{commit} still owes validations"));
-        }
-        for entry in &reading.ledger {
-            let recorded = t.validation.records.iter().any(|record| record.subject == entry.subject && record.kind == entry.kind && record.inputs == entry.inputs && record.verdict == entry.verdict);
-            if !recorded {
-                return Some(format!("{} at {} is in the ledger of {commit} and no validator recorded it", entry.subject, entry.inputs));
-            }
         }
         if validator && let Some(round) = t.validation.current() && (reading.since.as_deref() != Some(round.implemented.as_str()) || !reading.changed.is_empty()) {
             return Some(format!("{commit} carries changes after the implementer's commit"));
@@ -231,7 +221,7 @@ fn uncovered(s: &DomainState, delivery: &InteractionId, validator: bool) -> Opti
 fn with_pr() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "ana/app".into(),
-        number: 1, head: HEADS[0].into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+        number: 1, head: HEADS[0].into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     s
 }
 
@@ -239,7 +229,7 @@ proptest! {
     #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    fn no_sequence_delivers_a_task_in_stages_without_a_validators_verdict_at_the_current_fingerprint(steps in prop::collection::vec(step(), 1..60)) {
+    fn no_sequence_delivers_a_task_in_stages_whose_commit_owes_a_validation_at_the_current_fingerprint(steps in prop::collection::vec(step(), 1..60)) {
         let mut s = with_pr();
         let mut delivered_base: Option<(InteractionId, String)> = None;
         for (n, step) in steps.iter().enumerate() {
@@ -269,28 +259,12 @@ fn deliver_for_the_node(s: &mut DomainState) {
 }
 
 #[test]
-fn a_hand_written_ledger_never_passes_however_the_task_is_delivered() {
-    let mut s = with_pr();
-    let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: true, owed: vec![], problems: vec![],
-        ledger: vec![LedgerEntry { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: "sha256:unit".into(), verdict: ValidationVerdict::Met }],
-        stray: vec![], since: None, changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
-    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
-    present(&mut s, "r1", vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEADS[0].into() }]);
-    assert!(task(&s).final_presentation.is_none(), "the implementer's delivery is refused");
-    deliver_for_the_node(&mut s);
-    assert!(task(&s).final_presentation.is_none(), "Alondra does not deliver it for the node either");
-    let round = task(&s).validation.current().expect("a validator checks what nobody recorded");
-    assert_eq!((round.head.as_str(), round.items.len()), (HEADS[0], 1));
-    assert_eq!(task(&s).stages.handover.as_ref().map(|h| h.to), Some(ExecutionRole::Validator));
-}
-
-#[test]
 fn an_unread_pull_request_is_held_and_delivered_once_alondra_read_it_covered() {
     let mut s = with_pr();
     deliver_for_the_node(&mut s);
     assert!(matches!(task(&s).open_pr, Some(OpenPrPending::Deliver { .. })), "held until Alondra reads the commit");
     assert!(task(&s).final_presentation.is_none());
-    let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
+    let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None };
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
     let status = OpenPrStatus { state: PrState::Open, head: HEADS[0].into(), base: "main".into(), mergeable: PrMergeable::Computing, checks: PrChecks::None };
     must(&mut s, Actor::System, Command::SettleOpenPr { task_id: "t".into(), status });
@@ -307,7 +281,7 @@ fn the_lifecycle_records_no_delivery_the_guard_refuses_whatever_path_asks_for_it
         card: CardSpec::delivery("Read this update", &[], false),
     };
     must(&mut s, node("b"), progress);
-    let reading = CommitReading { commit: HEADS[0].into(), worktree: true, specs: true, owed: vec![item(0, true)], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
+    let reading = CommitReading { commit: HEADS[0].into(), worktree: true, specs: true, owed: vec![item(0, true)], problems: vec![], since: None, changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None };
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
     let refused = s.decide(&mut Lifecycles::new(), &"t".into(), LifecycleRecord::Presented { delivery: "progress".into() }).unwrap_err();
     assert_eq!(refused.code, "validation_required");
@@ -317,8 +291,8 @@ fn the_lifecycle_records_no_delivery_the_guard_refuses_whatever_path_asks_for_it
 #[test]
 fn a_branch_that_turns_specs_off_is_never_delivered_by_the_node_nor_for_it() {
     let mut s = with_pr();
-    let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: false, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()),
-        spec_changes: vec![crate::SpecFileChange { path: "alondra.toml".into(), approved: false }], uncovered: vec![], uncovered_count: 0 };
+    let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: false, owed: vec![], problems: vec![], since: None, changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()),
+        spec_changes: vec![crate::SpecFileChange { path: "alondra.toml".into(), approved: false, missing: false }], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None };
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
     present(&mut s, "r1", vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEADS[0].into() }]);
     assert!(task(&s).final_presentation.is_none(), "the node's delivery is refused");
@@ -334,7 +308,7 @@ fn a_held_commit_alondra_cannot_read_goes_back_to_the_implementer_instead_of_wai
     assert!(matches!(task(&s).open_pr, Some(OpenPrPending::Deliver { .. })), "held until Alondra reads the commit");
     let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: true, owed: vec![],
         problems: vec![format!("Alondra could not read commit {}: the task has no worktree left to read it in", HEADS[0])],
-        ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
+        since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None };
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
     let status = OpenPrStatus { state: PrState::Open, head: HEADS[0].into(), base: "main".into(), mergeable: PrMergeable::Computing, checks: PrChecks::None };
     must(&mut s, Actor::System, Command::SettleOpenPr { task_id: "t".into(), status });
@@ -347,9 +321,9 @@ fn a_held_commit_alondra_cannot_read_goes_back_to_the_implementer_instead_of_wai
 fn a_delivery_does_not_survive_its_pull_request_changing_base() {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "ana/app".into(),
-        number: 1, head: HEADS[0].into(), base: "side".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
-    let reading = |pr_base: &str| CommitReading { commit: HEADS[0].into(), worktree: false, specs: false, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(HEADS[1].into()), tip: Some(HEADS[1].into()), pr_base: Some(pr_base.into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
+        number: 1, head: HEADS[0].into(), base: "side".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    let reading = |pr_base: &str| CommitReading { commit: HEADS[0].into(), worktree: false, specs: false, owed: vec![], problems: vec![], since: None, changed: vec![],
+        base: Some(HEADS[1].into()), tip: Some(HEADS[1].into()), pr_base: Some(pr_base.into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None };
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: reading("side") });
     present(&mut s, "r1", vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEADS[0].into() }]);
     assert!(task(&s).final_presentation.is_none(), "a pull request against a branch other than the default one is refused");
@@ -368,8 +342,8 @@ fn a_delivery_does_not_survive_its_pull_request_changing_base() {
 #[test]
 fn a_reading_made_for_another_base_branch_does_not_cover_the_pull_request() {
     let mut s = with_pr();
-    let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: false, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("side".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
+    let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: false, owed: vec![], problems: vec![], since: None, changed: vec![],
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("side".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None };
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: reading.clone() });
     let actor = agent(&s);
     let delivery = |id: &str| Command::PresentResult {
@@ -390,7 +364,7 @@ fn a_task_without_stages_that_waits_for_the_users_decision_on_its_specs_is_not_t
     s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.exhausted = Some("spec-validation-t-1".into());
     let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: true, owed: vec![],
         problems: vec!["GitHub did not report the base branch of its pull request".into()],
-        ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
+        since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None };
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
     let told_before = super::spec_tests::told(&s).len();
     for _ in 0..3 {

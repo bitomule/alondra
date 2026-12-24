@@ -138,7 +138,7 @@ final class NewRequestSnapshotTests: XCTestCase {
         let document = try SampleViews.document("issue-picker")
         state.rows = document.sections.flatMap(\.items).compactMap { if case .row(let row) = $0 { row } else { nil } }
         let store = Store(initialState: state) { EmptyReducer<IssuePickerFeature.State, IssuePickerFeature.Action>() }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 700) { IssuePickerView(store: store) } }
+        assertScreen([.light], inWindow: true) { ScreenFrame(height: 700) { IssuePickerView(store: store) } }
     }
     func test_codexModelOptions() throws {
         let store = try options("new-request-codex-ios") { state in

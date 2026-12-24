@@ -1,22 +1,26 @@
+// implements: metrics-report
 //! What the Metrics screen and `/metrics` sum: every ended task's own row, the weeks older ones
 //! were added into, what sessions without a task spent by day, and the daemon's releases.
 use super::DomainStore;
 use alondra_core::Millis;
-use alondra_core::metrics::fold::Outcome;
-use alondra_core::metrics::report::{DayRow, MetricsInputs, Release, Spend, Sums, TaskRow, Tokens, WeekRow, day_millis};
+use alondra_core::metrics::fold::{Outcome, ValidationCounts};
+use alondra_core::metrics::report::{DayRow, MetricsInputs, Release, SessionSteps, Spend, Sums, TaskRow, Tokens, WeekRow, day_millis};
 use anyhow::Result;
 use rusqlite::Row;
 
 const TASKS: &str = "SELECT m.project,m.model,m.effort,m.approach,m.outcome,m.started_at,m.finished_at,m.clean,m.change_rounds,
   m.reviewer_rounds,m.interventions,m.reopened,m.relaunched,m.work_ms,m.waiting_user_ms,m.queued_ms,m.blocked_ms,m.sessions,m.steps,
-  m.subagent_steps,m.looks,m.polls,m.pr_merged,m.pr_lines,m.measured,u.cost,u.costed,u.input,u.output,u.cache_read,u.cache_write,m.provider,m.kind
+  m.subagent_steps,m.looks,m.polls,m.pr_merged,m.pr_lines,m.measured,u.cost,u.costed,u.input,u.output,u.cache_read,u.cache_write,m.provider,m.kind,
+  m.validation_rounds,m.sent_back,m.sent_back_failing_suite,m.scenarios_failed_twice,m.validator_steps,m.session_steps,{MAIN_MODEL}
  FROM task_metrics m LEFT JOIN (SELECT task_id,sum(cost_micros) cost,count(cost_micros) costed,sum(input) input,sum(output) output,
   sum(cache_read) cache_read,sum(cache_write) cache_write FROM task_model_usage GROUP BY task_id) u ON u.task_id=m.task_id
  ORDER BY m.finished_at";
 
 const WEEKS: &str = "SELECT week,project,model,effort,approach,tasks,done,clean,change_rounds,reviewer_rounds,interventions,reopened,
   relaunched,work_ms,waiting_user_ms,queued_ms,blocked_ms,measured,sessions,steps,subagent_steps,looks,polls,merged_prs,pr_lines,
-  lined_prs,cost_micros,costed,merged_cost_micros,lined_cost_micros,input,output,cache_read,cache_write FROM metric_weeks ORDER BY week";
+  lined_prs,cost_micros,costed,merged_cost_micros,lined_cost_micros,input,output,cache_read,cache_write,validation_known,validated,sent_back,
+  sent_back_failing_suite,scenarios_failed_twice,merged_measured,merged_tokens,validator_steps,stepped_rounds,stepped_sessions,long_sessions
+ FROM metric_weeks ORDER BY week";
 
 /// The days of sessions without a task: the tasks' own spend in `usage_days` is already in their
 /// weeks.
@@ -37,9 +41,17 @@ fn task(r: &Row<'_>) -> rusqlite::Result<TaskRow> {
             },
         })
     }).transpose()?;
+    let counted = |index: usize| r.get::<_, Option<i64>>(index).map(Option::unwrap_or_default);
+    let validation = r.get::<_, Option<i64>>(33)?.map(|rounds| -> rusqlite::Result<ValidationCounts> {
+        Ok(ValidationCounts { rounds, sent_back: counted(34)?, sent_back_failing_suite: counted(35)?, scenarios_failed_twice: counted(36)? })
+    }).transpose()?;
+    let session_steps = r.get::<_, Option<String>>(38)?
+        .and_then(|text| serde_json::from_str::<Vec<(Millis, i64)>>(&text).ok())
+        .unwrap_or_default().into_iter().map(|(ended_at, steps)| SessionSteps { ended_at, steps }).collect();
     Ok(TaskRow {
         project: r.get(0)?,
         model: r.get(1)?,
+        version: r.get(39)?,
         effort: r.get(2)?,
         approach: r.get(3)?,
         provider: r.get(31)?,
@@ -65,6 +77,9 @@ fn task(r: &Row<'_>) -> rusqlite::Result<TaskRow> {
         pr_merged: r.get(22)?,
         pr_lines: r.get(23)?,
         spend,
+        validation,
+        validator_steps: r.get(37)?,
+        session_steps,
     })
 }
 
@@ -96,6 +111,17 @@ fn week(r: &Row<'_>) -> rusqlite::Result<Option<WeekRow>> {
         merged_cost_micros: r.get(28)?,
         lined_cost_micros: r.get(29)?,
         tokens: Tokens { input: r.get(30)?, output: r.get(31)?, cache_read: r.get(32)?, cache_write: r.get(33)? },
+        validation_known: r.get(34)?,
+        validated: r.get(35)?,
+        sent_back: r.get(36)?,
+        sent_back_failing_suite: r.get(37)?,
+        scenarios_failed_twice: r.get(38)?,
+        merged_measured: r.get(39)?,
+        merged_tokens: r.get(40)?,
+        validator_steps: r.get(41)?,
+        stepped_rounds: r.get(42)?,
+        stepped_sessions: r.get(43)?,
+        long_sessions: r.get(44)?,
     };
     let (project, model, effort, approach) = (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?);
     Ok(day_millis(&r.get::<_, String>(0)?).map(|week| WeekRow { week, project, model, effort, approach, sums }))
@@ -118,7 +144,7 @@ impl DomainStore {
     /// Everything a metrics report sums, as the store holds it now. Tasks that ended since the last
     /// fold are not in it yet: fold them first.
     pub fn metrics_inputs(&self, now: Millis) -> Result<MetricsInputs> {
-        let tasks = self.conn.prepare(TASKS)?.query_map([], task)?.collect::<rusqlite::Result<_>>()?;
+        let tasks = self.conn.prepare(&TASKS.replace("{MAIN_MODEL}", super::metrics_fold::MAIN_MODEL))?.query_map([], task)?.collect::<rusqlite::Result<_>>()?;
         let weeks = self.conn.prepare(WEEKS)?.query_map([], week)?.filter_map(Result::transpose).collect::<rusqlite::Result<_>>()?;
         let days = self.conn.prepare(DAYS)?.query_map([], day)?.filter_map(Result::transpose).collect::<rusqlite::Result<_>>()?;
         let releases = self.conn.prepare("SELECT version,first_seen_at FROM daemon_releases ORDER BY first_seen_at,version")?

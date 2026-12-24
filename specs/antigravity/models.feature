@@ -7,7 +7,7 @@ Feature: The models and thinking levels of an Antigravity account
   that table keeps its own id, and a level the model does not offer is never
   sent.
 
-  @id:catalog-from-select-options
+  @id:catalog-from-select-options @unit
   Scenario: The catalog is read from the session's select options
     Given a session whose "model" option offers "gemini-4-neon", "gemini-4-carbon" and a value holding a control character, with "gemini-4-carbon" selected
     And whose "thought_level" option offers "low", "medium" and "extra", with "medium" selected
@@ -16,14 +16,14 @@ Feature: The models and thinking levels of an Antigravity account
     And "gemini-4-carbon" is the default model, with the efforts "low", "medium" and "xhigh" and the default effort "medium"
     And a session with no "mode" option reads none
 
-  @id:each-model-has-its-own-levels
+  @id:each-model-has-its-own-levels @unit
   Scenario: The check reads every model's own thinking levels
     Given a signed-in agy whose default model is "gemini-4-carbon" and that also offers "gemini-4-neon"
     When the account is checked
     Then "gemini-4-neon" "Gemini 4 Neon" offers "low", "medium", "high" and "xhigh"
     And "gemini-4-carbon" offers "low", "medium" and "high"
 
-  @id:levels-and-efforts
+  @id:levels-and-efforts @unit
   Scenario Outline: The host sends the thinking level of the effort, and "extra" for "xhigh"
     Given a node asking for the effort "xhigh"
     When the host applies a model that offers <offered>
@@ -35,7 +35,14 @@ Feature: The models and thinking levels of an Antigravity account
       | "extra" and not "xhigh"     | "extra" |
       | neither "xhigh" nor "extra" | none    |
 
-  @id:levels-read-as-efforts
+  @id:unoffered-level-refuses-the-launch @unit
+  Scenario: A launch whose model does not offer the asked level is refused before any host
+    Given a task asking for the effort "xhigh" on a model that offers only "low", "medium" and "high"
+    When its node is launched
+    Then the launch is refused with "the model does not offer the xhigh thinking level"
+    And no host starts
+
+  @id:levels-read-as-efforts @unit
   Scenario Outline: A level read from agy is shown as its effort
     Given agy offers the level "<level>"
     When the catalog shows it
@@ -48,7 +55,7 @@ Feature: The models and thinking levels of an Antigravity account
       | minimal    | minimal    |
       | ultra-deep | ultra-deep |
 
-  @id:model-family
+  @id:model-family @unit
   Scenario Outline: A model belongs to the family its id names
     Given the model "<model>"
     When its family is read
@@ -62,13 +69,13 @@ Feature: The models and thinking levels of an Antigravity account
       | claude-opus                 | claude-opus |
       | antigravity/gemini-4-carbon | gemini-4    |
 
-  @id:shared-model-name-is-ambiguous
+  @id:shared-model-name-is-ambiguous @unit
   Scenario: A model name Antigravity shares with Claude names both providers
     Given Claude offers "opus" and an Antigravity account offers "opus" and "gemini-4"
     When the providers offering a model are asked for
     Then "opus" is offered by Claude and Antigravity, and "gemini-4" by Antigravity alone
 
-  @id:request-offers-antigravity-accounts
+  @id:request-offers-antigravity-accounts @unit
   Scenario: A request is offered the Antigravity accounts beside the Claude ones
     Given Claude and Antigravity connected, with the accounts "Work" on Claude and "Lab" on Antigravity
     When a request's account choice is listed

@@ -1,7 +1,8 @@
 //! A paired Mac over its iroh endpoint (`docs/iroh-protocol.md`): one QUIC connection, directly
 //! or through the iroh relay, opened with a hello signed by this terminal's pairing key, then one
 //! sealed envelope per stream. This terminal has one iroh key for every Mac, kept beside its
-//! pairings; what it needs to dial each Mac comes from that Mac's encrypted `/routes`.
+//! pairings; what it needs to dial each Mac comes from that Mac's encrypted `/routes`. A Mac that
+//! announces `iroh_node_proof` also gets this endpoint's proof in the hello, to bind it at the relay.
 use anyhow::{Context, Result, anyhow, bail};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use iroh::endpoint::{Connection, PortmapperConfig, presets};
@@ -23,6 +24,7 @@ const ALPN: &[u8] = b"alondra/1";
 const KEY_FILE: &str = "iroh-client.key";
 const STORE: &str = "direct-iroh.json";
 const MAX_REPLY: usize = 8 * 1024 * 1024;
+const IROH_NODE_PROOF_DOMAIN: &[u8] = b"alondra-iroh-node-v1\0";
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 
 /// What dials one Mac's endpoint, as its `/routes` gave it.
@@ -34,6 +36,9 @@ pub struct Dial {
     pub addrs: Vec<String>,
     #[serde(default)]
     pub relay: Option<String>,
+    /// The Mac reads `node_proof` in the hello; an older one refuses a hello that carries it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub iroh_node_proof: bool,
 }
 
 impl Dial {
@@ -49,8 +54,15 @@ impl Dial {
             .map(str::to_owned)
             .collect();
         let relay = body["iroh_relay"].as_str().filter(|url| url.parse::<RelayUrl>().is_ok()).map(str::to_owned);
-        Some(Self { endpoint, addrs, relay })
+        let iroh_node_proof = body["iroh_node_proof"].as_bool().unwrap_or(false);
+        Some(Self { endpoint, addrs, relay, iroh_node_proof })
     }
+}
+
+/// What only the holder of this endpoint's key can sign: the relay takes the endpoint as proven
+/// for `device_id` with it.
+pub fn node_proof(key: &SecretKey, device_id: &str) -> String {
+    B64.encode(key.sign(&[IROH_NODE_PROOF_DOMAIN, device_id.as_bytes()].concat()).to_bytes())
 }
 
 fn store_path(home: &Path) -> std::path::PathBuf {
@@ -379,7 +391,11 @@ fn connect_from(local: Arc<Local>, dial: &Dial, identity: &Identity) -> Result<S
         mac.as_bytes(),
     )
     .map_err(|error| anyhow!("sign the iroh hello: {error:?}"))?;
-    let hello = serde_json::to_vec(&serde_json::json!({"device_id": identity.device_id, "signature": signature}))?;
+    let mut hello = serde_json::json!({"device_id": identity.device_id, "signature": signature});
+    if dial.iroh_node_proof {
+        hello["node_proof"] = node_proof(endpoint.secret_key(), identity.device_id).into();
+    }
+    let hello = serde_json::to_vec(&hello)?;
     let connection = local.runtime.block_on(async {
         if let Some(relay) = relay {
             endpoint.insert_relay(relay.clone(), Arc::new(RelayConfig::from(relay))).await;
@@ -486,13 +502,14 @@ mod tests {
         assert_eq!(Dial::from_routes(&json!({"lan": ["192.168.1.2"]})), None);
         assert_eq!(Dial::from_routes(&json!({"iroh_endpoint": "nope"})), None);
         let body = json!({"iroh_endpoint": endpoint, "iroh_addrs": ["192.168.1.2:5000", "garbage", "[fd12::1]:5000"],
-            "iroh_relay": "https://iroh.example.com/"});
+            "iroh_relay": "https://iroh.example.com/", "iroh_node_proof": true});
         assert_eq!(
             Dial::from_routes(&body),
             Some(Dial {
                 endpoint,
                 addrs: vec!["192.168.1.2:5000".into(), "[fd12::1]:5000".into()],
-                relay: Some("https://iroh.example.com/".into())
+                relay: Some("https://iroh.example.com/".into()),
+                iroh_node_proof: true,
             })
         );
     }
@@ -573,12 +590,30 @@ mod tests {
     fn a_dial_is_kept_per_mac_and_can_be_forgotten() {
         let home = crate::test_support::Directory::new();
         fs::create_dir_all(&*home).unwrap();
-        let dial = |n: u8| Dial { endpoint: SecretKey::from_bytes(&[n; 32]).public().to_string(), addrs: vec![], relay: None };
+        let dial = |n: u8| Dial {
+            endpoint: SecretKey::from_bytes(&[n; 32]).public().to_string(),
+            addrs: vec![],
+            relay: None,
+            iroh_node_proof: false,
+        };
         save_dial(&home, "mac-a", Some(dial(1))).unwrap();
         save_dial(&home, "mac-b", Some(dial(2))).unwrap();
         save_dial(&home, "mac-a", None).unwrap();
         assert_eq!(load_dial(&home, "mac-a"), None);
         assert_eq!(load_dial(&home, "mac-b"), Some(dial(2)));
         assert_eq!(fs::metadata(store_path(&home)).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    #[test]
+    fn a_dial_stored_before_the_announcement_reads_as_a_mac_that_made_none() {
+        let home = crate::test_support::Directory::new();
+        fs::create_dir_all(&*home).unwrap();
+        let endpoint = SecretKey::from_bytes(&[3u8; 32]).public().to_string();
+        let stored = json!({"mac-a": {"endpoint": endpoint, "addrs": [], "relay": null}});
+        fs::write(store_path(&home), stored.to_string()).unwrap();
+        let dial = load_dial(&home, "mac-a").unwrap();
+        assert!(!dial.iroh_node_proof);
+        save_dial(&home, "mac-a", Some(dial)).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&fs::read(store_path(&home)).unwrap()).unwrap(), stored);
     }
 }

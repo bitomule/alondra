@@ -64,6 +64,10 @@ fn still_configured(settings: &serde_json::Value, name: &str, traits: McpTraits,
     }
 }
 
+/// Where the user connects the claude.ai connectors of their account: Claude Code lists a
+/// connector it holds there, and connects it again once it is connected there.
+pub const CONNECTORS_PAGE: &str = "https://claude.ai/customize/connectors";
+
 /// Claude Code's MCP servers, as the engine asks for them through `McpServers`.
 pub struct ClaudeMcpServers;
 
@@ -79,6 +83,10 @@ impl alondra_engine_ports::mcp::McpServers for ClaudeMcpServers {
     fn still_configured(&self, profile: Option<&Path>, home: &Path, name: &str, traits: McpTraits, project: &Path) -> Option<bool> {
         let settings = std::fs::read(settings_file(profile, home)).ok()?;
         still_configured(&serde_json::from_slice(&settings).ok()?, name, traits, project)
+    }
+
+    fn connectors_page(&self) -> Option<&'static str> {
+        Some(CONNECTORS_PAGE)
     }
 }
 

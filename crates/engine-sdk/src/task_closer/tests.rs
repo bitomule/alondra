@@ -1,3 +1,4 @@
+// implements: task-close
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
 use crate::domain_runtime::RuntimeRecords as _;
@@ -109,19 +110,13 @@ fn agent() -> Actor {
     Actor::Agent { agent_id: SESSION.into() }
 }
 
+/// Takes its revision on the writer lane: a node's owner writes on its own thread, so one read
+/// beforehand may be stale by the time the command arrives.
 fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
-    for (n, observation) in domain.state().unwrap().mergeable_observations(&command).into_iter().enumerate() {
-        let seen = domain.state().unwrap();
-        domain.execute(&Actor::System, &CommandEnvelope {
-            protocol_version: PROTOCOL_VERSION, data_epoch: seen.data_epoch.clone(), command_id: format!("{}-merge-verdict-{n}", id).into(),
-            expected_revision: seen.revision, command: observation,
-        }, None, || Ok(())).unwrap();
-    }
-    let state = domain.state().unwrap();
-    domain.execute(&actor, &CommandEnvelope {
-        protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: id.into(),
-        expected_revision: state.revision, command,
-    }, None, || Ok(())).unwrap();
+    let data_epoch = domain.state().unwrap().data_epoch.clone();
+    domain.execute_fixture(&actor, CommandEnvelope {
+        protocol_version: PROTOCOL_VERSION, data_epoch, command_id: id.into(), expected_revision: 0, command,
+    }).unwrap();
 }
 
 fn hook(event: &str) -> Value {
@@ -157,6 +152,14 @@ async fn a_user_message_saved_before_removal_keeps_the_task_and_session_open() {
     let state = reopened.load().unwrap();
     assert_eq!(state.tasks[&TaskId::from("t")].pending_user_inputs.len(), 1, "the obligation survives reopening SQLite");
     assert!(!reopened.claim_task_removal(&"t".into(), T0 + MINUTE).unwrap());
+}
+
+#[tokio::test]
+async fn the_closer_owes_nothing_until_a_task_is_due_to_be_closed() {
+    let working = Rig::undelivered(Some(Duration::ZERO));
+    assert!(owes_nothing(&*working.domain), "a task still working is not due, so the closer waits for a change or the slow tick");
+    let closing = Rig::new(Some(Duration::ZERO));
+    assert!(!owes_nothing(&*closing.domain), "an accepted task whose node is cleaning up is due, so the closer looks again at its own tick");
 }
 
 #[tokio::test]
@@ -604,7 +607,7 @@ async fn a_users_session_with_unproved_release_work_stays_available_after_merge(
     });
     command(&rig.domain, agent(), "register", Command::RegisterPr {
         task_id: "t".into(), pr_id: "release".into(), host: "github.com".into(), repository: "acme/tool".into(), number: 49,
-        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     rig.declare_post_merge_work(Some("Publish the release after merge"));
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "release".into(), head: "abcdef0".into() }];
@@ -1231,7 +1234,7 @@ impl Rig {
         }).unwrap();
         command(&self.domain, agent(), "register-pr", Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-            head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+            head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
         });
         if work.is_some() {
             self.declare_post_merge_work(work);
@@ -1583,7 +1586,7 @@ async fn a_cancelled_task_with_an_open_pull_request_keeps_its_branch_when_its_wo
     let rig = Rig::new(thirty_minutes());
     command(&rig.domain, agent(), "register-pr", Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
     });
     let root = crate::test_support::Directory::new();
     let dir = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "t");
@@ -1900,7 +1903,7 @@ async fn a_persisted_recovery_card_after_cleanup_is_retired_without_resuming_the
             alondra_domain_model::RuntimeObservation::TurnStarted { turn: "turn".into(), input }] });
     command(&domain, node.clone(), "register-pr", Command::RegisterPr { task_id: task_id.clone(), pr_id: "pr".into(),
         host: "github.com".into(), repository: "acme/widgets".into(), number: 7, head: "1".repeat(40), base: "main".into(),
-        allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None });
+        allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "1".repeat(40) }];
     command(&domain, node, "present", Command::PresentResult { task_id: task_id.clone(), interaction_id: "d".into(),
         body: "Done".into(), targets: targets.clone(), is_final: true, nothing_to_review: false,
@@ -1909,7 +1912,7 @@ async fn a_persisted_recovery_card_after_cleanup_is_retired_without_resuming_the
     command(&domain, Actor::System, "merged", Command::ObservePrState { pr_id: "pr".into(), head: "1".repeat(40),
         base: "main".into(), state: alondra_domain_model::PrState::Merged, merged_head: Some("1".repeat(40)) });
     command(&domain, Actor::System, "lost", Command::RecordHostLost { task_id: task_id.clone(),
-        reason: "The host stopped".into(), quiet: false, signed_out: false, node: None });
+        reason: "The host stopped".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
     let state = domain.state().unwrap();
     let card = state.interactions.values().find(|card| alondra_domain_model::retakes(card)).unwrap().id.clone();
     domain.store.lock().unwrap().sqlite().conn_for_test().execute(
@@ -1922,15 +1925,15 @@ async fn a_persisted_recovery_card_after_cleanup_is_retired_without_resuming_the
             T0 + index * MINUTE).await.unwrap();
     }
     let state = domain.state().unwrap();
-    assert!(state.interactions[&card].withdrawn);
+    assert!(state.with_details_of([&task_id]).unwrap().interactions[&card].withdrawn);
     assert_eq!(state.tasks[&task_id].state, TaskState::Done);
-    assert!(!state.lifecycle_journal[&task_id].iter().any(|record| matches!(record,
+    assert!(!state.lifecycle_journal.read(&task_id).unwrap().iter().any(|record| matches!(record,
         alondra_domain_model::LifecycleRecord::Told { .. } | alondra_domain_model::LifecycleRecord::Resumed { .. })));
     assert_eq!(state.tasks[&task_id].wrap_up.node, Some(NodeEnd::Gone));
     assert!(sessions.calls.lock().unwrap().is_empty(), "closing uses the SDK path with no host to resume");
     drop(domain);
     let domain = crate::engine_fixtures::open(&home.0).unwrap();
-    assert!(domain.state().unwrap().interactions[&card].withdrawn);
+    assert!(domain.state().unwrap().with_details_of([&task_id]).unwrap().interactions[&card].withdrawn);
     assert_eq!(domain.state().unwrap().tasks[&task_id].state, TaskState::Done);
 }
 
@@ -1995,6 +1998,27 @@ async fn cancelling_a_task_whose_worktree_git_already_removed_deletes_the_empty_
     rig.pass(T0 + MINUTE).await;
     assert!(std::fs::symlink_metadata(&link).is_err() && !moved.exists());
     assert_eq!(rig.task().worktrees[link.to_str().unwrap()].end, Some(alondra_domain_model::WorktreeEnd::Removed));
+}
+
+#[tokio::test]
+async fn a_close_that_cannot_launch_git_leaves_the_worktree_record_open_and_removes_it_on_a_later_try() {
+    let rig = Rig::new(thirty_minutes());
+    let root = crate::test_support::Directory::new();
+    let dir = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "t");
+    let path = dir.to_str().unwrap().to_owned();
+    rig.domain.set_task_worktree(&"t".into(), &path).unwrap();
+    let outage = root.join(alondra_engine_doubles::worktrees::GIT_CANNOT_RUN);
+    std::fs::write(&outage, "").unwrap();
+    rig.confirm();
+    let released = rig.domain.engine().release_worktrees(&rig.task()).await;
+    assert_eq!(rig.task().worktrees[&path].end, None, "a git that did not run says nothing of whose the folder is");
+    assert!(released.is_err(), "{released:?}");
+    assert!(dir.is_dir());
+
+    std::fs::remove_file(&outage).unwrap();
+    rig.pass(T0).await;
+    assert_eq!(rig.task().worktrees[&path].end, Some(alondra_domain_model::WorktreeEnd::Removed));
+    assert!(!dir.exists());
 }
 
 #[tokio::test]

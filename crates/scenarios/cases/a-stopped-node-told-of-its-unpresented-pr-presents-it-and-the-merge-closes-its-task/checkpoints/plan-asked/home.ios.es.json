@@ -155,17 +155,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 1
           }
         ],
@@ -288,17 +283,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 1
       }
     ],

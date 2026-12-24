@@ -42,38 +42,11 @@ final class ActionDraftTests: XCTestCase {
         try ContractCodec.decode(ActionResponse.self, from: Data(#"{"protocol":1,"outcome":"applied","stamp":"Saved","revision":2}"#.utf8))
     }
 
-    func testAMessageTheMacDoesNotConfirmComesBackToTheTextBoxWhenTheRetryTimeIsUpWithTheReason() async throws {
-        let draft = request()
-        let initial = try state()
-        let mac = SilentMac()
-        let answer = try reply()
-        let store = TestStore(initialState: initial) { ActionFeature() } withDependencies: {
-            $0.uuid = .constant(UUID(uuidString: id)!)
-            $0.viewsClient.giveUpAfter = { .milliseconds(50) }
-            $0.viewsClient.perform = { _ in await mac.perform(answer) }
-        }
-
-        await store.send(.submit) { $0.pending = draft; $0.inFlight = true; $0.sends = 1 }
-        await store.receive(\.sending, draft)
-        await store.receive(\.prepared) { $0.stamp = "Sent" }
-        await store.receive(\.sent, draft)
-        XCTAssertTrue(store.state.inFlight, "it keeps retrying until the give-up time")
-        await store.receive(\.gaveUp) {
-            $0.inFlight = false; $0.pending = nil; $0.stamp = nil; $0.unsure = draft
-            $0.error = SendFailure.unsure.message
-        }
-        XCTAssertEqual(store.state.text, "Keep the written reply")
-        XCTAssertEqual(store.state.error, "Your Mac didn’t confirm it. It may have arrived: try again and it won’t be done twice.")
-        await mac.answer(answer)
-        await store.finish()
-    }
-
     func testAMessageThatNeverLeftStaysInTheTextBoxWithoutAToast() async throws {
         let draft = request()
         let initial = try state()
         let store = TestStore(initialState: initial) { ActionFeature() } withDependencies: {
             $0.uuid = .constant(UUID(uuidString: id)!)
-            $0.viewsClient.giveUpAfter = { .seconds(60) }
             $0.viewsClient.perform = { _ in throw DirectRouteError.unreachable }
         }
 
@@ -96,7 +69,6 @@ final class ActionDraftTests: XCTestCase {
         let refusal = SendFailure.answered("Your Mac couldn’t do it. Nothing changed; try again.")
         let store = TestStore(initialState: initial) { ActionFeature() } withDependencies: {
             $0.uuid = .constant(UUID(uuidString: id)!)
-            $0.viewsClient.giveUpAfter = { .seconds(60) }
             $0.viewsClient.perform = { _ in throw APIError.server(status: 500, kind: nil, detail: nil, reasons: []) }
         }
 

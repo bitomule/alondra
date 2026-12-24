@@ -16,6 +16,7 @@ pub struct Source {
     pub binding: String,
     pub driver: String,
     pub turn_model: bool,
+    /// The folder the target works in: the source's, or the new one of a task whose folder was lost.
     pub directory: String,
     pub host_directory: std::path::PathBuf,
     pub selection: Option<TaskSelection>,
@@ -51,6 +52,10 @@ pub struct Plan {
     /// The role a stage's new execution takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<alondra_domain_model::ExecutionRole>,
+    /// The native session a move resumes on its target account, in place of a new conversation
+    /// that carries on from the task's records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_session: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

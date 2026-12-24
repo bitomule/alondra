@@ -13,7 +13,7 @@ public struct PendingRequests: Equatable, Sendable {
         /// Waiting for what it needs before it can go: the options from the daemon, or its attachments.
         case waiting(Wait)
         case sending
-        /// The daemon has not confirmed it within `Optimistic.confirmationTimeout`; it goes on retrying.
+        /// The Mac has been out of reach long enough for the connection to say so; it goes on retrying.
         case unconfirmed
         case failed(String)
         /// The daemon took it while `shown` was on screen.

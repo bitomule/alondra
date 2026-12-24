@@ -1,6 +1,6 @@
 target/
 .bazel_vendored/
-bazel-*
+/bazel-*
 signing/signing.bzl
 .claude/
 

@@ -1,0 +1,16 @@
+{
+  "name": "all-tests",
+  "version": "1.0.0",
+  "description": "Runs every test of the repository in one Bazel pass: the suite that covers the rest of the repository.",
+  "protocol": "probata.methods/1",
+  "capabilities": {
+    "run": {
+      "description": "One `bazelisk test //...`; every check of the method passes when it ends green.",
+      "resolve": "probata-all-tests",
+      "run": "probata-all-tests",
+      "evidence": "probata-all-tests",
+      "selectors": ["**"],
+      "limits": ["execution"]
+    }
+  }
+}

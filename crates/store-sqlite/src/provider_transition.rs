@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! Append-only selection changes share the task's owner transaction and native execution fence.
 pub use alondra_engine_ports::journal::provider_transition::{prepared_facts, Kind, Phase, Plan, Source, Transition};
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
@@ -10,6 +11,8 @@ pub(super) const SCHEMA: &str = r#"CREATE TABLE IF NOT EXISTS provider_transitio
  sequence INTEGER PRIMARY KEY, transition_id TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES tasks(id),
  phase TEXT NOT NULL, at INTEGER NOT NULL, facts TEXT NOT NULL CHECK(json_valid(facts)));
  CREATE INDEX IF NOT EXISTS provider_transition_task ON provider_transition_steps(task_id,sequence);
+ CREATE INDEX IF NOT EXISTS provider_transition_id ON provider_transition_steps(transition_id,phase);
+ CREATE INDEX IF NOT EXISTS provider_transition_phase ON provider_transition_steps(phase,task_id);
  CREATE TRIGGER IF NOT EXISTS provider_transition_immutable BEFORE UPDATE ON provider_transition_steps BEGIN SELECT RAISE(ABORT,'provider transition evidence is immutable'); END;
  CREATE TRIGGER IF NOT EXISTS provider_transition_retained BEFORE DELETE ON provider_transition_steps BEGIN SELECT RAISE(ABORT,'provider transition evidence is retained'); END;
  CREATE TRIGGER IF NOT EXISTS provider_transition_one_open BEFORE INSERT ON provider_transition_steps
@@ -28,6 +31,9 @@ pub(super) const SCHEMA: &str = r#"CREATE TABLE IF NOT EXISTS provider_transitio
 
 
 
+
+/// The transitions asked for and not yet done or aborted, one row each, by task.
+pub(super) const OPEN_TRANSITION_IDS:&str="SELECT p.transition_id FROM provider_transition_steps p WHERE p.phase='requested' AND NOT EXISTS(SELECT 1 FROM provider_transition_steps e WHERE e.transition_id=p.transition_id AND e.phase IN('done','aborted')) ORDER BY p.task_id,p.sequence";
 
 fn load(c:&Connection,id:&str)->Result<Option<Transition>> {
     let plan:Option<String>=c.query_row("SELECT facts FROM provider_transition_steps WHERE transition_id=?1 AND phase='requested'",[id],|r|r.get(0)).optional()?;
@@ -96,6 +102,13 @@ impl DomainStore {
         let id:Option<String>=self.conn.query_row("SELECT transition_id FROM provider_transition_steps WHERE task_id=?1 AND phase='requested' ORDER BY sequence DESC LIMIT 1",[&task.0],|r|r.get(0)).optional()?;
         id.map(|id|load(&self.conn,&id)).transpose().map(Option::flatten)
     }
+    /// The handover the execution of `task` of this `generation` started from, whatever became of
+    /// the change that prepared it; nothing for one that resumed a native session.
+    pub fn execution_handover(&self,task:&TaskId,generation:u64)->Result<Option<alondra_store::PreparedHandoff>> {
+        let Some(change)=self.latest_provider_transition(task)?.filter(|change|change.plan.resume_session.is_none() && change.plan.source.generation.checked_add(1)==Some(generation)) else{return Ok(None)};
+        let facts:Option<String>=self.conn.query_row("SELECT facts FROM provider_transition_steps WHERE transition_id=?1 AND phase='context_ready' ORDER BY sequence DESC LIMIT 1",[&change.plan.id],|r|r.get(0)).optional()?;
+        facts.map(|facts|serde_json::from_str(&facts).context("reading the handover of an execution")).transpose()
+    }
     pub fn deferred_move(&self,task:&TaskId)->Result<Option<Transition>> {deferred(&self.conn,task)}
     pub fn deferred_moves(&self)->Result<Vec<Transition>> {
         let mut statement=self.conn.prepare("SELECT DISTINCT task_id FROM provider_transition_steps WHERE phase='done' AND json_extract(facts,'$.deferred_start')=1 ORDER BY task_id")?;
@@ -109,9 +122,9 @@ impl DomainStore {
         ids.into_iter().map(|id|refused(&self.conn,&TaskId(id))).collect::<Result<Vec<_>>>().map(|rows|rows.into_iter().flatten().collect())
     }
     pub fn provider_transitions(&self)->Result<Vec<Transition>> {
-        let mut statement=self.conn.prepare("SELECT DISTINCT task_id FROM provider_transition_steps WHERE phase='requested' ORDER BY task_id")?;
+        let mut statement=self.conn.prepare_cached(OPEN_TRANSITION_IDS)?;
         let ids=statement.query_map([],|r|r.get::<_,String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
-        ids.into_iter().map(|id|open(&self.conn,&TaskId(id))).collect::<Result<Vec<_>>>().map(|rows|rows.into_iter().flatten().collect())
+        ids.into_iter().map(|id|load(&self.conn,&id)).collect::<Result<Vec<_>>>().map(|rows|rows.into_iter().flatten().collect())
     }
 }
 impl OwnerTransaction<'_> {
@@ -171,6 +184,11 @@ impl OwnerTransaction<'_> {
             use sha2::Digest;
             append(c,&plan.id,Phase::Draining,Phase::SourceFenced,&serde_json::json!({"bootstrap_digest":sha2::Sha256::digest(proof.bootstrap()).iter().map(|byte|format!("{byte:02x}")).collect::<String>(),"generation":plan.source.generation}))
         })
+    }
+    /// The source never ran a host: its folder holds no bootstrap, so nothing of it can write and
+    /// there is no ended host to prove it with.
+    pub fn source_unhosted(&mut self,plan:&Plan)->std::result::Result<(),StoreError>{
+        self.sql(|c|append(c,&plan.id,Phase::Draining,Phase::SourceFenced,&serde_json::json!({"unhosted":true,"generation":plan.source.generation})))
     }
     pub fn selection_source(&mut self,task:&TaskId,host_directory:std::path::PathBuf)->std::result::Result<Source,StoreError>{
         let current=self.state().tasks.get(task).ok_or_else(||DomainError::new("not_found","Task missing"))?;
@@ -239,8 +257,7 @@ impl OwnerTransaction<'_> {
         }
         if change.phase!=Phase::TargetReady{return Ok(())}
         let input=change.facts["input"].as_str().context("target input identity missing")?.to_owned();
-        let consumed=self.state().lifecycle_journal.get(stamp.task()).is_some_and(|journal|journal.iter().any(|record|matches!(record,LifecycleRecord::TurnStarted{input:seen,..}|LifecycleRecord::InputConsumed{input:seen} if seen==&input)));
-        if !consumed{return Ok(())}
+        if !self.state().took_up(stamp.task(),&input){return Ok(())}
         let mut selection=change.plan.intent.clone();selection.effective=Some(change.plan.target_model.clone());
         let envelope=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:self.state().data_epoch.clone(),command_id:format!("{}-consumed",change.plan.id).as_str().into(),expected_revision:0,command:Command::RecordTaskSelection{task_id:stamp.task().clone(),selection,pending:None}};
         self.stage_command(&Actor::System,&envelope,Attached::None)?;

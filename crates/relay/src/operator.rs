@@ -94,7 +94,7 @@ pub fn router(server: Arc<Server>) -> Router {
         .route("/v1/operator/push-sessions/ended", post(ended_push_sessions))
         .layer(DefaultBodyLimit::max(crate::MAX_BODY_BYTES))
         .layer(middleware::from_fn_with_state(server.clone(), require_token))
-        .layer(middleware::from_fn_with_state(server.clone(), crate::limit_and_headers))
+        .layer(middleware::from_fn_with_state((server.clone(), crate::BODY_READ_DEADLINE), crate::limit_and_headers))
         .with_state(server)
 }
 

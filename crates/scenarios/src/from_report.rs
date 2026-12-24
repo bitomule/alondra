@@ -219,7 +219,7 @@ fn transcripts_of(package: &Package, scenario: &str, gaps: &mut Vec<String>) -> 
         if lines.is_empty() {
             continue;
         }
-        let header = Header { provider: "claude".into(), protocol_version: version, sdk_version: "unknown".into(), model: "unknown".into(), captured_at: "unknown".into(), scenario: scenario.to_owned(), origin: Origin::PortedIncident };
+        let header = Header { provider: "claude".into(), protocol_version: version, sdk_version: "unknown".into(), model: "unknown".into(), captured_at: "unknown".into(), scenario: scenario.to_owned(), origin: Origin::PortedIncident, reports_state: false };
         let name = format!("transcripts/host-{number}.ndjson");
         gaps.push(format!("{name}: only the kind and order of the frames the host wrote; the report keeps no content, so write what each said and which node step plays it"));
         transcripts.push((name, Transcript { header, lines }.render()));

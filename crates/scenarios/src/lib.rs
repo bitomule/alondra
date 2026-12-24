@@ -1,3 +1,4 @@
+// implements: outside-world
 //! Conversation scenarios: the real daemon, with every loop it runs, assembled over fake edges
 //! (GitHub, the clock, the push transport, the Mac, the provider's process) and driven the way its
 //! users drive it. A scenario passes through checkpoints at which what the apps would show and the
@@ -11,16 +12,18 @@ pub mod codex_peer;
 pub mod cores;
 pub mod engine;
 pub mod error;
+pub mod fake_command;
 pub mod format;
 pub mod from_report;
 pub mod http;
+pub mod report;
 pub mod reports_cli;
 pub mod runner;
 pub mod timing;
 
 pub use error::ScenarioError;
 pub use format::Scenario;
-pub use runner::{Outcome, run, run_partial, run_with};
+pub use runner::{Outcome, Probe, run, run_partial, run_with};
 
 use std::path::{Path, PathBuf};
 

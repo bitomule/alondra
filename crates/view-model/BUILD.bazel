@@ -18,6 +18,7 @@ port_crate(
     crate_name = "alondra_view_model",
     version = "0.1.0",
     deps = VIEW_MODEL_DEPS,
+    test_visibility = ["//crates/memory-budget:__pkg__"],
 )
 
 low_opt_rust_test(
@@ -45,42 +46,6 @@ rust_inputs_test(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
-# An input of the component account-usage, for the test that validates the repository's specs.
-filegroup(
-    name = "account_usage_inputs",
-    srcs = ["src/accounts.rs", "src/components.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component metrics-report owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "metrics_report_files",
-    srcs = ["src/metrics.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component view-protocol owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "view_protocol_files",
-    srcs = ["src/components.rs", "src/lib.rs", "src/capabilities.rs"],
-    visibility = ["//:__pkg__", "//crates/views:__pkg__"],
-)
-
-# What the component delivery-card owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "delivery_card_files",
-    srcs = ["src/spec_sheet.rs"],
-    visibility = ["//:__pkg__", "//crates/views:__pkg__"],
-)
-
-# What the component task-specs-screen owns here, for the test that validates the repository's
-# specs.
-filegroup(
-    name = "task_specs_screen_files",
-    srcs = ["src/spec_map.rs"],
-    visibility = ["//:__pkg__", "//crates/views:__pkg__"],
-)
-
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them.
 filegroup(
@@ -91,11 +56,3 @@ filegroup(
 
 repo_tree()
 
-# What the component disk-gate reads here, for the test that validates the repository's specs.
-filegroup(
-    name = "disk_gate_files",
-    srcs = [
-        "src/live.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)

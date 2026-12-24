@@ -16,6 +16,13 @@ fn the_ids_the_daemon_draws_and_the_revision_of_a_row_are_masked() {
 }
 
 #[test]
+fn the_revision_that_ends_the_id_of_a_host_lost_card_is_masked() {
+    let mut view = json!({"id": "ans:host-lost-t1-46@19", "card": "host-lost-t1-44", "ask": "host-lost-t1"});
+    normalize(&mut view, "/tmp/sc-x");
+    assert_eq!(view, json!({"id": "ans:host-lost-t1-<revision>@<revision>", "card": "host-lost-t1-<revision>", "ask": "host-lost-t1"}));
+}
+
+#[test]
 fn the_folder_a_scenario_runs_in_is_masked_in_the_paths_inside_it() {
     let mut view = json!({"worktrees": ["/private/tmp/ac.51558/sc-76HnHk/repos/t1/.claude/worktrees/t1"]});
     normalize(&mut view, "/private/tmp/ac.51558/sc-76HnHk");

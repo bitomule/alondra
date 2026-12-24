@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The `gh` calls Alondra makes, answered from `fakes/github/prs.json`. A PR's head is its branch's tip
 //! in the sandbox's bare remote, so a push changes it as it does on GitHub.
 use std::collections::BTreeMap;
@@ -35,6 +36,12 @@ pub struct Pr {
     /// The branch conflicts with its base.
     #[serde(default)]
     pub conflicts: bool,
+    /// Its base requires an approving review it has not got.
+    #[serde(default)]
+    pub review_required: bool,
+    /// GitHub lets the signed-in administrator merge it past that review.
+    #[serde(default)]
+    pub admin_may_merge: bool,
     /// Why `gh pr merge` fails, when it should.
     #[serde(default)]
     pub merge_error: Option<String>,
@@ -89,10 +96,14 @@ impl Fakes {
 pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
     fakes.record("gh", args)?;
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let ["api", "--include", "graphql", "--hostname", _, "-f", query, "-f", owner, "-f", name] = words.as_slice() {
+        return read_together(fakes, query, owner, name);
+    }
     if let ["api", "--include", "--method", method, "-H", _, path, rest @ ..] = words.as_slice() {
         return super::github_api::api(fakes, method, path, rest == ["--input", "-"]);
     }
     let answer = match words.as_slice() {
+        ["auth", "token", "--hostname", host] => token(host),
         ["pr", "view", url, "--json", fields, rest @ ..] if url.starts_with("https://") => view(fakes, url, fields, rest),
         ["pr", "view", "--json", fields, ..] => view_branch(fakes, fields),
         ["pr", "merge", url, method, "--match-head-commit", head] => merge(fakes, url, method, head),
@@ -100,8 +111,10 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
         ["pr", "diff", url] => diff(fakes, url),
         ["pr", "ready", url] => change(fakes, url, |pr| pr.draft = false),
         ["pr", "close", url, ..] => change(fakes, url, |pr| pr.state = "CLOSED".into()),
+        ["auth", "token", "--hostname", _] => Ok("sandbox-token".into()),
         ["repo", "view", _, "--json", "defaultBranchRef"] => Ok(json!({"defaultBranchRef": {"name": "main"}}).to_string()),
         ["repo", "view", _, "--json", _] => Ok(json!({"mergeCommitAllowed": false, "squashMergeAllowed": true, "rebaseMergeAllowed": false}).to_string()),
+        ["auth", "token", "--hostname", _] => Ok("sandbox".into()),
         ["api", "graphql", ..] => Ok("false".into()),
         ["api", "--hostname", _, "-H", accept, endpoint] => return api(fakes, accept, endpoint),
         ["api", "--include", "--hostname", _, endpoint] => return branch_rules(endpoint),
@@ -117,6 +130,53 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
             Ok(1)
         }
     }
+}
+
+/// What `gh auth token` prints: the daemon reads it before every GitHub call, and the fake `gh`
+/// is signed in to github.com only, as a Mac with one account is.
+fn token(host: &str) -> Result<String, String> {
+    match host {
+        "github.com" => Ok("sandbox-token".into()),
+        _ => Err(format!("no oauth token found for {host}")),
+    }
+}
+
+/// The batched GraphQL read of every pull request Alondra follows in a repository, with the
+/// repository's merge settings. While `github/rate_limited_until` holds a time (Unix seconds),
+/// GitHub refuses it for the account's spent budget, as it does with HTTP 200 and no points left.
+fn read_together(fakes: &Fakes, query: &str, owner: &str, name: &str) -> Result<i32> {
+    if let Some(reset) = std::fs::read_to_string(fakes.dir.join("github/rate_limited_until")).ok().and_then(|text| text.trim().parse::<u64>().ok())
+        && reset > std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs()
+    {
+        print!("HTTP/2.0 200 OK\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: {reset}\r\n\r\n{}",
+            json!({"errors": [{"type": "RATE_LIMIT", "message": "API rate limit already exceeded for user ID 1."}]}));
+        return Ok(0);
+    }
+    let repository = format!("{}/{}", owner.trim_start_matches("owner="), name.trim_start_matches("name="));
+    let mut answer = serde_json::Map::from_iter([
+        ("mergeCommitAllowed".to_owned(), json!(false)), ("squashMergeAllowed".to_owned(), json!(true)), ("rebaseMergeAllowed".to_owned(), json!(false)),
+        ("viewerPermission".to_owned(), json!("ADMIN")),
+    ]);
+    let mut errors = Vec::new();
+    for alias in query.split(':').filter_map(|part| part.rsplit(['{', ' ']).next()).filter(|alias| alias.starts_with('p')) {
+        let Ok(number) = alias[1..].parse::<u64>() else { continue };
+        let pr = fakes.pr(number)?.filter(|pr| pr.repository == repository);
+        let value = match &pr {
+            Some(pr) => facts(fakes, pr, "state,headRefOid,baseRefOid,baseRefName,headRefName,statusCheckRollup,isDraft,url,title,body,additions,deletions,changedFiles,mergeable,mergeStateStatus,reviewDecision,viewerCanMergeAsAdmin,fullDatabaseId,id")
+                .map_err(anyhow::Error::msg)?,
+            None => {
+                errors.push(json!({"type": "NOT_FOUND", "path": ["repository", alias], "message": format!("Could not resolve to a PullRequest with the number of {number}.")}));
+                Value::Null
+            }
+        };
+        answer.insert(alias.to_owned(), value);
+    }
+    let mut body = json!({"data": {"repository": answer}});
+    if !errors.is_empty() {
+        body["errors"] = Value::Array(errors);
+    }
+    print!("HTTP/2.0 200 OK\r\nX-Ratelimit-Remaining: 4999\r\n\r\n{body}");
+    Ok(0)
 }
 
 /// The REST calls that bring a description's images: a file of the remote at a commit, the
@@ -240,6 +300,7 @@ fn facts(fakes: &Fakes, pr: &Pr, fields: &str) -> Result<Value, String> {
         ("OPEN", Checks::Failure | Checks::Mixed) => ("MERGEABLE", "UNSTABLE"),
         ("OPEN", Checks::Pending | Checks::Running) => ("MERGEABLE", "BLOCKED"),
         ("OPEN", _) if pr.draft => ("MERGEABLE", "DRAFT"),
+        ("OPEN", _) if pr.review_required => ("MERGEABLE", "BLOCKED"),
         ("OPEN", _) => ("MERGEABLE", "CLEAN"),
         _ => ("UNKNOWN", "UNKNOWN"),
     };
@@ -249,7 +310,7 @@ fn facts(fakes: &Fakes, pr: &Pr, fields: &str) -> Result<Value, String> {
         "isDraft": pr.draft, "url": format!("https://github.com/{}/pull/{}", pr.repository, pr.number),
         "title": title, "body": pr.body.as_deref().unwrap_or("Made by a scripted sandbox node."), "additions": additions, "deletions": deletions,
         "changedFiles": files, "mergeable": mergeable, "mergeStateStatus": merge_state,
-        "reviewDecision": "", "fullDatabaseId":(1_000_000 + pr.number).to_string(), "id": format!("PR_sandbox_{}", pr.number),
+        "reviewDecision": if pr.review_required { "REVIEW_REQUIRED" } else { "" }, "viewerCanMergeAsAdmin": pr.admin_may_merge, "fullDatabaseId":(1_000_000 + pr.number).to_string(), "id": format!("PR_sandbox_{}", pr.number),
     });
     let mut picked = serde_json::Map::new();
     for field in fields.split(',') {
@@ -343,6 +404,8 @@ pub fn open(fakes: &Fakes, worktree: &std::path::Path, number: u64, draft: bool,
         draft,
         checks,
         conflicts: false,
+        review_required: false,
+        admin_may_merge: false,
         merge_error: None,
         merged: None,
         body: None,
@@ -350,4 +413,22 @@ pub fn open(fakes: &Fakes, worktree: &std::path::Path, number: u64, draft: bool,
     let stored = pr.clone();
     fakes.update_pr(number, move |slot| *slot = Some(stored))?;
     Ok(pr)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gh(fakes: &Fakes, words: &[&str]) -> i32 {
+        run(fakes, &words.iter().map(|word| word.to_string()).collect::<Vec<_>>()).unwrap()
+    }
+
+    #[test]
+    fn the_fake_gh_is_signed_in_to_github_com_and_to_no_other_host() {
+        let sandbox = tempfile::tempdir().unwrap();
+        std::fs::create_dir(sandbox.path().join("fakes")).unwrap();
+        let fakes = Fakes::open(sandbox.path()).unwrap();
+        assert_eq!(gh(&fakes, &["auth", "token", "--hostname", "github.com"]), 0);
+        assert_eq!(gh(&fakes, &["auth", "token", "--hostname", "git.example.com"]), 1);
+    }
 }

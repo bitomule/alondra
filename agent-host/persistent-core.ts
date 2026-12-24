@@ -6,7 +6,7 @@ import { assertBootstrap, prepareSocket, secureSocket, releaseBootstrap, type Bo
 import { ACTION_CAPABILITIES, commandDigest, executionSegments, fitObservation, framingProblem, MAX_MCP_SERVERS, MAX_MCP_URL_BYTES, MAX_SIGN_IN_URL_BYTES, PROTOCOL_VERSION, HOST_CAPABILITIES, type Capability, type ControlResult, type Frame, type McpServer, type SignIn } from './frame.js';
 import { Journal, type Command, type CommandRecord } from './journal.js';
 import { proofMatches, hostProof, type Attach } from './ownership.js';
-import { ControlNotApplied, InputNotOffered, type HostSession, type Observation, type SessionFactory } from './host-session.js';
+import { ControlNotApplied, InputNotOffered, UNSTARTED, type HostSession, type Observation, type SessionFactory } from './host-session.js';
 
 type Lane = { channel: Channel; nonce: string; generation?: number; sentCursor: number; receipts: Map<string, string>; flushing: boolean; flushed: Promise<void>; pending: number };
 export { HOST_CAPABILITIES, type Capability } from './frame.js';
@@ -45,6 +45,19 @@ export function listed(servers: readonly NativeServer[]): McpServer[] {
     const url = address(server.config?.url);
     return [{ name, status, ...(error ? { error } : {}), ...(source ? { source } : {}), ...(transport ? { transport } : {}), ...(url ? { url } : {}) }];
   }).slice(0, MAX_MCP_SERVERS);
+}
+/** How long servers still connecting may take before Claude's answer is taken as it is. */
+const SETTLE_MS = 15_000;
+const LOOK_MS = 500;
+/** Claude's MCP servers once those still connecting settle: a Claude that started anew, as one
+ * does for a control that reaches a resting node, lists them connecting at first. */
+export async function settled(session: { mcpServerStatus(): Promise<readonly NativeServer[]> }): Promise<McpServer[]> {
+  const deadline = Date.now() + SETTLE_MS;
+  for (;;) {
+    const servers = listed(await session.mcpServerStatus());
+    if (!servers.some((server) => server.status === 'pending') || Date.now() >= deadline) return servers;
+    await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
+  }
 }
 /** How the sign-in Claude opened goes on. Claude keeps the flow and what it returns. */
 function signIn(response: unknown): SignIn {
@@ -165,7 +178,7 @@ export class PersistentHost {
     const previous = this.owner;
     lane.generation = attach.owner_generation; lane.nonce = ''; this.owner = lane;
     if (previous && previous !== lane) previous.channel.socket.destroy();
-    void (async () => { await lane.channel.write(grant); this.flush(lane); })().catch(() => lane.channel.socket.destroy());
+    void (async () => { await lane.channel.write(grant); this.reportState(); this.flush(lane); })().catch(() => lane.channel.socket.destroy());
   }
   private async command(lane: Lane, command: Command, raw: Buffer): Promise<void> {
     this.current(lane); this.binding(command);
@@ -186,7 +199,7 @@ export class PersistentHost {
     if (this.journal.recovering || this.unavailable) {
       this.receipt(record, { status: 'rejected', code: 'host_reconciliation_required', message: 'Prior native work and effects need positive reconciliation' }); return;
     }
-    if (this.config.orchestrator && command.action.type !== 'start' && command.action.type !== 'interrupt' && command.action.type !== 'close') {
+    if (this.config.orchestrator && !['start', 'interrupt', 'close', 'report'].includes(command.action.type)) {
       this.receipt(record, { status: 'rejected', code: 'single_turn', message: 'An orchestrator batch is one turn: a later input waits for the next batch' }); return;
     }
     const required = ACTION_CAPABILITIES[command.action.type];
@@ -224,15 +237,22 @@ export class PersistentHost {
           }
           this.receipt(record, { status: 'accepted', phase: 'applied' }); break;
         }
-        case 'interrupt':
-          if (!this.session) throw new Error('Session absent');
+        case 'interrupt': {
+          if (!this.session) {
+            this.receipt(record, { status: 'rejected', code: 'session_absent', message: 'No Claude session is running on this host' }); break;
+          }
           this.current(lane); await this.session.interrupt();
           this.receipt(record, { status: 'accepted', phase: 'applied' }); break;
+        }
         case 'force_stop': {
           const session = this.controlled(record, lane); if (!session) break;
           this.current(lane); await session.forceStop();
           this.receipt(record, { status: 'accepted', phase: 'applied' }); break;
         }
+        case 'report':
+          this.current(lane);
+          if (this.reportState() === undefined) throw new Error('Host state not durable');
+          this.receipt(record, { status: 'accepted', phase: 'applied' }); break;
         case 'close':
           if (!this.session) throw new Error('Session absent');
           this.current(lane); this.session.close(); await this.session.finished;
@@ -256,7 +276,7 @@ export class PersistentHost {
         case 'mcp_status': {
           const session = this.controlled(record, lane); if (!session) break;
           this.current(lane);
-          const servers = listed(await session.mcpServerStatus());
+          const servers = await settled(session);
           this.current(lane);
           this.answer(record, { control: 'mcp_status', command_id: command.command_id, servers }); break;
         }
@@ -266,7 +286,7 @@ export class PersistentHost {
           const server = command.action.server;
           const error = await session.reconnectMcpServer(server).then(() => undefined, failure);
           this.current(lane);
-          const servers = listed(await session.mcpServerStatus());
+          const servers = await settled(session);
           this.current(lane);
           this.answer(record, { control: 'mcp_reconnect', command_id: command.command_id, server, ...(error ? { error } : {}), servers }); break;
         }
@@ -343,6 +363,12 @@ export class PersistentHost {
       }
     }, () => this.storageUncertain());
     return session;
+  }
+  /** The session's state as it is now, for a host that reports it: when an owner attaches, and
+   * when the owner asks. The journal cursor of the report, if it was recorded. */
+  private reportState(): number | undefined {
+    if (!this.capabilities.has('host_state')) return undefined;
+    return this.observe({ type: 'host_state', ...(this.session?.state?.() ?? UNSTARTED) });
   }
   /** The control's result is evidence before the receipt that closes the command. */
   private answer(record: CommandRecord, result: ControlResult): void {

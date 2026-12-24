@@ -10,13 +10,13 @@ Feature: Setting, replacing and removing an account's key
   an account that stops taking a key, or is removed and added again, keeps no
   key behind.
 
-  @id:default-account-keeps-no-key
+  @id:default-account-keeps-no-key @unit
   Scenario: The default account keeps no key
     Given the default Antigravity account
     When a key is written for it
     Then writing it is refused
 
-  @id:invalid-key-is-refused
+  @id:invalid-key-is-refused @unit
   Scenario Outline: Only a key is kept
     Given a named "api_key" account with the key "AIza-second" saved
     When <key> is saved
@@ -27,7 +27,7 @@ Feature: Setting, replacing and removing an account's key
       | the key "has space" |
       | an empty key        |
 
-  @id:domain-refusal-rolls-back
+  @id:domain-refusal-rolls-back @unit
   Scenario: A key change the domain refuses leaves the folder as it was
     Given a named "api_key" account with no key
     When a key change the domain refuses is made: a first key, then a replacement after "AIza-recorded" was saved, then a removal
@@ -35,7 +35,7 @@ Feature: Setting, replacing and removing an account's key
     And the file holds "AIza-recorded" after the refused replacement and after the refused removal
     And the account still says a key is set
 
-  @id:access-change-drops-the-key
+  @id:access-change-drops-the-key @unit
   Scenario Outline: An account that changes access keeps its key only while its access stays
     Given a named account with access "<from>" and a key saved
     When its access changes to "<to>" and the change is written
@@ -48,26 +48,26 @@ Feature: Setting, replacing and removing an account's key
       | api_key       | api_key       | still has     |
       | cloud_project | cloud_project | still has     |
 
-  @id:key-goes-only-with-the-written-change
+  @id:key-goes-only-with-the-written-change @unit
   Scenario: A key goes only once the change that drops it is written
     Given a named "api_key" account "studio" with a key and a named account "lab" an open task runs on
     When a change removes "lab" and moves "studio" to access "google"
     Then the change is refused because "lab" is in use, and "studio" keeps its key
     And without the open task, preparing the change keeps the key and cleaning up after it removes the key
 
-  @id:re-added-account-starts-without-a-key
+  @id:re-added-account-starts-without-a-key @unit
   Scenario: An account added again starts without the key a failed removal left
     Given the account "studio" was removed but its key file was left
     When an account named "Studio" is added again
     Then it takes the id "studio" back and has no key
 
-  @id:removing-the-account-removes-its-key
+  @id:removing-the-account-removes-its-key @unit
   Scenario: Removing an account removes its key
     Given a named "api_key" account with a key saved
     When the account is removed
     Then its key file is gone
 
-  @id:cli-names-the-account
+  @id:cli-names-the-account @unit
   Scenario Outline: set-key names an Antigravity account by its id or its name
     Given the command "alondra accounts set-key" run with provider "<provider>" for "<account>"
     When the account it names is read
@@ -80,7 +80,7 @@ Feature: Setting, replacing and removing an account's key
       | antigravity | Studio             | antigravity | Studio    |
       | claude      | nowhere/x          | claude      | nowhere/x |
 
-  @id:cli-reads-the-key
+  @id:cli-reads-the-key @unit
   Scenario Outline: set-key asks for the key on a terminal only when asking is allowed
     Given "alondra accounts set-key" whose input <input> and asking <allowed>
     When it reads the key

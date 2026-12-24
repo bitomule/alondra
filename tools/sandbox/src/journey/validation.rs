@@ -75,7 +75,7 @@ fn ledger() -> Result<Vec<(String, String)>> {
     Ok(entries)
 }
 
-fn git(dir: &std::path::Path, args: &[&str]) -> Result<()> {
+pub(super) fn git(dir: &std::path::Path, args: &[&str]) -> Result<()> {
     let output = std::process::Command::new("git").current_dir(dir).args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com"]).args(args).output()?;
     if !output.status.success() {
         bail!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
@@ -95,8 +95,8 @@ fn project(fakes: &Fakes) -> Result<()> {
     git(&repo, &["push", "-q", "origin", "HEAD"])
 }
 
-/// The node of the task once a session other than `before` runs it.
-fn next_node(report: &mut Report, fakes: &Fakes, task: &str, before: &str, what: &str) -> Result<native::Session> {
+/// The node of `task` once a session other than `before` runs it.
+pub(super) fn next_node(report: &mut Report, fakes: &Fakes, task: &str, before: &str, what: &str) -> Result<native::Session> {
     wait(report, what, || {
         let session = fakes.session_of(task)?;
         let seen = format!("{:?}", session.as_ref().map(|session| session.short.clone()));
@@ -141,7 +141,7 @@ fn approved(report: &mut Report, fakes: &Fakes, user: &User, request_id: &str, t
     ]);
     turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": task, "level": "light", "files": specs}) }])?;
     std::thread::scope(|scope| {
-        let plan = scope.spawn(|| native::order(fakes, &author, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1 }], end_turn: false }));
+        let plan = scope.spawn(|| native::order(fakes, &author, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1, plan: None }], end_turn: false }));
         let card = wait(report, "the author's plan waits in Inbox", || card_in_inbox(user, &format!("decision-{task}-")))?;
         let view = user.view(&format!("card:{card}"))?;
         let approve = user.action(&view, "accept:").with_context(|| format!("the card offers no «Approve»: {view}"))?;

@@ -1,3 +1,4 @@
+// implements: task-close
 //! Alondra's card for the worktrees of cancelled tasks that hold changes git has nowhere else.
 //! Its body holds the tasks and their files, so every client words it in its own language.
 

@@ -13,7 +13,7 @@ pub(super) const BALANCES_PATH: &str = "specs/payments/balances.feature";
 pub(super) const BOUNDARY_PATH: &str = "specs/billing/boundary.toml";
 const DIAGRAM_PATH: &str = "specs/billing/refund-flow.mmd";
 const MOCKUP_PATH: &str = "specs/billing/refund-sheet.png";
-const DECISION_PATH: &str = "docs/decisions/refund-what-is-left.md";
+pub(super) const DECISION_PATH: &str = "docs/decisions/refund-what-is-left.md";
 const REFERENCE_PATH: &str = "docs/reference/billing.md";
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -28,11 +28,10 @@ const REFERENCE_AFTER: &str = "# Billing\n\n## How refunds work\n<!-- section: b
 
 fn refunds_after() -> String {
     REFUNDS_BEFORE.replace("    Then the customer receives 30 EUR\n", "    Then the customer receives 30 EUR\n    And the sheet says \"Refunded\"\n    And nothing is left to refund\n")
-        .replace("And the sheet", "And the sheet")
 }
 
 pub(super) fn dirs() -> SpecDirs {
-    SpecDirs { specs: "specs".into(), decisions: Some("docs/decisions".into()), reference: Some("docs/reference".into()) }
+    SpecDirs { specs: "specs".into(), decisions: Some("docs/decisions".into()), reference: Some("docs/reference".into()), probata: false }
 }
 
 fn image() -> StoredImage {
@@ -130,7 +129,7 @@ fn diagram(node: &MapNode) -> String {
     node.blocks.iter().find_map(|block| match block { MapBlock::Diagram { code, .. } if code.starts_with("flowchart") => Some(code.clone()), _ => None }).expect("a flowchart")
 }
 
-// spec: task-specs-screen.map/summary
+// spec: task-specs-screen/map/summary [unit]
 #[test]
 fn the_summary_says_what_the_specs_change() {
     let state = planned();
@@ -144,7 +143,7 @@ fn the_summary_says_what_the_specs_change() {
     }
 }
 
-// spec: task-specs-screen.map/summary-components
+// spec: task-specs-screen/map/summary-components [unit]
 #[test]
 fn the_summary_names_each_touched_component_and_draws_what_it_depends_on() {
     let map = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"));
@@ -159,7 +158,7 @@ fn the_summary_names_each_touched_component_and_draws_what_it_depends_on() {
     assert_eq!(code.matches("-->").count(), 1);
 }
 
-// spec: task-specs-screen.map/tree
+// spec: task-specs-screen/map/tree [unit]
 #[test]
 fn the_map_lists_its_nodes_in_a_fixed_order() {
     let map = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"));
@@ -181,7 +180,7 @@ fn the_map_lists_its_nodes_in_a_fixed_order() {
     assert_eq!(partial, ["Part of an order", "More than what is left", "Two refunds at the same time"]);
 }
 
-// spec: task-specs-screen.map/marks
+// spec: task-specs-screen/map/marks [unit]
 #[test]
 fn a_spec_says_how_it_changed_with_a_mark_and_a_word() {
     let removed = "@spec:billing.gone\nFeature: Gone\n\n  @id:x\n  Scenario: Gone\n    Given a thing\n    When it happens\n    Then it is done\n";
@@ -234,7 +233,7 @@ pub(super) fn delivery() -> DomainState {
     state
 }
 
-// spec: task-specs-screen.map/starts-open
+// spec: task-specs-screen/map/starts-open [unit]
 #[test]
 fn what_starts_open_is_decided_by_the_daemon() {
     let map = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"));
@@ -248,7 +247,7 @@ fn what_starts_open_is_decided_by_the_daemon() {
     assert!(node(&map, "component:billing").open);
 }
 
-// spec: task-specs-screen.map/validated-states
+// spec: task-specs-screen/map/validated-states [unit]
 #[test]
 fn once_delivered_each_scenario_says_its_state() {
     for (lang, summary) in [
@@ -269,7 +268,11 @@ fn once_delivered_each_scenario_says_its_state() {
         assert_eq!(billing.note.as_deref(), Some(counted));
         assert!(billing.state.as_ref().is_some_and(|state| state.icon == Icon::Warning), "{billing:?}");
         let delivery_card = render(&delivery(), &LiveSnapshot::default(), Client::Tui, lang, "card:i-3", "");
-        let shown: Vec<(&str, &SheetResult)> = delivery_card.sections.iter().filter(|section| section.id == "specs").flat_map(|section| &section.items)
+        assert!(delivery_card.sections.iter().flat_map(|section| &section.items).all(|item| !matches!(item, Item::SpecSheet(_))), "the card holds no scenario");
+        let opened: Vec<View> = ["billing.partial", "billing.refunds"].into_iter()
+            .filter_map(|id| crate::build(&format!("delivery_spec:i-3:{id}"), RenderContext { domain: &delivery(), index: &alondra_domain_model::ReadIndex::build(&delivery()), live: &LiveSnapshot::default(), client: Client::Tui, lang, transport: Transport::Loopback, cursor: "", rendered_at: "" }).ok())
+            .collect();
+        let shown: Vec<(&str, &SheetResult)> = opened.iter().flat_map(|view| &view.sections).flat_map(|section| &section.items)
             .filter_map(|item| match item { Item::SpecSheet(sheet) => Some(sheet), _ => None })
             .flat_map(|sheet| sheet.all_scenarios()).map(|scenario| (scenario.id.as_str(), scenario.result.as_ref().unwrap())).collect();
         assert_eq!(shown.len(), 6);
@@ -286,7 +289,7 @@ fn once_delivered_each_scenario_says_its_state() {
     }
 }
 
-// spec: task-specs-screen.map/component-node
+// spec: task-specs-screen/map/component-node [unit]
 #[test]
 fn a_component_shows_its_boundary_all_its_specs_and_what_it_depends_on() {
     for (lang, note, unchanged, receipts) in [(Lang::En, "2 of 4 specs", "boundary unchanged", "4 scenarios"), (Lang::Es, "2 de 4 specs", "frontera sin cambios", "4 escenarios")] {
@@ -311,7 +314,7 @@ fn a_component_shows_its_boundary_all_its_specs_and_what_it_depends_on() {
     }
 }
 
-// spec: task-specs-screen.map/changed-boundary
+// spec: task-specs-screen/map/changed-boundary [unit]
 #[test]
 fn a_boundary_the_plan_changes_says_what_it_adds() {
     let (mut files, mut check) = proposal();
@@ -325,7 +328,7 @@ fn a_boundary_the_plan_changes_says_what_it_adds() {
     assert!(billing.blocks.iter().any(|block| matches!(block, MapBlock::Text { text, .. } if text == "boundary changed")));
 }
 
-// spec: task-specs-screen.map/boundary-not-kept
+// spec: task-specs-screen/map/boundary-not-kept [unit]
 #[test]
 fn a_task_proposed_before_components_were_kept_says_so() {
     let (files, mut check) = proposal();
@@ -334,12 +337,12 @@ fn a_task_proposed_before_components_were_kept_says_so() {
         let map = the_map(&with_map(&planned_with((files.clone(), check.clone())), lang, "task_specs:t-1"));
         let billing = node(&map, "component:billing");
         assert!(billing.blocks.iter().any(|block| matches!(block, MapBlock::Notice { text, .. } if text == notice)), "{billing:?}");
-        let names: Vec<&str> = lines(billing, if lang == Lang::En { "Specs" } else { "Specs" }).iter().map(|line| line.text.as_str()).collect();
+        let names: Vec<&str> = lines(billing, "Specs").iter().map(|line| line.text.as_str()).collect();
         assert_eq!(names, ["Partial refunds", "Refunds"]);
     }
 }
 
-// spec: task-specs-screen.map/spec-node
+// spec: task-specs-screen/map/spec-node [unit]
 #[test]
 fn a_spec_shows_its_explanation_what_it_rests_on_its_diagrams_and_its_scenarios() {
     let map = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"));
@@ -357,7 +360,7 @@ fn a_spec_shows_its_explanation_what_it_rests_on_its_diagrams_and_its_scenarios(
     assert_eq!(scenarios[1].detail.as_deref(), Some("test"));
 }
 
-// spec: task-specs-screen.map/scenario-node
+// spec: task-specs-screen/map/scenario-node [unit]
 #[test]
 fn a_changed_scenario_shows_the_steps_it_removes_and_adds() {
     let (files, mut check) = proposal();
@@ -383,7 +386,7 @@ fn a_changed_scenario_shows_the_steps_it_removes_and_adds() {
     }
 }
 
-// spec: task-specs-screen.map/reference-as-prose
+// spec: task-specs-screen/map/reference-as-prose [unit]
 #[test]
 fn reference_prose_reads_as_text() {
     let map = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"));
@@ -396,7 +399,7 @@ fn reference_prose_reads_as_text() {
     assert_eq!(links, [Some("spec:billing.refunds"), Some("spec:billing.partial")]);
 }
 
-// spec: task-specs-screen.map/settings-unreadable
+// spec: task-specs-screen/map/settings-unreadable [unit]
 #[test]
 fn a_project_whose_settings_cannot_be_read_says_so_first() {
     let mut state = fixture();
@@ -413,7 +416,7 @@ fn a_project_whose_settings_cannot_be_read_says_so_first() {
     }
 }
 
-// spec: task-specs-screen.map/only-for-clients-that-draw-it
+// spec: task-specs-screen/map/only-for-clients-that-draw-it [unit]
 #[test]
 fn a_client_that_does_not_announce_the_map_gets_the_screen_it_got_before() {
     let mut view = render(&planned(), &LiveSnapshot::default(), Client::Tui, Lang::En, "task_specs:t-1", "");

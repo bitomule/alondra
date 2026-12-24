@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """The bazel test TMPDIR wrapper leaves nothing of its own behind, however the test ends."""
 import hashlib
 import os
@@ -178,6 +179,36 @@ class BazelTestTmpdirTest(unittest.TestCase):
         doctest.chmod(0o755)
         result = subprocess.run([str(wrapper), str(doctest)], env=self.environment(""), capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_test_that_multiplies_past_the_process_cap_is_killed_and_says_why(self):
+        pids = self.root / "pids"
+        script = f'for i in 1 2 3 4; do sleep 600 & echo $! >> {pids}; done; wait'
+        started = time.monotonic()
+        result = subprocess.run(
+            [str(wrapper), "/bin/sh", "-c", script],
+            env=self.environment(ALONDRA_TEST_PROCESS_CAP="3", ALONDRA_TEST_PROCESS_WATCH_SECONDS="0.05"),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, 124, result.stderr)
+        self.assertIn("process cap: the test ran", result.stderr)
+        self.assertIn("above the cap of 3", result.stderr)
+        self.assertIn("sleep x4", result.stderr)
+        self.assertLess(time.monotonic() - started, 30, "cut at once, not after the sleeps end")
+        for pid in pids.read_text().split():
+            self.assertFalse(running(int(pid)), "every process under the test is gone")
+
+    def test_a_test_within_the_process_cap_is_left_alone(self):
+        script = 'sleep 0.3 & sleep 0.3 & wait'
+        result = subprocess.run(
+            [str(wrapper), "/bin/sh", "-c", script],
+            env=self.environment(ALONDRA_TEST_PROCESS_CAP="3", ALONDRA_TEST_PROCESS_WATCH_SECONDS="0.05"),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("process cap", result.stderr)
 
     def test_the_test_knows_it_runs_under_this_wrapper(self):
         self.assertEqual(self.run_wrapped('test "$ALONDRA_TEST_WRAPPER" = 1'), 0)
@@ -360,6 +391,30 @@ class BazelTestTmpdirTest(unittest.TestCase):
         self.assertEqual(self.run_wrapped("true"), 0)
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["bt.alive", "bt.unowned"])
 
+
+    def test_the_folder_of_a_dead_wrapper_goes_with_what_still_ran_inside_it(self):
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        orphan = self.root / "bt.orphan"
+        orphan.mkdir()
+        (orphan / ".owner").write_text(f"{dead.pid}\n")
+        pid = self.root.parent / f"{self.root.name}.left.pid"
+        self.addCleanup(pid.unlink, missing_ok=True)
+        self.addCleanup(end, pid)
+        subprocess.run(["/bin/sh", "-c", f"""cd "{orphan}" && python3 -c '
+import os, sys
+os.setsid()
+open(sys.argv[1], "w").write(str(os.getpid()))
+os.execv("/bin/sleep", ["sleep", "600"])
+' "{pid}" </dev/null >/dev/null 2>&1 &
+until [ -s "{pid}" ]; do sleep 0.01; done"""], check=True)
+        left = int(pid.read_text())
+        self.assertTrue(running(left))
+
+        self.assertEqual(self.run_wrapped("true"), 0)
+        while running(left):
+            time.sleep(0.01)
+        self.assertFalse(orphan.exists())
 
 def cases(suite):
     for item in suite:

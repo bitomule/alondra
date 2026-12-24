@@ -1,3 +1,5 @@
+// implements: task-close/session-change
+// implements: antigravity/sessions
 //! A requested selection stays durable while its current execution drains, is fenced and hands off.
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
@@ -27,10 +29,16 @@ pub(crate) struct Transitions {
     /// A holder that panics leaves it whole, so it is recovered: one insert or remove each.
     fences:Mutex<BTreeMap<String,EndedHost>>,
     pub(crate) crash_at:Mutex<Option<Phase>>,
+    /// When each admitted change last asked a host to take its execution over, by change: a host
+    /// that cannot start records its failure, which wakes the next look at once, so without a pause
+    /// the looks would launch hosts back to back for as long as the launch fails.
+    retaken:Mutex<BTreeMap<String,i64>>,
 }
+/// How long an admitted change waits before it asks again for a host to take its execution over.
+const RETAKE_PAUSE_MS:i64=10_000;
 impl Transitions {
     /// What a daemon that dies lets go of: the ended hosts it held as proof.
-    pub(crate) fn die(&self){*self.crash_at.lock_or_recover("the transition's crash point")=None;self.fences.lock_or_recover("the transition fences").clear();}
+    pub(crate) fn die(&self){*self.crash_at.lock_or_recover("the transition's crash point")=None;self.fences.lock_or_recover("the transition fences").clear();self.retaken.lock_or_recover("the retakes of admitted changes").clear();}
 }
 fn failure(error:impl std::fmt::Display)->DomainError{DomainError::new("selection_transition",error.to_string())}
 fn store_failure(error:StoreError)->DomainError{match error{StoreError::Domain(error)=>error,StoreError::Storage(error)=>failure(error)}}
@@ -67,7 +75,7 @@ pub fn request(domain:&dyn Runtime,actor:&Actor,task:&TaskId,target_account:Acco
         if effective.model!=target_model.model && !source.turn_model{return Err(DomainError::new("unsupported_live_model","This native session cannot change its model in place; create a new node").into())}
         if target_account.provider.lacks_tool_denials() && !source.disallowed_tools.is_empty(){return Err(DomainError::new("unsupported_tool_policy",format!("{} cannot enforce this task's tool deny list; keep the current provider or explicitly revise the task policy",target_account.provider.display_name())).into())}
         owner.stage_command(actor,&command,Attached::None)?;
-        owner.request_provider_transition(&Plan{id:id.clone(),kind:Kind::Model,task:task.clone(),expected_selection:expected_selection.into(),source,target_account,target_model,intent,reason:reason.into(),conversation_file:None,role:None})
+        owner.request_provider_transition(&Plan{id:id.clone(),kind:Kind::Model,task:task.clone(),expected_selection:expected_selection.into(),source,target_account,target_model,intent,reason:reason.into(),conversation_file:None,role:None,resume_session:None})
     }).map_err(store_failure)?;
     Ok(json!({"task_id":task,"transition":id,"status":"pending"}))
 }
@@ -93,9 +101,85 @@ pub fn request_move(domain:&dyn Runtime,actor:&Actor,task:&TaskId,account:Accoun
         if owner.state().lifecycle_of(task)?.execution()!=Some(&execution){return Err(DomainError::new("stale_execution","The task's execution changed; refresh before moving it").into())}
         let source=owner.selection_source(task,host_directory)?;
         owner.stage_command(actor,&command,Attached::None)?;
-        owner.request_provider_transition(&Plan{id:id.clone(),kind:Kind::Move,task:task.clone(),expected_selection:expected_selection.into(),source,target_account:account,target_model:pending.model,intent,reason:pending.reason,conversation_file:None,role:None})
+        owner.request_provider_transition(&Plan{id:id.clone(),kind:Kind::Move,task:task.clone(),expected_selection:expected_selection.into(),source,target_account:account,target_model:pending.model,intent,reason:pending.reason,conversation_file:None,role:None,resume_session:None})
     }).map_err(store_failure)?;
     Ok(json!({"task_id":task,"transition":id,"status":"pending"}))
+}
+
+/// Moves the task to `account` of its provider in its own native session: its execution ends and
+/// one on `account` resumes that session, with no summary of the task. Alondra asks it, so the
+/// account the task moves to is not one the user chose.
+pub(crate) fn request_resume(domain:&dyn Runtime,task:&TaskId,account:AccountKey)->Result<String,DomainError>{
+    let initial=domain.state();
+    let (intent,pending)=initial.moved_selection(&Actor::System,task,&account)?;
+    let pending=pending.ok_or_else(||failure("The task never ran, so it has no session to resume"))?;
+    let expected_selection=initial.task_selection_stamp(task).ok_or_else(||failure("The task's selection is unavailable"))?;
+    let execution=initial.lifecycle_of(task)?.execution().cloned().ok_or_else(||failure("The task has no execution to move"))?;
+    let provider=initial.tasks[task].provider;
+    let session={
+        let store=domain.store().lock_or_exit("the domain store");
+        let metadata=store.conversation_metadata(task,execution.conversation().as_str()).map_err(failure)?.ok_or_else(||failure("The task's native session is not known"))?;
+        alondra_engine_ports::agent_workers::of(domain.ports(),provider).map_err(failure)?.conversation_session(&metadata).ok_or_else(||failure("The task's native session is not known"))?
+    };
+    let (backend,_)=domain.sdk().ok_or_else(||failure("The provider runtime is unavailable"))?;
+    let host_directory=backend.for_provider(provider,domain.home()).map_err(failure)?.state_root.join(execution.instance().as_str());
+    let id=format!("move-{}",alondra_foundation::random_hex(16));
+    let command=envelope(domain,&id,Command::MoveTask{task_id:task.clone(),expected_selection:expected_selection.clone(),account:account.clone()});
+    domain.own(scope(domain)?,|owner|{
+        if owner.state().lifecycle_of(task)?.execution()!=Some(&execution){return Err(DomainError::new("stale_execution","The task's execution changed before its move").into())}
+        let source=owner.selection_source(task,host_directory)?;
+        owner.stage_command(&Actor::System,&command,Attached::None)?;
+        owner.request_provider_transition(&Plan{id:id.clone(),kind:Kind::Move,task:task.clone(),expected_selection,source,target_account:account,target_model:pending.model,intent,reason:pending.reason,conversation_file:None,role:None,resume_session:Some(session)})
+    }).map_err(store_failure)?;
+    Ok(id)
+}
+
+/// The tasks a usage limit keeps from going on, held by it or resumed while their account is out
+/// of usage, that go on in their own session on another account of their provider, and where.
+fn waiting_to_go_on_elsewhere(domain:&dyn Runtime,now:alondra_core::Millis)->Vec<(TaskId,AccountKey)>{
+    let read=domain.read();let state=read.state();
+    let held=state.claude_held().into_iter().filter(|held|held.hold==alondra_domain_model::ProviderHold::Usage)
+        .map(|held|(held.task.clone(),alondra_domain_model::held_resets_at(state,&held,now)));
+    let resumed=state.tasks.values().filter(|task|!task.over() && !task.archived)
+        .filter(|task|state.out_of_quota(&task.id,now) && ready_in(state,&task.id).unwrap_or(false))
+        .filter(|task|task.agent_id.as_ref().is_none_or(|agent|!domain.owns_sdk_host(agent)))
+        .map(|task|(task.id.clone(),alondra_domain_model::limit_resets_at(state,&task.account_key(),now)));
+    let candidates:std::collections::BTreeMap<TaskId,Option<alondra_core::Millis>>=held.chain(resumed).collect();
+    candidates.into_iter().filter_map(|(task,resets_at)|Some((task.clone(),destination(domain,state,&task,resets_at,now)?))).collect()
+}
+
+/// The account of its provider a task whose account's limit holds it until `resets_at` goes on
+/// with in its own session, if it moves at all.
+fn destination(domain:&dyn Runtime,state:&DomainState,task:&TaskId,resets_at:Option<alondra_core::Millis>,now:alondra_core::Millis)->Option<AccountKey>{
+    let held=state.tasks.get(task).filter(|held|held.pending_selection.is_none())?;
+    if !matches!(current(domain,task),Ok(None)) || starts_elsewhere(domain,task) || !crate::sdk_owner::resumes_on_other_account(domain,held.provider){return None}
+    let config=alondra_engine_kernel_api::accounts_file::config(domain.home()).ok()?;
+    let cache_expires_at=domain.engine().last_request(task).map(|last|last.requested_at.saturating_add(last.cache_ms));
+    let waiting=state.waiting_task(task,resets_at,cache_expires_at,config.distribution.move_when_exhausted)?;
+    let shares=|other:&alondra_core::accounts::AccountId|alondra_engine_kernel_api::accounts_file::share_sessions(domain,&waiting.account.account,other);
+    let to=alondra_domain_model::account_to_go_on(state,config.distribution.policy,&waiting,&shares,now,&alondra_daemon_engine_model::local_day(now))?;
+    Some(AccountKey::new(waiting.account.provider,to))
+}
+
+/// The user resumed a task whose account is out of usage: it goes on in its own session on another
+/// account of its provider when one may take it. False when it stays on its account.
+pub(crate) fn resume_elsewhere(domain:&dyn Runtime,task:&TaskId)->bool{
+    let now=alondra_core::now_millis();
+    let to={
+        let read=domain.read();let state=read.state();
+        let Some(account)=state.tasks.get(task).filter(|_|state.out_of_quota(task,now)).map(alondra_domain_model::Task::account_key) else{return false};
+        destination(domain,state,task,alondra_domain_model::limit_resets_at(state,&account,now),now)
+    };
+    let Some(to)=to else{return false};
+    match request_resume(domain,task,to.clone()){
+        Ok(_)=>{log!("{task} was resumed while its account is out of usage: it goes on with account {} in the same session",to.wire_id());true}
+        Err(error)=>{log!("{task} could not go on with account {}: {}",to.wire_id(),error.message);false}
+    }
+}
+
+/// What a resumed session starts from: the conversation it resumes, and nothing Alondra writes.
+fn resumed_context()->PreparedHandoff{
+    PreparedHandoff{context:String::new(),new_input:alondra_domain_model::MOVED_ON.into(),digest:vec![],references:vec![],coverage:Default::default(),omitted_items:0,estimated_context_tokens:0,destination_window_known:false}
 }
 
 /// Whether a move holds the task: no node but the one it moves to may start for it.
@@ -113,6 +197,15 @@ fn starts_elsewhere(domain:&dyn Runtime,task:&TaskId)->bool{
     let open=state.lifecycle_of(task).is_ok_and(|lifecycle|!matches!(lifecycle.phase(),alondra_domain::TaskPhase::Finishing|alondra_domain::TaskPhase::Completed|alondra_domain::TaskPhase::Cancelled));
     let last=state.lifecycle_journal.get(task).and_then(|journal|journal.iter().rev().find_map(|record|match record{LifecycleRecord::Admitted{execution:Some(execution),..}=>Some(execution.instance.as_str().to_owned()),_=>None}));
     open && last.as_deref()==Some(change.plan.source.instance.as_str())
+}
+
+/// Whether the task is moving to another session (a move, a new session, a change of role) and that
+/// change is neither done nor aborted: until it is, Alondra itself may hold the folder of the host
+/// it ended as the proof of that end. Its end commits a change of the task's selection, or of its
+/// execution, which wakes whoever waits for it. A change of model the same session applies is not
+/// one, and neither is a start that was refused, which holds no host.
+pub(crate) fn changes_session(domain:&dyn Runtime,task:&TaskId)->bool{
+    matches!(current(domain,task),Ok(Some(change)) if change.plan.kind!=Kind::Model && !matches!(change.phase,Phase::StartRefused|Phase::Uncertain|Phase::Done|Phase::Aborted))
 }
 
 pub(crate) fn holds_source_inputs(domain:&dyn Runtime,task:&TaskId,instance:&str)->bool{
@@ -164,6 +257,12 @@ fn abort_unapplied_model_change(domain: &dyn Runtime, change: &Transition) -> Re
         Ok(true)
     }).map_err(store_failure).map(|(aborted, _)| aborted)
 }
+/// The context the execution of `task` of this `generation` took over with, for a host that opens
+/// its session after the first one ended without opening it.
+pub(crate) fn execution_handover(domain:&dyn Runtime,task:&TaskId,generation:u64)->Result<Option<String>,DomainError>{
+    let prepared=domain.store().lock_or_exit("the domain store").execution_handover(task,generation).map_err(failure)?;
+    Ok(prepared.map(|prepared|prepared.context).filter(|context|!context.is_empty()))
+}
 fn classify(plan:&Plan)->SelectionTransition{
     if matches!(plan.kind,Kind::Move|Kind::Refresh|Kind::Stage){return SelectionTransition::CreateWithHandoff}
     if plan.target_account!=plan.source.account{return SelectionTransition::Reject("An active node keeps its account and provider".into())}
@@ -173,16 +272,16 @@ fn classify(plan:&Plan)->SelectionTransition{
     let capabilities=TransitionCapabilities{turn_scoped_model:plan.source.turn_model,turn_scoped_reasoning:false,native_resume:false,pinned_account:plan.intent.account.clone(),requested_model:plan.intent.requested.clone(),requested_reasoning_effort:plan.intent.requested_reasoning_effort.clone(),allow_model_substitution:plan.intent.allow_model_substitution,..Default::default()};
     classify_transition(&current,&target,&capabilities,None)
 }
-/// The context the target of the change `id` starts from, and the file of the conversation before
-/// it that a refresh lets it read.
-pub(crate) fn retained_handoff(domain:&dyn Runtime,task:&TaskId,id:&str)->Result<(PreparedHandoff,Option<std::path::PathBuf>),DomainError>{
+/// The context the target of the change `id` starts from, the file of the conversation before it
+/// that a refresh lets it read, and the native session a move resumes.
+pub(crate) fn retained_handoff(domain:&dyn Runtime,task:&TaskId,id:&str)->Result<(PreparedHandoff,Option<std::path::PathBuf>,Option<String>),DomainError>{
     let change=match current(domain,task)?{
         Some(change)=>change,
         None=>domain.store().lock_or_exit("the domain store").deferred_move(task).map_err(failure)?.ok_or_else(||failure("The transfer context is missing"))?,
     };
     if change.plan.id!=id || !matches!(change.phase,Phase::ContextReady|Phase::Done){return Err(failure("The transfer is not ready for its target"))}
-    let file=change.plan.conversation_file.clone();
-    Ok((serde_json::from_value(prepared_facts(change)).map_err(failure)?,file))
+    let (file,session)=(change.plan.conversation_file.clone(),change.plan.resume_session.clone());
+    Ok((serde_json::from_value(prepared_facts(change)).map_err(failure)?,file,session))
 }
 fn drained(domain:&dyn Runtime,plan:&Plan)->Result<bool,DomainError>{
     let state=domain.state();let lifecycle=state.lifecycle_of(&plan.task)?;
@@ -205,7 +304,7 @@ fn handoff_refusal(error:alondra_store::HandoffError)->String{
     }
 }
 fn branch_of(directory:&str)->Option<String>{
-    let output=std::process::Command::new("git").arg("-C").arg(directory).args(["rev-parse","--abbrev-ref","HEAD"]).output().ok()?;
+    let output=alondra_foundation::outside::Command::new("git").arg("-C").arg(directory).args(["rev-parse","--abbrev-ref","HEAD"]).output().ok()?;
     let name=String::from_utf8(output.stdout).ok()?.trim().to_owned();
     (output.status.success() && !name.is_empty()).then_some(name)
 }
@@ -213,7 +312,17 @@ fn branch_of(directory:&str)->Option<String>{
 /// task's complete records and the plan written beside the conversation file to read on demand.
 fn refresh_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path,canonical:&str,entries:&[ContextEntry],window:Option<u64>)->Result<PreparedHandoff,StoreError>{
     let task=state.tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
-    let folder=match &plan.conversation_file{
+    let from=FilesHandoff{directory:&plan.source.directory,conversation_file:plan.conversation_file.as_deref(),returned:plan.conversation_file.is_none() && task.stages.returned};
+    files_handoff(state,task,home,&from,canonical,entries,"Continue this Alondra task.",window)
+}
+/// Where a handoff that names files starts: the worktree, the conversation file of the session
+/// before when there is one, and whether delivered work came back.
+struct FilesHandoff<'a>{directory:&'a str,conversation_file:Option<&'a std::path::Path>,returned:bool}
+/// A handoff of bounded size that names the task's records and its approved plan, written to the
+/// task's private folder (or beside the conversation file), instead of carrying them.
+#[allow(clippy::too_many_arguments)]
+fn files_handoff(state:&DomainState,task:&alondra_domain_model::Task,home:&std::path::Path,from:&FilesHandoff,canonical:&str,entries:&[ContextEntry],new_input:&str,window:Option<u64>)->Result<PreparedHandoff,StoreError>{
+    let folder=match from.conversation_file{
         Some(conversation)=>conversation.parent().ok_or_else(||failure("The conversation file has no folder"))?.to_path_buf(),
         None=>{
             let folder=alondra_engine_ports::files_retention::task_scratch(home,&task.id.0).ok_or_else(||failure("The task has no folder of its own"))?;
@@ -227,38 +336,64 @@ fn refresh_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path,canonical
         Ok(file.display().to_string())
     };
     let records_file=write("task-records.md",canonical)?;
-    let approved=alondra_engine_kernel_api::launches::approved_plan(state,task);
+    let approved=alondra_engine_kernel_api::launches::approved_plan_for_a_new_session(state,task);
     let plan_file=if approved.is_empty(){None}else{Some(write("approved-plan.md",&approved)?)};
     let parts=alondra_store::RefreshParts{
-        worktree:plan.source.directory.clone(),
-        branch:branch_of(&plan.source.directory),
-        pull_requests:state.task_prs(task).map(|pr|format!("https://{}/{}/pull/{}",pr.host,pr.repository,pr.number)).collect(),
+        worktree:from.directory.to_owned(),
+        branch:branch_of(from.directory),
+        pull_requests:state.task_prs(task).map(|pr|format!("https://{}/{}/pull/{}{}",pr.host,pr.repository,pr.number,if pr.state==alondra_domain_model::PrState::Merged{" (merged)"}else{""})).collect(),
         plan:Some(approved).filter(|text|!text.is_empty()),plan_file,
         last_assistant_message:entries.iter().rev().find(|entry|entry.item.source==alondra_store::ContextSource::Assistant).map(|entry|entry.item.content.clone()),
-        records_file,conversation_file:plan.conversation_file.as_ref().map(|conversation|conversation.display().to_string()),
+        records_file,conversation_file:from.conversation_file.map(|conversation|conversation.display().to_string()),
+        returned:from.returned,
     };
     let through=entries.last().map(|entry|entry.reference.clone());
-    alondra_store::prepare_refresh_handoff(&parts,"Continue this Alondra task.",through,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
+    alondra_store::prepare_refresh_handoff(&parts,new_input,through,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
 }
 /// The context the new execution of `plan` starts from: the task's canonical context and its
 /// retained public records, within the window of the model it starts with.
 fn handoff(owner:&mut dyn OwnerJournal,plan:&Plan,home:&std::path::Path)->Result<PreparedHandoff,StoreError>{
-    let task=owner.state().tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
-    if plan.kind==Kind::Stage{return stage_handoff(owner.state(),plan,home)}
-    let canonical=critical_context(owner.state(),task)?;
+    let whole=owner.state().with_details_for(&plan.task)?.into_owned();
+    let task=whole.tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
+    if plan.kind==Kind::Stage{return stage_handoff(&whole,plan,home)}
+    let canonical=critical_context(&whole,task)?;
+    let (entries,coverage)=retained_entries(&*owner,&plan.task)?;
+    if plan.source.selection.as_ref().and_then(|selection|selection.effective.as_ref()).is_none(){return Err(failure("This older execution has no complete retained public history; continue its current native session").into())}
+    let window=whole.model_catalogs.iter().find(|catalog|catalog.account==plan.target_account).and_then(|catalog|catalog.models.iter().find(|model|model.model==plan.target_model.model.model)).and_then(|model|model.context_window);
+    if plan.kind==Kind::Refresh{return refresh_handoff(&whole,plan,home,&canonical,&entries,window)}
+    alondra_store::prepare_context_handoff(&canonical,"Continue this Alondra task from its public records. The user changed its provider or model. Preserve completed work and answer through Alondra.",&entries,&coverage,None,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
+}
+/// Every public record the task retains, in order, and how complete they are.
+fn retained_entries(owner:&dyn OwnerJournal,task:&TaskId)->Result<(Vec<ContextEntry>,alondra_store::HistoryCoverage),StoreError>{
     let mut entries:Vec<ContextEntry>=vec![];let mut after=None;let mut coverage;
     loop{
-        let page=owner.retained_context(&plan.task,after.as_ref(),128)?;coverage=page.coverage;
+        let page=owner.retained_context(task,after.as_ref(),128)?;coverage=page.coverage;
         let next=page.next;let last=page.entries.last().map(|entry|entry.reference.clone());entries.extend(page.entries);
         if entries.len()>8192{return Err(failure("Public context exceeds the supported transfer page bound").into())}
         if next.is_none(){break}
         if last.as_ref().is_none_or(|last|Some(last.sequence)!=next){return Err(failure("Public context pagination did not advance").into())}
         after=last;
     }
-    if plan.source.selection.as_ref().and_then(|selection|selection.effective.as_ref()).is_none(){return Err(failure("This older execution has no complete retained public history; continue its current native session").into())}
-    let window=owner.state().model_catalogs.iter().find(|catalog|catalog.account==plan.target_account).and_then(|catalog|catalog.models.iter().find(|model|model.model==plan.target_model.model.model)).and_then(|model|model.context_window);
-    if plan.kind==Kind::Refresh{return refresh_handoff(owner.state(),plan,home,&canonical,&entries,window)}
-    alondra_store::prepare_context_handoff(&canonical,"Continue this Alondra task from its public records. The user changed its provider or model. Preserve completed work and answer through Alondra.",&entries,&coverage,None,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
+    Ok((entries,coverage))
+}
+/// What a node starts from when its provider no longer holds its native session: as after a reset,
+/// the task's records and approved plan written to the task's private folder and a handoff of
+/// bounded size that names them, so it fits the host's startup data however long the task's
+/// history is.
+pub(crate) fn forgotten_session_handoff(domain:&dyn Runtime,task:&TaskId,account:&AccountKey,model:Option<&str>,directory:&str)->Result<String,DomainError>{
+    let home=domain.home().to_path_buf();
+    domain.own(scope(domain)?,|owner|{
+        let whole=owner.state().with_details_for(task)?;
+        let state=whole.as_ref();
+        let task=state.tasks.get(task).ok_or_else(||failure("Task missing"))?;
+        let canonical=critical_context(state,task)?;
+        let (entries,_)=retained_entries(&*owner,&task.id)?;
+        let window=state.model_catalogs.iter().find(|catalog|&catalog.account==account)
+            .and_then(|catalog|catalog.models.iter().find(|candidate|Some(candidate.model.as_str())==model)).and_then(|model|model.context_window);
+        let from=FilesHandoff{directory,conversation_file:None,returned:false};
+        let prepared=files_handoff(state,task,&home,&from,&canonical,&entries,"Continue this Alondra task. The provider no longer holds the session this node ran in. Preserve completed work and answer through Alondra.",window)?;
+        Ok(format!("{}\n{}",prepared.context,prepared.new_input))
+    }).map_err(store_failure).map(|(value,_)|value)
 }
 /// What a stage's new execution starts from: the packet Alondra writes for its role, never the
 /// conversation before it. The approved plan, the task's record and the specs a project keeps out
@@ -297,7 +432,7 @@ pub(crate) fn request_stage(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<bool,
     let initial=domain.state();
     let Some(held)=initial.tasks.get(task) else{return Ok(false)};
     let Some(handover)=held.stages.handover.clone().filter(StageHandover::due) else{return Ok(false)};
-    if !held.specs.due().is_empty(){return Ok(false)}
+    if held.specs.being_written(){return Ok(false)}
     if held.state.terminal() || held.ending.is_some() || held.pending_selection.is_some() || initial.live_continuation(task).is_some() || current(&**domain,task)?.is_some(){return Ok(false)}
     let Some(execution)=initial.lifecycle_of(task)?.execution().cloned() else{
         if !starts_elsewhere(&**domain,task){refuse_stage_without_execution(&**domain,task,&handover)?;}
@@ -324,7 +459,7 @@ pub(crate) fn request_stage(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<bool,
         if owner.state().lifecycle_of(task)?.execution()!=Some(&execution){return Err(DomainError::new("stale_execution","The task's execution changed; the change of role waits for the next look").into())}
         let source=owner.selection_source(task,host_directory)?;
         owner.stage_command(&Actor::System,&command,Attached::None)?;
-        owner.request_provider_transition(&Plan{id:id.clone(),kind:Kind::Stage,task:task.clone(),expected_selection,source,target_account:decision.account,target_model:decision.selection,intent,reason,conversation_file:None,role:Some(handover.to)})
+        owner.request_provider_transition(&Plan{id:id.clone(),kind:Kind::Stage,task:task.clone(),expected_selection,source,target_account:decision.account,target_model:decision.selection,intent,reason,conversation_file:None,role:Some(handover.to),resume_session:None})
     }).map_err(store_failure)?;
     log!("{task} hands over to its {}: {id}",handover.to.as_str());
     Ok(true)
@@ -370,8 +505,10 @@ fn prepare_context(domain:&dyn Runtime,plan:&Plan)->Result<PreparedHandoff,Domai
     }).map_err(store_failure).map(|(value,_)|value)
 }
 /// Why a session starts anew: its conversation's prompt cache expired, and the new session reads
-/// that conversation from a file when it needs to, or Claude lost its history.
-pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},HistoryMissing(alondra_core::claude_account::MissingHistory)}
+/// that conversation from a file when it needs to; its session cannot open, and the new one starts
+/// in `directory` when the task's folder could not come back where it was; or delivered work came
+/// back to a task without stages and its new round starts in a new session.
+pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},Fresh{cause:alondra_domain_model::FreshSessionCause,directory:Option<String>},WorkReturned}
 /// Starts the task's execution in `host_directory` again as a new session of its model and
 /// account, in the owner's transaction that decided it: the new session carries on from the task's
 /// records, and from the conversation before it when Claude still has it. The task keeps a pending
@@ -380,21 +517,23 @@ pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},HistoryM
 /// requested when the handoff could not be prepared now, nor in place of a session whose history
 /// is missing that never started a turn: a new one would not start either.
 pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,task:&TaskId,host_directory:std::path::PathBuf,anew:Anew)->Result<String,StoreError>{
-    let (reason,conversation_file,missing)=match anew{
-        Anew::CacheExpired{conversation_file}=>("The prompt cache of the conversation expired",Some(conversation_file),None),
-        Anew::HistoryMissing(cause)=>("Claude could not resume the earlier session, whose history is gone",None,Some(cause)),
+    let (reason,conversation_file,missing,moved_to)=match anew{
+        Anew::CacheExpired{conversation_file}=>("The prompt cache of the conversation expired",Some(conversation_file),None,None),
+        Anew::Fresh{cause,directory}=>(fresh_reason(&cause),None,Some(cause),directory),
+        Anew::WorkReturned=>("Delivered work came back: its new round starts in a new session",None,None,None),
     };
-    if missing.is_some() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
-    let source=owner.selection_source(task,host_directory)?;
+    if missing.is_some() && moved_to.is_none() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
+    let mut source=owner.selection_source(task,host_directory)?;
+    if let Some(folder)=moved_to{source.directory=folder;}
     let intent=source.selection.clone().ok_or_else(||failure("The task has no model selection"))?;
     let target_model=intent.effective.clone().ok_or_else(||failure("The execution's model is unknown"))?;
     let plan=Plan{id:format!("refresh-{}",alondra_foundation::random_hex(16)),kind:Kind::Refresh,task:task.clone(),expected_selection:owner.state().task_selection_stamp(task).unwrap_or_default(),
-        target_account:source.account.clone(),target_model,intent,reason:reason.into(),conversation_file,role:None,source};
+        target_account:source.account.clone(),target_model,intent,reason:reason.into(),conversation_file,role:None,resume_session:None,source};
     handoff(owner,&plan,home)?;
     owner.validate_selection_source(&plan)?;
     if let Some(cause)=missing{
         let command=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:owner.state().data_epoch.clone(),command_id:format!("{}-fresh",plan.id).as_str().into(),expected_revision:0,
-            command:Command::RecordFreshSession{task_id:task.clone(),cause}};
+            command:Command::RecordFreshSession{task_id:task.clone(),cause:cause.clone()}};
         owner.stage_command(&Actor::System,&command,Attached::None)?;
     }
     let pending=PendingTaskSelection{account:plan.target_account.clone(),model:plan.target_model.clone(),reason:plan.reason.clone()};
@@ -404,8 +543,18 @@ pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,
     owner.request_provider_transition(&plan)?;
     Ok(plan.id)
 }
+/// Why the session of the task cannot go on, as the change that replaces it says.
+fn fresh_reason(cause:&alondra_domain_model::FreshSessionCause)->&'static str{
+    use alondra_domain_model::FreshSessionCause as Cause;
+    match cause{
+        Cause::WorktreeRecreatedFromBranch|Cause::WorktreeRecreatedFromBase{..}=>"The task's work folder was deleted and Alondra made it again, so the earlier session cannot go on there",
+        Cause::ResumedSessionNeverStarted=>"Claude did not start in the earlier session",
+        Cause::HostLaunchRefused{..}=>"Alondra refused to launch the host of the earlier session: its startup data cannot be handed to a host",
+        _=>"Claude could not resume the earlier session, whose history is gone",
+    }
+}
 /// Whether the task's current execution started a turn since its admission.
-fn ran_a_turn(state:&DomainState,task:&TaskId)->bool{
+pub(crate) fn ran_a_turn(state:&DomainState,task:&TaskId)->bool{
     let Some(journal)=state.lifecycle_journal.get(task) else{return false};
     let admitted=journal.iter().rposition(|record|matches!(record,LifecycleRecord::Admitted{..})).unwrap_or(0);
     journal.iter().skip(admitted).any(|record|matches!(record,LifecycleRecord::TurnStarted{..}))
@@ -415,10 +564,21 @@ fn ran_a_turn(state:&DomainState,task:&TaskId)->bool{
 fn end_source(domain:&Arc<dyn Runtime>,plan:&Plan)->Result<(),DomainError>{
     domain.own(scope(&**domain)?,|owner|owner.validate_selection_binding(plan)).map_err(store_failure)?;
     let alive=!matches!(alondra_engine_ports::agent_host::of(domain.ports()).and_then(|hosts|hosts.claim(&plan.source.host_directory)),Ok(Retained::Ended(_)));
-    if alive || !host_ended(&**domain,&plan.task)? || crate::sdk_owner::claims_left(&**domain,&plan.task).map_err(failure)?{end_and_fence(domain,plan)?;}
+    if source_never_hosted(&**domain,plan)?{
+        return domain.own(scope(&**domain)?,|owner|owner.source_unhosted(plan)).map_err(store_failure).map(drop);
+    }
+    let fenced=domain.selection_changes().fences.lock_or_recover("the provider transition fences").contains_key(&plan.id);
+    if !fenced && (alive || !host_ended(&**domain,&plan.task)? || crate::sdk_owner::claims_left(&**domain,&plan.task).map_err(failure)?){end_and_fence(domain,plan)?;}
     ensure_fence(&**domain,plan)?;
     let fences=domain.selection_changes().fences.lock_or_recover("the provider transition fences");
     domain.own(scope(&**domain)?,|owner|owner.source_fenced(plan,fences.get(&plan.id).unwrap())).map_err(store_failure).map(drop)
+}
+/// Whether no host ever wrote its bootstrap in the source's folder, which is still there, and no claim
+/// of the task is left: a launch that failed before its host existed has nothing that could still
+/// write. A folder that is gone proves nothing.
+fn source_never_hosted(domain:&dyn Runtime,plan:&Plan)->Result<bool,DomainError>{
+    let absent=plan.source.host_directory.is_dir() && matches!(alondra_engine_ports::agent_host::of(domain.ports()).and_then(|hosts|hosts.claim(&plan.source.host_directory)),Ok(Retained::Absent));
+    Ok(absent && !crate::sdk_owner::claims_left(domain,&plan.task).map_err(failure)?)
 }
 /// Whether the end of the task's current execution is already committed. A host that resumed the
 /// same execution after it may still run: only the host's lock says whether one does.
@@ -472,7 +632,7 @@ fn current_target_model(domain:&dyn Runtime,plan:&Plan)->Result<ModelSelection,D
 /// The refusals of a new role's start that last only until an account has quota or a session again,
 /// and its models were read again: the change of role waits for one, as an automatic launch does, and
 /// tries again on the next look.
-const WAITS_FOR_ACCOUNT:[&str;3]=["account_unavailable","account_check_in_progress","model_catalog_unavailable"];
+const WAITS_FOR_ACCOUNT:[&str;4]=["account_unavailable","account_signed_out","account_check_in_progress","model_catalog_unavailable"];
 /// The refusals the start of a moved task or of a new role gets again however often it is tried: its context does not
 /// fit the destination, its model is no longer offered there, or the account cannot take it until
 /// the user acts.
@@ -548,8 +708,13 @@ fn end_and_fence(domain:&Arc<dyn Runtime>,plan:&Plan)->Result<(),DomainError>{
     }
     ensure_fence(&**domain,plan)
 }
+/// Keeps `proof`, the claim on the ended host the change takes the task from, as the proof of its
+/// end the change needs before its target starts.
+pub(crate) fn keep_fence(domain:&dyn Runtime,id:&str,proof:EndedHost){
+    domain.selection_changes().fences.lock_or_recover("the provider transition fences").insert(id.to_owned(),proof);
+}
 fn ensure_fence(domain:&dyn Runtime,plan:&Plan)->Result<(),DomainError>{
-    if domain.selection_changes().fences.lock_or_recover("the provider transition fences").contains_key(&plan.id){return Ok(())}
+    if domain.selection_changes().fences.lock_or_recover("the provider transition fences").contains_key(&plan.id) || source_never_hosted(domain,plan)?{return Ok(())}
     let retained=alondra_engine_ports::agent_host::of(domain.ports()).and_then(|hosts|hosts.claim(&plan.source.host_directory)).map_err(failure)?;
     let proof=match retained{Retained::Ended(proof)=>proof,Retained::Held=>return Err(failure("The source host still holds its native execution")),Retained::Absent=>return Err(failure("The source host fence is missing; its absence is not continuation proof"))};
     domain.selection_changes().fences.lock_or_recover("the provider transition fences").insert(plan.id.clone(),proof);
@@ -567,6 +732,20 @@ fn abort_for_ended_task(domain:&dyn Runtime,change:&Transition)->Result<(),Domai
     domain.selection_changes().fences.lock_or_recover("the provider transition fences").remove(&plan.id);
     Ok(())
 }
+/// Ends a change whose new execution already took its first input up: no observation of a host
+/// records it once that host is gone.
+fn settle_taken_up(domain:&dyn Runtime,change:&Transition)->Result<Option<Phase>,DomainError>{
+    let task=&change.plan.task;
+    let taken_up={
+        let read=domain.read();let state=read.state();
+        let lifecycle=state.lifecycle_of(task)?;
+        change.facts["input"].as_str().is_some_and(|input|state.took_up(task,input)).then(||lifecycle.execution().cloned().zip(lifecycle.cursor())).flatten()
+    };
+    let Some((execution,cursor))=taken_up else{return Ok(None)};
+    domain.own(scope(domain)?,|owner|owner.observe_provider_transition(&execution,cursor)).map_err(store_failure)?;
+    let finished=domain.store().lock_or_exit("the domain store").provider_transition_finished(&change.plan.id).map_err(failure)?;
+    Ok(finished.then_some(Phase::Done))
+}
 /// Whether the task is ending or ended, so no change may start a new agent for it.
 fn task_ending(domain:&dyn Runtime,task:&TaskId)->Result<bool,DomainError>{
     let read=domain.read();
@@ -583,7 +762,7 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
         if plan.kind==Kind::Model && plan.target_account!=plan.source.account{return Err(failure("The account and provider of this native session cannot change; create a new node"))}
         if plan.kind==Kind::Model && matches!(change.phase,Phase::SourceFenced|Phase::ContextReady|Phase::TargetAdmitted|Phase::Consumed){return Err(failure("Session transfer is disabled; the node keeps its original account and native history"))}
 
-        if (matches!(change.phase,Phase::Requested|Phase::Draining) || (plan.kind==Kind::Stage && matches!(change.phase,Phase::SourceFenced|Phase::ContextReady))) && task_ending(&**domain,task)?{
+        if (matches!(change.phase,Phase::Requested|Phase::Draining|Phase::TargetAdmitted|Phase::TargetReady) || (plan.kind==Kind::Stage && matches!(change.phase,Phase::SourceFenced|Phase::ContextReady))) && task_ending(&**domain,task)?{
             abort_for_ended_task(&**domain,&change)?;
             return Ok(Phase::Aborted)
         }
@@ -647,6 +826,10 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
                 let fences=domain.selection_changes().fences.lock_or_recover("the provider transition fences");
                 domain.own(scope(&**domain)?,|owner|owner.source_fenced(plan,fences.get(&plan.id).unwrap())).map_err(store_failure)?;
             }
+            Phase::SourceFenced if plan.resume_session.is_some()=>{
+                ensure_fence(&**domain,plan)?;
+                domain.own(scope(&**domain)?,|owner|owner.provider_transition_phase(&plan.id,Phase::SourceFenced,Phase::ContextReady,serde_json::to_value(resumed_context()).map_err(failure)?)).map_err(store_failure)?;
+            }
             Phase::SourceFenced=>{ensure_fence(&**domain,plan)?;prepare_context(&**domain,plan)?;}
             Phase::ContextReady=>{
                 ensure_fence(&**domain,plan)?;
@@ -674,7 +857,8 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
             Phase::TargetReady if change.facts["same_host"].as_bool()==Some(true)=>{phase(&**domain,&change,Phase::Done,change.facts.clone())?;return Ok(Phase::Done)}
             Phase::TargetAdmitted|Phase::TargetReady=>{
                 ensure_fence(&**domain,plan)?;
-                if let Some(agent)=domain.read().state().tasks.get(task).and_then(|task|task.agent_id.clone()) && !domain.owns_sdk_host(&agent){crate::sdk_owner::retake(&**domain,task.clone());}
+                if let Some(done)=settle_taken_up(&**domain,&change)?{return Ok(done)}
+                if let Some(agent)=domain.read().state().tasks.get(task).and_then(|task|task.agent_id.clone()) && !domain.owns_sdk_host(&agent) && !crate::sdk_owner::execution_in_hand(&**domain,task) && retake_due(&**domain,&plan.id){crate::sdk_owner::retake(&**domain,task.clone());}
                 return Ok(change.phase)
             }
             Phase::Consumed=>{phase(&**domain,&change,Phase::Done,change.facts.clone())?;}
@@ -695,15 +879,33 @@ pub async fn run(domain:Arc<dyn Runtime>){
     }
 }
 
+/// Whether the admitted change `plan` may ask for a host again: never before `RETAKE_PAUSE_MS` after
+/// its last ask, whatever woke the look. A due ask is recorded as made.
+fn retake_due(domain:&dyn Runtime,plan:&str)->bool{
+    let now=alondra_core::now_millis();
+    let mut retaken=domain.selection_changes().retaken.lock_or_recover("the retakes of admitted changes");
+    retaken.retain(|_,at|now.saturating_sub(*at)<RETAKE_PAUSE_MS);
+    if retaken.contains_key(plan){return false}
+    retaken.insert(plan.to_owned(),now);
+    true
+}
+
+/// Whether the change's new execution is admitted: the task runs there already, so what failed is
+/// its host, which the next look takes over again, and aborting would leave an execution nothing
+/// starts.
+fn target_admitted(domain:&dyn Runtime,task:&TaskId)->bool{
+    current(domain,task).ok().flatten().is_some_and(|change|matches!(change.phase,Phase::TargetAdmitted|Phase::TargetReady|Phase::Consumed))
+}
+
 /// One look at every selection change: each advances as far as it can, ends aborted when a step
 /// fails, and a task a move left waiting starts on its new account once it can.
 pub async fn pass(domain:&Arc<dyn Runtime>){
     release_finished_fences(&**domain);
     crate::spec_writes::note_settings(&**domain);
-    crate::spec_writes::write_due(&**domain);
+    crate::spec_writes::write_owed(&**domain).await;
     let owed:Vec<TaskId>={
         let read=domain.read();
-        read.state().tasks.values().filter(|task|task.stages.handover.as_ref().is_some_and(StageHandover::due) && task.specs.due().is_empty() && read.state().live_continuation(&task.id).is_none()).map(|task|task.id.clone()).collect()
+        read.state().tasks.values().filter(|task|task.stages.handover.as_ref().is_some_and(StageHandover::due) && !task.specs.being_written() && read.state().live_continuation(&task.id).is_none()).map(|task|task.id.clone()).collect()
     };
     for task in owed{
         if let Err(error)=request_stage(domain,&task){log!("the change of role of {task} could not start: {}",error.message);}
@@ -712,12 +914,22 @@ pub async fn pass(domain:&Arc<dyn Runtime>){
     for change in pending.unwrap_or_default(){
         if let Err(error)=advance(domain,&change.plan.task).await{
             log!("selection change of {} could not finish: {}",change.plan.task,error.message);
+            if target_admitted(&**domain,&change.plan.task){
+                log!("{} keeps its change: its new execution was admitted, so the next look takes it over again",change.plan.task);
+                continue
+            }
             if let Err(failed)=abort(&**domain,&change.plan.task,&error.message,REFUSED_STARTS.contains(&error.code.as_str()),error.code=="conflict"){log!("selection change of {} could not be aborted: {}",change.plan.task,failed.message);}
         }
     }
     let refused=domain.store().lock_or_exit("the domain store").refused_moves();
     for change in refused.unwrap_or_default(){
         if let Err(error)=retry_refused(&**domain,&change){log!("the refused start of {} could not be tried again: {}",change.plan.task,error.message);}
+    }
+    for (task,account) in waiting_to_go_on_elsewhere(&**domain,alondra_core::now_millis()){
+        match request_resume(&**domain,&task,account.clone()){
+            Ok(_)=>log!("{task} waits on its account's usage limit and would lose its prompt cache anyway: it goes on with account {} in the same session",account.wire_id()),
+            Err(error)=>log!("{task} could not go on with account {}: {}",account.wire_id(),error.message),
+        }
     }
     let moved=domain.store().lock_or_exit("the domain store").deferred_moves();
     for change in moved.unwrap_or_default(){
@@ -740,10 +952,18 @@ pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool,ow
     let Some(change)=current(domain,task)? else{return Ok(())};
     let plan=&change.plan;
     let reason:String=reason.chars().take(1900).collect();
+    let fresh_not_started=plan.kind==Kind::Refresh && plan.conversation_file.is_none()
+        && matches!(change.phase,Phase::Requested|Phase::Draining|Phase::SourceFenced|Phase::ContextReady);
+    let new_session_not_started=fresh_not_started && !own_records;
     domain.own(scope(domain)?,|owner|{
         if let Some(held)=owner.state().tasks.get(task).filter(|held|held.pending_selection.is_some()){
             let selection=if held.account_key()==plan.source.account{plan.source.selection.clone()}else{held.selection.clone()};
             let refused=(plan.kind==Kind::Move).then(||MoveRefused{account:plan.target_account.clone(),reason:reason.clone()});
+            if fresh_not_started{
+                if let Some(conversation)=owner.state().lifecycle_of(task).ok().and_then(|lifecycle|lifecycle.execution().map(|execution|execution.conversation().as_str().to_owned())){
+                    owner.stage_command(&Actor::System,&envelope(domain,&format!("{}-cancelled",plan.id),Command::RecordCancelledNewSession{task_id:task.clone(),conversation}),Attached::None)?;
+                }
+            }
             owner.stage_command(&Actor::System,&envelope(domain,&format!("{}-aborted",plan.id),Command::AbortTaskSelection{task_id:task.clone(),selection,refused}),Attached::None)?;
         }
         owner.release_context(&plan.id,task)?;
@@ -756,6 +976,7 @@ pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool,ow
         owner.provider_transition_phase(&plan.id,change.phase,Phase::Aborted,json!({"previous_phase":change.phase,"reason":reason}))
     }).map_err(store_failure)?;
     domain.selection_changes().fences.lock_or_recover("the provider transition fences").remove(&plan.id);
+    if new_session_not_started{crate::sdk_owner::new_session_cancelled(domain,task,&reason);}
     Ok(())
 }
 

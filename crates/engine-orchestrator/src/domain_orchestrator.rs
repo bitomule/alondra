@@ -194,6 +194,9 @@ mod recovery_decisions;
 #[path = "domain_orchestrator/tests/deadline.rs"]
 mod deadline_tests;
 #[cfg(test)]
+#[path = "domain_orchestrator/tests/account_wait.rs"]
+mod account_wait_tests;
+#[cfg(test)]
 #[path = "domain_orchestrator/tests/model.rs"]
 pub(crate) mod model_fixture;
 
@@ -532,7 +535,9 @@ impl Executor {
         if runtime.active_run.is_some() || runtime.retry_at.is_some_and(|at| at > now) {
             return Ok(());
         }
-        let selection = match crate::orchestrator_provider::selection(&*self.domain, &self.home, now) {
+        let conversation = runtime.conversation.as_ref().and_then(|conversation| alondra_core::accounts::AccountId::parse(&conversation.account).ok()
+            .map(|account| alondra_core::accounts::AccountKey::new(conversation.provider, account)));
+        let selection = match crate::orchestrator_provider::selection(&*self.domain, &self.home, conversation.as_ref(), now) {
             Ok(selection) => selection,
             Err(error) => {
                 if self.domain.engine().account_wait().wait_for(&error.message) { log!("orchestrator waits for account/model selection: {}", error.message); }
@@ -643,8 +648,10 @@ impl Executor {
         let spawned_domain = Arc::clone(&self.domain);
         let spawned_capability = capability.expose_for_child_environment().to_owned();
         let mark_spawned = move || {
-            update(&home, spawned_domain.orchestrator(), mark_host_started)?;
+            // Counted before the record says the host started: whoever reads that record is then
+            // sure nothing of this start is still to be counted, as the watchdog's measure needs.
             spawned_domain.note_orchestrator_progress();
+            update(&home, spawned_domain.orchestrator(), mark_host_started)?;
             spawned_domain.orchestrator().injected.spawned(&spawned_capability);
             Ok(())
         };
@@ -2247,7 +2254,7 @@ mod tests {
     fn a_native_billing_change_cannot_turn_a_selected_batch_into_automatic_paid_use() {
         let f=fixture();
         let domain=&f.executor.domain;
-        let selected=crate::orchestrator_provider::selection(&**domain,&f.executor.home,now_millis()).unwrap();
+        let selected=crate::orchestrator_provider::selection(&**domain,&f.executor.home,None,now_millis()).unwrap();
         let before=domain.state();
         let mut accounts=before.accounts.clone();
         accounts[0].billing=alondra_core::accounts::AccountBilling::PayPerUse;

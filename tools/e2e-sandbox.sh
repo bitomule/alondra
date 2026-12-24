@@ -1,4 +1,5 @@
 #!/bin/sh
+# implements: outside-world
 # Usage: tools/e2e-sandbox.sh <alondrad> <alondra> <alondra-relay> <alondra-sandbox>
 # Starts MACS throwaway alondrad daemons in the background, each with its own HOME, local port
 # and Mac service keys, plus a loopback relay and token issuer they and the synthetic phone use.
@@ -118,8 +119,11 @@ mkdir -p "$dir/bin" "$dir/issuer/public"
 : >"$dir/.alondra-sandbox"
 # A Unix socket's path fits in 104 bytes and a worktree's does not leave room, so the Macs' homes and
 # the fakes, which hold sockets, live in a short folder of their own that $dir links to.
-short=$(mktemp -d /private/tmp/asb.XXXXXX)
+# Under a test it is inside the test's own short folder and goes with the test; `sandbox` names $dir
+# so that `make reap-test-hosts` knows it is left behind once $dir is gone.
+short=$(mktemp -d "${ALONDRA_SHORT_TMPDIR:-/private/tmp}/asb.XXXXXX")
 printf '%s\n' "$short" >"$dir/short-root"
+printf '%s\n' "$(cd "$dir" && pwd -P)" >"$short/sandbox"
 for pair in "alondrad:$daemon" "alondra:$cli" "alondra-relay:$relay_bin" "alondra-sandbox:$tool_bin"; do
 	cp "${pair#*:}" "$dir/bin/${pair%%:*}"
 	chmod 755 "$dir/bin/${pair%%:*}"

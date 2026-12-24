@@ -133,7 +133,7 @@ fn a_previous_schema_moves_every_task_into_the_journal_and_every_task_reads_as_b
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     let after = store.load().unwrap();
     assert_eq!(after.tasks, before.tasks, "every task keeps its state, node, start and delivery");
-    assert_eq!(after.lifecycle_journal.keys().collect::<Vec<_>>(), after.tasks.keys().collect::<Vec<_>>(), "every task has a journal");
+    assert!(after.tasks.keys().all(|task| after.lifecycle_journal.contains_key(task)) && after.lifecycle_journal.len() == after.tasks.len(), "every task has a journal");
     assert_eq!(store.conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), SCHEMA_VERSION);
     assert!(!tables(&fixture.path()).contains(&"task_lifecycle_journal".to_owned()));
     let copy = lifecycle_migration::copy_path(&fixture.path().canonicalize().unwrap());
@@ -175,9 +175,12 @@ fn a_shape_the_migration_cannot_translate_changes_nothing_and_names_the_task() {
 fn a_journal_the_domain_kept_in_its_own_table_moves_as_it_is() {
     let (fixture, before) = every_shape();
     let mut kept = BTreeMap::new();
+    let mut expected = BTreeMap::new();
     for task in ["cancelled-node", "running", "review"] {
         let id = TaskId::from(task);
-        let records: Vec<LifecycleRecord> = before.lifecycle_journal[&id].iter().map(|record| match record {
+        let journal = before.lifecycle_journal.read(&id).unwrap();
+        expected.insert(id.clone(), journal.clone());
+        let records: Vec<LifecycleRecord> = journal.iter().map(|record| match record {
             LifecycleRecord::Drained { obligation: Drained::Execution { .. } } => LifecycleRecord::Drained {
                 obligation: Drained::Execution { instance: before.tasks[&id].agent_id.clone().unwrap().0 },
             },
@@ -190,7 +193,7 @@ fn a_journal_the_domain_kept_in_its_own_table_moves_as_it_is() {
     let after = store.load().unwrap();
     for task in ["cancelled-node", "running", "review"] {
         let id = TaskId::from(task);
-        assert_eq!(after.lifecycle_journal[&id], before.lifecycle_journal[&id], "{task}: its decisions come back, each execution with its own instance");
+        assert_eq!(after.lifecycle_journal.read(&id).unwrap(), expected[&id], "{task}: its decisions come back, each execution with its own instance");
     }
     assert_eq!(after.tasks, before.tasks);
 }
@@ -268,7 +271,7 @@ fn a_database_with_one_pr_per_task_keeps_its_prs_and_takes_more() {
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     run(&mut store, &node("node-running"), "first-pr", Command::RegisterPr {
         task_id: "running".into(), pr_id: "github.com/me/app#1".into(), host: "github.com".into(), repository: "me/app".into(), number: 1,
-        head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     let before = store.load().unwrap();
     drop(store);
@@ -287,7 +290,7 @@ fn a_database_with_one_pr_per_task_keeps_its_prs_and_takes_more() {
 
     run(&mut store, &node("node-running"), "second-pr", Command::RegisterPr {
         task_id: "running".into(), pr_id: "github.com/me/site#2".into(), host: "github.com".into(), repository: "me/site".into(), number: 2,
-        head: "fedcba9876543210".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: "fedcba9876543210".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     drop(store);
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();

@@ -1,3 +1,4 @@
+// implements: task-close
 //! The task worktrees Alondra makes, reopens and deletes with git, as the engine asks for them,
 //! and the values that travel with them.
 use alondra_core::options::WorktreesRoot;
@@ -25,6 +26,40 @@ pub enum WorktreeOrigin {
     /// The session was launched in it: the worktree of the node it replaced, or a folder the user
     /// gave, which can be a linked worktree too.
     LaunchedIn(PathBuf),
+}
+
+/// How the deleted work folder of a task was made again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Recreated {
+    /// On the task's branch, local or the remote's copy of it.
+    FromBranch,
+    /// On a new branch from the remote's default branch, named here, because the branch was gone.
+    FromBase(String),
+    /// It was there and no longer a worktree, and git still had its record: it holds all it held.
+    InPlace,
+}
+
+/// A worktree reported while git could not run, not yet the task's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unchecked {
+    pub path: String,
+    pub origin: alondra_domain_model::WorktreeOrigin,
+    pub branch: Option<String>,
+}
+
+/// Why a folder was not taken as a task's worktree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unregistrable {
+    /// It cannot be one.
+    Refused(String),
+    /// git could not run, so nothing is known of the folder: ask again.
+    GitUnavailable(String),
+}
+
+impl std::fmt::Display for Unregistrable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self { Self::Refused(why) | Self::GitUnavailable(why) => f.write_str(why) }
+    }
 }
 
 /// The folders a task's worktree can never be, whatever git says of them: the user's home and the
@@ -64,10 +99,18 @@ pub enum TaskWorktree {
 pub enum LaunchError {
     Workspace(String),
     Storage(String),
+    /// The remote could not be asked whether it holds the task's branch.
+    Remote(String),
 }
 impl std::fmt::Display for LaunchError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self { Self::Workspace(why) | Self::Storage(why) => f.write_str(why) }
+        match self { Self::Workspace(why) | Self::Storage(why) | Self::Remote(why) => f.write_str(why) }
+    }
+}
+impl LaunchError {
+    /// Whether git failed for want of room on the disk, which it reports only in its message.
+    pub fn ran_out_of_disk(&self) -> bool {
+        matches!(self, Self::Workspace(why) if why.contains("No space left on device"))
     }
 }
 impl From<String> for LaunchError { fn from(why: String) -> Self { Self::Workspace(why) } }
@@ -91,6 +134,32 @@ impl Workplace {
         }
     }
 
+}
+
+/// One move of a task's worktree, kept so that what names the old folder finds the new one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorktreeMove {
+    pub path: String,
+    pub moved_to: String,
+}
+
+fn rebased(dir: &str, from: &str, to: &str) -> Option<String> {
+    let inside = Path::new(dir).strip_prefix(from).ok()?;
+    Some(if inside.as_os_str().is_empty() { to.to_owned() } else { Path::new(to).join(inside).to_string_lossy().into_owned() })
+}
+
+/// Where the folder that was `dir` is now, after `moves`, oldest first.
+pub fn moved(dir: &str, moves: &[WorktreeMove]) -> String {
+    moves.iter().fold(dir.to_owned(), |dir, step| rebased(&dir, &step.path, &step.moved_to).unwrap_or(dir))
+}
+
+/// Where the folder that is `dir` now was before each of `moves`, the last one first.
+pub fn earlier(dir: &str, moves: &[WorktreeMove]) -> Vec<PathBuf> {
+    let mut at = dir.to_owned();
+    moves.iter().rev().filter_map(|step| {
+        at = rebased(&at, &step.moved_to, &step.path)?;
+        Some(PathBuf::from(&at))
+    }).collect()
 }
 
 /// The storage folder a worktree outside its repository was made in, recorded beside it.
@@ -128,6 +197,22 @@ impl SessionWorktrees for EveryProvider {
         made.dedup();
         made
     }
+
+    fn follow(&self, conversations: &Conversations<'_>, from: &Path, to: &Path) -> Result<(), String> {
+        let providers: Vec<_> = self.0.read().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
+        providers.iter().try_for_each(|provider| provider.follow(conversations, from, to))
+    }
+}
+
+/// The worktrees `task` alone has, or gets back, where Alondra keeps worktrees and not in the folder
+/// `root`: those that have to move there.
+pub fn to_move<'a>(state: &'a DomainState, task: &'a alondra_domain_model::Task, root: &'a WorktreesRoot, worktrees: &'a dyn Worktrees) -> impl Iterator<Item = (&'a String, &'a alondra_domain_model::TaskWorktree)> {
+    task.worktrees.iter().filter(move |(path, worktree)| {
+        let dir = Path::new(path.as_str());
+        matches!(worktree.end, None | Some(alondra_domain_model::WorktreeEnd::ReleasedWhileIdle)) && !dir.starts_with(&root.path)
+            && (dir.parent().is_some_and(|parent| parent.ends_with(".claude/worktrees")) || worktrees.stored(dir).is_some())
+            && state.worktree_held_by_other(path, &task.id).is_none()
+    })
 }
 
 /// The folder name of a task's worktree, from its id or title.
@@ -137,6 +222,14 @@ pub fn slug(name: &str) -> String {
     if slug.is_empty() { "node".into() } else { slug }
 }
 
+/// The name of a worktree Claude Code asks for, as it names its folder and branch: the `/` of a
+/// name in parts becomes `+`. `None` for a name that could leave the folder it goes in.
+pub fn subagent_name(name: &str) -> Option<String> {
+    let part = |part: &str| !part.is_empty() && part != "." && part != ".."
+        && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    (name.len() <= 100 && name.split('/').all(part)).then(|| name.replace('/', "+"))
+}
+
 /// One worktree git lists for a repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
@@ -144,6 +237,8 @@ pub struct Listed {
     pub branch: Option<String>,
     /// The repository's main checkout, which is never a task's.
     pub main: bool,
+    /// Locked by anyone, Alondra included.
+    pub locked: bool,
 }
 
 /// The work a worktree holds that is nowhere else.
@@ -166,6 +261,27 @@ impl Held {
     }
 }
 
+/// Where a worktree moves, and what is asked before it is copied and once its copy is proven.
+pub struct Relocation<'a> {
+    pub root: &'a WorktreesRoot,
+    /// The name of its folder there.
+    pub name: &'a str,
+    /// Why a copy of so many bytes cannot be made now, if it cannot.
+    pub room: &'a (dyn Fn(u64) -> Result<(), String> + Send + Sync),
+    /// Records the new path, with git already pointing at it. Refused, everything goes back.
+    pub record: &'a (dyn Fn(&Path) -> Result<(), String> + Send + Sync),
+}
+
+/// A worktree that moved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Relocated {
+    pub path: PathBuf,
+    /// The space its original took.
+    pub freed: u64,
+    /// Why its original could not be deleted, if it could not: `finish_relocation` tries again.
+    pub left: Option<String>,
+}
+
 /// What the engine asks of git and the disk about task worktrees.
 pub trait Worktrees: Send + Sync {
     /// The worktree a session works in.
@@ -175,7 +291,7 @@ pub trait Worktrees: Send + Sync {
     /// Where Claude Code puts the worktree of subagent `agent` of the node working in `own`.
     fn subagent_worktree(&self, own: &Path, agent: &str) -> Option<PathBuf>;
     /// Why `path` cannot be a task's worktree, if it cannot.
-    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), String>;
+    fn registrable(&self, path: &Path, protected: &Protected) -> Result<(), Unregistrable>;
     fn branch_in<'a>(&'a self, dir: &'a Path) -> Git<'a, Option<String>>;
     /// What the orchestrator reads of the worktree at `dir` with the case of a stopped node: its
     /// branch against its upstream, what is not committed and its last commits, or that it is no
@@ -208,10 +324,47 @@ pub trait Worktrees: Send + Sync {
     /// commits no remote has. A commit that is, or comes before, one of `saved` (the heads of
     /// merged pull requests) is saved.
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>>;
+    /// The work of its own the worktree at `top` holds: files no commit has, and commits the default
+    /// branch and every remote lack, its nested worktrees included; a detached HEAD counts as one.
+    fn own_work<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Held, String>>;
+    /// Whether the task worktree `dir` is, or lies inside of, is there and is no longer a worktree,
+    /// or was made again and still lacks files it held: `recreate` makes it whole. Always false for a
+    /// folder that is not where Alondra keeps task worktrees.
+    fn is_broken(&self, dir: &Path) -> bool;
+    /// Makes the work folder the open task whose id is `slug` recorded, its own or inherited, deleted
+    /// from `original` or broken there, again, on `branch` or else on the task's own. Every file a broken one holds is kept.
+    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<Recreated, LaunchError>>;
+    /// Makes a new work folder for the open task whose id is `slug` in place of `lost`, which cannot
+    /// be made again where it was: under `root`, on `branch` or else on the one the lost folder had.
+    fn replace<'a>(&'a self, lost: &'a Path, slug: &'a str, branch: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<(PathBuf, Recreated), LaunchError>>;
+    /// Makes the dedicated worktree volume the place for new worktrees when it exists and the
+    /// options in `home` name no folder, and gives that folder. None when there is no such volume.
+    fn adopt_volume<'a>(&'a self, _home: &'a Path) -> Git<'a, Result<Option<WorktreesRoot>, String>> {
+        Box::pin(async { Ok(None) })
+    }
+    /// Locks the worktree at `dir` for the open task `task`, so a cleanup tool cannot remove it
+    /// from under the task.
+    fn lock<'a>(&'a self, _dir: &'a Path, _task: &'a str) -> Git<'a, ()> {
+        Box::pin(async {})
+    }
+    /// Unlocks the worktree at `dir` when Alondra locked it: the task ended and the worktree is
+    /// removed, or left to the user.
+    fn unlock<'a>(&'a self, _dir: &'a Path) -> Git<'a, ()> {
+        Box::pin(async {})
+    }
+    /// Whether something other than Alondra locked the worktree at `dir`: it stays while it is.
+    fn locked_by_another(&self, _dir: &Path) -> bool {
+        false
+    }
     /// Deletes the linked worktree at `top`, wherever it is and as it is: never a main checkout.
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>>;
     /// Where a node launched in `cwd` works.
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>>;
+    /// Makes, or finds again, the worktree a subagent or `EnterWorktree` of `task` asked for as
+    /// `name` (a `subagent_name`) from `cwd`: `<root>/<repository>/<task>--<name>`, or without a
+    /// worktrees folder where Claude Code puts its own, `.claude/worktrees/<name>`; on branch
+    /// `worktree-<name>`, from the remote's default branch or, with `from_head`, from `cwd`'s commit.
+    fn isolate_subagent<'a>(&'a self, cwd: &'a Path, task: &'a str, name: &'a str, from_head: bool, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<PathBuf, LaunchError>>;
     /// The task's worktree reopened, and whether its original folder came back.
     fn reopen<'a>(&'a self, cwd: &'a Path, slug: &'a str, original: &'a Path, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<(Workplace, bool), LaunchError>>;
     /// The volume a launch will write.
@@ -219,6 +372,13 @@ pub trait Worktrees: Send + Sync {
     fn recovery_directory_matches<'a>(&'a self, cwd: &'a Path, original: &'a Path) -> Git<'a, bool>;
     /// The worktree Alondra chose for the node, which it may delete with it.
     fn chosen(&self, workplace: &Workplace) -> Option<PathBuf>;
+    /// Moves the worktree at `from`, with everything in it, to another worktrees folder. One that
+    /// fails leaves the original whole and where it was.
+    fn relocate<'a>(&'a self, from: &'a Path, relocation: &'a Relocation<'a>) -> Git<'a, Result<Relocated, String>>;
+    /// Deletes what is left at `from` of the worktree recorded at `to`.
+    fn finish_relocation<'a>(&'a self, from: &'a Path, to: &'a Path) -> Git<'a, Result<(), String>>;
+    /// Where the worktree that was at `from`, whose folder is gone, is made again under `root`.
+    fn relocated_place<'a>(&'a self, from: &'a Path, root: &'a WorktreesRoot, name: &'a str) -> Git<'a, Result<PathBuf, String>>;
     /// The storage record beside a worktree made outside its repository.
     fn stored(&self, worktree: &Path) -> Option<Repository>;
     /// Puts back the record of a worktree's storage folder.
@@ -254,7 +414,7 @@ impl WorktreeRules {
     }
 
     /// Why `path` cannot be a task's worktree, if it cannot.
-    pub fn registrable(&self, path: &Path) -> Result<(), String> {
+    pub fn registrable(&self, path: &Path) -> Result<(), Unregistrable> {
         self.ports.worktrees().registrable(path, &self.protected)
     }
 
@@ -290,3 +450,24 @@ Then call cleanup_done with task_id {task}, listing in discard the paths you giv
 are and closes the task once no worktree of it holds work no remote has.")
 }
 
+
+/// Where new worktrees go: the folder the options name, or else the dedicated volume when the Mac
+/// has one, which is then set up as that folder. Without either, none: new worktrees stay in their
+/// repository. A volume that exists but cannot be used is an error, never the repository.
+pub async fn root_for(worktrees: &dyn Worktrees, home: &Path, configured: Option<WorktreesRoot>) -> Result<Option<WorktreesRoot>, LaunchError> {
+    match configured {
+        Some(root) => Ok(Some(root)),
+        None => worktrees.adopt_volume(home).await.map_err(LaunchError::Storage),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_worktree_name_stays_one_folder() {
+        assert_eq!(super::subagent_name("fix/list-2.0").as_deref(), Some("fix+list-2.0"));
+        for name in ["", "..", "a/../b", "/abs", "a/", "with space", &"a".repeat(101)] {
+            assert_eq!(super::subagent_name(name), None, "{name:?}");
+        }
+    }
+}

@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 //! The user's edits of a task's proposed specs on its plan's card: each one is made on the
 //! proposal, read by the spec engine over the task's worktree, and kept only when the engine can
 //! read the result; a problem goes back next to the field it is about.
@@ -188,7 +189,7 @@ pub(crate) fn execute(
             Ok(json!({"protocol":alondra_view_model::VIEWS_PROTOCOL,"outcome":"applied","stamp":stamp,"revision":outcome.revision}))
         }
         Err(alondra_engine_ports::journal::StoreError::Domain(error)) => Ok(rejected(lang, field_of(&edit), &error.message)),
-        Err(alondra_engine_ports::journal::StoreError::Storage(error)) => Err(error.into()),
+        Err(alondra_engine_ports::journal::StoreError::Storage(error)) => Err(error),
     }
 }
 

@@ -4,11 +4,11 @@
   "view": "sidebar",
   "key": "sidebar",
   "client": "mac",
-  "version": "v79cdfa0cde3be2df",
+  "version": "vf2afc75c7faaa8f2",
   "cursor": "cursor-1",
   "status": {
-    "version": "ve05a78d6f4a543c6",
-    "summary": "5 pending · 1 in progress",
+    "version": "vcce27471134a8c96",
+    "summary": "1 in inbox · 0 working · 0 queued",
     "summary_parts": [
       {
         "id": "questions",
@@ -48,17 +48,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],
@@ -317,11 +312,11 @@
       "view": "card",
       "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
       "client": "mac",
-      "version": "va18f51842dbe58fd",
+      "version": "vaeaa277b267f0711",
       "cursor": "cursor-1",
       "title": "Choose the welcome copy",
       "status": {
-        "version": "vde20dbce9c06d482",
+        "version": "vc639bc370a5a1eed",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -362,17 +357,12 @@
           },
           {
             "id": "needs_you",
-            "label": "waiting for you",
+            "label": "in inbox",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "paused",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "waiting",
+            "id": "queued",
+            "label": "queued",
             "value": 0
           }
         ],
@@ -557,11 +547,11 @@
       "view": "card",
       "key": "card:8fa4034b-249e-4487-a89b-57de38c26372",
       "client": "mac",
-      "version": "v96f58272491757c8",
+      "version": "v152c8963a26d7db3",
       "cursor": "cursor-1",
       "title": "Ship the compact schedule editor with this beta?",
       "status": {
-        "version": "vde20dbce9c06d482",
+        "version": "vc639bc370a5a1eed",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -602,17 +592,12 @@
           },
           {
             "id": "needs_you",
-            "label": "waiting for you",
+            "label": "in inbox",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "paused",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "waiting",
+            "id": "queued",
+            "label": "queued",
             "value": 0
           }
         ],
@@ -767,11 +752,11 @@
       "view": "card",
       "key": "card:hf-weekly-2026-09-30",
       "client": "mac",
-      "version": "v363369115c7baa79",
+      "version": "v30144552a14de25b",
       "cursor": "cursor-1",
       "title": "Review the beta candidate",
       "status": {
-        "version": "vde20dbce9c06d482",
+        "version": "vc639bc370a5a1eed",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -812,17 +797,12 @@
           },
           {
             "id": "needs_you",
-            "label": "waiting for you",
+            "label": "in inbox",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "paused",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "waiting",
+            "id": "queued",
+            "label": "queued",
             "value": 0
           }
         ],
@@ -1004,19 +984,6 @@
                   "state": "pass"
                 }
               ]
-            }
-          ]
-        },
-        {
-          "id": "description",
-          "title": "Description",
-          "collapsed": false,
-          "items": [
-            {
-              "type": "markdown",
-              "text": "Replaces the long schedule form with a compact editor.\n\n- Repeat and time on one row\n- Launch options in a sheet",
-              "truncated": false,
-              "commentable": false
             }
           ]
         },

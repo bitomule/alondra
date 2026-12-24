@@ -42,14 +42,16 @@ public struct ActionFeature: Sendable {
         public var pendingAttachmentSubmit = false
         public var requiresAttachments = false
         public var handsOff = false
-        /// The Mac has not answered for a while; the send goes on retrying on its own.
-        public var stalled = false
+        /// What the connection says while a send is out; nil when nothing is being sent.
+        public var connection: ConnectionState?
+        /// The Mac has not answered long enough to be told so; the send goes on retrying on its own.
+        public var stalled: Bool { inFlight && connection?.isUnreachable == true }
         /// The actions answer a card of the queue: one the Mac no longer has says so.
         public var answersCard = false
         public var dataEpoch: String {
             didSet {
                 guard dataEpoch != oldValue else { return }
-                pending = nil; inFlight = false; unsure = nil; stalled = false
+                pending = nil; inFlight = false; unsure = nil; connection = nil
                 stamp = nil; error = nil; confirmation = nil; changed = nil; formReplacement = nil
                 if !modelFields.isEmpty { modelFormAvailable = false }
                 pendingAttachmentSubmit = false
@@ -172,11 +174,8 @@ public struct ActionFeature: Sendable {
         case dismiss
         /// The person closed the notice that something changed; what they were answering stays open.
         case dismissChanged
-        /// The send for this command got no answer in time: the card says so and keeps retrying.
-        case stalled(String)
-        /// The Mac has not confirmed the send within `ViewsClient.giveUpAfter`: what was written comes back to
-        /// the text box with the reason, and sending it again reuses its command.
-        case gaveUp(String)
+        /// The connection changed while a send is out.
+        case connectionChanged(ConnectionState)
         /// The person asked to try again now instead of waiting for the next retry.
         case retryNow
         case delegate(Delegate)
@@ -199,7 +198,6 @@ public struct ActionFeature: Sendable {
     }
 
     private struct StallID: Hashable { let nonce: String }
-    private struct GiveUpID: Hashable { let nonce: String }
 
     public init() {}
 
@@ -215,7 +213,7 @@ public struct ActionFeature: Sendable {
                 state.comments = []; state.fields = [:]; state.modelFields = []; state.modelFormAvailable = true; state.formReplacement = nil; state.confirmation = nil
                 state.requestedForm = nil; state.content = [:]
                 state.pending = nil; state.inFlight = false; state.stamp = nil
-                state.error = nil; state.fieldError = nil; state.changed = nil; state.stalled = false
+                state.error = nil; state.fieldError = nil; state.changed = nil
                 state.pendingAttachmentSubmit = false
                 state.attachmentPicker = AttachmentFeature.State()
                 return .none
@@ -226,7 +224,7 @@ public struct ActionFeature: Sendable {
                 state.comments = []; state.fields = fields; state.modelFields = modelFields; state.modelFormAvailable = true; state.formReplacement = nil; state.confirmation = nil
                 state.requestedForm = nil; state.content = [:]
                 state.pending = nil; state.inFlight = false; state.stamp = nil
-                state.error = nil; state.fieldError = nil; state.changed = nil; state.stalled = false
+                state.error = nil; state.fieldError = nil; state.changed = nil
                 state.pendingAttachmentSubmit = false
                 state.requiresAttachments = value.attachments || requiresAttachments
                 state.attachmentPicker = AttachmentFeature.State()
@@ -360,20 +358,9 @@ public struct ActionFeature: Sendable {
                 state.unsure = failure == .unsure ? request : nil
                 let draftStaysInTextBox = failure.keepsDraft && !state.text.isEmpty
                 return .merge(stall, draftStaysInTextBox ? .none : .send(.delegate(.failed(failure.message))))
-            case let .gaveUp(commandID):
-                guard state.inFlight, !state.handsOff, let pending = state.pending,
-                      ActionRequest.deliveryNonce(pending.commandId) == ActionRequest.deliveryNonce(commandID) else { return .none }
-                let stall = stopStall(&state)
-                state.inFlight = false
-                state.pending = nil
-                state.stamp = nil
-                state.unsure = pending
-                state.error = SendFailure.unsure.message
-                return .merge(stall, .cancel(id: DeliveryID(commandID: pending.commandId)))
-            case let .stalled(commandID):
-                guard state.inFlight, let pending = state.pending,
-                      ActionRequest.deliveryNonce(pending.commandId) == ActionRequest.deliveryNonce(commandID) else { return .none }
-                state.stalled = true
+            case let .connectionChanged(connection):
+                guard state.inFlight else { return .none }
+                state.connection = connection
                 return .none
             case .retryNow:
                 return .run { [viewsClient] _ in await viewsClient.retryNow() }
@@ -421,28 +408,17 @@ public struct ActionFeature: Sendable {
         }
     }
 
-    private func giveUpTimer(_ request: ActionRequest) -> Effect<Action> {
-        .run { [viewsClient] send in
-            guard let delay = viewsClient.giveUpAfter() else { return }
-            try await Task.sleep(for: delay)
-            await send(.gaveUp(request.commandId))
-        }
-        .cancellable(id: GiveUpID(nonce: ActionRequest.deliveryNonce(request.commandId)), cancelInFlight: true)
-    }
-
     private func stopStall(_ state: inout State) -> Effect<Action> {
-        state.stalled = false
+        state.connection = nil
         guard let pending = state.pending else { return .none }
-        let nonce = ActionRequest.deliveryNonce(pending.commandId)
-        return .merge(.cancel(id: StallID(nonce: nonce)), .cancel(id: GiveUpID(nonce: nonce)))
+        return .cancel(id: StallID(nonce: ActionRequest.deliveryNonce(pending.commandId)))
     }
 
-    /// A send the Mac has not answered after a while says so on the card, and goes on retrying.
-    private func stallTimer(_ request: ActionRequest) -> Effect<Action> {
+    /// While a send is out, the card follows what the connection says: it tells the person only once
+    /// the Mac has been out of reach long enough for the connection to say so.
+    private func watchConnection(_ request: ActionRequest) -> Effect<Action> {
         .run { [viewsClient] send in
-            guard let delay = viewsClient.stallAfter() else { return }
-            try await Task.sleep(for: delay)
-            await send(.stalled(request.commandId))
+            for await connection in await viewsClient.connection() { await send(.connectionChanged(connection)) }
         }
         .cancellable(id: StallID(nonce: ActionRequest.deliveryNonce(request.commandId)), cancelInFlight: true)
     }
@@ -457,7 +433,7 @@ public struct ActionFeature: Sendable {
         state.stamp = nil
         state.pending = request
         state.inFlight = true
-        state.stalled = false
+        state.connection = nil
         let preparation = Effect<Action>.run { [viewsClient] send in
             do {
                 let prepared = try await viewsClient.prepare(request)
@@ -469,8 +445,8 @@ public struct ActionFeature: Sendable {
             }
         }
         .cancellable(id: DeliveryID(commandID: request.commandId))
-        if state.handsOff { return .merge(stallTimer(request), preparation) }
-        return .merge(.send(.sending(request)), stallTimer(request), giveUpTimer(request), preparation)
+        if state.handsOff { return .merge(watchConnection(request), preparation) }
+        return .merge(.send(.sending(request)), watchConnection(request), preparation)
     }
 
     private func deliver(_ request: ActionRequest) -> Effect<Action> {

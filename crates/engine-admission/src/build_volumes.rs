@@ -1,3 +1,4 @@
+// implements: disk-gate
 //! The volumes besides the Mac's own that each task writes to, and which of them is low. They come
 //! from the folders where the task writes (its project's checkout, the worktrees of the project's
 //! open tasks and the chosen worktrees folder), from where the links of that checkout and those
@@ -195,6 +196,12 @@ impl Readings {
         let own = self.own.get_or_insert_with(|| disk.volume(Path::new(BOOT_DATA)).or_else(|| disk.volume(Path::new("/"))).map(|volume| volume.mount)).clone();
         let mut found: Vec<LowVolume> = vec![];
         for via in paths {
+            if let Some(mount) = disk.unmounted(&via) {
+                if !found.iter().any(|low| low.mount == mount) {
+                    found.push(LowVolume { name: Volume { mount: mount.clone(), space: Space { free: 0, purgeable: 0, total: 0 } }.name(), mount, via, space: Space { free: 0, purgeable: 0, total: 0 } });
+                }
+                continue;
+            }
             let Some(volume) = self.volumes.entry(via.clone()).or_insert_with(|| disk.volume(&via)).clone() else { continue };
             if own.as_ref() == Some(&volume.mount) || found.iter().any(|low| low.mount == volume.mount) {
                 continue;

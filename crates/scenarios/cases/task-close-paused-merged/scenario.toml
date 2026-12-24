@@ -1,3 +1,4 @@
+# implements: task-close
 name = "a paused task whose pull request is merged outside Alondra ends as done and its worktree is removed"
 max_virtual = "2h"
 

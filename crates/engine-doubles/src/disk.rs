@@ -1,7 +1,7 @@
 //! The disk of a test: every folder is on the Mac's own disk, with the room a test gives it, but
 //! those a test puts on another volume or links to one. No disk of the Mac is read.
 use alondra_engine_ports::disk::{Disk, Space, Volume};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -23,12 +23,13 @@ struct State {
     volumes: BTreeMap<PathBuf, Option<Space>>,
     /// Each link and where it leads.
     links: BTreeMap<PathBuf, PathBuf>,
+    unmounted: BTreeSet<PathBuf>,
     links_read: BTreeMap<PathBuf, usize>,
 }
 
 impl Default for Disks {
     fn default() -> Self {
-        Self { state: Mutex::new(State { own: ROOMY, volumes: BTreeMap::new(), links: BTreeMap::new(), links_read: BTreeMap::new() }) }
+        Self { state: Mutex::new(State { own: ROOMY, volumes: BTreeMap::new(), links: BTreeMap::new(), unmounted: BTreeSet::new(), links_read: BTreeMap::new() }) }
     }
 }
 
@@ -50,6 +51,16 @@ impl Disks {
     /// The volume mounted at `mount` cannot be read from now on.
     pub fn unreadable(&self, mount: impl Into<PathBuf>) {
         self.state().volumes.insert(mount.into(), None);
+    }
+
+    /// The volume mounted at `mount` is not mounted from now on: its paths have no room.
+    pub fn unmount(&self, mount: impl Into<PathBuf>) {
+        self.state().unmounted.insert(mount.into());
+    }
+
+    /// The volume mounted at `mount` is mounted again.
+    pub fn mount(&self, mount: impl Into<PathBuf>) {
+        self.state().unmounted.remove(&mount.into());
     }
 
     /// `link` is a link that leads to `target` from now on.
@@ -76,6 +87,10 @@ impl Disk for Disks {
             Some((mount, space)) => space.map(|space| Volume { mount: mount.clone(), space }),
             None => path.is_absolute().then(|| Volume { mount: OWN_MOUNT.into(), space: state.own }),
         }
+    }
+
+    fn unmounted(&self, path: &Path) -> Option<PathBuf> {
+        self.state().unmounted.iter().find(|mount| path.starts_with(mount)).cloned()
     }
 
     fn links(&self, folder: &Path) -> Vec<PathBuf> {

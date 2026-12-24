@@ -1,3 +1,4 @@
+// implements: task-lists
 import Foundation
 
 /// Infrastructure capability implemented by the durable Data coordinator. Product callers use
@@ -169,11 +170,12 @@ public struct APIRequest: Sendable, Equatable {
             "accounts", "metrics"].contains(key) {
             return true
         }
-        let named = ["card", "document", "pull_request", "task", "request", "node", "schedule", "model_profile", "task_selection", "task_specs"]
+        let named = ["card", "document", "pull_request", "task", "request", "node", "schedule", "model_profile", "task_selection", "task_specs", "delivery_spec"]
         guard let colon = key.firstIndex(of: ":"), named.contains(String(key[..<colon])) else { return false }
         let id = String(key[key.index(after: colon)...])
-        // A spec editor's key goes on past the task: `task_specs:<task>:scenario:<scenario>`.
-        let ids = key[..<colon] == "task_specs" ? id.split(separator: ":", omittingEmptySubsequences: false).map(String.init) : [id]
+        // A spec editor's key goes on past the task: `task_specs:<task>:scenario:<scenario>`, and a
+        // delivery's spec past its card: `delivery_spec:<card>:<spec>`.
+        let ids = ["task_specs", "delivery_spec"].contains(key[..<colon]) ? id.split(separator: ":", omittingEmptySubsequences: false).map(String.init) : [id]
         return ids.allSatisfy(validViewID)
     }
 
@@ -251,7 +253,7 @@ public struct APIRequest: Sendable, Equatable {
             return extra.isEmpty || (extra.count == 1 && extra["focus"].map(validViewID) == true)
         case "tasks":
             if extra.isEmpty { return true }
-            guard extra.count == 2, let section = extra["section"], ["active", "finished"].contains(section),
+            guard extra.count == 2, let section = extra["section"], ["active", "finished", "cancelled"].contains(section),
                   let after = extra["after"], UInt(after) != nil else { return false }
             return true
         case "new_request", "schedule:new":

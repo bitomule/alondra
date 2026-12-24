@@ -71,6 +71,17 @@ final class OutcomeStyleTests: XCTestCase {
                        "This changed while you were looking. It’s updated now; try again.")
     }
 
+    /// A refusal that can never work says why, in the Mac's words when it gave them, and never offers
+    /// to try again; one that clears by itself is retried by the app and never reaches the person.
+    func testADefinitiveRefusalShowsItsRealReasonWithoutAnInvitationToTryAgain() {
+        let gone = SendFailure(APIError.server(status: 404, kind: nil, detail: nil, reasons: []))
+        XCTAssertEqual(gone.message, "This no longer exists on your Mac. Nothing changed.")
+        XCTAssertFalse(gone.keepsDraft)
+        XCTAssertEqual(SendFailure(APIError.forbidden(kind: "read_only", detail: "This task is read-only.", reasons: [])).message,
+                       "This task is read-only.")
+        XCTAssertFalse(gone.message.localizedCaseInsensitiveContains("try again"), gone.message)
+    }
+
     func testUnknownOutcomesNeverPromiseNothingChangedOrExposeWireCodes() {
         for status in [200, 401, 403, 404, 409, 410, 422, 503] {
             for reason in ["interrupted", "unrecorded", "changed", "expired", "data_reset", "unavailable", "not_found", "future_reason"] {
@@ -85,7 +96,7 @@ final class OutcomeStyleTests: XCTestCase {
     func testAStalledSendSaysTheMacIsStillDoingIt() {
         var state = ActionFeature.State(dataEpoch: "epoch", client: .ios, lang: "en")
         state.inFlight = true
-        state.stalled = true
+        state.connection = .unreachable(.macNotAnswering)
         state.stamp = "Sent"
         XCTAssertEqual(state.stallNotice, "Your Mac is still doing this · Retrying…")
     }

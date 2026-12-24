@@ -1,3 +1,4 @@
+// implements: task-flow
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -162,6 +163,15 @@ pub enum Command {
         agent_id: AgentId,
         text: String,
     },
+    /// What the admission gate's last look holds each waiting turn for; a task left out is held for
+    /// nothing.
+    RecordTurnHolds {
+        holds: BTreeMap<TaskId, crate::running_reason::TurnHold>,
+    },
+    /// More tasks work than the limit: these give the slot they own back, unless they work again.
+    ReturnSlots {
+        task_ids: BTreeSet<TaskId>,
+    },
     /// Whether the Mac's disk has less room than one more build needs, as the daemon measured it.
     RecordDiskRoom {
         short: bool,
@@ -209,6 +219,13 @@ pub enum Command {
         task_id: TaskId,
         tasks: BTreeSet<TaskId>,
     },
+    /// The assigned node hands Alondra 1 to 4 commands to run in its task's worktree, and is told
+    /// once how all of them ended. `interaction_id` names the call: sent again, it runs nothing more.
+    RunCommands {
+        task_id: TaskId,
+        interaction_id: String,
+        commands: Vec<crate::command_runs::CommandToRun>,
+    },
     SetDependencies {
         task_id: TaskId,
         dependencies: BTreeSet<TaskId>,
@@ -241,6 +258,35 @@ pub enum Command {
     },
     ResumeQueuedTask {
         task_id: TaskId,
+    },
+    /// A host of the task started: the task has this one from now on.
+    RecordHostStarted {
+        task_id: TaskId,
+        incarnation: crate::slot::HostIncarnation,
+    },
+    RecordHostExited {
+        task_id: TaskId,
+        incarnation: crate::slot::HostIncarnation,
+    },
+    /// The admission gate gives a queued task a working slot: it is its own from this revision.
+    GrantSlot {
+        task_id: TaskId,
+    },
+    /// The gate saw a turn of these tasks waiting at `at`.
+    StampQueued {
+        task_ids: BTreeSet<TaskId>,
+        at: Millis,
+    },
+    /// Alondra started: the hosts still alive, by task, and the tasks whose host's process still
+    /// exists with no owner attached to it; every other one is recorded dead, and no task loses its slot.
+    ReconcileHosts {
+        alive: BTreeMap<TaskId, crate::slot::HostIncarnation>,
+        #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+        unknown: BTreeSet<TaskId>,
+    },
+    /// When each task started waiting for its turn, as a gate of an older version recorded it.
+    ImportQueueTimes {
+        since: BTreeMap<TaskId, Millis>,
     },
     /// What the final delivery of a task that blocks others concluded about them.
     RecordVerdict {
@@ -306,6 +352,25 @@ pub enum Command {
         /// The language the author declares every question is written in.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         language: Option<alondra_foundation::Lang>,
+    },
+    /// The validator asks the user for a judgment only a person can give: `judges` names the check
+    /// of its round. Alondra writes the card from the rule and its evidence, and fills `asked` and
+    /// `head` from its own reading of the commit; whatever the agent sends there is replaced.
+    AskJudgment {
+        interaction_id: InteractionId,
+        scope: Scope,
+        judges: String,
+        blocking: bool,
+        #[serde(default)]
+        why: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<alondra_foundation::Lang>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replaces: Option<InteractionId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asked: Option<crate::person_judgment::JudgedRule>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<String>,
     },
     /// The same for a Claude Code AskUserQuestion with several questions, held for its answers.
     HoldQuestions {
@@ -410,6 +475,10 @@ pub enum Command {
         /// The branch the PR comes from, only a hint: the first good read of GitHub gives it too.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
+        /// The task's worktree of the PR's repository, which the node made itself: Alondra checks
+        /// it with git before the command runs and records it as the task's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktree: Option<String>,
     },
     /// GitHub has this PR open for the branch of one of the task's worktrees: Alondra keeps it
     /// until GitHub says what it is. A command's text or output never notes a PR.
@@ -516,6 +585,12 @@ pub enum Command {
         pr_id: PrId,
         head: String,
         verdict: crate::MergeVerdict,
+    },
+    /// What the provider says of the checks of a pull request at `head`.
+    ObservePrChecks {
+        pr_id: PrId,
+        head: String,
+        run: crate::ChecksRun,
     },
     /// Alondra is about to push `to_head` to the branch of `pr_id`, which is at `from_head`.
     RecordBranchRefresh {
@@ -628,6 +703,13 @@ pub enum Command {
         task_id: TaskId,
         path: String,
         end: WorktreeEnd,
+    },
+    /// The worktree of the task at `path` is at `to` now, with everything it held: Alondra moved it
+    /// while no node had the task. One released while idle comes back at `to`.
+    MoveTaskWorktree {
+        task_id: TaskId,
+        path: String,
+        to: String,
     },
     /// The node says it is still working on something after its PR merged (a deploy, a release);
     /// Alondra does not close its session while it says so. No reason ends it. `waits_for` names
@@ -759,6 +841,10 @@ pub enum Command {
         /// end says nothing about whether the session can go on.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         by_alondra: bool,
+        /// How it ended, counted among the task's failures in a row; absent for a host whose end
+        /// Alondra or the user asked for.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end: Option<crate::HostEnd>,
     },
     /// `input`, told `text`, was handed to the Task's SDK host of `generation`, which ended before
     /// it showed the input was read. When a host that resumes the same Claude session takes its
@@ -775,10 +861,13 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         by_alondra: bool,
     },
-    /// The Task's SDK execution could not be taken over and has no host to run on: `reason` says
-    /// why. Its card offers to try again or to cancel the Task. `quiet`: the user was already told
-    /// of this outage, so the card opens without a push.
     ReconcileRecoveryCards { task_id: TaskId },
+    /// Alondra started as `release`: a task another release could not start tries once more, and
+    /// the cards that release left about a host it lost close with their tasks going on.
+    RecoverStoppedTasks { release: String },
+    /// The Task's SDK execution could not be taken over and has no host to run on: `reason` says
+    /// why. It counts as a start that failed; only an account that is not signed in (`signed_out`)
+    /// puts a card. `quiet`: the user was already told of this outage, so the card opens without a push.
     RecordHostLost {
         task_id: TaskId,
         reason: String,
@@ -792,6 +881,12 @@ pub enum Command {
         /// Task runs on another node, or on none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         node: Option<AgentId>,
+        /// Why trying again would repeat the failure, when Alondra knows.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<crate::HostLostCause>,
+        /// The release of Alondra whose takeover failed.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        release: String,
     },
     /// Claude will never read `input`, told `text`, handed to the Task's SDK host of `generation`:
     /// it leaves what the Task waits on and a card asks the user whether to send it again.
@@ -896,7 +991,13 @@ pub enum Command {
     /// the same account takes the task over from its record, and the task keeps why.
     RecordFreshSession {
         task_id: TaskId,
-        cause: alondra_core::claude_account::MissingHistory,
+        cause: crate::FreshSessionCause,
+    },
+    /// The new session just asked for in place of the session of `conversation`, whose cause the task
+    /// holds as `fresh_session`, was cancelled before any host started in it.
+    RecordCancelledNewSession {
+        task_id: TaskId,
+        conversation: String,
     },
     /// The orchestrator's choice of stages for the task, recorded as its first node starts: with
     /// stages, the selection each role starts with, apart from the task's own.
@@ -906,6 +1007,12 @@ pub enum Command {
         reason: String,
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         selections: std::collections::BTreeMap<crate::ExecutionRole, alondra_core::model_selection::TaskSelection>,
+    },
+    /// The exact model the node `agent` reports running the task on, kept on its latest execution.
+    RecordRunModel {
+        task_id: TaskId,
+        agent: AgentId,
+        model: String,
     },
     /// Alondra starts, as `transition`, the change of role the staged task owes: its selection
     /// becomes the next role's, and `pending` names the account and model the new execution
@@ -976,6 +1083,12 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         problem: Option<crate::SpecProblem>,
     },
+    /// Alondra could not write the approved specs of the task into its worktree: it tries again, and
+    /// its node hears why meanwhile.
+    RecordSpecsUnwritten {
+        task_id: TaskId,
+        reason: String,
+    },
     /// Alondra wrote these approved spec files into the task's worktree: path and fingerprint of
     /// what it wrote.
     RecordSpecsWritten {
@@ -995,6 +1108,9 @@ pub enum Command {
         files: Vec<crate::SpecFile>,
         #[serde(default)]
         check: crate::SpecCheck,
+        /// What the change means for a person; a change that alters a file needs it.
+        #[serde(default)]
+        summary: Option<crate::spec_summary::SpecSummary>,
     },
     /// The author proposes a lasting decision on a card of its own. Alondra fills `files` (the
     /// decision and those it supersedes) and `check`.
@@ -1005,11 +1121,15 @@ pub enum Command {
         files: crate::SpecFiles,
         #[serde(default)]
         check: crate::SpecCheck,
+        #[serde(default)]
+        summary: Option<crate::spec_summary::SpecSummary>,
     },
     /// The implementer of a task in stages says its work is ready to validate. Alondra fills
     /// `head` (the commit of its worktree), `items` (what the spec engine lists as not validated on
-    /// it, at the fingerprints Alondra read) and `scope` (files the branch changed outside the
-    /// task's components); whatever the agent sends there is replaced.
+    /// it, at the fingerprints Alondra read), `scope` (files the branch changed outside the
+    /// task's components) and `unpassed` (the suites, `<component>/<suite>`, whose ledger entry on
+    /// that commit holds no pass at their current fingerprint); whatever the agent sends there is
+    /// replaced.
     ReadyForValidation {
         task_id: TaskId,
         #[serde(default)]
@@ -1018,6 +1138,8 @@ pub enum Command {
         items: Vec<crate::ValidationItem>,
         #[serde(default)]
         scope: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        unpassed: Vec<String>,
     },
     /// The validator records what one validation found. Alondra fills `inputs` with the
     /// fingerprint it reads of the subject on the commit the round validates, and `listed` with
@@ -1039,6 +1161,21 @@ pub enum Command {
         inputs: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         listed: Option<Vec<crate::ValidationItem>>,
+        /// The commit Alondra read `inputs` and `listed` on when it is not the round's: the
+        /// validator's worktree brought in only its base and ledgers since, so the round follows it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<String>,
+    },
+    /// The validator records the results of several validations in one call: all of them or none.
+    /// Alondra fills each result's `inputs` with the fingerprint it reads of its subject on the
+    /// commit the round validates, from one reading of that commit.
+    RecordValidations {
+        task_id: TaskId,
+        results: Vec<crate::ValidationResult>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        listed: Option<Vec<crate::ValidationItem>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<String>,
     },
     /// The validator ends its round without delivering: what failed goes back to the implementer,
     /// what it could not run to a new validator.
@@ -1113,8 +1250,67 @@ pub enum Command {
         task_id: TaskId,
         generation: u64,
     },
+    /// The commands `commands` the node's host ran in process groups of their own were ended `at`
+    /// the time named, and the history of the task keeps which.
+    RecordCommandsStopped {
+        task_id: TaskId,
+        at: StoppedAtRecord,
+        commands: Vec<String>,
+    },
+    /// Alondra's run `boot` started command `index` of the node's call `run`.
+    RecordCommandStarted {
+        task_id: TaskId,
+        run: String,
+        index: usize,
+        boot: String,
+        at_ms: i64,
+    },
+    /// Command `index` of the node's call `run` ended.
+    RecordCommandEnded {
+        task_id: TaskId,
+        run: String,
+        index: usize,
+        end: crate::command_runs::CommandEnd,
+    },
     /// A host that resumes the released session of `generation` takes over.
     RecordHostRetaken {
+        task_id: TaskId,
+        generation: u64,
+        /// How a host that resumed it before ended, when it failed with nothing heard from it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end: Option<crate::HostEnd>,
+    },
+    /// The provider of the Task's SDK execution of `generation` reported `evidence` that Alondra
+    /// could not apply.
+    RecordUnappliedEvidence {
+        task_id: TaskId,
+        generation: u64,
+        evidence: UnappliedEvidence,
+    },
+    /// The host of the Task's SDK execution of `generation` reported its own state. `handed` is the
+    /// text of the input the lifecycle waits for that host to read, when the store handed it.
+    RecordHostState {
+        task_id: TaskId,
+        generation: u64,
+        state: HostReport,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handed: Option<String>,
+    },
+    /// The owner of the Task's SDK execution of `generation` ended with nobody holding it: a
+    /// panic of its thread or a stop no one recorded.
+    RecordOwnerEnded {
+        task_id: TaskId,
+        generation: u64,
+        cause: OwnerEndCause,
+    },
+    /// The host of the Task's SDK execution of `generation` did not take the forced stop of its
+    /// turn: its control was refused, or its handoff is uncertain.
+    RecordForceUnapplied {
+        task_id: TaskId,
+        generation: u64,
+    },
+    /// The provider of the Task's SDK execution of `generation` said it is idle.
+    RecordProviderIdle {
         task_id: TaskId,
         generation: u64,
     },

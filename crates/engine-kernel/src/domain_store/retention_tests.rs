@@ -128,13 +128,13 @@ fn a_command_older_than_a_week_keeps_its_revision_and_time_and_loses_its_body_an
     let clock_before = clock(&mut store, now);
     assert_eq!(receipts(&store.conn), ["agent", "present", "request", "task"]);
 
-    assert_eq!(drain(&mut store, now, 1), [0, 3, 0, 0, 0, 0, 0, 0], "three week-old commands, one row per pass");
+    assert_eq!(drain(&mut store, now, 1), [0, 3, 0, 0, 0, 0, 0, 0, 0], "three week-old commands, one row per pass");
 
     assert_eq!(bodies(&store.conn), [today], "only today's command keeps its body");
     assert_eq!(receipts(&store.conn), ["present"]);
     assert_eq!(audit(&store.conn), rows);
     assert_eq!(clock(&mut store, now), clock_before);
-    assert_eq!(drain(&mut store, now, 1), [0, 0, 0, 0, 0, 0, 0, 0], "a second run finds nothing left");
+    assert_eq!(drain(&mut store, now, 1), [0, 0, 0, 0, 0, 0, 0, 0, 0], "a second run finds nothing left");
     store.integrity_check().unwrap();
     drop(store);
     let mut reopened = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
@@ -186,11 +186,11 @@ fn a_receipt_written_before_receipts_carried_a_time_lasts_a_week_from_the_first_
         [],
     ).unwrap();
 
-    assert_eq!(drain(&mut store, now, 256), [0, 3, 1, 0, 0, 0, 0, 0]);
+    assert_eq!(drain(&mut store, now, 256), [0, 3, 1, 0, 0, 0, 0, 0, 0]);
     assert!(receipts(&store.conn).contains(&"unchanged".to_string()));
-    assert_eq!(drain(&mut store, now + WINDOW_MS, 256), [0, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(drain(&mut store, now + WINDOW_MS, 256), [0, 0, 0, 0, 0, 0, 0, 0, 0]);
     assert!(receipts(&store.conn).contains(&"unchanged".to_string()));
-    assert_eq!(drain(&mut store, now + WINDOW_MS + 1, 256), [0, 1, 0, 1, 0, 0, 0, 0], "today's command and the dated receipt");
+    assert_eq!(drain(&mut store, now + WINDOW_MS + 1, 256), [0, 1, 0, 1, 0, 0, 0, 0, 0], "today's command and the dated receipt");
     assert!(!receipts(&store.conn).contains(&"unchanged".to_string()));
 }
 
@@ -214,7 +214,7 @@ fn the_daemon_runs_every_policy_and_gives_the_disk_every_page_it_freed() {
     }
 
     let names: Vec<_> = POLICIES.iter().map(|policy| policy.name).collect();
-    assert_eq!(retained.tables, names.into_iter().zip([0, 3, 0, 0, 0, 0, 0, 0]).collect::<Vec<_>>());
+    assert_eq!(retained.tables, names.into_iter().zip([0, 3, 0, 0, 0, 0, 0, 0, 0]).collect::<Vec<_>>());
     let observer = Connection::open(fixture.path()).unwrap();
     assert_eq!(pages(&observer, "freelist_count"), 0, "every freed page goes back");
     assert!(pages(&observer, "page_count") < before - 40, "{} pages, {before} before", pages(&observer, "page_count"));
@@ -260,7 +260,7 @@ fn a_store_of_the_previous_release_opens_into_the_schema_of_a_new_one_with_its_r
     assert_eq!(schema(&store.conn), schema(&Connection::open(fresh.path()).unwrap()));
     assert_eq!((audit(&store.conn), receipts(&store.conn)), rows);
     let now = store.conn.query_row("SELECT max(at) FROM command_audit", [], |row| row.get::<_, i64>(0)).unwrap();
-    assert_eq!(drain(&mut store, now, 256), [4, 3, 1, 0, 0, 0, 0, 0], "every inline body, three week-old commands, today's undated receipt");
+    assert_eq!(drain(&mut store, now, 256), [4, 3, 1, 0, 0, 0, 0, 0, 0], "every inline body, three week-old commands, today's undated receipt");
     assert_eq!(kinds(&audit(&store.conn)), kinds(&rows.0));
     assert!(audit(&store.conn).iter().all(|row| row.1.len() < 40), "{:?}", audit(&store.conn));
     assert_eq!(bodies(&store.conn), [rows.0[3].clone()], "today's body moved beside its audit row");
@@ -304,7 +304,7 @@ fn an_audit_table_of_unknown_shape_is_refused() {
 }
 
 /// A done task whose question, notices, final result and messages hold long texts.
-/// Runs `test` on a daemon whose store holds a done task with cards to compact.
+/// Runs `test` on a daemon whose store holds that done task.
 pub fn with_an_ended_task(test: impl FnOnce(&crate::domain_runtime::DomainRuntime)) {
     let fixture = Fixture::new();
     drop(ended_task(&fixture, &alondra_domain_rules::Rules));
@@ -312,14 +312,20 @@ pub fn with_an_ended_task(test: impl FnOnce(&crate::domain_runtime::DomainRuntim
     test(&runtime);
 }
 
+fn card_body(observer: &Connection, card: &str) -> String {
+    observer.query_row("SELECT body FROM interactions WHERE id=?1", [card], |row| row.get(0)).unwrap()
+}
+
 #[test]
-fn the_daemon_compacts_an_ended_tasks_cards_and_messages() {
+fn the_daemon_trims_an_ended_tasks_messages_and_keeps_its_cards_whole() {
     let fixture = Fixture::new();
     let store = ended_task(&fixture, &alondra_domain_rules::Rules);
     store.conn.execute("UPDATE domain_outbox SET state='handed'", []).unwrap();
     store.conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL; VACUUM;").unwrap();
     let messages: i64 = store.conn.query_row("SELECT count(*) FROM domain_messages WHERE task_id='task-1' AND message<>''", [], |row| row.get(0)).unwrap();
     assert!(messages > 0);
+    let (question, result) = (card_body(&store.conn, "ask-1"), card_body(&store.conn, "delivery-1"));
+    assert!(result.chars().count() > alondra_domain_model::RESULT_LIMIT, "the final result is longer than what related tasks read");
     drop(store);
     let runtime = crate::domain_runtime::DomainRuntime::open_unwired_at(&fixture.0, &fixture.path()).unwrap();
     let before = runtime.state().unwrap();
@@ -327,51 +333,50 @@ fn the_daemon_compacts_an_ended_tasks_cards_and_messages() {
 
     let retained = runtime.retain(now).unwrap();
 
-    assert_eq!(retained.compacted, 1);
     assert!(retained.tables.contains(&("messages of ended tasks", messages as usize)), "{:?}", retained.tables);
     let after = runtime.state().unwrap();
-    assert_eq!(after.interactions[&InteractionId::from("ask-1")].body, "Which table goes first?");
-    assert_eq!(result_excerpt(&after.interactions[&InteractionId::from("delivery-1")].body), result_excerpt(&before.interactions[&InteractionId::from("delivery-1")].body));
     let observer = Connection::open(fixture.path()).unwrap();
+    assert_eq!((card_body(&observer, "ask-1"), card_body(&observer, "delivery-1")), (question, result.clone()), "the cards of the ended task keep their whole text");
+    let whole = after.with_details_of([&TaskId::from("task-1")]).unwrap();
+    assert_eq!(whole.interactions[&InteractionId::from("delivery-1")].body, result);
+    assert!(!whole.interactions[&InteractionId::from("delivery-1")].shortened);
     let left: i64 = observer.query_row("SELECT count(*) FROM domain_messages WHERE message<>''", [], |row| row.get(0)).unwrap();
     assert_eq!(left, 0, "a handed message of an ended task keeps no text");
     let marks: Vec<String> = observer.prepare("SELECT policy FROM retention_marks ORDER BY policy").unwrap()
         .query_map([], |row| row.get(0)).unwrap().collect::<rusqlite::Result<_>>().unwrap();
-    assert_eq!(marks, ["ended_tasks_compacted"], "the first full compaction rebuilt the store once");
+    assert_eq!(marks, ["ended_tasks_compacted"], "the first pass rebuilt the store once");
     let compact = fixture.0.join("compact.sqlite");
     observer.execute("VACUUM INTO ?1", [compact.to_str().unwrap()]).unwrap();
-    assert_eq!(pages(&observer, "page_count"), pages(&Connection::open(&compact).unwrap(), "page_count"), "the shrunk cards leave no half-empty pages");
+    assert_eq!(pages(&observer, "page_count"), pages(&Connection::open(&compact).unwrap(), "page_count"), "the trimmed rows leave no half-empty pages");
     drop(observer);
-    let again = runtime.retain(now).unwrap();
-    assert_eq!(again.compacted, 0);
+    runtime.retain(now).unwrap();
     drop(runtime);
     let mut reopened = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     assert_eq!(*reopened.load().unwrap(), *after, "what the daemon holds is what the store keeps");
     let reopen = CommandEnvelope { expected_revision: before.revision, ..envelope(&mut reopened, "reopen", Command::ReopenTask { task_id: "task-1".into() }) };
-    reopened.execute_authenticated(&Actor::User { user_id: "user-1".into() }, &reopen, None).expect("a button shown before the compaction still works");
+    reopened.execute_authenticated(&Actor::User { user_id: "user-1".into() }, &reopen, None).expect("a button shown before the retention still works");
 }
 
 #[test]
-fn a_result_compacted_before_interactions_knew_they_were_shortened_is_marked_once_on_opening() {
+fn a_result_shortened_before_interactions_knew_they_were_is_marked_once_on_opening() {
     let fixture = Fixture::new();
-    drop(ended_task(&fixture, &alondra_domain_rules::Rules));
-    let runtime = crate::domain_runtime::DomainRuntime::open_unwired_at(&fixture.0, &fixture.path()).unwrap();
-    assert_eq!(runtime.retain(alondra_core::now_millis()).unwrap().compacted, 1);
-    assert!(runtime.state().unwrap().interactions[&InteractionId::from("delivery-1")].shortened);
-    drop(runtime);
-    let store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let store = ended_task(&fixture, &alondra_domain_rules::Rules);
+    let excerpt = alondra_domain_model::result_excerpt(&card_body(&store.conn, "delivery-1")).text;
+    store.conn.execute("UPDATE interactions SET body=?1 WHERE id='delivery-1'", [&excerpt]).unwrap();
     store.conn.execute_batch("ALTER TABLE interactions DROP COLUMN shortened;").unwrap();
     store.conn.execute("UPDATE interactions SET body=body||char(10)||'[shortened]' WHERE id='ask-1'", []).unwrap();
     drop(store);
+    let task = TaskId::from("task-1");
 
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     let state = store.load().unwrap();
-    assert!(state.interactions[&InteractionId::from("delivery-1")].shortened, "the excerpt Alondra wrote is marked");
-    assert!(!state.interactions[&InteractionId::from("ask-1")].shortened, "a marker in a card that is not a final result marks nothing");
+    let whole = state.with_details_of([&task]).unwrap();
+    assert!(whole.interactions[&InteractionId::from("delivery-1")].shortened, "the excerpt Alondra wrote is marked");
+    assert!(!whole.interactions[&InteractionId::from("ask-1")].shortened, "a marker in a card that is not a final result marks nothing");
     store.conn.execute("UPDATE interactions SET shortened=0 WHERE id='delivery-1'", []).unwrap();
     drop(store);
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
-    assert!(!store.load().unwrap().interactions[&InteractionId::from("delivery-1")].shortened, "the text is read once, never again");
+    assert!(!store.load().unwrap().with_details_of([&task]).unwrap().interactions[&InteractionId::from("delivery-1")].shortened, "the text is read once, never again");
 }
 
 
@@ -385,20 +390,9 @@ fn measure_retention() {
     let started = std::time::Instant::now();
     let runtime = crate::domain_runtime::DomainRuntime::open_unwired_at(path.parent().unwrap(), &path).unwrap();
     eprintln!("open: {:.0} ms", started.elapsed().as_secs_f64() * 1000.0);
-    let state = runtime.state().unwrap();
-    let batch = state.compactable_tasks(32);
-    if !batch.is_empty() {
-        let envelope = CommandEnvelope {
-            protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "measure-compaction".into(),
-            expected_revision: state.revision, command: Command::CompactEndedTasks { task_ids: batch.clone() },
-        };
-        let started = std::time::Instant::now();
-        runtime.execute_as_system(envelope).unwrap();
-        eprintln!("one batch of {} ended tasks under the writer lock: {:.0} ms", batch.len(), started.elapsed().as_secs_f64() * 1000.0);
-    }
     let started = std::time::Instant::now();
     let retained = runtime.retain(alondra_core::now_millis() + days * DAY).unwrap();
-    eprintln!("retention: {:.0} ms; {} ended tasks compacted; {:?}; {:?}", started.elapsed().as_secs_f64() * 1000.0, retained.compacted, retained.evidence, retained.tables);
+    eprintln!("retention: {:.0} ms; {:?}; {:?}", started.elapsed().as_secs_f64() * 1000.0, retained.evidence, retained.tables);
 }
 
 // spec: sdd-record.task-record/backfill

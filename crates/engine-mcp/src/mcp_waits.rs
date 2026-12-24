@@ -134,11 +134,36 @@ fn opened(state: &DomainState, target: &Target, task: &TaskId, server: &McpServe
         .map(|_| Ok(Opened::Connected { server: name.into() }))
 }
 
+/// The provider's page where the user connects `server` when it is a connector of their account:
+/// as a node that acts for it reports it or, for a card, as the card kept it. Signing in there
+/// needs no node.
+fn connectors_page(domain: &dyn Runtime, state: &DomainState, target: &Target, server: &McpServerKey, acting: &[TaskId]) -> Option<&'static str> {
+    use alondra_foundation::McpConnect;
+    let connect = match target {
+        Target::Card(card) => state.interactions.get(card).map_or(McpConnect::None, |card| state.mcp_card_connect(card, server)),
+        Target::Server(_) => acting.iter().find_map(|task| state.mcp_server_of(task, server)).map_or(McpConnect::None, |reported| reported.traits.connect),
+    };
+    if connect != McpConnect::Connector {
+        return None;
+    }
+    alondra_engine_ports::mcp::servers_of(domain.ports())?.connectors_page()
+}
+
+/// Whether a host runs the execution of `task` now: one that rests released would have to start
+/// Claude anew to answer.
+fn live(state: &DomainState, task: &TaskId) -> bool {
+    state.lifecycle_of(task).is_ok_and(|lifecycle| !lifecycle.host_released())
+}
+
 /// Connect: the open sign-in of a waiting node whose Claude still waits for it, or a new one on
 /// the node of the oldest waiting task that can open it. A node that has not said how its
-/// servers are since the daemon started is asked first.
+/// servers are since the daemon started is asked first. A connector of the user's account is
+/// signed in to on the provider's website: a node whose host runs gives the page that signs in
+/// to it, and when none can at once the provider's page of connectors stands for it, so Connect
+/// never waits for a resting node to start or for the daemon to learn its servers again.
 pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target) -> Result<Opened, DomainError> {
     let mut name = String::new();
+    let mut page = None;
     for asked in [false, true] {
         let snapshot = domain.read();
         let state = snapshot.state();
@@ -152,13 +177,21 @@ pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target
                 return Ok(browser(&name, open));
             }
         }
+        page = connectors_page(domain, state, target, &key, &waiting);
         let start = |task: &TaskId| Command::StartMcpSignIn { task_id: task.clone(), server: name.clone() };
-        if let Some(task) = waiting.iter().find(|task| allowed(state, start(task))).cloned() {
+        if let Some(task) = waiting.iter().find(|task| allowed(state, start(task)) && (page.is_none() || live(state, task))).cloned() {
             drop(snapshot);
             let since = system(domain, start(&task))?;
-            return answered(domain, |state| opened(state, target, &task, &key, since)).await.unwrap_or_else(|| {
-                Err(DomainError::new("unavailable", format!("Claude did not open the sign-in to {name}: press Connect again")))
-            });
+            let opened = answered(domain, |state| opened(state, target, &task, &key, since)).await;
+            return match (opened, page) {
+                (Some(Ok(opened)), _) => Ok(opened),
+                (_, Some(url)) => Ok(Opened::Browser { server: name, url: url.into(), port: None }),
+                (Some(Err(error)), None) => Err(error),
+                (None, None) => Err(DomainError::new("unavailable", format!("Claude did not open the sign-in to {name}: press Connect again"))),
+            };
+        }
+        if let Some(url) = page {
+            return Ok(Opened::Browser { server: name, url: url.into(), port: None });
         }
         let read = |task: &TaskId| Command::ReadMcpStatus { task_id: task.clone() };
         let unread: Vec<TaskId> = waiting.iter().cloned()
@@ -211,11 +244,19 @@ pub async fn give_back(domain: Arc<dyn alondra_engine_ports::Runtime>, target: &
     Ok(())
 }
 
-/// Reconnect: every acting node that can reads its sign-in to the server again.
+/// Reconnect: every acting node that can reads its sign-in to the server again. A node the daemon
+/// has heard nothing of the server from since it started says how its servers are instead: a
+/// Claude that starts anew for it connects every server with the sign-ins it holds.
 pub fn reconnect(domain: &dyn alondra_engine_ports::Runtime, target: &Target) -> Result<usize, DomainError> {
     let (key, tasks) = acting(domain.read().state(), target)?;
     let reconnected = tasks.iter()
-        .filter(|task| system(domain, Command::ReconnectMcp { task_id: (*task).clone(), server: key.name.clone() }).is_ok())
+        .filter(|task| {
+            let command = match domain.read().state().mcp_server_of(task, &key) {
+                Some(reported) => Command::ReconnectMcp { task_id: (*task).clone(), server: reported.name.clone() },
+                None => Command::ReadMcpStatus { task_id: (*task).clone() },
+            };
+            system(domain, command).is_ok()
+        })
         .count();
     if reconnected == 0 {
         return Err(DomainError::new("conflict", format!("No node that uses {} runs now: try again once one does", key.name)));

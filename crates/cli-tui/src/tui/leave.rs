@@ -1,3 +1,4 @@
+// implements: tui-quit
 //! The way out of the terminal app. q does what Esc does wherever something is on top of the Inbox
 //! or Tasks, and quits only from those two lists; `:q` presses it. Ctrl-c, `:quit` and `:qa` quit
 //! from anywhere.

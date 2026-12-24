@@ -23,12 +23,11 @@ use alondra_view_model::Screens;
 use crate::worktrees::Worktrees;
 use alondra_provider_contract::SessionWorktrees;
 use std::any::{Any, TypeId};
-use crate::runtime::Runtime;
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
 #[derive(Default)]
-pub struct Registry(RwLock<HashMap<TypeId, Box<dyn Any + Send + Sync>>>);
+pub struct Registry(RwLock<HashMap<TypeId, Box<dyn Any + Send + Sync>>>, crate::branch_refresh::Claims);
 
 impl Registry {
     /// Makes `port` the implementation of `P`, in place of any before it.
@@ -39,6 +38,11 @@ impl Registry {
     /// The implementation of `P` it was given, if any.
     pub fn port<P: ?Sized + Send + Sync + 'static>(&self) -> Option<Arc<P>> {
         self.0.read().unwrap_or_else(PoisonError::into_inner).get(&TypeId::of::<P>())?.downcast_ref::<Arc<P>>().cloned()
+    }
+
+    /// The pull requests whose branch is being brought up to date: one caller at a time each.
+    pub fn branch_update_claims(&self) -> &crate::branch_refresh::Claims {
+        &self.1
     }
 
     /// The Mac's git and task worktrees.
@@ -56,10 +60,9 @@ impl Registry {
         self.port::<dyn crate::spec_worktrees::SpecWorktrees>()
     }
 
-    /// Brings a task's branch up to date with its base when only derived files conflict; absent
-    /// where nothing does.
-    pub fn delivered_updates(&self) -> Option<Arc<dyn crate::branch_refresh::DeliveredUpdates>> {
-        self.port::<dyn crate::branch_refresh::DeliveredUpdates>()
+    /// Runs the suites a branch update expired; absent where nothing does.
+    pub fn suite_runs(&self) -> Option<Arc<dyn crate::suite_runs::SuiteRuns>> {
+        self.port::<dyn crate::suite_runs::SuiteRuns>()
     }
 
     pub fn branch_refresher(&self) -> Option<Arc<dyn crate::branch_refresh::BranchRefresher>> {

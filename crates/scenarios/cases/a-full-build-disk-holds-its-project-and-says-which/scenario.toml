@@ -1,3 +1,4 @@
+# implements: disk-gate
 name = "a node that waits for a full build disk is not told there is room until that disk has it: its task names the disk and the path, also after a restart, and it comes back by itself once the disk has room"
 max_virtual = "2h"
 

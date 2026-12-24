@@ -161,7 +161,7 @@ fn a_turn_that_stays_open_after_claude_accepted_its_interrupt_can_be_forced_to_s
     assert_eq!(exec(&mut s.clone(), user(), force()).unwrap_err().refusal, Some(Refusal::AlreadyStopping), "once");
     assert_aggregate_rules(&s);
 
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None });
     assert!(!s.interactions.keys().any(|id| id.0.starts_with(SESSION_ENDED_PREFIX) || id.0.starts_with(TURN_ENDED_PREFIX)));
     assert_eq!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::Paused));
     assert!(turn_end_shown(&s, "t", Lang::En).contains("Paused"));
@@ -561,7 +561,7 @@ fn working_after_the_merge(s: &mut DomainState) {
     sdk_turn(s, "t", "a");
     must(s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("release.sh publishes 0.3.0".into()), waits_for: vec![] });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
@@ -581,7 +581,7 @@ fn force_stopped(s: &mut DomainState) -> CommandOutcome {
     must(s, user(), Command::InterruptTurn { agent_id: "a".into() });
     must(s, Actor::System, Command::RecordInterruptAccepted { task_id: "t".into(), generation: 1, turn: "turn-1".into() });
     must(s, user(), Command::ForceStopTurn { agent_id: "a".into() });
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false })
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false, end: None })
 }
 
 fn mixed_default_accounts(s: &mut DomainState, codex_state: alondra_core::accounts::AccountState) {

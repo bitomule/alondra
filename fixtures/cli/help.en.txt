@@ -5,6 +5,7 @@ With no command, opens the terminal app — or sets up this Mac, the first time.
 Set up
   doctor       Check everything; --fix repairs or finishes the setup
   update       Install the newest release
+  rollback     Go back to the previous installed version
   config       Show or change settings  (list · get · set · unset)
 
 Daily

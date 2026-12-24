@@ -1,0 +1,43 @@
+[method.unit]
+uses = "bazel/test"
+
+[runner.unit]
+path = "extensions/bazel/probata-bazel"
+timeout = "90min"
+
+[method.rehearsal]
+uses = "bazel/test"
+
+[runner.rehearsal]
+path = "extensions/bazel/probata-bazel"
+timeout = "30min"
+targets = ["//deploy/brew:upgrade_rehearsal_test"]
+
+[method.speed]
+uses = "bazel/test"
+
+[runner.speed]
+path = "extensions/bazel/probata-bazel"
+timeout = "30min"
+targets = ["//crates/views:views_budget_test"]
+inputs = [
+  "crates/agent-application/**",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/spec-engine/**",
+  "crates/store/**",
+  "crates/view-model/**",
+  "crates/views/**",
+]
+
+[method.review]
+judged = "agent"
+
+[method.look]
+judged = "capture"

@@ -1,3 +1,4 @@
+# implements: tui-task-lists
 load("//tools/layers:crates.bzl", "adapter_in_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
@@ -37,8 +38,8 @@ incremental_rust_test(
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_cli_tui",
     crate_root = "src/lib.rs",
-    compile_data = ["//:specs/new-request-composer/boundary.toml", "//:specs/tui-commands/boundary.toml", "//:specs/tui-help-gauges/boundary.toml", "//:specs/tui-images/boundary.toml", "//:specs/tui-quit/boundary.toml", "//:specs/tui-shell/boundary.toml"],
     data = [
+        "//fixtures/cli",
         "//fixtures/client-v2",
         "//fixtures/markdown",
         "//fixtures/views:all",
@@ -46,6 +47,7 @@ incremental_rust_test(
         "//fixtures/views:metrics",
         "//fixtures/views:newer_daemon",
     ],
+    compile_data = ["//:specs/tui-task-lists/boundary.toml"],
     edition = "2024",
     version = VERSION,
     deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
@@ -75,95 +77,6 @@ filegroup(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
-# The suite of the component account-usage here, for the test that validates the repository's specs.
-filegroup(
-    name = "account_usage_files",
-    srcs = [
-        "src/tui/usage_sheet.rs",
-        "src/tui/usage_sheet_tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component delivery-card owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "delivery_card_files",
-    srcs = ["src/tui/sheet.rs", "src/tui/tests/sheets.rs"],
-    visibility = ["//:__pkg__", "//crates/views:__pkg__"],
-)
-
-# What the components task-specs-screen and tui-shell own here and their TUI suites, for the test that
-# validates the repository's specs.
-filegroup(
-    name = "task_specs_screen_files",
-    srcs = ["src/tui/spec_map.rs", "src/tui/spec_editor.rs", "src/tui/tests/spec_map.rs"],
-    visibility = ["//:__pkg__", "//crates/views:__pkg__"],
-)
-
-filegroup(
-    name = "tui_shell_files",
-    srcs = ["src/tui.rs", "src/tui/bindings.rs", "src/tui/draw.rs", "src/tui/inbox.rs", "src/tui/view_render.rs", "src/tui/tests/shell.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the components settings-screen, tui-help-gauges, tui-images and tui-quit own here and their TUI suites,
-# for the test that validates the repository's specs.
-filegroup(
-    name = "settings_screen_files",
-    srcs = ["src/tui/mcp_servers.rs", "src/tui/tests/settings_screen.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "tui_help_gauges_files",
-    srcs = ["src/tui/help_gauges.rs", "src/tui/tests/help_gauges.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "tui_images_files",
-    srcs = [
-        "BUILD.bazel",
-        "src/tui.rs",
-        "src/tui/bindings.rs",
-        "src/tui/draw.rs",
-        "src/tui/files.rs",
-        "src/tui/md.rs",
-        "src/tui/md/corpus.rs",
-        "src/tui/pictures.rs",
-        "src/tui/tests/images.rs",
-        "src/tui/tests/screens.rs",
-        "src/tui/view_render.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "tui_quit_files",
-    srcs = ["src/tui/leave.rs", "src/tui/tests/quit.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the components task-screens, new-request-composer and tui-commands own here and their TUI
-# suites, for the test that validates the repository's specs.
-filegroup(
-    name = "task_screens_files",
-    srcs = ["src/tui/tests/task_screens.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "new_request_composer_files",
-    srcs = ["src/tui/tests/new_request_composer.rs", "src/tui/work.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "tui_commands_files",
-    srcs = ["src/tui/commands.rs", "src/tui/tests/commands.rs"],
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
@@ -173,3 +86,4 @@ compiles_incrementally_test(
     size = "small",
     target_under_test = ":cli_tui_test",
 )
+

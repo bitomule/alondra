@@ -59,7 +59,7 @@ fn live_node_projection_preserves_selection_history_and_wait_inputs() {
     assert_eq!(without_first.index().live_node(&"a".into()).unwrap().reported_wait.as_ref().unwrap().1, "instance-m-current");
     let closing = next(&without_first, |state| { state.tasks.get_mut(&"m-current".into()).unwrap().state = TaskState::Closing; });
     assert_eq!(closing.index().live_node(&"a".into()).unwrap().current_task, Some("z-latest".into()));
-    let archived = next(&closing, |state| { for task in state.tasks.values_mut() { task.archived = true; } });
+    let archived = next(&closing, |state| { state.tasks.update_all(|_, task| task.archived = true); });
     let row = archived.index().live_node(&"a".into()).unwrap();
     assert_eq!(row.tasks, ["m-current", "z-latest"].map(TaskId::from));
     assert_eq!(row.current_task, Some("z-latest".into()));

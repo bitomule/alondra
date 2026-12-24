@@ -1,3 +1,4 @@
+// implements: task-close
 //! Closing the node of a task that is finished or cancelled: Alondra asks the node to clean up,
 //! waits for it to say so (or, while it is idle, for the configured wait to run out), closes its
 //! session with `claude rm` and records what became of it, which is what makes a closing task done.
@@ -8,6 +9,7 @@
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::blocking_work::blocking;
 use crate::sdk_owner::SdkOwners as _;
+use crate::sdk_owner::UnownedEnd;
 use crate::engine::EngineOf as _;
 use alondra_core::clock;
 use alondra_domain_model::SystemCard;
@@ -23,6 +25,7 @@ use alondra_domain_model::{
     Actor, AgentId, Command, CommandEnvelope, PROTOCOL_VERSION, DomainState, InteractionId, InteractionPayload, NodeEnd, Scope, Task, TaskId,
 };
 use anyhow::Result;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -53,6 +56,21 @@ impl Timing {
     }
 }
 
+/// On a thread the clock waits for: what runs after it never races the folders going.
+async fn release_waiting(domain: &Arc<dyn Runtime>, mut seen: HashSet<TaskId>, at_start: bool) -> HashSet<TaskId> {
+    let (domain, runtime) = (Arc::clone(domain), tokio::runtime::Handle::current());
+    let (seen, released) = clock::spawn_blocking(move || {
+        let released = runtime.block_on(domain.engine().release_waiting_worktrees(&mut seen, at_start));
+        (seen, released)
+    }).await.unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()));
+    match released {
+        (0, _) => {}
+        (tasks, bytes) => log!("released the worktrees of {tasks} waiting {}: {} freed", if tasks == 1 { "task" } else { "tasks" },
+            alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
+    }
+    seen
+}
+
 pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: Timing) {
     let mut changed = domain.subscribe();
     let mut backoff = FIRST_BACKOFF;
@@ -71,9 +89,11 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
             Err(error) => log!("could not delete the folders of ended hosts: {error}"),
         }
     }
+    domain.engine().lock_open_worktrees().await;
     if let Err(error) = domain.engine().sweep_ended_worktrees().await {
         log!("could not release the worktrees of ended tasks: {error:#}");
     }
+    let mut waiting = release_waiting(&domain, HashSet::new(), true).await;
     if let Err(error) = domain.engine().sweep_worktree_shells().await {
         log!("could not delete what ended tasks left of their worktrees: {error:#}");
     }
@@ -85,7 +105,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
         let pause = match clock::real_time(pass(&*domain, sessions.as_ref(), &timing, alondra_core::now_millis())).await {
             Ok(()) => {
                 backoff = FIRST_BACKOFF;
-                timing.tick
+                if owes_nothing(&*domain) { timing.tick.max(TICK) } else { timing.tick }
             }
             Err(error) => {
                 log!("closing the nodes of finished tasks failed, trying again in {} s: {error:#}", backoff.as_secs());
@@ -94,6 +114,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
                 pause
             }
         };
+        waiting = release_waiting(&domain, waiting, false).await;
         let woke = tokio::select! {
             change = changed.changed() => change.is_ok(),
             () = clock::sleep(pause) => true,
@@ -102,6 +123,15 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
             return;
         }
     }
+}
+
+/// Whether no task is due to be closed and no closing is still under way. A task that becomes due
+/// commits a revision, which wakes the loop, so a daemon with nothing to close looks again only at
+/// the slow tick, whatever the faster one a sandbox sets for the closings it is waiting on.
+fn owes_nothing(domain: &dyn Runtime) -> bool {
+    let state = domain.state();
+    state.tasks.values().all(|task| due(&state, task).is_none())
+        && domain.store().lock_or_exit("the domain store").task_closings().is_ok_and(|rows| rows.is_empty())
 }
 
 enum Due {
@@ -429,16 +459,25 @@ async fn close_one(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timin
 /// nothing running: background work keeps it open, with no clock that cuts it. Its end is recorded
 /// once the host and everything in its process group have exited. A host no owner of this daemon
 /// holds is taken over only while its node still has something to do; one whose task owes nothing
-/// more is ended where it is, and its Claude session is never resumed.
+/// more, or that no host can run (its folder is gone, or it cannot start), is ended where it is,
+/// and its Claude session is never resumed. While the task changes
+/// session nothing of it is touched: the close goes on with the host the task has once the change
+/// is done or aborted, whose commit wakes the closer, and never counts that wait as a failure.
 #[allow(clippy::too_many_arguments)]
 async fn close_sdk_node(
     domain: &dyn Runtime, timing: &Timing, now: i64, state: &DomainState, task: &Task, agent: &AgentId, kind: Due,
     row: TaskClosing, owned: bool,
 ) -> Result<()> {
+    if crate::provider_transition::changes_session(domain, &task.id) {
+        // Alondra itself holds the folder of the host the change ended, as the proof of that end:
+        // taking that host over could only fail on its lock.
+        return Ok(());
+    }
     let cleanup = matches!(kind, Due::Cleanup);
     let user_closed = state.post_merge_closed_by_user(&task.id);
     let folder_gone = crate::sdk_owner::closing_without_folder(domain, state, &task.id);
-    let owes_nothing = !cleanup || task.wrap_up.cleaned_at.is_some() || user_closed || folder_gone;
+    let no_host = folder_gone || state.cannot_start(&task.id);
+    let owes_nothing = !cleanup || task.wrap_up.cleaned_at.is_some() || user_closed || no_host;
     let cleaned_at = task.wrap_up.cleaned_at.map(|revision| revision as i64);
     let confirmed = cleaned_at.is_some() && cleaned_at > row.attempted_cleaned_at;
     if !owned && !owes_nothing && sdk_working(state, task) {
@@ -463,9 +502,9 @@ async fn close_sdk_node(
         if state.post_merge_owed(task) && !user_closed {
             forget_post_merge_check(domain, &task.id)?;
             return hold_while_working_after_merge(domain, now, row);
-        } else if !folder_gone && working && task.wrap_up.cleaned_at.is_none() && !user_closed {
+        } else if !no_host && working && task.wrap_up.cleaned_at.is_none() && !user_closed {
             return hold_while_working_after_merge(domain, now, row);
-        } else if !folder_gone && task.wrap_up.cleaned_at.is_none() && !user_closed
+        } else if !no_host && task.wrap_up.cleaned_at.is_none() && !user_closed
             && task.wrap_up.cleanup_turn != Some(alondra_domain_model::CleanupTurn::Rested) && !state.cleanup_held_by_alondra(task) {
             // The node was asked to clean up: it closes once it says it did, once a turn of it
             // after the request ended at rest, or while Alondra's own pause keeps the request from
@@ -488,14 +527,15 @@ async fn close_sdk_node(
         return Ok(());
     }
     if !owned {
-        return match end_unowned_host(domain, task) {
-            Ok(()) => finish_with_worktree(domain, timing, now, task, agent, row, cleanup, NodeEnd::Gone).await,
+        match end_unowned_host(domain, task) {
+            Ok(UnownedEnd::Ended) => return finish_with_worktree(domain, timing, now, task, agent, row, cleanup, NodeEnd::Gone).await,
+            Ok(UnownedEnd::TakenOver) => log!("{} was taken over while it closed: the host its owner holds is closed", task.id),
             Err(why) => {
                 let why = format!("its host could not be ended: {why}");
                 let row = retry_later(timing, now, task, row, &why);
-                count_failure(domain, task, row, CloseStop::Error, &why, cleanup)
+                return count_failure(domain, task, row, CloseStop::Error, &why, cleanup);
             }
-        };
+        }
     }
     match blocking(|| domain.close_sdk_host(agent)) {
         Ok(()) => finish_with_worktree(domain, timing, now, task, agent, row, cleanup, NodeEnd::Closed).await,
@@ -508,13 +548,13 @@ async fn close_sdk_node(
 
 /// Ends the host no owner of this daemon holds, without resuming its session, once it was ever
 /// started: one that never was has nothing to end.
-fn end_unowned_host(domain: &dyn Runtime, task: &Task) -> Result<(), String> {
-    let Some((backend, runtime)) = domain.sdk() else { return Ok(()) };
+fn end_unowned_host(domain: &dyn Runtime, task: &Task) -> Result<UnownedEnd, String> {
+    let Some((backend, runtime)) = domain.sdk() else { return Ok(UnownedEnd::Ended) };
     if !crate::sdk_owner::host_started(backend, domain, &task.id) {
-        return Ok(());
+        return Ok(UnownedEnd::Ended);
     }
     let backend = backend.clone();
-    blocking(|| crate::sdk_owner::end_unowned_host(runtime, &backend, task.id.clone())).map_err(|crate::sdk_owner::Failed { why, .. }| why)
+    blocking(|| crate::sdk_owner::end_unless_taken_over(runtime, &backend, task.id.clone())).map_err(|crate::sdk_owner::Failed { why, .. }| why)
 }
 
 /// No owner of this daemon holds the host of a closing SDK task: it takes the execution as a daemon

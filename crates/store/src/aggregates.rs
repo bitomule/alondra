@@ -5,8 +5,9 @@
 //!
 //! An `AggregateCache` keeps the aggregates from one transaction to the next on the same
 //! connection, so a command replays only what it adds. Events are never deleted nor changed
-//! (`lifecycle_event_retained`, `lifecycle_event_immutable`), so a task whose committed revision
-//! is the one an aggregate was built at holds the very events it was built from. The cache serves
+//! (`lifecycle_event_retained`, `lifecycle_event_immutable`) but those a summary covers, so a task
+//! whose committed revision is the one an aggregate was built at holds the very events, or the
+//! summary and events, it was built from. The cache serves
 //! an aggregate only under these rules:
 //! - only a transaction that committed gives its aggregates to the cache. One that rolls back or
 //!   fails gives back only the aggregates it inherited and never changed: what it applied or
@@ -36,7 +37,8 @@ use std::{
 /// The tables a replay reads. Writes to the application's own tables (tasks, interactions, the
 /// domain revision in domain_meta…) leave the entries alone: every read checks the epoch and the
 /// relations a cached aggregate holds again.
-const JOURNAL: [&str; 8] = [
+const JOURNAL: [&str; 9] = [
+    "lifecycle_summaries",
     "lifecycle_tasks",
     "lifecycle_inputs",
     "lifecycle_events",

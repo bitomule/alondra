@@ -1,8 +1,11 @@
+# implements: spec-engine
 load("//tools/layers:crates.bzl", "foundation_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:opt_test.bzl", "opt_test_of")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
+load("//bazel/rules:rust.bzl", "rust_library")
 
 foundation_crate(
     name = "spec_engine",
@@ -15,63 +18,27 @@ foundation_crate(
 low_opt_rust_test(
     name = "spec_engine_test",
     size = "small",
-    srcs = glob(["tests/**/*.rs"], exclude = ["tests/repository.rs"]),
+    srcs = glob(["tests/**/*.rs"]),
     compile_data = glob(["fixtures/**"]),
     crate_root = "tests/all.rs",
     edition = "2024",
-    deps = [":spec_engine"] + all_crate_deps(normal = True, normal_dev = True),
+    deps = [
+        ":format_1_reader",
+        ":spec_engine",
+    ] + all_crate_deps(normal = True, normal_dev = True),
 )
 
-# Every package a component of `specs/` owns, tests in or takes evidence from: the engine
-# fingerprints and reads the markers of exactly the files it is handed.
-SPEC_PACKAGES = [
-    "//agent-host",
-    "//apple/Contract",
-    "//apple/Data/Feed",
-    "//apple/Features",
-    "//apple/Testing/MacSnapshots",
-    "//apple/Testing/Snapshots",
-    "//crates/cli",
-    "//crates/core",
-    "//crates/daemon-engine",
-    "//crates/daemon-server",
-    "//crates/domain-rules",
-    "//crates/engine-live",
-    "//crates/engine-ports",
-    "//crates/engine-sdk",
-    "//crates/provider-antigravity",
-    "//crates/provider-conformance",
-    "//crates/provider-host",
-    "//crates/scenarios",
-    "//crates/system",
-    "//crates/views",
-]
-
-REPOSITORY_FILES = [
-    ":files",
-    "//:alondra.toml",
-    "//:spec_files",
-    "//tools:public_surface.py",
-] + [package + ":tree" for package in SPEC_PACKAGES]
-
-# The source paths the engine is handed when it validates this repository: a walk of the runfiles
-# would also list what Bazel builds.
-genrule(
-    name = "repository_files",
-    srcs = REPOSITORY_FILES,
-    outs = ["repository_files.txt"],
-    cmd = "printf '%s\\n' $(SRCS) > $@",
-)
-
-low_opt_rust_test(
-    name = "repository_test",
-    size = "small",
-    srcs = ["tests/repository.rs"],
-    crate_root = "tests/repository.rs",
-    data = REPOSITORY_FILES + [":repository_files"],
+# The reader of format 1 of the ledger as a branch made before format 2 has it, for the tests that
+# prove what a project of `format = 1` writes is still read there.
+rust_library(
+    name = "format_1_reader",
+    testonly = True,
+    srcs = ["fixtures/format-1-reader/lib.rs"],
+    crate_name = "alondra_spec_format_1_reader",
+    crate_root = "fixtures/format-1-reader/lib.rs",
     edition = "2024",
-    rustc_env = {"REPOSITORY_FILES": "$(rootpath :repository_files)"},
-    deps = [":spec_engine"],
+    visibility = ["//crates/alondra:__pkg__"],
+    deps = [":spec_engine"] + all_crate_deps(normal = True),
 )
 
 sh_test(

@@ -269,6 +269,38 @@ fn a_blocking_job_works_from_its_submission_until_it_ends() {
     });
 }
 
+/// The task that awaits a job wakes only after the job's thread is done: until it has taken the
+/// result the daemon is not calm, or a test that moves virtual time moves it under that task.
+#[test]
+fn a_blocking_job_that_ended_works_until_its_awaiter_takes_its_result() {
+    let runtime = VirtualRuntime::new(EPOCH).unwrap();
+    runtime.block_on(async {
+        let (ended, done) = std::sync::mpsc::channel::<()>();
+        let job = spawn_blocking(move || ended.send(()).unwrap());
+        spawn_blocking_unwatched(move || done.recv().unwrap()).await.unwrap();
+        while !job.is_finished() {
+            tokio::task::yield_now().await;
+            std::thread::yield_now();
+        }
+        assert_eq!(working(), 1, "its result waits for whoever awaits it");
+        job.await.unwrap();
+        assert_eq!(working(), 0);
+    });
+}
+
+/// A job nobody awaits leaves nothing counted behind when it ends.
+#[test]
+fn a_blocking_job_nobody_awaits_stops_working_when_it_ends() {
+    let runtime = VirtualRuntime::new(EPOCH).unwrap();
+    runtime.block_on(async {
+        let (ended, done) = std::sync::mpsc::channel::<()>();
+        drop(spawn_blocking(move || ended.send(()).unwrap()));
+        spawn_blocking_unwatched(move || done.recv().unwrap()).await.unwrap();
+        assert!(spawn_blocking_unwatched(|| until_idle(Duration::from_secs(5), || true)).await.unwrap());
+        assert_eq!(working(), 0);
+    });
+}
+
 #[test]
 fn a_blocking_job_that_panics_gives_its_unit_back() {
     let runtime = VirtualRuntime::new(EPOCH).unwrap();

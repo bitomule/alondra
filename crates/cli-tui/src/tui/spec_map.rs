@@ -2,7 +2,8 @@
 //! of components, specs and scenarios on the left and the detail of the selected node on the right.
 //! The daemon decides every count, word, mark and action; this only draws the map and moves through
 //! it, so moving never asks the daemon for anything.
-use super::draw::{panel, ACCENT, DIM, SOFT};
+use super::draw::panel;
+use super::palette::{ACCENT, DIM, TEXT};
 use super::input::TextInput;
 use super::md::{self, str_width, truncate, Block, Kind, Target, TargetKind};
 use super::pictures::Host;
@@ -318,7 +319,7 @@ fn tree_line(map: &SpecMap, state: &MapState, node: &MapNode, depth: usize, sele
     let room = width.saturating_sub(used + right_width + 1).max(6);
     let title = truncate(&title, room);
     let title_style = match (node.kind == MapKind::Group, selected) {
-        (true, _) => Style::new().fg(SOFT).add_modifier(Modifier::BOLD),
+        (true, _) => Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
         (false, true) => Style::new().add_modifier(Modifier::BOLD),
         _ => Style::new(),
     };
@@ -572,7 +573,7 @@ pub(super) fn draw_map(f: &mut Frame, app: &mut App, area: Rect) {
     } else if reading {
         let path = app.shell.as_ref().map(|shell| shell.map.path(&map)).unwrap_or_default();
         let [line, detail] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(rest);
-        f.render_widget(Paragraph::new(Line::from(vec![Span::raw(" "), Span::styled(truncate(&path, usize::from(line.width).saturating_sub(2)), Style::new().fg(SOFT))])), line);
+        f.render_widget(Paragraph::new(Line::from(vec![Span::raw(" "), Span::styled(truncate(&path, usize::from(line.width).saturating_sub(2)), Style::new().fg(TEXT))])), line);
         draw_detail(f, app, &map, detail);
     } else if let Some(shell) = app.shell.as_mut() {
         draw_tree(f, &map, &mut shell.map, rest, true);

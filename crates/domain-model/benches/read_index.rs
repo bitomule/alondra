@@ -47,7 +47,7 @@ fn real_size() -> DomainState {
         for notice in 0..NOTICES {
             let mut item = template.interactions[&"template-notice".into()].clone();
             item.id = format!("notice-{unit:05}-{notice}").into(); item.scope = Scope::Task { task_id: task_id.clone() };
-            if (unit * NOTICES + notice) % 10 != 0
+            if !(unit * NOTICES + notice).is_multiple_of(10)
                 && let InteractionPayload::Information { read_by } = &mut item.payload {
                 read_by.insert("fixture-user".into());
             }
@@ -75,7 +75,8 @@ fn real_size() -> DomainState {
         state.interactions.insert(item.id.clone(), item);
     }
     state.revision = order + 1;
-    for task in state.tasks.values_mut() { task.revision = state.revision; }
+    let revision = state.revision;
+    state.tasks.update_all(|_, task| task.revision = revision);
     state.validate().unwrap();
     state
 }

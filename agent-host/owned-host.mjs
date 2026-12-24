@@ -30,7 +30,7 @@ export function ownedHosts(prefix) {
   const task = wire('start');
   const hosts = [];
 
-  function startHost(name, { fence = task.fence, execution = task.execution, capabilities, profile, nativeEnv = {}, cwd } = {}) {
+  function startHost(name, { fence = task.fence, execution = task.execution, capabilities, profile, worker, nativeEnv = {}, cwd } = {}) {
     const state = join(root, name); mkdirSync(state, { mode: 0o700 });
     const home = join(state, 'home'); mkdirSync(home, { mode: 0o700 });
     const capture = join(state, 'capture.json');
@@ -40,6 +40,7 @@ export function ownedHosts(prefix) {
       manifest: { mode: 'node_bundle', artifact_path: realpathSync(fixture), host_release: 'controls-fixture', host_sha256: hash(fixture), executable_sha256: hash(executable), sdk_version: SDK_VERSION },
       native: { session_id: '00000000-0000-4000-8000-000000000010', executable: nativeFixture, cwd: cwd ?? state, env: { HOME: home, PATH: '/usr/bin:/bin', FIXTURE_CAPTURE: capture, ...nativeEnv } },
       ...(profile ? { orchestrator: profile } : {}),
+      ...(worker ? { worker } : {}),
     };
     writeFileSync(config.ownership_path, JSON.stringify(config), { mode: 0o600 });
     const bootstrap = openSync(config.ownership_path, 'r');

@@ -582,17 +582,34 @@ fn can_work(account: &AccountStatus, usage: Option<&AccountUsage>, now: Millis) 
 }
 
 pub fn eligible_account_keys(order: &[AccountKey], accounts: &[AccountStatus], usage: &[AccountUsage], now: Millis) -> Vec<AccountKey> {
+    keys_where(order, accounts, usage, |status, measured| status.state == AccountState::SignedIn && can_work(status, measured, now))
+}
+
+/// Whether a signed-out account keeps the work the distribution gives it, waiting for its sign-in:
+/// on, paid by subscription, measured on this Mac and with neither its session nor its week used
+/// up by its last reading.
+pub fn keeps_work_signed_out(account: &AccountStatus, usage: Option<&AccountUsage>, now: Millis) -> bool {
+    account.state == AccountState::SignedOut && account.billing != AccountBilling::PayPerUse && usage.is_some_and(|usage| !usage.plan_exhausted(now))
+}
+
+/// The accounts the distribution chooses among, in the user's order: those that can work and the
+/// signed-out ones that keep their work.
+pub fn distribution_keys(order: &[AccountKey], accounts: &[AccountStatus], usage: &[AccountUsage], now: Millis) -> Vec<AccountKey> {
+    keys_where(order, accounts, usage, |status, measured| (status.state == AccountState::SignedIn && can_work(status, measured, now)) || keeps_work_signed_out(status, measured, now))
+}
+
+fn keys_where(order: &[AccountKey], accounts: &[AccountStatus], usage: &[AccountUsage], admits: impl Fn(&AccountStatus, Option<&AccountUsage>) -> bool) -> Vec<AccountKey> {
     let keys = if order.is_empty() {
         accounts.iter().map(|account| AccountKey::new(account.provider, account.id.clone())).collect()
     } else { order.to_vec() };
-    let mut eligible = vec![];
+    let mut chosen = vec![];
     for key in keys {
-        if eligible.contains(&key) { continue; }
+        if chosen.contains(&key) { continue; }
         let Some(status) = accounts.iter().find(|status| status.provider == key.provider && status.id == key.account) else { continue };
         let measured = usage.iter().find(|reading| reading.provider == key.provider && reading.account == key.account);
-        if status.state == AccountState::SignedIn && can_work(status, measured, now) { eligible.push(key); }
+        if admits(status, measured) { chosen.push(key); }
     }
-    eligible
+    chosen
 }
 
 struct Candidate<'a> {

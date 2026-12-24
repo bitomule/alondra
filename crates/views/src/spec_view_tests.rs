@@ -7,12 +7,17 @@ const PARTIAL_PATH: &str = "specs/billing/partial.feature";
 const PARTIAL: &str = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
 
 fn dirs() -> SpecDirs {
-    SpecDirs { specs: "specs".into(), decisions: Some("docs/decisions".into()), reference: None }
+    SpecDirs { specs: "specs".into(), decisions: Some("docs/decisions".into()), reference: None, probata: false }
 }
 
-fn sheets<'a>(view: &'a View, section: &str) -> Vec<&'a SpecSheet> {
+pub(super) fn sheets<'a>(view: &'a View, section: &str) -> Vec<&'a SpecSheet> {
     view.sections.iter().filter(|s| s.id == section).flat_map(|s| &s.items)
         .filter_map(|item| match item { Item::SpecSheet(sheet) => Some(&**sheet), _ => None }).collect()
+}
+
+/// The view the row of spec `id` in the card i-3 opens.
+fn opened_spec(state: &DomainState, client: Client, lang: Lang, id: &str) -> View {
+    render(state, &LiveSnapshot::default(), client, lang, &format!("delivery_spec:i-3:{id}"), "")
 }
 
 fn scenario<'a>(sheet: &'a SpecSheet, id: &str) -> &'a SheetScenario {
@@ -29,7 +34,7 @@ fn planned(mode: SpecMode) -> DomainState {
     state
 }
 
-fn texts(view: &View, section: &str) -> String {
+pub(super) fn texts(view: &View, section: &str) -> String {
     view.sections.iter().filter(|s| s.id == section).flat_map(|s| &s.items).map(|item| match item {
         Item::Markdown(markdown) => markdown.text.clone(),
         Item::Notice(notice) => notice.text.clone(),
@@ -161,7 +166,7 @@ fn a_part_form_adds_a_diagram_as_mermaid_and_a_mockup_as_an_attached_image() {
 
 /// Task t-1 whose proposal changes a spec the project has: one scenario changed, one added, the
 /// others as they were, with a diagram and a mockup.
-fn amended_plan(unchanged: usize) -> DomainState {
+pub(super) fn amended_plan(unchanged: usize) -> DomainState {
     let mut state = planned(SpecMode::Committed);
     let same: String = (0..unchanged).map(|n| format!("\n  @id:same-{n}\n  Scenario: Stays the same {n}\n    Given an order {n}\n    Then it stays\n")).collect();
     let before = format!("@spec:billing.partial\nFeature: Partial refunds\n{same}\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    Then nothing\n");
@@ -236,26 +241,6 @@ fn a_spec_that_cannot_be_read_says_the_file_and_the_line() {
 }
 
 #[test]
-fn the_card_of_a_change_to_the_specs_draws_what_changes_as_sheets_and_why_it_is_asked() {
-    use alondra_domain_model::spec_card::SpecCard;
-    use alondra_domain_model::{AmendmentState, SpecAmendment, SystemCard};
-    let mut state = amended_plan(0);
-    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
-    let draft = task.specs.draft.take().unwrap();
-    task.specs.amendments.push(SpecAmendment { id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed, files: draft.files, before: draft.check.before.clone(), check: Some(Box::new(draft.check)), card: Some("i-1".into()), words: None });
-    state.holds.remove(&"i-1".into());
-    let card = state.interactions.get_mut(&"i-1".into()).unwrap();
-    card.author = alondra_domain_model::Author::System;
-    card.system_card = Some(SystemCard::SpecChange);
-    card.body = SpecCard::Amendment { task: "t-1".into(), id: "a1".into() }.to_body();
-    let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
-    assert!(texts(&view, "content").contains("Refund in two steps"));
-    assert!(!texts(&view, "content").contains("Partial refunds"), "the spec is drawn once, as its sheet");
-    let [sheet] = sheets(&view, "specs")[..] else { panic!("{view:?}") };
-    assert_eq!(sheet.mark.as_ref().map(|mark| mark.change), Some(SheetChange::Changed));
-}
-
-#[test]
 fn once_the_plan_is_decided_its_specs_no_longer_change_on_the_editor() {
     let mut state = planned(SpecMode::Committed);
     if let InteractionPayload::Question { answer, .. } = &mut state.interactions.get_mut(&"i-1".into()).unwrap().payload {
@@ -307,7 +292,7 @@ fn a_validated_delivery_shows_each_scenario_with_its_test_its_suite_and_the_judg
         (Lang::Es, "1 de 2 escenarios validados", "Juicio · su test lo comprueba · juicio: se cumple", "1 archivo cambiado fuera de los componentes", "Test · src/billing/tests/refunds.rs:1 · refunds_part_of_an_order"),
     ] {
         let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-3", "");
-        let shown = texts(&view, "specs");
+        let shown = format!("{}\n{}", texts(&view, "specs"), texts(&opened_spec(&state, Client::Tui, lang, "billing.partial"), "spec"));
         for wanted in [count, "Part of an order", judgment, outside, test, "README.md", "billing/unit"] {
             assert!(shown.contains(wanted), "{lang:?} lacks «{wanted}»: {shown}");
         }
@@ -316,8 +301,8 @@ fn a_validated_delivery_shows_each_scenario_with_its_test_its_suite_and_the_judg
         let plan = texts(&view, "plan");
         assert!(plan.contains("billing.partial/part"), "{plan}");
     }
-    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-3", "");
-    let [sheet] = sheets(&view, "specs")[..] else { panic!("{view:?}") };
+    let view = opened_spec(&state, Client::Ios, Lang::En, "billing.partial");
+    let [sheet] = sheets(&view, "spec")[..] else { panic!("{view:?}") };
     let stale = scenario(sheet, "billing.partial/more").result.as_ref().unwrap();
     assert_eq!((stale.state.text.as_str(), stale.state.icon), ("Not validated", Icon::Warning), "a state is said in words and an icon, never only by colour");
     assert!(stale.checks.iter().any(|check| check.text.contains("out of date")));
@@ -343,8 +328,8 @@ fn judged_on_a_capture(image: Option<alondra_domain_model::StoredImage>) -> Doma
 fn a_delivery_shows_the_kept_captures_and_says_when_the_evidence_is_not_available() {
     let image = alondra_domain_model::StoredImage { file: format!("files/images/{}.png", "b".repeat(64)), fingerprint: format!("sha256:{}", "b".repeat(64)), bytes: 900, width: 390, height: 844 };
     for (state, expected, unavailable) in [(judged_on_a_capture(Some(image)), "By judgment", false), (judged_on_a_capture(None), "Evidence not available", true)] {
-        let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-3", "");
-        let [sheet] = sheets(&view, "specs")[..] else { panic!("{view:?}") };
+        let view = opened_spec(&state, Client::Tui, Lang::En, "billing.partial");
+        let [sheet] = sheets(&view, "spec")[..] else { panic!("{view:?}") };
         let result = scenario(sheet, "billing.partial/part").result.as_ref().unwrap();
         assert_eq!(result.state.text, expected);
         let evidence = &result.verdicts[0].evidence[0];
@@ -361,10 +346,10 @@ fn a_scenario_a_new_round_validates_says_it_is_being_validated() {
     let commit = "0123456789abcdef0123456789abcdef01234567".to_owned();
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(ValidationRound { number: 2, head: commit.clone(), implemented: commit,
         items: vec![RoundItem { subject: "billing.partial/part".into(), kind: ValidationKind::Judged, inputs: "sha256:0".into(), state: ValidationState::Running, reason: None }],
-        scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
+        scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
     for (lang, wanted) in [(Lang::En, "Validating now"), (Lang::Es, "Validando ahora")] {
-        let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-3", "");
-        let [sheet] = sheets(&view, "specs")[..] else { panic!() };
+        let view = opened_spec(&state, Client::Tui, lang, "billing.partial");
+        let [sheet] = sheets(&view, "spec")[..] else { panic!() };
         assert_eq!(scenario(sheet, "billing.partial/part").result.as_ref().unwrap().state.text, wanted);
     }
 }
@@ -373,7 +358,7 @@ fn a_scenario_a_new_round_validates_says_it_is_being_validated() {
 fn a_delivery_says_when_its_validation_runs_or_its_evidence_is_not_available() {
     use alondra_domain_model::{RoundState, ValidationRound};
     let mut state = fixture();
-    let round = |state| ValidationRound { number: 1, head: "0123456789abcdef0123456789abcdef01234567".into(), implemented: "0123456789abcdef0123456789abcdef01234567".into(), items: vec![], scope: vec![], state, generation: Some(2), findings: None, retried: false };
+    let round = |state| ValidationRound { number: 1, head: "0123456789abcdef0123456789abcdef01234567".into(), implemented: "0123456789abcdef0123456789abcdef01234567".into(), items: vec![], scope: vec![], state, generation: Some(2), findings: None, retried: false, returned: false };
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(round(RoundState::Validating));
     let running = texts(&render(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es, "card:i-3", ""), "specs");
     assert!(running.contains("Un validador está comprobando"), "{running}");

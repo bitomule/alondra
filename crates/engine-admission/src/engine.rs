@@ -39,16 +39,16 @@ impl Hosts<'_> {
         self.port.node_footprints(self.runtime)
     }
 
+    pub fn node_groups(&self) -> std::collections::BTreeMap<AgentId, i32> {
+        self.port.node_groups(self.runtime)
+    }
+
     pub fn halt(&self, task: TaskId, agent: AgentId) {
         self.port.halt(self.runtime, task, agent);
     }
 
     pub fn take_if_unowned(&self, task: &TaskId) {
         self.port.take_if_unowned(self.runtime, task);
-    }
-
-    pub fn take_working_unowned(&self, state: &DomainState, now: Millis) {
-        self.port.take_working_unowned(self.runtime, state, now);
     }
 
     pub fn close_hosts_of_ended_nodes(&self, state: &DomainState) {

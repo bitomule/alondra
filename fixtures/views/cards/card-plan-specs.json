@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v0d7dae9162306b5f",
+  "version": "vb021a996ce51a814",
   "cursor": "cursor-1",
   "title": "Body 0",
   "status": {
-    "version": "v01ecf70c671cfc74",
+    "version": "v373eae28b1bd0fe8",
     "summary": "2 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

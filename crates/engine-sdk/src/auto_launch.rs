@@ -209,7 +209,7 @@ pub fn settle(domain: &dyn Runtime, task: &TaskId, cwd: Option<&str>, launched: 
         Err(_) if start_failures::ended(domain, task)? => {}
         Err(error) => match error.code.as_str() {
             "usage_exhausted" => block(AutoLaunchReason::UsageExhausted)?,
-            "account_unavailable" | "account_check_in_progress" => {
+            "account_unavailable" | "account_signed_out" | "account_check_in_progress" => {
                 domain.gate().not_started(&alondra_engine_ports::admission::Key::Task(task.clone()));
                 domain.store().lock_or_exit("the domain store").forget_auto_launch(task)?;
             }

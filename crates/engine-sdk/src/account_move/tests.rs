@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! A task's move to another account through the real owner: the daemon's store and commands, the
 //! pinned Node host with the official SDK, and the fake native Claude, which records every start
 //! with the session it resumed, its folder and the account folder it ran with, and refuses a turn
@@ -99,9 +100,14 @@ impl World {
     /// The task starts on the work account and Claude refuses its turn with the usage limit: it
     /// waits on its limit card.
     async fn launch_limited(&self) {
+        self.launch_refused("rate-limited").await;
+    }
+
+    /// The task starts on the work account and Claude refuses its turn as `script` says.
+    async fn launch_refused(&self, script: &str) {
         let launch = crate::sdk_owner::Launch {
             task: TASK.into(), name: "release-notes".into(), directory: self.worktree.to_str().unwrap().into(),
-            prompt: "Write the release notes rate-limited".into(), plugin: self.home.join(crate::plugins::NODE),
+            prompt: format!("Write the release notes {script}"), plugin: self.home.join(crate::plugins::NODE),
             options: alondra_daemon_engine_model::LaunchOptions::default(), model: None, account: work(),
         };
         crate::sdk_owner::launch(&*self.domain, launch).await.unwrap();
@@ -138,7 +144,6 @@ impl World {
         self.hosts.starts()
     }
 
-    #[cfg(not(feature = "real-hosts"))]
     /// The prompts Claude got, besides the wake Alondra sends after a turn that ended empty.
     fn prompts(&self) -> Vec<String> {
         crate::sdk_owner::fixtures::not_wakes(self.hosts.prompts().into_iter())
@@ -303,6 +308,7 @@ async fn historical_unstarted_destinations_are_parked_before_startup_or_explicit
         std::fs::write(world.backend.state_root.join(life.execution().unwrap().instance().as_str()).join("host.lock"),b"").unwrap();
         *world.domain.moves().crash_after.lock().unwrap()=None;world.restart().await;
         assert!(crate::sdk_owner::launch_admitted(world.domain.clone(),&world.backend,TASK.into(),&world.home.join(crate::plugins::NODE)).err().unwrap().to_string().contains("never positively observed"));
+        world.domain.join_retakes();
         tick(&(world.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>)).await;
         assert_eq!(world.step(),Some(step));assert_eq!(world.node(),destination);
         assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()),AccountId::default_account(),"no silent account rollback");
@@ -347,3 +353,6 @@ async fn manual_replacement_of_an_existing_legacy_sdk_node_is_refused_before_sto
     assert!(world.hosts.native_runs(pid),"forbidden replacement never stops the original native process");
     assert!(world.journal().is_empty());
 }
+
+#[path = "../provider_transition/resume_on_other_account_tests.rs"]
+mod resume_on_other_account_tests;

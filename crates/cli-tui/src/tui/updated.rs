@@ -524,7 +524,7 @@ mod tests {
         let request = serde_json::json!({"command_id": command, "data_epoch": "e1", "action_id": format!("ans:{card}"), "option_id": "yes", "input": {}});
         let answer = super::super::optimistic::Answer { card: card.into(), label: "Yes".into() };
         app.optimistic.begin(request, Some(super::super::Key(card.into())), answer, now);
-        app.optimistic.failed(command, now);
+        app.optimistic.failed(command);
     }
 
     fn macs() -> Vec<(App, std::sync::mpsc::Receiver<Msg>)> {

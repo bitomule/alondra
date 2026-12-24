@@ -11,6 +11,7 @@ use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
 use alondra_daemon_engine::live::LiveOf as _;
 use crate::locks::{Poisonable as _, PoisonableRw as _};
 use crate::auth::Auth;
+use crate::app_requests::Arrival;
 use crate::push::{in_quiet_hours, valid_push_binding};
 use alondra_e2e::{Context as EnvelopeContext, Envelope};
 use anyhow::{Context, Result, anyhow, bail};
@@ -85,6 +86,13 @@ impl std::fmt::Display for ReusedRequestId {
 }
 
 impl std::error::Error for ReusedRequestId {}
+
+/// How a device that proved an iroh hello stands on this Mac.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum IrohStanding {
+    Approved,
+    Revoked,
+}
 
 /// Why the direct transport refused an envelope; it maps to the HTTP status.
 #[derive(Debug, PartialEq, Eq)]
@@ -510,7 +518,7 @@ fn resolve(home: &Path, path: &Path) -> PathBuf {
 }
 
 fn http_client() -> reqwest::ClientBuilder {
-    Client::builder()
+    alondra_engine_ports::web::client()
         .redirect(reqwest::redirect::Policy::none())
         // PR merge and GitHub issue refresh can take close to 90 seconds locally.
         .timeout(Duration::from_secs(95))
@@ -684,6 +692,7 @@ impl Service {
             );
             #[cfg(test)]
             let clock = self.envelope_clock.clone();
+            let route = crate::app_requests::current_route();
             return self.journal.write_receipt(receipt, move |journal| {
                 approval_bound_commit(
                     &home,
@@ -692,7 +701,7 @@ impl Service {
                         &envelope.sender, &envelope.request_id, &digest, &binding, quiet, revision,
                         |outcome| {
                             if let registration::PreferencesOutcome::Rejected(rejection) = outcome {
-                                rejection.log(RegistrationOperation::PushBinding, transport);
+                                rejection.log_with_status(RegistrationOperation::PushBinding, registration::transport_label(route, transport), rejection.status());
                             }
                             let result = outcome.response();
                             let now = now_ms();
@@ -973,7 +982,7 @@ impl Service {
 
     /// A device proved itself from `node` in an iroh hello: remember it, and bind it at the relay
     /// on this device's behalf when it changed.
-    pub(crate) fn remember_iroh_hello(&self, device_id: &str, node: &str, signature: &str) {
+    pub(crate) fn remember_iroh_hello(&self, device_id: &str, node: &str, signature: &str, node_proof: Option<&str>) {
         let approved = self
             .devices
             .get(device_id)
@@ -981,7 +990,11 @@ impl Service {
         if !approved {
             return;
         }
-        let hello = crate::iroh_terminals::Hello { node: node.into(), signature: signature.into() };
+        let hello = crate::iroh_terminals::Hello {
+            node: node.into(),
+            signature: signature.into(),
+            node_proof: node_proof.map(str::to_owned),
+        };
         match self.iroh_terminals.record(device_id, hello) {
             Ok(true) => {
                 if let Some(relay) = &self.relay {
@@ -1020,17 +1033,18 @@ impl Service {
         });
     }
 
-    /// Whether `device_id` signed this iroh connection's hello with the key paired here. A
-    /// revoked device that proves itself is let in too: its first request is then told, sealed,
-    /// that it was revoked, as on the direct listener.
-    pub(crate) fn iroh_hello_proven(&self, device_id: &str, signature: &str, device_endpoint: &[u8; 32]) -> bool {
-        let approved = self
-            .devices
-            .get(device_id)
-            .filter(|device| self.require_device_approval(device_id, device, Transport::Direct).is_ok())
-            .map(|device| device.signing);
-        let Some(key) = approved.or_else(|| self.revoked.signing_key(device_id)) else {
-            return false;
+    /// Whether `device_id` signed this iroh connection's hello with the key paired here, and
+    /// whether that device is still approved. A revoked device that proves itself is let in too:
+    /// its first request is then told, sealed, that it was revoked, as on the direct listener.
+    pub(crate) fn iroh_hello_proven(
+        &self,
+        device_id: &str,
+        signature: &str,
+        device_endpoint: &[u8; 32],
+    ) -> Option<IrohStanding> {
+        let (key, standing) = match self.approved_signing(device_id) {
+            Some(key) => (key, IrohStanding::Approved),
+            None => (self.revoked.signing_key(device_id)?, IrohStanding::Revoked),
         };
         alondra_e2e::verify_iroh_hello(
             &key,
@@ -1041,6 +1055,18 @@ impl Service {
             self.iroh_key.public().as_bytes(),
         )
         .is_ok()
+        .then_some(standing)
+    }
+
+    pub(crate) fn iroh_device_approved(&self, device_id: &str) -> bool {
+        self.approved_signing(device_id).is_some()
+    }
+
+    fn approved_signing(&self, device_id: &str) -> Option<VerifyingKey> {
+        self.devices
+            .get(device_id)
+            .filter(|device| self.require_device_approval(device_id, device, Transport::Direct).is_ok())
+            .map(|device| device.signing)
     }
 
     pub(crate) fn signing_key(&self) -> &SigningKey {
@@ -1224,6 +1250,8 @@ impl Service {
         F: std::future::Future<Output = Result<()>>,
     {
         let PreparedWork { request, digest, guard, execution } = prepared;
+        crate::app_requests::asked(&request.method, &request.path);
+        let taken_in = alondra_core::clock::instant();
         let device = self
             .devices
             .get(&e.sender)
@@ -1275,6 +1303,7 @@ impl Service {
             },
             Err(error)=>return Err(error),
         };
+        crate::app_requests::waited_in_journal(taken_in);
         accepted().await?;
         if request.body.is_none() && domain_read_route(&request) {
             let binding = self.read_receipt_binding(&e.sender, &device, transport)?;
@@ -1361,12 +1390,30 @@ impl Service {
             && approved_method(request).is_ok_and(|method| method == Method::GET)
     }
 
-    /// A retry of an envelope still executing waits for it and gets the stored response.
+    /// A request that did not come over a network: a scenario's phone or a test.
     pub(crate) async fn handle_direct(
         &self,
         envelope: Envelope,
     ) -> std::result::Result<(Vec<u8>, crate::approval_lease::ApprovalLease), DirectRefusal> {
-        let result = self.handle_direct_inner(envelope).await;
+        self.handle_arrived(envelope, Arrival::in_process()).await
+    }
+
+    /// A retry of an envelope still executing waits for it and gets the stored response. Every
+    /// request ends in one line of the log with what it asked for, its route, its time and size.
+    pub(crate) async fn handle_arrived(
+        &self,
+        envelope: Envelope,
+        arrival: Arrival,
+    ) -> std::result::Result<(Vec<u8>, crate::approval_lease::ApprovalLease), DirectRefusal> {
+        let started = alondra_core::clock::instant();
+        let route = arrival.route;
+        let (result, observed) = crate::app_requests::observing(route, self.handle_direct_inner(envelope)).await;
+        let finished = |response_bytes| crate::app_requests::Finished {
+            arrival, total: alondra_core::clock::since(started), observed: &observed, response_bytes,
+        };
+        if let Ok((sealed, _)) = &result {
+            finished(sealed.len()).log();
+        }
         if let Err(refusal) = &result {
             let (status, reason, check) = match refusal {
                 DirectRefusal::Misdirected => (421, "wrong_mac", None),
@@ -1376,9 +1423,14 @@ impl Service {
                 DirectRefusal::Revoked(_) => (403, "device_revoked", None),
                 DirectRefusal::Sealed { code, check, .. } => (DirectRefusal::status_of(code), *code, *check),
             };
+            finished(0).refused(status, reason);
             let check = check.map(|check| format!(" {}", check.log_field())).unwrap_or_default();
+            let detail = match refusal {
+                DirectRefusal::Rejected(detail) | DirectRefusal::Sealed { detail: Some(detail), .. } => format!(" detail={detail:?}"),
+                _ => String::new(),
+            };
             // An envelope refused before it can be opened has no trustworthy operation name.
-            log!("device request rejected: operation=encrypted_request transport=Direct status={status} reason={reason}{check}");
+            log!("device request rejected: operation=encrypted_request transport={} status={status} reason={reason}{check}{detail}", route.label());
         }
         result
     }
@@ -1446,7 +1498,7 @@ impl Service {
             .await
             .map_err(|error| {
                 if let (Some(operation), Some(rejection)) = (registration, error.downcast_ref::<RegistrationRejection>()) {
-                    rejection.log_with_status(operation, Transport::Direct, 400);
+                    rejection.log_with_status(operation, registration::transport_label(crate::app_requests::current_route(), Transport::Direct), 400);
                 }
                 refusal(error)
             })?;
@@ -1540,6 +1592,7 @@ impl Service {
         result: &Value,
         local_request: &LocalRequest,
     ) -> Result<Vec<u8>> {
+        crate::app_requests::answered(result);
         Self::seal_response(&self.signing, &self.mac_id, self.envelope_now() + 600_000, request, device, result, local_request)
     }
 
@@ -1748,6 +1801,7 @@ impl Service {
                 routes["iroh_endpoint"] = endpoint.into();
                 routes["iroh_addrs"] = dial.addresses.into();
                 routes["iroh_relay"] = dial.relay.into();
+                routes["iroh_node_proof"] = true.into();
             }
             self.require_device_approval(sender, &device, transport)?;
             return Ok(json!({"status":200,"body":routes}));

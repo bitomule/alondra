@@ -1,3 +1,4 @@
+// implements: task-close
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 #[path = "account_login.rs"]
@@ -16,8 +17,12 @@ pub use request_outcomes::{outcome_tasks, validate_absorptions};
 pub use effect::command_name;
 pub use open_pr::cancelled_pr_comment;
 pub mod stall;
+mod recheck;
+use recheck::{Recheck, chosen};
+pub mod contradiction;
+pub use contradiction::{ContradictionRecord, HostReport, NativeRecord, OwnerEndCause, RecoveryRecord, UnappliedEvidence};
 pub use stall::{STALL_ATTEMPTS, STALL_CLOSE, STALL_INSTRUCT, STALL_TEXT_MAX, STALLED_PREFIX, UNSETTLED_RESPONDER, StallOutcome, UNSETTLED_AFTER_MERGE, UNSETTLED_DELIVERY, UNSETTLED_INSTRUCT, NOT_VALIDATED_RESULT, REVIEWED_AS_IS, STOPPED_CANCEL, STOPPED_GO_ON, STOPPED_REVIEW_AS_IS, is_stall_case, is_stopped_card, stalled_card_id};
-pub(in crate) use stall::{stalled_before, stalled_in_place_of};
+pub(in crate) use stall::{stall_case, stalled_before, stalled_in_place_of};
 pub mod turn_result;
 pub use turn_result::TurnResult;
 pub use plan_review::{PLAN_REVIEW_KEEP_PLANS, PLAN_REVIEW_PROBLEM_PREFIX, PLAN_REVIEW_REMIND, PlanReviewProblem};
@@ -408,6 +413,10 @@ and the task is in progress again. When the work is ready, present your result a
 pub fn delivery_withdrawn_base_moved(number: u64, base: &str) -> String {
     format!("Pull request #{number} now targets {base}, a branch your final delivery was not validated against, so that delivery was withdrawn \
 and the task is in progress again. Present your result again so its commit is read against that branch.")
+}
+pub fn opened_after_acceptance(number: u64) -> String {
+    format!("You opened pull request #{number} after the user accepted your result, so nobody reviewed it and the task \
+is in progress again. Present your final result with that pull request, or close it on GitHub if the work does not need it.")
 }
 pub fn delivery_replaced() -> String {
     "Your new final delivery replaces the one you presented before, which was withdrawn. Nothing else is needed \
@@ -908,7 +917,7 @@ impl DomainState {
             return Ok(());
         }
         let pending = self.interactions.values().find(|i| {
-            &i.author == author
+            self.acts_for(author, i)
                 && i.clarification.is_some()
                 && self.open(i)
                 && match (&i.scope, task) {
@@ -932,7 +941,7 @@ impl DomainState {
             return Ok(());
         }
         let open = self.interactions.values().find(|i| {
-            &i.author == author && i.blocking && i.card.kind.one_at_a_time() && self.open(i)
+            self.acts_for(author, i) && i.blocking && i.card.kind.one_at_a_time() && self.open(i)
                 && card.replaces.as_ref() != Some(&i.id)
                 && !(card.group.is_some() && card.group.as_ref().map(|g| &g.id) == i.card.group.as_ref().map(|g| &g.id))
         });
@@ -945,12 +954,25 @@ impl DomainState {
             None => Ok(()),
         }
     }
-    /// R6: only an open card of the same author is replaced.
+    /// Whether `author` acts on `card` as its author: it wrote it, or the card is a node's card of
+    /// a task `author` is the node of now. A node's card belongs to its task, so the session that
+    /// holds the task now lists, withdraws and replaces what an earlier session of it wrote, and is
+    /// held to the rules that card puts on its author. A card of another task, the orchestrator's
+    /// and Alondra's stay out of a node's reach.
+    pub fn acts_for(&self, author: &Author, card: &Interaction) -> bool {
+        &card.author == author
+            || match (author, &card.author, &card.scope) {
+                (Author::Agent { agent_id }, Author::Agent { .. }, Scope::Task { task_id }) =>
+                    self.tasks.get(task_id).is_some_and(|t| t.agent_id.as_ref() == Some(agent_id)),
+                _ => false,
+            }
+    }
+    /// R6: only an open card of the same author, or of the task its node holds now, is replaced.
     pub fn replaceable(&self, author: &Author, old: &InteractionId) -> Result<()> {
         let Some(x) = self.interactions.get(old) else {
             return refuse("not_found", "card.replaces", &format!("Card {old} does not exist: replace one of your open cards"));
         };
-        if &x.author != author {
+        if !self.acts_for(author, x) {
             return refuse("forbidden", "card.replaces", &format!("Card {old} is not yours: replace only your own cards"));
         }
         if self.holds.contains_key(old) {
@@ -982,13 +1004,13 @@ impl DomainState {
             .map(|i| i.id.clone())
             .collect()
     }
-    /// The open cards a reader may replace: the node's on its Task, or the orchestrator's own,
-    /// oldest first.
+    /// The open cards a reader may replace: the node's on its Task, whichever of the Task's sessions
+    /// wrote them, or the orchestrator's own, oldest first.
     pub fn open_cards(&self, reader: &Actor, task: Option<&TaskId>) -> Vec<&Interaction> {
         let mut cards: Vec<&Interaction> = self.interactions.values()
             .filter(|i| self.open(i))
             .filter(|i| match reader {
-                Actor::Agent { agent_id } => matches!(&i.author, Author::Agent { agent_id: a } if a == agent_id),
+                Actor::Agent { agent_id } => self.acts_for(&Author::Agent { agent_id: agent_id.clone() }, i),
                 Actor::Orchestrator { .. } => matches!(i.author, Author::Orchestrator { .. }),
                 _ => false,
             })
@@ -1072,13 +1094,47 @@ impl DomainState {
         }
         Ok(())
     }
-    /// A delivery of a PR carries every open PR of its task.
+    /// A delivery of a PR carries every open PR of its task. One that names each of its PRs by its
+    /// commit leaves out the open ones stacked above them.
     pub fn with_open_prs(&self, task: &TaskId, targets: &[DeliveryTarget]) -> Vec<DeliveryTarget> {
+        let names_each = targets.iter().all(|target| !matches!(target, DeliveryTarget::PullRequest { head, .. } if head.is_empty()));
+        let left_out = if names_each { self.stacked_above(task, &self.with_current_heads(targets)) } else { BTreeSet::new() };
+        self.carrying_open_prs(task, targets, &left_out)
+    }
+    /// The delivery Alondra makes for the node: every open PR of the task, whatever `targets` names.
+    pub fn with_every_open_pr(&self, task: &TaskId, targets: &[DeliveryTarget]) -> Vec<DeliveryTarget> {
+        self.carrying_open_prs(task, targets, &BTreeSet::new())
+    }
+    /// The open PRs of `task` stacked above the ones `targets` carries, each through the branch it
+    /// targets, that none of these needs below it.
+    pub fn stacked_above(&self, task: &TaskId, targets: &[DeliveryTarget]) -> BTreeSet<PrId> {
+        let Some(t) = self.tasks.get(task) else { return BTreeSet::new() };
+        let prs: Vec<&PullRequest> = self.task_prs(t).collect();
+        let on = |above: &PullRequest, below: &PullRequest| above.id != below.id && below.branch.as_deref() == Some(above.base.as_str())
+            && above.host == below.host && normalize_pr_repository(&above.repository) == normalize_pr_repository(&below.repository);
+        let carried: BTreeSet<PrId> = targets.iter().filter_map(|t| match t { DeliveryTarget::PullRequest { pr_id, .. } => Some(pr_id.clone()), _ => None }).collect();
+        let reached = |next: &dyn Fn(&PullRequest, &PullRequest) -> bool| {
+            let mut reached = carried.clone();
+            while let Some(pr) = prs.iter().find(|pr| !reached.contains(&pr.id) && prs.iter().any(|from| reached.contains(&from.id) && next(pr, from))) {
+                reached.insert(pr.id.clone());
+            }
+            reached
+        };
+        let (above, below) = (reached(&|pr, from| on(pr, from)), reached(&|pr, from| on(from, pr)));
+        prs.iter().filter(|pr| pr.state == PrState::Open && above.contains(&pr.id) && !below.contains(&pr.id)).map(|pr| pr.id.clone()).collect()
+    }
+    /// The open PRs of `task` a delivery of `targets` leaves for a later one. A delivery without a
+    /// PR leaves none.
+    pub fn left_out_prs(&self, task: &TaskId, targets: &[DeliveryTarget]) -> BTreeSet<PrId> {
+        let all = self.with_open_prs(task, targets);
+        self.stacked_above(task, &all)
+    }
+    fn carrying_open_prs(&self, task: &TaskId, targets: &[DeliveryTarget], left_out: &BTreeSet<PrId>) -> Vec<DeliveryTarget> {
         let mut all = self.with_current_heads(targets);
         let carried = |all: &[DeliveryTarget], pr: &PullRequest| all.iter().any(|t| matches!(t, DeliveryTarget::PullRequest { pr_id, .. } if *pr_id == pr.id));
         if let (true, Some(t)) = (all.iter().any(|t| matches!(t, DeliveryTarget::PullRequest { .. })), self.tasks.get(task)) {
             for pr in self.open_prs(t) {
-                if !carried(&all, pr) {
+                if !carried(&all, pr) && !left_out.contains(&pr.id) {
                     all.push(DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: pr.head.clone() });
                 }
             }
@@ -1188,31 +1244,19 @@ impl DomainState {
         if let Some(presentation) = self.tasks.get(task).and_then(|t| t.final_presentation.clone()) {
             self.decided(&presentation);
         }
-        for p in self.interactions.values_mut() {
-            if p.scope
-                == (Scope::Task {
-                    task_id: task.clone(),
-                })
-            {
-                if let InteractionPayload::Delivery {
-                    acceptance: Some(a),
-                    ..
-                } = &mut p.payload
-                {
-                    if a.valid {
-                        a.valid = false;
-                        p.revision = next;
-                    }
+        self.interactions.update_where(
+            |_, p| {
+                matches!(&p.scope, Scope::Task { task_id } if task_id == task)
+                    && matches!(&p.payload, InteractionPayload::Delivery { acceptance: Some(a), .. } if a.valid)
+            },
+            |_, p| {
+                if let InteractionPayload::Delivery { acceptance: Some(a), .. } = &mut p.payload {
+                    a.valid = false;
+                    p.revision = next;
                 }
-            }
-        }
-        for a in self
-            .merge_authorizations
-            .values_mut()
-            .filter(|a| &a.task_id == task)
-        {
-            a.valid = false;
-        }
+            },
+        );
+        self.merge_authorizations.update_where(|_, a| &a.task_id == task && a.valid, |_, a| a.valid = false);
         if let Some(s) = self.stack_readiness.get_mut(task) {
             s.ready = false;
         }
@@ -1226,20 +1270,20 @@ impl DomainState {
             path: &mut BTreeSet<TaskId>,
             done: &mut BTreeSet<TaskId>,
         ) -> Result<()> {
-            if done.contains(t) {
+            let task = s.task(t)?;
+            let edges = || task
+                .dependencies
+                .iter()
+                .chain(task.waiting_for_tasks.iter().filter(|id| !task.ended_task_waits.contains_key(*id)))
+                .chain(&task.delivered_dependencies)
+                .chain(task.stack.iter().map(|s| &s.upstream_task));
+            if edges().next().is_none() || done.contains(t) {
                 return Ok(());
             }
             if !path.insert(t.clone()) {
                 return fail("dependency_cycle", "Task dependencies contain a cycle");
             };
-            let task = s.task(t)?;
-            for d in task
-                .dependencies
-                .iter()
-                .chain(task.waiting_for_tasks.iter().filter(|id| !task.ended_task_waits.contains_key(*id)))
-                .chain(&task.delivered_dependencies)
-                .chain(task.stack.iter().map(|s| &s.upstream_task))
-            {
+            for d in edges() {
                 visit(s, d, path, done)?;
             }
             path.remove(t);
@@ -1271,13 +1315,14 @@ impl DomainState {
             }
         }
         fn visit(s: &DomainState, t: &TaskId, path: &mut BTreeSet<TaskId>, done: &mut BTreeSet<TaskId>) -> Result<()> {
-            if done.contains(t) {
+            let blocks = &s.task(t)?.blocks;
+            if blocks.is_empty() || done.contains(t) {
                 return Ok(());
             }
             if !path.insert(t.clone()) {
                 return fail("dependency_cycle", "Task blocks contain a cycle");
             }
-            for next in &s.task(t)?.blocks {
+            for next in blocks {
                 visit(s, next, path, done)?;
             }
             path.remove(t);
@@ -1445,7 +1490,7 @@ impl DomainState {
             t.pending_selection = None;
         }
         let closing_cards: Vec<InteractionId> = self.interactions.values().filter(|i| {
-            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::HandoffDoubt))
+            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable | SystemCard::NewSessionCancelled | SystemCard::LaunchRefusedAnew { .. } | SystemCard::HandoffDoubt))
                 && i.scope == (Scope::Task { task_id: task_id.clone() })
                 && !i.withdrawn && matches!(&i.payload, InteractionPayload::Question { answer: None, .. })
         }).map(|i| i.id.clone()).collect();
@@ -1660,6 +1705,7 @@ impl DomainState {
                 task.state = TaskState::WaitingDependency;
             }
         }
+        self.record_running_reasons();
     }
     /// Waiting and activity states are always recomputed from the facts; an
     /// import runs this once so the first live command never rewrites every Task.
@@ -1670,6 +1716,7 @@ impl DomainState {
                 break;
             }
         }
+        self.record_running_reasons();
     }
     /// The open tasks whose pull requests are all merged or closed, at least one merged: what the
     /// daemon's start asks `Command::ReviewWaits` about.
@@ -1678,6 +1725,20 @@ impl DomainState {
             .filter(|t| !t.over() && t.ending.is_none() && !t.archived && self.merged_pr(t).is_some() && self.open_prs(t).next().is_none())
             .map(|t| t.id.clone())
             .collect()
+    }
+    /// The delivery `t` stands on for the user's review although every pull request it names is
+    /// merged and the inbox does not show it: its node registered another pull request after the
+    /// merge, or an older version left it so.
+    pub fn unseen_merged_review<'a>(&'a self, t: &Task) -> Option<&'a Interaction> {
+        if t.over() || t.ending.is_some() {
+            return None;
+        }
+        let p = t.final_presentation.as_ref().and_then(|p| self.interactions.get(p))?;
+        (self.merged_delivery(p) && !self.settled(t, p) && !self.delivery_shown(p)).then_some(p)
+    }
+    /// The tasks `unseen_merged_review` finds: what the daemon's start sets right.
+    pub fn unseen_merged_reviews(&self) -> Vec<TaskId> {
+        self.tasks.values().filter(|t| self.unseen_merged_review(t).is_some()).map(|t| t.id.clone()).collect()
     }
     /// The tasks kept waiting whose waits are over: what `Command::ReviewWaits` moves on.
     pub fn ended_waits(&self) -> Vec<TaskId> {
@@ -1700,9 +1761,10 @@ impl DomainState {
             .collect();
         let mut changed = false;
         for (id, state) in updates {
-            let task = self.tasks.get_mut(&id).unwrap();
-            changed |= task.state != state;
-            task.state = state;
+            if self.tasks[&id].state != state {
+                self.tasks.get_mut(&id).unwrap().state = state;
+                changed = true;
+            }
         }
         changed
     }
@@ -1719,6 +1781,7 @@ impl DomainState {
             | Command::RetitleTask { task_id, .. }
             | Command::SetDependencies { task_id, .. }
             | Command::WaitForTasks { task_id, .. }
+            | Command::RunCommands { task_id, .. }
             | Command::StartTask { task_id }
             | Command::CreateDocument { task_id, .. }
             | Command::ReviseDocument { task_id, .. }
@@ -1741,6 +1804,7 @@ impl DomainState {
             | Command::RecordOpenedPr { task_id, .. }
             | Command::AskToRegisterPr { task_id }
             | Command::ReleaseTaskWorktree { task_id, .. }
+            | Command::MoveTaskWorktree { task_id, .. }
             | Command::DeclarePostMergeWork { task_id, .. }
             | Command::RecordNodeEnd { task_id, .. }
             | Command::RecordTaskCleanup { task_id }
@@ -1751,8 +1815,10 @@ impl DomainState {
             | Command::RecordHostEnded { task_id, .. }
             | Command::DeferTaskMove { task_id, .. }
             | Command::RecordFreshSession { task_id, .. }
+            | Command::RecordCancelledNewSession { task_id, .. }
             | Command::AbortTaskSelection { task_id, .. }
             | Command::RecordTaskStages { task_id, .. }
+            | Command::RecordRunModel { task_id, .. }
             | Command::ProposeSpecs { task_id, .. }
             | Command::ReviseSpecs { task_id, .. }
             | Command::AskRequestedChange { task_id, .. }
@@ -1761,18 +1827,31 @@ impl DomainState {
             | Command::SendRequestedChanges { task_id, .. }
             | Command::RecordSpecSettings { task_id, .. }
             | Command::RecordSpecsWritten { task_id, .. }
+            | Command::RecordSpecsUnwritten { task_id, .. }
             | Command::RequestSpecChange { task_id, .. }
             | Command::ProposeAmendment { task_id, .. }
             | Command::ProposeDecision { task_id, .. }
             | Command::ReadyForValidation { task_id, .. }
             | Command::RecordValidation { task_id, .. }
+            | Command::RecordValidations { task_id, .. }
             | Command::EndValidation { task_id, .. }
             | Command::RecordDeliveredValidation { task_id, .. }
             | Command::RecordCommitReading { task_id, .. }
             | Command::BeginStageHandover { task_id, .. }
             | Command::StageHandoverFailed { task_id, .. }
             | Command::RecordHostReleased { task_id, .. }
+            | Command::RecordCommandsStopped { task_id, .. }
+            | Command::RecordCommandStarted { task_id, .. }
+            | Command::RecordCommandEnded { task_id, .. }
             | Command::RecordHostRetaken { task_id, .. }
+            | Command::RecordUnappliedEvidence { task_id, .. }
+            | Command::RecordHostState { task_id, .. }
+            | Command::RecordOwnerEnded { task_id, .. }
+            | Command::RecordHostStarted { task_id, .. }
+            | Command::RecordHostExited { task_id, .. }
+            | Command::GrantSlot { task_id }
+            | Command::RecordForceUnapplied { task_id, .. }
+            | Command::RecordProviderIdle { task_id, .. }
             | Command::RecordInterruptAccepted { task_id, .. }
             | Command::RecordDoubtfulHandoff { task_id, .. }
             | Command::RecordHostLost { task_id, .. }
@@ -1804,6 +1883,7 @@ impl DomainState {
             Command::PublishInformation { scope, .. }
             | Command::AskQuestion { scope, .. }
             | Command::AskQuestions { scope, .. }
+            | Command::AskJudgment { scope, .. }
             | Command::RequestAction { scope, .. }
             | Command::RaiseProblem { scope, .. } => match scope {
                 Scope::Task { task_id } => task(task_id),
@@ -1848,6 +1928,7 @@ impl DomainState {
             ),
             Command::ObservePrState { pr_id, .. }
             | Command::ObserveMergeVerdict { pr_id, .. }
+            | Command::ObservePrChecks { pr_id, .. }
             | Command::RecordBranchRefresh { pr_id, .. }
             | Command::SettleBranchRefresh { pr_id }
             | Command::DropBranchRefresh { pr_id }
@@ -1913,16 +1994,28 @@ impl DomainState {
         }
         Ok(())
     }
-    /// Structural validation is also required after loading relational rows.
-    /// Historical presentations retain old document revisions and heads deliberately.
+    /// The check of the state a command leaves, made from `earlier`, the state it was applied to,
+    /// which passed [`DomainState::validate`]: it refuses what that check refuses, reading only the
+    /// entries the command wrote and those whose check reads one it wrote.
+    pub fn validate_change(&self, earlier: &DomainState) -> Result<()> {
+        self.validate_in(self.recheck(earlier).as_ref())
+    }
     pub fn validate(&self) -> Result<()> {
-        validate_absorptions(self)?;
+        self.validate_in(None)
+    }
+    /// The check of every entry, or with `only` of the entries it names.
+    fn validate_in(&self, only: Option<&Recheck>) -> Result<()> {
+        if only.is_none_or(|r| r.absorptions) {
+            validate_absorptions(self)?;
+        }
         id(&self.data_epoch.0)?;
         if self.revision > MAX_REVISION || self.orchestrator_generation > MAX_REVISION {
             return fail("invalid_input", "Unsafe revision or generation");
         };
-        self.schedule.validate()?;
-        for (pr_id, owners) in &self.pr_task_history {
+        if only.is_none_or(|r| r.schedule) {
+            self.schedule.validate()?;
+        }
+        for (pr_id, owners) in chosen(&self.pr_task_history, only.map(|r| &r.prs)) {
             if self.pull_requests.get(pr_id).is_none_or(|pr| !owners.contains(&pr.task_id))
                 || owners.iter().any(|task| !self.tasks.contains_key(task))
             {
@@ -1930,13 +2023,13 @@ impl DomainState {
             }
         }
         self.validate_plan_reviews()?;
-        if let Some(t) = self.tasks.values().find(|t| t.state.terminal() && t.open_worktrees().next().is_some()) {
+        if let Some((_, t)) = chosen(&self.tasks, only.map(|r| &r.tasks)).find(|(_, t)| t.state.terminal() && t.open_worktrees().next().is_some()) {
             return fail("invalid_input", &format!("Task {} ended with a worktree of its own still there", t.id));
         }
-        if let Some(t) = self.tasks.values().find(|t| t.over() && !t.allowed.is_empty()) {
+        if let Some((_, t)) = chosen(&self.tasks, only.map(|r| &r.tasks)).find(|(_, t)| t.over() && !t.allowed.is_empty()) {
             return fail("invalid_input", &format!("Task {} ended with what was allowed in it still allowed", t.id));
         }
-        for run in self.schedule.runs.values() {
+        for run in self.schedule.runs.values().filter(|run| only.is_none_or(|r| r.schedule || run.task_id.as_ref().is_some_and(|t| r.tasks.contains(t)))) {
             if let (Some(request_id), Some(task_id)) = (&run.request_id, &run.task_id) {
                 if !self.requests.contains_key(request_id)
                     || !self
@@ -1948,7 +2041,7 @@ impl DomainState {
                 }
             }
         }
-        for (k, r) in &self.requests {
+        for (k, r) in chosen(&self.requests, only.map(|r| &r.requests)) {
             id(&k.0)?;
             if k != &r.id {
                 return fail("invalid_input", "Request identity mismatch");
@@ -1958,14 +2051,14 @@ impl DomainState {
                 return fail("invalid_input", "Cleared Request is still open");
             }
         }
-        for (k, a) in &self.agents {
+        for (k, a) in chosen(&self.agents, only.map(|r| &r.agents)) {
             id(&k.0)?;
             if k != &a.id {
                 return fail("invalid_input", "Agent identity mismatch");
             };
             nonempty(&a.name)?;
         }
-        for (k, t) in &self.tasks {
+        for (k, t) in chosen(&self.tasks, only.map(|r| &r.tasks)) {
             id(&k.0)?;
             nonempty(&t.title)?;
             if k != &t.id
@@ -1994,7 +2087,7 @@ impl DomainState {
                     return fail("invalid_input", "Task PR ownership mismatch");
                 }
             }
-            if let Some(i) = &t.final_presentation {
+            if let Some(i) = t.final_presentation.as_ref().filter(|_| !self.ended_details.is_released(k)) {
                 let i = self.interaction(i)?;
                 if i.scope != (Scope::Task { task_id: k.clone() })
                     || !matches!(
@@ -2010,12 +2103,14 @@ impl DomainState {
             }
             if let Some(s) = &t.stack {
                 let up = self.task(&s.upstream_task)?;
-                if (up.pr_id.as_ref()!=Some(&s.pr_id) && !self.pr_belonged_to(&s.pr_id, &s.upstream_task)) || !self.interactions.get(&s.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:s.upstream_task.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:s.pr_id.clone(),head:s.head.clone()}))){return fail("invalid_input","Stack references wrong upstream presentation")}
+                if (up.pr_id.as_ref()!=Some(&s.pr_id) && !self.pr_belonged_to(&s.pr_id, &s.upstream_task)) || !self.ended_details.is_released(&s.upstream_task) && !self.interactions.get(&s.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:s.upstream_task.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:s.pr_id.clone(),head:s.head.clone()}))){return fail("invalid_input","Stack references wrong upstream presentation")}
             }
         }
-        self.dependency_graph()?;
+        if only.is_none_or(|r| r.dependencies) {
+            self.dependency_graph()?;
+        }
         let mut numbers = BTreeSet::new();
-        for (k, r) in &self.document_revisions {
+        for (k, r) in self.document_revisions.iter().filter(|_| only.is_none()) {
             id(&k.0)?;
             if k != &r.id
                 || !self.documents.contains_key(&r.document_id)
@@ -2028,7 +2123,7 @@ impl DomainState {
             digest(&r.content_digest)?;
             nonempty(&r.content_reference)?;
         }
-        for (k, d) in &self.documents {
+        for (k, d) in self.documents.iter().filter(|_| only.is_none()) {
             id(&k.0)?;
             nonempty(&d.title)?;
             if k != &d.id
@@ -2060,7 +2155,7 @@ impl DomainState {
                     return fail("invalid_input", "Document decision revision mismatch");
                 };
                 id(&d.user_id)?;
-                if let Some(p) = &d.presentation_id {
+                if let Some(p) = d.presentation_id.as_ref().filter(|_| !self.ended_details.is_released(&r.task_id)) {
                     let i = self.interaction(p)?;
                     if i.scope
                         != (Scope::Task {
@@ -2073,7 +2168,7 @@ impl DomainState {
                 }
             }
         }
-        for t in self.tasks.values() {
+        for (_, t) in chosen(&self.tasks, only.map(|r| &r.tasks)) {
             for d in t.documents.keys() {
                 if !reviews.contains(&(t.id.clone(), d.clone())) {
                     return fail("invalid_input", "Linked document lacks review");
@@ -2081,7 +2176,7 @@ impl DomainState {
             }
         }
         let mut identities = BTreeSet::new();
-        for (k, p) in &self.pull_requests {
+        for (k, p) in chosen(&self.pull_requests, only.map(|r| &r.prs)) {
             id(&k.0)?;
             canonical_pr(&p.host, &p.repository, p.number)?;
             head(&p.head)?;
@@ -2090,7 +2185,10 @@ impl DomainState {
             self.validate_pr_identity(p)?;
             if k != &p.id
                 || (p.is_tracked() && !t.pr_ids().any(|id| id == k))
-                || (p.is_tracked() && !p.identity.is_unresolvable() && !identities.insert((&p.host, &p.repository, p.number)))
+                || (p.is_tracked() && !p.identity.is_unresolvable() && match only {
+                    None => !identities.insert((&p.host, &p.repository, p.number)),
+                    Some(_) => self.pull_requests.values().any(|other| other.id != p.id && other.is_tracked() && !other.identity.is_unresolvable() && (&other.host, &other.repository, other.number) == (&p.host, &p.repository, p.number)),
+                })
                 || (p.review.is_some() != t.review_prs && !self.pr_task_history.contains_key(k))
                 || p.allowed_methods.is_empty()
             {
@@ -2109,11 +2207,11 @@ impl DomainState {
                 for d in &r.decisions {
                     id(&d.user_id)?;
                     head(&d.head)?;
-                    if d.at_revision>self.revision || !self.interactions.get(&d.presentation_id).is_some_and(|i|matches!(&i.scope, Scope::Task { task_id } if self.pr_belonged_to(k, task_id)) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:k.clone(),head:d.head.clone()}))){return fail("invalid_input","PR review decision does not match presentation")}
+                    if d.at_revision>self.revision || !(self.ended_details.is_released(&p.task_id) || self.pr_task_history.get(k).is_some_and(|owners| owners.iter().any(|owner| self.ended_details.is_released(owner)))) && !self.interactions.get(&d.presentation_id).is_some_and(|i|matches!(&i.scope, Scope::Task { task_id } if self.pr_belonged_to(k, task_id)) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:k.clone(),head:d.head.clone()}))){return fail("invalid_input","PR review decision does not match presentation")}
                 }
             }
         }
-        for (k, i) in &self.interactions {
+        for (k, i) in chosen(&self.interactions, only.map(|r| &r.interactions)) {
             id(&k.0)?;
             content(&i.body, &i.attachments)?;
             nonempty(&i.card.need)?;
@@ -2185,9 +2283,8 @@ impl DomainState {
                         return fail("invalid_input", "Invalid delivery payload");
                     };
                     let t = self.task(task_id)?;
-                    let mut seen = BTreeSet::new();
-                    for target in targets {
-                        if !seen.insert(serde_json::to_string(target).unwrap()) {
+                    for (at, target) in targets.iter().enumerate() {
+                        if targets[..at].contains(target) {
                             return fail("invalid_input", "Duplicate target");
                         };
                         match target {
@@ -2246,48 +2343,48 @@ impl DomainState {
                 }
             }
         }
-        for (k, a) in &self.merge_authorizations {
+        for (k, a) in chosen(&self.merge_authorizations, only.map(|r| &r.authorizations)) {
             id(&k.0)?;
             id(&a.user_id)?;
             head(&a.head)?;
-            if k!=&a.id || a.at_revision>self.revision || !self.pr_belonged_to(&a.pr_id, &a.task_id) || !self.interactions.get(&a.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:a.task_id.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:a.pr_id.clone(),head:a.head.clone()}))){return fail("invalid_input","Merge authorization relation mismatch")};
+            if k!=&a.id || a.at_revision>self.revision || !self.pr_belonged_to(&a.pr_id, &a.task_id) || !self.card_released(&a.presentation_id) && !self.interactions.get(&a.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:a.task_id.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:a.pr_id.clone(),head:a.head.clone()}))){return fail("invalid_input","Merge authorization relation mismatch")};
             if let Some(agent) = &a.claimed_by {
                 if !self.agents.contains_key(agent) {
                     return fail("not_found", "Merge attempt Agent missing");
                 }
             }
         }
-        for (task_id, checklist) in &self.checklists {
+        for (task_id, checklist) in chosen(&self.checklists, only.map(|r| &r.checklists)) {
             let Some(task) = self.tasks.get(task_id) else { return fail("invalid_input", "Invalid checklist relation") };
             let held_in_its_request = self.holds.get(&checklist.plan) == Some(&Hold::Plan)
-                && self.interactions.get(&checklist.plan).is_some_and(|i| matches!(&i.scope,
-                    Scope::Task { task_id: holder } if self.tasks.get(holder).is_some_and(|h| h.request_id == task.request_id)));
+                && (self.card_released(&checklist.plan) || self.interactions.get(&checklist.plan).is_some_and(|i| matches!(&i.scope,
+                    Scope::Task { task_id: holder } if self.tasks.get(holder).is_some_and(|h| h.request_id == task.request_id))));
             let approved_for_its_request = self.request_plans.get(&task.request_id).is_some_and(|a| a.presentation_id == checklist.plan);
             if !held_in_its_request && !approved_for_its_request {
                 return fail("invalid_input", "Invalid checklist relation");
             }
         }
         let mut owned = BTreeSet::new();
-        for checklist in self.checklists.values() {
+        for checklist in self.checklists.values().filter(|_| only.is_none_or(|r| !r.checklists.is_empty())) {
             if checklist.items.iter().any(|item| !owned.insert((&checklist.plan, &item.id))) {
                 return fail("invalid_input", "A point of an approved plan belongs to two tasks");
             }
         }
         for (request_id, approved) in &self.request_plans {
-            let proposed = self.interactions.get(&approved.presentation_id).is_some_and(|i| i.card.plan.is_some()
+            let proposed = self.card_released(&approved.presentation_id) || self.interactions.get(&approved.presentation_id).is_some_and(|i| i.card.plan.is_some()
                 && i.scope == (Scope::Task { task_id: approved.task_id.clone() })
                 && matches!(&i.payload, InteractionPayload::Delivery { is_final: true, .. }));
             if !self.requests.contains_key(request_id) || !proposed {
                 return fail("invalid_input", "Invalid approved plan relation");
             }
         }
-        for id in self.checklist_marks.keys() {
-            if !self.interactions.get(id).is_some_and(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })) {
+        for (id, _) in chosen(&self.checklist_marks, only.map(|r| &r.marks)) {
+            if !self.card_released(id) && !self.interactions.get(id).is_some_and(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })) {
                 return fail("invalid_input", "Invalid checklist marks relation");
             }
         }
         for (k, s) in &self.stack_readiness {
-            if k!=&s.task_id || !self.pr_belonged_to(&s.pr_id, &s.task_id) || !self.interactions.get(&s.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:k.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:s.pr_id.clone(),head:s.head.clone()}))){return fail("invalid_input","Invalid stack readiness relation")}
+            if k!=&s.task_id || !self.pr_belonged_to(&s.pr_id, &s.task_id) || !self.card_released(&s.presentation_id) && !self.interactions.get(&s.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:k.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:s.pr_id.clone(),head:s.head.clone()}))){return fail("invalid_input","Invalid stack readiness relation")}
         }
         Ok(())
     }
@@ -2299,14 +2396,13 @@ pub fn validate_options(options: &[QuestionOption]) -> Result<()> {
             "A question supports at most 32 stable options",
         );
     };
-    let mut ids = BTreeSet::new();
-    for option in options {
+    for (at, option) in options.iter().enumerate() {
         id(&option.id)?;
         nonempty(&option.label)?;
         if let Some(description) = &option.description {
             nonempty(description)?;
         }
-        if !ids.insert(&option.id) {
+        if options[..at].iter().any(|earlier| earlier.id == option.id) {
             return fail("invalid_input", "Duplicate option ID");
         };
     }

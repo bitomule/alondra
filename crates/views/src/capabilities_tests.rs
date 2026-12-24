@@ -83,7 +83,6 @@ fn a_client_announces_the_map_of_specs_and_the_daemon_only_sends_it_to_that_clie
     assert_eq!(ClientCapabilities::parse("spec_map,future").unwrap().query(), "spec_map");
 }
 
-const PROTOCOL_BOUNDARY: &str = include_str!("../../../specs/view-protocol/boundary.toml");
 const PROTOCOL_OWNED: [(&str, &str); 4] = [
     ("crates/view-model/src/components.rs", include_str!("../../view-model/src/components.rs")),
     ("crates/view-model/src/lib.rs", include_str!("../../view-model/src/lib.rs")),
@@ -91,19 +90,9 @@ const PROTOCOL_OWNED: [(&str, &str); 4] = [
     ("crates/views/src/lib.rs", include_str!("lib.rs")),
 ];
 
-fn protocol_boundary() -> toml::Table {
-    PROTOCOL_BOUNDARY.parse().expect("the boundary of view-protocol reads")
-}
-
-fn protocol_list(key: &str) -> Vec<String> {
-    protocol_boundary()[key].as_array().unwrap().iter().map(|value| value.as_str().unwrap().to_owned()).collect()
-}
-
-// spec: view-protocol.boundary/reaches-nothing-outside
+// spec: view-protocol/boundary/reaches-nothing-outside [unit]
 #[test]
 fn the_protocol_never_reaches_the_disk_the_network_a_program_or_a_thread() {
-    let owned: Vec<String> = PROTOCOL_OWNED.iter().map(|(path, _)| (*path).to_owned()).collect();
-    assert_eq!(owned, protocol_list("owns"), "every file the component owns is searched");
     for (path, source) in PROTOCOL_OWNED {
         for reached in ["std::fs", "std::process", "std::net", "std::thread"] {
             assert!(!source.contains(reached), "{path} uses {reached}");
@@ -111,8 +100,3 @@ fn the_protocol_never_reaches_the_disk_the_network_a_program_or_a_thread() {
     }
 }
 
-// spec: view-protocol.boundary/depends-on-no-component
-#[test]
-fn the_protocol_depends_on_no_other_component() {
-    assert!(protocol_list("depends_on").is_empty());
-}

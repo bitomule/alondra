@@ -76,3 +76,41 @@ fn preflight_reports_a_rejected_journal_event_without_changing_the_home() {
     }
     assert_eq!(fs::read(&path).unwrap(), before, "preflight must leave its source alone");
 }
+
+fn files_of(home: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(home).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    names
+}
+
+// spec: daemon-memory.measure/measure-a-home-copy
+#[test]
+fn measure_memory_prints_the_heap_of_a_home_by_part_and_starts_nothing() {
+    let fixture = Fixture::new();
+    let path = fixture.0.join("domain.db");
+    let mut store = DomainStore::open(&path, &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    execute(&mut store, &agent(), "start", Command::StartTask { task_id: "task-1".into() });
+    drop(store);
+    fs::write(fixture.0.join("service-home.lock"), b"").unwrap();
+    let scratch = tempfile::Builder::new().prefix("at-").tempdir().unwrap();
+    let files = files_of(&fixture.0);
+    let before = fs::read(&path).unwrap();
+
+    let output = std::process::Command::new(std::env::var("FIXTURE_DAEMON").unwrap())
+        .arg("--measure-memory").arg(&*fixture.0).env_clear().env("HOME", scratch.path()).env("TMPDIR", scratch.path())
+        .envs(crate::test_support::xcrun_cache()).output().unwrap();
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
+    let printed = String::from_utf8(output.stdout).unwrap();
+    let parts: Vec<&str> = printed.lines().map(|line| line.split(':').next().unwrap()).collect();
+    assert_eq!(parts, ["total", "tasks", "cards", "validations", "journals", "read index", "other"], "{printed:?}");
+    let bytes = |part: &str| -> i64 { printed.lines().find_map(|line| line.strip_prefix(&format!("{part}: "))).unwrap().parse().unwrap() };
+    for part in ["total", "tasks", "journals", "read index"] {
+        assert!(bytes(part) > 0, "{part} is empty in {printed:?}");
+    }
+    assert_eq!(files_of(&fixture.0), files, "the measurement left files in the HOME");
+    assert_eq!(fs::read(&path).unwrap(), before, "the measurement changed the database");
+    assert!(stderr.is_empty(), "a measurement logs nothing: {stderr}");
+}

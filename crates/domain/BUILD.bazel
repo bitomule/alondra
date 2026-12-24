@@ -10,7 +10,7 @@ domain_crate(
     srcs = glob(["src/**/*.rs"]),
     crate_name = "alondra_domain",
     version = "0.1.0",
-    test_visibility = ["//crates/engine-doubles:__pkg__", "//crates/machine-model:__pkg__", "//crates/provider-conformance:__pkg__"],
+    test_visibility = ["//crates/memory-budget:__pkg__", "//crates/engine-doubles:__pkg__", "//crates/machine-model:__pkg__", "//crates/provider-conformance:__pkg__"],
     deps = ["//crates/foundation:foundation"] + all_crate_deps(normal = True),
 )
 
@@ -55,16 +55,6 @@ filegroup(
     name = "report_sources",
     srcs = production_sources(),
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/cli-report:__pkg__"],
-)
-
-# What the component task-close owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "task_close_files",
-    srcs = [
-        "src/lifecycle.rs",
-        "src/lifecycle/commands.rs",
-    ],
-    visibility = ["//:__pkg__"],
 )
 
 repo_tree()

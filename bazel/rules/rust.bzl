@@ -4,7 +4,7 @@ An edit recompiles only what it changed in each crate it reaches, instead of eve
 scratch (docs/architecture/build-graph.md). The state lives in the output base, two levels above the
 unsandboxed execroot, and goes with it. `--//bazel/incremental=false` (release and CI) compiles
 from scratch. An incremental result never enters a cache: an rlib its state left incoherent would
-reach every checkout with the same sources, so these targets carry `no-cache`. Test crates compile
+reach every checkout with the same sources, so these targets carry `no-cache`. Clippy has no incremental state and drops that tag again (.bazelrc): it is cached. Test crates compile
 from scratch and stay cached, but for the server's two (rust_test.bzl's incremental_rust_test):
 all of them incremental would take 8 GB more per checkout for about 25 s per edit of the domain.
 Third-party crates keep rules_rust's rules and their cache.

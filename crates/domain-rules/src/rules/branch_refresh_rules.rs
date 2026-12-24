@@ -1,3 +1,4 @@
+// implements: branch-update
 //! The update of a pull request with its base that Alondra makes itself (machine M-GH-14).
 use super::*;
 
@@ -38,8 +39,8 @@ pub(crate) fn drop_planned(domain: &mut DomainState, pr_id: &PrId) -> Result<()>
 }
 
 /// What the provider reported of `pr_id`, `head` and `state`, for the update it may have recorded:
-/// the planned head moves what was given at the old one; any other head, or a pull request that is
-/// no longer open, ends the update. `true` when the head is the one the update announced.
+/// the planned head moves what was given at the old one; the old one, while the push may be in
+/// flight, changes nothing; any other head, or a pull request that is no longer open, ends the update. `true` when the head is the one the update announced.
 pub(crate) fn observed(domain: &mut DomainState, pr_id: &PrId, head: &str, state: PrState) -> bool {
     let Some(pr) = domain.pull_requests.get(pr_id) else { return false };
     let Some(refresh) = domain.live_refresh(pr_id).cloned() else { return false };
@@ -49,7 +50,11 @@ pub(crate) fn observed(domain: &mut DomainState, pr_id: &PrId, head: &str, state
         domain.branch_refreshes.get_mut(pr_id).expect("live above").state = BranchRefreshState::Pushed;
         return true;
     }
-    let held = refresh.state == BranchRefreshState::Pushed && head == refresh.to_head && state == PrState::Open;
+    let awaited = match refresh.state {
+        BranchRefreshState::Planned => &refresh.from_head,
+        _ => &refresh.to_head,
+    };
+    let held = head == awaited && state == PrState::Open;
     if !held {
         domain.branch_refreshes.get_mut(pr_id).expect("live above").state = BranchRefreshState::Dropped;
     }

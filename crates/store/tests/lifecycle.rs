@@ -3085,7 +3085,7 @@ fn the_journal_of_interleaved_tasks_is_read_in_one_pass_over_its_pages() {
 fn the_journal_reads_every_task_with_its_events() {
     let mut fixture = Fixture::new();
     fixture.add_task("task");
-    let path = fixture.directory.join("task");
+    let _path = fixture.directory.join("task");
     let mut tx = fixture.transaction();
     tx.create_without_text(&"task".into(), id("initial")).unwrap();
     tx.apply(&"task".into(), 0, "admit", claude_bg("task")).unwrap();
@@ -3748,7 +3748,7 @@ fn adoption_rejects_claimed_controls_without_bytes_and_retains_recorded_ones() {
             abandoned.push(attempt);
         }
     }
-    fixture.runtime("task", RuntimeFact::HostEnded { unheard_card: "host-ended".into(), resume: None });
+    fixture.runtime("task", RuntimeFact::HostEnded { unheard_card: "host-ended".into(), resume: None, by_alondra: false });
     assert!(fixture.transaction().unresolved(&"task".into()).unwrap().is_empty(), "the uncertain input was already settled, as in the real journal");
     let mut tx = fixture.transaction();
     tx.reserve_owner(&stamp, grant.generation()).unwrap();
@@ -4669,6 +4669,21 @@ fn a_transaction_on_a_cached_connection_replays_none_of_the_events_already_commi
         "a tell on a task with {TOLD} committed tells replays none of them"
     );
     assert_eq!(*seen(&fixture.connection, &cache, &task), *replayed(&fixture.connection, &task));
+}
+
+#[test]
+fn a_pending_input_gone_from_the_store_refuses_the_cached_aggregate() {
+    let (fixture, task) = told(20);
+    let cache = AggregateCache::default();
+    let aggregate = seen(&fixture.connection, &cache, &task);
+    assert!(aggregate.pending_inputs().len() > 2, "the task keeps several inputs pending");
+    let gone = aggregate.pending_inputs()[1].as_str().to_owned();
+    fixture.connection.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
+    fixture.connection.execute("DELETE FROM lifecycle_inputs WHERE task_id=?1 AND input_id=?2", [task.0.as_str(), gone.as_str()]).unwrap();
+    fixture.connection.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+
+    let tx = cached(&fixture.connection, &cache);
+    assert!(tx.load(&task).is_err(), "an aggregate whose pending input {gone} is gone from the store is not read from the cache");
 }
 
 /// The aggregate a transaction on the cached connection reads, without committing anything.

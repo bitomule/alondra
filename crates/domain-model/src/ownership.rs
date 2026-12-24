@@ -66,6 +66,9 @@ pub enum Start {
     Blocked,
     /// A node was started for it.
     Launched,
+    /// Its move to another account is done and owns its start there: the move starts it when the
+    /// gate has room.
+    Moving,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -297,7 +300,7 @@ impl DomainState {
             return Ok(Holder::Orchestrator);
         }
         match facts.start {
-            Start::Ready | Start::Launching => Ok(Holder::Gate(GateCause::Room)),
+            Start::Ready | Start::Launching | Start::Moving => Ok(Holder::Gate(GateCause::Room)),
             Start::Retry { at, .. } => Ok(Holder::Gate(GateCause::Retry { at })),
             Start::Blocked if answered_retry(self.last_start_problem(&t.id), t, false) => Ok(Holder::Gate(GateCause::Room)),
             Start::Launched if answered_retry(self.last_start_problem(&t.id), t, true) => Ok(Holder::Gate(GateCause::Room)),
@@ -380,9 +383,9 @@ impl DomainState {
             let relaunch = answered_retry(problems.last(&t.id), t, true);
             if (f.start == Start::Blocked && answered_retry(problems.last(&t.id), t, false)) || (f.start == Start::Launched && relaunch) {
                 out.push(Reaction::Retry(t.id.clone()));
-            } else if !relaunch && f.closed && matches!(f.start, Start::Launched | Start::Ready) {
-                out.push(Reaction::Ask(t.id.clone(), StartProblem::NodeClosed));
-            } else if f.start == Start::Launched && self.holder(t, f).is_err() {
+            } else if (!relaunch && f.closed && matches!(f.start, Start::Launched | Start::Ready))
+                || (f.start == Start::Launched && self.holder(t, f).is_err())
+            {
                 out.push(Reaction::Ask(t.id.clone(), StartProblem::NodeClosed));
             }
         }

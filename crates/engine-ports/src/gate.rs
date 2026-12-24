@@ -1,3 +1,4 @@
+// implements: command-runs
 //! The admission gate as the rest of the engine sees it: the port `AdmissionGate`, which
 //! `engine-admission` provides when the daemon is put together. A test registers a double of it.
 use crate::Runtime;
@@ -58,8 +59,16 @@ impl Gate<'_> {
         self.port.waits_for_slot(self.domain, state, task)
     }
 
-    pub fn owner_ended(&self, task: &TaskId) {
-        self.port.owner_ended(self.domain, task);
+    pub fn may_run_commands(&self, task: &TaskId, now: Millis) -> bool {
+        self.port.may_run_commands(self.domain, task, now)
+    }
+
+    pub fn record_turn_holds(&self, now: Millis) {
+        self.port.record_turn_holds(self.domain, now);
+    }
+
+    pub fn owner_ended(&self, task: &TaskId, ends: &dyn Fn()) {
+        self.port.owner_ended(self.domain, task, ends);
     }
 
     pub fn hold_back(&self, session: &str, reason: Reason, now: Millis) -> bool {

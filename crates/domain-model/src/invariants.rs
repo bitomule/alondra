@@ -39,6 +39,11 @@ pub fn violations(state: &DomainState) -> Vec<String> {
         {
             found.push(format!("task {} stands delivered on card {card}, which is gone", task.id));
         }
+        if task.state == TaskState::ForYourReview
+            && !task.final_presentation.as_ref().and_then(|card| state.interactions.get(card)).is_some_and(|card| state.delivery_shown(card))
+        {
+            found.push(format!("task {} is in review and the inbox shows no delivery card of it", task.id));
+        }
         let Ok(lifecycle) = state.lifecycle_of(&task.id) else { continue };
         let answered_or_interrupted = match lifecycle.awaits() {
             Some(Await::Instruction) => true,

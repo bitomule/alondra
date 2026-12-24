@@ -140,7 +140,6 @@ public struct TriageFeature: Sendable {
         case swipeSettled
         case machinePresented(Bool)
         case stampElapsed
-        case loadTimedOut
         /// A screen opened from a card sent its answer and left; the app delivers it.
         case handedOff(ActionRequest, cardID: String)
         case handOffSettled(ActionRequest, ActionResponse)
@@ -174,12 +173,10 @@ public struct TriageFeature: Sendable {
     public static let stampDuration = Duration.milliseconds(900)
     /// How long an answered card stays hidden when no view ever stops listing it; then the daemon's word rules.
     public static let answeredTimeToLive = Duration.seconds(120)
-    /// Past the transport's own request timeouts: a queue still not here by then shows an error with retry.
-    public static let loadDeadline = Duration.seconds(20)
 
     @Dependency(\.continuousClock) var clock
     @Dependency(\.viewsClient) var viewsClient
-    private enum CancelID: Hashable { case stamp, swipe, loadDeadline, answered(String), undelivered, confirmation(String) }
+    private enum CancelID: Hashable { case stamp, swipe, answered(String), undelivered, confirmation(String) }
     public static var loadFailure: String { String(localized: "Couldn’t load this from your Mac. Try again.") }
 
     public static func commits(translation: Double, predicted: Double) -> Bool {
@@ -198,7 +195,7 @@ public struct TriageFeature: Sendable {
             case .disappeared:
                 state.swipe = nil
                 return .merge([
-                    .send(.screen(.stop)), .cancel(id: CancelID.stamp), .cancel(id: CancelID.swipe), .cancel(id: CancelID.loadDeadline),
+                    .send(.screen(.stop)), .cancel(id: CancelID.stamp), .cancel(id: CancelID.swipe),
                 ] + state.cards.ids.map {
                     .send(.cards(.element(id: $0, action: .screen(.stop))))
                 })
@@ -213,17 +210,6 @@ public struct TriageFeature: Sendable {
                 discardCards(&state) { !optimistic.isSending($0) }
                 state.newerQueueWaiting = false
                 return .send(.screen(.task))
-            case .screen(.task), .screen(.retry):
-                guard state.screen.document == nil else { return .none }
-                return .run { [clock] send in
-                    try await clock.sleep(for: Self.loadDeadline)
-                    await send(.loadTimedOut)
-                }
-                .cancellable(id: CancelID.loadDeadline, cancelInFlight: true)
-            case .loadTimedOut:
-                guard state.screen.document == nil, state.screen.phase == .loading else { return .none }
-                state.screen.phase = .failed(Self.loadFailure)
-                return .none
             case .screen(.missing) where state.screen.key != .home:
                 state.screen = ScreenFeature.State(key: .home)
                 return .send(.screen(.task))
@@ -239,9 +225,9 @@ public struct TriageFeature: Sendable {
                 let forgotten: Effect<Action> = .merge(gone.map { .cancel(id: CancelID.answered($0)) })
                 if state.stampShowing {
                     state.newerQueueWaiting = true
-                    return .merge(.cancel(id: CancelID.loadDeadline), forgotten)
+                    return forgotten
                 }
-                return .merge(.cancel(id: CancelID.loadDeadline), forgotten, showQueue(&state))
+                return .merge(forgotten, showQueue(&state))
             case .screen:
                 return .none
             case .next:
@@ -476,8 +462,8 @@ public struct TriageFeature: Sendable {
     /// An answer the Mac has not confirmed in time brings its card back and says so; until then it
     /// goes on being delivered without showing anything.
     private func confirmationTimer(_ id: String) -> Effect<Action> {
-        .run { [clock] send in
-            try await clock.sleep(for: Optimistic.confirmationTimeout)
+        .run { [viewsClient] send in
+            guard await viewsClient.waitUntilUnreachable(), !Task.isCancelled else { return }
             await send(.answerOverdue(id))
         }
         .cancellable(id: CancelID.confirmation(id), cancelInFlight: true)

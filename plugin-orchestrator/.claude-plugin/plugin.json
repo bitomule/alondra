@@ -1,5 +1,9 @@
 {
   "name": "alondra-orchestrator",
   "version": "0.1.12",
-  "description": "Alondra for the orchestrator: the same hooks as a node, plus the fleet, machine, messaging and launch tools."
+  "description": "Alondra for the orchestrator: the same hooks as a node, plus the fleet, machine, messaging and launch tools.",
+  "license": "Elastic-2.0",
+  "author": {
+    "name": "Alondra"
+  }
 }

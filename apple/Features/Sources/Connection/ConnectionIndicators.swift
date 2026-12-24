@@ -23,6 +23,9 @@ public struct ConnectionIndicators: Equatable, Sendable {
         case lost(ConnectionProblem)
     }
 
+    /// What a screen with no data yet is waiting for: the Mac, or only its own answer.
+    public enum Wait: Equatable, Sendable { case mac, data }
+
     public let light: Light
     public let line: Line
     public let cover: Cover
@@ -43,6 +46,10 @@ public struct ConnectionIndicators: Equatable, Sendable {
             cover = hasSavedData ? .none : .lost(problem)
         }
     }
+
+    /// A screen that has nothing to show says it connects only while no answer came: once the Mac
+    /// answers, what it waits for is its data, whatever the light beside it says.
+    public var wait: Wait { light == .live ? .data : .mac }
 
     /// The Mac's figures are shown as current only while it answers.
     public var figuresLive: Bool { light == .live }

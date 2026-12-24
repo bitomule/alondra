@@ -66,15 +66,23 @@ fn projects(environment: &BTreeMap<String, String>) -> Option<PathBuf> {
 /// The native transcript of `session`, which Claude Code keeps in a project folder of the profile
 /// `environment` selects, once a conversation record of it in `directory` proves it is that session's.
 pub fn transcript(environment: &BTreeMap<String, String>, session: &str, directory: &Path) -> Option<PathBuf> {
+    transcript_since(environment, session, directory, &[])
+}
+
+/// `transcript`, also when the record was written in one of the folders `directory` was in, `earlier`,
+/// before Alondra moved it.
+pub fn transcript_since(environment: &BTreeMap<String, String>, session: &str, directory: &Path, earlier: &[PathBuf]) -> Option<PathBuf> {
     let session = alondra_foundation::MessageUuid::new(session).ok()?;
     if !normal_absolute(directory) || !std::fs::symlink_metadata(directory).is_ok_and(|meta| meta.is_dir() && !meta.file_type().is_symlink()) {
         return None;
     }
     let projects = projects(environment)?;
     let file = format!("{}.jsonl", session.as_str());
+    let folders: Vec<PathBuf> = std::iter::once(directory).chain(earlier.iter().map(PathBuf::as_path))
+        .flat_map(|folder| [folder.to_path_buf(), alondra_core::claude_account::resolved(folder)]).collect();
     std::fs::read_dir(projects).ok()?.filter_map(Result::ok).find_map(|bucket| {
         let path = bucket.path().join(&file);
-        (bucket.file_type().is_ok_and(|kind| kind.is_dir() && !kind.is_symlink()) && witnessed(&path, session.as_str(), directory)).then_some(path)
+        (bucket.file_type().is_ok_and(|kind| kind.is_dir() && !kind.is_symlink()) && witnessed(&path, session.as_str(), &folders)).then_some(path)
     })
 }
 
@@ -95,8 +103,7 @@ fn normal_absolute(path: &Path) -> bool {
     path.is_absolute() && path.components().all(|part| matches!(part, Component::RootDir | Component::Normal(_)))
 }
 
-fn witnessed(path: &Path, session: &str, directory: &Path) -> bool {
-    let Some(directory) = directory.to_str() else { return false };
+fn witnessed(path: &Path, session: &str, folders: &[PathBuf]) -> bool {
     let Ok(before) = std::fs::symlink_metadata(path) else { return false };
     if !before.is_file() || before.file_type().is_symlink() || before.len() == 0 { return false; }
     let Ok(file) = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC).open(path) else { return false };
@@ -106,7 +113,7 @@ fn witnessed(path: &Path, session: &str, directory: &Path) -> bool {
         let Ok(record) = serde_json::from_str::<serde_json::Value>(&line) else { return false };
         let Some(kind @ ("user" | "assistant")) = record["type"].as_str() else { return false };
         record["sessionId"].as_str() == Some(session)
-            && record["cwd"].as_str() == Some(directory)
+            && record["cwd"].as_str().is_some_and(|cwd| folders.iter().any(|folder| folder.to_str() == Some(cwd)))
             && record["message"]["role"].as_str() == Some(kind)
             && match &record["message"]["content"] {
                 serde_json::Value::String(text) => !text.trim().is_empty(),
@@ -165,6 +172,38 @@ mod tests {
         blocks["message"]["content"] = serde_json::json!([{"type":"text", "text":"Retained assistant text"}]);
         f.write(&blocks);
         assert!(f.available());
+    }
+
+    #[test]
+    fn a_transcript_written_where_the_directory_was_before_it_moved_is_the_sessions() {
+        let f = Fixture::new();
+        let before = PathBuf::from("/Users/ana/repo/.claude/worktrees/t1");
+        let mut moved = f.record("user");
+        moved["cwd"] = before.to_str().into();
+        f.write(&moved);
+        assert!(!f.available(), "one written from another folder is not this one's");
+        let since = |earlier: &[PathBuf]| transcript_since(&f.environment, SESSION, &f.directory, earlier);
+        assert_eq!(since(&[before.clone()]), Some(f.transcript.clone()));
+        assert_eq!(since(&["/Users/ana/repo/.claude/worktrees/t2".into()]), None);
+        moved["sessionId"] = "00000000-0000-4000-8000-000000000002".into();
+        f.write(&moved);
+        assert_eq!(since(&[before]), None, "its records still have to be the session's");
+    }
+
+    #[test]
+    fn a_folder_reached_through_a_link_is_the_one_claude_wrote_under_its_real_path() {
+        let f = Fixture::new();
+        let link = f._root.join("link");
+        std::os::unix::fs::symlink(f._root.join("."), &link).unwrap();
+        let through_link = link.join("repo");
+        let mut real = f.record("user");
+        real["cwd"] = serde_json::json!(f.directory.canonicalize().unwrap());
+        f.write(&real);
+        assert!(available(&f.environment, SESSION, &through_link), "Claude records the real path of the folder it ran in");
+        let mut elsewhere = f.record("user");
+        elsewhere["cwd"] = serde_json::json!(f._root.join("other"));
+        f.write(&elsewhere);
+        assert!(!available(&f.environment, SESSION, &through_link));
     }
 
     #[test]

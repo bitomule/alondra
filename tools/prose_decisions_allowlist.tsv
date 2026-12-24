@@ -8,7 +8,6 @@ crates/domain-model/src/checks.rs	let rest = body.strip_prefix(MERGE_FAILED)?;	o
 crates/domain-model/src/checks.rs	let reason = rest.split_once("): ")?.1;	own-grammar	one-time upgrade of hand-backs stored before merge_failure
 crates/cli-report/src/report/mod.rs	Ok(issues.into_iter().filter(|i| i.open && i.title.starts_with(send::TITLE_PREFIX)).filter_map(|i| send::Public::parse(&i.body).map(|p| (i, p))).collect())	finding:G-16	crash report issues found by their GitHub title, which anyone can edit
 crates/daemon-engine/src/accounts.rs	.filter_map(|account| account.email.as_deref()).map(|email| email.trim().to_lowercase()).filter(|email| !email.is_empty()).collect();	format	emails compare without case
-crates/daemon-engine/src/domain_transport.rs	for id in ids.iter().filter_map(|id| id.strip_prefix(crate::node_push::OUTBOX_PREFIX)?.parse::<i64>().ok()) {	own-grammar	push notification ids Alondra assigns
 crates/daemon-engine/src/node_push.rs	for number in ids.iter().filter_map(|id| id.strip_prefix(DIRECT_PREFIX)?.parse::<u64>().ok()) {	own-grammar	push notification ids Alondra assigns
 crates/domain-model/src/checks/stall.rs	let rest = card.0.strip_prefix(TURN_ENDED_PREFIX).or_else(|| card.0.strip_prefix(STALLED_PREFIX)).unwrap_or(&card.0);	own-grammar	an Alondra card id built from another of its ids; decides nothing
 crates/core/src/update.rs	.filter_map(|r| r["tag_name"].as_str()?.strip_prefix(TAG_PREFIX))	format	GitHub release tag of a version
@@ -17,6 +16,8 @@ crates/domain/src/lifecycle.rs	} else if card.0.starts_with(CLAUDE_USAGE_CARD_PR
 agent-host/codex-session.ts	this.config.nativeRpcError?.(pending.method, String(error.code ?? 'failed'), typeof error.message === 'string' ? error.message.slice(0, 2000) : '');	display	message carried through to the card or diagnostic as it is
 agent-host/codex-session.ts	this.childStates.set(child, { parent, activation: activating ? id : old?.activation ?? id, status, pending: activating && started, ...(text(state.message) ? { report: text(state.message) } : old?.report && (!activating || old.activation === id) ? { report: old.report } : {}) });	display	message carried through to the card or diagnostic as it is
 agent-host/codex-session.ts	...(kind === 'elicitation' ? Object.fromEntries(Object.entries({ serverName: params.serverName, message: params.message ?? params.description, requestedSchema: params.requestedSchema, url: params.url }).filter(([, value]) => value !== undefined)) : {}),	display	message carried through to the card or diagnostic as it is
+agent-host/codex-veto.ts	const named = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/u.exec(line.trimEnd());	security-parse	reads the file paths of the patch Codex's apply_patch documents, to refuse what a node may never touch
+agent-host/node-veto.ts	return text.includes(USER_KEY_FILE) || (text.includes('Application Support') && text.toLowerCase().includes('alondra'));	security-parse	shell command policy that parses the command it judges (G-12)
 agent-host/session.ts	serverName: request.serverName, message: request.message, mode: request.mode, url: request.url, elicitationId: request.elicitationId,	display	message carried through to the card or diagnostic as it is
 agent-host/session.ts	this.diagnostic(this.closing ? 'aborted' : 'iterator_error', { name: error instanceof Error ? error.name : 'Error', message: safeDiagnostic(error instanceof Error ? error.message : String(error)), unresolved_input_ids: [...this.inputs] }, this.closing ? 'control' : 'iterator');	display	message carried through to the card or diagnostic as it is
 apple/Data/Account/Sources/Composition/AccountSession.swift	catch { throw CleanupFailure(details: "Could not restore the previous Mac selection: " + error.localizedDescription) }	display	error text only shown
@@ -48,8 +49,6 @@ crates/domain-rules/src/rules.rs	return fail("unchanged", &format!("Task {} is a
 crates/views/src/card.rs	let extension = extension.to_ascii_lowercase();	display	text picked or cased for display
 crates/views/src/card.rs	markdown.lines().find_map(|line| line.strip_prefix("# ")).map(str::trim).filter(|title| !title.is_empty()).map(str::to_owned)	display	text picked or cased for display
 crates/views/src/card.rs	.filter(|line| !(line.trim_start().to_ascii_lowercase().starts_with("pr:") && line.contains(&marker)))	display	text picked or cased for display
-crates/views/src/card.rs	.filter(|text| report.as_deref().is_none_or(|report| !report.contains(*text) && !text.contains(report)))	display	text picked or cased for display
-web/app/components/device-label.tsx	{error instanceof Error && !(error instanceof ApiError) ? <p className="feedback error" role="alert">{error.message}</p> : error != null && <Feedback error={error}/>}	display	error text only shown
 apple/Mermaid/Sources/Parse/Sequence.swift	if let alias = text.range(of: " as ") {	format	Mermaid diagram syntax
 apple/Mermaid/Sources/Parse/State.swift	if line == "end note" {	format	Mermaid diagram syntax
 crates/cli/src/account_native_smoke.rs	.to_ascii_lowercase()	format	environment variable names compare without case
@@ -91,13 +90,8 @@ crates/core/src/markdown/images.rs	} else if text.trim_start().starts_with("<svg
 crates/core/src/secret_destination.rs	let mut lines: Vec<String> = existing.lines().filter(|old| !old.trim_start().strip_prefix("export ").unwrap_or(old.trim_start()).starts_with(&prefix)).map(str::to_owned).collect();	format	export lines of a shell file
 crates/core/src/usage.rs	let plan: String = plan.unwrap_or_default().to_lowercase().chars().filter(char::is_ascii_alphanumeric).collect();	format	plan name from claude auth status JSON
 crates/views/src/summary.rs	if line.starts_with("diff --git ") {	format	git diff headers
-crates/relay/src/management/keycloak.rs	admin_realm.path() == format!("/admin/realms/{realm}/")	format	URL path of the configured realm
-crates/relay/src/management/keycloak.rs	&& token_url.path() == format!("/realms/{realm}/protocol/openid-connect/token")	format	URL path of the configured realm
-crates/relay/src/management/mod.rs	let value = input.trim().to_ascii_lowercase();	format	email or flag normalised
-crates/relay/src/management/waitlist.rs	let value = value.to_ascii_lowercase();	format	email or flag normalised
 crates/relay/src/push.rs	.strip_prefix("-----BEGIN PRIVATE KEY-----")	format	PEM armour of the APNs key
 crates/relay/src/push.rs	.and_then(|s| s.trim().strip_suffix("-----END PRIVATE KEY-----"))	format	PEM armour of the APNs key
-plugin/hooks/register.ts	if (step.value.stream !== 'stdout') continue	format	stream name of the mod's process API
 agent-host/diagnostics.ts	if (stream === process.stdout) readySink = (chunk, callback) => write(chunk, callback);	log	error text only logged or reported as a diagnostic
 agent-host/main.ts	session.finished.catch((error) => { process.stderr.write(String(error)); process.exitCode = 1; });	log	error text only logged or reported as a diagnostic
 agent-host/persistent-core.ts	return bounded((error as { message?: unknown })?.message) ?? bounded(String(error)) ?? 'Claude gave no reason';	log	error text only logged or reported as a diagnostic
@@ -111,9 +105,6 @@ apple/Data/Feed/Sources/ActionIntentQuarantine.swift	log.error("Could not record
 apple/Data/Feed/Sources/ActionIntentQuarantine.swift	log.error("Could not delete the unreadable action intent store: \(String(describing: error), privacy: .public)")	log	error only logged
 apple/Data/Feed/Sources/ActionIntentQuarantine.swift	log.error("A new action intent store failed to open: \(String(describing: error), privacy: .public)")	log	error only logged
 apple/Data/Feed/Sources/RequestObservation.swift	default: String(describing: type(of: error))	log	error type name for diagnostics
-plugin/hooks/register.ts	if (sent.exitCode !== 0) $.ui.log(`Alondra did not take ${report.event}: ${sent.stderr.trim()}`, { to: 'debug' })	log	stderr only shown in the log or the thrown error
-plugin/hooks/register.ts	if (sent.exitCode !== 0) $.ui.log(`Alondra did not take the ack of ${id}: ${sent.stderr.trim()}`, { to: 'debug' })	log	stderr only shown in the log or the thrown error
-plugin/hooks/register.ts	if (run.exitCode !== 0) throw new Error(`alondra node hold exited ${run.exitCode}: ${run.stderr.trim()}`)	log	stderr only shown in the log or the thrown error
 apple/Data/Feed/Sources/ViewTransport.swift	guard message != lastRetirement else { return }	own-grammar	compares two typed acknowledgments, not text
 apple/iOS/UI/Sources/Shared/CardParts.swift	let picked = composition.reason == option.id	own-grammar	compares an option id
 crates/client-port/src/client.rs	match route.strip_prefix(FILES) {	own-grammar	route grammar
@@ -140,6 +131,10 @@ crates/core/src/markdown/images.rs	let reference = url.strip_prefix(ROUTE)?;	own
 crates/core/src/markdown/images.rs	let name = reference.strip_prefix(FOLDER)?.strip_prefix('/')?;	own-grammar	Alondra's own image route
 crates/core/src/metrics/report.rs	_ => if let Some(version) = text.strip_prefix("release:").filter(|v| !v.is_empty()) {	own-grammar	metrics --compare argument grammar
 crates/core/src/metrics/report.rs	let day = text.strip_prefix("date:")?;	own-grammar	metrics --compare argument grammar
+crates/core/src/metrics/report.rs	} else if let Some(model) = text.strip_prefix("model:").filter(|model| !model.is_empty()) {	own-grammar	metrics --compare argument grammar
+crates/core/src/metrics/report.rs	if let Some(family) = filter.strip_prefix(UNRECORDED) {	own-grammar	metrics --model argument grammar
+crates/core/src/metrics/report.rs	let family = wanted.to_ascii_lowercase();	user-search	matching the model family the user typed in the metrics --model filter
+crates/view-model/src/metrics.rs	match filter.strip_prefix(UNRECORDED) {	own-grammar	metrics --model argument grammar
 crates/core/src/model_label.rs	let base = id.split('[').next().unwrap_or(id).trim().to_ascii_lowercase();	own-grammar	model id grammar
 crates/core/src/model_sheets.rs	let base = model.split('[').next().unwrap_or(model).trim().to_ascii_lowercase();	own-grammar	model id grammar
 crates/core/src/model_table.rs	Provider::Codex => bare.to_ascii_lowercase(),	own-grammar	model id grammar
@@ -184,7 +179,6 @@ crates/core/src/own_worktree.rs	if path.glob || path.text.starts_with(':') || pa
 crates/core/src/own_worktree.rs	within.components().any(|c| c.as_os_str().to_str().is_none_or(|name| name.to_lowercase() == ".git"))	security-parse	file names compared in any case, as a case-insensitive file system resolves them
 crates/core/src/own_worktree.rs	!text.is_empty() && !text.starts_with(['-', '/']) && !text.contains("..") && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '-'))	security-parse	shell command policy that parses the command it judges: paths and options of the task's own file changes
 crates/core/src/allow_for_task.rs	let has = |options: &[&str]| words.iter().any(|word| options.iter().any(|option| word.text.starts_with(option)));	security-parse	shell command policy that parses the command it judges (G-12)
-crates/core/src/node_guard.rs	let touches_key = |s: &str| s.contains(USER_KEY_FILE) || (s.contains("Application Support") && s.to_lowercase().contains("alondra"));	security-parse	shell command policy that parses the command it judges (G-12)
 crates/relay/src/auth.rs	.strip_prefix("Bearer ")?;	security-parse	Authorization header scheme (RFC 6750)
 crates/relay/src/auth.rs	.strip_prefix("Bearer ")	security-parse	Authorization header scheme (RFC 6750)
 crates/relay/src/auth.rs	.strip_prefix("Bearer ").context("expected Bearer token")?;	security-parse	Authorization header scheme (RFC 6750)
@@ -205,8 +199,9 @@ crates/core/src/options.rs	out.sort_by_key(|(n, _)| n.to_lowercase());	user-sear
 crates/core/src/options.rs	out.sort_by(|a, b| b.last_used.cmp(&a.last_used).then(b.nodes.cmp(&a.nodes)).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));	user-search	search or sort over text the user filters
 crates/core/src/options.rs	let q = query.to_lowercase();	user-search	search or sort over text the user filters
 crates/core/src/options.rs	let mut out: Vec<String> = ranked.iter().filter(|n| q.split_whitespace().all(|w| n.to_lowercase().contains(w))).cloned().collect();	user-search	search or sort over text the user filters
-crates/views/src/misc.rs	.to_ascii_lowercase();	user-search	search or sort over text the user filters
-crates/views/src/misc.rs	.filter(|task| task.title.to_ascii_lowercase().contains(&q))	user-search	search or sort over text the user filters
+crates/cli-tui/src/tui/search.rs	self.input.text().trim().to_lowercase()	user-search	search or sort over text the user filters
+crates/views/src/search.rs	.to_lowercase();	user-search	search or sort over text the user filters
+crates/views/src/search.rs	let titled = context.domain.tasks.values().filter(|task| task.title.to_lowercase().contains(&q));	user-search	search or sort over text the user filters
 crates/cli-report/src/report/github.rs	.map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned())).collect();	format	HTTP header names from gh api --include, case-insensitive by RFC 9110
 crates/engine-ports/src/github.rs	.map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned())).collect();	format	HTTP header names from gh api --include, case-insensitive by RFC 9110
 crates/engine-sdk/src/launch_profile/node_environment.rs	WITHHELD.contains(&name) || name.starts_with(WITHHELD_PREFIX)	format	Environment variable names are a documented format, not prose.
@@ -246,6 +241,7 @@ crates/daemon-engine/src/node_push.rs	let (stamp, said) = text.strip_prefix("[Fr
 crates/daemon-engine/src/node_push.rs	(stamp.rsplit_once(" · ").expect("the stamp has a time").0.to_owned(), said.to_owned())	own-grammar	the stamp Alondra puts on a message, read back by the push node of a test
 crates/engine-sdk/src/engine_fixtures/orchestrator_tools.rs	assert!(card.body.contains("Choose a model before its native reasoning effort"), "{}", card.body);	display	a test fixture checks the text a card shows
 crates/engine-sdk/src/host_folders.rs	name.starts_with(NODE) && !name.contains('.')	own-grammar	host folder names are made by Alondra itself (sdk- for a node, o-/orchestrator- for a batch)
+crates/core/src/antigravity_account.rs	name.to_lowercase().contains("antigravity")	format	agentInfo.name of the ACP initialize answer, the identifier agy gives itself (two spellings so far); the host accepts it by the same rule
 crates/core/src/antigravity_account.rs	let model = model.trim().to_ascii_lowercase();	own-grammar	model id grammar of the agy catalog
 crates/core/src/antigravity_account.rs	let text = text.strip_suffix('Z').or_else(|| text.strip_suffix("+00:00"))?;	format	RFC 3339 UTC designator of the reset times agy's usage reading writes
 crates/core/src/usage.rs	name.strip_prefix(crate::antigravity_account::WINDOW_PREFIX)?.rsplit_once(':').map(|(_, pool)| pool)	own-grammar	window name Alondra writes for an Antigravity pool
@@ -259,4 +255,28 @@ crates/cli-tui/src/tui/spec_editor.rs	MapBlock::Facts { items } => items.iter().
 crates/cli-tui/src/tui/spec_map.rs	let query = self.query().to_lowercase();	user-search	the text the user typed in the map's search, compared without case
 crates/cli-tui/src/tui/spec_map.rs	map.nodes.iter().filter(|node| !matches!(node.kind, MapKind::Group) && node.title.to_lowercase().contains(&query)).map(|node| node.id.clone()).collect()	user-search	the titles the map's search looks through, compared without case
 crates/daemon-server/src/views/spec_actions.rs	let element: String = if element.starts_with(PASSAGE_PREFIX) { element.chars().take(PASSAGE_PREFIX.len() + PASSAGE_CHARS).collect() } else { element.to_owned() };	format	the element of a requested change is an id with a documented form, and a passage of the card's text is cut to its stored length
+crates/scenarios/src/format.rs	name.push(c.to_ascii_lowercase());	format	snake_case name of a step variant, as a scenario writes it
+crates/engine-ports/src/github_limit.rs	let lower = text.to_ascii_lowercase();	format	GitHub documents its rate-limit refusals only by their message, which gh relays without the headers
+crates/engine-ports/src/github_limit.rs	let kind = match (lower.contains("secondary rate limit"), lower.contains("api rate limit")) {	format	GitHub documents its rate-limit refusals only by their message, which gh relays without the headers
 crates/scenarios/src/runner.rs	let told = edge.prompts().iter().filter(|prompt| prompt.contains(text.as_str())).count();	display	a scenario checks the text a node was told
+apple/Features/Sources/ViewsUI/OutcomeStyle.swift	case .forbidden(_, let detail?, _) where !detail.isEmpty:	display	Shows the Mac's own refusal text when it gave one; nothing is decided on its wording.
+apple/Features/Sources/ViewsUI/OutcomeStyle.swift	case .server(let status, _, let detail?, _) where (400..<500).contains(status) && !detail.isEmpty:	display	Shows the Mac's own refusal text for a definitive 4xx; the status decides, the text is only shown.
+crates/domain-model/src/lifecycle.rs	if let Some(wanted) = option.strip_prefix(crate::MOVE_TO_PREFIX)	own-grammar	the id of the move-to option Alondra gives the card of a session that never starts
+crates/engine-sdk/src/sdk_owner.rs	let Some(wanted) = option_id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) else { return };	own-grammar	the id of the move-to option Alondra gives the card of a session that never starts
+crates/engine-ports/src/worktrees.rs	matches!(self, Self::Workspace(why) if why.contains("No space left on device"))	format	git reports a full disk only in its message
+crates/system/src/worktree.rs	reason.starts_with("Alondra task ") && reason.ends_with(" is open")	own-grammar	the lock reason Alondra itself writes on the worktree of an open task
+crates/views/src/card.rs	let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));	own-grammar	the id of the move-to option Alondra gives the card of a session that never starts
+crates/views/src/card.rs	if let Some(wanted) = option.id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) {	own-grammar	the id of the move-to option Alondra gives the card of a session that never starts
+crates/views/src/card.rs	let name = option.label.strip_prefix("Move to “").and_then(|name| name.strip_suffix('”')).unwrap_or(wanted);	display	the account name inside the label of the move-to option, shown in the user's language
+crates/system/src/worktree.rs	compared.lines().any(|line| line.strip_prefix("- ").is_some_and(|sha| sha == commit))	format	git cherry output: a commit marked with - has an equivalent patch in HEAD
+crates/cli/src/rollback/system.rs	said.contains(&format!("TeamIdentifier={TEAM}")) && said.contains("Authority=Developer ID Application:")	security-parse	reads the documented fields of codesign --display that name the signing team, to refuse an archive not signed by it
+crates/cli-tui/src/tui.rs	.is_some_and(|e| RUNNABLE.contains(&e.to_ascii_lowercase().as_str()));	format	file extension of a path, compared case-insensitively
+crates/engine-ports/src/github_reads.rs	(alondra_domain_model::normalize_pr_host(host), repository.to_ascii_lowercase())	format	GitHub repository names compare without case
+crates/domain-model/src/spec_summary.rs	!text.contains(['\n', '\r'])	format	a card headline is one line: the check reads the line breaks of the author's own summary, never what it says
+crates/system/src/disk.rs	let name = path.strip_prefix(VOLUMES).ok()?.components().next()?;	format	mount point of a path under /Volumes, read as a filesystem path component
+crates/spec-cli/src/back.rs	"Crosses:" if value == &format!("{SURFACE_BOUNDARY}/{SURFACE_OPERATION}") => kept.push("@boundary:surface".to_owned()),	own-grammar	rewrites the Crosses: line of the boundary format the spec engine documents (docs/architecture/specs.md) back to its tag
+crates/spec-cli/src/back.rs	if let Some((header, body)) = text.strip_prefix(&format!("{fence}\n")).and_then(|rest| rest.split_once(&format!("\n{fence}\n"))) {	format	splits the front matter fence of an ADR, a documented file format
+crates/spec-cli/src/migrate.rs	let rest = text.strip_prefix("+++").and_then(|after| after.split_once("\n+++").map(|(_, body)| body)).unwrap_or(text);	format	skips the front matter fence of an ADR, a documented file format
+crates/spec-cli/src/migrate.rs	if text.starts_with("#!") || text.starts_with("<?xml") {	format	a shebang or an XML prolog must stay the first line of a file, so the implements comment goes after it
+crates/spec-cli/src/migrate.rs	} else if let Some(fence) = ["---\n", "+++\n"].iter().find(|fence| text.starts_with(**fence)) {	format	front matter must stay at the top of a file, so the implements comment goes after its closing fence
+crates/spec-engine/src/ledger.rs	let name = ["adequate", "judged", REFERENCE].into_iter().find(|name| header == format!("[{name}]"))?;	format	table header of a ledger file; only picks the message that says how to repair a repeated table

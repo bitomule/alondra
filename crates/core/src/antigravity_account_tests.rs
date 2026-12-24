@@ -12,7 +12,7 @@ fn inherited() -> BTreeMap<String, String> {
     ].into_iter().map(|(key, value)| (key.to_owned(), value.to_owned())).collect()
 }
 
-// spec: antigravity.accounts/access-sets-its-own-environment
+// spec: antigravity/accounts/access-sets-its-own-environment [unit]
 #[test]
 fn every_launch_drops_the_inherited_credentials_and_sets_only_the_accounts_own() {
     let folder = Path::new("/Users/ana/.alondra/provider-accounts/antigravity/work");
@@ -38,11 +38,12 @@ fn every_launch_drops_the_inherited_credentials_and_sets_only_the_accounts_own()
             assert_eq!(env.get("AGY_ADC_AUTH").is_some(), access == Access::CloudProject && key.is_none());
             assert_eq!(env.get("GOOGLE_CLOUD_QUOTA_PROJECT").is_some(), takes_project, "{access:?}");
             assert_eq!(env.get("GOOGLE_CLOUD_LOCATION").is_some(), takes_project, "{access:?}");
+            assert_eq!(env.get("GOOGLE_CLOUD_PROJECT").map(String::as_str), (access == Access::CloudProject).then_some("demo-project"), "{access:?}");
         }
     }
 }
 
-// spec: antigravity.accounts/service-account-file-only-with-adc
+// spec: antigravity/accounts/service-account-file-only-with-adc [unit]
 #[test]
 fn a_cloud_account_names_its_service_account_file_only_with_adc() {
     let settings = Settings { access: Access::CloudProject, project: Some("demo".into()), location: None, credentials_file: Some("/Users/ana/keys/sa.json".into()) };
@@ -56,7 +57,7 @@ fn a_cloud_account_names_its_service_account_file_only_with_adc() {
     assert_eq!(acp.args, ["--gemini-dir", "/tmp/a"]);
 }
 
-// spec: antigravity.accounts/sign-in-command-shown
+// spec: antigravity/accounts/sign-in-command-shown [unit]
 #[test]
 fn each_access_has_its_sign_in_command() {
     let google = Settings::of(Access::Google);
@@ -72,7 +73,7 @@ fn each_access_has_its_sign_in_command() {
     assert_eq!(crate::accounts::sign_in_command(Provider::Antigravity, None), "agy acp --login");
 }
 
-// spec: antigravity.accounts/settings-refuse-what-the-access-does-not-take
+// spec: antigravity/accounts/settings-refuse-what-the-access-does-not-take [unit]
 #[test]
 fn settings_refuse_what_their_access_does_not_take() {
     assert!(Settings::of(Access::Google).check().is_ok());
@@ -85,7 +86,7 @@ fn settings_refuse_what_their_access_does_not_take() {
     assert!(Settings { project: Some("demo".into()), location: Some("global".into()), credentials_file: Some("/Users/ana/sa.json".into()), ..Settings::of(Access::CloudProject) }.check().is_ok());
 }
 
-// spec: antigravity.accounts/pay-per-use-follows-the-access
+// spec: antigravity/accounts/pay-per-use-follows-the-access [unit]
 #[test]
 fn billing_follows_the_access_unless_the_user_sets_it() {
     for (access, paid) in [(Access::Google, false), (Access::Enterprise, false), (Access::ApiKey, true), (Access::CloudProject, true)] {
@@ -94,7 +95,7 @@ fn billing_follows_the_access_unless_the_user_sets_it() {
     }
 }
 
-// spec: antigravity.accounts/older-options-still-read
+// spec: antigravity/accounts/older-options-still-read [unit]
 #[test]
 fn the_section_decodes_without_antigravity_and_round_trips_with_it() {
     let old: AccountsConfig = toml::from_str::<toml::Table>("[accounts]\nconnected = [\"claude\"]\n").unwrap()["accounts"].clone().try_into().unwrap();
@@ -111,7 +112,7 @@ fn the_section_decodes_without_antigravity_and_round_trips_with_it() {
     assert!(crate::options::OptionsFile::parse(&text.replace("access = \"api_key\"", "access = \"api_key\"\nkey = \"secret\"")).is_err(), "a key never goes in options.toml");
 }
 
-// spec: antigravity.accounts/api-key-account-is-always-named
+// spec: antigravity/accounts/api-key-account-is-always-named [unit]
 #[test]
 fn adding_an_account_keeps_its_access_and_an_api_key_one_is_always_named() {
     let config = AccountsConfig::fresh();
@@ -131,7 +132,7 @@ fn adding_an_account_keeps_its_access_and_an_api_key_one_is_always_named() {
     assert!(default_key.check().is_err(), "the default account is agy's own sign-in");
 }
 
-// spec: antigravity.accounts/named-account-has-a-private-folder
+// spec: antigravity/accounts/named-account-has-a-private-folder [unit]
 #[test]
 fn a_named_account_has_a_private_folder_of_its_own() {
     let home = Path::new("/Users/ana/.alondra");
@@ -143,7 +144,7 @@ fn a_named_account_has_a_private_folder_of_its_own() {
     assert_eq!(AccountKey::parse_wire("antigravity/work").unwrap(), key);
 }
 
-// spec: antigravity.account-check/supported-versions
+// spec: antigravity/account-check/supported-versions [unit]
 #[test]
 fn versions_below_the_minimum_are_refused() {
     assert_eq!(Version::parse("1.5.14\n"), Some(Version(1, 5, 14)));
@@ -155,7 +156,7 @@ fn versions_below_the_minimum_are_refused() {
     assert_eq!(Version::parse("no version"), None);
 }
 
-// spec: antigravity.models/model-family
+// spec: antigravity/models/model-family [unit]
 #[test]
 fn a_model_belongs_to_the_family_its_id_names() {
     assert_eq!(model_family("gemini-4-neon"), "gemini-4");
@@ -165,20 +166,16 @@ fn a_model_belongs_to_the_family_its_id_names() {
     assert_eq!(crate::model_table::measured_key(Provider::Antigravity, "antigravity/gemini-4-carbon"), "gemini-4");
 }
 
-// spec: antigravity.models/levels-read-as-efforts
+// spec: antigravity/models/levels-read-as-efforts [unit]
 #[test]
 fn thinking_levels_map_to_efforts_and_back() {
     assert_eq!(effort_of("extra"), "xhigh");
     assert_eq!(effort_of("xhigh"), "xhigh");
     assert_eq!(effort_of("minimal"), "minimal");
     assert_eq!(effort_of("ultra-deep"), "ultra-deep", "an unknown level keeps its own id");
-    let offered = vec!["low".to_owned(), "medium".into(), "extra".into()];
-    assert_eq!(level_for("xhigh", &offered), Some("extra"));
-    assert_eq!(level_for("medium", &offered), Some("medium"));
-    assert_eq!(level_for("max", &offered), None);
 }
 
-// spec: antigravity.models/catalog-from-select-options
+// spec: antigravity/models/catalog-from-select-options [unit]
 #[test]
 fn the_catalog_reads_the_sessions_select_options() {
     let options = json!([
@@ -196,8 +193,8 @@ fn the_catalog_reads_the_sessions_select_options() {
     assert!(select_option(&options, "mode").is_none());
 }
 
-// spec: antigravity.usage/one-window-per-pool
-// spec: antigravity.usage/account-stops-when-every-pool-ran-out
+// spec: antigravity/usage/one-window-per-pool [unit]
+// spec: antigravity/usage/account-stops-when-every-pool-ran-out [unit]
 #[test]
 fn usage_has_one_window_per_pool_and_the_account_stops_once_every_pool_ran_out() {
     use crate::usage::record;
@@ -226,7 +223,7 @@ fn usage_has_one_window_per_pool_and_the_account_stops_once_every_pool_ran_out()
     assert_eq!(crate::usage::margin_returns_at(Provider::Antigravity, std::slice::from_ref(&status), std::slice::from_ref(&some), 1), None);
 }
 
-// spec: antigravity.usage/utc-times
+// spec: antigravity/usage/utc-times [unit]
 #[test]
 fn utc_times_read_as_milliseconds() {
     assert_eq!(parse_utc("1970-01-01T00:00:00Z"), Some(0));
@@ -236,7 +233,7 @@ fn utc_times_read_as_milliseconds() {
     assert_eq!(parse_utc("2026-11-22 10:00:00"), None);
 }
 
-// spec: antigravity.key-file/never-printed
+// spec: antigravity/key-file/never-printed [unit]
 #[test]
 fn a_launch_never_prints_its_key() {
     let launch = launch(&BTreeMap::new(), Path::new("/Users/ana"), &Settings::of(Access::ApiKey), Some(Path::new("/tmp/a")), Some("AIza-secret"), true);
@@ -244,7 +241,7 @@ fn a_launch_never_prints_its_key() {
     assert!(!printed.contains("AIza-secret") && printed.contains("GEMINI_API_KEY"), "{printed}");
 }
 
-// spec: antigravity.usage/utc-times
+// spec: antigravity/usage/utc-times [unit]
 #[test]
 fn utc_times_out_of_range_or_signed_are_refused() {
     assert_eq!(parse_utc("2026-11-22T-1:00:00Z"), None);
@@ -252,7 +249,7 @@ fn utc_times_out_of_range_or_signed_are_refused() {
     assert_eq!(parse_utc("1969-12-31T23:59:59Z"), None);
 }
 
-// spec: antigravity.usage/colliding-pool-names
+// spec: antigravity/usage/colliding-pool-names [unit]
 #[test]
 fn pools_whose_names_collide_keep_a_window_each() {
     let reading = parse_usage(&json!({"groups": [{"name": "All Models", "buckets": [
@@ -262,7 +259,7 @@ fn pools_whose_names_collide_keep_a_window_each() {
     assert_eq!(reading.windows.iter().filter(|window| window.exhausted).count(), 1, "only the pool with nothing left ran out: {:?}", reading.windows);
 }
 
-// spec: antigravity.usage/reset-passed-has-room
+// spec: antigravity/usage/reset-passed-has-room [unit]
 #[test]
 fn a_pool_whose_reset_passed_has_room_again() {
     let reading = parse_usage(&json!({"groups": [{"name": "All Models", "buckets": [
@@ -271,9 +268,15 @@ fn a_pool_whose_reset_passed_has_room_again() {
     let measured = crate::usage::record(None, Provider::Antigravity, &AccountId::default_account(), &reading, 0, "2026-11-22");
     let after_gemini_reset = parse_utc("2030-01-01T12:00:00Z").unwrap();
     assert!(!measured.plan_exhausted(after_gemini_reset), "Gemini's pool reset, so the account has room even with Claude's spent");
+    let spent = parse_usage(&json!({"groups": [{"name": "All Models", "buckets": [
+        {"id": "gemini-4-neon-high", "remaining_fraction": 0, "reset_time": "2030-01-01T00:00:00Z"},
+        {"id": "claude-opus-max", "remaining_fraction": 0, "reset_time": "2030-01-02T00:00:00Z"}]}]})).unwrap();
+    let spent = crate::usage::record(None, Provider::Antigravity, &AccountId::default_account(), &spent, 0, "2026-11-22");
+    assert!(spent.plan_exhausted(parse_utc("2029-12-31T12:00:00Z").unwrap()), "before any reset, every pool ran out");
+    assert!(!spent.plan_exhausted(after_gemini_reset), "once Gemini's pool reset, it has room again though it read nothing left");
 }
 
-// spec: antigravity.accounts/last-account-on
+// spec: antigravity/accounts/last-account-on [unit]
 #[test]
 fn an_antigravity_account_stays_on_as_the_last_one_that_runs_nodes() {
     let mut alone = AccountsConfig::fresh();
@@ -288,8 +291,8 @@ fn an_antigravity_account_stays_on_as_the_last_one_that_runs_nodes() {
 
 /// The list the Antigravity host strips is this one, and a key file's text reads by one rule on
 /// both sides: `fixtures/antigravity-credentials.json` holds both, and the host's tests read it too.
-// spec: antigravity.key-file/one-rule-for-daemon-and-host
-// spec: antigravity.key-file/same-credential-variables
+// spec: antigravity/key-file/one-rule-for-daemon-and-host [unit]
+// spec: antigravity/key-file/same-credential-variables [unit]
 #[test]
 fn the_host_and_the_daemon_share_the_credential_variables_and_the_key_file_rule() {
     let rules: serde_json::Value = serde_json::from_str(include_str!("../fixtures/antigravity-credentials.json")).unwrap();
@@ -310,5 +313,20 @@ fn the_host_and_the_daemon_share_the_credential_variables_and_the_key_file_rule(
             "none" => assert_eq!(key_in_file(text), Ok(None), "{name}"),
             _ => assert!(key_in_file(text).is_err(), "{name}"),
         }
+    }
+}
+
+/// The account check and the Antigravity host accept the same agy: `fixtures/antigravity-agents.json`
+/// holds the versions and names, and the host's tests read it too.
+// spec: antigravity/account-check/the-check-and-the-host-accept-the-same-agy [unit]
+#[test]
+fn the_check_and_the_host_accept_the_same_agy() {
+    let rules: serde_json::Value = serde_json::from_str(include_str!("../fixtures/antigravity-agents.json")).unwrap();
+    for agent in rules["agents"].as_array().unwrap() {
+        let (version, name) = (agent["version"].as_str().unwrap(), agent["name"].as_str().unwrap());
+        let read = Version::parse(version).unwrap_or_else(|| panic!("{version} is read"));
+        assert_eq!(read.to_string(), agent["reads_as"].as_str().unwrap(), "{version}");
+        let result = if !names_antigravity(name) { "other_agent" } else if !read.supported() { "too_old" } else { "accepted" };
+        assert_eq!(result, agent["result"].as_str().unwrap(), "{version} {name}");
     }
 }

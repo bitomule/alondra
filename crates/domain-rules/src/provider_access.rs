@@ -1,3 +1,4 @@
+// implements: usage-hold
 //! Whether Claude can work for the tasks that run through the Agent SDK. A turn a Claude API error
 //! ended holds its task on a pause of its lifecycle, on a card of its own as every wait is, until
 //! something outside the task changes: the user signs in to Claude again, the API answers, or the
@@ -144,23 +145,26 @@ pub(crate) fn record_accounts(domain: &mut DomainState, seen: &[alondra_core::ac
             status
         })
         .collect();
-    for card in domain.interactions.values_mut() {
-        if card.author != Author::System || ProviderHold::of(card).is_none() { continue; }
-        let Scope::Task { task_id } = &card.scope else { continue };
-        let Some(task) = domain.tasks.get(task_id) else { continue };
-        let key = task.account_key();
-        let prior_generation = before.iter().find(|account| account.provider == key.provider && account.id == key.account).map_or(1, |account| account.sign_ins + 1);
-        if replaced.contains(&key) && card.card.cause.is_none() {
-            card.card.cause = Some(credential_cause(&key, prior_generation));
-            card.revision = domain.revision + 1;
-        } else if credentials_changed.contains(&key) && !replaced.contains(&key)
-            && card.card.cause.as_ref() == Some(&credential_cause(&key, prior_generation))
-        {
-            let generation = domain.accounts.iter().find(|account| account.provider == key.provider && account.id == key.account).map_or(1, |account| account.sign_ins + 1);
-            card.card.cause = Some(credential_cause(&key, generation));
-            card.revision = domain.revision + 1;
-        }
-    }
+    let (tasks, revision, accounts) = (&domain.tasks, domain.revision, &domain.accounts);
+    domain.interactions.update_where(
+        |_, card| card.author == Author::System && ProviderHold::of(card).is_some() && matches!(card.scope, Scope::Task { .. }),
+        |_, card| {
+            let Scope::Task { task_id } = &card.scope else { return };
+            let Some(task) = tasks.get(task_id) else { return };
+            let key = task.account_key();
+            let prior_generation = before.iter().find(|account| account.provider == key.provider && account.id == key.account).map_or(1, |account| account.sign_ins + 1);
+            if replaced.contains(&key) && card.card.cause.is_none() {
+                card.card.cause = Some(credential_cause(&key, prior_generation));
+                card.revision = revision + 1;
+            } else if credentials_changed.contains(&key) && !replaced.contains(&key)
+                && card.card.cause.as_ref() == Some(&credential_cause(&key, prior_generation))
+            {
+                let generation = accounts.iter().find(|account| account.provider == key.provider && account.id == key.account).map_or(1, |account| account.sign_ins + 1);
+                card.card.cause = Some(credential_cause(&key, generation));
+                card.revision = revision + 1;
+            }
+        },
+    );
     domain.model_catalogs.retain(|catalog| !credentials_changed.contains(&catalog.account));
     domain.account_usage.retain(|usage| !replaced.contains(&AccountKey::new(usage.provider, usage.account.clone())));
 }
@@ -192,6 +196,38 @@ mod credential_identity_tests {
             seen.state = AccountState::SignedOut; record_accounts(&mut state, &[seen.clone()]);
             seen.state = AccountState::SignedIn; record_accounts(&mut state, &[seen]); assert_eq!(state.accounts[0].sign_ins,3,"existing reauthentication rule remains");
         }
+    }
+
+    #[test]
+    fn turning_an_account_off_leaves_the_node_running_on_it_and_stops_new_work_there() {
+        use alondra_core::accounts::{AccountChange, AccountsConfig};
+        let user = Actor::User { user_id: "user".into() };
+        let mut state = DomainState::new("epoch");
+        let run = |state: &mut DomainState, actor: Actor, command: Command| {
+            let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("c-{}", state.revision).into(), expected_revision: state.revision, command };
+            state.execute(&actor, &envelope).unwrap();
+        };
+        let mut config = AccountsConfig::fresh();
+        config.connect(Provider::Claude);
+        config.connect(Provider::Antigravity);
+        record_accounts(&mut state, &[account(Provider::Claude, "me@example.invalid"), account(Provider::Antigravity, "me@example.invalid")]);
+        state.account_config_version = alondra_core::accounts::config_version(&config);
+        run(&mut state, Actor::System, Command::RegisterAgent { agent_id: "agent".into(), name: "Agent".into(), at: 0 });
+        run(&mut state, user.clone(), Command::CreateRequest { request_id: "request".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
+        run(&mut state, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "task".into(),
+            request_id: "request".into(), title: "Task".into(), agent_id: None, review_prs: false, dependencies: Default::default(), stack: None,
+            launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")) });
+        run(&mut state, Actor::System, Command::AdmitExecution { provider: Provider::Antigravity, task_id: "task".into(), agent_id: "agent".into(), conversation: "conversation".into(),
+            instance: "instance".into(), host: "host".into(), model: None, account: None, leaves_limit: None });
+        let key = AccountKey::native(Provider::Antigravity);
+        assert_eq!(state.tasks_on_account_key(&key), 1);
+
+        let off = config.changed(Provider::Antigravity, &AccountChange::Disable { account: AccountId::default_account() }).unwrap();
+        let expected = state.account_config_version.clone();
+        run(&mut state, user, Command::ReplaceAccountConfiguration { accounts: off.to_toml(), expected_config_version: expected });
+        let status = state.accounts.iter().find(|status| status.provider == Provider::Antigravity).unwrap();
+        assert_eq!(status.state, AccountState::Disabled);
+        assert_eq!(state.tasks_on_account_key(&key), 1, "the node goes on");
     }
 
     fn account(provider: Provider, email: &str) -> AccountStatus {

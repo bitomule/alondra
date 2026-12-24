@@ -1,5 +1,5 @@
 use super::*;
-use alondra_domain_model::{PrState, PullRequest};
+use alondra_domain_model::{MergeBlocker, MergeNote, PrState, PullRequest};
 use std::os::unix::fs::PermissionsExt;
 
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -125,4 +125,45 @@ async fn gh_reads_the_structured_default_branch_before_retargeting_a_pr() {
         std::fs::write(&response, invalid).unwrap();
         assert!(matches!(gh.default_branch(&pr).await, Err(GhFailure::Unreadable(_))));
     }
+}
+
+/// The verdict of PR #7, its checks passed and its review missing, as a fake GitHub answers it.
+async fn reviewed_verdict(permission: &str, can_merge_as_admin: bool, rules: &str, bypass: &str) -> MergeVerdict {
+    let home = directory();
+    let program = home.join("gh");
+    let batch = serde_json::json!({"data": {"repository": {"viewerPermission": permission, "p7": {
+        "state": "OPEN", "headRefOid": HEAD, "headRefName": "work", "baseRefName": "main", "mergeable": "MERGEABLE",
+        "mergeStateStatus": "BLOCKED", "reviewDecision": "REVIEW_REQUIRED", "viewerCanMergeAsAdmin": can_merge_as_admin,
+        "isDraft": false, "fullDatabaseId": "7", "id": "PR_7", "url": "https://github.com/owner/repo/pull/7"}}}});
+    std::fs::write(&program, format!(r#"#!/bin/sh
+case "$*" in
+  *graphql*) printf 'HTTP/2.0 200 OK\r\n\r\n%s' '{batch}';;
+  *protection*) printf 'HTTP/2.0 404 Not Found\r\n\r\n{{"message":"Not Found"}}'; exit 1;;
+  *rules/branches*) printf 'HTTP/2.0 200 OK\r\n\r\n%s' '{rules}';;
+  *rulesets/26*) printf 'HTTP/2.0 200 OK\r\n\r\n{{"id":26,"name":"protect main","current_user_can_bypass":"{bypass}"}}';;
+esac
+"#)).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let pr = PullRequest { id: "pr".into(), task_id: "t".into(), host: "github".into(), repository: "owner/repo".into(),
+        number: 7, head: HEAD.into(), base: "main".into(), state: PrState::Open, merged_head: None,
+        allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None, };
+    GhCli::at(program).verdict(&pr).await.unwrap()
+}
+
+#[tokio::test]
+async fn an_administrator_github_lets_past_the_review_may_merge() {
+    let waived = MergeVerdict::Mergeable { notes: vec![MergeNote::ReviewBypassed] };
+    assert_eq!(reviewed_verdict("ADMIN", true, "[]", "never").await, waived);
+    let rules = r#"[{"type":"pull_request","ruleset_id":26,"parameters":{"required_approving_review_count":1}}]"#;
+    assert_eq!(reviewed_verdict("ADMIN", true, rules, "pull_requests_only").await, waived);
+}
+
+#[tokio::test]
+async fn a_review_github_requires_blocks_with_its_reason() {
+    let blocked = |blocker| MergeVerdict::Blocked { blockers: vec![blocker] };
+    let rules = r#"[{"type":"pull_request","ruleset_id":26,"parameters":{"required_approving_review_count":1}}]"#;
+    assert_eq!(reviewed_verdict("ADMIN", false, "[]", "never").await, blocked(MergeBlocker::ReviewRequiredOfAdmins));
+    assert_eq!(reviewed_verdict("ADMIN", true, rules, "never").await,
+        blocked(MergeBlocker::ReviewRequiredByRuleset { name: "protect main".into() }));
+    assert_eq!(reviewed_verdict("WRITE", false, "[]", "never").await, blocked(MergeBlocker::ReviewRequired));
 }

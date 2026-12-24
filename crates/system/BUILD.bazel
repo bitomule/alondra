@@ -1,3 +1,4 @@
+# implements: disk-gate
 load("//tools/layers:crates.bzl", "adapter_out_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
@@ -14,7 +15,9 @@ WORKSPACE_DEPS = [
     "//crates/domain-model:domain_model",
     "//crates/engine-ports:engine_ports",
     "//crates/foundation:foundation",
+    "//crates/host:host",
     "//crates/process-group:process_group",
+    "//crates/spec-cli:spec_cli",
 ]
 
 adapter_out_crate(
@@ -32,7 +35,7 @@ incremental_rust_test(
     crate_name = "alondra_system",
     crate_root = "src/lib.rs",
     edition = "2024",
-    compile_data = ["//:specs/branch-update/boundary.toml"],
+    compile_data = ["//crates/core:fixtures/antigravity-agents.json"],
     data = ["//agent-host:fake-codex.py"],
     # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
     env = {"HOME": ".", "FIXTURE_CODEX_NATIVE": "$(rootpath //agent-host:fake-codex.py)", "TEST_EXECS": "/bin/df /bin/mv /bin/sh /usr/bin/git /usr/bin/id /usr/bin/python3 /usr/sbin/diskutil tmpdir"},
@@ -60,28 +63,6 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/alondrad:__pkg__", "//crates/cli-report:__pkg__"],
 )
 
-# What the component task-close owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "task_close_files",
-    srcs = [
-        "src/lib.rs",
-        "src/spec_worktree.rs",
-        "src/task_close_tests.rs",
-        "src/worktree.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "spec_reading_files",
-    srcs = [
-        "BUILD.bazel",
-        "src/spec_hashes_tests.rs",
-        "src/spec_worktree.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
@@ -92,27 +73,3 @@ compiles_incrementally_test(
     target_under_test = ":system_test",
 )
 
-# What the component disk-gate reads here, for the test that validates the repository's specs.
-filegroup(
-    name = "disk_gate_files",
-    srcs = [
-        "src/disk_tests.rs",
-        "src/machine.rs",
-        "BUILD.bazel",
-        "src/disk.rs",
-        "src/lib.rs",
-        "src/rehearsal.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "branch_update_files",
-    srcs = [
-        "src/branch_refresh.rs",
-        "src/branch_refresh_tests.rs",
-        "src/lib.rs",
-        "src/spec_worktree.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)

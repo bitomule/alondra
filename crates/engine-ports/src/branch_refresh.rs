@@ -1,3 +1,4 @@
+// implements: branch-update
 //! Bringing a task's branch up to date with its base when every file in conflict is derived: a
 //! record such as the spec ledger, which takes the base's version and is validated again where it
 //! no longer holds. Building the update changes no reference; publishing pushes it with a lease on
@@ -10,7 +11,7 @@ pub const DERIVED_ATTRIBUTE: &str = "alondra-derived";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RefreshRequest {
-    /// The task's own worktree, checked out at `head`.
+    /// The task's own worktree. Unless the branch is restacked it is checked out at `head`.
     pub worktree: PathBuf,
     /// The branch the pull request merges into, as named on the remote.
     pub base: String,
@@ -19,6 +20,9 @@ pub struct RefreshRequest {
     /// The full sha the pull request's branch is at.
     pub head: String,
     pub method: BranchUpdate,
+    /// The heads of the merged pull requests below this one. With any, only the commits they do not
+    /// hold are replayed onto `base`, and the worktree is neither read nor moved.
+    pub merged_below: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,8 +38,12 @@ pub struct Refresh {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Planned {
     Ready(Refresh),
+    /// The branch already holds the base: there is nothing to bring in.
+    UpToDate,
     /// Files in conflict that are not derived; nothing was changed.
     NotDerived { conflicted: Vec<String> },
+    /// The branch carries nothing of the merged pull requests below it.
+    NotStacked,
     /// Why nothing could be built; nothing was changed.
     Unavailable(String),
 }
@@ -53,30 +61,59 @@ pub trait BranchRefresher: Send + Sync {
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String>;
     /// What the spec engine lists as not validated at `commit`, read in `worktree`: for a branch that
     /// was delivered with nothing owed, the entries the base's derived files made expire.
-    fn expired(&self, worktree: &Path, commit: &str) -> Result<Vec<String>, String>;
+    fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String>;
 }
 
-/// What bringing a pull request that is already delivered up to date came to.
+/// What bringing an accepted pull request up to date with its base came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// Nothing was changed: the conflict, if there is one, goes back as it always did.
     Declined(String),
     /// The update may be pushed, and GitHub does not report its head yet.
     Pending,
-    /// The branch is at `head` and nothing expired there.
-    Current { head: String },
-    /// The branch is at `head` and `what` no longer holds there.
-    Expired { head: String, what: String },
+    /// The branch holds the base at `head`, which is the head the node pushed or the one Alondra's
+    /// update made, and `owed` is what the ledger lacks there.
+    Settled { head: String, updated: bool, owed: Owed },
+    /// Alondra updated the branch to `head` and could not read its ledger there: `what` says so.
+    Unreadable { head: String, what: String },
 }
 
-pub type Updating<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<Outcome>> + Send + 'a>>;
+/// What the spec engine lists as not validated at a commit, split by what Alondra can do about it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Owed {
+    /// Tests of a Probata project, which Alondra runs itself.
+    pub tests: Vec<String>,
+    /// What only the node can settle, as the engine names it.
+    pub judgments: Vec<String>,
+    /// Checks with a result here that the remote's ledger does not hold.
+    pub unshared: Vec<String>,
+}
 
-/// Bringing a pull request already in the user's hands up to date with its base when only derived
-/// files conflict, and finishing an update Alondra already made (machine M-GH-14).
-pub trait DeliveredUpdates: Send + Sync {
-    /// Brings `pr` up to date, or finishes the update it already has, as GitHub reports it in
-    /// `status` in this same round.
-    fn bring_up_to_date<'a>(&'a self, domain: &'a dyn crate::Runtime, pr: &'a alondra_domain_model::PullRequest, status: &'a crate::github::Status) -> Updating<'a>;
-    /// The delivery of `pr_id` goes back to its node with only `what` to validate again.
-    fn hand_back_expired(&self, domain: &dyn crate::Runtime, pr_id: &alondra_domain_model::PrId, head: &str, what: &str) -> anyhow::Result<()>;
+impl Owed {
+    pub fn is_empty(&self) -> bool {
+        self.tests.is_empty() && self.judgments.is_empty() && self.unshared.is_empty()
+    }
+}
+
+/// A record of an update that one caller planned is another's to drop while it is being pushed,
+/// so each pull request is updated by whoever claimed it.
+#[derive(Default)]
+pub struct Claims(std::sync::Mutex<std::collections::BTreeSet<alondra_domain_model::PrId>>);
+
+impl Claims {
+    pub fn claim(&self, pr: &alondra_domain_model::PrId) -> Option<Claim<'_>> {
+        let free = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone());
+        free.then(|| Claim { claims: self, pr: pr.clone() })
+    }
+}
+
+pub struct Claim<'a> {
+    claims: &'a Claims,
+    pr: alondra_domain_model::PrId,
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        self.claims.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.pr);
+    }
 }

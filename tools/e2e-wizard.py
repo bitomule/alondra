@@ -130,10 +130,15 @@ def main():
         wizard.expect("Projects folder")
         wizard.expect("2 repos")
         wizard.send("\r")
+        wizard.expect("Create a dedicated volume")
+        wizard.send("\x1b[B\r")
         wizard.expect("Ready for your devices")
         wizard.expect("Turn on notifications and access away from home?")
         wizard.send("\r")
         wizard.expect("Notifications and access away from home")
+        wizard.expect("Which AI provider do you want to connect?")
+        wizard.expect("Connect later")
+        wizard.send("\x1b[B\x1b[B\r")
         wizard.expect("Waiting for your iPhone")
 
         phone = subprocess.Popen([os.path.join(sandbox, "bin/alondra-sandbox"), "--sandbox", sandbox, "phone", "--mac", str(number),

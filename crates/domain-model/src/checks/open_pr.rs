@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A task never ends with its pull request open and nobody to answer for it. Whoever cancels it,
 //! the user, the orchestrator or Alondra closing a stall case, Alondra closes the PR on GitHub with
 //! the reason, unless the task already delivered it: that PR waits for the user, who alone accepts
@@ -44,7 +45,7 @@ impl DomainState {
     pub fn release_pr(&mut self, pr: &PrId, to: &TaskId) {
         let Some(from) = self.pull_requests.get(pr).map(|pr| pr.task_id.clone()) else { return };
         self.invalidate(&from);
-        let owners = self.pr_task_history.entry(pr.clone()).or_default();
+        let owners = self.pr_task_history.get_or_insert_with(pr.clone(), Default::default);
         owners.insert(from.clone());
         owners.insert(to.clone());
         if let Some(old) = self.tasks.get_mut(&from) {
@@ -122,7 +123,7 @@ impl DomainState {
     #[allow(clippy::too_many_arguments)]
     pub fn deliver_open_pr(&mut self, task: &TaskId, pr: &PullRequest, status: &OpenPrStatus, result: Option<String>, unvalidated: bool,
         created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
-        let targets = self.with_open_prs(task, &[DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: status.head.clone() }]);
+        let targets = self.with_every_open_pr(task, &[DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: status.head.clone() }]);
         let check = self.delivery_check(task, &targets);
         if !unvalidated && !check.admits() {
             return self.hold_unvalidated_delivery(task, check, result, lifecycles);

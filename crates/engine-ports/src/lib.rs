@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The ports through which the pieces of the engine call each other without depending on each
 //! other, the values they speak in, and the registry that holds one implementation of each. Each
 //! piece that implements a port gives it to the registry in its `wire`; the root calls every
@@ -21,7 +22,8 @@ pub mod extensions;
 pub mod files_retention;
 pub mod gate;
 pub mod github;
-pub mod hooks;
+pub mod github_limit;
+pub mod github_reads;
 pub mod hosts;
 pub mod issues;
 pub mod job_state;
@@ -43,6 +45,7 @@ pub mod outbox;
 pub mod sign_in_returns;
 pub mod plugins;
 pub mod pr_images;
+pub mod probata_reading;
 pub mod processes;
 pub mod reports;
 pub mod schedule_clock;
@@ -51,11 +54,13 @@ pub mod sdk;
 pub mod settings_file;
 pub mod spec_reading;
 pub mod spec_worktrees;
+pub mod suite_runs;
 pub mod stored_files;
 pub mod task_worktrees;
 pub mod uploads;
 pub mod usage;
 pub mod watcher;
+pub mod web;
 pub mod worktrees;
 mod registry;
 pub mod runtime;

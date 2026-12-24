@@ -32,7 +32,7 @@ fn fails_with(text: &str, code: Code, needle: &str) {
     assert_eq!(problems[0].line, line_of(text, needle), "{problems:#?}");
 }
 
-// spec: spec-engine.feature-format/reads-feature-and-scenarios
+// spec: spec-engine/feature-format/reads-feature-and-scenarios [unit]
 #[test]
 fn reads_a_feature_with_two_scenarios() {
     let spec = read_spec(PATH, TWO_SCENARIOS.as_bytes()).unwrap();
@@ -62,7 +62,7 @@ fn reads_a_feature_with_two_scenarios() {
     assert_eq!(partial.steps[1].text, "the order stays open");
 }
 
-// spec: spec-engine.feature-format/reads-judgment-tags
+// spec: spec-engine/feature-format/reads-judgment-tags [unit]
 #[test]
 fn reads_which_evidence_a_judgment_needs() {
     for (tags, kind, pattern) in [
@@ -80,7 +80,7 @@ fn reads_which_evidence_a_judgment_needs() {
     assert_eq!(plain.scenarios[0].judgment, None);
 }
 
-// spec: spec-engine.feature-format/reads-boundary-promise-tag
+// spec: spec-engine/feature-format/reads-boundary-promise-tag [unit]
 #[test]
 fn reads_the_promise_a_scenario_states() {
     for (tag, promise) in [("surface", Promise::Surface), ("data", Promise::Data), ("dependencies", Promise::Dependencies)] {
@@ -89,7 +89,7 @@ fn reads_the_promise_a_scenario_states() {
     }
 }
 
-// spec: spec-engine.feature-format/rejects-unsupported-keyword
+// spec: spec-engine/feature-format/rejects-unsupported-keyword [unit]
 #[test]
 fn refuses_a_keyword_outside_the_subset() {
     let text = "@spec:billing.refunds\nFeature: Refunds\n\n  Rule: refunds need a receipt\n\n  @id:full\n  Scenario: Full refund\n    Given a paid order\n";
@@ -100,7 +100,7 @@ fn refuses_a_keyword_outside_the_subset() {
     }
 }
 
-// spec: spec-engine.feature-format/description-may-hold-a-colon
+// spec: spec-engine/feature-format/description-may-hold-a-colon [unit]
 #[test]
 fn a_description_line_may_start_with_a_word_and_a_colon() {
     let text = "@spec:billing.refunds\nFeature: Refunds\n  Note: refunds are rare\n  Why: the money must go back\n\n  @id:full\n  Scenario: Full refund\n    Given a paid order\n";
@@ -109,14 +109,14 @@ fn a_description_line_may_start_with_a_word_and_a_colon() {
     assert_eq!(spec.description, ["Note: refunds are rare", "Why: the money must go back"]);
 }
 
-// spec: spec-engine.feature-format/rejects-scenario-without-id
+// spec: spec-engine/feature-format/rejects-scenario-without-id [unit]
 #[test]
 fn refuses_a_scenario_without_its_identifier() {
     let text = "@spec:billing.refunds\nFeature: Refunds\n\n  Scenario: Full refund\n    Given a paid order\n";
     fails_with(text, Code::MissingScenarioId, "Scenario:");
 }
 
-// spec: spec-engine.feature-format/canonical-text-is-stable
+// spec: spec-engine/feature-format/canonical-text-is-stable [unit]
 #[test]
 fn writing_what_was_read_from_canonical_text_changes_nothing() {
     for canonical in [TWO_SCENARIOS, CANONICAL] {
@@ -133,7 +133,7 @@ fn rows(cells: &[&[&str]]) -> Vec<Vec<String>> {
     cells.iter().map(|row| row.iter().map(|cell| cell.to_string()).collect()).collect()
 }
 
-// spec: spec-engine.feature-format/keeps-description
+// spec: spec-engine/feature-format/keeps-description [unit]
 #[test]
 fn keeps_the_description_lines_trimmed() {
     let text = "@spec:billing.refunds\nFeature: Refunds\n  A refund returns what the customer paid.   \n    It never exceeds the payment.\n\n  @id:full\n  Scenario: Full refund\n    Given a paid order\n";
@@ -142,7 +142,7 @@ fn keeps_the_description_lines_trimmed() {
     assert_eq!(spec.description, ["A refund returns what the customer paid.", "It never exceeds the payment."]);
 }
 
-// spec: spec-engine.feature-format/reads-decision-tags
+// spec: spec-engine/feature-format/reads-decision-tags [unit]
 #[test]
 fn reads_the_decisions_a_feature_cites_in_order() {
     let text = "@spec:billing.refunds\n@decision:keep-ledger\n@decision:one-file-per-spec\nFeature: Refunds\n\n  @id:full\n  Scenario: Full refund\n    Given a paid order\n";
@@ -151,7 +151,7 @@ fn reads_the_decisions_a_feature_cites_in_order() {
     assert_eq!(spec.decisions, ["keep-ledger", "one-file-per-spec"]);
 }
 
-// spec: spec-engine.feature-format/reads-background
+// spec: spec-engine/feature-format/reads-background [unit]
 #[test]
 fn background_steps_belong_to_the_spec_and_not_to_its_scenarios() {
     let text = "@spec:billing.refunds
@@ -174,7 +174,7 @@ Feature: Refunds
     assert_eq!(spec.scenarios[0].steps, [step(Keyword::When, "the order is refunded")]);
 }
 
-// spec: spec-engine.feature-format/reads-outline-with-examples
+// spec: spec-engine/feature-format/reads-outline-with-examples [unit]
 #[test]
 fn an_outline_keeps_its_examples_with_cells_trimmed() {
     let text = "@spec:billing.refunds
@@ -198,7 +198,7 @@ Feature: Refunds
     assert_eq!(scenario.steps.len(), 2);
 }
 
-// spec: spec-engine.feature-format/reads-doc-string-and-table
+// spec: spec-engine/feature-format/reads-doc-string-and-table [unit]
 #[test]
 fn a_step_keeps_its_doc_string_and_another_its_table() {
     let text = r#"@spec:billing.refunds
@@ -224,7 +224,7 @@ Feature: Refunds
     assert_eq!(steps[1].doc, None);
 }
 
-// spec: spec-engine.feature-format/ignores-comments-and-blank-lines
+// spec: spec-engine/feature-format/ignores-comments-and-blank-lines [unit]
 #[test]
 fn comments_and_blank_lines_change_nothing_but_lines() {
     let commented = "# Refunds, as agreed
@@ -258,13 +258,13 @@ Feature: Refunds return the money
     assert_eq!(without_lines(with), without_lines(without));
 }
 
-// spec: spec-engine.feature-format/rejects-unknown-evidence-kind
+// spec: spec-engine/feature-format/rejects-unknown-evidence-kind [unit]
 #[test]
 fn refuses_a_kind_of_evidence_it_does_not_know() {
     fails_with(&one_scenario("@id:full @judged:audio"), Code::UnknownTag, "@judged:audio");
 }
 
-// spec: spec-engine.feature-format/evidence-pattern-needs-captures
+// spec: spec-engine/feature-format/evidence-pattern-needs-captures [unit]
 #[test]
 fn refuses_an_evidence_pattern_without_captures() {
     for tags in ["@evidence:shots/a.png", "@judged @evidence:shots/a.png", "@judged:video @evidence:clips/a.mov"] {
@@ -272,7 +272,7 @@ fn refuses_an_evidence_pattern_without_captures() {
     }
 }
 
-// spec: spec-engine.feature-format/reads-reserved-tag
+// spec: spec-engine/feature-format/reads-reserved-tag [unit]
 #[test]
 fn reads_a_reserved_scenario() {
     let reserved = read_spec(PATH, one_scenario("@id:full @reserved").as_bytes()).unwrap();
@@ -282,33 +282,33 @@ fn reads_a_reserved_scenario() {
     assert!(!plain.scenarios[0].reserved);
 }
 
-// spec: spec-engine.feature-format/rejects-unknown-boundary-promise
+// spec: spec-engine/feature-format/rejects-unknown-boundary-promise [unit]
 #[test]
 fn refuses_a_boundary_promise_it_does_not_know() {
     fails_with(&one_scenario("@id:full @boundary:speed"), Code::UnknownTag, "@boundary:speed");
 }
 
-// spec: spec-engine.feature-format/rejects-unknown-tag
+// spec: spec-engine/feature-format/rejects-unknown-tag [unit]
 #[test]
 fn refuses_a_tag_it_does_not_know() {
     fails_with(&one_scenario("@id:full @wip"), Code::UnknownTag, "@wip");
 }
 
-// spec: spec-engine.feature-format/rejects-step-without-keyword
+// spec: spec-engine/feature-format/rejects-step-without-keyword [unit]
 #[test]
 fn refuses_a_line_inside_a_scenario_that_is_not_a_step() {
     let text = "@spec:billing.refunds\nFeature: Refunds\n\n  @id:full\n  Scenario: Full refund\n    Given a paid order\n    the customer is refunded\n";
     fails_with(text, Code::UnsupportedSyntax, "the customer is refunded");
 }
 
-// spec: spec-engine.feature-format/rejects-missing-spec-tag
+// spec: spec-engine/feature-format/rejects-missing-spec-tag [unit]
 #[test]
 fn refuses_a_feature_without_its_identifier() {
     let text = "Feature: Refunds\n\n  @id:full\n  Scenario: Full refund\n    Given a paid order\n";
     fails_with(text, Code::MissingSpecTag, "Feature:");
 }
 
-// spec: spec-engine.feature-format/rejects-invalid-identifier
+// spec: spec-engine/feature-format/rejects-invalid-identifier [unit]
 #[test]
 fn refuses_an_identifier_outside_lowercase_digits_dots_and_hyphens() {
     let text = "@spec:Billing_Refunds\nFeature: Refunds\n\n  @id:full\n  Scenario: Full refund\n    Given a paid order\n";
@@ -333,7 +333,7 @@ fn scenarios(count: usize) -> String {
     text
 }
 
-// spec: spec-engine.feature-format/rejects-oversized-input
+// spec: spec-engine/feature-format/rejects-oversized-input [unit]
 #[test]
 fn refuses_files_beyond_the_size_and_scenario_limits() {
     assert!(read_spec(PATH, padded_to(262_144, "").as_bytes()).is_ok());
@@ -347,7 +347,7 @@ fn refuses_files_beyond_the_size_and_scenario_limits() {
     assert_eq!(too_many[0].path, PATH);
 }
 
-// spec: spec-engine.feature-format/scenario-limit-counts-scenarios
+// spec: spec-engine/feature-format/scenario-limit-counts-scenarios [unit]
 #[test]
 fn scenario_lines_inside_a_doc_string_are_not_scenarios() {
     let doc = "      \"\"\"\n      Scenario: one\n      Scenario: two\n      Scenario: three\n      \"\"\"\n";
@@ -376,7 +376,7 @@ const ESCAPED_QUOTES: &str = r#"\"\"\""#;
 const TWICE_ESCAPED_QUOTES: &str = r#"\\\"\\\"\\\""#;
 const THRICE_ESCAPED_QUOTES: &str = r#"\\\\\\\"\\\\\\\"\\\\\\\""#;
 
-// spec: spec-engine.feature-format/doc-string-escapes-delimiter-lines
+// spec: spec-engine/feature-format/doc-string-escapes-delimiter-lines [unit]
 #[test]
 fn a_doc_string_line_that_would_close_it_is_escaped_and_read_back() {
     let doc = [QUOTES, ESCAPED_QUOTES, TWICE_ESCAPED_QUOTES, "  \"\"\"", r#"\""""#, r"\\"].join("\n");
@@ -392,7 +392,7 @@ fn a_doc_string_line_that_would_close_it_is_escaped_and_read_back() {
     assert_eq!(round_trip(&spec), spec);
 }
 
-// spec: spec-engine.feature-format/table-cells-escape-pipes-and-backslashes
+// spec: spec-engine/feature-format/table-cells-escape-pipes-and-backslashes [unit]
 #[test]
 fn a_table_cell_with_a_pipe_or_a_backslash_is_escaped_and_read_back() {
     let table = rows(&[&["a|b", r"a\b"], &[r"\|", "two  words"], &[r"ends\", "|"]]);
@@ -405,7 +405,7 @@ fn a_table_cell_with_a_pipe_or_a_backslash_is_escaped_and_read_back() {
     assert_eq!(round_trip(&spec), spec);
 }
 
-// spec: spec-engine.feature-format/rejects-invalid-utf8
+// spec: spec-engine/feature-format/rejects-invalid-utf8 [unit]
 #[test]
 fn refuses_bytes_that_are_not_utf8() {
     let mut bytes = one_scenario("@id:full").into_bytes();
@@ -417,7 +417,7 @@ fn refuses_bytes_that_are_not_utf8() {
     assert_eq!(problems[0].path, PATH);
 }
 
-// spec: spec-engine.feature-format/reports-every-problem
+// spec: spec-engine/feature-format/reports-every-problem [unit]
 #[test]
 fn reports_every_problem_of_a_file_ordered_by_line() {
     let text = "Feature: Refunds\n\n  Scenario: Full refund\n    Given a paid order\n";
@@ -458,7 +458,7 @@ Feature: Refunds return the money
       | 10     |
 "#;
 
-// spec: spec-engine.feature-format/writes-canonical-form
+// spec: spec-engine/feature-format/writes-canonical-form [unit]
 #[test]
 fn writes_a_spec_in_the_canonical_form() {
     let spec = Spec {
@@ -641,7 +641,7 @@ proptest! {
         ..ProptestConfig::default()
     })]
 
-    // spec: spec-engine.feature-format/round-trips-any-spec
+    // spec: spec-engine/feature-format/round-trips-any-spec [unit]
     #[test]
     fn reading_what_was_written_gives_back_the_same_spec(spec in any_spec()) {
         let text = write_spec(&spec);
@@ -649,7 +649,7 @@ proptest! {
         prop_assert_eq!(without_lines(read), spec);
     }
 
-    // spec: spec-engine.feature-format/canonical-text-is-stable
+    // spec: spec-engine/feature-format/canonical-text-is-stable [unit]
     #[test]
     fn writing_what_was_read_from_any_canonical_text_changes_nothing(spec in any_spec()) {
         let canonical = write_spec(&spec);

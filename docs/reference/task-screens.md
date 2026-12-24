@@ -10,14 +10,18 @@ disagrees with one, the spec wins.
 The screens are built from the domain's state and what the daemon reads live, and depend on no
 other component with specs.
 
-## One group for every task that waits
-<!-- section: task-screens.waiting-group-overview explains: task-screens.waiting-group -->
+## Inbox, working and queued
+<!-- section: task-screens.waiting-group-overview explains: task-screens.waiting-group, decision:three-task-counts -->
 
-The list used to split waiting tasks in two: «En cola» for those that wait for room to start
-(a free slot, memory, disk, usage, the provider's service) and «En espera» for the rest, while the
-rows of both said «En espera». Now there is one group, «En espera», and the header counts every
-waiting task once. Each row still says what it waits for, and when new starts are held the group
-says why.
+Every open task is in one of three groups, and every surface counts it there. «Bandeja» holds the
+tasks that wait for the user with nothing of their own running: a question, an action, a test, or a
+result or plan to review. «Trabajando» holds the tasks that use a slot of the working limit, so with
+3 of 3 slots in use it says 3; a task that is closing and still has its slot is one of them, and so
+is a task whose command still runs while a card of it waits for the user. That card is in the inbox
+of cards from the start, and the task moves to «Bandeja» when the command ends. A task that lends its
+slot while it waits is not working. «En cola» holds the rest: tasks waiting for a slot, memory, disk,
+a usage limit, the provider, another task or a step, and tasks the user paused. Each row still says
+what it waits for, and when new starts are held the queued group says why.
 
 ## Groups of several tasks
 <!-- section: task-screens.request-groups-overview explains: task-screens.request-groups -->
@@ -37,8 +41,10 @@ no task is left as written. The branch stays in the pull request's own view.
 ## One model line
 <!-- section: task-screens.model-line-overview explains: task-screens.model-line -->
 
-The options of a task have one line «Modelo»: the model in use by its name and the effort in the
-reader's language, such as «Opus · alto». Before a task runs it is the model it was launched with.
+The options of a task have one line «Modelo»: the model in use by its name and exact version, and
+the effort in the reader's language, such as «Opus 5.6 · alto». Before a task runs it is the name it
+was launched with, such as «Opus»: the version is known once the node runs. In a task that goes in
+stages, each execution also says the version it ran on.
 Who chose it, the model asked for, a pending change and the router's reason are not shown.
 The one exception is a task that runs on another account because the provider it asked for could
 not take it, whichever provider that is: its options also have a line «Motivo» with the state of
@@ -50,7 +56,9 @@ or «Claude sin margen, vuelve en 2 d: va en Codex 1».
 
 Each pull request is a row «PR #693 · title» with a badge that holds the state its own view
 shows (Mergeado, Cerrado, Borrador, Listo para merge…). Before its title is read from its host, the
-row reads «PR #693». A pull request of another task in the stack names that task as its subtitle.
+row reads «PR #693». The section «Solicitudes de cambios» lists only the pull requests of the task
+itself. The pull requests of the tasks it is stacked with, in merge order, are in a separate collapsed
+section «Solicitudes de cambios relacionadas», and each row names the task that owns it as its subtitle.
 
 ## Past times
 <!-- section: task-screens.pause-time-overview explains: task-screens.pause-time -->

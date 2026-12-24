@@ -230,3 +230,49 @@ async fn an_answer_an_earlier_daemon_saw_is_not_acted_on_again() {
     assert!(world.ran().is_empty(), "the user is asked again instead");
     assert_eq!(world.open().len(), 1);
 }
+
+#[test]
+fn a_check_says_whether_a_report_is_held_or_a_card_of_one_waits_for_an_answer() {
+    let mut world = world();
+    let mut busy = |world: &mut World, repo: Option<&str>, cli: &dyn Fn(&World, &[&str])| {
+        let mut memory = std::mem::take(&mut world.memory);
+        let run = |args: &[&str]| cli(world, args);
+        let busy = check(&*world.domain, &world.reports(), repo.map(Into::into), &run, &mut memory);
+        world.memory = memory;
+        busy
+    };
+    assert!(!busy(&mut world, None, &nothing), "nothing is held and no card is open");
+    world.held(CURRENT, None);
+    assert!(busy(&mut world, None, &nothing), "a held report opens a card that waits for the user");
+    let (id, _) = world.open().remove(0);
+    world.answer(&id, SEND_OPTION);
+    let sent = |world: &World, _: &[&str]| world.write(json!({"repo": CURRENT, "state": "sent", "kind": "other", "package_sha256": ""}));
+    assert!(!busy(&mut world, Some(CURRENT), &sent), "the answer was acted on and the report left: nothing waits any more");
+}
+
+#[test]
+fn a_watcher_looks_every_tick_while_a_report_is_held_and_as_slowly_as_a_live_daemon_otherwise() {
+    alondra_core::clock::VirtualRuntime::new(1_800_000_000_000).unwrap().block_on(async {
+        let world = world();
+        let fast = Duration::from_secs(1);
+        let watcher = tokio::spawn(watch(world.domain.clone(), world.reports(), || None, |_: &[&str]| {}, fast));
+        // The wait the watcher registers once its blocking look is done and its task has run again.
+        let next_look = || async {
+            for _ in 0..1_000 {
+                alondra_core::clock::spawn_blocking_unwatched(|| alondra_core::clock::until_idle(Duration::from_secs(20), || true)).await.unwrap();
+                tokio::task::yield_now().await;
+                if let Some(wait) = alondra_core::clock::next_deadline_within(Duration::from_secs(3600)) {
+                    return wait;
+                }
+            }
+            panic!("the watcher never waited");
+        };
+        assert_eq!(next_look().await, fast, "the first look comes at the fast tick");
+        alondra_core::clock::advance(fast).await;
+        assert_eq!(next_look().await, TICK, "it found nothing held, so the next look is a live daemon's");
+        world.held(CURRENT, None);
+        alondra_core::clock::advance(TICK).await;
+        assert_eq!(next_look().await, fast, "it found a report held, so it looks again at the fast tick");
+        watcher.abort();
+    });
+}

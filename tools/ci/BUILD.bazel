@@ -1,0 +1,18 @@
+load("@crates//:defs.bzl", "all_crate_deps")
+load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:tree.bzl", "repo_tree")
+
+repo_tree()
+
+exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
+
+low_opt_rust_test(
+    name = "workflow_policy_test",
+    size = "small",
+    srcs = ["workflow_policy.rs"],
+    crate_root = "workflow_policy.rs",
+    data = ["//.github:tree"],
+    edition = "2024",
+    rustc_env = {"CARGO_MANIFEST_DIR": "tools/ci"},
+    deps = all_crate_deps(normal_dev = True),
+)

@@ -24,10 +24,49 @@ const ROUTING_COLUMNS: [(&str, &str, &str); 6] = [
     ("task_metrics", "kind", "TEXT"),
 ];
 
+const VALIDATION_COLUMNS: [(&str, &str, &str); 9] = [
+    ("task_metrics", "validation_rounds", "INTEGER"),
+    ("task_metrics", "sent_back", "INTEGER"),
+    ("task_metrics", "sent_back_failing_suite", "INTEGER"),
+    ("task_metrics", "scenarios_failed_twice", "INTEGER"),
+    ("metric_weeks", "validation_known", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "validated", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "sent_back", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "sent_back_failing_suite", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "scenarios_failed_twice", "INTEGER NOT NULL DEFAULT 0"),
+];
+
+const TURN_COLUMNS: [(&str, &str, &str); 8] = [
+    ("task_metrics", "validator_steps", "INTEGER"),
+    ("task_metrics", "session_steps", "TEXT CHECK(session_steps IS NULL OR json_valid(session_steps))"),
+    ("metric_weeks", "merged_measured", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "merged_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "validator_steps", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "stepped_rounds", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "stepped_sessions", "INTEGER NOT NULL DEFAULT 0"),
+    ("metric_weeks", "long_sessions", "INTEGER NOT NULL DEFAULT 0"),
+];
+
 /// Gives a store made before decisions kept their provider and tags those columns, empty for the
 /// rows it already has.
 pub(super) fn add_routing_columns(tx: &Transaction<'_>) -> rusqlite::Result<()> {
-    for (table, column, kind) in ROUTING_COLUMNS {
+    add_columns(tx, &ROUTING_COLUMNS)
+}
+
+/// Gives a store made before ended tasks counted their rounds of validation those columns: its
+/// folded tasks and its weeks read as not knowing them.
+pub(super) fn add_validation_columns(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    add_columns(tx, &VALIDATION_COLUMNS)
+}
+
+/// Gives a store made before ended tasks kept their sessions' turns and their tokens when merged
+/// those columns: its folded tasks know no turns, and its weeks none of the new sums.
+pub(super) fn add_turn_columns(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    add_columns(tx, &TURN_COLUMNS)
+}
+
+fn add_columns(tx: &Transaction<'_>, columns: &[(&str, &str, &str)]) -> rusqlite::Result<()> {
+    for &(table, column, kind) in columns {
         let present: bool = tx.query_row("SELECT count(*) FROM pragma_table_info(?1) WHERE name=?2", [table, column], |r| r.get::<_, i64>(0))? == 1;
         if !present {
             tx.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;

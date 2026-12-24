@@ -150,6 +150,9 @@ pub trait Journal: Send {
     fn finish_message(&mut self, attempt_id: i64, version: u64, state: alondra_core::delivery::State, reason: Option<&str>) -> Result<bool>;
     fn fold_ended_tasks(&mut self, limit: usize) -> Result<usize>;
     fn record_ended_tasks(&mut self, limit: usize) -> Result<usize>;
+    /// One pass of the summary of journals of tasks ended 30 days before `now`: how many tasks it
+    /// summarized and how many events their summaries replaced.
+    fn summarize_ended_journals(&mut self, now: i64, limit: usize) -> std::result::Result<(usize, usize), StoreError>;
     fn forget_auto_launch(&mut self, task_id: &TaskId) -> Result<()>;
     fn forget_inherited_worktree(&mut self, agent_id: &str) -> Result<()>;
     fn forget_planless_blocks(&mut self) -> Result<usize>;
@@ -173,12 +176,15 @@ pub trait Journal: Send {
     /// Whether a batch that ended with its result was handed the orchestrator notice of `interaction_id`.
     fn orchestrator_notice_read(&self, interaction_id: &str) -> Result<bool>;
     fn pending_messages(&self) -> Result<Vec<OutboxMessage>>;
+    /// Whether the node of `task` is owed a message that is not an input of its lifecycle yet.
+    fn owes_node_a_message(&self, task: &TaskId) -> Result<bool>;
     fn plan_account_move(&mut self, _task: &TaskId, _plan: &AccountMovePlan) -> Result<i64>;
     fn planned_tasks(&self) -> Result<std::collections::BTreeMap<TaskId, i64>>;
     fn post_merge_check(&self, task_id: &TaskId) -> Result<Option<PostMergeCheck>>;
     fn protect(&mut self, protected: crate::worktrees::WorktreeRules);
     fn protected(&self) -> &crate::worktrees::WorktreeRules;
     fn provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;
+    fn execution_handover(&self, task:&TaskId, generation:u64) ->Result<Option<alondra_store::PreparedHandoff>>;
     fn latest_provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;
     fn provider_transition_finished(&self, id:&str) ->Result<bool>;
     fn provider_transitions(&self) ->Result<Vec<Transition>>;
@@ -187,7 +193,8 @@ pub trait Journal: Send {
     fn read_mark(&self) -> Result<(u64, Revision)>;
     /// Where this reader stands in what it reads; fails unless a read transaction is active.
     fn read_cursor(&self) -> Result<ReadCursor>;
-    fn reclaim_space(&self, pages: u32) -> Result<()>;
+    /// Gives back up to `pages` freed pages; true while some are left.
+    fn reclaim_space(&self, pages: u32) -> Result<bool>;
     fn reconcile_orchestrator_batch(&mut self, run: &str, continuation: bool) -> Result<()>;
     fn record_allowed_rule(&self, rule: &records::AllowedRule) -> Result<()>;
     fn record_batch_report(&mut self, run: &str, cursor: u64, evidence: &[u8], report: &BatchReport) -> Result<()>;
@@ -235,6 +242,8 @@ pub trait Journal: Send {
     fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>>;
     fn task_was_launched(&self, task_id: &TaskId) -> Result<bool>;
     fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>>;
+    fn unchecked_worktrees(&self, task_id: &TaskId) -> Result<Vec<crate::worktrees::Unchecked>>;
+    fn forget_unchecked_worktree(&mut self, task_id: &TaskId, path: &str) -> Result<()>;
     fn task_worktrees(&self) -> Result<Vec<(TaskId, String)>>;
     fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>>;
     fn record_pr_branch(&mut self, pr: &alondra_domain_model::PrId, branch: &str) -> Result<()>;
@@ -245,6 +254,12 @@ pub trait Journal: Send {
     fn user_push_handed(&self, interaction_ids: &[InteractionId]) -> Result<bool>;
     fn user_push_history(&self, message_id: i64) -> Result<UserPushHistory>;
     fn was_schedule_launch_failed(&self, request_id: &RequestId) -> Result<bool>;
+    /// The moves of the worktrees of `task_id`, oldest first.
+    fn worktree_moves(&self, task_id: &TaskId) -> Result<Vec<crate::worktrees::WorktreeMove>>;
+    /// The moves whose original may still be on disk.
+    fn worktree_moves_with_original(&self) -> Result<Vec<crate::worktrees::WorktreeMove>>;
+    /// The original of `step` is gone.
+    fn worktree_original_deleted(&mut self, step: &crate::worktrees::WorktreeMove) -> Result<()>;
     fn worktree_storage(&self, path: &str) -> Result<Option<records::Repository>>;
     fn worktree_storage_at(&self, path: &str) -> Result<Option<(std::path::PathBuf, records::Repository)>>;
     fn write_mark(&self) -> Result<(u64, Revision)>;
@@ -370,6 +385,7 @@ pub trait OwnerJournal {
     fn retained_context(&self, task: &TaskId, after: Option<&alondra_store::ContextRef>, limit: usize) -> std::result::Result<alondra_store::ContextPage,StoreError>;
     fn selection_source(&mut self, task:&TaskId, host_directory:std::path::PathBuf) ->std::result::Result<Source,StoreError>;
     fn source_fenced(&mut self, plan:&TransitionPlan, proof:&EndedHost) ->std::result::Result<(),StoreError>;
+    fn source_unhosted(&mut self, plan:&TransitionPlan) ->std::result::Result<(),StoreError>;
     fn source_inputs_unoffered(&mut self, task:&TaskId) ->std::result::Result<bool,StoreError>;
     fn stage_command(&mut self, actor: &Actor, envelope: &CommandEnvelope, attached: Attached<'_>) -> std::result::Result<&CommandOutcome, StoreError>;
     fn state(&self) -> &DomainState;

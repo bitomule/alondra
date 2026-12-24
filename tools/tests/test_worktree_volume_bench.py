@@ -49,11 +49,16 @@ class WorktreeVolumeBenchTest(unittest.TestCase):
         self.assertEqual(result[bench.FSEVENTS]["cpu_percent"], {"mean": 3.0, "peak": 4.0})
         self.assertEqual(result[bench.SPOTLIGHT]["memory_mb"], {"mean": 30.0, "peak": 30.0})
         self.assertEqual(result["disks"]["disk0"]["transfers_per_second"], {"mean": 200.0, "peak": 300.0})
-        run = {"seconds": 12.0, **result}
+        run = {"seconds": 12.0, "exit_status": 0, **result}
         table = bench.markdown({"root": "/w", "commit": "a" * 40, "at": "t", "worktree_add_seconds": {"median": 1.2, "min": 1.0, "max": 2.0},
                                 "clean_build": run, "incremental_build": run, "tests": run})
         self.assertIn("| Clean build | 12.0 s | 3.0 % / 4.0 % | 11.0 MB / 12.0 MB | 3.0 % / 6.0 % | 30.0 MB / 30.0 MB |", table)
         self.assertIn("| Tests | disk0 | 200.0 / 300.0 | 20.0 / 30.0 |", table)
+        self.assertNotIn("exited with status", table)
+        failing = {**run, "exit_status": 3}
+        noted = bench.markdown({"root": "/w", "commit": "a" * 40, "at": "t", "worktree_add_seconds": {"median": 1.2, "min": 1.0, "max": 2.0},
+                                "clean_build": run, "incremental_build": run, "tests": failing})
+        self.assertIn("Bazel exited with status 3 on the tests", noted)
 
     def test_only_the_worktrees_it_made_go_also_when_it_fails(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as scratch:

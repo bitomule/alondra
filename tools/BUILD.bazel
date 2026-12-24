@@ -1,3 +1,4 @@
+# implements: ci
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load(":private_literals_source_test.bzl", "private_literals_source_suite")
@@ -9,7 +10,16 @@ sh_test(
     name = "ci_test",
     size = "small",
     srcs = ["tests/test_ci.py"],
-    data = ["//:.bazelrc", "//:MODULE.bazel", "//.github/workflows:ci.yml"],
+    data = [
+        "//:.bazelrc",
+        "//:Cargo.toml",
+        "//:MODULE.bazel",
+        "//:alondra.toml",
+        "//:specs/ci/pull-request-check.toml",
+        "//:version.bzl",
+        "//.github/workflows:ci.yml",
+        "//crates:workspace_manifests",
+    ],
 )
 
 sh_test(
@@ -52,7 +62,7 @@ exports_files(
 
 exports_files(
     [
-        "plugin-mod-test.sh",
+        "plugin-validate.sh",
         "tests/test_sourcekit_lsp_workspace.py",
     ],
     visibility = ["//:__pkg__"],
@@ -142,6 +152,14 @@ sh_test(
     size = "small",
 )
 
+# Fails on a filegroup that names its sources one by one instead of taking them by folder.
+sh_test(
+    name = "build_files_by_folder_test",
+    srcs = ["tests/test_build_files_by_folder.py"],
+    data = ["//:tree"],
+    timeout = "moderate",
+)
+
 sh_test(
     name = "repo_tree_exclusions_test",
     srcs = ["tests/test_repo_tree_exclusions.py"],
@@ -158,6 +176,18 @@ sh_test(
         "//:tree",
     ],
     timeout = "moderate",
+)
+
+# Fails on an iOS test whose runner is not simpool's: any other runner makes simulators of its own.
+sh_test(
+    name = "simpool_runner_test",
+    srcs = ["tests/test_simpool_runner.py"],
+    data = [
+        "simpool_runner.py",
+        "test_limits.py",
+        "//:tree",
+    ],
+    size = "small",
 )
 
 # Fails when the main cycle of a crate's production modules grows past its limit in module_cycles.tsv.
@@ -205,6 +235,53 @@ sh_test(
 )
 
 sh_test(
+    name = "outside_guard_test",
+    srcs = ["tests/test_outside_guard.py"],
+    data = [
+        "outside_guard.py",
+        "//crates/agent-application:tree",
+        "//crates/agent-protocol:tree",
+        "//crates/alondrad:tree",
+        "//crates/command-runs:tree",
+        "//crates/core:tree",
+        "//crates/daemon-engine:tree",
+        "//crates/daemon-engine-model:tree",
+        "//crates/daemon-server:tree",
+        "//crates/daemon-support:tree",
+        "//crates/domain:tree",
+        "//crates/domain-model:tree",
+        "//crates/domain-rules:tree",
+        "//crates/e2e:tree",
+        "//crates/engine-admission:tree",
+        "//crates/engine-github:tree",
+        "//crates/engine-kernel:tree",
+        "//crates/engine-kernel-api:tree",
+        "//crates/engine-live:tree",
+        "//crates/engine-mcp:tree",
+        "//crates/engine-orchestrator:tree",
+        "//crates/engine-ports:tree",
+        "//crates/engine-sdk:tree",
+        "//crates/engine-worktrees:tree",
+        "//crates/foundation:tree",
+        "//crates/github-gh:tree",
+        "//crates/host:tree",
+        "//crates/process-group:tree",
+        "//crates/provider-antigravity:tree",
+        "//crates/provider-claude:tree",
+        "//crates/provider-codex:tree",
+        "//crates/provider-contract:tree",
+        "//crates/provider-host:tree",
+        "//crates/spec-engine:tree",
+        "//crates/store:tree",
+        "//crates/store-sqlite:tree",
+        "//crates/system:tree",
+        "//crates/view-model:tree",
+        "//crates/views:tree",
+    ],
+    size = "small",
+)
+
+sh_test(
     name = "state_inventory_test",
     srcs = ["tests/test_state_inventory.py"],
     data = [
@@ -216,6 +293,21 @@ sh_test(
         "//agent-host:tree",
         "//apple:tree",
         "//crates:tree",
+        "//tools/sandbox:tree",
+    ],
+    timeout = "moderate",
+)
+
+sh_test(
+    name = "mac_inventory_test",
+    srcs = ["tests/test_mac_inventory.py"],
+    data = [
+        "clock_guard.py",
+        "mac_inventory.py",
+        "mac_inventory_exempt.tsv",
+        "mac_inventory_inputs.txt",
+        "state_inventory.py",
+        "//:tree",
     ],
     timeout = "moderate",
 )
@@ -224,6 +316,13 @@ sh_test(
 sh_binary(
     name = "edit_bench",
     srcs = ["edit_bench.py"],
+)
+
+sh_test(
+    name = "measure_round_test",
+    srcs = ["tests/test_measure_round.py"],
+    data = ["measure_round.py", "edit_bench.py"],
+    size = "small",
 )
 
 sh_test(
@@ -346,10 +445,10 @@ sh_test(
 )
 
 sh_test(
-    name = "plugin_mod_test_tmpdir_test",
+    name = "plugin_validate_tmpdir_test",
     env = {"TEST_EXECS": "/bin/sh /usr/bin/mktemp /bin/rm /bin/cp tmpdir"},
-    srcs = ["tests/test_plugin_mod_test_tmpdir.py"],
-    data = ["plugin-mod-test.sh"],
+    srcs = ["tests/test_plugin_validate_tmpdir.py"],
+    data = ["plugin-validate.sh"],
     timeout = "moderate",
 )
 
@@ -379,6 +478,13 @@ sh_test(
     name = "module_lock_test",
     srcs = ["tests/test_module_lock.py"],
     data = ["//:MODULE.bazel.lock"],
+    size = "small",
+)
+
+sh_test(
+    name = "agents_index_test",
+    srcs = ["tests/test_agents_index.py"],
+    data = ["//:files"],
     size = "small",
 )
 
@@ -414,12 +520,17 @@ sh_test(
     data = [
         ":manual_tests",
         "tests/manual_tests.txt",
-        "//:alondra.toml",
-        "//:specs/legacy/boundary.toml",
     ],
     env = {
         "MANUAL_TESTS": "$(rootpath :manual_tests)",
         "MANUAL_TESTS_LIST": "$(rootpath tests/manual_tests.txt)",
     },
     size = "small",
+)
+
+# The tools' scripts, for the test that checks they only run commands `alondra` has.
+filegroup(
+    name = "scripts",
+    srcs = glob(["*.py", "*.sh", "tests/*.py"]),
+    visibility = ["//crates/alondra:__pkg__"],
 )

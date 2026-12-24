@@ -1,3 +1,4 @@
+// implements: task-close
 //! The worktrees of a task that ends. Every end releases every worktree the task holds: the ones
 //! Alondra recorded and the ones an agent made on its own, found by the task's folder name or by
 //! the head branch of one of its pull requests. One with nothing unsaved goes, unasked. One with
@@ -16,7 +17,7 @@ use anyhow::{Result, anyhow};
 use crate::locks::Poisonable as _;
 use alondra_engine_ports::Runtime;
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
-use alondra_engine_ports::worktrees::{Listed, TaskWorktree, slug};
+use alondra_engine_ports::worktrees::{Listed, TaskWorktree, Unregistrable, slug};
 
 /// The worktrees git lists for each repository Alondra knows as a project.
 type Listing = Vec<Listed>;
@@ -120,13 +121,21 @@ fn kept_by_leaving(task: &Task, end: Option<WorktreeEnd>) -> bool {
     end == Some(WorktreeEnd::KeptByUser) && task.wrap_up.node == Some(NodeEnd::KeptByUser)
 }
 
-/// What `task` still has to release: its records that did not end, its launch folder, and the
-/// worktrees of `listing` that are its own.
+fn left_locked(task: &Task, path: &str) -> bool {
+    task.worktrees.get(path).is_some_and(|worktree| worktree.end == Some(WorktreeEnd::LeftLocked))
+}
+
+/// What `task` still has to release: its records that did not end or were left locked, its launch
+/// folder, and the worktrees of `listing` that are its own. What the node gave up before another
+/// program locked the folder says nothing of what the folder holds once that lock is gone.
 fn candidates(domain: &dyn Runtime, state: &DomainState, task: &Task, listing: &Listing) -> Result<Vec<(String, Source)>> {
     let asked = asked_paths(state);
+    let kept = kept_by_user(state);
     let mut paths: Vec<(String, Source)> = task.worktrees.iter()
-        .filter(|(path, worktree)| worktree.end.is_none() || (kept_by_leaving(task, worktree.end) && !asked.contains(path.as_str())))
-        .map(|(path, worktree)| (path.clone(), Source::Recorded { give_up: worktree.discard }))
+        .filter(|(path, worktree)| matches!(worktree.end, None | Some(WorktreeEnd::ReleasedWhileIdle))
+            || (left_locked(task, path) && !kept.contains(path.as_str()))
+            || (kept_by_leaving(task, worktree.end) && !asked.contains(path.as_str())))
+        .map(|(path, worktree)| (path.clone(), Source::Recorded { give_up: worktree.discard && !left_locked(task, path) }))
         .collect();
     let mut seen: HashSet<PathBuf> = task.worktrees.keys().map(|path| canonical(Path::new(path))).collect();
     for (path, source) in found(domain, state, task, listing)?.into_iter().map(|path| (path, Source::Found))
@@ -138,7 +147,6 @@ fn candidates(domain: &dyn Runtime, state: &DomainState, task: &Task, listing: &
             paths.push((path, source));
         }
     }
-    let kept = kept_by_user(state);
     paths.retain(|(path, source)| matches!(source, Source::Recorded { .. }) || !kept.contains(path.as_str()));
     Ok(paths)
 }
@@ -158,11 +166,20 @@ async fn release_one(domain: &dyn Runtime, task: &Task, path: &str, source: Sour
         return Err(crate::task_worktrees::Unreachable(why).into());
     }
     if let Err(why) = crate::task_worktrees::may_handle(domain, path) {
+        if let Unregistrable::GitUnavailable(why) = why {
+            return Err(anyhow!("the worktree {path} could not be released: {why}"));
+        }
         log!("leaving {path} of {} as it is: {why}", task.id);
         return Ok(if source == Source::Launched { Released::Left } else { Released::Ended(WorktreeEnd::UsersOwn) });
     }
+    let recorded = matches!(source, Source::Recorded { .. });
     if crate::task_worktrees::heir(domain, task, path)?.is_some() {
-        return Ok(if matches!(source, Source::Recorded { .. }) { Released::Ended(WorktreeEnd::HandedOver) } else { Released::Left });
+        return Ok(if recorded { Released::Ended(WorktreeEnd::HandedOver) } else { Released::Left });
+    }
+    if worktrees.locked_by_another(dir) {
+        log!("leaving {path} of {} as it is: another program locked it", task.id);
+        let reopened = must_be_over && crate::task_worktrees::in_use(domain, &domain.state(), &task.id, path);
+        return Ok(if recorded && !reopened { Released::Ended(WorktreeEnd::LeftLocked) } else { Released::Left });
     }
     let give_up = source == Source::Recorded { give_up: true };
     if !give_up && worktrees.exists(dir) && !worktrees.is_empty_shell(dir) {
@@ -174,6 +191,7 @@ async fn release_one(domain: &dyn Runtime, task: &Task, path: &str, source: Sour
         let saved = crate::task_worktrees::saved_heads(&domain.state(), task);
         let held = worktrees.held(dir, &saved).await.map_err(|why| anyhow!(why))?;
         if !held.nothing() {
+            worktrees.unlock(dir).await;
             return Ok(Released::Unsaved(Holding { path: path.to_owned(), files: held.files, commits: held.commits }));
         }
     }
@@ -183,6 +201,7 @@ async fn release_one(domain: &dyn Runtime, task: &Task, path: &str, source: Sour
     }
     let removed = match source {
         Source::Found => worktrees.remove_linked(dir).await,
+        _ if left_locked(task, path) => worktrees.discard_worktree(dir, true).await,
         _ if task.cancelled() => worktrees.discard_worktree(dir, state.open_prs(task).next().is_some()).await,
         _ => worktrees.release_finished_worktree(dir, None, true, state.merged_pr(task).is_some()).await,
     };
@@ -200,8 +219,9 @@ async fn release_one(domain: &dyn Runtime, task: &Task, path: &str, source: Sour
 }
 
 /// Releases each of `paths`: the clean ones go, one card asks about the ones with unsaved work,
-/// and each record says how its worktree ended. One that cannot be released now fails the whole
-/// release once the others were tried.
+/// and each record says how its worktree ended. An answer given before a worktree was left locked
+/// was about an earlier end of the task, so its unsaved work is asked about again. One that cannot
+/// be released now fails the whole release once the others were tried.
 async fn release_paths(domain: &dyn Runtime, task: &Task, paths: Vec<(String, Source)>, must_be_over: bool) -> Result<()> {
     let (mut ends, mut unsaved, mut failed, mut unreachable) = (vec![], vec![], vec![], vec![]);
     for (path, source) in paths {
@@ -219,8 +239,11 @@ async fn release_paths(domain: &dyn Runtime, task: &Task, paths: Vec<(String, So
         }
     }
     let state = domain.state();
-    let asked = still_asked(&state);
-    unsaved.retain(|holding| !asked.contains(&holding.path));
+    let (asked, unanswered) = (still_asked(&state), unanswered(&state));
+    unsaved.retain(|holding| {
+        let settled = if left_locked(task, &holding.path) { &unanswered } else { &asked };
+        !settled.contains(&holding.path)
+    });
     if !unsaved.is_empty() {
         let first = format!("{DISCARD_WORKTREES_PREFIX}{}", task.id);
         let id = match state.interactions.contains_key(&InteractionId(first.clone())) {
@@ -246,21 +269,146 @@ async fn release_paths(domain: &dyn Runtime, task: &Task, paths: Vec<(String, So
     Ok(())
 }
 
+/// Locks the worktree of each open task that Alondra made before it locked them, so a cleanup
+/// tool cannot remove it from under the task.
+pub async fn lock_open(domain: &dyn Runtime) {
+    let open: Vec<(TaskId, String)> = {
+        let state = domain.state();
+        state.tasks.values().filter(|task| !task.over()).flat_map(|task| {
+            let recorded = task.worktrees.iter().filter(|(_, worktree)| worktree.end.is_none()).map(|(path, _)| path.clone());
+            let launched = domain.task_worktree(&task.id).ok().flatten();
+            recorded.chain(launched).map(|path| (task.id.clone(), path)).collect::<Vec<_>>()
+        }).collect()
+    };
+    let worktrees = domain.ports().worktrees();
+    for (task, path) in open {
+        let dir = Path::new(&path);
+        if !worktrees.exists(dir) || worktrees.is_empty_shell(dir) || !matches!(worktrees.uncommitted_files_of_alondras_worktree(dir).await, Ok(Some(_))) {
+            continue;
+        }
+        worktrees.lock(dir, &alondra_engine_ports::worktrees::slug(&task.0)).await;
+    }
+}
+
 /// Releases every worktree of a task that is ending.
 pub async fn release_all(domain: &dyn Runtime, task: &Task) -> Result<()> {
+    let _here = crate::relocation::in_place(&task.id).await;
     let task = &crate::task_worktrees::recover_noted(domain, task)?;
     let mut listing = listing(domain).await;
     add_copies(domain, task, &mut listing).await;
     let paths = candidates(domain, &domain.state(), task, &listing)?;
-    release_paths(domain, task, paths, false).await
+    release_paths(domain, task, paths, false).await?;
+    remove_orphans(domain, &listing, Some(&task.id)).await;
+    Ok(())
+}
+
+/// The folders some task still has a say on: an open task's, one a card asked about or the user
+/// keeps, and one an ended task has yet to release. `ending` is the task whose end releases them.
+/// A card answered before its folder was left locked no longer has a say.
+fn held_folders(domain: &dyn Runtime, state: &DomainState, ending: Option<&TaskId>) -> (HashSet<PathBuf>, HashSet<String>) {
+    let left: HashSet<&str> = left_locked_records(state).map(|(_, path)| path).collect();
+    let unanswered = unanswered(state);
+    let mut paths: HashSet<PathBuf> = asked_paths(state).iter()
+        .filter(|path| !left.contains(path.as_str()) || unanswered.contains(*path))
+        .map(|path| canonical(Path::new(path))).collect();
+    paths.extend(kept_by_user(state).into_iter().map(|path| canonical(Path::new(path))));
+    let mut names = HashSet::new();
+    for task in state.tasks.values() {
+        let open = !task.over();
+        let says = open && Some(&task.id) != ending;
+        paths.extend(task.worktrees.iter().filter(|(_, worktree)| says || worktree.end.is_none())
+            .map(|(path, _)| canonical(Path::new(path))));
+        if open {
+            names.insert(slug(&task.id.0));
+            let launched = [domain.task_worktree(&task.id).ok().flatten(), domain.launch_plan(&task.id).map(|plan| plan.cwd)];
+            paths.extend(launched.into_iter().flatten().map(|path| canonical(Path::new(&path))));
+        }
+    }
+    (paths, names)
+}
+
+/// The worktrees of ended tasks that another program had locked when Alondra last tried to release them.
+fn left_locked_records(state: &DomainState) -> impl Iterator<Item = (&TaskId, &str)> {
+    state.tasks.values().filter(|task| task.over())
+        .flat_map(|task| task.worktrees.keys().filter(|path| left_locked(task, path)).map(|path| (&task.id, path.as_str())))
+}
+
+/// The folders an ended task, or the one ending now, recorded as its own, whatever their record says now.
+fn recorded_by_ended(state: &DomainState, ending: Option<&TaskId>) -> HashSet<PathBuf> {
+    state.tasks.values().filter(|task| task.over() || Some(&task.id) == ending)
+        .flat_map(|task| task.worktrees.keys().map(|path| canonical(Path::new(path))))
+        .collect()
+}
+
+/// Removes each listed worktree under a worktrees folder that an ended task recorded and no task
+/// still holds, unlocked and with no work of its own; its branch stays, and the record of one left
+/// locked says it was removed. A worktree no task ever recorded is never removed: it is written down
+/// for `alondra doctor` to list, and one written down earlier in a repository this listing does not
+/// reach stays written down while it is on disk.
+async fn remove_orphans(domain: &dyn Runtime, listing: &[Listed], ending: Option<&TaskId>) {
+    let state = domain.state();
+    let (held, names) = held_folders(domain, &state, ending);
+    let ended = recorded_by_ended(&state, ending);
+    let recorded: HashSet<PathBuf> = state.tasks.values().flat_map(|task| task.worktrees.keys().map(|path| canonical(Path::new(path)))).collect();
+    let left: Vec<(PathBuf, TaskId, String)> = left_locked_records(&state)
+        .map(|(task, path)| (canonical(Path::new(path)), task.clone(), path.to_owned())).collect();
+    drop(state);
+    let worktrees = domain.ports().worktrees();
+    let mut unrecorded = vec![];
+    for listed in listing.iter().filter(|listed| !listed.main) {
+        let dir = listed.path.as_path();
+        let managed = dir.parent().is_some_and(|parent| parent.ends_with(".claude/worktrees")) || worktrees.stored(dir).is_some();
+        let own = canonical(dir);
+        let named = dir.file_name().and_then(|name| name.to_str())
+            .is_some_and(|name| names.iter().any(|task| name == task || name.starts_with(&format!("{task}-reopened-"))));
+        if !managed || named || held.iter().any(|path| path.starts_with(&own)) || !worktrees.exists(dir) {
+            continue;
+        }
+        if !recorded.contains(&own) {
+            unrecorded.push(listed.path.clone());
+            continue;
+        }
+        if listed.locked || worktrees.locked_by_another(dir) || !ended.contains(&own) || crate::task_worktrees::may_handle(domain, &dir.to_string_lossy()).is_err() {
+            continue;
+        }
+        match worktrees.own_work(dir).await {
+            Ok(work) if work.nothing() => {}
+            Ok(_) => continue,
+            Err(why) => {
+                log!("{why}");
+                continue;
+            }
+        }
+        match worktrees.remove_linked(dir).await {
+            Ok(TaskWorktree::Removed { freed }) => {
+                log!("removed the worktree {} of an ended task: {} freed", dir.display(), alondra_core::machine_incident::bytes_text(freed, Lang::En));
+                for (_, task_id, path) in left.iter().filter(|(folder, ..)| *folder == own) {
+                    let removed = Command::ReleaseTaskWorktree { task_id: task_id.clone(), path: path.clone(), end: WorktreeEnd::Removed };
+                    if let Err(why) = domain.execute_system_command(removed) {
+                        log!("could not record that the worktree {path} of {task_id} was removed: {why}");
+                    }
+                }
+            }
+            Ok(_) => {}
+            Err(why) => log!("could not remove the worktree {} of an ended task: {why}", dir.display()),
+        }
+    }
+    let seen: HashSet<PathBuf> = listing.iter().map(|listed| canonical(&listed.path)).collect();
+    unrecorded.extend(alondra_core::unrecorded_worktrees::read(domain.home()).into_iter()
+        .filter(|earlier| !seen.contains(&canonical(earlier)) && !recorded.contains(&canonical(earlier)) && worktrees.exists(earlier)));
+    unrecorded.sort();
+    unrecorded.dedup();
+    if let Err(why) = alondra_core::unrecorded_worktrees::write(domain.home(), &unrecorded) {
+        log!("could not write down the worktrees no task recorded: {why}");
+    }
 }
 
 /// Releases what done and cancelled tasks still have on disk, listing each repository once.
 pub async fn sweep(domain: &dyn Runtime) -> Result<()> {
-    let ended: Vec<TaskId> = domain.state().tasks.values().filter(|task| task.over()).map(|task| task.id.clone()).collect();
-    if ended.is_empty() {
+    if domain.state().tasks.is_empty() {
         return Ok(());
     }
+    let ended: Vec<TaskId> = domain.state().tasks.values().filter(|task| task.over()).map(|task| task.id.clone()).collect();
     let mut listing = listing(domain).await;
     for id in ended {
         let state = domain.state();
@@ -268,12 +416,14 @@ pub async fn sweep(domain: &dyn Runtime) -> Result<()> {
         add_copies(domain, task, &mut listing).await;
         let mut paths = candidates(domain, &state, task, &listing)?;
         let asked = asked_paths(&state);
-        paths.retain(|(path, _)| !asked.contains(path.as_str()) && !crate::task_worktrees::in_use(domain, &state, &id, path)
-            && (domain.ports().worktrees().exists(Path::new(path)) || task.worktrees.get(path).is_some_and(|worktree| worktree.end.is_none())));
+        paths.retain(|(path, _)| (left_locked(task, path) || !asked.contains(path.as_str())) && !crate::task_worktrees::in_use(domain, &state, &id, path)
+            && (domain.ports().worktrees().exists(Path::new(path)) || left_locked(task, path)
+                || task.worktrees.get(path).is_some_and(|worktree| worktree.end.is_none())));
         if let Err(error) = release_paths(domain, task, paths, true).await {
             log!("could not release the worktrees of {id}: {error:#}");
         }
     }
+    remove_orphans(domain, &listing, None).await;
     Ok(())
 }
 
@@ -327,17 +477,26 @@ fn newest_decisions(state: &DomainState) -> HashMap<(TaskId, String), (u64, Opti
     newest
 }
 
-/// The worktrees a card still decides, whichever task it listed them under: the newest card about
-/// each one waits for the user, or kept it. One the newest card deleted was settled, so ending
-/// a task that works there again asks anew.
-fn still_asked(state: &DomainState) -> HashSet<String> {
+/// What the newest card about each worktree says of it, whichever task it listed it under.
+fn newest_by_path(state: &DomainState) -> impl Iterator<Item = (String, Option<bool>)> {
     let mut newest: HashMap<String, (u64, Option<bool>)> = HashMap::new();
     for ((_, path), (order, deletes)) in newest_decisions(state) {
         if newest.get(&path).is_none_or(|(seen, _)| *seen < order) {
             newest.insert(path, (order, deletes));
         }
     }
-    newest.into_iter().filter(|(_, (_, deletes))| *deletes != Some(true)).map(|(path, _)| path).collect()
+    newest.into_iter().map(|(path, (_, deletes))| (path, deletes))
+}
+
+/// The worktrees a card still decides: the newest card about each one waits for the user, or kept
+/// it. One the newest card deleted was settled, so ending a task that works there again asks anew.
+fn still_asked(state: &DomainState) -> HashSet<String> {
+    newest_by_path(state).filter(|(_, deletes)| *deletes != Some(true)).map(|(path, _)| path).collect()
+}
+
+/// The worktrees whose newest card waits for the user.
+fn unanswered(state: &DomainState) -> HashSet<String> {
+    newest_by_path(state).filter(|(_, deletes)| deletes.is_none()).map(|(path, _)| path).collect()
 }
 
 /// Deletes the worktrees the user chose to delete, each once: only while its task is still over,
@@ -345,7 +504,7 @@ fn still_asked(state: &DomainState) -> HashSet<String> {
 /// it, or there is none. Deleting records it as removed, also a launch folder the task never
 /// recorded, so no later pass applies the answer again.
 /// Keep needs nothing: the answered card is what stops anyone from asking again.
-/// A worktree already gone is nothing to do.
+/// A worktree already gone is nothing to do, and one another program locked waits for a later pass.
 /// An archived task releases what it still has the same way as at its end.
 pub async fn settle(domain: &dyn Runtime) -> Result<()> {
     let state = domain.state();
@@ -359,6 +518,7 @@ pub async fn settle(domain: &dyn Runtime) -> Result<()> {
         }
         if crate::task_worktrees::ready(domain, &path).await.is_err() || crate::task_worktrees::may_handle(domain, &path).is_err() { continue; }
         let worktrees = domain.ports().worktrees();
+        if worktrees.locked_by_another(Path::new(&path)) { continue; }
         let mut deleted = worktrees.discard_worktree(Path::new(&path), state.open_prs(task).next().is_some()).await;
         if matches!(deleted, Ok(TaskWorktree::NotAlondras)) {
             deleted = worktrees.remove_linked(Path::new(&path)).await;

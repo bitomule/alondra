@@ -84,20 +84,23 @@ announces the SDK version `antigravity-acp-1`. Its capabilities are `streaming_i
 
 **Process.** The host's only child is `agy acp` (with `--gemini-dir <folder>` for a named account),
 started in the node's worktree inside the host's own process group, as Codex's app-server is, so
-the daemon's liveness check and reaper see it as the host's native child. It speaks the Agent Client
+the daemon's liveness check and reaper see it as the host's native child, and what agy starts
+inside that group ends with it. It speaks the Agent Client
 Protocol: JSON-RPC 2.0, one message per line on stdin and stdout. agy's stderr is drained and never
 kept. The host sends `initialize` as the client `alondra` with no file system and no terminal, and
 refuses the session (`native_incompatible`) when agy names another agent, speaks a protocol other
 than 1 or cannot resume sessions. It reads agy's version from `initialize`'s `agentInfo.version`,
 never from a second process: a version it cannot read is `native_version_unreadable`, and one
-older than 1.5.12 is `native_version_unsupported`. An API key account then sends `authenticate`
+older than 1.5.12 is `native_version_unsupported`. A suffix such as `-beta` reads as the version
+before it, and agy is named by a name holding "antigravity" in any case: the account check reads
+both by the same rule (`crates/core/fixtures/antigravity-agents.json`). An API key account then sends `authenticate`
 with `gemini-api-key` and a Cloud project account with `agent-platform`. A Google or Enterprise
 account sends none: agy uses the sign-in it keeps, and `authenticate` with an OAuth method would
 open a browser sign-in and wait for it.
 
 **Sign-in refusal.** A signed-out account shows as JSON-RPC `-32000` answering `session/new`,
-`session/resume` or `authenticate`, and a key agy refuses as `-32602` answering `authenticate`; a
-missing key file is the same refusal before agy starts. Nothing was offered to agy: every queued
+`session/resume` or `authenticate`; a missing key file is the same refusal before agy starts. agy
+takes any key at `authenticate`: Google refuses a bad one only once a prompt reaches it. Nothing was offered to agy: every queued
 input is refused as never offered (`authentication_required`), the account is reported blocked,
 and the session ends.
 
@@ -131,10 +134,12 @@ journals `alondra/sessionReady`, `alondra/promptSent` once the prompt is written
 A `session/request_permission` becomes a card that lists its options; the answer selects the
 option the decision names, and Alondra never selects `allow_always` or `reject_always`. A request
 with neither an `allow_once` nor a `reject_once` option is a question, asked with its options'
-names as answers. In `auto` and `dontAsk` modes, a request for one of Alondra's own MCP tools is
-allowed once without a card; the tool is known by its `name`, never by its title, which agy writes
+names as answers. In every mode but `plan`, whatever modes agy offers, a request for one of
+Alondra's own MCP tools is allowed once without a card; the tool is known by its `name`, never by its title, which agy writes
 from the call (a command's title is its command line). Answers the host gives by itself are not
-kept, so they never count against the decisions a session keeps.
+kept, so they never count against the decisions a session keeps. A request a card cannot hold
+(over 458752 bytes, too deep, or with a lone surrogate) is answered with its `reject_once` option,
+or `cancelled` without one, and reported as `decision_too_large`; the session goes on.
 
 agy reports an upstream failure such as a rejected key as an agent message in a turn that ends
 `end_turn`; only a JSON-RPC error answering the prompt is `promptFailed`.
@@ -146,7 +151,8 @@ SIGTERM to agy and SIGKILL a second later. When agy exits, its last output is dr
 (an output that closes is the failure only when agy is still alive a second later), pending
 requests settle `cancelled`, queued inputs are refused as never offered, and an exit nobody asked
 for is journaled as a lost transport before the exit itself. The host ends with its session and
-then ends its own process group, which ends whatever agy started. No timer ends a session that hangs once it is open; only its opening is bounded.
+then ends its own process group, which agy and what it starts share, a process agy started that
+ignores SIGTERM included. No timer ends a session that hangs once it is open; only its opening is bounded.
 
 **Environment and TMPDIR.** agy's environment is the host's native environment without any Google
 credential it could inherit (`GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_APPLICATION_CREDENTIALS`,
@@ -159,7 +165,7 @@ credential it could inherit (`GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_APPLICA
 | a named account | `GEMINI_HOME` and `--gemini-dir`, its folder; for Google and Enterprise also `AGY_ACP_FORCE_FILE_STORAGE=1` and `SSH_CONNECTION=127.0.0.1 0 127.0.0.1 0`, so its sign-in stays in its folder |
 | API key | `GEMINI_API_KEY` |
 | Enterprise | `GOOGLE_CLOUD_QUOTA_PROJECT` and `GOOGLE_CLOUD_LOCATION` when set |
-| Cloud project | with a key, `GOOGLE_API_KEY`; otherwise `AGY_ADC_AUTH=true` and `GOOGLE_APPLICATION_CREDENTIALS` when a credentials file is set; and the project and location |
+| Cloud project | with a key, `GOOGLE_API_KEY`; otherwise `AGY_ADC_AUTH=true` and `GOOGLE_APPLICATION_CREDENTIALS` when a credentials file is set; and `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_QUOTA_PROJECT` set to the project, and `GOOGLE_CLOUD_LOCATION`: agy refuses `agent-platform` without the project and the location |
 
 A key is read from the account's key file, opened without following links and refused unless it is
 a small regular `0600` file of the user's; a missing key is `authentication_required`. The key goes

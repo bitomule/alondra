@@ -1,3 +1,4 @@
+// implements: spec-cli
 use std::cell::Cell;
 use std::sync::OnceLock;
 

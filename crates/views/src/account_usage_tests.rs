@@ -42,7 +42,7 @@ struct Stored {
 fn reading(stored: &Stored, accounts: Vec<AccountStatus>, readings: Vec<AccountUsage>, lang: Lang, running_on: Provider) -> Option<String> {
     let (mut state, mut live) = advertised_model_controls_fixture();
     live.observed_at = Some(NOW);
-    let task = state.tasks.values_mut().find(|task| !task.state.terminal()).unwrap();
+    let task = state.tasks.find_mut(|_, task| !task.state.terminal()).unwrap();
     let id = task.id.clone();
     task.provider = running_on;
     task.account = Some(AccountId::parse(if running_on == Provider::Claude { "claude-2" } else { "codex-1" }).unwrap());
@@ -71,7 +71,7 @@ fn running_on(provider: Provider) -> &'static str {
     if provider == Provider::Claude { "Codex 1" } else { "Claude 2" }
 }
 
-// spec: account-usage.unavailable-provider/says-the-accounts-state
+// spec: account-usage/unavailable-provider/says-the-accounts-state [unit]
 #[test]
 fn the_tasks_reason_uses_the_state_of_the_accounts_of_the_provider_that_could_not_take_it() {
     for (provider, accounts, readings, spanish, english) in [
@@ -90,7 +90,7 @@ fn the_tasks_reason_uses_the_state_of_the_accounts_of_the_provider_that_could_no
     }
 }
 
-// spec: account-usage.unavailable-provider/disabled-never-comes-back
+// spec: account-usage/unavailable-provider/disabled-never-comes-back [unit]
 #[test]
 fn a_disabled_provider_promises_no_return() {
     for (provider, name) in [(Provider::Codex, "Codex"), (Provider::Claude, "Claude"), (Provider::Antigravity, "Antigravity")] {
@@ -102,7 +102,7 @@ fn a_disabled_provider_promises_no_return() {
     }
 }
 
-// spec: account-usage.unavailable-provider/can-work-again
+// spec: account-usage/unavailable-provider/can-work-again [unit]
 #[test]
 fn once_the_provider_can_work_again_the_reason_speaks_of_the_start() {
     for (provider, name) in [(Provider::Codex, "Codex"), (Provider::Claude, "Claude")] {
@@ -115,7 +115,7 @@ fn once_the_provider_can_work_again_the_reason_speaks_of_the_start() {
     }
 }
 
-// spec: account-usage.unavailable-provider/provider-is-read-from-the-record
+// spec: account-usage/unavailable-provider/provider-is-read-from-the-record [unit]
 #[test]
 fn the_provider_named_is_the_one_recorded_whatever_the_sentence_beside_it_says() {
     let stored = Stored { recorded: Some(Provider::Antigravity), explanation: "Requested model on the first compatible account" };
@@ -123,7 +123,7 @@ fn the_provider_named_is_the_one_recorded_whatever_the_sentence_beside_it_says()
     assert_eq!(said.as_deref(), Some("Antigravity desactivado: va en Claude 2"));
 }
 
-// spec: account-usage.unavailable-provider/no-record-no-reason
+// spec: account-usage/unavailable-provider/no-record-no-reason [unit]
 #[test]
 fn a_task_with_no_recorded_provider_keeps_no_reason_line_however_its_explanation_reads() {
     let accounts = || vec![accounts_of(Provider::Codex, "default", AccountState::Disabled)];
@@ -136,7 +136,7 @@ fn a_task_with_no_recorded_provider_keeps_no_reason_line_however_its_explanation
         "the same task with the provider recorded does say why, so the missing line is not an empty implementation");
 }
 
-// spec: account-usage.unavailable-provider/older-sentences-still-read
+// spec: account-usage/unavailable-provider/older-sentences-still-read [unit]
 #[test]
 fn a_task_stored_before_the_provider_was_recorded_still_says_why() {
     for (provider, stored) in [(Provider::Codex, CODEX_COULD_NOT), (Provider::Claude, CLAUDE_COULD_NOT)] {
@@ -171,7 +171,7 @@ fn quota_state(provider: Provider, windows: Vec<(WindowKind, f64, Option<i64>)>,
     (state, live)
 }
 
-// spec: account-usage.quota-line/never-measured
+// spec: account-usage/quota-line/never-measured [unit]
 #[test]
 fn an_account_never_measured_says_its_quota_is_unknown() {
     for provider in Provider::ALL {
@@ -186,7 +186,7 @@ fn an_account_never_measured_says_its_quota_is_unknown() {
     }
 }
 
-// spec: account-usage.quota-line/measured-windows
+// spec: account-usage/quota-line/measured-windows [unit]
 #[test]
 fn a_measured_account_says_each_window_when_it_resets_and_nothing_else() {
     for (provider, session, spanish, english) in [
@@ -199,7 +199,7 @@ fn a_measured_account_says_each_window_when_it_resets_and_nothing_else() {
     }
 }
 
-// spec: account-usage.quota-line/old-reading-says-its-age
+// spec: account-usage/quota-line/old-reading-says-its-age [unit]
 #[test]
 fn a_reading_older_than_five_minutes_says_how_old_it_is() {
     for provider in [Provider::Claude, Provider::Codex] {
@@ -208,11 +208,3 @@ fn a_reading_older_than_five_minutes_says_how_old_it_is() {
     }
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/account-usage/boundary.toml");
-
-// spec: account-usage.boundary/depends-on-no-component
-#[test]
-fn the_account_usage_readouts_depend_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}

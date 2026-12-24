@@ -1,3 +1,4 @@
+// implements: github-reads
 use super::{Gauge, Notice};
 use alondra_core::{
     issues::Issue,
@@ -15,6 +16,9 @@ pub struct LiveSnapshot {
     /// Tasks whose node the user closed, waiting for a relaunch.
     #[serde(default)]
     pub closed_tasks: Vec<String>,
+    /// Digests of the attachments whose content is an image, whatever their name says.
+    #[serde(default)]
+    pub image_digests: Vec<String>,
     #[serde(default)]
     pub nodes: Vec<LiveNode>,
     #[serde(default)]
@@ -78,6 +82,9 @@ pub struct LiveSnapshot {
     /// With `waits_for_session`: signed-in accounts are out of usage, so room on one ends the wait.
     #[serde(default)]
     pub waits_for_room: bool,
+    /// Until when GitHub holds the daemon's calls for a rate limit, on the reader's clock.
+    #[serde(default)]
+    pub github_limited_until: Option<String>,
     /// Why the last launch of a task that has not started was refused, by task id.
     #[serde(default)]
     pub launch_refusals: BTreeMap<String, LiveLaunchRefusal>,
@@ -238,7 +245,14 @@ pub struct LiveQueued {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LiveHold {
-    Slots { working: usize, limit: u32 },
+    /// More tasks than the limit may work for a while: `back` is what those beyond it came back
+    /// from, when Alondra knows it of all of them.
+    Slots {
+        working: usize,
+        limit: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        back: Option<alondra_domain_model::CameBack>,
+    },
     Memory { free: Option<u32> },
     Cpu { load: u32, cpus: usize },
     /// Nothing holds it but the minute between two starts.

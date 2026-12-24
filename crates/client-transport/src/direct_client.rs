@@ -493,12 +493,14 @@ impl Connection {
         }
     }
 
-    /// Learns, once per connection, how to dial the Mac over iroh when that is not known or no
-    /// longer works.
+    /// Learns, once per connection, how to dial the Mac over iroh when that is not known, no
+    /// longer works, or dates from before the Mac announced `iroh_node_proof`: a dial that keeps
+    /// working would otherwise never hear of it.
     fn learn_dial_once(&self) {
         let known = crate::iroh_client::load_dial(&self.home, &self.mac.mac_id);
         let working = matches!(self.iroh.lock().expect("iroh lock poisoned").link, IrohLink::Open(_));
-        if (known.is_some() && working) || self.learned.swap(true, Ordering::SeqCst) {
+        let announced = known.as_ref().is_some_and(|dial| dial.iroh_node_proof);
+        if (announced && working) || self.learned.swap(true, Ordering::SeqCst) {
             return;
         }
         if self.learn_routes(&self.home).is_ok() {

@@ -57,6 +57,7 @@ pub fn resource_target(name: &str, command: &Value) -> Result<(&'static str, Str
         "cleanup_done" => ("POST", format!("/tasks/{}/cleanup", id("task_id")?)),
         "post_merge_work" => ("PUT", format!("/tasks/{}/post-merge-work", id("task_id")?)),
         "wait_for_tasks" => ("PUT", format!("/tasks/{}/task-wait", id("task_id")?)),
+        "run_command" | "run_commands" => ("POST", format!("/tasks/{}/command-runs", id("task_id")?)),
         "wait_for_mcp" => ("PUT", format!("/tasks/{}/mcp-wait", id("task_id")?)),
         "create_document" => ("POST", format!("/tasks/{}/documents", id("task_id")?)),
         "revise_document" => ("PUT", format!("/tasks/{}/documents/{}", id("task_id")?, id("document_id")?)),

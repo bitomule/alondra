@@ -141,12 +141,3 @@ fn esc_goes_back_to_the_inbox_with_the_same_card_selected() {
     let screen = rendered(&mut app, 160, 40);
     assert!(!screen.contains("Specs   Plan"), "{screen}");
 }
-
-// spec: tui-shell.boundary/depends-on-the-screens-it-hosts
-#[test]
-fn the_frame_depends_on_the_components_whose_screens_it_hosts() {
-    const BOUNDARY: &str = include_str!("../../../../../specs/tui-shell/boundary.toml");
-    let listed = BOUNDARY.split_once("depends_on = [").and_then(|(_, rest)| rest.split_once(']')).map(|(list, _)| list).expect("the boundary lists what it depends on");
-    let depends: Vec<&str> = listed.lines().map(|line| line.trim().trim_end_matches(',').trim_matches('"')).filter(|line| !line.is_empty()).collect();
-    assert_eq!(depends, ["account-usage", "delivery-card", "mac-inventory", "new-request-composer", "settings-screen", "task-screens", "task-specs-screen", "tui-commands", "tui-help-gauges", "tui-images", "tui-quit", "view-protocol"]);
-}

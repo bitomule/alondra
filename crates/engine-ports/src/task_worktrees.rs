@@ -1,3 +1,4 @@
+// implements: task-close
 //! What the engine asks of the worktrees each task's nodes work in, which `engine-worktrees`
 //! provides: whether one is ready for a node, the ones a node's tools made, who inherits one, and
 //! their release once the task ends or is cancelled.
@@ -19,6 +20,21 @@ pub trait TaskWorktrees: Send + Sync {
     fn leftovers<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, Vec<(String, String)>>;
     /// Releases every worktree of `task`, which is ending.
     fn release_all<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<()>>;
+    /// Removes the worktrees of `task`, which waits with no agent running, that hold no work of their
+    /// own, keeping their branches; how many went and their bytes.
+    fn release_idle<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId) -> Work<'a, anyhow::Result<(usize, u64)>>;
+    /// Makes again, at the same paths, the worktrees of `task` released while it waited. The base
+    /// one was made from when its branch was gone.
+    fn restore_idle<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId) -> Work<'a, anyhow::Result<Option<String>>>;
+    /// Moves to the worktrees folder `root` the worktrees of `task` that are not in it. The caller
+    /// keeps every agent process of the task out until it ends. How many moved.
+    fn relocate<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId, root: &'a alondra_core::options::WorktreesRoot) -> Work<'a, anyhow::Result<usize>>;
+    /// Deletes the originals of moved worktrees that a daemon stopped before deleting.
+    fn finish_relocations<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
+    /// Locks the worktree of each open task that is not locked yet.
+    fn lock_open<'a>(&'a self, _runtime: &'a dyn Runtime) -> Work<'a, ()> {
+        Box::pin(async {})
+    }
     /// Releases what ended tasks still have on disk.
     fn sweep_ended<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
     /// Deletes what ended tasks left of their worktrees once git removed the contents; how many went.

@@ -483,6 +483,7 @@ struct IrohCarrierTests {
         try await waitUntil { f.dialer.dials == 2 }
         #expect(try await f.session.perform(f.read()) == answered)
         #expect(f.events.all.contains(.lost))
+        #expect(f.events.all.contains { if case .recovered = $0 { true } else { false } }, "the replacement says the connection is back")
     }
 
     /// 15 Oct, iPhone: from the home Wi-Fi to mobile data and back, the connection stayed on the

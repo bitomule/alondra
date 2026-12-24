@@ -16,9 +16,14 @@ fn edge() -> (tempfile::TempDir, ClaudeEdge, Arc<Mutex<Vec<String>>>) {
     (home, edge, leaks)
 }
 
-/// The bootstrap of the host `host-1`, which runs task `t1`.
 fn bootstrap() -> Vec<u8> {
+    bootstrap_at(Path::new(""))
+}
+
+/// The bootstrap of the host `host-1`, which runs task `t1` and listens on `socket`.
+pub fn bootstrap_at(socket: &Path) -> Vec<u8> {
     let bootstrap = json!({
+        "socket_path": socket,
         "host_instance_id": "host-1",
         "control_secret": "01".repeat(32),
         "fence": {"profile_id": "default", "account_id": "default", "data_epoch": "epoch", "host_id": "host"},
@@ -40,7 +45,7 @@ impl Drop for Owned {
 }
 
 fn status(edge: &ClaudeEdge, folder: Option<&Path>) -> Value {
-    let mut command = Process::new("/usr/local/bin/claude");
+    let mut command = alondra_foundation::outside::Command::new("/usr/local/bin/claude");
     command.args(["auth", "status", "--json"]);
     if let Some(folder) = folder {
         command.env("CLAUDE_CONFIG_DIR", folder);
@@ -64,7 +69,7 @@ fn an_expired_sign_in_is_seen_only_on_its_own_account() {
 #[test]
 fn a_run_the_edge_does_not_answer_is_a_leak() {
     let (_home, edge, leaks) = edge();
-    let command = Process::new("/usr/bin/git");
+    let command = alondra_foundation::outside::Command::new("/usr/bin/git");
     assert!(edge.run(ProbeRun { command, input: Vec::new(), timeout: None }).is_err());
     assert_eq!(leaks.lock().unwrap().len(), 1, "{:?}", leaks.lock().unwrap());
 }
@@ -225,4 +230,19 @@ fn the_threads_that_wait_for_a_core_are_read_from_the_kernel() {
     process.kill().unwrap();
     process.wait().unwrap();
     assert_eq!(alondra_scenarios::cores::runnable_threads(gone), 0, "a process that is gone runs nothing");
+}
+
+/// The wait for calm lasts its base patience while the Mac has cores to spare, and more by the
+/// threads waiting for each core when it is loaded, never more than six times: a host's process the
+/// kernel is slow to run is a slow start, not a hang.
+#[test]
+fn the_patience_of_a_wait_for_calm_grows_with_the_load_of_the_mac() {
+    use alondra_scenarios::cores::patience_under;
+    let base = std::time::Duration::from_secs(20);
+    assert_eq!(patience_under(base, 0.0), base, "a Mac whose load cannot be read keeps the base patience");
+    assert_eq!(patience_under(base, 0.4), base, "cores to spare keep the base patience");
+    assert_eq!(patience_under(base, 3.0), base * 3, "three threads per core wait three times as long");
+    assert_eq!(patience_under(base, 15.0), base * 6, "a load of fifteen per core stops at six times");
+    assert_eq!(patience_under(base, f64::NAN), base, "a load that is not a number keeps the base patience");
+    assert!(alondra_scenarios::cores::load_per_core() >= 0.0, "the load of this Mac reads as a number of threads per core");
 }

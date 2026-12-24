@@ -3,6 +3,9 @@
 //! processes to exit that reaps nothing. The supervisor decides; this only asks.
 #![deny(unsafe_op_in_unsafe_fn)]
 pub mod owner;
+#[cfg(test)]
+#[path = "../../test_support.rs"]
+mod test_support;
 
 use std::collections::BTreeSet;
 use std::ffi::{c_int, c_void};
@@ -119,14 +122,19 @@ pub fn peer(stream: &impl AsFd) -> io::Result<Option<Member>> {
 /// Memory column of Activity Monitor): unlike the resident size it keeps counting pages compressed
 /// or swapped out. Processes that moved to a group of their own are not counted.
 pub fn footprint(group: i32) -> io::Result<u64> {
+    summed_footprint(members(group)?, process_footprint)
+}
+
+fn summed_footprint(members: Vec<Member>, read: impl Fn(i32) -> io::Result<Option<u64>>) -> io::Result<u64> {
     let mut total = 0;
-    for member in members(group)?.into_iter().filter(|member| !member.zombie) {
-        total += process_footprint(member.pid)?.unwrap_or(0);
+    for member in members.into_iter().filter(|member| !member.zombie) {
+        total += read(member.pid)?.unwrap_or(0);
     }
     Ok(total)
 }
 
-fn process_footprint(pid: i32) -> io::Result<Option<u64>> {
+/// The bytes macOS charges the process `pid`, as [`footprint`] counts them; none once it is gone.
+pub fn process_footprint(pid: i32) -> io::Result<Option<u64>> {
     let mut usage = MaybeUninit::<libc::rusage_info_v2>::zeroed();
     clear_errno();
     // SAFETY: RUSAGE_INFO_V2 writes exactly one rusage_info_v2 into the buffer it is given.
@@ -140,6 +148,19 @@ fn process_footprint(pid: i32) -> io::Result<Option<u64>> {
     }
     // SAFETY: the kernel filled the whole structure.
     Ok(Some(unsafe { usage.assume_init() }.ri_phys_footprint))
+}
+
+/// Cumulative CPU nanoseconds charged to this exact process, or unknown if it exited or
+/// its PID was reused. Failed measurements never stand for zero CPU.
+pub fn cpu_time(member: &Member) -> io::Result<Option<u64>> {
+    if !alive(member)? { return Ok(None); }
+    let mut usage = MaybeUninit::<libc::rusage_info_v2>::zeroed();
+    // SAFETY: RUSAGE_INFO_V2 writes exactly the rusage_info_v2 buffer supplied here.
+    let result = unsafe { libc::proc_pid_rusage(member.pid, libc::RUSAGE_INFO_V2, usage.as_mut_ptr().cast::<libc::rusage_info_t>()) };
+    if result != 0 { return Err(io::Error::last_os_error()); }
+    // SAFETY: the kernel filled the whole structure on success.
+    let usage = unsafe { usage.assume_init() };
+    Ok(alive(member)?.then_some(usage.ri_user_time.saturating_add(usage.ri_system_time)))
 }
 
 /// The group the process `pid` names belongs to right now; none once it is gone.
@@ -167,6 +188,17 @@ pub fn table() -> io::Result<Vec<Entry>> {
         }
     }
     Ok(entries)
+}
+
+/// The command lines of the live `members` that lead a process group other than `group`: what a
+/// provider's host runs as commands of their own, each in a group it made for it.
+pub fn commands_outside(group: i32, members: &[Member]) -> io::Result<Vec<String>> {
+    let live: BTreeSet<i32> = members.iter().filter(|member| !member.zombie).map(|member| member.pid).collect();
+    Ok(table()?
+        .into_iter()
+        .filter(|entry| live.contains(&entry.pid) && entry.group == entry.pid && entry.group != group)
+        .map(|entry| if entry.argv.is_empty() { format!("process {}", entry.pid) } else { entry.argv.join(" ") })
+        .collect())
 }
 
 /// The processes under `root` right now, by parentage and whatever their group: a command its
@@ -316,6 +348,30 @@ struct FileInfo {
 struct VnodeDescriptor {
     _file: FileInfo,
     vnode: libc::vnode_info,
+}
+
+#[repr(C)]
+struct VnodePathDescriptor {
+    _file: FileInfo,
+    vnode: libc::vnode_info_path,
+}
+
+/// The regular file a command writes to stdout, as the kernel sees it. This does not open or
+/// walk the path: output in a protected folder must not itself trigger a privacy dialog.
+pub fn stdout_file(member: &Member) -> io::Result<Option<(std::path::PathBuf, u64)>> {
+    if !alive(member)? { return Ok(None); }
+    let mut info = MaybeUninit::<VnodePathDescriptor>::zeroed();
+    let size = c_int::try_from(size_of::<VnodePathDescriptor>()).expect("vnode path descriptor fits");
+    // SAFETY: flavor 2 (PROC_PIDFDVNODEPATHINFO) writes this exact structure for stdout (fd 1).
+    let written = unsafe { libc::proc_pidfdinfo(member.pid, 1, 2, info.as_mut_ptr().cast::<c_void>(), size) };
+    if written != size { return Ok(None); }
+    // SAFETY: a complete structure was written on success.
+    let info = unsafe { info.assume_init() };
+    let path: Vec<u8> = info.vnode.vip_path.into_iter().flatten().take_while(|byte| *byte != 0).map(|byte| byte as u8).collect();
+    use std::os::unix::ffi::OsStringExt;
+    let path = std::path::PathBuf::from(std::ffi::OsString::from_vec(path));
+    let bytes = info.vnode.vip_vi.vi_stat.vst_size;
+    Ok(alive(member)?.then_some((path, u64::try_from(bytes).unwrap_or_default())))
 }
 
 const PROC_PIDFDVNODEINFO: c_int = 1;
@@ -540,6 +596,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn command_output_and_cpu_belong_to_the_same_process_identity() {
+        use std::io::BufRead;
+        let directory = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&directory).unwrap();
+        let output = directory.join("job.output");
+        let file = std::fs::File::create(&output).unwrap();
+        let mut child = Spawned(Command::new("/bin/sh").args(["-c", "printf test; printf 'ready\\n' >&2; read line"])
+            .stdin(Stdio::piped()).stdout(file).stderr(Stdio::piped()).spawn().unwrap());
+        let mut ready = String::new();
+        std::io::BufReader::new(child.0.stderr.take().unwrap()).read_line(&mut ready).unwrap();
+        assert_eq!(ready, "ready\n");
+        let member = process(child.pid()).unwrap().unwrap();
+        let (path, bytes) = stdout_file(&member).unwrap().expect("stdout is the job's regular output file");
+        assert_eq!(path.file_name(), output.file_name());
+        assert_eq!(bytes, 4);
+        assert!(cpu_time(&member).unwrap().is_some());
+        let reused = Member { started: (member.started.0 + 1, member.started.1), ..member };
+        assert_eq!(cpu_time(&reused).unwrap(), None);
+        assert_eq!(stdout_file(&reused).unwrap(), None);
+        drop(child);
+        assert_eq!(cpu_time(&member).unwrap(), None);
+    }
+
     /// A shell whose job, a `sleep` of a group of its own, has its PID read back.
     fn shell_with_job(script: &str) -> (Spawned, i32) {
         use std::io::BufRead;
@@ -639,13 +719,26 @@ mod tests {
 
     #[test]
     fn a_group_footprint_sums_its_live_members_and_an_empty_group_holds_nothing() {
+        let member = |pid, zombie| Member { pid, started: (0, 0), zombie };
+        let held = |pid: i32| match pid {
+            1 => Ok(Some(300)),
+            2 => Ok(Some(40)),
+            3 => Ok(None),
+            _ => Ok(Some(1_000_000)),
+        };
+        assert_eq!(summed_footprint(vec![member(1, false), member(2, false)], held).unwrap(), 340, "every live member counts");
+        assert_eq!(summed_footprint(vec![member(1, false), member(3, false)], held).unwrap(), 300, "a member gone by now holds nothing");
+        assert_eq!(summed_footprint(vec![member(1, false), member(4, true)], held).unwrap(), 300, "a zombie holds nothing");
+        assert_eq!(summed_footprint(vec![], held).unwrap(), 0);
+    }
+
+    #[test]
+    fn the_footprint_of_running_processes_is_read_from_the_kernel_and_ends_with_them() {
         let mut leader = Command::new("/bin/sleep").arg("600").process_group(0).stdin(Stdio::null()).spawn().unwrap();
         let group = i32::try_from(leader.id()).unwrap();
         let mut member = Command::new("/bin/sleep").arg("600").process_group(group).stdin(Stdio::null()).spawn().unwrap();
-        let alone = process_footprint(group).unwrap().expect("the leader runs");
-        let both = footprint(group).unwrap();
-        assert!(alone > 0, "a running process holds memory");
-        assert!(both > alone, "the second member counts too: {both} vs {alone}");
+        assert!(process_footprint(group).unwrap().expect("the leader runs") > 0, "a running process holds memory");
+        assert!(footprint(group).unwrap() > 0, "a group of running processes holds memory");
         for child in [&mut member, &mut leader] {
             kill_child(i32::try_from(child.id()).unwrap());
             child.wait().unwrap();

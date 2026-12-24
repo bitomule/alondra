@@ -1,5 +1,7 @@
+// implements: session-recovery/refused-launch
+// implements: task-close/session-change
 use alondra_engine_ports::agent_host::{AdoptedEndpoint, AgentHost, HostLaunch, LaunchedHost, StopHandle};
-pub use alondra_engine_ports::agent_host::{DiagnosticCode, EndedHost, HostFolder, HostStop, LaunchIdentity, ProbeOutput, ProbeRun, Retained, VerifiedArtifact};
+pub use alondra_engine_ports::agent_host::{DiagnosticCode, EndedHost, HostFolder, HostStop, LaunchIdentity, LaunchRefusal, ProbeOutput, ProbeRun, Retained, VerifiedArtifact};
 use alondra_store::OwnerGrant;
 use std::collections::{BTreeMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
@@ -245,8 +247,8 @@ impl<O> OwnedHost<O> {
         let rollback = file.try_clone()?;
         let prepared = (|| -> io::Result<Self> {
             let bootstrap = build(&owner, &identity)?;
-            if bootstrap.is_empty() || bootstrap.len() > BOOTSTRAP_LIMIT {
-                return Err(refused("private bootstrap capacity"));
+            if let Some(refusal) = startup_data_refusal(&bootstrap) {
+                return Err(refusal.error());
             }
             file.set_len(0)?;
             file.seek(SeekFrom::Start(0))?;
@@ -609,6 +611,10 @@ impl StopHandle for Stopper {
     fn end_tree(&self, tree: &[alondra_process_group::Member], grace: Duration) -> io::Result<()> {
         alondra_process_group::end_tree(tree, grace)
     }
+    fn commands(&self) -> io::Result<Vec<String>> {
+        let Some(group) = self.process_group() else { return Ok(vec![]) };
+        alondra_process_group::commands_outside(group, &alondra_process_group::tree(group)?)
+    }
     fn footprint(&self) -> io::Result<Option<u64>> {
         self.process_group().map(alondra_process_group::footprint).transpose()
     }
@@ -788,10 +794,12 @@ impl<O> AdoptedHost<O> {
         &self.identity
     }
     /// Does not acquire the launch lock, rotate material, spawn or authenticate the peer.
-    /// Also records the process at the endpoint, which a later stop is addressed to.
+    /// Also records the process at the endpoint, which a later stop is addressed to: never this
+    /// process itself, which a stop would end.
     pub fn connect(&self, deadline: Instant) -> io::Result<UnixStream> {
         let stream = connect_identity(&self.identity, self.lock_identity, deadline)?;
-        *self.peer.lock().expect("adopted host peer poisoned") = alondra_process_group::peer(&stream)?;
+        let me = i32::try_from(std::process::id()).map_err(|_| refused("this process has no PID"))?;
+        *self.peer.lock().expect("adopted host peer poisoned") = alondra_process_group::peer(&stream)?.filter(|peer| peer.pid != me);
         Ok(stream)
     }
     /// Asks the process at the endpoint to stop from another thread, while it is still that process.
@@ -929,11 +937,7 @@ pub fn end_holders(state_dir: &Path) -> io::Result<Retained> {
     if !lock.is_file() || lock.uid() != rustix::process::geteuid().as_raw() {
         return Err(refused("retained private host material refused"));
     }
-    let me = i32::try_from(std::process::id()).map_err(|_| refused("this process has no PID"))?;
-    let holders: Vec<alondra_process_group::Member> = alondra_process_group::holders(lock.dev(), lock.ino())?
-        .into_iter()
-        .filter(|holder| holder.pid != me && !holder.zombie)
-        .collect();
+    let holders = other_holders(&lock)?;
     let mut groups = Vec::new();
     for holder in &holders {
         if alondra_process_group::group(holder.pid)? == Some(holder.pid) {
@@ -954,6 +958,7 @@ pub fn end_holders(state_dir: &Path) -> io::Result<Retained> {
         end_group(group)?;
     }
     match claim(state_dir)? {
+        Retained::Held if other_holders(&lock)?.is_empty() => Err(alondra_engine_ports::agent_host::HeldByAlondra(state_dir.to_path_buf()).error()),
         Retained::Held => Err(io::Error::other(format!(
             "the host lock of {} is still held after {} holder(s) ended",
             state_dir.display(),
@@ -961,6 +966,14 @@ pub fn end_holders(state_dir: &Path) -> io::Result<Retained> {
         ))),
         claimed => Ok(claimed),
     }
+}
+/// The live processes other than this one that hold the lock `lock` names.
+fn other_holders(lock: &fs::Metadata) -> io::Result<Vec<alondra_process_group::Member>> {
+    let me = i32::try_from(std::process::id()).map_err(|_| refused("this process has no PID"))?;
+    Ok(alondra_process_group::holders(lock.dev(), lock.ino())?
+        .into_iter()
+        .filter(|holder| holder.pid != me && !holder.zombie)
+        .collect())
 }
 fn connect_identity(
     identity: &HostFolder,
@@ -1037,6 +1050,17 @@ impl<O> Drop for OwnedHost<O> {
         for drain in &mut self.drains {
             drain.stop();
         }
+    }
+}
+/// Why a host may not start with `bootstrap` as its startup data: a cause every launch with the same
+/// data meets again, so it is told by its type, never by its text.
+fn startup_data_refusal(bootstrap: &[u8]) -> Option<LaunchRefusal> {
+    if bootstrap.is_empty() {
+        Some(LaunchRefusal::StartupDataEmpty)
+    } else if bootstrap.len() > BOOTSTRAP_LIMIT {
+        Some(LaunchRefusal::StartupDataTooLarge)
+    } else {
+        None
     }
 }
 fn refused(message: &str) -> io::Error {
@@ -1349,5 +1373,24 @@ mod tests {
         assert!(!budget.on_hint());
         assert!(!budget.on_hint());
         assert_eq!(budget.used, 8);
+    }
+    // 21 December: the close of a task tried to end the host of a session Alondra itself held the
+    // folder of, as the proof a change of session keeps, and failed with "still held after 0
+    // holder(s) ended". A lock only this process holds is named as Alondra's own, with a type.
+    #[test]
+    fn a_host_lock_only_this_process_holds_is_named_as_held_by_alondra_itself() {
+        use std::os::unix::fs::DirBuilderExt as _;
+        let root = crate::test_support::Directory::new();
+        let folder = root.join("sdk-held");
+        fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).unwrap();
+        let folder = folder.canonicalize().unwrap();
+        let mut lock = OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(folder.join("host.lock")).unwrap();
+        lock.write_all(b"{}").unwrap();
+        lock.try_lock().unwrap();
+        let Err(error) = end_holders(&folder) else { panic!("a lock only this process holds is not ended") };
+        assert_eq!(alondra_engine_ports::agent_host::HeldByAlondra::of(&error), Some(&alondra_engine_ports::agent_host::HeldByAlondra(folder.clone())), "{error}");
+        assert_eq!(error.to_string(), format!("the host lock of {} is held by Alondra itself", folder.display()));
+        assert!(!error.to_string().contains("holder(s) ended"), "{error}");
+        drop(lock);
     }
 }

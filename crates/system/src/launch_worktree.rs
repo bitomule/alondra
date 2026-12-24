@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! A node never works in a main checkout: a launch whose folder is one starts in the task's
 //! worktree instead, the one an earlier node left or a new one in the configured storage folder
 //! (by default `.claude/worktrees/`). Alondra does not leave isolation to the model.
@@ -6,7 +7,8 @@ use alondra_core::clock;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use tokio::process::Command;
+use alondra_foundation::outside::AsyncCommand as Command;
+pub use alondra_engine_ports::worktrees::Recreated;
 
 pub use alondra_engine_ports::worktrees::{slug, LaunchError, Workplace};
 
@@ -29,7 +31,13 @@ pub async fn isolate(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Opti
 }
 
 pub async fn isolate_in(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>, root: Option<&alondra_core::options::WorktreesRoot>) -> Result<Workplace, LaunchError> {
-    let workplace = choose(cwd, slug, known, pr_head, root).await?;
+    isolate_with(cwd, slug, known, pr_head, root, alondra_host::brew::own_cli().as_deref()).await
+}
+
+/// `isolate_in`, registering `cli` as the ledger merge driver of a repository with specs in which
+/// it makes a worktree.
+pub async fn isolate_with(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>, root: Option<&alondra_core::options::WorktreesRoot>, cli: Option<&Path>) -> Result<Workplace, LaunchError> {
+    let workplace = choose(cwd, slug, known, pr_head, root, cli).await?;
     if main_checkout(workplace.dir()) {
         return Err(LaunchError::Workspace(format!(
             "{} is the main checkout of a repository, and no node works there: Alondra could not give it a worktree of its own",
@@ -138,8 +146,9 @@ pub async fn reopen_in(cwd: &Path, slug: &str, original: &Path, pr_head: Option<
             };
             let destination = if held.is_some() { worktree.file_name().and_then(|name| name.to_str()) } else { worktree.to_str() };
             if let Some(path) = destination {
-                match add_worktree(top, &["worktree", "add", "--quiet", path, branch], held.as_ref()).await {
-                    Err(error @ LaunchError::Storage(_)) => return Err(error),
+                let reason = crate::worktree::lock_reason(slug);
+                match add_worktree(top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, path, branch], held.as_ref()).await {
+                    Err(error @ (LaunchError::Storage(_) | LaunchError::Remote(_))) => return Err(error),
                     Err(LaunchError::Workspace(_)) => {},
                     Ok(()) => {
                         include_ignored(top, worktree).await;
@@ -167,6 +176,148 @@ pub async fn reopen_in(cwd: &Path, slug: &str, original: &Path, pr_head: Option<
     isolate_in(&base, &format!("{slug}-reopened-{}", alondra_foundation::random_hex(4)), None, None, root).await.map(|workplace| (workplace, false))
 }
 
+/// Makes a work folder a task recorded, whichever task made it, again where it was, after it was deleted: on its branch
+/// when git has it, on the remote's copy of it when only that is left, and on a new branch from the
+/// remote's default branch when the branch is gone everywhere. The folder comes back locked for its
+/// open task, with the files `.worktreeinclude` names. A folder that is there and is no longer a
+/// worktree is made whole instead, with every file it held.
+pub async fn recreate(original: &Path, slug: &str, on: Option<&str>) -> Result<Recreated, LaunchError> {
+    let refused = || LaunchError::Workspace(format!("{} is not a work folder Alondra made, so it cannot make it again", original.display()));
+    let ReopenLocation { top, worktree, inside, storage } = recorded_location(original).await.ok_or_else(refused)?;
+    let there = std::fs::symlink_metadata(&worktree).is_ok();
+    if there && !crate::broken_worktree::is_broken(&worktree) {
+        return Err(LaunchError::Workspace(format!("{} exists, so there is nothing to make again", worktree.display())));
+    }
+    if let Some(record) = &storage { crate::worktrees_root::ready(&record.root).await.map_err(LaunchError::Storage)?; }
+    if there && let crate::broken_worktree::Mended::InPlace = crate::broken_worktree::mend(&top, &worktree).await? {
+        return Ok(Recreated::InPlace);
+    }
+    forget_missing(&top, &worktree).await;
+    let name = worktree.file_name().and_then(|name| name.to_str()).ok_or_else(refused)?;
+    let branch = on.map_or_else(|| format!("worktree-{name}"), str::to_owned);
+    let from = check_out(&top, &worktree, &branch, storage.as_ref(), slug).await?;
+    crate::broken_worktree::put_back(&worktree).await?;
+    include_ignored(&top, &worktree).await;
+    if !within(worktree, &inside).is_dir() {
+        return Err(LaunchError::Workspace(format!("{} is not in the worktree git made again", inside.display())));
+    }
+    Ok(from)
+}
+
+/// Makes a folder for the task `slug` in place of `lost`, which git cannot make again where it was:
+/// under `root`, or in the repository's own folder of worktrees without one, on the branch the lost
+/// one had. The branch comes back as `recreate` brings it, and when another folder has it checked
+/// out, on a branch of its own that starts from it.
+pub async fn replace(lost: &Path, slug: &str, on: Option<&str>, root: Option<&alondra_core::options::WorktreesRoot>) -> Result<(PathBuf, Recreated), LaunchError> {
+    let refused = || LaunchError::Workspace(format!("{} is not a work folder Alondra made, so its repository is not known", lost.display()));
+    let ReopenLocation { top, worktree, inside, storage } = recorded_location(lost).await.ok_or_else(refused)?;
+    let lost_name = worktree.file_name().and_then(|name| name.to_str()).ok_or_else(refused)?;
+    let branch = on.map_or_else(|| format!("worktree-{lost_name}"), str::to_owned);
+    let name = format!("{slug}-reopened-{}", alondra_foundation::random_hex(4));
+    let (dir, storage) = match root.cloned().or_else(|| storage.map(|record| record.root)) {
+        Some(root) => {
+            let storage = crate::worktrees_root::Repository { repository: top.canonicalize().map_err(|why| LaunchError::Storage(why.to_string()))?, root: root.clone() };
+            let repository = top.clone();
+            let folder = clock::spawn_blocking(move || crate::worktrees_root::directory(&root, &repository))
+                .await.map_err(|why| LaunchError::Storage(why.to_string()))?.map_err(LaunchError::Storage)?;
+            (folder.join(&name), Some(storage))
+        }
+        None => (top.join(".claude/worktrees").join(&name), None),
+    };
+    forget_missing(&top, &worktree).await;
+    let from = match check_out(&top, &dir, &branch, storage.as_ref(), slug).await {
+        Err(LaunchError::Workspace(_)) => {
+            let reason = crate::worktree::lock_reason(slug);
+            let held = held_folder(&dir, storage.as_ref()).await?;
+            let path = if held.is_some() { Some(name.as_str()) } else { dir.to_str() }.ok_or_else(refused)?;
+            add_worktree(&top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, "--no-track", "-b", &format!("worktree-{name}"), path, &branch], held.as_ref()).await?;
+            Recreated::FromBranch
+        }
+        made => made?,
+    };
+    include_ignored(&top, &dir).await;
+    let inner = within(dir.clone(), &inside);
+    Ok((if inner.is_dir() { inner } else { dir }, from))
+}
+
+async fn held_folder(worktree: &Path, storage: Option<&crate::worktrees_root::Repository>) -> Result<Option<crate::worktrees_root::Folder>, LaunchError> {
+    match storage {
+        Some(record) => crate::worktrees_root::hold(worktree, record).await.map(Some).map_err(LaunchError::Storage),
+        None => Ok(None),
+    }
+}
+
+/// Makes the worktree `worktree` of the repository at `top`, locked for the task `slug`: on `branch`
+/// when git has it, on the remote's copy of it when only that is left, and on a new `branch` from the
+/// remote's default branch when it is gone everywhere.
+async fn check_out(top: &Path, worktree: &Path, branch: &str, storage: Option<&crate::worktrees_root::Repository>, slug: &str) -> Result<Recreated, LaunchError> {
+    let remote = format!("refs/remotes/origin/{branch}");
+    let has = |reference: String| async move { git(top, &["show-ref", "--verify", "--quiet", &reference]).await.is_some() };
+    let local = has(format!("refs/heads/{branch}")).await;
+    if !local && !has(remote.clone()).await {
+        match fetch_branch(top, branch).await {
+            BranchOnRemote::Fetched | BranchOnRemote::Absent => {}
+            BranchOnRemote::Unknown(why) => return Err(LaunchError::Remote(why)),
+        }
+    }
+    let held = held_folder(worktree, storage).await?;
+    let path = if held.is_some() { worktree.file_name().and_then(|name| name.to_str()) } else { worktree.to_str() }
+        .ok_or_else(|| LaunchError::Workspace("the worktree path is not valid UTF-8".into()))?;
+    let reason = crate::worktree::lock_reason(slug);
+    if local {
+        add_worktree(top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, path, branch], held.as_ref()).await?;
+        return Ok(Recreated::FromBranch);
+    }
+    let (from, start) = if has(remote).await {
+        (Recreated::FromBranch, format!("origin/{branch}"))
+    } else {
+        let base = fetched_default(top).await.unwrap_or_else(|| "HEAD".into());
+        (Recreated::FromBase(base.strip_prefix("origin/").unwrap_or(&base).to_owned()), base)
+    };
+    add_worktree(top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, "--no-track", "-b", branch, path, &start], held.as_ref()).await?;
+    Ok(from)
+}
+
+/// What fetching the task's branch from the remote said.
+enum BranchOnRemote {
+    /// The remote had it and now it is here.
+    Fetched,
+    /// The repository has no remote, or the remote says it has no such branch: it is gone everywhere.
+    Absent,
+    /// The remote could not be asked, so whether it has the branch is not known.
+    Unknown(String),
+}
+
+/// The exit status `git ls-remote --exit-code` ends with when the remote answered and has no such ref.
+const LS_REMOTE_NO_MATCH: i32 = 2;
+
+const BRANCH_REMOTE_LIMIT: Duration = Duration::from_secs(60);
+
+/// Fetches `branch` from `origin`. Only what the remote answers decides that the branch is gone: a
+/// remote that cannot be reached, or that does not answer within a minute, leaves it unknown, and the
+/// task's work is never replaced by a new branch from the base on a guess.
+async fn fetch_branch(top: &Path, branch: &str) -> BranchOnRemote {
+    if !git(top, &["remote"]).await.is_some_and(|remotes| remotes.lines().any(|remote| remote == "origin")) {
+        return BranchOnRemote::Absent;
+    }
+    let heads = format!("refs/heads/{branch}");
+    let asked = Command::new("git").arg("-C").arg(top).args(["ls-remote", "--exit-code", "--heads", "origin", &heads]).kill_on_drop(true).output();
+    match clock::timeout(BRANCH_REMOTE_LIMIT, asked).await {
+        Ok(Ok(output)) if output.status.code() == Some(LS_REMOTE_NO_MATCH) => return BranchOnRemote::Absent,
+        Ok(Ok(output)) if !output.status.success() => return BranchOnRemote::Unknown(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
+        Ok(Ok(_)) => {}
+        Ok(Err(why)) => return BranchOnRemote::Unknown(why.to_string()),
+        Err(_) => return BranchOnRemote::Unknown("the remote did not answer".into()),
+    }
+    let fetch = Command::new("git").arg("-C").arg(top).args(["fetch", "--quiet", "origin", branch]).kill_on_drop(true).output();
+    match clock::timeout(BRANCH_REMOTE_LIMIT, fetch).await {
+        Ok(Ok(output)) if output.status.success() => BranchOnRemote::Fetched,
+        Ok(Ok(output)) => BranchOnRemote::Unknown(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
+        Ok(Err(why)) => BranchOnRemote::Unknown(why.to_string()),
+        Err(_) => BranchOnRemote::Unknown("the remote did not answer".into()),
+    }
+}
+
 struct ReopenLocation {
     top: PathBuf,
     worktree: PathBuf,
@@ -186,6 +337,27 @@ fn managed_reopen_location(path: &Path, slug: &str) -> Option<ReopenLocation> {
             || root.parent().and_then(Path::parent).and_then(Path::file_name) != Some(std::ffi::OsStr::new(".claude")) { continue; }
         let top = root.parent()?.parent()?.parent()?;
         return Some(ReopenLocation { top: top.to_path_buf(), worktree: root.to_path_buf(), inside: path.strip_prefix(root).ok()?.to_path_buf(), storage: None });
+    }
+    None
+}
+
+/// The worktree the folder `recorded` of a task is in and its repository, whatever its name: in the
+/// repository's own folder of worktrees, or in a storage folder beside the record of its repository.
+async fn recorded_location(recorded: &Path) -> Option<ReopenLocation> {
+    if !normal_absolute(recorded) { return None; }
+    for worktree in recorded.ancestors() {
+        let folder = worktree.parent()?;
+        let in_repository = folder.file_name() == Some(std::ffi::OsStr::new("worktrees")) && folder.parent().and_then(Path::file_name) == Some(std::ffi::OsStr::new(".claude"));
+        let (top, storage) = if in_repository {
+            (folder.parent()?.parent()?.to_path_buf(), None)
+        } else if let Some(storage) = crate::worktrees_root::stored(worktree) {
+            (storage.repository.clone(), Some(storage))
+        } else { continue };
+        if !without_links(&top) || !main_checkout(&top) { continue; }
+        let actual = git(&top, &["rev-parse", "--path-format=absolute", "--show-toplevel"]).await?;
+        return same_dir(Path::new(&actual), &top).then(|| ReopenLocation {
+            inside: recorded.strip_prefix(worktree).map(Path::to_path_buf).unwrap_or_default(), worktree: worktree.to_path_buf(), top, storage,
+        });
     }
     None
 }
@@ -245,7 +417,7 @@ fn reusable(top: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>,
         }).map(|(dir, _)| dir.clone()))
 }
 
-async fn choose(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>, root: Option<&alondra_core::options::WorktreesRoot>) -> Result<Workplace, LaunchError> {
+async fn choose(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>, root: Option<&alondra_core::options::WorktreesRoot>, cli: Option<&Path>) -> Result<Workplace, LaunchError> {
     if let Some(root) = root
         && (cwd.starts_with(&root.path) || known.is_some_and(|path| path.starts_with(&root.path))) {
         crate::worktrees_root::ready(root).await.map_err(LaunchError::Storage)?;
@@ -274,23 +446,64 @@ async fn choose(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&s
         && let Some(storage) = crate::worktrees_root::stored(known)
         && same_dir(&storage.repository, &top) {
         crate::worktrees_root::ready(&storage.root).await.map_err(LaunchError::Storage)?;
-        let dir = make_at(&top, slug, known.to_path_buf(), Some(storage)).await?;
+        let dir = make_at(&top, &format!("worktree-{slug}"), slug, known.to_path_buf(), Some(storage), None).await?;
         include_ignored(&top, &dir).await;
+        register_ledger_driver(&top, &dir, cli, |line| log!("{line}")).await;
         return Ok(Workplace::Made(within(dir, &inside)));
     }
     let (dir, storage) = match root {
         Some(root) => {
-            let storage = crate::worktrees_root::Repository { repository: top.canonicalize().map_err(|why| LaunchError::Storage(why.to_string()))?, root: root.clone() };
-            let (root, repository) = (root.clone(), top.clone());
-            let dir = alondra_core::clock::spawn_blocking(move || crate::worktrees_root::directory(&root, &repository))
-                .await.map_err(|why| LaunchError::Storage(why.to_string()))?.map_err(LaunchError::Storage)?.join(slug);
-            (dir, Some(storage))
+            let (folder, storage) = repository_folder(&top, root).await?;
+            (folder.join(slug), Some(storage))
         },
         None => (top.join(".claude/worktrees").join(slug), None),
     };
-    let dir = make_at(&top, slug, dir, storage).await?;
+    let dir = make_at(&top, &format!("worktree-{slug}"), slug, dir, storage, None).await?;
     include_ignored(&top, &dir).await;
+    register_ledger_driver(&top, &dir, cli, |line| log!("{line}")).await;
     Ok(Workplace::Made(within(dir, &inside)))
+}
+
+/// The folder of `top`'s worktrees under `root`, and the record that goes with it.
+async fn repository_folder(top: &Path, root: &alondra_core::options::WorktreesRoot) -> Result<(PathBuf, crate::worktrees_root::Repository), LaunchError> {
+    let storage = crate::worktrees_root::Repository { repository: top.canonicalize().map_err(|why| LaunchError::Storage(why.to_string()))?, root: root.clone() };
+    let (root, repository) = (root.clone(), top.to_path_buf());
+    let folder = alondra_core::clock::spawn_blocking(move || crate::worktrees_root::directory(&root, &repository))
+        .await.map_err(|why| LaunchError::Storage(why.to_string()))?.map_err(LaunchError::Storage)?;
+    Ok((folder, storage))
+}
+
+pub async fn isolate_subagent(cwd: &Path, task: &str, name: &str, from_head: bool, root: Option<&alondra_core::options::WorktreesRoot>) -> Result<PathBuf, LaunchError> {
+    let top = git(cwd, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await
+        .and_then(|common| Path::new(&common).parent().map(Path::to_path_buf))
+        .filter(|top| main_checkout(top))
+        .ok_or_else(|| format!("{} is not in a git repository with a main checkout", cwd.display()))?;
+    let branch = format!("worktree-{name}");
+    let (dir, storage) = match root {
+        Some(root) => {
+            let (folder, storage) = repository_folder(&top, root).await?;
+            (folder.join(format!("{}--{name}", alondra_engine_ports::worktrees::slug(task))), Some(storage))
+        },
+        None => (top.join(".claude/worktrees").join(name), None),
+    };
+    let made = linked_worktrees(&top).await?.into_iter()
+        .any(|(path, on)| on.as_ref() == Some(&branch) && same_dir(&path, &dir));
+    if made {
+        crate::worktrees_root::ready_recorded(&dir).await.map_err(LaunchError::Storage)?;
+    } else {
+        let head = if from_head { git(cwd, &["rev-parse", "HEAD"]).await } else { None };
+        make_at(&top, &branch, task, dir.clone(), storage, head).await?;
+        include_ignored(&top, &dir).await;
+        register_ledger_driver(&top, &dir, alondra_host::brew::own_cli().as_deref(), |line| log!("{line}")).await;
+    }
+    Ok(dir.canonicalize().map_err(|why| why.to_string())?)
+}
+
+/// Registers the ledger merge driver of the repository; a failure is logged and never stops the task.
+pub(crate) async fn register_ledger_driver(top: &Path, worktree: &Path, cli: Option<&Path>, record: impl Fn(&str)) {
+    if let Err(why) = crate::ledger_driver::register(top, worktree, cli).await {
+        record(&why);
+    }
 }
 
 /// Copies into a new worktree the files of the main checkout that git ignores and `.worktreeinclude`
@@ -358,9 +571,9 @@ fn copy_included(top: &Path, worktree: &Path, path: &Path) -> std::io::Result<()
     std::io::copy(&mut source, &mut copy).map(drop)
 }
 
-/// Makes `.claude/worktrees/<slug>` on branch `worktree-<slug>`: that branch when it exists, which
-/// keeps an earlier node's commits, else a new one from the remote's default branch.
-async fn make_at(top: &Path, slug: &str, dir: PathBuf, storage: Option<crate::worktrees_root::Repository>) -> Result<PathBuf, LaunchError> {
+/// Makes a worktree of `task` at `dir` on `branch`: that branch when it exists, which keeps an
+/// earlier node's commits, else a new one from `head`, or from the remote's default branch.
+async fn make_at(top: &Path, branch: &str, task: &str, dir: PathBuf, storage: Option<crate::worktrees_root::Repository>, head: Option<String>) -> Result<PathBuf, LaunchError> {
     if dir.exists() {
         return Err(format!("{} exists but is not a worktree of {}, so Alondra did not start a node in it", dir.display(), top.display()).into());
     }
@@ -368,19 +581,23 @@ async fn make_at(top: &Path, slug: &str, dir: PathBuf, storage: Option<crate::wo
         return Err(format!("{} is a link to a folder that cannot be reached now, so Alondra did not start a node in it", dir.display()).into());
     }
     forget_missing(top, &dir).await;
-    let branch = format!("worktree-{slug}");
     let exists = git(top, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")]).await.is_some();
-    let base = if exists { None } else { Some(fetched_default(top).await.unwrap_or_else(|| "HEAD".into())) };
+    let base = match head {
+        _ if exists => None,
+        Some(head) => Some(head),
+        None => Some(fetched_default(top).await.unwrap_or_else(|| "HEAD".into())),
+    };
     let held = match storage {
         Some(record) => Some(crate::worktrees_root::hold(&dir, &record).await.map_err(LaunchError::Storage)?),
         None => None,
     };
     let path = if held.is_some() { dir.file_name().and_then(|name| name.to_str()) } else { dir.to_str() }
         .ok_or_else(|| LaunchError::Workspace("the worktree path is not valid UTF-8".into()))?;
+    let reason = crate::worktree::lock_reason(task);
     let added = if let Some(base) = base {
-        add_worktree(top, &["worktree", "add", "--quiet", "--no-track", "-b", &branch, path, &base], held.as_ref()).await
+        add_worktree(top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, "--no-track", "-b", branch, path, &base], held.as_ref()).await
     } else {
-        add_worktree(top, &["worktree", "add", "--quiet", path, &branch], held.as_ref()).await
+        add_worktree(top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, path, branch], held.as_ref()).await
     };
     match added {
         Err(LaunchError::Workspace(why)) => return Err(LaunchError::Workspace(format!("Alondra could not make the worktree {}: {why}", dir.display()))),
@@ -487,17 +704,21 @@ async fn run(dir: &Path, args: &[&str]) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+#[path = "launch_worktree_placement_tests.rs"]
+mod placement_tests;
+
+#[cfg(test)]
+pub(crate) mod tests {
     use super::*;
 
-    fn sh(dir: &Path, args: &[&str]) -> String {
+    pub(crate) fn sh(dir: &Path, args: &[&str]) -> String {
         let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
     /// A main checkout with one commit, cloned from a bare `origin` so it has a default branch.
-    fn repository(_tag: &str) -> (crate::test_support::Directory, PathBuf) {
+    pub(crate) fn repository(_tag: &str) -> (crate::test_support::Directory, PathBuf) {
         let root = crate::test_support::Directory::new();
         std::fs::create_dir_all(&root).unwrap();
         sh(&root, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
@@ -511,7 +732,7 @@ mod tests {
         (root, repo)
     }
 
-    fn configured_root(root: &Path) -> alondra_core::options::WorktreesRoot {
+    pub(crate) fn configured_root(root: &Path) -> alondra_core::options::WorktreesRoot {
         let path = root.join("storage");
         std::fs::create_dir_all(&path).unwrap();
         crate::worktrees_root::capture(&path).unwrap()
@@ -562,7 +783,7 @@ mod tests {
         let path = namespace.join("t-recorded");
         let record = crate::worktrees_root::stored(&path).unwrap();
         std::fs::rename(&root.path, fixture.join("unmounted")).unwrap();
-        let result = make_at(&repo, "t-recorded", path, Some(record)).await;
+        let result = make_at(&repo, "worktree-t-recorded", "t-recorded", path, Some(record), None).await;
         assert!(matches!(result, Err(LaunchError::Storage(_))), "{result:?}");
         assert!(!root.path.exists());
     }
@@ -612,10 +833,54 @@ mod tests {
         let (reopened, recovered) = reopen_in(&repo, "t-new", &path, None, None).await.unwrap();
         assert!(recovered);
         assert_eq!(reopened.dir(), path);
-        sh(&repo, &["worktree", "remove", path.to_str().unwrap()]);
+        sh(&repo, &["worktree", "remove", "-f", "-f", path.to_str().unwrap()]);
         let (restored, recovered) = reopen_in(&repo, "t-new", &path, None, None).await.unwrap();
         assert!(recovered);
         assert_eq!(restored.dir(), path);
+    }
+
+    #[tokio::test]
+    async fn a_folder_another_task_made_is_made_again_where_it_was_from_its_branch() {
+        let (_root, repo) = repository("inherited");
+        let made = isolate(&repo, "t-old", None, None).await.unwrap().dir().to_path_buf();
+        std::fs::write(made.join("work.md"), "done").unwrap();
+        sh(&made, &["add", "work.md"]);
+        sh(&made, &["commit", "-q", "-m", "work"]);
+        std::fs::remove_dir_all(&made).unwrap();
+        assert_eq!(recreate(&made, "t-heir", None).await.unwrap(), Recreated::FromBranch);
+        assert_eq!(std::fs::read_to_string(made.join("work.md")).unwrap(), "done");
+        assert_eq!(sh(&made, &["rev-parse", "--abbrev-ref", "HEAD"]), "worktree-t-old");
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_cannot_come_back_is_replaced_in_the_storage_folder_on_its_branch() {
+        let (root, repo) = repository("replaced");
+        let storage = configured_root(&root);
+        let made = isolate(&repo, "t1", None, None).await.unwrap().dir().to_path_buf();
+        std::fs::write(made.join("work.md"), "done").unwrap();
+        sh(&made, &["add", "work.md"]);
+        sh(&made, &["commit", "-q", "-m", "work"]);
+        std::fs::remove_dir_all(&made).unwrap();
+        std::fs::write(&made, "in the way").unwrap();
+        assert!(matches!(recreate(&made, "t1", None).await, Err(LaunchError::Workspace(_))));
+        let (new, from) = replace(&made, "t1", None, Some(&storage)).await.unwrap();
+        assert_eq!(from, Recreated::FromBranch);
+        assert!(new.starts_with(storage.path.join("repo")), "{}", new.display());
+        assert_eq!(std::fs::read_to_string(new.join("work.md")).unwrap(), "done");
+        assert_eq!(sh(&new, &["rev-parse", "--abbrev-ref", "HEAD"]), "worktree-t1");
+        let (second, _) = replace(&made, "t1", None, Some(&storage)).await.unwrap();
+        assert_eq!(std::fs::read_to_string(second.join("work.md")).unwrap(), "done", "a branch in use elsewhere is started from");
+        assert_eq!(std::fs::read_to_string(&made).unwrap(), "in the way", "what is at the lost path stays");
+    }
+
+    #[tokio::test]
+    async fn a_lost_folder_whose_branch_is_gone_everywhere_is_replaced_from_the_default_branch() {
+        let (root, repo) = repository("merged");
+        let storage = configured_root(&root);
+        let made = isolate(&repo, "t1", None, None).await.unwrap().dir().to_path_buf();
+        sh(&repo, &["worktree", "remove", "-f", "-f", made.to_str().unwrap()]);
+        sh(&repo, &["branch", "-D", "worktree-t1"]);
+        assert_eq!(replace(&made, "t1", None, Some(&storage)).await.unwrap().1, Recreated::FromBase("main".into()));
     }
 
     #[tokio::test]
@@ -677,7 +942,7 @@ mod tests {
         let original = isolate(&repo, "t-moved", None, None).await.unwrap().dir().to_path_buf();
         let destination = root.join("separate-volume/tasks/t-moved");
         std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
-        sh(&repo, &["worktree", "move", original.to_str().unwrap(), destination.to_str().unwrap()]);
+        sh(&repo, &["worktree", "move", "-f", "-f", original.to_str().unwrap(), destination.to_str().unwrap()]);
         assert_eq!(alondra_core::options::project_of(&root, &destination).as_deref(), Some("repo"));
         assert_eq!(crate::worktree::subagent_worktree(&destination, "a1234567"), Some(repo.join(".claude/worktrees/agent-a1234567")));
     }
@@ -696,7 +961,7 @@ mod tests {
         assert!(matches!(error, LaunchError::Storage(_)), "{error}");
         let error = reopen_in(&path, "t-retained", &path, None, None).await.unwrap_err();
         assert!(matches!(error, LaunchError::Storage(_)), "{error}");
-        sh(&repo, &["worktree", "remove", path.to_str().unwrap()]);
+        sh(&repo, &["worktree", "remove", "-f", "-f", path.to_str().unwrap()]);
         let error = reopen_in(&repo, "t-retained", &path, None, None).await.unwrap_err();
         assert!(matches!(error, LaunchError::Storage(_)), "{error}");
         assert!(!path.exists(), "an incorrect volume never receives the reconstructed worktree");
@@ -710,7 +975,7 @@ mod tests {
         let (root, repo) = repository("native-reopen");
         let storage = configured_root(&root);
         let path = isolate_in(&repo, "t-native", None, None, Some(&storage)).await.unwrap().dir().to_path_buf();
-        sh(&repo, &["worktree", "remove", path.to_str().unwrap()]);
+        sh(&repo, &["worktree", "remove", "-f", "-f", path.to_str().unwrap()]);
         let (restored, recovered) = reopen_in(&path, "t-native", &path, None, None).await.unwrap();
         assert!(recovered);
         assert_eq!(restored.dir(), path);
@@ -726,7 +991,7 @@ mod tests {
                 publish(&repo, &[("crates/keep", "keep")]);
             }
             let standard = isolate(&repo, "t-again", None, None).await.unwrap().dir().to_path_buf();
-            sh(&repo, &["worktree", "remove", standard.to_str().unwrap()]);
+            sh(&repo, &["worktree", "remove", "-f", "-f", standard.to_str().unwrap()]);
             sh(&repo, &["branch", "-D", "worktree-t-again"]);
             let plan = within(standard.clone(), Path::new(subfolder));
             let (first, recovered) = reopen(&plan, "t-again", &plan, None).await.unwrap();
@@ -739,7 +1004,7 @@ mod tests {
             let (existing, recovered) = reopen(&plan, "t-again", &original, None).await.unwrap();
             assert!(recovered, "the retained plan may name the deleted standard worktree");
             assert_eq!(existing.dir(), original);
-            sh(&repo, &["worktree", "remove", fallback.to_str().unwrap()]);
+            sh(&repo, &["worktree", "remove", "-f", "-f", fallback.to_str().unwrap()]);
             let (second, recovered) = reopen(&plan, "t-again", &original, None).await.unwrap();
             assert!(recovered);
             assert_eq!(second.dir(), original);
@@ -747,7 +1012,7 @@ mod tests {
             assert_eq!(sh(&original, &["branch", "--show-current"]), branch);
             assert_eq!(sh(&original, &["rev-parse", "HEAD"]), head);
             assert!(!standard.exists());
-            sh(&repo, &["worktree", "remove", fallback.to_str().unwrap()]);
+            sh(&repo, &["worktree", "remove", "-f", "-f", fallback.to_str().unwrap()]);
             let (from_main, recovered) = reopen(&repo, "t-again", &original, None).await.unwrap();
             assert!(recovered, "the same original suffix is recoverable when the plan names main");
             assert_eq!(from_main.dir(), original);
@@ -758,13 +1023,13 @@ mod tests {
     async fn losing_a_fallback_branch_still_allows_the_next_reopening_with_a_deleted_plan_directory() {
         let (_root, repo) = repository("reopen-lost-again");
         let standard = isolate(&repo, "t-again", None, None).await.unwrap().dir().to_path_buf();
-        sh(&repo, &["worktree", "remove", standard.to_str().unwrap()]);
+        sh(&repo, &["worktree", "remove", "-f", "-f", standard.to_str().unwrap()]);
         sh(&repo, &["branch", "-D", "worktree-t-again"]);
         let (first, recovered) = reopen(&standard, "t-again", &standard, None).await.unwrap();
         assert!(!recovered);
         let first = first.dir().to_path_buf();
         let branch = sh(&first, &["branch", "--show-current"]);
-        sh(&repo, &["worktree", "remove", first.to_str().unwrap()]);
+        sh(&repo, &["worktree", "remove", "-f", "-f", first.to_str().unwrap()]);
         sh(&repo, &["branch", "-D", &branch]);
         let (second, recovered) = reopen(&standard, "t-again", &first, None).await.unwrap();
         assert!(!recovered);
@@ -874,7 +1139,7 @@ mod tests {
         std::fs::write(original.join("keep"), "work").unwrap();
         sh(&worktree, &["add", "."]);
         sh(&worktree, &["commit", "-q", "-m", "task folder"]);
-        sh(&repo, &["worktree", "remove", worktree.to_str().unwrap()]);
+        sh(&repo, &["worktree", "remove", "-f", "-f", worktree.to_str().unwrap()]);
         sh(&repo, &["branch", "-D", "worktree-t-sub"]);
         let (workplace, recovered) = reopen(&original, "t-sub", &original, None).await.unwrap();
         assert!(!recovered);
@@ -914,7 +1179,7 @@ mod tests {
         let original = isolate(&repo, "t-reopen", None, None).await.unwrap().dir().to_path_buf();
         sh(&original, &["commit", "-q", "--allow-empty", "-m", "approved work"]);
         let head = sh(&original, &["rev-parse", "HEAD"]);
-        sh(&repo, &["worktree", "remove", original.to_str().unwrap()]);
+        sh(&repo, &["worktree", "remove", "-f", "-f", original.to_str().unwrap()]);
         let (workplace, recovered) = reopen(&repo, "t-reopen", &original, Some(&head)).await.unwrap();
         assert!(recovered);
         assert_eq!(workplace, Workplace::Made(original.clone()));
@@ -926,7 +1191,7 @@ mod tests {
         let (_root, repo) = repository("reopen-plan");
         publish(&repo, &[("nested", "keep")]);
         let original = isolate(&repo, "t-plan", None, None).await.unwrap().dir().to_path_buf();
-        sh(&repo, &["worktree", "remove", original.to_str().unwrap()]);
+        sh(&repo, &["worktree", "remove", "-f", "-f", original.to_str().unwrap()]);
         let (workplace, recovered) = reopen(&original, "t-plan", &original, None).await.unwrap();
         assert!(recovered);
         assert_eq!(workplace.dir(), original);
@@ -938,7 +1203,7 @@ mod tests {
         std::fs::create_dir(repo.join("crates")).unwrap();
         publish(&repo, &[("crates/keep", "keep")]);
         let original = isolate(&repo.join("crates"), "t-sub", None, None).await.unwrap().dir().to_path_buf();
-        sh(&repo, &["worktree", "remove", original.parent().unwrap().to_str().unwrap()]);
+        sh(&repo, &["worktree", "remove", "-f", "-f", original.parent().unwrap().to_str().unwrap()]);
         let (workplace, recovered) = reopen(&original, "t-sub", &original, None).await.unwrap();
         assert!(recovered);
         assert_eq!(workplace.dir(), original);
@@ -948,7 +1213,7 @@ mod tests {
     async fn reopening_without_the_original_branch_starts_fresh_in_another_directory() {
         let (_root, repo) = repository("reopen-lost-branch");
         let original = isolate(&repo, "t-lost", None, None).await.unwrap().dir().to_path_buf();
-        sh(&repo, &["worktree", "remove", original.to_str().unwrap()]);
+        sh(&repo, &["worktree", "remove", "-f", "-f", original.to_str().unwrap()]);
         sh(&repo, &["branch", "-D", "worktree-t-lost"]);
         let (workplace, recovered) = reopen(&repo, "t-lost", &original, None).await.unwrap();
         assert!(!recovered);
@@ -986,7 +1251,7 @@ mod tests {
         let (_root, repo) = repository("reopen-link");
         let original = isolate(&repo, "t-link", None, None).await.unwrap().dir().to_path_buf();
         let other = repo.join(".claude/worktrees/other");
-        sh(&repo, &["worktree", "move", original.to_str().unwrap(), other.to_str().unwrap()]);
+        sh(&repo, &["worktree", "move", "-f", "-f", original.to_str().unwrap(), other.to_str().unwrap()]);
         std::os::unix::fs::symlink(&other, &original).unwrap();
         let (workplace, recovered) = reopen(&repo, "t-link", &original, None).await.unwrap();
         assert!(!recovered);
@@ -999,7 +1264,7 @@ mod tests {
         let (_root, repo) = repository("reopen-plan-link");
         let original = isolate(&repo, "t-alias", None, None).await.unwrap().dir().to_path_buf();
         let other = repo.join(".claude/worktrees/other");
-        sh(&repo, &["worktree", "move", original.to_str().unwrap(), other.to_str().unwrap()]);
+        sh(&repo, &["worktree", "move", "-f", "-f", original.to_str().unwrap(), other.to_str().unwrap()]);
         std::fs::write(other.join("sentinel"), "untouched").unwrap();
         let head = sh(&other, &["rev-parse", "HEAD"]);
         std::os::unix::fs::symlink(&other, &original).unwrap();
@@ -1092,7 +1357,7 @@ mod tests {
         isolate(&repo, "t-pacing", None, None).await.unwrap();
         sh(&dir, &["commit", "-q", "--allow-empty", "-m", "earlier work"]);
         let earlier = sh(&dir, &["rev-parse", "HEAD"]);
-        sh(&repo, &["worktree", "remove", dir.to_str().unwrap()]);
+        sh(&repo, &["worktree", "remove", "-f", "-f", dir.to_str().unwrap()]);
         assert_eq!(isolate(&repo, "t-pacing", None, None).await.unwrap(), Workplace::Made(dir.clone()));
         assert_eq!(sh(&dir, &["rev-parse", "HEAD"]), earlier, "the earlier node's commits are there");
         std::fs::remove_dir_all(root).unwrap();
@@ -1141,6 +1406,44 @@ mod tests {
         assert_eq!(workplace, Workplace::Made(repo.join(".claude/worktrees/t-sub/crates")));
         assert!(workplace.dir().is_dir());
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn worktrees_root_a_subagents_worktree_goes_beside_the_tasks_and_leaves_no_branch_when_removed() {
+        let (fixture, repo) = repository("subagent");
+        publish(&repo, &[(".gitignore", ".env\n"), (".worktreeinclude", ".env\n")]);
+        std::fs::write(repo.join(".env"), "KEY=value").unwrap();
+        let root = configured_root(&fixture);
+        let task = isolate_in(&repo, "t", None, None, Some(&root)).await.unwrap().dir().to_path_buf();
+        let dir = isolate_subagent(&task, "t", "agent-a1", false, Some(&root)).await.unwrap();
+        assert_eq!(dir, root.path.join("repo/t--agent-a1"));
+        assert_eq!(sh(&dir, &["rev-parse", "--abbrev-ref", "HEAD"]), "worktree-agent-a1");
+        assert_eq!(sh(&dir, &["rev-parse", "HEAD"]), sh(&repo, &["rev-parse", "origin/main"]));
+        assert_eq!(std::fs::read_to_string(dir.join(".env")).unwrap(), "KEY=value");
+        assert!(sh(&repo, &["worktree", "list", "--porcelain"]).contains("locked Alondra task t is open"));
+        assert_eq!(isolate_subagent(&task, "t", "agent-a1", false, Some(&root)).await.unwrap(), dir, "asked again, it is the same");
+
+        std::fs::write(dir.join("draft"), "half").unwrap();
+        let kept = crate::worktree::release_finished_worktree(&dir, None, false, false).await.unwrap();
+        assert!(matches!(kept, alondra_engine_ports::worktrees::TaskWorktree::Unsaved(_)), "{kept:?}");
+        assert!(dir.join("draft").is_file());
+        std::fs::remove_file(dir.join("draft")).unwrap();
+        crate::worktree::release_finished_worktree(&dir, None, false, false).await.unwrap();
+        assert!(!dir.exists());
+        assert!(!sh(&repo, &["worktree", "list"]).contains("t--agent-a1"));
+        assert_eq!(sh(&repo, &["branch", "--list", "worktree-agent-a1"]), "");
+    }
+
+    #[tokio::test]
+    async fn a_subagents_worktree_without_a_worktrees_folder_goes_where_claude_code_puts_its_own() {
+        let (_fixture, repo) = repository("subagent-default");
+        let task = isolate(&repo, "t", None, None).await.unwrap().dir().to_path_buf();
+        sh(&task, &["commit", "-q", "--allow-empty", "-m", "not pushed"]);
+        let dir = isolate_subagent(&task, "t", "agent-a1", false, None).await.unwrap();
+        assert_eq!(dir, repo.join(".claude/worktrees/agent-a1").canonicalize().unwrap());
+        assert_eq!(sh(&dir, &["rev-parse", "HEAD"]), sh(&repo, &["rev-parse", "origin/main"]));
+        let from_head = isolate_subagent(&task, "t", "agent-a2", true, None).await.unwrap();
+        assert_eq!(sh(&from_head, &["rev-parse", "HEAD"]), sh(&task, &["rev-parse", "HEAD"]));
     }
 
     #[tokio::test]

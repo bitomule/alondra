@@ -1,3 +1,4 @@
+// implements: github-reads
 //! What Alondra reads from GitHub with `gh` about a pull request, an issue or a branch.
 use crate::cli::GhCli;
 pub use alondra_engine_ports::github::Gh;
@@ -53,7 +54,35 @@ impl Gh for GhCli {
     }
 
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
-        Box::pin(async move { self.json(&["pr", "view", url, "--json", FIELDS]).await.ok() })
+        Box::pin(async move {
+            let Some((host, repository, number)) = alondra_engine_ports::github::address(url) else {
+                return self.json(&["pr", "view", url, "--json", FIELDS]).await.ok();
+            };
+            let batch = self.read_prs(&host, &repository, &[number]).await.ok()?;
+            batch.prs.into_iter().next().and_then(|(_, view)| view.ok())
+        })
+    }
+
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
+        Box::pin(async move {
+            let (host, repository, number) = alondra_engine_ports::github::address(url)?;
+            let path = format!("repos/{repository}/pulls/{number}");
+            let answer = self.api(&["--hostname", &alondra_domain_model::normalize_pr_host(&host), &path], LIMIT).await.ok()?;
+            crate::rest::as_view(&answer)
+        })
+    }
+
+    fn limited(&self) -> Option<alondra_engine_ports::github_limit::RateLimit> {
+        self.paused()
+    }
+
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Option<Value>)>> {
+        Box::pin(async move {
+            match self.read_prs(host, repository, numbers).await {
+                Ok(batch) => batch.prs.into_iter().map(|(number, view)| (number, view.ok())).collect(),
+                Err(_) => numbers.iter().map(|number| (*number, None)).collect(),
+            }
+        })
     }
 
     /// One search across every owner: a call per repo would cost one request each.
@@ -98,7 +127,7 @@ impl Gh for GhCli {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    
 
     /// A `gh` that answers the search of authored PRs and the branch of PR 7, and fails otherwise.
     fn scripted_gh() -> (crate::test_support::Directory, GhCli) {

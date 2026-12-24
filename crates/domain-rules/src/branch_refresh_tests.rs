@@ -39,7 +39,7 @@ fn accepted_and_authorized(s: &DomainState) -> (bool, bool) {
     (acceptance.as_ref().is_some_and(|acceptance| acceptance.valid), s.merge_authorizations[&"go".into()].valid)
 }
 
-// spec: branch-update.refresh-record/recorded-before-the-push
+// spec: branch-update/refresh-record/recorded-before-the-push [unit]
 #[test]
 fn an_update_is_recorded_as_planned_one_at_a_time() {
     let mut s = accepted();
@@ -49,7 +49,7 @@ fn an_update_is_recorded_as_planned_one_at_a_time() {
     assert_eq!((delivered_head(&s), accepted_and_authorized(&s), s.merge_authorizations[&"go".into()].head.as_str()), (FIRST_HEAD.to_owned(), (true, true), FIRST_HEAD));
 }
 
-// spec: branch-update.refresh-record/from-the-head-it-holds
+// spec: branch-update/refresh-record/from-the-head-it-holds [unit]
 #[test]
 fn an_update_that_does_not_start_at_the_head_held_is_refused() {
     let mut s = accepted();
@@ -57,7 +57,7 @@ fn an_update_that_does_not_start_at_the_head_held_is_refused() {
     assert_eq!(state_of(&s), None);
 }
 
-// spec: branch-update.refresh-record/observed-head-moves-the-delivery
+// spec: branch-update/refresh-record/observed-head-moves-the-delivery [unit]
 #[test]
 fn the_planned_head_moves_the_delivery_and_the_authorization_to_it() {
     let mut s = accepted();
@@ -70,7 +70,7 @@ fn the_planned_head_moves_the_delivery_and_the_authorization_to_it() {
     assert_eq!((authorization.head.as_str(), s.pull_requests[&PrId::from(PUBLIC)].head.as_str()), (PUSHED, PUSHED));
 }
 
-// spec: branch-update.refresh-record/another-head-takes-them-away
+// spec: branch-update/refresh-record/another-head-takes-them-away [unit]
 #[test]
 fn a_head_nobody_announced_takes_them_away_and_drops_the_update() {
     let mut s = accepted();
@@ -80,7 +80,7 @@ fn a_head_nobody_announced_takes_them_away_and_drops_the_update() {
     assert_eq!(accepted_and_authorized(&s), (false, false));
 }
 
-// spec: branch-update.refresh-record/unannounced-head-takes-them-away
+// spec: branch-update/refresh-record/unannounced-head-takes-them-away [unit]
 #[test]
 fn without_an_update_a_new_head_takes_them_away_as_before() {
     let mut s = accepted();
@@ -89,7 +89,9 @@ fn without_an_update_a_new_head_takes_them_away_as_before() {
     assert_eq!(state_of(&s), None);
 }
 
-// spec: branch-update.refresh-record/settled-only-after-the-push
+// spec: branch-update/refresh-record/settled-only-after-the-push [unit]
+// spec: branch-update/refresh-record/settled-only-after-the-push-2 [unit]
+// spec: branch-update/refresh-record/settled-only-after-the-push-3 [unit]
 #[test]
 fn an_update_settles_only_once_pushed_and_drops_only_while_planned() {
     let mut s = accepted();
@@ -103,7 +105,7 @@ fn an_update_settles_only_once_pushed_and_drops_only_while_planned() {
     assert_eq!(state_of(&s), Some(BranchRefreshState::Planned));
 }
 
-// spec: branch-update.refresh-record/dropped-leaves-the-delivery
+// spec: branch-update/refresh-record/dropped-leaves-the-delivery [unit]
 #[test]
 fn dropping_a_planned_update_leaves_the_delivery_as_it_was() {
     let mut s = accepted();
@@ -114,7 +116,7 @@ fn dropping_a_planned_update_leaves_the_delivery_as_it_was() {
     assert_eq!(s.merge_authorizations[&"go".into()].head, FIRST_HEAD);
 }
 
-// spec: branch-update.refresh-record/closed-pull-request-ends-it
+// spec: branch-update/refresh-record/closed-pull-request-ends-it [unit]
 #[test]
 fn a_pull_request_that_merges_ends_the_update_waiting_on_it() {
     let mut s = accepted();
@@ -123,7 +125,7 @@ fn a_pull_request_that_merges_ends_the_update_waiting_on_it() {
     assert_eq!(state_of(&s), Some(BranchRefreshState::Dropped));
 }
 
-// spec: branch-update.refresh-record/closed-pull-request-ends-it
+// spec: branch-update/refresh-record/closed-pull-request-ends-it [unit]
 #[test]
 fn a_pull_request_that_closes_at_the_pushed_head_ends_the_update_already_pushed() {
     let mut s = accepted();
@@ -132,4 +134,14 @@ fn a_pull_request_that_closes_at_the_pushed_head_ends_the_update_already_pushed(
     assert_eq!(state_of(&s), Some(BranchRefreshState::Pushed));
     observe(&mut s, PUBLIC, PUSHED, PrState::Closed);
     assert_eq!(state_of(&s), Some(BranchRefreshState::Dropped));
+}
+
+#[test]
+fn a_reading_of_the_old_head_while_the_push_is_in_flight_keeps_the_update() {
+    let mut s = accepted();
+    plan(&mut s, FIRST_HEAD, PUSHED).unwrap();
+    observe(&mut s, PUBLIC, FIRST_HEAD, PrState::Open);
+    assert_eq!(state_of(&s), Some(BranchRefreshState::Planned));
+    observe(&mut s, PUBLIC, PUSHED, PrState::Open);
+    assert_eq!((delivered_head(&s), accepted_and_authorized(&s)), (PUSHED.to_owned(), (true, true)));
 }

@@ -84,6 +84,6 @@ text = "New session: the history of the earlier one was deleted"
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 3
+started = 2
 running = 1
 sessions = 2

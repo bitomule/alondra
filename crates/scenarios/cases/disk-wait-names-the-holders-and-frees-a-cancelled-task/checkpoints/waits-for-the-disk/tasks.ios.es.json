@@ -67,6 +67,15 @@
                       "tone": "neutral"
                     }
                   ],
+                  "children": [
+                    {
+                      "depth": 0,
+                      "icon": "notice",
+                      "id": "activity",
+                      "struck": false,
+                      "title": "En marcha · trabajando"
+                    }
+                  ],
                   "depth": 2,
                   "icon": "mission",
                   "id": "t1",
@@ -117,6 +126,15 @@
                       "tone": "neutral"
                     }
                   ],
+                  "children": [
+                    {
+                      "depth": 0,
+                      "icon": "notice",
+                      "id": "activity",
+                      "struck": false,
+                      "title": "En marcha · trabajando"
+                    }
+                  ],
                   "depth": 2,
                   "icon": "mission",
                   "id": "t2",
@@ -165,6 +183,15 @@
                       },
                       "text": "desde las 09:00",
                       "tone": "neutral"
+                    }
+                  ],
+                  "children": [
+                    {
+                      "depth": 0,
+                      "icon": "notice",
+                      "id": "activity",
+                      "struck": false,
+                      "title": "En marcha · trabajando"
                     }
                   ],
                   "depth": 2,
@@ -244,7 +271,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "1.º de 1 · Disco · 19,5 GB libres de 21,0 GB necesarios · reservado por «Write the release notes» 4,0 GB, «Add the changelog» 4,0 GB y «Translate the guide» 4,0 GB · Write the release notes"
+                  "title": "En cola · espera sitio en disco · 1.º de 1 · Disco · 19,5 GB libres de 21,0 GB necesarios · reservado por «Write the release notes» 4,0 GB, «Add the changelog» 4,0 GB y «Translate the guide» 4,0 GB · Write the release notes"
                 }
               ],
               "depth": 1,
@@ -265,9 +292,9 @@
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:waiting",
+          "id": "block:queued",
           "struck": false,
-          "title": "En espera",
+          "title": "En cola",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -282,7 +309,14 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completadas"
+      "title": "Entregadas"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Canceladas"
     }
   ],
   "service": {
@@ -319,17 +353,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 1
       }
     ],

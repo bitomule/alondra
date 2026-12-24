@@ -13,6 +13,13 @@ final class ConnectionIndicatorsTests: XCTestCase {
         .unreachable(.macChangedIdentity), .unreachable(.localNetworkDenied), .unreachable(.unexpected),
     ]
 
+    func testAScreenWithNoDataOnlySaysItConnectsWhileTheMacHasNotAnswered() {
+        for state in Self.states {
+            let shown = ConnectionIndicators(state, hasSavedData: false)
+            XCTAssertEqual(shown.wait, state.isConnected ? .data : .mac, "\(state)")
+        }
+    }
+
     func testNoStateShowsTwoThingsAtOnce() {
         for state in Self.states {
             for hasSavedData in [true, false] {

@@ -28,7 +28,7 @@ fn state_with(problem: &StartProblem) -> DomainState {
     state
 }
 
-// spec: problem-cards.language/no-surface-keeps-english
+// spec: problem-cards/language/no-surface-keeps-english [unit]
 #[test]
 fn a_start_problem_reads_in_spanish_on_every_surface() {
     let mut failures = vec![];
@@ -59,7 +59,7 @@ fn a_start_problem_reads_in_spanish_on_every_surface() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-// spec: problem-cards.language/no-surface-keeps-english
+// spec: problem-cards/language/no-surface-keeps-english [unit]
 #[test]
 fn no_screen_shows_the_english_words_of_a_start_problem_in_spanish() {
     let mut failures = vec![];
@@ -82,7 +82,7 @@ fn no_screen_shows_the_english_words_of_a_start_problem_in_spanish() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-// spec: problem-cards.language/stopped-session-card
+// spec: problem-cards/language/stopped-session-card [unit]
 #[test]
 fn a_task_whose_session_could_not_be_resumed_reads_in_the_readers_language() {
     let state = system_fixture(SystemCardKind::HostLost);
@@ -97,7 +97,7 @@ fn a_task_whose_session_could_not_be_resumed_reads_in_the_readers_language() {
     }
 }
 
-// spec: problem-cards.language/validator-does-not-start-card
+// spec: problem-cards/language/validator-does-not-start-card [unit]
 #[test]
 fn a_validator_that_does_not_start_reads_in_the_readers_language() {
     let state = state_with(&StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() });
@@ -107,11 +107,3 @@ fn a_validator_that_does_not_start_reads_in_the_readers_language() {
     assert_eq!(card_of(&english).title, "The validator of “Publicar la versión” does not start");
 }
 
-const PROBLEM_CARDS_BOUNDARY: &str = include_str!("../../../specs/problem-cards/boundary.toml");
-
-// spec: problem-cards.boundary/depends-on-no-component
-#[test]
-fn the_problem_cards_depend_on_no_other_component() {
-    let listed: Vec<&str> = PROBLEM_CARDS_BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"], "the problem cards");
-}

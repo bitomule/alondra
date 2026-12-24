@@ -1,7 +1,7 @@
 //! The editor of a node of the map, drawn inside the map: the tree stays on the left and the right
 //! side says where the node lives, explains its spec and holds the fields of its form. A scenario's
 //! steps are rows in the lanes the map shows them in, so no Gherkin keyword is ever typed.
-use super::draw::{ACCENT, DIM, SOFT};
+use super::palette::{ACCENT, DIM, TEXT};
 use super::input::TextInput;
 use super::md::{self, str_width, Block, Kind};
 use alondra_view_model::{Field, FieldKind, Form, Item, MapBlock, MapKind, MapNode, SheetLaneKind, SpecMap, View};
@@ -425,7 +425,7 @@ pub fn draw(f: &mut Frame, editor: &mut Editor, map: &SpecMap, area: Rect) {
         for block in md::parse(&text) {
             lines.extend(md::render(&[block], width.saturating_sub(1)).lines.into_iter().map(|line| {
                 let mut spans = vec![Span::raw(" ")];
-                spans.extend(line.spans.into_iter().map(|span| Span::styled(span.content, Style::new().fg(SOFT))));
+                spans.extend(line.spans.into_iter().map(|span| Span::styled(span.content, Style::new().fg(TEXT))));
                 Line::from(spans)
             }));
         }

@@ -21,7 +21,7 @@ FINDING = re.compile(r"^finding:[A-Z]-\d{2}$|^finding:codex-mcp-denial$")
 
 SCANNED = {
     "rust": ["crates"],
-    "ts": ["agent-host", "plugin/hooks", "web/app"],
+    "ts": ["agent-host", "plugin/hooks"],
     "swift": ["apple"],
 }
 EXTENSIONS = {"rust": (".rs",), "ts": (".ts", ".tsx", ".mts", ".mjs"), "swift": (".swift",)}
@@ -310,7 +310,7 @@ def report(root):
     for m in new:
         problems.append(
             f"{m.path}:{m.line}: [{m.pattern}] {m.text}\n"
-            "    A control decision must not read prose (AGENTS.md, Code). Decide on a typed signal;"
+            "    A control decision must not read prose (docs/agents/code.md). Decide on a typed signal;"
             " if the line only displays, logs or parses a documented format, add it to"
             f" {ALLOWLIST} with its category and reason."
         )

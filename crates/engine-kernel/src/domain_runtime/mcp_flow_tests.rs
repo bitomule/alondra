@@ -194,7 +194,7 @@ fn existing_mcp_producers_cover_pr_document_and_answer_and_only_the_users_accept
     fixture.end_node("answer-task");
     let state = fixture.runtime.state().unwrap();
     assert_eq!(state.tasks[&"answer-task".into()].state, TaskState::Done);
-    assert!(state.interactions.contains_key(&"question-1".into()));
+    assert!(state.with_details_of([&"answer-task".into()]).unwrap().interactions.contains_key(&"question-1".into()));
 }
 
 fn decision(id: &str, task: &str, options: Value) -> Value {

@@ -1,3 +1,4 @@
+// implements: antigravity
 //! An Antigravity account: how it reaches Google (its access), the environment every `agy` process
 //! of the account starts with, the command that signs it in, and what Alondra reads from `agy`: its
 //! version, its model catalog and its usage. The default account is `agy`'s own (`~/.gemini` and
@@ -13,8 +14,13 @@ use crate::model_selection::CatalogModel;
 
 /// The oldest `agy` with `session/resume`, per-session thinking levels and the ACP sign-in.
 pub const MINIMUM_VERSION: Version = Version(1, 5, 12);
-/// The name `agy acp` gives itself in `initialize`.
-pub const AGENT_NAME: &str = "Antigravity ACP Server";
+/// Whether the name `agy acp` gives itself in `initialize` is agy's: it holds "antigravity" in any
+/// case. agy has called itself "Antigravity ACP Server" and "antigravity-acp"; the Antigravity host
+/// accepts it by the same rule (`fixtures/antigravity-agents.json` holds the names both are tested
+/// against).
+pub fn names_antigravity(name: &str) -> bool {
+    name.to_lowercase().contains("antigravity")
+}
 /// The ACP protocol version Alondra speaks.
 pub const PROTOCOL_VERSION: u64 = 1;
 /// The JSON-RPC code ACP answers a session with when the account is not signed in.
@@ -259,6 +265,8 @@ pub fn launch(inherited: &BTreeMap<String, String>, user_home: &Path, settings: 
         }
         Access::CloudProject => {
             project(&mut environment);
+            // agy's `agent-platform` sign-in refuses without the project itself, not only its quota project.
+            if let Some(project) = &settings.project { environment.insert("GOOGLE_CLOUD_PROJECT".into(), project.clone()); }
             match key {
                 Some(key) => { environment.insert("GOOGLE_API_KEY".into(), key.to_owned()); }
                 None => {
@@ -336,11 +344,6 @@ pub fn effort_of(level: &str) -> String {
         "extra" => "xhigh".into(),
         other => other.into(),
     }
-}
-
-/// The thinking level of `offered` that runs `effort`: its own id, or `extra` for `xhigh`.
-pub fn level_for<'a>(effort: &str, offered: &'a [String]) -> Option<&'a str> {
-    offered.iter().map(String::as_str).find(|level| *level == effort || effort_of(level) == effort)
 }
 
 /// One `select` option of an ACP session (`configOptions`): its current value and the values it

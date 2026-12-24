@@ -31,7 +31,7 @@ fn fails_at(text: &str, code: Code, needle: &str) {
     assert_eq!(found.line, line_of(text, needle), "{found:#?}");
 }
 
-// spec: spec-engine.reference/reads-sections
+// spec: spec-engine/reference/reads-sections [unit]
 #[test]
 fn reads_each_section_with_what_it_explains() {
     let loaded = project(&with_document(TWO_SECTIONS));
@@ -56,7 +56,7 @@ fn reads_each_section_with_what_it_explains() {
     assert!(money.text.contains("Every movement is kept in the ledger."), "{:?}", money.text);
 }
 
-// spec: spec-engine.reference/text-before-the-first-section-is-free
+// spec: spec-engine/reference/text-before-the-first-section-is-free [unit]
 #[test]
 fn text_before_the_first_section_belongs_to_none() {
     let text = format!("{}An introduction that explains nothing.\n{}", "# Billing\n\n", &OVERVIEW["# Billing\n".len()..]);
@@ -66,14 +66,14 @@ fn text_before_the_first_section_belongs_to_none() {
     assert!(!loaded.sections()[0].text.contains("An introduction"), "{:?}", loaded.sections()[0].text);
 }
 
-// spec: spec-engine.reference/section-without-comment-is-a-problem
+// spec: spec-engine/reference/section-without-comment-is-a-problem [unit]
 #[test]
 fn a_section_without_its_comment_is_refused_at_the_heading() {
     let text = "# Billing\n\n## How refunds work\n\nA refund returns what the customer paid.\n";
     fails_at(text, Code::SectionExplainsNothing, "## How refunds work");
 }
 
-// spec: spec-engine.reference/malformed-comment-is-a-problem
+// spec: spec-engine/reference/malformed-comment-is-a-problem [unit]
 #[test]
 fn a_comment_after_the_heading_that_is_not_a_section_comment_is_refused_at_the_comment() {
     for comment in [
@@ -86,7 +86,7 @@ fn a_comment_after_the_heading_that_is_not_a_section_comment_is_refused_at_the_c
     }
 }
 
-// spec: spec-engine.reference/oversized-document-is-a-problem
+// spec: spec-engine/reference/oversized-document-is-a-problem [unit]
 #[test]
 fn a_document_beyond_the_size_limit_is_refused() {
     assert_eq!(project(&with_document(&padded(OVERVIEW, 'x', 262_144))).sections().len(), 1);
@@ -97,14 +97,14 @@ fn a_document_beyond_the_size_limit_is_refused() {
     assert_eq!(found.path, OVERVIEW_PATH);
 }
 
-// spec: spec-engine.reference/empty-explains-is-a-problem
+// spec: spec-engine/reference/empty-explains-is-a-problem [unit]
 #[test]
 fn a_section_that_explains_an_empty_list_is_refused_at_the_comment() {
     let text = "## How refunds work\n<!-- section: billing.overview explains: -->\n\nA refund returns what the customer paid.\n";
     fails_at(text, Code::SectionExplainsNothing, "<!-- section:");
 }
 
-// spec: spec-engine.reference/unknown-target-is-a-problem
+// spec: spec-engine/reference/unknown-target-is-a-problem [unit]
 #[test]
 fn a_section_that_explains_something_missing_is_refused_at_the_comment() {
     for target in ["billing.gone", "boundary:gone", "decision:gone"] {
@@ -117,7 +117,7 @@ fn a_section_that_explains_something_missing_is_refused_at_the_comment() {
     assert_eq!(Code::UnknownReferenceTarget.as_str(), "unknown_reference_target");
 }
 
-// spec: spec-engine.reference/duplicate-section-is-a-problem
+// spec: spec-engine/reference/duplicate-section-is-a-problem [unit]
 #[test]
 fn two_sections_with_one_id_are_refused_in_the_second_document() {
     let tree = with_document(OVERVIEW).with("docs/reference/billing-faq.md", OVERVIEW);
@@ -128,7 +128,7 @@ fn two_sections_with_one_id_are_refused_in_the_second_document() {
     assert_eq!(found.path, OVERVIEW_PATH);
 }
 
-// spec: spec-engine.reference/section-follows-what-it-explains
+// spec: spec-engine/reference/section-follows-what-it-explains [unit]
 #[test]
 fn a_section_goes_stale_when_anything_it_explains_changes() {
     let changes: [(&str, &str, &str); 4] = [
@@ -148,7 +148,7 @@ fn a_section_goes_stale_when_anything_it_explains_changes() {
     }
 }
 
-// spec: spec-engine.reference/section-ignores-what-it-does-not-explain
+// spec: spec-engine/reference/section-ignores-what-it-does-not-explain [unit]
 #[test]
 fn a_section_stays_valid_when_a_spec_it_does_not_explain_changes() {
     let invoices = "@spec:billing.invoices\nFeature: Invoices\n\n  @id:sent\n  Scenario: An invoice is sent\n    Given a paid order\n    Then an invoice is sent\n";
@@ -163,7 +163,7 @@ fn a_section_stays_valid_when_a_spec_it_does_not_explain_changes() {
     assert_eq!(state(&project(&tree).report(None), "billing.overview", Kind::Reference), State::Valid);
 }
 
-// spec: spec-engine.reference/reference-off-reads-no-file
+// spec: spec-engine/reference/reference-off-reads-no-file [unit]
 #[test]
 fn with_reference_off_no_document_is_read_and_no_section_is_listed() {
     let tree = billing()

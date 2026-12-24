@@ -1,0 +1,86 @@
+# implements: task-flow
+name = "the user's answer to a node's permission card reaches the node at once with no slot free, and a restart that takes over its host changes nothing"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Remove the old secrets from the shared folder"
+task = "t1"
+title = "Remove the old secrets"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t1"
+files = ["src/a.rs"]
+outside_link = "shared"
+
+[[step]]
+do = "permission"
+task = "t1"
+request = "through-link"
+command = "rm shared/secret"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "permission-asked"
+screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "answered"
+task = "t1"
+request = "through-link"
+answer = "none"
+
+[[step]]
+do = "node_limit"
+count = 0
+
+[[step]]
+do = "answer"
+card = "decision-t1"
+option = "allow"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "answer-goes-on-with-no-slot-free"
+screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "answered"
+task = "t1"
+request = "through-link"
+answer = "allow"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "after-a-restart"
+screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "answered"
+task = "t1"
+request = "through-link"
+answer = "allow"

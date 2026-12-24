@@ -66,6 +66,31 @@ extension WindowSnapshotTests {
                 .diffing.diff(settled, late),
             "a layout pass after the host left the screen moved the bar or the content")
     }
+
+    /// The clear button of a search field that holds text animates in on the render server's clock, so
+    /// a capture reached late drew it where one reached at once did not. A capture that waits for the
+    /// animation must equal one that does not.
+    func test_aSearchFieldWithTextDrawsTheSameHoweverLateTheCaptureIsReached() throws {
+        var state = IssuePickerFeature.State(selected: "")
+        state.query = "https://github.com/me/Other/issues/3"
+        state.loading = false
+        let document = try SampleViews.document("issue-picker")
+        state.rows = document.sections.flatMap(\.items).compactMap { if case .row(let row) = $0 { row } else { nil } }
+        let store = Store(initialState: state) { EmptyReducer<IssuePickerFeature.State, IssuePickerFeature.Action>() }
+        let traits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: .light), UITraitCollection(displayScale: 1)])
+        func draw(waiting: TimeInterval) -> UIImage {
+            drawInKeyWindow(
+                screen(.light) { ScreenFrame(height: 700) { IssuePickerView(store: store) } },
+                size: nil, traits: traits,
+                drawn: { _ in RunLoop.main.run(until: Date(timeIntervalSinceNow: waiting)) })
+        }
+        let atOnce = draw(waiting: 0)
+        let late = draw(waiting: 1)
+        XCTAssertNil(
+            Snapshotting<UIImage, UIImage>.image(precision: 1, perceptualPrecision: 1, scale: traits.displayScale)
+                .diffing.diff(atOnce, late),
+            "the search field's clear button was drawn differently by a capture that came later")
+    }
 }
 
 private struct LateLayoutScreen: View {

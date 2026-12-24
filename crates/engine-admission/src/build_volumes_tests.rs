@@ -70,7 +70,7 @@ fn build_disk_hold(free: u64, via: &str) -> Hold {
     Hold::BuildDisk { free, needed: 5 * GB, name: "Build".into(), via: via.into() }
 }
 
-// spec: disk-gate.build-volumes/volume-of-a-task-folder
+// spec: disk-gate/build-volumes/volume-of-a-task-folder [unit]
 #[test]
 fn a_task_waits_when_a_folder_it_writes_to_is_on_a_low_volume() {
     for source in ["the checkout", "the worktree of another open task", "the chosen worktrees folder"] {
@@ -96,7 +96,7 @@ fn a_task_waits_when_a_folder_it_writes_to_is_on_a_low_volume() {
     }
 }
 
-// spec: disk-gate.build-volumes/volume-a-link-leads-to
+// spec: disk-gate/build-volumes/volume-a-link-leads-to [unit]
 #[test]
 fn a_task_waits_when_a_link_of_its_checkout_leads_to_a_low_volume() {
     let (_home, domain, disks) = world();
@@ -105,13 +105,13 @@ fn a_task_waits_when_a_link_of_its_checkout_leads_to_a_low_volume() {
     assert_eq!(ask(&domain, "echo", SAMPLE), Err(build_disk_hold(32 * MB, "/code/app/.bazel-links/bazel-out")));
     let state = domain.state().unwrap();
     let hold = ask(&domain, "echo", SAMPLE).unwrap_err();
-    assert_eq!(hold_line(&state, 1, "echo", TaskPriority::Normal, &hold, &[], &[], 0).unwrap(),
+    assert_eq!(hold_line(&state, 1, "echo", TaskPriority::Normal, &hold, None, &[], &[], 0).unwrap(),
         "the admission gate holds 1 waiting (next echo, Normal): the disk “Build” has no room for one more build: 32 MB free of 5.0 GB needed, reached through /code/app/.bazel-links/bazel-out");
     assert_eq!(queued_text(&*domain, &"echo".into(), SAMPLE),
         "It waits in the queue, 1 of 1: the disk “Build” has no room for one more build (32 MB free of 5.0 GB needed, reached through /code/app/.bazel-links/bazel-out). Alondra starts it by itself when its turn comes; you do not need to launch it again.");
 }
 
-// spec: disk-gate.build-volumes/other-projects-go-ahead
+// spec: disk-gate/build-volumes/other-projects-go-ahead [unit]
 #[test]
 fn a_task_that_does_not_write_to_the_low_volume_goes_ahead_of_the_one_that_does() {
     let (_home, domain, _disks) = world();
@@ -127,7 +127,7 @@ fn a_task_that_does_not_write_to_the_low_volume_goes_ahead_of_the_one_that_does(
     assert_eq!(ask(&domain, "foxtrot", SAMPLE), Ok(()));
 }
 
-// spec: disk-gate.build-volumes/running-nodes-go-on
+// spec: disk-gate/build-volumes/running-nodes-go-on [unit]
 #[test]
 fn a_low_build_volume_holds_no_turn_of_a_node_at_work() {
     let (_home, domain, _disks) = world();
@@ -149,7 +149,8 @@ fn wants_another_turn(domain: &DomainRuntime, id: &str) {
     run(domain, Actor::System, Command::TellNode { task_id: id.into(), text: "Go on".into(), from_user: false, answers: None });
 }
 
-// spec: disk-gate.build-volumes/recovery-needs-margin
+// spec: disk-gate/build-volumes/recovery-needs-margin [unit]
+// spec: disk-gate/build-volumes/recovery-needs-margin-2 [unit]
 #[test]
 fn a_volume_that_was_low_needs_margin_to_count_as_having_room() {
     let (_home, domain, disks) = world();
@@ -163,7 +164,7 @@ fn a_volume_that_was_low_needs_margin_to_count_as_having_room() {
     assert_eq!(ask(&domain, "echo", 3 * SAMPLE), Ok(()));
 }
 
-// spec: disk-gate.build-volumes/unreadable-volume-never-holds
+// spec: disk-gate/build-volumes/unreadable-volume-never-holds [unit]
 #[test]
 fn a_volume_that_stops_being_readable_stops_holding() {
     let (_home, domain, disks) = world();
@@ -187,7 +188,8 @@ fn comes_back(domain: &DomainRuntime, id: &str, now: Millis) -> Result<(), Hold>
     domain.admission().ask(domain, Waiting { key: Key::Resume(format!("agent-{id}")), priority: TaskPriority::Normal, resuming: true, since: 2 * SAMPLE }, now)
 }
 
-// spec: disk-gate.build-volumes/named-path-keeps-the-node-waiting
+// spec: disk-gate/build-volumes/named-path-keeps-the-node-waiting [unit]
+// spec: disk-gate/build-volumes/named-path-keeps-the-node-waiting-2 [unit]
 #[test]
 fn a_node_comes_back_only_once_the_volume_of_the_path_it_named_has_room() {
     let (_home, domain, disks) = world();
@@ -205,7 +207,25 @@ fn a_node_comes_back_only_once_the_volume_of_the_path_it_named_has_room() {
     assert_eq!(comes_back(&domain, "echo", 4 * SAMPLE), Ok(()));
 }
 
-// spec: disk-gate.build-volumes/named-path-lasts-as-its-task
+// spec: disk-gate/build-volumes/named-path-keeps-the-node-waiting [unit]
+// spec: disk-gate/build-volumes/named-path-keeps-the-node-waiting-2 [unit]
+#[test]
+fn a_node_that_named_a_path_of_a_volume_that_is_not_mounted_keeps_waiting_until_it_is_back() {
+    let (_home, domain, disks) = world();
+    disks.unmount("/Volumes/External");
+    echo(&domain, "/code/app");
+    node_waits_naming(&domain, "echo", "/Volumes/External/bazel/0123");
+    read_the_mac(&domain, 3 * SAMPLE);
+    let absent = Hold::BuildDisk { free: 0, needed: 5 * GB, name: "External".into(), via: "/Volumes/External/bazel/0123".into() };
+    assert_eq!(comes_back(&domain, "echo", 3 * SAMPLE), Err(absent), "the Mac's own disk has room, the absent volume none");
+    disks.set_volume("/Volumes/External", space(200 * GB));
+    disks.mount("/Volumes/External");
+    read_the_mac(&domain, 4 * SAMPLE);
+    assert_eq!(comes_back(&domain, "echo", 4 * SAMPLE), Ok(()));
+}
+
+// spec: disk-gate/build-volumes/named-path-lasts-as-its-task [unit]
+// spec: disk-gate/build-volumes/named-path-lasts-as-its-task-2 [unit]
 #[test]
 fn the_path_a_node_named_is_watched_until_its_task_ends_also_after_a_restart() {
     let (home, domain, _disks) = world();
@@ -227,7 +247,7 @@ fn the_path_a_node_named_is_watched_until_its_task_ends_also_after_a_restart() {
     assert_eq!(watched(&restarted()), Vec::<String>::new(), "forgotten with its task");
 }
 
-// spec: disk-gate.build-volumes/launch-refusal-names-the-volume
+// spec: disk-gate/build-volumes/launch-refusal-names-the-volume [unit]
 #[test]
 fn a_launch_into_a_folder_with_a_low_build_volume_is_refused_by_name() {
     let (_home, domain, disks) = world();
@@ -236,7 +256,8 @@ fn a_launch_into_a_folder_with_a_low_build_volume_is_refused_by_name() {
         Some("The disk “Build” is nearly full (32 MB free, reached through /code/app/output): Alondra starts no node that writes there until there is space again"));
 }
 
-// spec: disk-gate.build-volumes/reads-each-folder-once-per-reading
+// spec: disk-gate/build-volumes/reads-each-folder-once-per-reading [unit]
+// spec: disk-gate/build-volumes/reads-each-folder-once-per-reading-2 [unit]
 #[test]
 fn the_links_of_each_folder_are_read_once_between_two_readings_of_the_mac() {
     let (_home, domain, disks) = world();
@@ -261,7 +282,7 @@ fn low(name: &str, free: u64) -> crate::build_volumes::LowVolume {
     crate::build_volumes::LowVolume { name: volume.name(), mount: volume.mount, via: "/code/app".into(), space: volume.space }
 }
 
-// spec: disk-gate.build-volume-shown/bar-shows-the-low-volume
+// spec: disk-gate/build-volume-shown/bar-shows-the-low-volume [unit]
 #[test]
 fn the_disk_bar_reads_the_low_volume_as_nearly_full() {
     for (lang, text) in [(Lang::En, "32 MB free on “Build”"), (Lang::Es, "32 MB libres en «Build»")] {
@@ -271,13 +292,13 @@ fn the_disk_bar_reads_the_low_volume_as_nearly_full() {
     }
 }
 
-// spec: disk-gate.build-volume-shown/bar-shows-the-fullest-of-several
+// spec: disk-gate/build-volume-shown/bar-shows-the-fullest-of-several [unit]
 #[test]
 fn with_several_low_volumes_the_bar_names_the_one_with_least_free() {
     assert_eq!(disk_bar(&[low("Work", GB), low("Build", 32 * MB)], Lang::En).unwrap().text, "32 MB free on “Build”");
 }
 
-// spec: disk-gate.build-volume-shown/bar-unchanged-with-room
+// spec: disk-gate/build-volume-shown/bar-unchanged-with-room [unit]
 #[test]
 fn with_every_build_volume_with_room_there_is_no_bar_of_its_own() {
     let (_home, domain, disks) = world();

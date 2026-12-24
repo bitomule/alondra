@@ -1,3 +1,4 @@
+// implements: task-close
 use super::*;
 
 impl TaskLifecycle {
@@ -101,7 +102,13 @@ impl TaskLifecycle {
                 stamp,
                 cursor,
                 fact,
-            } => self.runtime_fact(stamp, cursor, fact)?,
+            } => {
+                let starts_a_turn = matches!(fact, RuntimeFact::TurnStarted { .. });
+                self.runtime_fact(stamp, cursor, fact)?;
+                if starts_a_turn && let State::Delivered(delivered) = &mut self.state {
+                    delivered.worked_since = true;
+                }
+            }
             Event::Ask { card } => {
                 valid_id(&card.0)?;
                 self.wait_on_card(card, WaitReason::Question, Owner::User)?;
@@ -137,7 +144,7 @@ impl TaskLifecycle {
             Event::SettleHandoff { card, resend, unheard_card } => self.settle_handoff(card, resend, unheard_card)?,
             Event::Discard { card, unheard_card, stalled } => self.discard(card, unheard_card, unheard_owner(stalled))?,
             Event::AwaitEnded { unheard_card, wake, stalled } => self.await_ended(unheard_card, wake, unheard_owner(stalled))?,
-            Event::Unfinished { unheard_card, wake } => self.unfinished(unheard_card, wake)?,
+            Event::Unfinished { unheard_card, wake, stalled } => self.unfinished(unheard_card, wake, unheard_owner(stalled))?,
             Event::ResendUntaken { input, resend } => self.resend(&input, resend)?,
             Event::ResendDoubtful { input, resend } => {
                 self.resend(&input, resend)?;
@@ -225,8 +232,14 @@ impl TaskLifecycle {
                 if !self.can_release_host() {
                     return Err(Refusal::InvalidState);
                 }
-                self.session_mut().ok_or(Refusal::InvalidState)?.host_released = true;
+                let work_ended_with_the_host = self.leaves_work_running();
+                let execution = self.session_mut().ok_or(Refusal::InvalidState)?;
+                execution.host_released = true;
+                if work_ended_with_the_host {
+                    execution.activity = Activity::Resting;
+                }
             }
+            Event::CommandsStopped { .. } => {}
             Event::HostRetaken => {
                 if !self.host_released() {
                     return Err(Refusal::InvalidState);
@@ -284,6 +297,7 @@ impl TaskLifecycle {
                     gate,
                     decisions,
                     session,
+                    worked_since: false,
                 });
             }
             Event::Accept { delivery, merge } => {
@@ -469,6 +483,7 @@ impl TaskLifecycle {
                         gate: delivered.gate.clone(),
                         decisions: cards,
                         session: Session::Absent(Inputs::one(input)),
+                        worked_since: delivered.worked_since,
                     })
                 } else if let Some(tasks) = dependencies {
                     State::InProgress(Progress::Dependency {
@@ -562,6 +577,8 @@ impl TaskLifecycle {
                     *stop = TurnStop::ForceRequested;
                 }
             }
+            Event::EvidenceUnapplied { .. } => self.evidence_unapplied()?,
+            Event::Contradicted { contradiction, recovery } => self.contradicted(contradiction, recovery)?,
             Event::Compact { input } => {
                 if self
                     .cards()
@@ -923,7 +940,7 @@ impl TaskLifecycle {
         Ok(())
     }
 
-    fn unfinished(&mut self, unheard: InteractionId, wake: Option<InputId>) -> Result<(), Refusal> {
+    fn unfinished(&mut self, unheard: InteractionId, wake: Option<InputId>, owner: Owner) -> Result<(), Refusal> {
         valid_id(&unheard.0)?;
         let wake = wake.filter(|input| !self.settled.contains(input) && !self.is_pending(input) && self.may_wake());
         let State::Delivered(delivered) = &mut self.state else {
@@ -941,7 +958,7 @@ impl TaskLifecycle {
         match &wake {
             Some(input) => queue_input(execution, input.clone())?,
             None => {
-                delivered.decisions.insert(unheard.clone(), Card { id: unheard, reason: WaitReason::Unheard, owner: Owner::Orchestrator, callback: None });
+                delivered.decisions.insert(unheard.clone(), Card { id: unheard, reason: WaitReason::Unheard, owner, callback: None });
             }
         }
         if let Some(input) = wake {
@@ -1237,6 +1254,7 @@ impl TaskLifecycle {
                 gate: delivered.gate.clone(),
                 decisions: delivered.decisions.clone(),
                 session: Session::Absent(pending),
+                worked_since: delivered.worked_since,
             }),
             _ => return Err(Refusal::InvalidState),
         };

@@ -37,10 +37,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "host-lost-t1-16",
+          "id": "host-lost-t1-<revision>",
           "kind": "problem",
           "link": {
-            "key": "card:host-lost-t1-16",
+            "key": "card:host-lost-t1-<revision>",
             "kind": "view"
           },
           "meta": "Alondra",
@@ -74,7 +74,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "ans:host-lost-t1-16@<revision>",
+              "id": "ans:host-lost-t1-<revision>@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -90,7 +90,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "ans:host-lost-t1-16@<revision>",
+              "id": "ans:host-lost-t1-<revision>@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -130,10 +130,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "host-lost-t1-16",
+          "id": "host-lost-t1-<revision>",
           "kind": "problem",
           "link": {
-            "key": "card:host-lost-t1-16",
+            "key": "card:host-lost-t1-<revision>",
             "kind": "view"
           },
           "meta": "Alondra",
@@ -141,7 +141,7 @@
           "reply": {
             "attachments": true,
             "enabled": true,
-            "id": "reply:host-lost-t1-16@<revision>",
+            "id": "reply:host-lost-t1-<revision>@<revision>",
             "input": {
               "kind": "text",
               "multiline": true,
@@ -210,17 +210,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

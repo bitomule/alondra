@@ -6,6 +6,7 @@ Where it disagrees with a spec, the spec wins. To turn specs on in a project of 
 [the guide](../enable-specs.md).
 
 ## What is guaranteed
+<!-- implements: task-flow -->
 
 The guarantee reaches as far as a scenario with a test reaches, whatever the test measures:
 behaviour, a performance budget, a concurrency rule.
@@ -250,25 +251,51 @@ before the first `##` belongs to no section.
 ### The ledger
 
 ```
-specs/ledger/<component>/suites/<suite>.toml               inputs = "sha256:…"
-specs/ledger/<component>/scenarios/<spec>/<scenario>.toml  [adequate] and [judged]
-specs/ledger/reference/<section>.toml                      [reference]
+specs/ledger/<component>/suites/<suite>.toml               inputs = ["sha256:…", …]
+specs/ledger/<component>/scenarios/<spec>/<scenario>.toml  [[adequate]] and [[judged]] records
+specs/ledger/reference/<section>.toml                      [[reference]] records
 ```
 
 ```toml
-[adequate]
+[[adequate]]
 inputs = "sha256:…"
 verdict = "met"
 
-[judged]
+[[adequate]]
+inputs = "sha256:…"
+verdict = "unmet"
+
+[[judged]]
 inputs = "sha256:…"
 verdict = "met"
 evidence = ["sha256:…"]
 ```
 
-Tables are written in the order adequate, judged, with a blank line between them; `evidence` only
-when there is some. No other key is accepted. A `[judged]` table of a scenario tagged
-`@judged:capture` or `@judged:video` with no `evidence` is refused with `evidence_required`.
+An entry keeps the last 8 fingerprints it was validated at for each kind, newest first
+(`docs/decisions/ledger-entries-keep-recent-fingerprints.md`). A suite lists them in `inputs`; a
+scenario or a reference section keeps one record per fingerprint, each with its own verdict and
+evidence. Recording again puts the new fingerprint first, drops a record at the same fingerprint
+and, past 8, the oldest. Records are written adequate first, then judged, with a blank line
+between them; `evidence` only when there is some. No other key is accepted, and neither 9
+fingerprints nor the same fingerprint twice for one kind. A `[[judged]]` record of a scenario
+tagged `@judged:capture` or `@judged:video` with no `evidence` is refused with `evidence_required`.
+
+Format 1 wrote one fingerprint per kind: `inputs = "sha256:…"` for a suite and a single `[adequate]`,
+`[judged]` or `[reference]` table. It still reads, as an entry holding that one fingerprint, and the
+next recording writes format 2. The fixtures of both formats are in
+`crates/spec-engine/fixtures/ledger/`.
+
+Two versions of an entry join (`join_entries`): for each kind, the newest fingerprint of each side
+in turn, ours first, each once, keeping 8; where both sides recorded one fingerprint with
+different verdicts, `unmet` wins. A side that cannot be read is refused with `invalid_ledger`.
+Joining certifies nothing about the merged tree: an entry that holds neither side's fingerprint
+of the merged files is stale.
+
+`.gitattributes` declares `specs/ledger/** merge=alondra-ledger`, and `make ledger-merge-driver`
+registers that driver in the clone's git configuration as `<program> spec merge-ledger %O %A %B %P`
+(`alondra spec register-merge-driver <program>`, which refuses a program that does not exist or does
+not answer `spec merge-ledger`; `alondra doctor` warns when the registered one is gone),
+so a merge on the machine never stops on the ledger. A merge done by the code host does not run it.
 
 ## Fingerprints
 
@@ -279,7 +306,7 @@ that nothing but the inputs below can change it:
 |---|---|
 | Component | The path and the content hash of every listed file that matches `owns` or `inputs`, in path order, then the fingerprint of every component in `depends_on`, in id order |
 | Suite | The component, the suite id, its arguments, each of its `tests` patterns, and the path and content hash of every listed file that matches one of them, in path order |
-| Adequate | The canonical text of the scenario, the title, description and background of its spec, the path and content hash of every diagram and mockup of the feature and of the scenario, and the path and content hash of every test file that declares it |
+| Adequate | The canonical text of the scenario, the title, description and background of its spec, the path and content hash of every diagram and mockup of the feature and of the scenario, and, for each test that declares it, its path and the hash of the test's own text (the lines under its marker, its declaration and its body), or the content hash of its whole file when the engine names no test under the marker. An entry recorded at the fingerprint that takes the whole file of every declaring test also counts, until one of those files changes |
 | Judged | The canonical text of the scenario, the path and content hash of every diagram and mockup of the scenario and, with `@evidence`, the path and content hash of every listed file that matches it; without it, the component |
 | Reference | The text of the section and, for everything it explains, the canonical text of the spec or the content hash of the boundary or decision file |
 
@@ -287,10 +314,10 @@ that nothing but the inputs below can change it:
 
 | State | Meaning |
 |---|---|
-| `valid` | Recorded with the current fingerprint and verdict `met` |
+| `valid` | The entry holds the current fingerprint, recorded with verdict `met` |
 | `missing` | Never recorded |
-| `stale` | Recorded with another fingerprint |
-| `unmet` | Recorded with the current fingerprint and verdict `unmet` |
+| `stale` | The entry holds only other fingerprints |
+| `unmet` | The entry holds the current fingerprint, recorded with verdict `unmet` |
 | `failed` | Test results were given and a test that declares the scenario did not pass: no case is that test, a case that is that test failed, had an error or was skipped, or the marker has no test name |
 | `uncovered` | No test declares the scenario and it is not a judgment |
 
@@ -305,19 +332,94 @@ otherwise. Problems are ordered by path, line and code.
 ## The command
 
 ```
-alondra spec validate [--json] [--junit <file>]      0 clean, 1 pending, 2 unreadable
-alondra spec run <component> [--suite <id>]         0 recorded, 1 a suite failed, 2 not runnable
+alondra spec validate [--json] [--junit <file>] [--why] [--base <commit>]   0 clean, 1 pending, 2 unreadable
+alondra spec replay <from>..<to> | --merge <ours> <theirs> [--json]
+alondra spec lint [--json] [--max-owned-files <n>] [--max-document-lines <n>] [--max-shared-inputs <n>]   0 read, 1 a line cited, 2 unreadable
+alondra spec run [<component> [--suite <id>]] [--commit]  0 recorded, 1 a suite failed, 2 not runnable
 alondra spec record <subject> --kind adequate|judged|reference --verdict met|unmet [--evidence <file>]...
 alondra spec list
 alondra spec packet <component>
+alondra spec merge-ledger <common> <ours> <theirs> <path>  0 joined into <ours>, 1 a side cannot be read
+alondra spec register-merge-driver <program>        0 registered, 1 the program does not answer `spec merge-ledger`
 ```
 
+In a project Probata reads, `validate` also lists each file changed since the checkout left `--base`
+(without it, the default branch of `origin`) that no spec covers, as an item of kind `file` in state
+`uncovered`. The delivery reads a commit with the same function (`crates/spec-cli/src/changed_files.rs`),
+so the command, continuous integration and the delivery name the same files.
+
 `validate` never runs a command, starts an agent or writes a file.
+
+### Why a validation is stale, and what each change re-opens
+
+The ledger keeps only fingerprints. To explain one, the command rebuilds the inputs behind it at a
+version git keeps and compares them with the current ones, opening a component whose fingerprint
+differs into the files that changed in it, through as many dependencies as it takes:
+
+- `validate --why` looks, for each stale validation, for the newest version whose fingerprint the
+  entry recorded: `HEAD`, then the last 20 commits that changed its ledger file. Under the item it
+  names each input that differs since then: its role (`owned`, `input`, `rest`, `dependency`,
+  `suite_test`, `scenario`, `test_function`, `evidence`, `section_text`, …), its name and the
+  component it came through. With `--json` the report gains `why`: subject, kind, `baseline` (the
+  commit, or `null` when none of those searched holds a recorded fingerprint) and `changes`.
+- `replay <from>..<to>` reads every commit of the range on the line of first parents from git,
+  without checking it out, and lists the validations whose fingerprint differs from the parent's.
+  `--merge <ours> <theirs>` compares the tree git would merge with each side; a validation that
+  differs from both is one neither side's validation covers. A commit whose specs, or whose
+  parent's, cannot be read is counted apart.
+
+A re-open is **direct** when the change touched what the validation is about, and **collateral**
+otherwise:
+
+| Validation | Direct when these change |
+|---|---|
+| Suite | its id or command, a `tests` pattern, a file a `tests` pattern matches |
+| Adequate | the scenario's text, its spec's background, its pictures, the text of a test that declares it (its whole file when the engine names no test under the marker) |
+| Judged | the scenario's text, its pictures, a file its `@evidence` pattern matches |
+| Reference | the section's text, a spec, boundary or decision it explains |
+
+A merge's re-open is direct only
+when it is direct against each side that holds the validation. Whether a scenario passes is counted
+as re-opened with the suites that hold its tests, direct when one of them was re-opened directly.
+
+### Where validations collide
+
+`lint` reads the specs offline and warns where a validation rests on more than it is about, so
+that work elsewhere re-opens it. Each warning is `path:line: rule: subject: message`; `--json`
+prints the limits and the findings. Warnings never fail it: it ends with 0, with 1 when it finds a
+`line_reference`, and with 2 when the
+specs cannot be read.
+
+| Rule | Warns about |
+|---|---|
+| `catch_all_suite` | each suite of a component that owns more files than `--max-owned-files` (300): every one of them re-opens it |
+| `shared_ownership` | files the `owns` of two or more components match, once for each set of owners |
+| `whole_component_judgment` | a judged scenario with no `@evidence` pattern, which rests on its whole component |
+| `whole_document` | a document (`.md`, `.markdown`, `.txt`, `.rst`, `.adoc`) longer than `--max-document-lines` (1000) that a component owns or names as an input whole |
+| `whole_component_dependency` | each `depends_on`, which rests on the whole of the other component |
+| `undeclared_global_input` | a file the `inputs` of `--max-shared-inputs` (3) or more components name |
+| `line_reference` | not a warning: a spec, or a document a component reads, that cites `file.ext` with a line number. Cite the file and the symbol |
+
+A suite whose tests assert that the whole ledger is validated is not detected: telling it apart
+needs the files a suite's tests read, which the specs do not declare yet.
 
 `run` executes each command of the plan without a shell, from the root of the repository, in a
 process group of its own. At its time limit every process of that group is stopped, and so is it
 when `alondra spec run` itself is interrupted. Its output is shown up to 8 MiB and dropped after
 that. Only a suite that ends well within its limit gets its ledger entry.
+
+Without a component, `run` runs every suite whose ledger entry is missing or stale, one command
+after another. Suites whose commands are exactly the same list of arguments share one run, with
+the longest time limit among them, and each takes that run's verdict and writes its own entry at
+its own fingerprint; commands that differ in any argument run apart, and nothing joins or rewrites
+a command (decision `same-command-runs-once`). It prints one line per suite,
+`<component>/<suite>: met` or `unmet`, and once per failing command the last 200 lines of what it
+printed. `alondra spec lint` warns with `same_command` about suites that share a command, so a
+project can give each test target one suite.
+
+`--commit` commits the ledger entries the run wrote, and only them, leaving anything else staged
+or changed as it was. When the branch's upstream is the branch of the same name on a remote, it
+pushes that commit there; with any other upstream, or none, the commit stays local.
 
 `run` and `record` write a ledger entry to a new file that then takes the place of the old one,
 and never through a link: when a folder on the way or the entry itself is a link, nothing is
@@ -389,6 +491,8 @@ section, the settings), and a level:
 Alondra reads the worktree with the proposal over it and refuses the call with every problem by
 file and line, so a proposal on a plan always reads clean. A proposal only changes `alondra.toml`
 and files under the specs folder (never its ledger), the decisions folder and the reference folder.
+A file the task already approved in a folder the settings no longer name can still be retired: the
+proposal carries it without text, and the user approves its removal like any other change.
 A decision the proposal adds reads as accepted, as approving the plan makes it, so a spec may cite
 it.
 
@@ -476,7 +580,7 @@ writes it and marks every decision it supersedes as superseded by it.
 
 A final delivery is refused with `specs_differ` when the branch holds a spec file changed from
 where it leaves its base branch without the user's approval, or an approved one otherwise than
-approved (every file is compared by its bytes, so a mockup counts like a spec); reference prose is reviewed with the delivery and the ledger is the validation's. It is
+approved. A text file is compared by the change the task makes to it, using what it held before the proposal: Alondra merges that text, what the user approved and what the base branch holds now the way git merges lines, and the delivered file must be exactly the result, so a change of the base branch to other lines, however many times the task brings it in, needs no new approval (a base that already holds the approved change, or no longer holds a removed file, is no clash). Lines the base branch changed to something other than what was approved, or a file the task removes that the base branch changed, are refused as a clash, and a delivered file that differs from the result holds a change nobody approved; both name the file and its lines, and approving it again with an amendment keeps what the base branch holds then as the file's text before the proposal. A file that is not text, a mockup, is compared by its bytes. An approved file a commit holds exactly as its base does is refused only as missing: when the approved change still applies over the base and no pull request of the task, open, merged or closed, carries it. A task with no open pull request and one merged misses nothing. The refusal names the pull request of each file. Reference prose is reviewed with the delivery and the ledger is the validation's. A delivery is
 refused with `spec_settings_unreadable` when the settings cannot be read: a broken `alondra.toml`
 never turns specs off.
 
@@ -489,15 +593,16 @@ never turns specs off.
 ## Validation of a task
 
 In such a project the implementer of a task in stages never delivers work the engine still lists as
-not validated. A new agent, the validator, checks it, and Alondra counts only what that validator
-recorded, each at the fingerprint Alondra itself read of the commit it validates (M-LIFE-17 and
-M-LIFE-18 of `docs/architecture/state-machines.md`).
+not validated. A new agent, the validator, checks what the engine lists, each at the fingerprint
+Alondra itself read of the commit it validates, and the delivery counts what the ledger of the
+delivered commit holds valid (M-LIFE-17 and M-LIFE-18 of `docs/architecture/state-machines.md`).
 
 ### Ready for validation
 
 The implementer commits its work and calls `ready_for_validation`. Alondra reads that commit with
 the engine and opens a round with every item that is not `valid`, each with its fingerprint, and
-the files the branch changed outside the task's components. It is refused with
+the files the branch changed outside the task's components. The round lists all of them, however
+many the project has, and the task keeps the latest record of each. It is refused with
 `nothing_to_validate` when nothing is listed (the implementer then delivers as usual),
 `uncommitted_work` while the worktree holds changes no commit has, `specs_uncovered` while a
 scenario has no test and is no judgment, and `spec_change_pending` while a change of the specs waits.
@@ -506,7 +611,8 @@ scenario has no test and is no judgment, and `spec_change_pending` while a chang
 
 A new execution in the validator's role starts from what Alondra writes for it: the round's commit
 and items, and the `spec-validation` skill. It runs each suite (`alondra spec run`), judges each
-judgment (`alondra spec record`) and records each result with `record_validation`: subject, check
+judgment and records each result with `record_validation`, which also writes the ledger entry of
+each judgment into the validator's checkout: subject, check
 (`suite`, `adequate`, `judged`, `reference`), verdict (`met`, `unmet`, `incomplete`), the end of a
 run's output, a judgment's reasoning and, for `adequate`, the nearest wrong behaviour the tests
 would still accept. Only the validator records; Alondra fills the fingerprint itself.
@@ -519,7 +625,7 @@ again and commits its record before it delivers, or CI would find it pending:
 | The round holds | What follows |
 |---|---|
 | an item `unmet` | the work goes back to the implementer with the findings; the third round in a row asks the user: go on with the author's model, change the specs, or cancel |
-| only items it could not run | a new validator tries once more; then the user decides: validate again or cancel |
+| only items it could not run | a new validator tries once more; then an implementer takes the work with the findings, once; if a later round ends the same way, the user decides: validate again or cancel |
 
 What comes after a validated delivery (the user asks for changes, the pull request has conflicts)
 goes back to an implementer. A commit the pull request receives after the delivery withdraws it and
@@ -534,22 +640,57 @@ task without stages whose specs the user approved, is
 read on its commit before it reaches the user, within the time the delivery review gives git. A
 task without stages and without approved specs delivers as before, refused only by `specs_differ`
 when its branch changes a spec, boundary or decision. In a task without stages,
-`validation_required` tells its agent to call `ready_for_validation` and validate the work itself:
+`validation_required` tells its agent to call `ready_for_validation` and validate the work itself.
+That agent may call it before its first delivery: a commit Alondra reads as one of a project with
+specs is enough to open its own round, whatever a delivery read before:
 
 | Refusal | When |
 |---|---|
 | `spec_change_open` | a change of the specs waits for its author or the user: checked first, so nothing else is refused or sent back while it waits |
 | `validation_required` | the implementer delivers while the engine lists something |
-| `specs_differ` | a spec, boundary or decision differs from what the user approved |
+| `specs_differ` | a spec, boundary or decision differs from what the user approved, or no pull request of the task carries an approved one |
 | `files_without_spec` | the pull request changes a file no component's boundary names and no `ignore` pattern of `alondra.toml` matches: any task of a project with specs, with or without stages |
 | `validation_pending` | `alondra spec validate` is not clean on the delivered commit |
-| `ledger_unrecorded` | a ledger entry the branch changed has no record of the validator with its fingerprint and verdict |
 | `changed_after_validation` | anything but the specs' ledger and the done-check's ledger (`.musts/ledger/`) changed after the round's commit |
 | `worktree_unreadable` | git cannot read the worktree, or not in time |
 
-So the three ways to cheat are caught: a spec changed without approval (`specs_differ`), a ledger
-written by hand (`ledger_unrecorded`), a test weakened after its judgment (its `adequate`
-fingerprint changes, so the delivery is `validation_pending` until a validator judges it again).
+A delivery answers for the ledger of its commit: every check holds a valid result there, whoever
+recorded it (a validator of this task, another task, the original of a continuation, or
+`alondra spec run` and `alondra spec record` outside any round). The ledger is never compared with
+the base, and a ledger file no check explains blocks nothing. So a spec changed without approval is
+caught (`specs_differ`), and a test weakened after its judgment too: its `adequate` fingerprint
+changes, so the delivery is `validation_pending` until a validator judges it again. A result written
+by hand counts like any other, as continuous integration already trusts the ledger.
+
+### In a project Probata reads
+
+With `engine = 'probata'` the same round and the same gate count, with what Probata lists in place
+of what the engine does (`crates/system/src/probata_reading.rs`, behind
+`engine-ports::probata_reading`). Alondra reads the commit in the task's own worktree, which has to
+be at it with nothing left to commit (`uncommitted_work` or `worktree_not_clean`, and
+`commit_not_checked_out` otherwise), after bringing `refs/probata/ledger` from `origin`. A task that
+delivers several pull requests of one repository needs a worktree of it at the commit of each: the
+delivery reads each commit in the one that is at it, and names the pull requests that have none. A round
+lists the checks Probata finds without a valid result on the commit; which branch a check belongs to
+is never asked:
+
+| Check | What it is | Who records it |
+|---|---|---|
+| `check` | a test of a rule, `<component>/<rule> [<method>]` | the validator |
+| `judged` | a rule judged by an agent | the validator |
+| `composition` | the rules under a parent rule add up to it | the validator |
+| `person` | a rule only a person judges | the user, on the card the validator asks for with `ask` and `judges` |
+
+The ledger lives outside every branch, so nothing is committed after validating and the delivery
+asks for two things more, once nothing else is left:
+
+| Refusal | When |
+|---|---|
+| `ledger_not_shared` | `origin` lacks a result of the delivered commit |
+| `ledger_unread` | `origin` did not give its ledger, so what it holds is not known |
+
+A commit whose reading was not complete is read again before the next delivery is decided, since a
+result can arrive without a new commit (`CommitReading::may_change`).
 
 ### What the delivery shows
 

@@ -7,7 +7,7 @@
       "client": "ios",
       "cursor": "<cursor>",
       "data_epoch": "<data_epoch>",
-      "key": "card:host-lost-t1-14",
+      "key": "card:host-lost-t1-<revision>",
       "protocol": 1,
       "sections": [
         {
@@ -19,7 +19,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "ans:host-lost-t1-14@<revision>",
+                  "id": "ans:host-lost-t1-<revision>@<revision>",
                   "input": {
                     "kind": "none"
                   },
@@ -34,7 +34,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "ans:host-lost-t1-14@<revision>",
+                  "id": "ans:host-lost-t1-<revision>@<revision>",
                   "input": {
                     "kind": "none"
                   },
@@ -73,10 +73,10 @@
                 "tone": "critical"
               },
               "icon": "warning",
-              "id": "host-lost-t1-14",
+              "id": "host-lost-t1-<revision>",
               "kind": "problem",
               "link": {
-                "key": "card:host-lost-t1-14",
+                "key": "card:host-lost-t1-<revision>",
                 "kind": "view"
               },
               "meta": "Alondra",
@@ -84,7 +84,7 @@
               "reply": {
                 "attachments": true,
                 "enabled": true,
-                "id": "reply:host-lost-t1-14@<revision>",
+                "id": "reply:host-lost-t1-<revision>@<revision>",
                 "input": {
                   "kind": "text",
                   "multiline": true,
@@ -182,17 +182,12 @@
           },
           {
             "id": "needs_you",
-            "label": "waiting for you",
+            "label": "in inbox",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "paused",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "waiting",
+            "id": "queued",
+            "label": "queued",
             "value": 0
           }
         ],
@@ -273,7 +268,7 @@
   "sections": [
     {
       "card_ids": [
-        "host-lost-t1-14"
+        "host-lost-t1-<revision>"
       ],
       "card_waits": [
         "question"
@@ -319,17 +314,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

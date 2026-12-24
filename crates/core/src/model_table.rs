@@ -171,10 +171,10 @@ mod tests {
 
     fn task(model: &str, provider: Option<&str>, kind: Option<&str>, clean: bool, cost: Option<i64>) -> TaskRow {
         TaskRow {
-            project: None, model: Some(model.into()), effort: None, approach: None, provider: provider.map(Into::into), kind: kind.map(Into::into),
+            project: None, model: Some(model.into()), version: None, effort: None, approach: None, provider: provider.map(Into::into), kind: kind.map(Into::into),
             outcome: Outcome::Done, started_at: None, finished_at: 0, clean, change_rounds: i64::from(!clean), reviewer_rounds: 0, interventions: 0,
             reopened: false, relaunched: false, work_ms: 0, waiting_user_ms: 0, queued_ms: 0, blocked_ms: 0, sessions: 1, steps: 0, subagent_steps: 0,
-            looks: 0, polls: 0, pr_merged: false, pr_lines: None, spend: Some(Spend { cost_micros: cost, tokens: Tokens::default() }),
+            looks: 0, polls: 0, pr_merged: false, pr_lines: None, spend: Some(Spend { cost_micros: cost, tokens: Tokens::default() }), validation: None, validator_steps: None, session_steps: vec![],
         }
     }
 

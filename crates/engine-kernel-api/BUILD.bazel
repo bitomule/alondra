@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//tools/layers:crates.bzl", "port_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
@@ -38,7 +39,7 @@ low_opt_rust_test(
     # The boundary test of stage-handover reads the component's boundary and every file it owns.
     compile_data = [
         "//:specs/stage-handover/boundary.toml",
-        "//crates/store:stage_handover_files",
+        "//crates/store:files",
     ],
     edition = "2024",
     # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
@@ -65,17 +66,6 @@ filegroup(
     name = "report_sources",
     srcs = production_sources(),
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/alondrad:__pkg__", "//crates/daemon-server:__pkg__"],
-)
-
-# What the component stage-handover owns here and its kernel suite, for the test that validates
-# the repository's specs.
-filegroup(
-    name = "stage_handover_files",
-    srcs = [
-        "src/stage_packet.rs",
-        "src/stage_packet_tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
 )
 
 repo_tree()

@@ -81,7 +81,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         let author = launched(report, fakes, "t-big")?;
         let propose = Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": "t-big", "level": "light", "files": proposal()}) };
         turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![propose])?;
-        let plan = Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1 }], end_turn: false };
+        let plan = Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1, plan: None }], end_turn: false };
         let (fakes, author) = (fakes.clone(), author.clone());
         std::thread::spawn(move || native::order(&fakes, &author, &plan));
         wait(report, "the author's plan waits in Inbox", || card_in_inbox(&user, "decision-t-big-")).map(drop)

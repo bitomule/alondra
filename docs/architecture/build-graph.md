@@ -1114,7 +1114,7 @@ rest of each edit: `scenarios_test` and the engine's own targets.
 
 ### The disk it takes
 
-The state lives in each checkout's output base (`rustc-incremental`, `rustc-incremental-clippy`) and
+The state lives in each checkout's output base (`rustc-incremental`) and
 goes with it; deleted without a live Bazel server, it is rebuilt by the next build. Measured from an
 empty state over the 139 test targets a `domain-rules` edit reopens:
 

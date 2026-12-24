@@ -64,6 +64,7 @@ pub fn failure_message(code: &str) -> Option<&'static str> {
         "max_turn_requests" => "Antigravity stopped the turn after its most model requests in one turn",
         "refusal" => "The model refused to continue the turn",
         "interrupted" => "The turn was interrupted",
+        crate::normalizer::STOP_REASON_UNREADABLE => "Antigravity ended the turn without saying why, so Alondra ended it as failed",
         code if code.starts_with("agy_") => "Antigravity answered the input with an error",
         _ => return None,
     })
@@ -100,7 +101,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    // spec: antigravity.turns/a-session-that-never-opened-names-its-step
+    // spec: antigravity/turns/a-session-that-never-opened-names-its-step [unit]
     #[test]
     fn a_session_that_never_opened_names_the_step_agy_did_not_answer() {
         let failure = failure_of(&json!({"method": "alondra/transportFailed", "params": {"code": "native_initialization_timeout", "step": "session_new"}})).unwrap();
@@ -111,7 +112,7 @@ mod tests {
         assert_eq!(failure_of(&json!({"method": "alondra/accountBlocked", "params": {"code": "authentication_required"}})), None);
     }
 
-    // spec: antigravity.turns/refusal-holds-only-before-agy-took-the-input
+    // spec: antigravity/turns/refusal-holds-only-before-agy-took-the-input [unit]
     #[test]
     fn only_a_refusal_that_lasts_holds_the_task_and_only_before_agy_took_the_input() {
         let refused = |method: &str, code: &str, submitted: bool| refusal_of(&json!({"method": method, "params": {"code": code, "nativeSubmitted": submitted}}));
@@ -126,7 +127,7 @@ mod tests {
         assert_eq!(refused("alondra/transportFailed", "authentication_required", false), None);
     }
 
-    // spec: antigravity.turns/only-a-refused-sign-in-asks-to-sign-in
+    // spec: antigravity/turns/only-a-refused-sign-in-asks-to-sign-in [unit]
     #[test]
     fn only_a_refused_sign_in_or_key_asks_to_sign_in() {
         assert!(signed_out_of(&json!({"method": "alondra/accountBlocked", "params": {"code": "authentication_required"}})));
@@ -135,7 +136,7 @@ mod tests {
         assert!(!signed_out_of(&json!({"method": "alondra/inputRefused", "params": {"code": "authentication_required", "nativeSubmitted": true}})));
     }
 
-    // spec: antigravity.turns/every-code-has-its-message
+    // spec: antigravity/turns/every-code-has-its-message [unit]
     #[test]
     fn every_code_the_host_and_the_normalizer_report_has_its_message() {
         for code in [

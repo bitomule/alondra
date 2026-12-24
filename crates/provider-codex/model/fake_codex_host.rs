@@ -668,7 +668,7 @@ impl Session {
                 out.receipt(command, applied());
                 self.drive(out, Phase::All);
             }
-            Action::McpReconnect { .. } | Action::McpClearAuth { .. } => out.troubled("the daemon sent a control the Codex host does not announce".into()),
+            Action::McpReconnect { .. } | Action::McpClearAuth { .. } | Action::Report => out.troubled("the daemon sent a control the Codex host does not announce".into()),
         }
     }
 

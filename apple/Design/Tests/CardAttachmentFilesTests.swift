@@ -80,6 +80,20 @@ struct CardAttachmentFilesTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
     }
 
+    @Test func aStoppedDownloadNeverTouchesTheDisk() async throws {
+        let directory = try TestFiles.directory().appendingPathComponent("never-created", isDirectory: true)
+        let files = CardAttachmentFiles(directory: directory, download: { _, _, _ in
+            try await Task.sleep(for: .seconds(3600))
+        }, isGone: { _ in false })
+
+        files.load(Self.video)
+        files.cancel(Self.video)
+        await files.settled(Self.video)
+
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(files.phase(Self.video) == .idle)
+    }
+
     @Test func theFolderDropsTheOldestFilesToStayUnderItsLimit() throws {
         let directory = try TestFiles.directory()
         for (index, name) in ["old", "middle", "new"].enumerated() {

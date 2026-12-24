@@ -1,4 +1,5 @@
 #!/bin/bash
+# implements: outside-world
 # Wraps every `bazel test` (`test --run_under` in tools/test-wrapper.bazelrc, which a user bazelrc
 # with its own --run_under imports last). The test's TMPDIR is a short private folder the wrapper makes
 # under /tmp and removes when the test exits, fails or is cut, so tests that never clean their temp dirs
@@ -281,10 +282,21 @@ empty() {
     find "$1" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
 }
 
+# Kills each process of this user whose working folder or standard input is inside folder $1, as a
+# child a test left when its wrapper died: removing the folder alone left it running.
+end_running_in() {
+    folder=$(cd "$1" 2>/dev/null && pwd -P) || return 0
+    PATH=$PATH:/usr/sbin lsof -a -u "$(id -u)" -d cwd,0 -Fpn 2>/dev/null |
+        awk -v folder="$folder" '/^p/ { pid = substr($0, 2) } /^n/ && (substr($0, 2) == folder || index(substr($0, 2), folder "/") == 1) { print pid }' |
+        sort -u | while read -r pid; do kill -KILL "$pid" 2>/dev/null; done
+}
+
 for stale in "$root"/bt.*; do
     owner=$(cat "$stale/.owner" 2>/dev/null) || continue
     case $owner in '' | *[!0-9]*) continue ;; esac
-    kill -0 "$owner" 2>/dev/null || remove "$stale"
+    kill -0 "$owner" 2>/dev/null && continue
+    end_running_in "$stale"
+    remove "$stale"
 done
 
 # /usr/bin/python3 is an Xcode shim: with no entry in xcrun_db for the HOME, which is a new file for
@@ -342,15 +354,59 @@ end_left_running() {
     [ "$hosts" = 0 ]
 }
 
+# A test that multiplies (the 2026-12-15 spec_commands_test ran 375 copies of itself and 1,831 git
+# processes at once) takes every process slot of the Mac and stops every other node and app. The
+# watcher counts the processes under the test every ALONDRA_TEST_PROCESS_WATCH_SECONDS; above
+# ALONDRA_TEST_PROCESS_CAP (default 512) it kills them all and the run ends with status 124, the
+# report naming the cap and the programs that multiplied, in the log of the task that launched it.
+cap=${ALONDRA_TEST_PROCESS_CAP:-512}
+watch_seconds=${ALONDRA_TEST_PROCESS_WATCH_SECONDS:-1}
+
+process_tree() {
+    ps -axo pid=,ppid=,comm= 2>/dev/null | awk -v root="$1" '
+        { kids[$2] = kids[$2] " " $1; name = $0; sub(/^ *[0-9]+ +[0-9]+ +/, "", name); n = split(name, parts, "/"); comm[$1] = parts[n] }
+        END {
+            queue[1] = root; head = 1; tail = 1
+            while (head <= tail) {
+                count = split(kids[queue[head++]], found, " ")
+                for (i = 1; i <= count; i++) { queue[++tail] = found[i]; print found[i], comm[found[i]] }
+            }
+        }'
+}
+
+watch_processes() {
+    while kill -0 "$child" 2>/dev/null; do
+        tree=$(process_tree "$child")
+        count=$(echo "$tree" | grep -c .)
+        if [ "$count" -gt "$cap" ]; then
+            top=$(echo "$tree" | awk '{ seen[$2]++ } END { for (name in seen) print seen[name], name }' | sort -rn | head -3 | awk '{ printf "%s%s x%s", (NR > 1 ? ", " : ""), $2, $1 }')
+            echo "process cap: the test ran $count processes at once, above the cap of $cap (ALONDRA_TEST_PROCESS_CAP), so its processes were killed and the run was cut. Most frequent: $top. Target: ${TEST_TARGET:-unknown}" >"$dir/.process-cap"
+            for _ in 1 2 3; do
+                kill -STOP $(process_tree "$child" | awk '{ print $1 }') 2>/dev/null
+                kill -KILL $(process_tree "$child" | awk '{ print $1 }') 2>/dev/null
+            done
+            kill -KILL "$child" 2>/dev/null
+            return
+        fi
+        sleep "$watch_seconds"
+    done
+}
+
 child=
+watcher=
 finish() {
     status=$1
     trap - EXIT INT TERM HUP
+    [ -z "$watcher" ] || kill "$watcher" 2>/dev/null
     if [ -n "$child" ]; then
         [ "$status" -gt 128 ] && kill -"$((status - 128))" "$child" 2>/dev/null
         wait "$child" 2>/dev/null
     fi
     end_left_running || [ "$status" != 0 ] || status=1
+    if [ -s "$dir/.process-cap" ]; then
+        cat "$dir/.process-cap" >&2
+        status=124
+    fi
     [ ! -e "$dir/.guarded" ] || [ "$status" = 0 ] || echo "exec guard: this test may run only its own executable, the interpreter of its script and the programs its target lists in TEST_EXECS (docs/running-tests.md, \"Programs a test runs\"). Any other program fails with \"Operation not permitted\"; to see which, run the test again while \`log stream --style compact --predicate 'sender == \"Sandbox\" AND eventMessage CONTAINS \"process-exec\"'\` runs." >&2
     remove "$dir"
     [ -z "$scratch" ] || empty "$scratch"
@@ -363,6 +419,9 @@ trap 'finish 143' TERM
 
 "$python" -c "$launcher" "$@" <&0 &
 child=$!
+watch_processes &
+watcher=$!
+disown "$watcher"
 wait "$child"
 status=$?
 child=

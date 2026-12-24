@@ -1,3 +1,4 @@
+// implements: task-close
 //! The one authority of a task's lifecycle: its `TaskLifecycle`, replayed inside the transaction
 //! from the records its decisions left in the task's journal. The task's state, node, start and
 //! ending in the DTO are read from it and checked against it before a transition is accepted, so
@@ -237,6 +238,7 @@ pub enum TurnAwait {
     Orchestrator { card: InteractionId },
     Machine,
     Tasks { tasks: Vec<TaskId> },
+    Commands,
 }
 impl TurnAwait {
     pub fn of(awaits: &Await) -> Self {
@@ -246,6 +248,7 @@ impl TurnAwait {
             Await::Orchestrator(card) => Self::Orchestrator { card: card.clone() },
             Await::Machine => Self::Machine,
             Await::Tasks(tasks) => Self::Tasks { tasks: tasks.iter().cloned().collect() },
+            Await::Commands => Self::Commands,
         }
     }
     fn awaits(&self, task: &TaskId) -> Result<Await> {
@@ -255,6 +258,7 @@ impl TurnAwait {
             Self::Orchestrator { card } => Await::Orchestrator(card.clone()),
             Self::Machine => Await::Machine,
             Self::Tasks { tasks } => Await::Tasks(Several::new(tasks.iter().cloned()).ok_or_else(|| corrupt(task, "a turn that awaits no task"))?),
+            Self::Commands => Await::Commands,
         })
     }
 }
@@ -294,6 +298,30 @@ impl From<PauseOwner> for Owner {
             PauseOwner::Usage => Self::Capacity(Capacity::Usage),
             PauseOwner::ClaudeApi => Self::Capacity(Capacity::ClaudeApi),
             PauseOwner::Orchestrator => Self::Orchestrator,
+        }
+    }
+}
+
+/// When the commands a node left running were ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StoppedAtRecord {
+    FinalResult,
+    Close,
+}
+impl From<StoppedAtRecord> for alondra_domain::StoppedAt {
+    fn from(at: StoppedAtRecord) -> Self {
+        match at {
+            StoppedAtRecord::FinalResult => Self::FinalResult,
+            StoppedAtRecord::Close => Self::Close,
+        }
+    }
+}
+impl From<alondra_domain::StoppedAt> for StoppedAtRecord {
+    fn from(at: alondra_domain::StoppedAt) -> Self {
+        match at {
+            alondra_domain::StoppedAt::FinalResult => Self::FinalResult,
+            alondra_domain::StoppedAt::Close => Self::Close,
         }
     }
 }
@@ -411,11 +439,17 @@ pub enum LifecycleRecord {
         resume: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
+        /// Alondra ended the host (a restart of the daemon, an error of its own), not the session.
+        #[serde(default, skip_serializing_if = "is_false")]
+        by_alondra: bool,
     },
     /// The resting execution's host and native process closed, keeping its session.
     HostReleased,
     /// A host that resumes the released session took over.
     HostRetaken,
+    /// The commands the node's host ran in process groups of their own were ended `at` the time
+    /// named: `commands` are their command lines.
+    CommandsStopped { at: StoppedAtRecord, commands: Vec<String> },
     /// Claude accepted the interrupt of the root `turn`, which is still open.
     InterruptAccepted { turn: String },
     /// `input` was handed to a host that ended before it showed the input was read: `card` asks
@@ -483,6 +517,8 @@ pub enum LifecycleRecord {
         wake: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
+        #[serde(default = "unheard_by_the_orchestrator")]
+        stalled: bool,
     },
     /// The intent to run `operation` on the task's SDK execution, recorded before it reaches it.
     ControlRequested { control: String, operation: ControlRecord },
@@ -508,9 +544,53 @@ pub enum LifecycleRecord {
     /// The request at `epoch` ended without a decision reaching Claude. `unheard_card` is the card
     /// the aggregate requires when nothing else explains the task's next step.
     DecisionAborted { epoch: u64, unheard_card: InteractionId },
+    /// The provider reported `evidence` that Alondra could not apply, and it contradicted nothing.
+    EvidenceUnapplied { evidence: UnappliedEvidence },
+    /// The lifecycle disagreed with its host or provider and took `recovery`.
+    Contradicted { contradiction: ContradictionRecord, recovery: RecoveryRecord },
+    /// The records up to `revision` of an ended task, summarized: where its lifecycle ended, the
+    /// `kept` records that follow this one, which rules read again and replay never applies, and
+    /// the last failure its crash report explains. It stands first in its journal.
+    Summarized {
+        revision: u64,
+        lifecycle: crate::journal_summary::SummarizedLifecycle,
+        kept: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        failure: Option<String>,
+    },
 }
 
 impl LifecycleRecord {
+    /// The input the record tells the node that moves it on, with its words, when it has some.
+    pub(super) fn told(&self) -> Option<(&str, &str)> {
+        match self {
+            Self::Told { input, text: Some(text), .. }
+            | Self::Answered { input, text: Some(text), .. }
+            | Self::Resumed { input, text: Some(text), .. }
+            | Self::AwaitEnded { wake: Some(input), text: Some(text), .. }
+            | Self::HostEnded { resume: Some(input), text: Some(text), .. } => Some((input, text)),
+            _ => None,
+        }
+    }
+
+    /// Adds `more` after the words of `input`, when the record tells it: whether it did.
+    pub(super) fn say_more(&mut self, input: &str, more: &str) -> bool {
+        let (told, text) = match self {
+            Self::Told { input, text: Some(text), .. }
+            | Self::Answered { input, text: Some(text), .. }
+            | Self::Resumed { input, text: Some(text), .. }
+            | Self::AwaitEnded { wake: Some(input), text: Some(text), .. }
+            | Self::HostEnded { resume: Some(input), text: Some(text), .. } => (input, text),
+            _ => return false,
+        };
+        if told != input {
+            return false;
+        }
+        text.push_str("\n\n");
+        text.push_str(more);
+        true
+    }
+
     /// Lets go of the text the record carries when it is the text of one of `inputs`: whether it
     /// carried one.
     pub(super) fn forget_text(&mut self, inputs: &BTreeSet<InputId>) -> bool {
@@ -564,7 +644,7 @@ impl Lifecycles {
 /// decision that journals a record: reading a task never replays its journal. Neither stored nor
 /// compared, since it follows from the journal, which is both.
 #[derive(Clone, Default)]
-pub(super) struct LifecycleCache(BTreeMap<TaskId, Arc<TaskLifecycle>>);
+pub(super) struct LifecycleCache(crate::PersistentMap<TaskId, Arc<TaskLifecycle>>);
 
 impl PartialEq for LifecycleCache {
     fn eq(&self, _: &Self) -> bool {
@@ -636,6 +716,7 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
     };
     Ok(match record {
         LifecycleRecord::Planned { .. } => return Err(corrupt(task, "a second planned record")),
+        LifecycleRecord::Summarized { .. } => return Err(corrupt(task, "a summary after its first record")),
         LifecycleRecord::Admitted { node, execution: None } => Event::Admit {
             node: node.clone(),
             conversation: ConversationId::new(node.0.as_str()).map_err(|e| corrupt(task, format!("{e:?}")))?,
@@ -666,12 +747,14 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
         })?,
         LifecycleRecord::Answered { card, input, .. } => Event::Answer { card: card.clone(), input: input_id(task, input)? },
         LifecycleRecord::HostStopped { unheard_card } => runtime(RuntimeFact::HostStopped { unheard_card: unheard_card.clone() })?,
-        LifecycleRecord::HostEnded { unheard_card, resume, .. } => runtime(RuntimeFact::HostEnded {
+        LifecycleRecord::HostEnded { unheard_card, resume, by_alondra, .. } => runtime(RuntimeFact::HostEnded {
             unheard_card: unheard_card.clone(),
             resume: resume.as_deref().map(|input| input_id(task, input)).transpose()?,
+            by_alondra: *by_alondra,
         })?,
         LifecycleRecord::HostReleased => Event::HostReleased,
         LifecycleRecord::HostRetaken => Event::HostRetaken,
+        LifecycleRecord::CommandsStopped { at, commands } => Event::CommandsStopped { at: (*at).into(), commands: commands.clone() },
         LifecycleRecord::InterruptAccepted { turn } => runtime(RuntimeFact::InterruptAccepted {
             turn: TurnId::new(turn.as_str()).map_err(|e| corrupt(task, format!("{e:?}")))?,
         })?,
@@ -731,7 +814,8 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
             wake: wake.as_deref().map(|input| input_id(task, input)).transpose()?,
             stalled: *stalled,
         },
-        LifecycleRecord::Unfinished { unheard_card, wake, .. } => Event::Unfinished {
+        LifecycleRecord::Unfinished { unheard_card, wake, stalled, .. } => Event::Unfinished {
+            stalled: *stalled,
             unheard_card: unheard_card.clone(),
             wake: wake.as_deref().map(|input| input_id(task, input)).transpose()?,
         },
@@ -815,6 +899,8 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
         LifecycleRecord::DecisionContinued { epoch } => runtime(RuntimeFact::ContinuationConsumed {
             continuation: decision_continuation(lifecycle.generation(), *epoch),
         })?,
+        LifecycleRecord::EvidenceUnapplied { evidence } => Event::EvidenceUnapplied { evidence: (*evidence).into() },
+        LifecycleRecord::Contradicted { contradiction, recovery } => Event::Contradicted { contradiction: (*contradiction).into(), recovery: (*recovery).into() },
         LifecycleRecord::DecisionAborted { epoch, unheard_card } => runtime(RuntimeFact::CallbackAborted {
             callback: decision_callback(lifecycle.generation(), *epoch),
             unheard_card: unheard_card.clone(),
@@ -837,10 +923,16 @@ fn epoch_of(task: &TaskId, lifecycle: &TaskLifecycle, id: &str) -> Result<u64> {
 /// unreadable: nothing repairs it from the DTO.
 pub fn replay<'a>(task: &TaskId, journal: impl IntoIterator<Item = &'a LifecycleRecord>) -> Result<TaskLifecycle> {
     let mut records = journal.into_iter();
-    let Some(LifecycleRecord::Planned { input }) = records.next() else {
-        return Err(corrupt(task, "it does not start with the planned record"));
+    let mut lifecycle = match records.next() {
+        Some(LifecycleRecord::Planned { input }) => TaskLifecycle::planned(task.clone(), input_id(task, input)?).map_err(|r| corrupt(task, format!("{r:?}")))?,
+        Some(LifecycleRecord::Summarized { revision, lifecycle, kept, .. }) => {
+            for _ in 0..*kept {
+                records.next().ok_or_else(|| corrupt(task, "its summary keeps more records than follow it"))?;
+            }
+            lifecycle.rebuilt_at(task, *revision)?
+        }
+        _ => return Err(corrupt(task, "it does not start with the planned record")),
     };
-    let mut lifecycle = TaskLifecycle::planned(task.clone(), input_id(task, input)?).map_err(|r| corrupt(task, format!("{r:?}")))?;
     for (n, record) in records.enumerate() {
         let event = event(task, record, &lifecycle)?;
         lifecycle
@@ -975,13 +1067,15 @@ fn record_of(task: &TaskId, event: &Event, texts: &BTreeMap<InputId, String>, li
         },
         Event::Pause { card, owner } => LifecycleRecord::Paused { card: card.clone(), owner: Some((*owner).into()) },
         Event::Runtime { fact: RuntimeFact::HostStopped { unheard_card }, .. } => LifecycleRecord::HostStopped { unheard_card: unheard_card.clone() },
-        Event::Runtime { fact: RuntimeFact::HostEnded { unheard_card, resume }, .. } => LifecycleRecord::HostEnded {
+        Event::Runtime { fact: RuntimeFact::HostEnded { unheard_card, resume, by_alondra }, .. } => LifecycleRecord::HostEnded {
             unheard_card: unheard_card.clone(),
             resume: resume.as_ref().map(|input| input.as_str().into()),
             text: resume.as_ref().and_then(|input| texts.get(input).cloned()),
+            by_alondra: *by_alondra,
         },
         Event::HostReleased => LifecycleRecord::HostReleased,
         Event::HostRetaken => LifecycleRecord::HostRetaken,
+        Event::CommandsStopped { at, commands } => LifecycleRecord::CommandsStopped { at: (*at).into(), commands: commands.clone() },
         Event::Runtime { fact: RuntimeFact::InterruptAccepted { turn }, .. } => LifecycleRecord::InterruptAccepted { turn: turn.as_str().into() },
         Event::DoubtHandoff { card, input } => LifecycleRecord::HandoffDoubted { card: card.clone(), input: input.as_str().into() },
         Event::ResendUntaken { input, resend } => LifecycleRecord::HandoffResent {
@@ -1034,7 +1128,8 @@ fn record_of(task: &TaskId, event: &Event, texts: &BTreeMap<InputId, String>, li
             text: wake.as_ref().and_then(|input| texts.get(input).cloned()),
             stalled: *stalled,
         },
-        Event::Unfinished { unheard_card, wake } => LifecycleRecord::Unfinished {
+        Event::Unfinished { unheard_card, wake, stalled } => LifecycleRecord::Unfinished {
+            stalled: *stalled,
             unheard_card: unheard_card.clone(),
             wake: wake.as_ref().map(|input| input.as_str().into()),
             text: wake.as_ref().and_then(|input| texts.get(input).cloned()),
@@ -1083,6 +1178,8 @@ fn record_of(task: &TaskId, event: &Event, texts: &BTreeMap<InputId, String>, li
             operation: record_of_control(kind),
         },
         Event::Compact { input } => LifecycleRecord::Compacted { input: input.as_str().into() },
+        Event::EvidenceUnapplied { evidence } => LifecycleRecord::EvidenceUnapplied { evidence: (*evidence).into() },
+        Event::Contradicted { contradiction, recovery } => LifecycleRecord::Contradicted { contradiction: (*contradiction).into(), recovery: (*recovery).into() },
         Event::Runtime { fact: RuntimeFact::Ask { card, callback, reason }, .. } => LifecycleRecord::DecisionAsked {
             card: card.clone(),
             epoch: epoch_of(task, lifecycle, callback.as_str())?,
@@ -1217,21 +1314,13 @@ impl Task {
 
 impl DomainState {
     /// The first execution after this reopening has not been admitted yet.
-    /// Whether a host that ended may still be replaced by one that resumes the task's session:
-    /// fewer than `RESUMES_WITHOUT_PROGRESS` of its hosts ended since a turn of it last finished,
-    /// Alondra stopped its host, or a takeover started it again. Read from the journal, so a
-    /// restart of the daemon counts on from where it was.
-    pub fn resumes_left(&self, task: &TaskId) -> bool {
-        self.lifecycle_journal.get(task).is_none_or(|journal| ends_without_progress(journal.iter()) < RESUMES_WITHOUT_PROGRESS)
-    }
-
     pub fn pending_reopening(&self, task: &TaskId) -> Option<&str> {
         let task_state = self.tasks.get(task)?;
         if task_state.started || task_state.agent_id.is_some()
             || !matches!(task_state.state, TaskState::NotStarted | TaskState::WaitingDependency) {
             return None;
         }
-        self.lifecycle_journal.get(task)?.iter().rev().find_map(|record| match record {
+        self.lifecycle_journal.get(task)?.last_of(|record| match record {
             LifecycleRecord::Reopened { input } => Some(Some(input.as_str())),
             LifecycleRecord::Admitted { .. } => Some(None),
             _ => None,
@@ -1272,10 +1361,28 @@ impl DomainState {
     /// The lifecycle `task`'s journal leads to: the one the domain keeps, or a replay of the
     /// journal when the kept one is missing or behind it.
     pub fn lifecycle_of(&self, task: &TaskId) -> Result<Arc<TaskLifecycle>> {
-        let journal = self.lifecycle_journal.get(task).ok_or_else(|| DomainError::new("lifecycle_journal", format!("Task {task} has no lifecycle journal")))?;
+        let Some(journal) = self.lifecycle_journal.get(task) else {
+            return match (self.lifecycle_journal.is_released(task), self.lifecycles.0.get(task)) {
+                (true, Some(kept)) if usize::try_from(kept.revision()).is_ok_and(|revision| revision + 1 == self.lifecycle_journal.records(task)) => Ok(Arc::clone(kept)),
+                _ => Err(DomainError::new("lifecycle_journal", format!("Task {task} has no lifecycle journal"))),
+            };
+        };
         match self.lifecycles.0.get(task) {
             Some(kept) if usize::try_from(kept.revision()).is_ok_and(|revision| revision + 1 == journal.len()) => Ok(Arc::clone(kept)),
             _ => Ok(Arc::new(replay(task, journal)?)),
+        }
+    }
+
+    /// Whether `task` keeps the lifecycle `earlier` kept of it.
+    /// The tasks whose kept lifecycle is not the one `earlier` kept.
+    pub(crate) fn changed_lifecycles<'a>(&'a self, earlier: &'a DomainState) -> impl Iterator<Item = &'a TaskId> {
+        let changes = self.lifecycles.0.changes_from(&earlier.lifecycles.0);
+        changes.changed.into_iter().chain(changes.removed)
+    }
+    pub fn same_lifecycle_as(&self, earlier: &DomainState, task: &TaskId) -> bool {
+        match (self.lifecycles.0.get(task), earlier.lifecycles.0.get(task)) {
+            (Some(now), Some(before)) => Arc::ptr_eq(now, before) || now == before,
+            _ => false,
         }
     }
 
@@ -1292,6 +1399,9 @@ impl DomainState {
     /// gives. A state read without them, as from JSON, keeps none until a decision moves a task.
     pub fn kept_lifecycles_agree_with_journals(&self) -> std::result::Result<(), String> {
         for (task, kept) in &self.lifecycles.0 {
+            if self.lifecycle_journal.is_released(task) {
+                continue;
+            }
             let journal = self.lifecycle_journal.get(task).ok_or_else(|| format!("task {task} keeps a lifecycle and has no journal"))?;
             let replayed = replay(task, journal).map_err(|error| error.message)?;
             if **kept != replayed {
@@ -1304,6 +1414,30 @@ impl DomainState {
     fn keep(&mut self, lifecycles: &mut Lifecycles, task: &TaskId, lifecycle: Arc<TaskLifecycle>) {
         lifecycles.replayed.insert(task.clone(), Arc::clone(&lifecycle));
         self.lifecycles.0.insert(task.clone(), lifecycle);
+    }
+
+    /// `task`'s journal with its records in memory, read back first when they were released.
+    fn journal_of(&mut self, task: &TaskId) -> Result<&Journal> {
+        self.lifecycle_journal.restore(task)?;
+        self.lifecycle_journal.get(task).ok_or_else(|| DomainError::new("lifecycle_journal", format!("Task {task} has no lifecycle journal")))
+    }
+
+    /// Lets go of the records of every done or cancelled task's journal that are still in memory:
+    /// its lifecycle says where it ended and the store keeps its events, which a reopening reads
+    /// back. Only for a state with a store to read them back from.
+    pub fn release_ended_journals(&mut self) {
+        for task in self.ended_journals_in_memory() {
+            self.lifecycle_journal.release(&task);
+        }
+    }
+    /// The done or cancelled tasks whose journal records are still in memory and could be read back.
+    pub fn ended_journals_in_memory(&self) -> Vec<TaskId> {
+        if !self.lifecycle_journal.can_release() {
+            return Vec::new();
+        }
+        self.lifecycle_journal.keys()
+            .filter(|task| self.lifecycles.0.get(*task).is_some_and(|lifecycle| matches!(lifecycle.phase(), TaskPhase::Completed | TaskPhase::Cancelled)))
+            .cloned().collect()
     }
 
     /// Opens the journal of a task that was just created: from here on only decisions move it.
@@ -1331,7 +1465,7 @@ impl DomainState {
                 pending.insert(resent.clone());
             }
         }
-        self.lifecycle_journal.get_mut(task).expect("replayed above").push(record);
+        self.lifecycle_journal.push(task, record)?;
         self.materialize(task, &next);
         self.keep(lifecycles, task, next);
         Ok(())
@@ -1596,9 +1730,10 @@ impl DomainState {
         if let Some(failure) = failure {
             self.hold_after_failure(task, failure, effects, lifecycles)?;
         }
+        self.host_gave_a_result(task);
         let end = self.observed_turn_end(task, turn, failure, failed);
         let unexplained = end.is_none() && failure.is_none();
-        self.finish_observed_turn(task, generation, turn, end, unexplained, effects, lifecycles)
+        self.finish_observed_turn(task, generation, turn, end, unexplained, None, true, effects, lifecycles)
     }
 
     /// The wait `failure` asks for, when it asks for one.
@@ -1651,14 +1786,17 @@ impl DomainState {
         if self.turn_end_recorded(task, turn) {
             return Ok(());
         }
+        self.host_gave_a_result(task);
         let end = self.observed_turn_end(task, turn, failure, failed).or_else(|| failure.map(TurnEnd::Refused));
         let unexplained = end.is_none() && failure.is_none();
-        self.finish_observed_turn(task, generation, turn, end, unexplained, effects, lifecycles)
+        self.finish_observed_turn(task, generation, turn, end, unexplained, None, true, effects, lifecycles)
     }
 
+    /// The end of `turn`. An empty one is explained by `cause`, else by what the task owes, and
+    /// hands the node back its turn only when `may_wake`: otherwise it opens the case at once.
     #[allow(clippy::too_many_arguments)]
-    fn finish_observed_turn(&mut self, task: &TaskId, generation: u64, turn: &str,
-        end: Option<TurnEnd<'_>>, unexplained: bool, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub(crate) fn finish_observed_turn(&mut self, task: &TaskId, generation: u64, turn: &str,
+        end: Option<TurnEnd<'_>>, unexplained: bool, cause: Option<EmptyTurn>, may_wake: bool, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         let stalled = end.is_none();
         let card = if stalled { stalled_card_id(task, generation, turn) } else { turn_ended_card_id(task, generation, turn) };
         let paused = self.tasks.get(task).and_then(|task| task.agent_id.as_ref())
@@ -1668,29 +1806,25 @@ impl DomainState {
         } else {
             self.turn_await(task).filter(|_| unexplained)
         };
-        let owes_work = {
-            let lifecycle = self.lifecycle(lifecycles, task)?;
-            lifecycle.phase() != TaskPhase::Delivered || self.owed_after_delivery(task, lifecycle).is_some()
-        };
-        let awaits = awaits.or_else(|| (unexplained && self.disk_short && owes_work).then_some(TurnAwait::Machine));
-        let empty = unexplained && awaits.is_none();
-        let wake = (empty && self.lifecycle(lifecycles, task)?.hands_back_an_empty_turn()).then(|| self.next_input(task));
+        let told_checks = unexplained && cause.is_none() && awaits.is_none() && self.tell_checks_as_the_turn_ends(task, lifecycles)?;
+        let empty = unexplained && awaits.is_none() && !told_checks;
+        let wake = (empty && may_wake && self.lifecycle(lifecycles, task)?.hands_back_an_empty_turn()).then(|| self.next_input(task));
         if wake.is_none() && awaits.is_none() {
             self.consume_notifications_read(task, generation, lifecycles)?;
         }
         let wakes = self.lifecycle(lifecycles, task)?.empty_turns() + 1;
-        let text = wake.as_ref().map(|_| self.empty_turn(task).wake_text_at(wakes));
+        let text = wake.as_ref().map(|_| self.wake_text(&cause.clone().unwrap_or_else(|| self.empty_turn(task)), wakes));
         let stalled = stalled && !self.stops_for_the_user(task);
         self.decide(lifecycles, task, LifecycleRecord::TurnEnded { turn: turn.into(), unheard_card: card.clone(), text, wake, awaits, stalled })?;
-        if empty && self.idle_after_merge(task, lifecycles)? {
+        if empty && cause.is_none() && self.idle_after_merge(task, lifecycles)? {
             self.end_post_merge(task, PostMergeEnd::TurnEnded, lifecycles)?;
         }
-        let owed = if empty { self.owed_step(task, self.lifecycle(lifecycles, task)?) } else { None };
+        let owed = if empty && cause.is_none() { self.owed_step(task, self.lifecycle(lifecycles, task)?) } else { None };
         if let Some(owed) = &owed {
             let wake = self.wake_for(task, lifecycles)?;
             let wakes = self.lifecycle(lifecycles, task)?.empty_turns() + 1;
-            let text = wake.as_ref().map(|_| owed.wake_text_at(wakes));
-            self.decide(lifecycles, task, LifecycleRecord::Unfinished { unheard_card: card.clone(), text, wake })?;
+            let text = wake.as_ref().map(|_| self.wake_text(owed, wakes));
+            self.decide(lifecycles, task, LifecycleRecord::Unfinished { unheard_card: card.clone(), text, wake, stalled: !self.stops_for_the_user(task) })?;
         }
         let lifecycle = self.lifecycle(lifecycles, task)?;
         if lifecycle.phase() == TaskPhase::Delivered && lifecycle.activity() == ActivityView::Resting
@@ -1700,7 +1834,7 @@ impl DomainState {
         if self.lifecycle(lifecycles, task)?.cards().iter().any(|(required, _)| **required == card) {
             match end {
                 None => {
-                    let why = owed.unwrap_or_else(|| self.empty_turn(task));
+                    let why = owed.or(cause).unwrap_or_else(|| self.empty_turn(task));
                     self.open_stall_on(task, card, why, effects)?;
                 }
                 Some(end) => {
@@ -1716,8 +1850,8 @@ impl DomainState {
         Ok(())
     }
 
-    /// A turn that began after Alondra asked the node to clean up ended with nothing of the node's
-    /// running, nothing waiting to reach it and no card holding it, and the node never confirmed
+    /// A turn that began after Alondra asked the node to clean up ended, by itself or with its host,
+    /// with nothing of the node's running, nothing waiting to reach it and no card holding it, and the node never confirmed
     /// its cleanup: that rest is what lets Alondra close it.
     fn rest_after_cleanup_request(&mut self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<()> {
         let t = &self.tasks[task];
@@ -1736,7 +1870,8 @@ impl DomainState {
     /// for: the node did not declare that work again in that turn, so the work is over.
     fn idle_after_merge(&self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<bool> {
         let t = &self.tasks[task];
-        if !t.wrap_up.post_merge_work.as_ref().is_some_and(|work| work.turn_since) || self.waiting_after_merge(t).is_some() {
+        if !t.wrap_up.post_merge_work.as_ref().is_some_and(|work| work.turn_since) || self.waiting_after_merge(t).is_some()
+            || !self.unproved_checklist(t).is_empty() {
             return Ok(false);
         }
         let lifecycle = self.lifecycle(lifecycles, task)?;
@@ -1749,6 +1884,7 @@ impl DomainState {
     /// clean up the node never confirmed.
     fn turn_began(&mut self, task: &TaskId) {
         let Some(t) = self.tasks.get_mut(task) else { return };
+        t.stages.returned = false;
         if let Some(work) = t.wrap_up.post_merge_work.as_mut() {
             work.turn_since = true;
         }
@@ -1782,7 +1918,7 @@ impl DomainState {
     /// message to the orchestrator still open, or the tasks its task depends on that are not done.
     /// A suggestion is no wait: the node goes on without its answer. The input that ends the wait
     /// reaches the node and moves the task on.
-    fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
+    pub(crate) fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
         let node = self.tasks.get(task)?.agent_id.clone()?;
         if let Some(card) = self.open_spec_decision(task) {
             return Some(TurnAwait::User { card: card.clone() });
@@ -1794,18 +1930,56 @@ impl DomainState {
             return Some(TurnAwait::Orchestrator { card: card.clone() });
         }
         let unmet: Vec<TaskId> = self.unmet_dependency_ids(self.tasks.get(task)?).into_iter().cloned().collect::<BTreeSet<_>>().into_iter().collect();
-        (!unmet.is_empty()).then_some(TurnAwait::Tasks { tasks: unmet })
+        if !unmet.is_empty() {
+            return Some(TurnAwait::Tasks { tasks: unmet });
+        }
+        self.tasks.get(task)?.command_runs.iter().any(|run| run.running() > 0).then_some(TurnAwait::Commands)
+    }
+
+    /// Whether a command the node of `task` handed to Alondra runs in its worktree, or ended and the
+    /// node may not have read it yet: its output is kept in that folder.
+    pub fn commands_use_worktree(&self, task: &TaskId) -> bool {
+        self.tasks.get(task).is_some_and(|own| !own.command_runs.is_empty()
+            && (own.command_runs.iter().any(|run| run.running() > 0 || !run.told) || self.owes_more_than_its_pause(task)))
+    }
+
+    /// Whether the node of `task` has not read something it was told, beyond what the pause that
+    /// stops it told it to go on with: the first thing said after the pause.
+    fn owes_more_than_its_pause(&self, task: &TaskId) -> bool {
+        let Ok(lifecycle) = self.lifecycle_of(task) else { return false };
+        let pending = lifecycle.pending_inputs();
+        let Some(journal) = self.lifecycle_journal.get(task).filter(|_| !pending.is_empty()) else { return false };
+        let mut owed = false;
+        let mut told_by_pause = true;
+        for record in journal.iter() {
+            match record {
+                LifecycleRecord::Paused { .. } => told_by_pause = false,
+                LifecycleRecord::Told { input, .. }
+                | LifecycleRecord::HandoffSettled { resent: Some(input), .. }
+                | LifecycleRecord::HandoffResent { resent: input, .. }
+                | LifecycleRecord::DoubtResent { resent: input, .. } => {
+                    if !told_by_pause && matches!(record, LifecycleRecord::Told { .. }) {
+                        told_by_pause = true;
+                    } else {
+                        owed |= pending.iter().any(|pending| pending.as_str() == input.as_str());
+                    }
+                }
+                _ => {}
+            }
+        }
+        owed
     }
 
     /// A wait a turn ended on that ended with nothing told to the node (its question or message
     /// withdrawn unanswered, the tasks it waited on no longer its dependencies) leaves that turn
     /// empty after all: the node is woken, or the orchestrator gets the case, as for a turn that
-    /// ends empty. A wait the node is told the end of (an answer, the machine's room, a dependency
-    /// done) ends with what it is told.
+    /// ends empty. A wait the node is told the end of (an answer, a dependency done) ends with what
+    /// it is told. A wait for the machine no node asked for, which an older version assumed because
+    /// the disk was short, holds nothing.
     pub fn end_lapsed_awaits(&mut self, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         let candidates: Vec<(TaskId, InteractionId)> = self.lifecycle_journal.iter()
             .filter(|(task, _)| self.tasks.get(*task).is_some_and(|t| !t.state.terminal()))
-            .filter_map(|(task, journal)| journal.iter().rev().find_map(|record| match record {
+            .filter_map(|(task, journal)| journal.last_of(|record| match record {
                 LifecycleRecord::TurnEnded { unheard_card, awaits, .. } => Some(awaits.as_ref().map(|_| unheard_card.clone())),
                 LifecycleRecord::AwaitEnded { .. } => Some(None),
                 _ => None,
@@ -1825,7 +1999,7 @@ impl DomainState {
                 Await::Tasks(waited) => self.wait_ended(waited.iter()),
                 _ => self.empty_turn(&task),
             };
-            let text = wake.as_ref().map(|_| why.wake_text_at(wakes));
+            let text = wake.as_ref().map(|_| self.wake_text(&why, wakes));
             let stalled = !self.stops_for_the_user(&task);
             self.decide(lifecycles, &task, LifecycleRecord::AwaitEnded { unheard_card: card.clone(), text, wake, stalled })?;
             if self.lifecycle(lifecycles, &task)?.cards().iter().any(|(required, _)| **required == card) {
@@ -1835,43 +2009,37 @@ impl DomainState {
         Ok(())
     }
 
-    /// The nodes whose turn ended empty while the disk had no room for one more build wait for the
-    /// machine: once there is room, the same node is told so and goes on, with no wake counted.
-    /// A delivered task that owes nothing rests with nothing cut: its turn ending is no reason to
-    /// pause it nor to tell it later that there is room. One that owes work (what the user sent
-    /// back, an answer it took up, work after the merge) waits like a task in progress.
-    pub fn resume_waiting_for_disk(&mut self, lifecycles: &mut Lifecycles) -> Result<()> {
-        for task in self.waiting_for_disk() {
-            let input = self.next_input(&task);
-            self.decide(lifecycles, &task, LifecycleRecord::Told { input, text: Some(DISK_ROOM_AGAIN.into()), answers: None })?;
-        }
-        Ok(())
-    }
-
-    /// The open tasks whose node waits for room on the disk since its turn ended without it.
-    fn waiting_for_disk(&self) -> Vec<TaskId> {
-        self.lifecycle_journal.keys()
-            .filter(|task| self.tasks.get(*task).is_some_and(|t| !t.state.terminal()))
-            .filter(|task| self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.awaits() == Some(&Await::Machine)))
-            .cloned().collect()
-    }
-
-    /// Whether a node waits for room on the disk since its turn ended without it.
-    pub fn waits_for_disk(&self) -> bool {
-        !self.waiting_for_disk().is_empty()
-    }
-
     /// Why a turn of `task` that ended with nothing explaining its next step is empty.
     /// It is read from the task's state alone, never from what the node wrote: a validator owes
-    /// the results of its round, any other node the pull request it registered and did not present.
+    /// the results of its round, and so does the agent of a task without stages that opened its
+    /// own; any other node the pull request it registered and did not present, or else a new plan
+    /// in place of the one the user sent back.
     pub fn empty_turn(&self, task: &TaskId) -> EmptyTurn {
         let Some(t) = self.tasks.get(task) else { return EmptyTurn::Unexplained };
-        if t.stages.role() == Some(ExecutionRole::Validator)
+        if (t.stages.role() == Some(ExecutionRole::Validator) || !t.stages.staged)
             && let Some(round) = t.validation.open_round()
             && round.items.iter().all(|item| item.state == crate::validation::ValidationState::Running) {
             return EmptyTurn::UnrecordedValidation { task: task.clone(), round: round.number };
         }
-        self.undelivered_pr(t).map_or(EmptyTurn::Unexplained, |pr| EmptyTurn::UnpresentedPr { pr: format!("{}#{}", pr.repository, pr.number) })
+        if let Some(pr) = self.undelivered_pr(t) {
+            return EmptyTurn::UnpresentedPr { pr: format!("{}#{}", pr.repository, pr.number) };
+        }
+        if t.final_presentation.is_none() && self.plan_sent_back(task) { EmptyTurn::PlanSentBack } else { EmptyTurn::Unexplained }
+    }
+
+    /// Whether the user sent the latest plan of `task` back with changes.
+    fn plan_sent_back(&self, task: &TaskId) -> bool {
+        self.interactions.values()
+            .filter(|i| self.holds.get(&i.id) == Some(&Hold::Plan) && !i.withdrawn && matches!(&i.scope, Scope::Task { task_id } if task_id == task))
+            .max_by_key(|i| i.order)
+            .is_some_and(|i| matches!(&i.payload, InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == Hold::REQUEST_CHANGES))
+    }
+
+    /// What the node of a turn that ended empty for `why` is told on the `wake`th wake in a row. A
+    /// short disk never explains the stop: the node is asked to say so when it does.
+    fn wake_text(&self, why: &EmptyTurn, wake: u8) -> String {
+        let text = why.wake_text_at(wake);
+        if self.disk_short { format!("{text}\n{SHORT_DISK_WAKE}") } else { text }
     }
 
     /// The step the node of `task` still owes its delivery while it rests: the answer to its own
@@ -1894,7 +2062,7 @@ impl DomainState {
         if !self.tasks.get(task)?.pending_user_inputs.is_empty() {
             return Some(EmptyTurn::Unexplained);
         }
-        if self.delivery_left_to_the_user(&since) {
+        if self.delivery_left_to_the_user(task, &since) {
             return None;
         }
         self.unacted_answer(task).or_else(|| {
@@ -1902,8 +2070,7 @@ impl DomainState {
             let reason = self.work_after_merge(task, lifecycle).filter(|_| ran)?;
             Some(EmptyTurn::AfterMerge { reason })
         }).or_else(|| {
-            let sent_back = self.task_handed_back(task).is_some_and(|instruction| instruction != Instruction::Reply);
-            sent_back.then(|| self.empty_turn(task))
+            self.delivery_sent_back(task).then(|| self.empty_turn(task))
         })
     }
 
@@ -1914,9 +2081,15 @@ impl DomainState {
             .collect())
     }
 
+    /// Whether the user sent the delivery of `task` back to be worked on: it is not theirs to
+    /// review until the node presents again.
+    pub fn delivery_sent_back(&self, task: &TaskId) -> bool {
+        self.task_handed_back(task).is_some_and(|instruction| instruction != Instruction::Reply)
+    }
+
     /// Whether Alondra left the case of a rest unsettled in `since`: the delivery waits for the user.
-    fn delivery_left_to_the_user(&self, since: &[&LifecycleRecord]) -> bool {
-        since.iter().any(|record| matches!(record, LifecycleRecord::Answered { card, .. } if self.left_unsettled(card)))
+    fn delivery_left_to_the_user(&self, task: &TaskId, since: &[&LifecycleRecord]) -> bool {
+        !self.delivery_sent_back(task) && since.iter().any(|record| matches!(record, LifecycleRecord::Answered { card, .. } if self.left_unsettled(card)))
     }
 
     /// Whether the node of `task`, as `lifecycle` has it, owes work on what the user sent back of
@@ -1933,7 +2106,7 @@ impl DomainState {
             && self.turn_await(task).is_none()
             && self.owes_what_was_sent_back(task)
             && (self.tasks.get(task).is_some_and(|task| !task.pending_user_inputs.is_empty())
-                || self.since_delivery(task).is_some_and(|since| !self.delivery_left_to_the_user(&since)))
+                || self.since_delivery(task).is_some_and(|since| !self.delivery_left_to_the_user(task, &since)))
     }
 
     /// The user's hand-back of the delivery of `task` still stands, or their reply has no answer.
@@ -1943,6 +2116,23 @@ impl DomainState {
         }
         let delivery = self.tasks.get(task).and_then(|t| t.final_presentation.as_ref()).and_then(|delivery| self.interactions.get(delivery));
         self.task_handed_back(task).is_some() || delivery.is_some_and(|delivery| self.open_reply(delivery))
+    }
+
+    /// Whether a turn took up `input` of `task`, or the text that was sent again in its place under
+    /// another id.
+    pub fn took_up(&self, task: &TaskId, input: &str) -> bool {
+        let Some(journal) = self.lifecycle_journal.get(task) else { return false };
+        let mut sent = BTreeSet::from([input]);
+        journal.iter().any(|record| match record {
+            LifecycleRecord::HandoffResent { input, resent, .. } | LifecycleRecord::DoubtResent { input, resent, .. } => {
+                if sent.contains(input.as_str()) {
+                    sent.insert(resent);
+                }
+                false
+            }
+            LifecycleRecord::TurnStarted { input, .. } | LifecycleRecord::InputConsumed { input } => sent.contains(input.as_str()),
+            _ => false,
+        })
     }
 
     /// The answer to its own card the node of `task` was told last, when a turn took it up after
@@ -2003,7 +2193,8 @@ impl DomainState {
                 InteractionPayload::Question { answer, .. } | InteractionPayload::ActionRequest { answer, .. } => answer.is_none(),
                 _ => true,
             }),
-            Await::Machine | Await::Instruction => false,
+            Await::Machine => true,
+            Await::Instruction | Await::Commands => false,
             Await::Tasks(tasks) => self.tasks.get(task).is_none_or(|t| self.unmet_dependency_ids(t).is_empty()
                 && !tasks.iter().any(|waited| Self::wait_end_told(t, waited))),
         }
@@ -2155,12 +2346,22 @@ impl DomainState {
             self.settle_dropped(&task_id, card, option, written, effects, lifecycles)?;
             return Ok(true);
         }
+        if let Some(wanted) = option.strip_prefix(crate::MOVE_TO_PREFIX)
+            && self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::LaunchRefusedAnew { .. }))) {
+            let offered = self.other_accounts(&task_id).into_iter().any(|(key, _)| key.wire_id() == wanted);
+            if !offered {
+                return Err(DomainError::new("invalid_input", "The task cannot move to that account"));
+            }
+            let record = self.end_of_pause(&task_id, card, lifecycles)?;
+            self.decide(lifecycles, &task_id, record)?;
+            return Ok(true);
+        }
         if option == super::NODE_PAUSE_RESUME && self.node_pause_card(card) {
             let record = self.end_of_pause(&task_id, card, lifecycles)?;
             self.decide(lifecycles, &task_id, record)?;
             return Ok(true);
         }
-        let kept = self.lifecycle_journal[&task_id].iter().any(|record| matches!(record, LifecycleRecord::QuestionKept { card: kept } if kept == card));
+        let kept = self.journal_of(&task_id)?.iter().any(|record| matches!(record, LifecycleRecord::QuestionKept { card: kept } if kept == card));
         let mut text = match (option, after_merge.as_deref()) {
             _ if kept => self.kept_answer(card, option),
             (CARRY_ON, Some(reason)) => post_merge_carry_on_instruction(reason),
@@ -2194,9 +2395,9 @@ impl DomainState {
     /// The resumed session is told which background work (`ended_work`) ended with the host, so
     /// it never waits for a notification no process will send.
     #[allow(clippy::too_many_arguments)]
-    pub fn record_host_ended(&mut self, task: &TaskId, generation: u64, resumes: bool, by_alondra: bool, ended_work: &[String], effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub fn record_host_ended(&mut self, task: &TaskId, generation: u64, resumes: bool, by_alondra: bool, ended_work: &[String], end: Option<&crate::HostEnd>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
-        let forced = self.lifecycle_journal[task].iter().rev()
+        let forced = self.journal_of(task)?.iter().rev()
             .take_while(|record| !matches!(record, LifecycleRecord::HostEnded { .. } | LifecycleRecord::HostStopped { .. }
                 | LifecycleRecord::TurnStarted { .. } | LifecycleRecord::TurnResumed { .. } | LifecycleRecord::TurnUnprompted { .. }))
             .any(|record| matches!(record, LifecycleRecord::ControlRequested { operation: ControlRecord::ForceStop { .. }, .. }));
@@ -2207,7 +2408,8 @@ impl DomainState {
         let kept: Vec<InteractionId> = if moving.is_some() { self.questions_to_keep(lifecycle) } else { vec![] };
         let resumes = (resumes || moving.is_some()) && kept.is_empty();
         let available = lifecycle.resource() == Some(ResourceEvidence::Available);
-        let looped = resumes && moving.is_none() && keeps_closing(self.lifecycle_journal[task].iter(), by_alondra);
+        let counted = end.filter(|_| moving.is_none() && !forced);
+        let looped = resumes && moving.is_none() && counted.is_none() && keeps_closing(self.journal_of(task)?.iter(), by_alondra);
         let after_merge = self.work_after_merge(task, lifecycle);
         let resumed_text = match &moving {
             Some(account) => moved_instruction(account),
@@ -2222,6 +2424,7 @@ impl DomainState {
             unheard_card: card.clone(),
             text: resume.as_ref().map(|_| resumed_text.clone()),
             resume,
+            by_alondra,
         } };
         let delivered = lifecycle.phase() == TaskPhase::Delivered && after_merge.is_none();
         let cut = matches!(lifecycle.activity(), ActivityView::Working | ActivityView::OwnWork | ActivityView::Continuation);
@@ -2253,8 +2456,15 @@ impl DomainState {
         }
         if !resumed {
             self.go_on_if_stranded(task, effects, lifecycles)?;
+            self.rest_after_cleanup_request(task, lifecycles)?;
         }
-        Ok(())
+        if let Some(t) = self.tasks.get_mut(task) && let Some(host) = t.slot.host() {
+            t.slot.host_exited(host);
+        }
+        match counted {
+            Some(end) => self.record_host_failure(task, end.clone(), effects, lifecycles),
+            None => Ok(()),
+        }
     }
 
     /// A host that ended with nothing to take its place leaves the node of `task` owing what the
@@ -2270,7 +2480,7 @@ impl DomainState {
         let asked = self.tasks.get(task).map(|task| asked_changes(self, task)).unwrap_or_default();
         let told = if asked.is_empty() { STRANDED_INSTRUCTION.to_owned() } else { format!("{STRANDED_INSTRUCTION}\n\n{asked}") };
         let text = wake.as_ref().map(|_| told);
-        self.decide(lifecycles, task, LifecycleRecord::Unfinished { unheard_card: card.clone(), text, wake })?;
+        self.decide(lifecycles, task, LifecycleRecord::Unfinished { unheard_card: card.clone(), text, wake, stalled: !self.stops_for_the_user(task) })?;
         if self.lifecycle(lifecycles, task)?.cards().iter().any(|(required, _)| **required == card) {
             self.open_stall(task, card, effects)?;
         }
@@ -2284,10 +2494,21 @@ impl DomainState {
         self.decide(lifecycles, task, LifecycleRecord::HostReleased)
     }
 
+    /// The commands the node's host ran in process groups of their own were ended `at` the time
+    /// named: the history of the task keeps their command lines.
+    pub fn record_commands_stopped(&mut self, task: &TaskId, at: StoppedAtRecord, commands: &[String], lifecycles: &mut Lifecycles) -> Result<()> {
+        self.decide(lifecycles, task, LifecycleRecord::CommandsStopped { at, commands: commands.to_vec() })
+    }
+
     /// A host that resumes the released session of `generation` takes over.
-    pub fn record_host_retaken(&mut self, task: &TaskId, generation: u64, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub fn record_host_retaken(&mut self, task: &TaskId, generation: u64, end: Option<&crate::HostEnd>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
-        self.decide(lifecycles, task, LifecycleRecord::HostRetaken)
+        self.decide(lifecycles, task, LifecycleRecord::HostRetaken)?;
+        let Some(end) = end else { return Ok(()) };
+        if let Some(t) = self.tasks.get_mut(task) && let Some(host) = t.slot.host() {
+            t.slot.host_exited(host);
+        }
+        self.record_host_failure(task, end.clone(), effects, lifecycles)
     }
 
     /// The store let go of the texts of `inputs` of `task`, which ended: its journal keeps none of
@@ -2337,19 +2558,21 @@ impl DomainState {
     pub fn record_doubtful_handoff(&mut self, task: &TaskId, generation: u64, input: &str, text: &str, _resumes: bool, _effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
         let moving = self.moving_to(task).is_some();
-        let noted = self.lifecycle_journal[task].iter().any(|record| matches!(record, LifecycleRecord::DoubtResent { resent, .. } if resent == input));
+        let noted = self.journal_of(task)?.iter().any(|record| matches!(record, LifecycleRecord::DoubtResent { resent, .. } if resent == input));
         let text = if moving || noted { text.to_owned() } else { format!("{RESENT_NOTE}\n\n{text}") };
         self.decide(lifecycles, task, LifecycleRecord::DoubtResent { input: input.into(), resent: self.next_input(task), text: Some(text) })
     }
 
-    /// The task's SDK execution could not be taken over and has no host: the task holds on a card
-    /// that says why and offers to try again or to cancel it. Nothing runs it until the user says.
-    /// A card that only asked how the task goes on becomes this one, so the task has one card.
-    /// When the provider refused the account for want of a sign-in, the account is signed out, so
-    /// no other work starts on it, and the card asks to sign in before trying again. A task in the
-    /// middle of a change of role or account has its execution held by that change, which takes
-    /// the ended host over itself: it is no outage, and no card pauses the task.
-    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    /// The task's SDK execution could not be taken over and has no host, for `reason`: a start that
+    /// failed, counted among its failures in a row, and no card. A new session cancelled before any
+    /// host started in it leaves nothing to try, so the orchestrator has the case at once. The task
+    /// holds on a card of the user in two cases: the provider refused the account for want of a
+    /// sign-in, and the card asks to sign in before trying again, while the account is signed out so
+    /// no other work starts on it; or Alondra refused to launch the host of its new session too, and
+    /// the card offers another account. A task in the middle of a change of role or account has its execution held by
+    /// that change, which takes the ended host over itself: nothing is lost.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, cause: Option<&crate::HostLostCause>, release: &str, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         if self.tasks.get(task).is_some_and(|task| self.node_closing(task)) {
             return self.reconcile_recovery_cards(task, lifecycles);
         }
@@ -2357,54 +2580,68 @@ impl DomainState {
             .ok_or_else(|| DomainError::new("conflict", format!("Task {task} has no execution to lose")))?;
         self.sdk_execution(task, generation, lifecycles)?;
         self.validator_lost(task);
-        if self.tasks.get(task).is_some_and(|task| task.pending_selection.is_some() || task.stages.handover.as_ref().is_some_and(|handover| !handover.refused)) {
+        if let Some(t) = self.tasks.get_mut(task) {
+            t.slot.start_failed();
+        }
+        if self.tasks.get(task).is_some_and(|task| task.stages.handover.as_ref().is_some_and(|handover| !handover.refused)) {
             return Ok(());
         }
         let cards: Vec<(InteractionId, WaitReason)> = self.lifecycle(lifecycles, task)?.cards().into_iter().map(|(card, reason)| (card.clone(), reason)).collect();
-        if cards.iter().any(|(card, _)| self.interactions.get(card).is_some_and(retakes)) {
+        let held = |of: &dyn Fn(&InteractionId) -> bool| cards.iter().any(|(card, _)| of(card));
+        if held(&|card| self.interactions.get(card).is_some_and(retakes))
+            || held(&|card| self.claude_hold(card) == Some(ProviderHold::Usage))
+            || held(&|card| self.interactions.get(card).is_some_and(is_stall_case)) {
             return Ok(());
         }
-        if cards.iter().any(|(card, _)| self.claude_hold(card) == Some(ProviderHold::Usage)) {
-            return Ok(());
+        let unheard = cards.into_iter().find(|(card, reason)| *reason == WaitReason::Unheard && self.interactions.get(card).is_some_and(|i| i.author == Author::System && self.open(i)))
+            .map(|(card, _)| card);
+        if signed_out {
+            return self.hold_on_sign_in(task, reason, quiet, unheard, effects, lifecycles);
         }
-        if cards.iter().any(|(card, _)| self.interactions.get(card).is_some_and(is_stall_case)) {
-            return Ok(());
+        if let Some(&crate::HostLostCause::LaunchRefusedAnew { cause }) = cause {
+            let (moves, provider) = (self.other_accounts(task), self.tasks[task].provider);
+            return self.hold_on_lost_card(task, reason, quiet, unheard, effects, lifecycles, |card, title| stop_for_refused_launch(card, title, cause, &moves, reason, provider));
         }
+        if let Some(card) = unheard && self.settle_host_lost(&card, RETAKE, None, lifecycles)? {
+            self.retire(&card);
+        }
+        let end = crate::HostEnd { outcome: crate::HostOutcome::StartFailed, error: reason.to_owned(), session: None, release: release.to_owned(), counted_before: false };
+        self.record_host_failure(task, end, effects, lifecycles)?;
+        if cause == Some(&crate::HostLostCause::NewSessionCancelled) {
+            self.enter_cannot_start(task, effects, lifecycles)?;
+        }
+        Ok(())
+    }
+
+    /// The provider refused the account of `task` for want of a sign-in: the task holds on a card
+    /// that asks for it.
+    fn hold_on_sign_in(&mut self, task: &TaskId, reason: &str, quiet: bool, unheard: Option<InteractionId>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+        let key = self.task_account_key(task);
+        self.account_signed_out(&key);
+        self.hold_on_lost_card(task, reason, quiet, unheard, effects, lifecycles, |card, _| {
+            let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
+            let why = format!("{} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press {RETAKE_LABEL}.", key.provider.display_name());
+            card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &capitalized(reason));
+            card.card.recommended = Some(RETAKE.into());
+            card.system_card = Some(SystemCard::HostLost { signed_out: true });
+        })
+    }
+
+    /// `task` holds on the card `write` makes of the one that says its host was lost, in place of
+    /// `unheard`, the card that only asked how the task goes on.
+    #[allow(clippy::too_many_arguments)]
+    fn hold_on_lost_card(&mut self, task: &TaskId, reason: &str, quiet: bool, unheard: Option<InteractionId>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles, write: impl FnOnce(&mut Interaction, &str)) -> Result<()> {
         let title = self.tasks[task].title.clone();
-        let provider = signed_out.then(|| self.task_account_key(task));
-        if let Some(key) = &provider {
-            self.account_signed_out(key);
+        let id = unheard.clone().unwrap_or_else(|| InteractionId(format!("{HOST_LOST_PREFIX}{task}-{}", self.revision + 1)));
+        let mut card = host_lost_card(id.clone(), task, &title, reason, self.revision + 1);
+        write(&mut card, &title);
+        match &unheard {
+            Some(unheard) => card.order = self.interactions[unheard].order,
+            None => self.decide(lifecycles, task, LifecycleRecord::Paused { card: id.clone(), owner: Some(PauseOwner::User) })?,
         }
-        let lost_card = |id: InteractionId, revision: u64| {
-            let mut card = host_lost_card(id, task, &title, reason, revision);
-            if let Some(key) = &provider {
-                let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
-                let why = format!("{} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press {RETAKE_LABEL}.", key.provider.display_name());
-                card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &capitalized(reason));
-                card.card.recommended = Some(RETAKE.into());
-                card.system_card = Some(SystemCard::HostLost { signed_out: true });
-            }
-            card
-        };
-        let unheard = cards.into_iter().find(|(card, reason)| *reason == WaitReason::Unheard && self.interactions.get(card).is_some_and(|i| i.author == Author::System && self.open(i)));
-        if let Some((card, _)) = unheard {
-            let order = self.interactions[&card].order;
-            let mut lost = lost_card(card.clone(), self.revision + 1);
-            lost.order = order;
-            if provider.is_none() {
-                lost.system_card = self.interactions[&card].system_card.clone();
-            }
-            self.insert_system_card(lost)?;
-            if !quiet {
-                effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
-            }
-            return Ok(());
-        }
-        let card = InteractionId(format!("{HOST_LOST_PREFIX}{task}-{}", self.revision + 1));
-        self.decide(lifecycles, task, LifecycleRecord::Paused { card: card.clone(), owner: Some(PauseOwner::User) })?;
-        self.insert_system_card(lost_card(card.clone(), self.revision + 1))?;
+        self.insert_system_card(card)?;
         if !quiet {
-            effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
+            effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: id });
         }
         Ok(())
     }
@@ -2572,7 +2809,7 @@ impl DomainState {
         if facts.is_empty() {
             return Err(DomainError::new("invalid_input", "An observation without facts records nothing"));
         }
-        if facts.contains(&RuntimeObservation::TakenOver) && self.tasks.get(task).is_some_and(|t| self.node_closing(t)) {
+        if facts.contains(&RuntimeObservation::TakenOver) && self.tasks.get(task).is_some_and(|t| t.cancelled() || self.node_closing(t)) {
             return Err(DomainError::new(CLOSING, format!("Task {} is closing: its node only ends now, and no host takes it over", task.0)));
         }
         for fact in facts {
@@ -3045,6 +3282,10 @@ pub enum RecordedWait {
     Tasks,
 }
 
+fn unheard_by_the_orchestrator() -> bool {
+    true
+}
+
 /// The card a turn end asks with. Clients name cards in view keys and action ids, whose grammar
 /// takes letters, digits, `-`, `_` and `.`: an SDK turn such as `claude-message:<uuid>` keeps its
 /// other characters, with `-` in place of the rest.
@@ -3068,6 +3309,8 @@ pub enum EmptyTurn {
     Unexplained,
     /// The node registered pull request `pr` (`owner/repo#number`), still open, and never presented it.
     UnpresentedPr { pr: String },
+    /// The user sent its latest plan back with changes and it presented no other.
+    PlanSentBack,
     /// The validator of round `round` of `task` recorded no result of it.
     UnrecordedValidation { task: TaskId, round: u32 },
     /// The node presented its delivery, asked the user on `card` what `need` says, was told the
@@ -3075,6 +3318,8 @@ pub enum EmptyTurn {
     UnactedAnswer { card: InteractionId, need: String, said: String },
     /// The node's PR merged and it rests with the work it said runs after the merge, `reason`, owed.
     AfterMerge { reason: String },
+    /// The lifecycle disagreed with what the node's host or provider reported.
+    Contradicted(alondra_domain::Contradiction),
     /// The turn ended waiting for the tasks `waited` names, and nothing holds that wait any more,
     /// for what `why` says of each.
     WaitEnded { waited: String, why: String },
@@ -3085,9 +3330,13 @@ impl EmptyTurn {
         match self {
             Self::Unexplained => WAKE_INSTRUCTION.to_owned(),
             Self::UnpresentedPr { pr } => format!("Your pull request {pr} is open and not presented: present it with present_result, or ask the user with ask. {WAKE_LIMIT}"),
+            Self::PlanSentBack => format!("The user sent your plan back with changes and has no new one in front of them: present it again through plan mode, or ask for what you need with ask. {WAKE_LIMIT}"),
             Self::UnrecordedValidation { task, round } => format!("You validate round {round} of task {task} and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation. {WAKE_LIMIT}"),
             Self::UnactedAnswer { card, need, said } => format!("You asked “{need}” (card {card}) and the user answered: “{said}”. That answer is final and already yours: act on it now. If your delivery changes, present it again with `present_result`; if it stands as it is, present it again as it is. {WAKE_LIMIT}"),
             Self::AfterMerge { reason } => format!("{} {WAKE_LIMIT}", post_merge_carry_on_instruction(reason)),
+            Self::Contradicted(alondra_domain::Contradiction::TurnEndUnapplied) => format!("Alondra could not read how your last turn ended, so it ended that turn for you. Check where you were and go on with your task: deliver your result with `present_result`, ask the user with `ask`, or wait through its Alondra tool. {WAKE_LIMIT}"),
+            Self::Contradicted(alondra_domain::Contradiction::TurnClosedByHost) => format!("Your session had no turn running while Alondra still counted your last turn as running, so it ended that turn for you. Check where you were and go on with your task: deliver your result with `present_result`, ask the user with `ask`, or wait through its Alondra tool. {WAKE_LIMIT}"),
+            Self::Contradicted(_) => format!("Your session was taken over by a new host. Check where you were and go on with your task; whatever you ran in the background ended and will not report back. {WAKE_LIMIT}"),
             Self::WaitEnded { waited, why } => format!("Your turn ended waiting for {waited}, and nothing holds that wait any more: {why}. \
 Go on with your task, or wait again with wait_for_tasks naming what you need.\n{WAKE_LIMIT}"),
         }
@@ -3104,15 +3353,32 @@ Go on with your task, or wait again with wait_for_tasks naming what you need.\n{
         match self {
             Self::Unexplained => "Nothing Alondra knows of explains it.".to_owned(),
             Self::UnpresentedPr { pr } => format!("It registered pull request {pr}, still open, and never presented it."),
+            Self::PlanSentBack => "The user sent its plan back with changes, and it neither presented it again nor asked them anything.".to_owned(),
             Self::UnrecordedValidation { round, .. } => format!("It validates round {round} and has recorded no result of it."),
             Self::UnactedAnswer { card, need, said } => format!("Its delivery waits for the user's review. After presenting it, it asked the user “{need}” (card {card}), the user answered “{said}”. It took that answer and rested without acting on it."),
             Self::AfterMerge { reason } => format!("Its PR is merged and it rests with the work it said runs after the merge (“{reason}”) still owed."),
+            Self::Contradicted(alondra_domain::Contradiction::TurnEndUnapplied) => "Its provider kept ending turns in a way Alondra could not apply: Alondra ended the turn and woke the node, then gave it a new host that resumed its session, and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::HostLost) => "No host stays with it: Alondra gave it new hosts that resumed its session and it lost them again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::NeverOpened) => "Its session never opens: its provider's process failed to start or ended before it was ready, again with a new host.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::InputVanished) => "Its host keeps losing the message Alondra hands it: Alondra handed it again and gave it a new host, and the message was lost again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::StreamEndedMidTurn) => "Its provider keeps ending its session in the middle of a turn: Alondra gave it new hosts that resumed its session and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::NativeGone) => "Its provider's process keeps exiting while it works: Alondra gave it new hosts that resumed its session and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::HostUnreliable) => "Its host keeps failing to record what it does: Alondra gave it new hosts that resumed its session and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::TurnClosedByHost) => "Its session keeps running no turn while Alondra counts one as running: Alondra ended the turn and woke the node, then gave it a new host that resumed its session, and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::OwnerEnded) => "What runs its host in Alondra keeps stopping: Alondra took its session over again, then gave it a new host that resumed it, and it stopped again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::ForceUnapplied) => "Its host keeps refusing the forced stop the user asked for: Alondra ended its host and gave it a new one that resumed its session, and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::WakeUntaken) => "Its own work keeps ending with no turn taking it up: Alondra told the node and then gave it a new host that resumed its session, and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::DecisionGone) => "Its host keeps dropping the decisions the user answered: Alondra ended the decision, then gave it a new host that resumed its session, and it happened again.".to_owned(),
             Self::WaitEnded { waited, why } => format!("Its turn ended waiting for {waited}, and nothing holds that wait any more: {why}."),
         }
     }
 }
-/// What a node whose turn ended while the disk had no room for one more build is told once there is room.
-pub const DISK_ROOM_AGAIN: &str = "Your last turn ended while the disk had no room for one more build, so Alondra paused you. There is room again: carry on with your task and run again what was cut.";
+/// What a node is told when work of its own ended and no turn took up its notice.
+pub const WORK_ENDED: &str = "Managed native work finished. Inspect its public result, preserve completed work, and continue this task through Alondra.";
+/// What a wake adds while the disk is short of room for one more build.
+pub const SHORT_DISK_WAKE: &str = "The disk has less room than one more build needs. If that stopped you, call wait_for_machine with resource disk and end your turn. If you wait for the user, send them a card: they do not read what you write here.";
+/// What a node whose next turn the disk held is told once there is room.
+pub const DISK_ROOM_AGAIN: &str = "The disk had no room for one more build; there is room again: run again what was cut.\nCarry on with your task.";
 /// What a node is told when its host ended and left it owing what the user sent back.
 pub const STRANDED_INSTRUCTION: &str = "Nothing is running for your task, and the user still waits for what they sent back on your delivery. Check where you were and go on with it, then present your result again. Whatever you ran in the background ended and will not report back: run again what you still need.";
 pub const WAKE_INSTRUCTION: &str = "Your turn ended without a result, a question or work of your own running, and your task is still open. Deliver your result with `present_result`, ask the user with `ask`, or, if you wait for something, wait on it through its Alondra tool (`wait_for_machine`, `wait_for_tasks`, or `post_merge_work` with `waits_for`) and end your turn. If your turns keep ending this way, Alondra reminds you up to 3 times in a row; after that the orchestrator tells you how to go on.";
@@ -3129,7 +3395,7 @@ pub const NATIVE_CONTEXT_EXCEEDED_WHY: &str = "Codex reports that this request e
 pub const FAILED_CODE_MAX: usize = 40;
 
 /// Why a root turn ended with a card for the user: something only they decide.
-enum TurnEnd<'a> {
+pub(crate) enum TurnEnd<'a> {
     Interrupted,
     Refused(&'a SdkApiFailure),
     /// Claude Code ended it as failed with this code.
@@ -3253,19 +3519,6 @@ fn keeps_closing<'a>(journal: impl DoubleEndedIterator<Item = &'a LifecycleRecor
     ended + 1 >= ALONDRA_ENDS_IN_A_ROW
 }
 
-/// How many hosts of a task's execution may end with no turn of it finished in between before no
-/// new host resumes it: the turn then ends on the card that says Alondra could not resume it.
-pub const RESUMES_WITHOUT_PROGRESS: usize = 10;
-
-/// The hosts of the execution that ended since a turn of it last finished, Alondra stopped its host,
-/// a takeover started it again or it was admitted.
-fn ends_without_progress<'a>(journal: impl DoubleEndedIterator<Item = &'a LifecycleRecord>) -> usize {
-    journal.rev()
-        .take_while(|record| !matches!(record, LifecycleRecord::TurnEnded { .. } | LifecycleRecord::HostStopped { .. } | LifecycleRecord::TakenOver | LifecycleRecord::Admitted { .. }))
-        .filter(|record| matches!(record, LifecycleRecord::HostEnded { .. }))
-        .count()
-}
-
 /// Whether Alondra already resumed the task's session by itself after its host ended, and no turn
 /// of it has ended since: resuming it once more would only end the same way. Read from the
 /// journal's facts.
@@ -3311,6 +3564,31 @@ fn host_lost_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, r
         card,
         clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::HostLost { signed_out: false }), shortened: false,
     }
+}
+
+/// Rewrites `card` as that of a task whose new session's host launch Alondra refused too, for `cause`:
+/// trying again fails the same way, so it offers the accounts in `moves` or to cancel.
+fn stop_for_refused_launch(card: &mut Interaction, title: &str, cause: crate::RefusedLaunchCause, moves: &[(alondra_core::accounts::AccountKey, String)], reason: &str, provider: alondra_core::accounts::Provider) {
+    let mut why = match cause {
+        crate::RefusedLaunchCause::StartupDataTooLarge => "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
+        crate::RefusedLaunchCause::StartupDataEmpty => "Alondra did not start its host because its startup data is empty, and a new session did not fix it either.",
+    }.to_owned();
+    if moves.is_empty() {
+        why.push_str(&format!(" Sign in to another {} account to be able to move it to it.", provider.display_name()));
+    }
+    let mut options: Vec<QuestionOption> = moves.iter().map(|(key, name)| QuestionOption {
+        id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()),
+        label: format!("Move to “{name}”"),
+        description: Some("The task goes on in a new session on that account, with all its context".into()),
+    }).collect();
+    options.push(QuestionOption { id: CANCEL_TASK.into(), label: CANCEL_TASK_LABEL.into(), description: Some(CANCEL_TASK_MEANS.into()) });
+    let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its host does not start even in a new session"));
+    let body = reason.trim().to_owned();
+    card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &body);
+    card.card.recommended = Some(options[0].id.clone());
+    card.body = body;
+    card.payload = InteractionPayload::Question { options, answer: None };
+    card.system_card = Some(SystemCard::LaunchRefusedAnew { cause });
 }
 
 fn capitalized(text: &str) -> String {
@@ -3525,34 +3803,4 @@ pub fn asked_changes(state: &DomainState, task: &Task) -> String {
     }
     let asked: Vec<String> = feedback.iter().map(|change| format!("- {}", change.body.trim())).collect();
     format!("## Changes the user asked for on the result you take over\n\n{}", asked.join("\n"))
-}
-
-#[cfg(test)]
-mod resume_count_tests {
-    use super::*;
-
-    fn ended() -> LifecycleRecord {
-        LifecycleRecord::HostEnded { unheard_card: InteractionId("ended".into()), resume: Some("go on".into()), text: None }
-    }
-
-    fn finished() -> LifecycleRecord {
-        LifecycleRecord::TurnEnded { turn: "turn".into(), unheard_card: InteractionId("turn".into()), wake: None, text: None, awaits: None, stalled: false }
-    }
-
-    #[test]
-    fn a_turn_whose_hosts_keep_ending_runs_out_of_resumes_and_progress_gives_them_back() {
-        let mut journal: Vec<LifecycleRecord> = vec![finished()];
-        journal.extend((0..RESUMES_WITHOUT_PROGRESS - 1).map(|_| ended()));
-        assert_eq!(ends_without_progress(journal.iter()), RESUMES_WITHOUT_PROGRESS - 1, "one more host may still resume it");
-        journal.push(ended());
-        assert_eq!(ends_without_progress(journal.iter()), RESUMES_WITHOUT_PROGRESS, "the next end is the turn's last");
-        journal.push(finished());
-        assert_eq!(ends_without_progress(journal.iter()), 0, "a finished turn is progress");
-        journal.extend((0..RESUMES_WITHOUT_PROGRESS).map(|_| ended()));
-        journal.push(LifecycleRecord::TakenOver);
-        assert_eq!(ends_without_progress(journal.iter()), 0, "a takeover the user asked for starts the count again");
-        journal.push(ended());
-        journal.push(LifecycleRecord::HostStopped { unheard_card: InteractionId("stopped".into()) });
-        assert_eq!(ends_without_progress(journal.iter()), 0, "a host Alondra stopped is no end of the session's own");
-    }
 }

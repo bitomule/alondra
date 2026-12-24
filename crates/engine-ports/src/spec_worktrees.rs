@@ -1,6 +1,8 @@
+// implements: task-close
 //! What Alondra reads and writes of the spec files in a task's worktrees. The rules about them are
 //! the domain's (`alondra_domain_model::specs`); this port only hands it the files.
-use alondra_domain_model::specs::Files;
+use crate::probata_reading::{ProbataChanges, ProbataProblem, ProbataReading, ProbataUnread};
+use alondra_domain_model::specs::{Files, SpecFiles};
 use alondra_domain_model::{DomainState, TaskId};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -18,6 +20,23 @@ pub trait SpecWorktrees: Send + Sync {
     fn repository(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf>;
     /// Every worktree the task still holds: its own and those of the subagents it launched.
     fn all(&self, state: &DomainState, task: &TaskId) -> Vec<PathBuf>;
+    /// The GitHub repository (`owner/repo`) the worktree at `root` pushes to through its `origin`
+    /// remote, when it has one Alondra can read.
+    fn origin(&self, _root: &Path) -> Option<String> {
+        None
+    }
+    /// The branch checked out at `root`, `None` when HEAD is detached or git cannot say.
+    fn checked_out_branch(&self, _root: &Path) -> Option<String> {
+        None
+    }
+    /// The folder at `path` as the disk names it, links and `.` resolved.
+    fn top_of(&self, path: &Path) -> Result<PathBuf, String> {
+        path.canonicalize().map_err(|error| error.to_string())
+    }
+    /// Whether `root` is the main checkout of its repository rather than one of its linked worktrees.
+    fn is_main_checkout(&self, _root: &Path) -> Result<bool, String> {
+        Ok(false)
+    }
     /// The files of the commit checked out at `root`, read from git's objects, never from the disk.
     fn head(&self, root: &Path) -> Result<SpecSource, String>;
     /// The files of the commit where the branch at `root` leaves its base branch.
@@ -38,6 +57,27 @@ pub trait SpecWorktrees: Send + Sync {
     /// The paths of the worktree at `root` a commit of the whole tree would change: modified,
     /// added, removed, and new files git does not ignore.
     fn uncommitted(&self, root: &Path) -> Result<Vec<String>, String>;
+    /// What the Probata library reads of `commit` in the worktree at `root`, which has to be at it
+    /// with nothing left to commit, compared with the commit `base`.
+    fn probata(&self, _root: &Path, _commit: &str, _base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
+        Err(ProbataUnread::Failed("nothing here reads Probata specs".into()))
+    }
+    /// Runs `first` and `second` once each, neither waiting for the other where it can: two readings
+    /// that do not depend on each other.
+    fn side_by_side(&self, first: &mut (dyn FnMut() + Send), second: &mut dyn FnMut()) {
+        first();
+        second();
+    }
+    /// The components of the files `commit` changed since it left `base`, read in the worktree at
+    /// `root`, which has to be at `commit`.
+    fn probata_changes(&self, _root: &Path, _commit: &str, _base: &str) -> Result<ProbataChanges, ProbataUnread> {
+        Err(ProbataUnread::Failed("nothing here reads Probata specs".into()))
+    }
+    /// Every error Probata finds in the specs of the commit checked out at `root` with `changes`
+    /// over them. Nothing is written.
+    fn probata_proposal(&self, _root: &Path, _changes: &SpecFiles) -> Result<Vec<ProbataProblem>, String> {
+        Err("nothing here reads Probata specs".into())
+    }
     /// The bytes of the settings file at `root`, `None` when it has none.
     fn settings(&self, root: &Path) -> Result<Option<Vec<u8>>, String>;
     /// The bytes of the file at `path` of the worktree at `root` as it is on disk, at most `limit`

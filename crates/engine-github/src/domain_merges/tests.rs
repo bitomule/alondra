@@ -1,3 +1,4 @@
+// implements: github-reads
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
 use super::*;
@@ -9,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 
 pub(crate) const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 
-pub(crate) struct Home(crate::test_support::Directory);
+pub(crate) struct Home(pub(crate) crate::test_support::Directory);
 impl Drop for Home {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -73,7 +74,7 @@ pub(crate) fn presented_unread(_tag: &str, auto_merge: bool) -> (Home, Arc<Domai
     });
     command(&domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None,
+        number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None, worktree: None
     });
     command(&domain, Actor::System, "checked", Command::ObservePrAddress { pr_id: "pr".into(),
         read: alondra_domain_model::PrRead::Address { repository: "owner/repo".into() }, read_started_at: 1_000,
@@ -120,7 +121,7 @@ pub(crate) fn accepted(domain: &DomainRuntime) -> bool {
 }
 
 pub(crate) fn problems(domain: &DomainRuntime) -> Vec<Interaction> {
-    domain.state().unwrap().interactions.values().cloned().filter(|card| card.card.kind == CardKind::Problem).collect()
+    domain.state().unwrap().interactions.values().filter(|&card| card.card.kind == CardKind::Problem).cloned().collect()
 }
 
 #[tokio::test]
@@ -413,6 +414,27 @@ async fn an_accepted_pr_is_not_closing_until_github_says_it_is_merged() {
     github.open(7, HEAD, Checks::Passed);
     merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(task(&domain), TaskState::Closing, "GitHub confirmed the merge");
+}
+
+// spec: github-reads.rate-limit/accepted-merge-goes-through-rest-while-graphql-is-held
+#[tokio::test]
+async fn an_accepted_merge_goes_through_rest_while_graphql_is_held() {
+    let (_home, domain, github) = presented("held-graphql", false);
+    github.open(7, HEAD, Checks::Passed);
+    let held = GhFailure::RateLimited(alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1."));
+    github.statuses.lock().unwrap().insert(7, Err(held));
+    let rest = Status { state: PrState::Open, head: HEAD.into(), head_ref: String::new(), base: "main".into(), checks: Checks::Passed,
+        passed: BTreeSet::new(), merge_state: MergeState::Clean, review_required: false, identity: None };
+    accept(&domain);
+    let mut merger = now();
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert!(github.merged.lock().unwrap().is_empty(), "REST cannot be asked: the order waits and nothing is handed back");
+    assert!(accepted(&domain) && feedback(&domain).is_empty());
+    github.rest_statuses.lock().unwrap().insert(7, rest);
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert_eq!(github.calls.lock().unwrap().as_slice(), ["merge 7 over REST"]);
+    assert_eq!(github.merged.lock().unwrap().iter().map(|(number, head, _)| (*number, head.as_str())).collect::<Vec<_>>(), [(7, HEAD)], "merged with the head the user accepted");
+    assert_eq!(task(&domain), TaskState::Closing, "GitHub confirmed the merge over REST");
 }
 
 /// The #778 case: accepted while it conflicted with #772, with no checks run and the base's
@@ -983,7 +1005,7 @@ async fn work_after_the_merge_that_waits_on_another_tasks_pr_wakes_when_alondra_
     });
     command(&domain, node("b"), "fix-pr", Command::RegisterPr {
         task_id: "fix".into(), pr_id: "fix-pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 8, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 8, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     command(&domain, node("a"), "wait", Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish beta 59".into()),
         waits_for: vec![WaitTarget::parse("owner/repo#8")] });
@@ -1010,7 +1032,7 @@ async fn work_after_the_merge_that_waits_on_another_tasks_pr_wakes_when_alondra_
 }
 
 
-pub(crate) fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
+pub(crate) fn stacked_open(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
     let (home, domain, github) = presented("stack", false);
     command(&domain, Actor::Orchestrator { generation: 0 }, "title-stack-request", Command::TitleRequest {
         request_id: "r".into(), title: "Stacked changes".into(),
@@ -1031,7 +1053,7 @@ pub(crate) fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
     let head = "2".repeat(40);
     command(&domain, Actor::Agent { agent_id: "b".into() }, "pr-down", Command::RegisterPr {
         task_id: "down".into(), pr_id: "pr-down".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 8, head: head.clone(), base: "parent-feature".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 8, head: head.clone(), base: "parent-feature".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     command(&domain, Actor::Agent { agent_id: "b".into() }, "present-down", Command::PresentResult {
         checklist: vec![], attachments: vec![], task_id: "down".into(), interaction_id: "d-down".into(),
@@ -1042,16 +1064,23 @@ pub(crate) fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
         authorization_id: "auth-down".into(), presentation_id: "d-down".into(), pr_id: "pr-down".into(),
         expected_head: head.clone(), method: MergeMethod::Squash, despite_pending_message: false,
     });
+    *github.default_base.lock().unwrap() = default.into();
+    github.open(8, &head, Checks::Passed);
+    if let Some(Ok(child)) = github.statuses.lock().unwrap().get_mut(&8) { child.base = "parent-feature".into(); }
+    (home, domain, github)
+}
+
+pub(crate) fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
+    let (home, domain, github) = stacked_open(default);
+    let head = "2".repeat(40);
     command(&domain, Actor::System, "parent-merged", Command::ObservePrState {
         pr_id: "pr".into(), head: HEAD.into(), base: default.into(), state: PrState::Merged, merged_head: Some(HEAD.into()),
     });
-    *github.default_base.lock().unwrap() = default.into();
     if let Some(Ok(parent)) = github.statuses.lock().unwrap().get_mut(&7) {
         parent.base = default.into();
         parent.state = PrState::Merged;
     }
-    github.open(8, &head, Checks::Passed);
-    if let Some(Ok(child)) = github.statuses.lock().unwrap().get_mut(&8) { child.base = "parent-feature".into(); }
+    assert_eq!(github.statuses.lock().unwrap()[&8].as_ref().unwrap().head, head);
     (home, domain, github)
 }
 
@@ -1313,11 +1342,11 @@ fn refused_with<T: std::fmt::Debug>(result: Result<T, StoreError>) -> String {
 async fn what_github_says_of_merging_is_recorded_and_decides_whether_the_delivery_can_be_accepted() {
     let (_home, domain, github) = presented("verdict", false);
     github.verdicts.lock().unwrap().insert(7, Ok(blocked(vec![MergeBlocker::ReviewRequired])));
-    crate::domain_verdicts::refresh(&*domain, &github, true).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, true, &mut Default::default()).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, blocked(vec![MergeBlocker::ReviewRequired]));
     assert_eq!(refused_with(try_accept(&domain)), "merge_blocked");
     github.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::mergeable()));
-    crate::domain_verdicts::refresh(&*domain, &github, true).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, true, &mut Default::default()).await.unwrap();
     try_accept(&domain).unwrap();
 }
 
@@ -1326,7 +1355,7 @@ async fn a_merge_nobody_has_asked_github_about_is_unknown_and_stays_closed_while
     let (_home, domain, github) = presented_unread("verdict-unknown", false);
     assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
     github.verdicts.lock().unwrap().insert(7, Err("error connecting to api.github.com".into()));
-    crate::domain_verdicts::refresh(&*domain, &github, false).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, false, &mut Default::default()).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, MergeVerdict::Unknown);
     assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
 }
@@ -1433,7 +1462,7 @@ async fn a_merge_github_holds_for_a_required_review_waits_for_it_with_the_accept
 /// hands the delivery back, however long it lasts.
 #[tokio::test]
 async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back() {
-    let limit = || GhFailure::RateLimited("API rate limit exceeded for user ID 1.".into());
+    let limit = || GhFailure::RateLimited(alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1."));
     let (_home, domain, github) = presented("rate-limited", false);
     accept(&domain);
     github.statuses.lock().unwrap().insert(7, Err(limit()));
@@ -1453,4 +1482,49 @@ async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back(
     github.merges.lock().unwrap().remove(&7);
     merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(github.merged.lock().unwrap().len(), 1, "once the limit resets it merges");
+}
+
+fn merge_calls(github: &FakeGithub) -> Vec<String> {
+    github.calls.lock().unwrap().iter().filter(|call| call.starts_with("merge ")).cloned().collect()
+}
+
+/// PR #7 with its checks passed and its review missing, which GitHub lets the account merge past.
+fn waived_review(github: &FakeGithub) {
+    github.open_blocked(7, HEAD, Checks::Passed);
+    github.statuses.lock().unwrap().get_mut(&7).unwrap().as_mut().unwrap().review_required = true;
+    github.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::Mergeable { notes: vec![MergeNote::ReviewBypassed] }));
+}
+
+#[tokio::test]
+async fn a_merge_the_user_authorized_goes_past_a_review_github_lets_them_skip() {
+    let (_home, domain, github) = presented("review-waived", false);
+    waived_review(&github);
+    accept(&domain);
+    now().merge_due(&*domain, &github).await.unwrap();
+    assert_eq!(merge_calls(&github), ["merge 7 --admin"]);
+    assert!(problems(&domain).is_empty(), "no card asks for an approval");
+}
+
+#[tokio::test]
+async fn an_auto_merge_waits_for_the_review_the_account_could_skip() {
+    let (_home, domain, github) = presented("review-waived-auto", true);
+    waived_review(&github);
+    assert!(now().merge_due(&*domain, &github).await.unwrap(), "it waits");
+    assert!(merge_calls(&github).is_empty(), "{:?}", merge_calls(&github));
+    assert_eq!(problems(&domain).len(), 1);
+}
+
+#[tokio::test]
+async fn a_skipped_review_github_refuses_asks_for_it_and_is_not_tried_again() {
+    let (_home, domain, github) = presented("review-refused", false);
+    waived_review(&github);
+    github.merges.lock().unwrap().insert(7, Err("Pull request #7 is not mergeable: at least 1 approving review is required.".into()));
+    accept(&domain);
+    let mut merger = now();
+    for _ in 0..3 {
+        assert!(merger.merge_due(&*domain, &github).await.unwrap(), "it waits");
+    }
+    assert_eq!(merge_calls(&github), ["merge 7 --admin"]);
+    assert!(feedback(&domain).is_empty() && accepted(&domain));
+    assert_eq!(problems(&domain)[0].card.effective_title(), "Get PR #7 approved on GitHub");
 }

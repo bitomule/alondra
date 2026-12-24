@@ -14,6 +14,7 @@ import sys
 import types
 import tarfile
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -293,13 +294,24 @@ class CutRehearsalTests(Fixture):
 
 
 class PreviousDoctorTests(Fixture):
-    def run_doctor(self, report, code=0):
+    ACCOUNTS = '[accounts]\nconnected = []\n'
+    VOLUME = '[worktrees_root]\npath = "/Volumes/AlondraWorktrees/worktrees"\n'
+
+    def run_doctor(self, report, code=0, volume=False, writes=None):
         home = self.work / u.READER_CASE / 'home'
+        options = home / 'options.toml'
         daemon = types.SimpleNamespace(port=50000, stop=lambda: None)
         def written(version, within):
             self.assertEqual(version, '0.3.8')
-            options = home / 'options.toml'
-            options.write_text(options.read_text() + '[accounts]\nconnected = []\n')
+            first, *later = writes or [self.ACCOUNTS]
+            options.write_text(options.read_text() + first)
+            def write_later():
+                for text in later:
+                    time.sleep(0.5)
+                    options.write_text(options.read_text() + text)
+            writer = threading.Thread(target=write_later)
+            writer.start()
+            self.addCleanup(writer.join)
         daemon.wait_for_version = written
         self.stopped = False
         def stopped():
@@ -308,9 +320,11 @@ class PreviousDoctorTests(Fixture):
         def run(argv, env, timeout):
             self.assertEqual(argv, [self.work / 'previous/alondra', 'doctor', '--json', '--only', 'config,projects'])
             self.assertEqual(env['ALONDRA_HOME'], str(home))
-            self.assertIn('connected = []', (home / 'options.toml').read_text())
+            self.seen = options.read_text()
+            self.assertIn('connected = []', self.seen)
             return subprocess.CompletedProcess(argv, code, report, '')
-        with patch.object(u, 'Daemon', return_value=daemon), patch.object(self.rehearsal, 'run', side_effect=run):
+        with patch.object(u, 'Daemon', return_value=daemon), patch.object(self.rehearsal, 'run', side_effect=run), \
+                patch.object(u, 'worktree_volume_mounted', return_value=volume):
             return u.previous_doctor(self.rehearsal, {'binary': self.work / 'previous/alondrad'},
                                      {'binary': self.work / 'new/alondrad', 'version': '0.3.8'})
 
@@ -324,6 +338,25 @@ class PreviousDoctorTests(Fixture):
         self.assertEqual(len(result['options_sha256']), 64)
         self.assertTrue(self.stopped)
         self.assertIn(u.READER_CASE, u.chosen_cases('0.3.7', None))
+
+    # spec: ci/release-from-ci/previous-doctor-reads-settled-settings [rehearsal]
+    def test_the_previous_doctor_waits_for_the_accounts_written_after_the_volume(self):
+        result = self.run_doctor(self.report(), volume=True, writes=[self.VOLUME, self.ACCOUNTS])
+        self.assertEqual(result['doctor_exit_code'], 0)
+        self.assertIn('[worktrees_root]', self.seen)
+
+    # spec: ci/release-from-ci/previous-doctor-reads-settled-settings [rehearsal]
+    def test_the_previous_doctor_waits_for_the_volume_written_after_the_accounts(self):
+        result = self.run_doctor(self.report(), volume=True, writes=[self.ACCOUNTS, self.VOLUME])
+        self.assertEqual(result['doctor_exit_code'], 0)
+        self.assertIn('[worktrees_root]', self.seen)
+
+    # spec: ci/release-from-ci/previous-doctor-reads-settled-settings [rehearsal]
+    def test_without_the_volume_the_accounts_are_all_the_daemon_writes(self):
+        self.assertTrue(u.settings_written(self.ACCOUNTS, volume_mounted=False))
+        self.assertFalse(u.settings_written(self.ACCOUNTS, volume_mounted=True))
+        self.assertFalse(u.settings_written(self.VOLUME, volume_mounted=True))
+        self.assertFalse(u.settings_written('projects_root = "/p"\n', volume_mounted=False))
 
     def test_a_reader_writer_mismatch_blocks_the_release_and_stops_the_daemon(self):
         with self.assertRaisesRegex(u.Failed, 'unknown field connected'):
@@ -347,6 +380,24 @@ class HandoverWorldTests(Fixture):
         self.assertEqual(self.rehearsal.env(home).get('ALONDRA_REHEARSAL_MAC'), '1')
         self.assertEqual(self.rehearsal.env(home, 49999).get('ALONDRA_REHEARSAL_MAC'), '1')
 
+    # spec: ci/release-from-ci/rehearsal-needs-no-real-home [rehearsal]
+    def test_every_daemon_and_command_speaks_the_language_the_cards_of_the_rehearsal_declare(self):
+        world = u.HandoverWorld(self.rehearsal, self.work / 'case', None)
+        self.addCleanup(world.supervisor.close)
+        with patch.dict(os.environ, {'ALONDRA_LANG': 'es', 'LANG': 'es_ES.UTF-8'}):
+            environments = [self.rehearsal.env(self.work / 'home'), self.rehearsal.env(self.work / 'home', 49999), world.env()]
+        self.assertEqual([env['ALONDRA_LANG'] for env in environments], [u.LANGUAGE] * 3)
+
+        spoken = {}
+        def node_tools(world, cli, session):
+            node = types.SimpleNamespace(communicate=lambda calls, timeout: (spoken.update(calls=calls) or '', ''))
+            return node
+        with patch.object(u, 'node_tools', node_tools), patch.object(u, 'until', side_effect=lambda what, probe, within=0: 'session'), \
+                patch.object(world, 'request'):
+            u.delivered_node(world, 't-delivered', 'Write the weekly notes', '0.3.104', ())
+        [delivery] = [call for line in spoken['calls'].splitlines() if (call := json.loads(line)['params'])['name'] == 'present_result']
+        self.assertEqual(delivery['arguments']['language'], u.LANGUAGE)
+
     def test_the_daemon_of_a_case_starts_nodes_whatever_the_macs_load(self):
         world = u.HandoverWorld(self.rehearsal, self.work / 'case', None)
         self.addCleanup(world.supervisor.close)
@@ -362,6 +413,17 @@ class HandoverWorldTests(Fixture):
         world.lay_out(None, world.root / 'Cellar/alondra/0.3.5', lambda keg: keg.mkdir(parents=True))
         self.assertEqual((world.claude_home / '.sandbox-account').read_text(), 'default@sandbox.test\n',
                          'the sandbox\'s claude says signed out without it, and a signed-out account starts nothing')
+
+
+    def test_a_home_with_claude_already_connected_is_not_saved_again_and_is_still_checked(self):
+        world = u.HandoverWorld(self.rehearsal, self.work / 'case', None)
+        self.addCleanup(world.supervisor.close)
+        for config, saved in (({'connected': []}, 1), ({'connected': ['claude']}, 0), ({}, 0)):
+            listing = {'version': 'v1', 'config': dict(config)}
+            with patch.object(world, 'settings', return_value=listing) as settings:
+                world.connect_claude()
+            methods = [call.args[0] for call in settings.call_args_list]
+            self.assertEqual((methods.count('PUT'), methods.count('POST')), (saved, 1), config)
 
 
 class HandoverCaseTests(unittest.TestCase):
@@ -382,6 +444,18 @@ class UpgradeCaseTests(Fixture):
         self.assertNotIn(u.SKEW_CASE, u.sdk_cases('0.3.18'))
         self.assertIn('title', u.node_result('t', 'c'), 'the field 0.3.17 refuses')
 
+    # spec: ci/release-from-ci/rehearsal-needs-no-real-home [rehearsal]
+    def test_a_release_after_the_agent_sdk_rehearses_nine_cases_in_order(self):
+        self.assertEqual(u.chosen_cases('0.3.104', object()), [
+            'empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher', 'fresh-previous', 'previous-doctor',
+            'sdk-upgrade', 'sdk-upgrade-delivered', 'to-launchd', 'fresh-sdk'])
+
+    # spec: ci/release-from-ci/live-case-on-request [rehearsal]
+    def test_the_live_case_runs_only_when_it_is_named(self):
+        for previous in ('0.2.91', '0.3.17', '0.3.104'):
+            self.assertNotIn('live', u.chosen_cases(previous, object()))
+        self.assertEqual(u.chosen_cases('0.3.104', object(), ['fresh-previous', 'live']), ['live', 'fresh-previous'])
+
     def test_only_the_named_cases_run_and_one_that_cannot_run_from_the_previous_release_is_refused(self):
         sdk = object()
         self.assertEqual(u.chosen_cases('0.3.5', sdk), [*u.CASES, u.UPGRADE_CASE, u.DELIVERED_CASE, u.LAUNCHD_CASE, u.FRESH_SDK_CASE])
@@ -390,12 +464,14 @@ class UpgradeCaseTests(Fixture):
         with self.assertRaisesRegex(u.Failed, f'{u.SDK_CASE} does not run when upgrading from 0.3.5'):
             u.chosen_cases('0.3.5', sdk, [u.SDK_CASE])
 
+    # spec: ci/release-from-ci/live-case-on-request [rehearsal]
     def test_a_rehearsal_of_some_cases_writes_no_result_a_release_could_publish_with(self):
-        run = subprocess.run([sys.executable, '-I', SCRIPT, '--new', self.work / 'alondrad', '--case', u.UPGRADE_CASE,
-                              '--output', self.work / 'upgrade-rehearsal.json'], capture_output=True, text=True)
-        self.assertEqual(run.returncode, 2, run.stderr)
-        self.assertIn('leave out --output', run.stderr)
-        self.assertFalse((self.work / 'upgrade-rehearsal.json').exists())
+        for case in (u.UPGRADE_CASE, 'live'):
+            run = subprocess.run([sys.executable, '-I', SCRIPT, '--new', self.work / 'alondrad', '--case', case,
+                                  '--output', self.work / 'upgrade-rehearsal.json'], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 2, run.stderr)
+            self.assertIn('leave out --output', run.stderr)
+            self.assertFalse((self.work / 'upgrade-rehearsal.json').exists())
 
     def facts(self, command=(11, 'Thu Oct 22 10:00:00 2026'), host=(10, 'Thu Oct 22 09:59:00 2026'), release='0.3.5', ended=0, starts=1):
         return {'command': command, 'host': host, 'release': release, 'ended': ended, 'starts': [{'session': 's'}] * starts}
@@ -866,10 +942,9 @@ class UpgradeTests(Fixture):
 
 
 class RehearseTests(Fixture):
-    # 0.3.81 exited at start on a live HOME whose ended task kept a worktree; every case that starts
-    # the previous release on a copy of that HOME met it, not only the live one.
-    def test_every_case_on_a_copy_of_the_live_home_lets_the_previous_release_refuse_it(self):
-        upgrades, copies, fresh = {}, [], []
+    def rehearse(self, only=None):
+        """A rehearsal whose daemons and downloads are doubles: what each case started from."""
+        upgrades, copies, fresh, checked = {}, [], [], []
         work = self.root / 'rehearsal'
         work.mkdir()
 
@@ -885,22 +960,53 @@ class RehearseTests(Fixture):
             fresh.append(home)
             home.mkdir()
 
+        def preflight(rehearsal, binary, home):
+            checked.append(home)
+            return 1
+
         with patch.object(u.pathlib.Path, 'home', return_value=self.protected), \
                 patch.object(u, 'unpack', return_value=self.root / 'alondrad'), \
                 patch.object(u, 'binary_version', side_effect=lambda binary: '1.0.0' if binary == self.root / 'alondrad' else '1.0.1'), \
-                patch.object(u.Rehearsal, 'preflight', return_value=1), \
+                patch.object(u.Rehearsal, 'preflight', preflight), \
                 patch.object(u.Rehearsal, 'copy', side_effect=copy), \
                 patch.object(u, 'fresh_previous', side_effect=fresh_previous), \
                 patch.object(u, 'previous_doctor', return_value={}), \
                 patch.object(u, 'upgrade', side_effect=upgrade):
-            result = u.rehearse(self.root / 'new', self.root / 'previous.tar.gz', self.live, work, '1.0.0')
-        self.assertEqual(sorted(upgrades), sorted(case for case in u.CASES if case != u.READER_CASE))
-        self.assertEqual({case for case, may in upgrades.items() if may}, set(u.LIVE_HOME_CASES))
-        self.assertEqual(set(u.LIVE_HOME_CASES), {'live', 'empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher'})
-        self.assertFalse(upgrades[u.FRESH_CASE])
-        self.assertEqual(copies, [self.live] * len(u.LIVE_HOME_CASES))
-        self.assertEqual(fresh, [work / u.FRESH_CASE / 'home'])
-        self.assertTrue(all(result['cases'][case]['previous_refused'] for case in u.LIVE_HOME_CASES))
+            result = u.rehearse(self.root / 'new', self.root / 'previous.tar.gz', self.live, work, '1.0.0', only=only)
+        return types.SimpleNamespace(result=result, upgrades=upgrades, copies=copies, fresh=fresh, checked=checked, work=work)
+
+    # spec: ci/release-from-ci/rehearsal-needs-no-real-home [rehearsal]
+    def test_every_case_a_release_needs_starts_from_a_home_the_previous_release_wrote(self):
+        self.live.rmdir()
+        run = self.rehearse()
+        upgraded = ['empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher', 'fresh-previous']
+        self.assertEqual(run.fresh, [run.work / case / 'home' for case in upgraded])
+        self.assertEqual(run.upgrades, dict.fromkeys(upgraded, False), 'the previous release must start on the home it wrote')
+        self.assertEqual(list(run.result['cases']), [*upgraded, 'previous-doctor'])
+        self.assertEqual(run.copies, [])
+
+    # spec: ci/release-from-ci/live-case-on-request [rehearsal]
+    def test_nothing_of_the_real_home_is_read_unless_the_live_case_is_named(self):
+        run = self.rehearse()
+        self.assertEqual(run.copies, [])
+        self.assertFalse([home for home in run.checked if u.inside(home, self.protected)])
+        self.assertNotIn('live_preflight_ms', run.result)
+        shutil.rmtree(run.work)
+        named = self.rehearse(only=['live'])
+        self.assertEqual(named.copies, [self.live])
+        self.assertEqual(named.checked[0], self.live)
+        self.assertEqual(list(named.result['cases']), ['live'])
+
+    # spec: ci/release-from-ci/live-case-on-request [rehearsal]
+    # 0.3.81 exited at start on a live HOME whose ended task kept a worktree.
+    def test_only_the_live_case_lets_the_previous_release_refuse_the_home(self):
+        self.assertEqual(self.rehearse(only=['live']).upgrades, {'live': True})
+
+    # spec: ci/release-from-ci/live-case-on-request [rehearsal]
+    def test_the_live_case_says_when_there_is_no_home_to_copy(self):
+        self.live.rmdir()
+        with self.assertRaisesRegex(u.Failed, 'There is no HOME at'):
+            self.rehearse(only=['live'])
 
 
 class HandoverReadTests(Fixture):
@@ -948,7 +1054,7 @@ class LauncherMigrationTests(Fixture):
         return path
 
     def test_the_published_release_may_predate_the_launcher(self):
-        archive = self.archive(u.release.PRE_LAUNCHER_FILES)
+        archive = self.archive(u.release.PRE_LAUNCHER_FILES | u.release.MOD_FILES | u.release.HOOK_FILES)
         binary = u.unpack(archive, self.work / 'previous', signed=False, published=True)
         self.assertEqual(binary.read_text(), 'alondrad')
         self.assertEqual(binary.with_name('alondra').read_text(), 'alondra')

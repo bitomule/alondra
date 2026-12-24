@@ -1,9 +1,9 @@
 import AlondraContract
 import Foundation
 
-/// What the iPhone says when the Mac has not confirmed something sent from it within
-/// `Optimistic.confirmationTimeout`: what is late and why, as far as the connection knows. The
-/// delivery goes on in the background either way.
+/// What the iPhone says when the connection reports the Mac out of reach while something sent from
+/// it is unconfirmed: what is late and why, as far as the connection knows. The delivery goes on in
+/// the background either way.
 public enum LateNotice: Equatable, Sendable {
     /// An action named by its button, such as «Cancel Task».
     case action(String?)
@@ -18,14 +18,14 @@ public enum LateNotice: Equatable, Sendable {
         case (.action(let label?), .connecting?) where !label.isEmpty:
             return String(localized: "Connecting to your Mac: still sending “\(label)”.")
         case (.action(let label?), _) where !label.isEmpty:
-            return String(localized: "Your Mac hasn’t confirmed it yet: still sending “\(label)”.")
+            return String(localized: "Your Mac got “\(label)” and is still applying it.")
         case (.answer(let card?), .unreachable(let problem)?) where !card.isEmpty:
             let cause = Self.sentenceStart(String(localized: problem.summary))
             return String(localized: "\(cause): still sending your answer to “\(card)”.")
         case (.answer(let card?), .connecting?) where !card.isEmpty:
             return String(localized: "Connecting to your Mac: still sending your answer to “\(card)”.")
         case (.answer(let card?), _) where !card.isEmpty:
-            return String(localized: "Your Mac hasn’t confirmed it yet: still sending your answer to “\(card)”.")
+            return String(localized: "Your Mac got your answer to “\(card)” and is still applying it.")
         case (.action, _):
             return String(localized: "Your Mac hasn’t confirmed an action.")
         case (.answer, _):
