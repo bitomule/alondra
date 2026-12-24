@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "37182d69817ef200076255421019b98b",
-      "verdict": "met",
+      "fingerprint": "cb58b709d7259431ac92d0ea55b8fcee",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/state-machines.md",
-          "digest": "d4d8f15c7c5e5b62f7a8aa7a9e59b4b6"
+          "digest": "e1c4edfe614468073df365154d0e9288"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "tools/state_inventory_exempt.tsv",
-          "digest": "37f8883d0250a3b0892abb10a7d653d3"
+          "digest": "d4858d9b8174c1229541f433f9244933"
         },
         {
           "role": "meaning",
@@ -47,6 +47,11 @@
           "digest": "74a30586f8b3d11b666aa93bf5aa059b"
         }
       ]
+    },
+    {
+      "fingerprint": "37182d69817ef200076255421019b98b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "899ddb2d6ee45891ef93b13f05089b04",
@@ -355,11 +360,6 @@
     },
     {
       "fingerprint": "976c4190f08f15b4a96fbf05db4dd42f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "26761203a24f19189c3effb2a5040ff2",
       "verdict": "met",
       "evidence": []
     }
