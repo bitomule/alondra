@@ -130,13 +130,13 @@ fn the_agent_of_a_task_without_stages_proposes_specs_and_its_next_plan_carries_t
 #[test]
 fn the_refusal_of_a_task_without_stages_tells_it_to_propose_the_file_and_present_a_plan() {
     let s = unstaged();
-    let check = DeliveryCheck::SpecsDiffer { unapproved: vec![REFUNDS_PATH.into()], other: vec![] };
+    let check = DeliveryCheck::SpecsDiffer { unapproved: vec![REFUNDS_PATH.into()], other: vec![], missing: vec![] };
     let refused = check.refusal_to(Deliverer::of(&s.tasks[&TaskId::from("t")])).expect("refused");
     assert_eq!(refused.code, "specs_differ");
     for wanted in [REFUNDS_PATH, "propose_specs", "present a plan"] {
         assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
     }
-    assert_eq!(specs_differ_text(&[REFUNDS_PATH.into()], &[], false), refused.message.trim_end(), "the daemon's refusal says the same");
+    assert_eq!(specs_differ_text(&[REFUNDS_PATH.into()], &[], &[], false), refused.message.trim_end(), "the daemon's refusal says the same");
     let staged = check.refusal(Some(ExecutionRole::Implementer)).unwrap();
     assert!(!staged.message.contains("propose_specs"), "an implementer asks for a change instead: {}", staged.message);
 }
@@ -146,7 +146,7 @@ fn the_refusal_of_a_task_without_stages_tells_it_to_propose_the_file_and_present
 fn specs_a_task_without_stages_already_wrote_are_approved_in_the_same_task() {
     let mut s = unstaged();
     let tasks = s.tasks.len();
-    let refused = DeliveryCheck::SpecsDiffer { unapproved: vec![REFUNDS_PATH.into()], other: vec![] }.refusal_to(Deliverer::of(&the(&s, "t"))).unwrap();
+    let refused = DeliveryCheck::SpecsDiffer { unapproved: vec![REFUNDS_PATH.into()], other: vec![], missing: vec![] }.refusal_to(Deliverer::of(&the(&s, "t"))).unwrap();
     assert_eq!(refused.code, "specs_differ");
     must(&mut s, node("a"), proposal(&refunds()));
     must(&mut s, Actor::System, plan_card());
@@ -1854,7 +1854,7 @@ fn adding_an_ignore_pattern_without_the_users_approval_is_refused_as_a_change_of
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
         head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
-    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: "alondra.toml".into(), approved: false }]));
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: "alondra.toml".into(), approved: false, missing: false }]));
 
     let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
 
@@ -1875,7 +1875,7 @@ fn an_ignore_pattern_added_to_the_settings_is_read_as_an_unapproved_change_and_r
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
         head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
-    let changed = drift.into_iter().map(|file| alondra_domain_model::SpecFileChange { path: file.path, approved: file.approved }).collect();
+    let changed = drift.into_iter().map(|file| alondra_domain_model::SpecFileChange { path: file.path, approved: file.approved, missing: false }).collect();
     must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, changed));
 
     let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
@@ -1947,8 +1947,8 @@ fn page_approved(approved: &str, before: &str) -> DomainState {
 }
 /// What the delivery of `t` is told when its worktree holds `head` and leaves its base at `base`.
 fn delivered_tree(s: &DomainState, head: Mem, base: Mem) -> Option<DomainError> {
-    let tree: alondra_domain_model::DeliveredTree = (Box::new(head), Box::new(base));
-    s.specs_delivery_refusal(&the(s, "t"), [Ok(tree)])
+    let tree = alondra_domain_model::DeliveredTree { head: Box::new(head), base: Box::new(base), pull_request: None };
+    s.specs_delivery_refusal(&the(s, "t"), [Ok(tree)], &|_, _| true)
 }
 fn delivered_file(s: &DomainState, path: &str, head: Option<&str>, base: Option<&str>) -> Option<DomainError> {
     delivered_tree(s, holding(path, head), holding(path, base))
@@ -2056,8 +2056,8 @@ fn a_task_stacked_on_the_one_that_approved_a_section_is_compared_by_its_lines_to
     s.tasks.get_mut(&TaskId::from("upper")).unwrap().stack = Some(StackDependency { upstream_task: "t".into(), presentation_id: "result-t".into(), pr_id: PR.into(), head: HEAD.into() });
     let base = page("Billing page", BEFORE);
     let head = page("Billing page", NEW_OVERVIEW);
-    let tree: alondra_domain_model::DeliveredTree = (Box::new(repository(&head)), Box::new(repository(&base)));
-    assert_eq!(s.specs_delivery_refusal(&the(&s, "upper"), [Ok(tree)]), None);
+    let tree = alondra_domain_model::DeliveredTree { head: Box::new(repository(&head)), base: Box::new(repository(&base)), pull_request: None };
+    assert_eq!(s.specs_delivery_refusal(&the(&s, "upper"), [Ok(tree)], &|_, _| true), None);
 }
 
 // spec: task-flow/approved-reference-sections/approved-section-not-as-approved [unit]
@@ -2562,7 +2562,7 @@ fn a_task_that_already_holds_a_question_repeating_the_wait_waits_and_goes_on_onc
 #[test]
 fn while_a_change_of_the_specs_waits_its_open_pull_request_is_neither_delivered_nor_sent_back() {
     let mut s = waiting();
-    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: REFUNDS_PATH.into(), approved: false }]));
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: REFUNDS_PATH.into(), approved: false, missing: false }]));
     let cards = s.interactions.len();
 
     let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
@@ -2941,6 +2941,94 @@ fn a_round_its_own_agent_ended_unfinished_does_not_hold_the_delivery() {
     assert_aggregate_rules(&s);
 }
 
+/// Registers `owner/repo#number` at `head` for the task's `agent`.
+fn registers(s: &mut DomainState, agent: &str, number: u64, head: &str) -> PrId {
+    let id = hosted_pr_id("github.com", "owner/repo", number);
+    must(s, node(agent), Command::RegisterPr { task_id: "t".into(), pr_id: id.clone(), host: "github.com".into(), repository: "owner/repo".into(),
+        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    id
+}
+fn ends(s: &mut DomainState, id: &PrId, state: PrState) {
+    let head = s.pull_requests[id].head.clone();
+    must(s, Actor::System, Command::ObservePrState { pr_id: id.clone(), head: head.clone(), base: "main".into(), state, merged_head: (state == PrState::Merged).then_some(head) });
+}
+
+// spec: task-flow/round-of-a-closed-pr/round-ends [unit]
+#[test]
+fn the_round_of_a_pull_request_closed_without_merging_ends_and_holds_no_later_delivery() {
+    let mut s = approved();
+    let first = registers(&mut s, "a", 4, C1);
+    ends(&mut s, &first, PrState::Merged);
+    let closed = registers(&mut s, "a", 8, HEAD);
+    must(&mut s, node("a"), ready());
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Validating);
+
+    ends(&mut s, &closed, PrState::Closed);
+
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!(round.state, RoundState::Blocked);
+    assert!(round.findings.as_deref().is_some_and(|findings| findings.contains("owner/repo#8")), "{:?}", round.findings);
+    must(&mut s, Actor::System, reading(vec![]));
+    let presented = exec(&mut s, node("a"), present_checked("result-1", FULL));
+    assert!(presented.is_ok(), "{:?}", presented.err());
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow/round-of-a-closed-pr/round-ends [unit]
+#[test]
+fn the_round_on_an_earlier_commit_of_the_last_open_pull_request_ends_when_it_closes() {
+    let mut s = approved();
+    let closed = registers(&mut s, "a", 8, HEAD);
+    must(&mut s, node("a"), ready());
+    s.pull_requests.get_mut(&closed).unwrap().head = C2.into();
+    ends(&mut s, &closed, PrState::Closed);
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
+}
+
+// spec: task-flow/round-of-a-closed-pr/validator-hands-back [unit]
+#[test]
+fn a_validator_of_a_closed_pull_request_hands_the_work_to_an_implementer() {
+    let mut s = staged_validating();
+    let merged = hosted_pr_id("github.com", "owner/repo", 4);
+    let mut first = s.pull_requests[&PrId::from("pr")].clone();
+    (first.id, first.number, first.state, first.head, first.merged_head) = (merged.clone(), 4, PrState::Merged, C2.into(), Some(C2.into()));
+    s.pull_requests.insert(merged.clone(), first);
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().later_prs.push(merged);
+
+    ends(&mut s, &"pr".into(), PrState::Closed);
+
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
+    let owed = handover(&s).expect("a new implementer takes over");
+    assert_eq!((owed.to, owed.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+}
+
+// spec: task-flow/round-of-a-closed-pr/validator-hands-back [unit]
+#[test]
+fn a_round_whose_validator_has_not_started_ends_and_brings_an_implementer_instead() {
+    let mut s = implementing();
+    must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![] });
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Requested);
+
+    ends(&mut s, &"pr".into(), PrState::Closed);
+
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
+    assert_eq!(handover(&s).expect("a new implementer takes over").to, ExecutionRole::Implementer);
+}
+
+// spec: task-flow/round-of-a-closed-pr/another-round-goes-on [unit]
+#[test]
+fn closing_another_pull_request_leaves_the_round_open() {
+    let mut s = approved();
+    registers(&mut s, "a", 8, HEAD);
+    let other = registers(&mut s, "a", 9, C2);
+    must(&mut s, node("a"), ready());
+    ends(&mut s, &other, PrState::Closed);
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!((round.state, round.head.as_str()), (RoundState::Validating, HEAD));
+}
+
 // spec: task-flow/validation-ways-out/used-delivery-id [unit]
 #[test]
 fn a_delivery_sent_with_the_id_of_a_stored_card_is_refused_at_once_not_as_unread() {
@@ -3061,6 +3149,91 @@ fn the_pull_request_another_task_cannot_take_is_delivered_by_the_task_that_owns_
     let mut expected = vec![app_pr(), lib_pr()];
     expected.sort();
     assert_eq!(cards, expected, "one card for each pull request");
+}
+
+// ---- A task delivers a stack of its own pull requests ----
+
+fn register_stacked(s: &mut DomainState, number: u64, head: &str, branch: &str, base: &str) -> Result<CommandOutcome, DomainError> {
+    exec(s, node("b"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: hosted_pr_id("github.com", "owner/app", number), host: "github.com".into(), repository: "owner/app".into(),
+        number, head: head.into(), base: base.into(), allowed_methods: vec![MergeMethod::Squash], branch: Some(branch.into()), worktree: None
+    })
+}
+
+fn stacked_reading(head: &str, base: &str, owed: Vec<ValidationItem>) -> Command {
+    let Command::RecordCommitReading { task_id, mut reading } = train_reading(head, None, true, owed) else { unreachable!() };
+    reading.pr_base = Some(base.into());
+    Command::RecordCommitReading { task_id, reading }
+}
+
+/// A task in stages whose implementer registered `owner/app#5` from `parser` to `main` and
+/// `owner/app#6` from `printer` to `parser`.
+fn own_stack() -> DomainState {
+    let mut s = implementing();
+    register_stacked(&mut s, 5, APP_HEAD, "parser", "main").unwrap();
+    must(&mut s, Actor::System, stacked_reading(APP_HEAD, "main", vec![]));
+    register_stacked(&mut s, 6, LIB_HEAD, "printer", "parser").unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    s
+}
+
+fn present_stacked(s: &mut DomainState, prs: &[(u64, &str)], checklist: Vec<ChecklistMark>) -> Result<CommandOutcome, DomainError> {
+    let targets: Vec<DeliveryTarget> = prs.iter().map(|(number, head)| DeliveryTarget::PullRequest { pr_id: hosted_pr_id("github.com", "owner/app", *number), head: (*head).into() }).collect();
+    exec(s, node("b"), Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: "stack".into(), body: "The parser".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets, is_final: true, nothing_to_review: false, checklist,
+    })
+}
+
+fn first_point() -> Vec<ChecklistMark> {
+    vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: PART.into(), detail: None }] }]
+}
+
+// spec: task-flow/own-stack/whole-stack [unit]
+#[test]
+fn a_task_in_stages_delivers_the_whole_stack_with_one_card_for_each() {
+    let mut s = own_stack();
+    must(&mut s, Actor::System, stacked_reading(LIB_HEAD, "parser", vec![]));
+    present_stacked(&mut s, &[(5, APP_HEAD), (6, LIB_HEAD)], first_point()).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    let mut cards = pr_cards(&s);
+    cards.sort();
+    assert_eq!(cards, [app_pr(), hosted_pr_id("github.com", "owner/app", 6)]);
+}
+
+// spec: task-flow/own-stack/registered-on-its-own-branch [unit]
+#[test]
+fn a_pull_request_on_the_branch_of_another_one_of_the_task_is_registered() {
+    let mut s = own_stack();
+    register_stacked(&mut s, 7, HEAD, "formatter", "printer").unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    assert_eq!(s.pull_requests[&hosted_pr_id("github.com", "owner/app", 7)].task_id, TaskId::from("t"));
+}
+
+// spec: task-flow/own-stack/another-branch-is-refused [unit]
+#[test]
+fn a_pull_request_on_any_other_branch_is_still_refused() {
+    let mut s = own_stack();
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
+    task(&mut s, "t2", Some("c"));
+    must(&mut s, node("c"), Command::RegisterPr {
+        task_id: "t2".into(), pr_id: hosted_pr_id("github.com", "owner/app", 9), host: "github.com".into(), repository: "owner/app".into(),
+        number: 9, head: BASE.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: Some("theirs".into()), worktree: None
+    });
+    for branch in ["unknown", "theirs"] {
+        assert_eq!(register_stacked(&mut s, 7, HEAD, "formatter", branch).unwrap_err().code, "pr_base_unexpected", "{branch}");
+    }
+    s.pull_requests.get_mut(&hosted_pr_id("github.com", "owner/app", 6)).unwrap().state = PrState::Closed;
+    assert_eq!(register_stacked(&mut s, 7, HEAD, "formatter", "printer").unwrap_err().code, "pr_base_unexpected", "closed without merging");
+}
+
+// spec: task-flow/own-stack/only-the-lowest [unit]
+#[test]
+fn a_task_in_stages_delivers_only_the_lowest_with_the_one_above_not_even_read() {
+    let mut s = own_stack();
+    present_stacked(&mut s, &[(5, APP_HEAD)], vec![]).unwrap_or_else(|refused| panic!("refused with {}: {}", refused.code, refused.message));
+    let InteractionPayload::Delivery { targets, .. } = &s.interactions[&"stack".into()].payload else { panic!("a delivery") };
+    assert_eq!(*targets, [DeliveryTarget::PullRequest { pr_id: app_pr(), head: APP_HEAD.into() }], "and the points of the plan left to the one above stay pending");
+    assert_eq!(ReadIndex::build(&s).cards().len(), 1, "one card, for owner/app#5");
+    let mut s = own_stack();
+    assert_eq!(present_stacked(&mut s, &[(5, "")], first_point()).unwrap_err().code, "validation_unread", "asked for all, the one above has to be read");
 }
 
 // spec: task-flow/other-repository-prs/refusal-names-the-owner [unit]

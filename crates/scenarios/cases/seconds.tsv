@@ -96,6 +96,7 @@ staged-task-restarted-after-the-approval-starts-one-implementer	2.03
 task-close-paused-merged	5.0
 task-close-released-folder-made-again	0.30
 tasks-running-commands-fill-the-working-slots	2.00
+the-lower-of-two-stacked-prs-is-delivered-alone	2.50
 three-contradictions-open-a-case	0.27
 transferred-repository-keeps-one-card	1.92
 turn-end-refused-by-domain	0.19

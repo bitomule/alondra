@@ -287,8 +287,10 @@ files, boundaries, decisions, settings and reference pages.
 Alondra knows what the task changed because it keeps, with every approved file, what the file
 held before the proposal. At delivery it merges three versions of the file the way git merges
 text: that earlier text, the approved one and what the base branch holds now. When the merge is
-clean, the delivered file must be exactly its result; any other difference is a change nobody
-approved, and the delivery is refused naming the file and the lines. When the base branch
+clean, a delivered file that carries the change must be exactly its result; any other difference
+from the base branch's file is a change nobody approved, and the delivery is refused naming the
+file, the lines and the pull request. A file exactly as its base has it carries no change, and
+[the pull requests a task delivers](delivered-pull-requests.md) says when it is asked for. When the base branch
 already holds the approved change, or already removed a file the task removes, the merge is
 clean and the delivery is accepted. It happens once the task's first pull request with the file
 merges, or when the task below a stacked task merges.
