@@ -2,14 +2,64 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3b83f84f1950d3a2c622a333db851780",
+      "fingerprint": "9b1e995061c8dfcb202e93ab15d9c6a4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "apple/Contract/Sources/ViewKey.swift",
+          "digest": "f8150c03dfa02c347f623bcdedc3731f"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Tests/APIRequestTests.swift",
+          "digest": "bc63ba7aa1a5abb1ea7cfc74d574aced"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/MacSettingsView.swift",
+          "digest": "2f00895344791485601eec25a841d3d0"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/McpServersScreen.swift",
+          "digest": "ae3698f9afb505bf44fee6abcb7aac64"
+        },
+        {
+          "role": "implementation",
           "id": "apple/Features/Sources/Settings/ModelPricesScreen.swift",
           "digest": "3d7a2bf180a509dc01910db1e5fba906"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ServerSettingsSection.swift",
+          "digest": "9b0cb6768961216c8264dcd6e3a15835"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/SettingsFeature.swift",
+          "digest": "6820f6cb35dd388f0c893a8918e5d000"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/ViewsUI/ListRowView.swift",
+          "digest": "feca08137ba6296c6b4559b21ac736e1"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/ModelPricesSnapshotTests.swift",
+          "digest": "6dda978da1b94e632cad7d3ecccd9f6f"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Settings/SettingsView.swift",
+          "digest": "f998f7d8356c25e2c43e88455d849d85"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/ViewsShipping/SettingsScene.swift",
+          "digest": "02fb89c51345c33d5b9550f8822a8c35"
         },
         {
           "role": "implementation",
@@ -57,6 +107,11 @@
           "digest": "d5664dae9b654b0dec02d5fb4571ada5"
         }
       ]
+    },
+    {
+      "fingerprint": "3b83f84f1950d3a2c622a333db851780",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

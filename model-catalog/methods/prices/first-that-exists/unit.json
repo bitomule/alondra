@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7be71895d85c54cb7de1e186615c3e49",
+      "fingerprint": "b736440f9850056cb53da76e9b9352aa",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "implementation",
           "id": "catalog/BUILD.bazel",
           "digest": "0fc7209daedcc6ebf2385ac4e03a3a75"
+        },
+        {
+          "role": "implementation",
+          "id": "catalog/models.toml",
+          "digest": "2822d8de5c7110da4e85b74a1920e0d7"
         },
         {
           "role": "implementation",
@@ -23,8 +28,18 @@
         },
         {
           "role": "implementation",
+          "id": "crates/daemon-engine/src/lib.rs",
+          "digest": "19bba42ff19d455935c81b5605b7882b"
+        },
+        {
+          "role": "implementation",
           "id": "crates/daemon-engine/src/model_reads.rs",
           "digest": "f2250daa2465ef5098433c225361c4d0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/lib.rs",
+          "digest": "7c9b6170befbf3008347edce13a36588"
         },
         {
           "role": "implementation",
@@ -57,6 +72,11 @@
           "digest": "153ce7f3067214255c8f2f10e41c5993"
         }
       ]
+    },
+    {
+      "fingerprint": "7be71895d85c54cb7de1e186615c3e49",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

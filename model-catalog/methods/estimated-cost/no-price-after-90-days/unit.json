@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e76b20e57d82dc3d85e5474fd466c867",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "catalog/BUILD.bazel",
+          "digest": "0fc7209daedcc6ebf2385ac4e03a3a75"
+        },
+        {
+          "role": "implementation",
+          "id": "catalog/models.toml",
+          "digest": "2822d8de5c7110da4e85b74a1920e0d7"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/model_catalog.rs",
+          "digest": "aa3e71d6df643609c508c6b3aec3a778"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/model_prices.rs",
+          "digest": "502630f534a1d01ff9d391bef2163839"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/lib.rs",
+          "digest": "19bba42ff19d455935c81b5605b7882b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/model_reads.rs",
+          "digest": "f2250daa2465ef5098433c225361c4d0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/lib.rs",
+          "digest": "7c9b6170befbf3008347edce13a36588"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/model_data.rs",
+          "digest": "9a8ab83038bc86c875eb4ee5c523c5ad"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/model_data_tests.rs",
+          "digest": "a634fc5990bb3208551e2069369bc590"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-doubles/src/runtime.rs",
+          "digest": "78e9b7c0c93c2e4d83370764a1bf7723"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/estimates.rs",
+          "digest": "e6bbff6a31c3673a80961eb65a97efdd"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "8a8d0ce5435145c525eb1f998f37ffdb"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/store-sqlite/src/estimates_tests.rs",
+          "digest": "aacd4d2bdade350dbe12db27c3252665"
+        }
+      ]
+    }
+  ]
+}

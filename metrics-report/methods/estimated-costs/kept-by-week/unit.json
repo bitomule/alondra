@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3998eb9fa91667af8fd10130e7789480",
+      "fingerprint": "de4c5a7707521c11751694a7e906755c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/store-sqlite/src/estimates_tests.rs",
-          "digest": "8577172d49f47303b0a526cce130d670"
+          "digest": "aacd4d2bdade350dbe12db27c3252665"
         }
       ]
+    },
+    {
+      "fingerprint": "3998eb9fa91667af8fd10130e7789480",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

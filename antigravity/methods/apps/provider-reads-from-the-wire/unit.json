@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b15c826759a36e9a22fee58c2371ee8c",
+      "fingerprint": "41ac5bbf90273cf6a4a56367ba57b067",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "17cbee681760bd751b802cee252ca548"
+          "digest": "d10e385cb40c231c9b1e6730531a2ba9"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "bddf95d1baaa9218a07985da137e915a"
+          "digest": "a72872980d88c6c48384eec4430570bd"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/antigravity_account.rs",
-          "digest": "604d3166d37d481a037095227b10c3d8"
+          "digest": "7adb66bc6905355a7a3a5e4995ceff8d"
         },
         {
           "role": "meaning",
@@ -94,7 +94,7 @@
         {
           "role": "test",
           "id": "apple/Contract/Tests/ViewModelsTests.swift",
-          "digest": "7569414821b1631d5c8d68191cbca0af"
+          "digest": "31f6c3547d46222f9bc8d81635e7487f"
         },
         {
           "role": "test",
@@ -102,6 +102,11 @@
           "digest": "e220459bd9ea66ad45c4b3fc561f3167"
         }
       ]
+    },
+    {
+      "fingerprint": "b15c826759a36e9a22fee58c2371ee8c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "be687918071b123daee0deb93fe28a7a",
