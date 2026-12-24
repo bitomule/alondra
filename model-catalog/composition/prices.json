@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d82fd0abe9b24e989c259cfe6a0ca42f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "model-catalog/prices/bad-entry-is-skipped",
+          "digest": "1ecfd96b46891c941cf236943161e075795030edb6cb9642df13c160fd9ab23d"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/prices/claude-through-antigravity",
+          "digest": "115203ed4d03b07b853f948eeaf2705c94e455e537e92c44532ad2f15d901b8d"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/prices/exact-version-only",
+          "digest": "82a34ba46a225d11f1bd340eec1358fa554a87c59ad6f90193d963ec7db6d095"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/prices/first-that-exists",
+          "digest": "05207f0112d300139712f8af6b1bc5892adb6d07afc16e425e80d50138c50666"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/prices/no-cache-price",
+          "digest": "1119bb0bf6dfc8c497f59c94cf5e43033cefe45c3827069cf2a984150b7b7275"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/prices/no-price-is-not-zero",
+          "digest": "4e363e30d6dd8d01a935b460b27572be4c841eb43d79dd2b1260d49930d58536"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/prices/once-a-day",
+          "digest": "8f08c430fbd582319e646b15b4e19f0392669ffb299e5e050282fcb5da363e18"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/prices/only-the-three-providers",
+          "digest": "33e02cda6b2fd82ad33fc4360c1dbd48da8abeefb69f81ddc364489758700b40"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/prices/priced-from-memory",
+          "digest": "3a71c798a3005a701212ab22cd82a0c6bdabab24e5a37fcc119fb6209d46d6d2"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/prices/unusable-list-keeps-the-last",
+          "digest": "6b5a0705c2fb165ef459ccdb079ab10e80c2d2451d3cf2928ae8727193f76fb8"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/prices/your-price-in-a-file",
+          "digest": "f7603a065e99171d3a7f29bdfa5269ec857a6d92cff8e2cd9be2463c355040e7"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/prices/your-price-is-wrong",
+          "digest": "73bb46f1ad44de8b23d21c25cf1c81e12ddb46c5afa186f5fa5d587b1df3af92"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
