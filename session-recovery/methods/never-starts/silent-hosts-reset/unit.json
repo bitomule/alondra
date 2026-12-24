@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0aaf45361051d5d494d2e67430719f10",
+      "fingerprint": "d524e7d4febed4ab42f7b80c90967cce",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -33,8 +33,13 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-sdk/src/ended_hosts.rs",
+          "digest": "7778ce8290f29111fec384150ea12cb4"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "59d6a84e793c4f640de2f4e404b30d19"
+          "digest": "069e9ff8f131446c5fd87d449fd7de60"
         },
         {
           "role": "implementation",
@@ -44,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "f78280d97ee72c862f0052184ef559bc"
+          "digest": "43fb07678df40a63e331d03bcd919fb2"
         },
         {
           "role": "implementation",
@@ -59,7 +64,12 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "4fc44669890f558b45ccb265b868802c"
+          "digest": "8e8e7f7d7fbe28d3cf55b920af9ee748"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-claude/src/context.rs",
+          "digest": "9a1e23c89bd916a45fcf3693f2948104"
         },
         {
           "role": "implementation",
@@ -117,6 +127,11 @@
           "digest": "aee4dfad749b40767cc77cc3cb4fd8ef"
         }
       ]
+    },
+    {
+      "fingerprint": "0aaf45361051d5d494d2e67430719f10",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e05d26aef9eb973d070b1dd124d35fa9",
@@ -425,11 +440,6 @@
     },
     {
       "fingerprint": "26acdc86884d0ae2bf92aad16cb015c3",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "7ea6b0e5c5d775525410e3a72031def8",
       "verdict": "met",
       "evidence": []
     }

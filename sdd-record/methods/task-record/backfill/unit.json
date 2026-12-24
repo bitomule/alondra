@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "772912a39c1a1b000ab575d302b6a865",
+      "fingerprint": "c0f6e2ceaec0c000a1d12980f06f5539",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,9 +59,14 @@
         {
           "role": "test",
           "id": "crates/store-sqlite/src/sdd_record_tests.rs",
-          "digest": "a3530dddff9c096239cbe6f7674040de"
+          "digest": "4702100170034d7c7f2592b19d944a6a"
         }
       ]
+    },
+    {
+      "fingerprint": "772912a39c1a1b000ab575d302b6a865",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b91690ebb48d22b45e02e42a4fb9539a",
@@ -370,11 +375,6 @@
     },
     {
       "fingerprint": "039eb017b0417aff2df8bdf959759d9f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "bdc55858680f9c18f3aef0661103abe6",
       "verdict": "met",
       "evidence": []
     }

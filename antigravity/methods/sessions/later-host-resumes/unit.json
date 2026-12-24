@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "50df6c5a4ad09f9c43d2a3303ad0cbfc",
+      "fingerprint": "34d05e4152b7d7570d92bee194a622e4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "38fdc111e58455ef4d9e672030115a74"
+          "digest": "26fbee59124431a4a1526855c1ac4945"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "96a1e7c6a066bd36e9252f194551ca00"
+          "digest": "24bf916b734e3d838854447280cd9c58"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "59d6a84e793c4f640de2f4e404b30d19"
+          "digest": "069e9ff8f131446c5fd87d449fd7de60"
         },
         {
           "role": "implementation",
@@ -99,9 +99,14 @@
         {
           "role": "test",
           "id": "agent-host/antigravity-session.test.mjs",
-          "digest": "8b00a1439f8fab05356f04d70ee2cbcb"
+          "digest": "e4c2250fa7ec2e7e90cbf7b7bf16ae15"
         }
       ]
+    },
+    {
+      "fingerprint": "50df6c5a4ad09f9c43d2a3303ad0cbfc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6c969543eb62c0a8a527bef4bf804f61",
@@ -410,11 +415,6 @@
     },
     {
       "fingerprint": "658aa4f2d2c25cb1a1ca9bafc7fb29be",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "1957c7e5ce1b7ee72da4ff9e68c00be6",
       "verdict": "met",
       "evidence": []
     }

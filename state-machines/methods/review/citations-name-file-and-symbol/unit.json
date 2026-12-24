@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a9eab0fac08c01690e1fcea9f47b7471",
-      "verdict": "met",
+      "fingerprint": "39e2e842f5c021a171f7921632a4a229",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -14,12 +14,17 @@
         {
           "role": "implementation",
           "id": "docs/architecture/state-machines.md",
-          "digest": "e6a56151d457596445943a1e8aeebb4c"
+          "digest": "6d4351634745ac894259b0c1e3bdecc2"
         },
         {
           "role": "implementation",
           "id": "tools/state_inventory.py",
           "digest": "8320f46e842c4eabb2349f2f6e232708"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/state_inventory_exempt.tsv",
+          "digest": "d4858d9b8174c1229541f433f9244933"
         },
         {
           "role": "meaning",
@@ -42,6 +47,11 @@
           "digest": "74a30586f8b3d11b666aa93bf5aa059b"
         }
       ]
+    },
+    {
+      "fingerprint": "a9eab0fac08c01690e1fcea9f47b7471",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d18efcb94a1314eb9660ed30f87b6279",
@@ -351,11 +361,6 @@
     {
       "fingerprint": "c1f43e52d8bd068b6ffba051b1ef13dd",
       "verdict": "unmet",
-      "evidence": []
-    },
-    {
-      "fingerprint": "97f0a9e132fe44b1ede067946b092fa1",
-      "verdict": "met",
       "evidence": []
     }
   ]

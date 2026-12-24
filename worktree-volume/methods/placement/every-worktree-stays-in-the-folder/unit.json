@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b4065d5ed7531ae7acbf4c5ea77d8895",
+      "fingerprint": "a7830138ee2c150ed90610d0aae94701",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/alondrad/src/lib.rs",
-          "digest": "a3c29727baec90f5142e60247688f0a3"
+          "digest": "21223792f26edc6440d6df7d0f667142"
         },
         {
           "role": "implementation",
           "id": "crates/cli/src/doctor/checks.rs",
-          "digest": "2854e9d629046531df607a3581ab049a"
+          "digest": "d26e57d8a4be4dafd4349b167622a568"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/core/src/lib.rs",
-          "digest": "8d3d47104036c8244bb8aaeb85e9b577"
+          "digest": "f748b03ba79dd5162e763a0a873244ae"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/lib.rs",
-          "digest": "7d2bbe388e00a59c03cceedc1d2f1c4c"
+          "digest": "7c9b6170befbf3008347edce13a36588"
         },
         {
           "role": "implementation",
@@ -179,12 +179,12 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/command.rs",
-          "digest": "3736c9761e1ece2af474e064ff3b64a4"
+          "digest": "bae82e6d6c3f81127b56679ea6c35cf1"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/journal.rs",
-          "digest": "c80cb1229d9ba598859c25160a862d9f"
+          "digest": "ae588db002dbfab83e108434b5359492"
         },
         {
           "role": "implementation",
@@ -227,6 +227,11 @@
           "digest": "4a7de6ec47cb7b6e24cf4068ae6950e1"
         }
       ]
+    },
+    {
+      "fingerprint": "b4065d5ed7531ae7acbf4c5ea77d8895",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f5a24780097176fddc611b971d37ecaa",
