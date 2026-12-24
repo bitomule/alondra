@@ -56,13 +56,17 @@ fn state(domain: &dyn Runtime) -> Result<std::sync::Arc<DomainState>, DomainErro
 
 /// What a node starting on `task` reads: `state` with the details of `task` and of the ended
 /// tasks it builds on in memory, and what its mission adds of them (the approved plan, the
-/// earlier work it builds on and the changes asked of it).
+/// earlier work it builds on and the changes asked of it). A validator is told none of it: it
+/// judges the commit against the approved specs alone.
 pub fn start_reading(state: std::sync::Arc<DomainState>, task: &TaskId) -> Result<(std::sync::Arc<DomainState>, String), DomainError> {
     let whole = match state.with_details_for(task)? {
         std::borrow::Cow::Owned(whole) => std::sync::Arc::new(whole),
         std::borrow::Cow::Borrowed(_) => state,
     };
     let held = whole.tasks.get(task).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;
+    if held.stages.role() == Some(alondra_domain_model::ExecutionRole::Validator) {
+        return Ok((whole, String::new()));
+    }
     let context = format!("{}{}{}", prefixed("\n\n", approved_plan(&whole, held)), prefixed("\n\n", follow_up_context(&whole, held)), prefixed("\n\n", alondra_domain_model::asked_changes(&whole, held)));
     Ok((whole, context))
 }
@@ -695,6 +699,9 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     own_worktree(domain, &task.id, &workplace).await?;
     let cwd = workplace.dir().to_string_lossy().into_owned();
     let mission = body.prompt.clone().unwrap_or_else(|| {
+        if task.stages.role() == Some(alondra_domain_model::ExecutionRole::Validator) {
+            return alondra_domain_model::stage_input(alondra_domain_model::ExecutionRole::Validator);
+        }
         let body = request.filter(|r| !current.request_plans.contains_key(&r.id)).map(|r| r.body.as_str()).unwrap_or_default();
         let mut text = format!("{}\n\n{body}", task.title);
         if let Some(choices) = &choices {

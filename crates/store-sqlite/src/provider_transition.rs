@@ -156,6 +156,7 @@ impl OwnerTransaction<'_> {
         let change=self.sql(|c|handoff(c,task))?.context("transfer context missing")?;
         let prepared:alondra_store::PreparedHandoff=serde_json::from_value(prepared_facts(change.clone())).map_err(|error|StoreError::Storage(error.into()))?;
         let window=self.state().model_catalogs.iter().find(|catalog|catalog.account==change.plan.target_account).and_then(|catalog|catalog.models.iter().find(|model|model.model==change.plan.target_model.model.model)).and_then(|model|model.context_window);
+        let window=window.or(prepared.destination_window);
         let available=alondra_store::handoff_capacity(alondra_store::HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).unwrap_or(0);
         let needed=prepared.estimated_context_tokens.saturating_add(alondra_store::estimated_tokens(&text));
         if needed>available{return Err(DomainError::new("handoff_budget",format!("The task's context and the message that continues it do not fit the destination model: they need about {needed} tokens and {available} are available")).into())}

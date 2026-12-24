@@ -1,4 +1,5 @@
 // implements: task-flow
+// implements: stage-handover/budget
 //! What the engine gives the runtime it runs in: what the orchestrator, the gate and the SDK hosts
 //! ask of it (`OrchestratorEngine`, `AdmissionEngine`, `SdkEngine`) and the subsystems of the engine
 //! that hear of its commits. `alondrad` puts the whole engine together; the engine's own tests open
@@ -381,6 +382,10 @@ impl SdkEngine for Engine {
 
     fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<LastRequest> {
         crate::reports(runtime).last_request(runtime, task)
+    }
+
+    fn reported_window(&self, runtime: &dyn Runtime, account: &AccountKey, model: &str) -> Option<u64> {
+        crate::reports(runtime).reported_window(runtime, account, model)
     }
 }
 
