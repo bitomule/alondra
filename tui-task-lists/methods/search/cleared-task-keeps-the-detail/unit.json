@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "976d5ed95846bac276c52aefa0d218f7",
+      "fingerprint": "04483724236bc491b5e9bedf01b4428c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/BUILD.bazel",
-          "digest": "89993acc61289624f562d91fceb03aeb"
+          "digest": "050e852d3c20b8e6ed7e3801e330f730"
         },
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui.rs",
-          "digest": "3090bff3df444232b8239abffe3af602"
+          "digest": "69404e1770dbb8063cae3a8d2c2de60c"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/bindings.rs",
-          "digest": "fe3fa018a93fe621e31b79b735232ecb"
+          "digest": "d30608e82c29b6093588abc71e4586b5"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/inbox.rs",
-          "digest": "d60c91094dbf13e522eebba0b1a551fe"
+          "digest": "2d0b2abbec8581efb7896d756c919a18"
         },
         {
           "role": "implementation",
@@ -49,17 +49,17 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/parity.rs",
-          "digest": "22071a6cacb70f10025a207ab4512a18"
+          "digest": "701f3ad835b53d034f76a97c8931aa7e"
         },
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/view_render.rs",
-          "digest": "1402f6fb4d7f79e29b908b05def96d59"
+          "digest": "44fee6ada479202d30f4a00e69dacd1d"
         },
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/views_tests.rs",
-          "digest": "8188d1afc4a736733931195d48623d5b"
+          "digest": "e630371a19f6c54ba568f54af2511653"
         },
         {
           "role": "meaning",
@@ -82,6 +82,11 @@
           "digest": "72919066ac9d023719e55e41267fb3b3"
         }
       ]
+    },
+    {
+      "fingerprint": "976d5ed95846bac276c52aefa0d218f7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c47305fd4528909cc9fd0bcf01086068",
