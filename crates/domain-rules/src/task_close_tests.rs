@@ -466,3 +466,22 @@ fn a_failure_from_before_the_cancel_is_still_offered() {
     cancel(&mut s);
     assert_eq!(crash_report(&s), Some(ReportedFailure::SessionEnded));
 }
+
+// spec: task-close/cancelled-task/reopened-task-reports-again [unit]
+#[test]
+fn a_cancelled_task_opened_again_offers_the_report_of_its_next_failure() {
+    let mut s = running();
+    let task = TaskId::from("t");
+    cancel(&mut s);
+    end_host(&mut s);
+    must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: task.clone(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
+    must(&mut s, user(), Command::ReopenTask { task_id: task.clone() });
+    assert_eq!(crash_report(&s), None, "nothing failed since it was opened again");
+
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "fresh".into(), name: "Fresh".into(), at: 1 });
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: task.clone(), agent_id: "fresh".into(),
+        conversation: "after-reopening".into(), instance: "after-reopening".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+    let generation = s.lifecycle_of(&task).unwrap().execution().unwrap().generation();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: task, generation, resumes: false, ended_work: vec![], by_alondra: false });
+    assert_eq!(crash_report(&s), Some(ReportedFailure::SessionEnded));
+}
