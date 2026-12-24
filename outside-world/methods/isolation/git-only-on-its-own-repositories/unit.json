@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b711a8413da32bbbd8ed789d0aab098f",
+      "fingerprint": "5cc1a8d9261505a377ff467a4a9dcae4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -73,6 +73,11 @@
         },
         {
           "role": "implementation",
+          "id": "tools/test_execs.tsv",
+          "digest": "e4df8bae88d1bf0ee649f33bb407898e"
+        },
+        {
+          "role": "implementation",
           "id": "tools/tests/test_bazel_test_tmpdir.py",
           "digest": "79ccb5c238e27ff65ff979400877bb09"
         },
@@ -102,6 +107,11 @@
           "digest": "6e17400895e7e16b10e5203acb22d1ac"
         }
       ]
+    },
+    {
+      "fingerprint": "b711a8413da32bbbd8ed789d0aab098f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f1478ae811aec7522186588333e3c81d",

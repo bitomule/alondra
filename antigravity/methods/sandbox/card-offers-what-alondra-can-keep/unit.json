@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9d8469742d725227fe80e5f243c117c5",
+      "fingerprint": "284b6ebdb061dae1981d9652cc6418f1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "crates/daemon-engine/src/domain_holds.rs",
-          "digest": "5d9609a3753dd4f8b914ea96862a93a2"
+          "digest": "6376e3a57ac2ef4a8d6c678029fdcfda"
         }
       ]
+    },
+    {
+      "fingerprint": "9d8469742d725227fe80e5f243c117c5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3e88fe9dc1c8834b6d7dde23699b67e7",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f350c9bf7ab0721b2bdad456a84d6d79",
+      "fingerprint": "0ca34af09129b45fd3b475c77951ef72",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,23 +18,33 @@
         },
         {
           "role": "implementation",
+          "id": "crates/daemon-engine/src/cleanup.rs",
+          "digest": "cd90ebd18c4a8652997e765b64285480"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/cleanup/tests.rs",
+          "digest": "d283ef551ffbe7206d52ba47bd5505aa"
+        },
+        {
+          "role": "implementation",
           "id": "crates/domain-model/src/checks.rs",
           "digest": "b505004733a44a9d929c79701fb256c5"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/close_problem.rs",
-          "digest": "75b7b517601d74c18782318f4be92d5a"
+          "digest": "acef076f1b47604be83cdfe6cce28180"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/discard_worktrees.rs",
-          "digest": "2e7aa1f071d85feef69d3799adbabae1"
+          "digest": "825ce1b63c8af274a83a1382a3cd2c83"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "00a681dc95e069e81f111e6ab53127c4"
+          "digest": "75e22655edc74195fdef80100922a402"
         },
         {
           "role": "implementation",
@@ -89,12 +99,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/task_closer.rs",
-          "digest": "e0e543ba04d5bc20d526ccd696fdf8bd"
+          "digest": "77a9b7162810900273d6a8cdf4a5042b"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/task_closer/tests.rs",
-          "digest": "8c45b97b98313592559e3d20983f84c9"
+          "digest": "b2aa6c7b9bf251f2ee3e6a86e935531d"
         },
         {
           "role": "implementation",
@@ -164,7 +174,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/task-states.md",
-          "digest": "0901791c761435f10544d2a6f2d29669"
+          "digest": "bcdeafcdfe887a8cbc599eb507d2ef3f"
         },
         {
           "role": "implementation",
@@ -202,6 +212,11 @@
           "digest": "53703b86e675c67e63f71c49dffa4b4f"
         }
       ]
+    },
+    {
+      "fingerprint": "f350c9bf7ab0721b2bdad456a84d6d79",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3767b393235d4e74829c9f2f21cc0154",
@@ -510,11 +525,6 @@
     },
     {
       "fingerprint": "87ff06c5f2fefde6aa62935d409c6910",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "e5a8e1776e9ee79cecd7f004a5e49f16",
       "verdict": "met",
       "evidence": []
     }
