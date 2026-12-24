@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "64a4f8a18f466764cab675d76d93b5bd",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "phone-connection/saved-data/background-is-not-connected",
+          "digest": "61cef143a235ec915138cb85d738cc45a23d9f965bd57393c2d41ed3f7abdb55"
+        },
+        {
+          "role": "child",
+          "id": "phone-connection/saved-data/mark-goes-when-current",
+          "digest": "4b7a90f47b66d5dc7ba771b4b67b61bfedc4a1044d74ce11151611b2c006fe7f"
+        },
+        {
+          "role": "child",
+          "id": "phone-connection/saved-data/mark-goes-with-nothing-new",
+          "digest": "c42bd20382b7ba54712726b29bb9972b39a80c10114caed05f16044abeba282b"
+        },
+        {
+          "role": "child",
+          "id": "phone-connection/saved-data/saved-cards-look-saved",
+          "digest": "fe01e588736a63c721e9a8d3ae32256ccaf364d254b14453db503fdd690d13a7"
+        },
+        {
+          "role": "child",
+          "id": "phone-connection/saved-data/saved-line",
+          "digest": "f2e43b23c91911d5cce6877a010a65d6a38be91f9a6c09330be1c17c2d5d971b"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
