@@ -155,7 +155,7 @@ impl PrObserver for Reads {
         Box::pin(async move {
             let Some(Ok(status)) = status else { return Err(GhFailure::Unreadable("no such pull request".into())) };
             Ok(PrFacts { head: status.head, base: status.base, base_head: Some("b".repeat(40)), state: status.state, merged_head: None,
-                allowed_methods: vec![MergeMethod::Squash], mergeable: PrMergeable::Clean, checks: PrChecks::None, identity: status.identity })
+                allowed_methods: vec![MergeMethod::Squash], mergeable: PrMergeable::Clean, checks: PrChecks::None, checks_run: ChecksRead::Unreported, identity: status.identity })
         })
     }
 
