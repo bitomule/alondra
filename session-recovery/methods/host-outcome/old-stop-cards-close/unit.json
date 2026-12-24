@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f48e91185324496e91d28675390ac98d",
+      "fingerprint": "0b19d543319afd57eaa240f282ba71ee",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -33,8 +33,13 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-sdk/src/ended_hosts.rs",
+          "digest": "7778ce8290f29111fec384150ea12cb4"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "69ae7d68179f1ddf4d7146e6f3941fcc"
+          "digest": "0092f003c865f9be6784c98d71b43197"
         },
         {
           "role": "implementation",
@@ -44,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "f78280d97ee72c862f0052184ef559bc"
+          "digest": "43fb07678df40a63e331d03bcd919fb2"
         },
         {
           "role": "implementation",
@@ -59,7 +64,12 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "4fc44669890f558b45ccb265b868802c"
+          "digest": "ecce57fc78549dec19de6afea2e6dda2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-claude/src/context.rs",
+          "digest": "9a1e23c89bd916a45fcf3693f2948104"
         },
         {
           "role": "implementation",
@@ -89,7 +99,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/journal.rs",
-          "digest": "ae588db002dbfab83e108434b5359492"
+          "digest": "4308b983ef7aa03c832bdad3e51fb94a"
         },
         {
           "role": "implementation",
@@ -122,6 +132,11 @@
           "digest": "78abfbc5640e08276d5b0add349f3d75"
         }
       ]
+    },
+    {
+      "fingerprint": "f48e91185324496e91d28675390ac98d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9a27e2b14c947c5d601cd33bf9ea4f9b",
