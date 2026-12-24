@@ -13,7 +13,9 @@ Feature: Every end of a host has a typed outcome and its own way on, never a car
   report of its owner or by the absence of its process. A start of Alondra serves messages before it
   has taken its hosts over: what arrives meanwhile waits for that takeover and is no failure of a
   host. A replacement cut before its new host started is taken up from the host that had ended, in
-  the same session. None of this opens a card for the user.
+  the same session. A session Claude already keeps a transcript of is resumed, never started again,
+  even when no host reported that it opened. The end of a host says what its Claude wrote on its
+  error output. None of this opens a card for the user.
 
   @id:exit-without-result-is-a-failure @unit
   Scenario: A host that exits with code 0 without a result has failed
@@ -108,3 +110,16 @@ Feature: Every end of a host has a typed outcome and its own way on, never a car
     When Alondra starts
     Then a host resumes session "s1" with the effort "high"
     And the end of the first host is counted once, "t1" is not in the state "cannot_start" and the user has no card about "t1"
+
+  @id:session-cut-before-it-opened @unit
+  Scenario: A session cut after Claude wrote its transcript and before it opened is resumed
+    Given task "t1" whose host ended after Claude wrote the first input in the transcript of session "s1" and before it announced that "s1" had opened
+    When the next host of "t1" starts
+    Then that host resumes session "s1" instead of starting it again
+    And the user has no card about "t1"
+
+  @id:end-names-its-cause @unit
+  Scenario: The end of a host says what its Claude wrote before it exited
+    Given task "t1" whose Claude writes "Error: Session ID s1 is already in use." on its error output and exits without a result
+    When Alondra records the end of that host
+    Then the recorded end and the log of Alondra hold "Error: Session ID s1 is already in use."
