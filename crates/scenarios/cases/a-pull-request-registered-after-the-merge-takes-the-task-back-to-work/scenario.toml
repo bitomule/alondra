@@ -154,7 +154,8 @@ check = "pr_merged_into"
 pr = 7
 branch = "main"
 
-# Still in the same turn, the node bumps the version in a pull request of its own.
+# Still in the same turn, the node bumps the version in a pull request of its own, and its tests
+# with it: passing the suite leaves whether they check their scenarios to judge.
 [[step]]
 do = "commit"
 task = "t1"
@@ -163,6 +164,10 @@ message = "Bump the version"
 [[step.files]]
 path = "crates/billing/src/lib.rs"
 text = "pub const VERSION: &str = \"0.2.0\";\n\npub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n"
+
+[[step.files]]
+path = "crates/billing/tests/refunds.rs"
+text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!((VERSION, refund(30, 10)), (\"0.2.0\", 10)); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty(), \"{VERSION} uses another component\"); }\n"
 
 [[step]]
 do = "github"

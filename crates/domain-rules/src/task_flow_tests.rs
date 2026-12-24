@@ -3826,7 +3826,7 @@ fn the_pull_request_registered_after_the_merge_once_presented_reaches_the_user()
 /// What Alondra read of `commit` in a project with specs, the engine listing `owed` on it.
 fn legacy_reading(commit: &str, owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
-        commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None,
     } }
 }
