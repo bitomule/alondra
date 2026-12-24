@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a7921368c732711198fa77c69032cbdf",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "apple-beta/build-number/lower-version-refused",
+          "digest": "e97ed4dbc62c18aca718050211fd6389009e37f29ac59f21b22c7a2d64e9fcb6"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/build-number/raised-with-its-tag",
+          "digest": "696de3c9346592dc6a7f6f523cc8864bcdbdbadaa7a16f57d0d636111a0753c2"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/build-number/same-version-needs-a-higher-build",
+          "digest": "24c4d05afbd656468c4cfabaf89acc7853cb23c76e38adcb9946248985d5b60d"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/build-number/unreadable-answer-refused",
+          "digest": "4538d05cf1eae93ff32aaa96678f842984ebaf662d8ac335f1f9545a08a51bb2"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
