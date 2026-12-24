@@ -2,59 +2,74 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6131b5840896271f9cdc427a11244954",
-      "verdict": "unmet",
+      "fingerprint": "cf319a7fc812027263c3d72a3fb63470",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/action-on-every-node",
-          "digest": "529a179f15fa9bbd8ba5efb582c515045721b930ae4ff66f3aea6b0b3be612b5"
+          "digest": "cf1887073329ff84b08f449d2be5928bde90dc64bd8b2c09eda1b1e20476a5ca"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/approve-asks-first",
-          "digest": "8c3bd9b391aa412d8046b4952ceaff4e30eaa16603a197abc0bf4b57d3791bf9"
+          "digest": "27936dce911bf89f34fbf23ad7cb6cbc867fc77c451c85a51afd55a63525c51b"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/client-without-map-asks-too",
-          "digest": "055a97902f91f1296dcb224f8ca4d3f2505fb85199e32427b26d6a04bfb020cd"
+          "digest": "8c0b5566f3a0c25058e5973480dea9f92bfa061893b84c441cb9d69ebe5f54c7"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/delivery-asks-first",
+          "digest": "46a44794226c8931d28e8243ad23602420a552ec12a9fa7297b5370ae8bb2113"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/delivery-choice",
+          "digest": "a2e9978dbcbb004ad9ef855345c547cef8c02dbffc95ab826b618e1416720e96"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/every-pull-request-asks",
+          "digest": "25cd2e2eea24821f1791d3735d2fc80f5ce26a801ef7df8529754e31d521dda3"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/marked-in-the-tree",
-          "digest": "beb2a8af15f45f9c2f95a4c39277bda74b0cc953e3d041736afbe53495115bb1"
+          "digest": "2ab8e495dd121ec4d6ac1bd6e97797712b6dc715afa2fe07bf7593536504f8c0"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/none-once-answered",
-          "digest": "f2ee4b99049e398640492d7e43afa98d18ddb7fe4890ef043fa55424db8b7612"
+          "digest": "caad31bbfe24c9d193c15ed79caa74c11b61cf147c934ab052926fafe2f4a178"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/orphan-marked",
-          "digest": "7b93e9caa8027252f769faab931fcd0086440984e764c67777c41be4555ae560"
+          "digest": "09bfcab7e71a81bc1c75132f55595c977297b4bcc6077060176540956a4ccb0a"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/passage-of-the-text",
-          "digest": "47a641114ad1509ba119bd1a8fdc6d10ebd491762ab242ec80bc40b88666f459"
+          "digest": "8c9a5e5b4df953170e2de2e1c240013df3a430b6c46d2ab0a7ade07470d64b64"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/send-asks-first",
-          "digest": "c83341a6e661eac8fc1e25aa0b0044ed1e459a1bfa622c2aaf54372899d1128b"
+          "digest": "634be49b63a1edc8f012ba2ebe92e4cfa18ca5f1d16a4ecb358f07c62a9d872f"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/send-together",
-          "digest": "4835d4bb3c06367e3751f93d9a78a9c838bf791d5d252d61cd0bbd36b3552e10"
+          "digest": "86ca05b9516ca01683b8c5d1de3e46c297227dc822b15ba8c1a3e47549195404"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/shown-on-its-node",
-          "digest": "5a62b2f0aff85ec22fdb3b32c30a80e6a10174fe8c7c40f68969b746f5c95e1d"
+          "digest": "891bdd495e17fe19161152c2ebd4539fbef57133f940b0e8d86e9d2a2dd68747"
         },
         {
           "role": "parent",
@@ -62,6 +77,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "6131b5840896271f9cdc427a11244954",
+      "verdict": "unmet",
+      "evidence": []
     }
   ]
 }
