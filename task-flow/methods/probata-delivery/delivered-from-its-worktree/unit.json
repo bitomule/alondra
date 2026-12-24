@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f39a2ebe8263680648e9f0bfddd078bc",
+      "fingerprint": "4b175792ef7f8a591c2be0a363e5d6b6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,8 +18,43 @@
         },
         {
           "role": "implementation",
+          "id": "crates/alondrad/src/wiring.rs",
+          "digest": "bb6cf4aea2c1b3295ad9e54f5e110a66"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/domain_holds.rs",
+          "digest": "6376e3a57ac2ef4a8d6c678029fdcfda"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/domain_transport.rs",
+          "digest": "6cce413d28864e0801db7befc5911054"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/node_push.rs",
+          "digest": "c68cfe2079550660bb2c71235713ff57"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/server_api.rs",
+          "digest": "7858bba1bfab1b782d8c560e142ee403"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/wiring.rs",
+          "digest": "5fee4c91d9131ca51bbb262b90767b22"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/client_routes/tests.rs",
+          "digest": "e9ea26b5c8f5259d98bd8023e24da5b3"
+        },
+        {
+          "role": "implementation",
           "id": "crates/daemon-server/src/domain_delivery.rs",
-          "digest": "ee1883df90179ed9c82bd159e5c27174"
+          "digest": "ab5e26e15e0a04162e3aac0b7895a5d9"
         },
         {
           "role": "implementation",
@@ -59,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/command.rs",
-          "digest": "b480a9469d3c39fe4deede8f5fe3b24c"
+          "digest": "02e9cfaeed5453e35e703077df5ce5cd"
         },
         {
           "role": "implementation",
@@ -188,8 +223,23 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-admission/src/engine.rs",
+          "digest": "1cd532098ebfae27224bacac3497b3c1"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-admission/src/machine_hooks.rs",
           "digest": "a1cf2c54a32a862ff12f9161bcf85d32"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-admission/src/pauses.rs",
+          "digest": "98978f52bd89c55092d568f1c16a87ea"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-doubles/src/admission.rs",
+          "digest": "66a20ee8ec2194fd611aa3df1ac8e04a"
         },
         {
           "role": "implementation",
@@ -220,6 +270,11 @@
           "role": "implementation",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
           "digest": "9bd9aa1d343d8dbabee2738f1d3c9354"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/engine_fixtures/orchestrator_tools.rs",
+          "digest": "c422ed025e43788304b1829e31e440a8"
         },
         {
           "role": "implementation",
@@ -294,7 +349,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "d765faa17ec91da780691567f4890850"
+          "digest": "13f272f1bcab0708900049522e80b898"
         },
         {
           "role": "implementation",
@@ -372,6 +427,11 @@
           "digest": "33b3f9298839fb428ea9a3854cf5af10"
         }
       ]
+    },
+    {
+      "fingerprint": "f39a2ebe8263680648e9f0bfddd078bc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "93c66f860e5ae3327a7d60fc23cdc73a",
@@ -680,11 +740,6 @@
     },
     {
       "fingerprint": "4d21e56eb10895949d7a8895a0382ae9",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "4ab4c1773304dc6f59630139738373b3",
       "verdict": "met",
       "evidence": []
     }

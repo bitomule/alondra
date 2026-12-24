@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f5a5f40c50f3a817e63765419a7f9302",
+      "fingerprint": "f438cd00022dc9e98b734aeb1927b370",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-live/src/port.rs",
-          "digest": "89fd540b480223a79e4a829f0d1763c4"
+          "digest": "f704e1822e08c0081984b6a7d0c2989a"
         },
         {
           "role": "implementation",
@@ -97,6 +97,11 @@
           "digest": "81c3654ee41d02d35ec49e104afd50cc"
         }
       ]
+    },
+    {
+      "fingerprint": "f5a5f40c50f3a817e63765419a7f9302",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "51cf6ac59e97dd11a9e5537fb88f8804",

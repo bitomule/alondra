@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3be759ed17eabc1669e324d21e5e1b75",
+      "fingerprint": "94a00841d721c75597d48f5867da3dd6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/cli/src/doctor/checks.rs",
-          "digest": "d26e57d8a4be4dafd4349b167622a568"
+          "digest": "6849aab349b8b808f38a690ad6db3ebf"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/cli/src/doctor/wizard.rs",
-          "digest": "91b62cc45a6943b554060944b46e0c41"
+          "digest": "daac06cf4f941ccdebd7b15506d124cf"
         },
         {
           "role": "implementation",
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/client-port/src/report.rs",
-          "digest": "61b3996073c1108be0f9b9de55575274"
+          "digest": "e10e5147b611e70116df9939d103b5de"
         },
         {
           "role": "implementation",
@@ -59,12 +59,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/domain_orchestrator_tools.rs",
-          "digest": "27715914f334d236c14594d8c3fa4eae"
+          "digest": "1134dddcfcdd8adbbc5e61937d1ec1e2"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_bootstrap.rs",
-          "digest": "36945a264efbe2f8fa38b8256b0b1122"
+          "digest": "d6a2e384b3edd1444ce3f93ea0485312"
         },
         {
           "role": "implementation",
@@ -114,7 +114,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/engine.rs",
-          "digest": "2b952cf2f7fc45304f3d0a683e8b8ca3"
+          "digest": "54453b1a08309856b67d744b45dc69a4"
         },
         {
           "role": "implementation",
@@ -184,7 +184,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/journal.rs",
-          "digest": "ae588db002dbfab83e108434b5359492"
+          "digest": "e9980ee57b00ec56f9acca8a0e6ad46f"
         },
         {
           "role": "implementation",
@@ -227,6 +227,11 @@
           "digest": "5be0d13bf7d009fc7a46b08428742313"
         }
       ]
+    },
+    {
+      "fingerprint": "3be759ed17eabc1669e324d21e5e1b75",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "325c87e934413ca9eb6442ecca929ee0",
