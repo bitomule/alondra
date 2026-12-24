@@ -360,8 +360,9 @@ pub enum Step {
     /// Claude Code can no longer open any session of `task`, though its transcripts are still on
     /// disk: a host that resumes one ends before Claude says anything.
     SessionUnopenable { task: String },
-    /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`.
-    ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool },
+    /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`. With
+    /// `starts`, it does so only the next `starts` times and works from then on.
+    ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool, #[serde(default)] starts: Option<u32> },
     /// Alondra refuses to launch every host of `task`, in any session, for its startup data, as one
     /// over the host's limit is, as long as `refused`.
     LaunchRefused { task: String, #[serde(default = "yes")] refused: bool },
@@ -373,6 +374,12 @@ pub enum Step {
     /// records it. With `branch`, git forgets the record and the task's branch is deleted too. With
     /// `leaves`, a program that was still writing then makes the folder again with only that file.
     DeleteWorktree { task: String, #[serde(default)] branch: bool, #[serde(default)] leaves: Option<String> },
+    /// Another program adds the linked worktree `name` to the repository of the worktree of `task`,
+    /// in its `.claude/worktrees`, on a new branch at `main`, as a release does: no task records it.
+    UnrecordedWorktree { task: String, name: String },
+    /// Another program locks the worktree of `task` in git, as a release does with its own; with
+    /// `locked = false`, it takes that lock off.
+    LockWorktree { task: String, #[serde(default = "Expect::shown")] locked: bool },
     /// The user presses the option `option` of the card the daemon shows for `task` whose id starts
     /// with `card`, as the app does it from the view.
     Answer { card: String, option: String, #[serde(default)] text: Option<String> },
@@ -481,6 +488,13 @@ pub enum MainLedger {
     Own,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ChecksState {
+    Running,
+    Finished,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GithubChange {
@@ -512,6 +526,9 @@ pub enum GithubChange {
     Conflict { number: u64 },
     /// The PR's conflicts are resolved: nothing the base requires is missing.
     Resolve { number: u64 },
+    /// The checks of the PR's last commit run or finished, with `failed` those that failed and
+    /// `required` those its base requires.
+    Checks { number: u64, run: ChecksState, #[serde(default)] failed: Vec<String>, #[serde(default)] required: Vec<String> },
     /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, a duration.
     RateLimit { lasts: String },
     /// GitHub refuses GraphQL for `lasts`, a duration, and answers REST.
@@ -589,9 +606,12 @@ pub enum Expect {
     /// What the daemon answered the permission `request` of the node of `task`: `allow`, `deny`,
     /// or `none` while it waits on the user's card.
     Answered { task: String, request: String, answer: String },
-    /// The file `path` of the worktree of `task` holds `text`, or, without `text`, does not exist.
     /// The folder of the worktree of `task` is gone from disk.
     WorktreeRemoved { task: String },
+    /// The worktree `name` no task recorded is still on disk, and the home lists it for
+    /// `alondra doctor`.
+    UnrecordedWorktreeKept { name: String },
+    /// The file `path` of the worktree of `task` holds `text`, or, without `text`, does not exist.
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
     /// The worktree of `task` has the local branch `branch` checked out. With `at`, that branch is
     /// at the commit the ref `at` names in the worktree's repository.

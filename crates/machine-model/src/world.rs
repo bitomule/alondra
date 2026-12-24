@@ -1,9 +1,11 @@
+// implements: task-flow
 //! The world around Alondra: each task's host, the provider session in it and the work that session
 //! left running, the facts the host still owes the daemon, and the Mac's slots, memory and disk, the
 //! usage limit, the orchestrator and the clock. It only assumes what the providers document: a
 //! session that runs ends with its result or its process dies where Alondra sees it, and a fact the
 //! daemon did not take is sent again.
-use alondra_domain_model::{RuntimeObservation, TaskId};
+use alondra_domain_model::slot::HostIncarnation;
+use alondra_domain_model::{PrId, RuntimeObservation, TaskId};
 use alondra_foundation::Millis;
 use proptest::prelude::*;
 use std::collections::{BTreeMap, VecDeque};
@@ -31,6 +33,11 @@ pub(super) enum Turn {
     Empty,
     /// The node hands Alondra a command to run with run_command and ends its turn.
     RunCommands,
+    /// The node does what its role does next: whoever plans sends its specs with its plan, whoever
+    /// implements opens the pull request and hands it over, and the validator sends the work back.
+    NextStep,
+    /// The same, and it asks the user something it waits for: its command runs with a card open.
+    RunCommandsAndAsk,
     /// The node declares it waits for the next task and ends its turn.
     WaitForTasks,
 }
@@ -61,6 +68,12 @@ pub(super) enum Action {
     WorkEnds { task: usize, notifies: bool },
     /// The oldest command Alondra runs for the task ends.
     CommandEnds(usize),
+    /// The checks of the task's open pull request finish, with a failure or without one.
+    ChecksEnd { task: usize, failed: bool },
+    /// The checks of the task's open pull request run again.
+    ChecksRun(usize),
+    /// Whether writing approved specs in a task's folder fails.
+    SpecsFail(bool),
     /// The session leaves the next input it is offered untaken.
     IgnoresNextInput(usize),
     HostDies(usize),
@@ -110,6 +123,8 @@ pub(super) struct Work {
 #[derive(Clone, Debug)]
 pub(super) struct Host {
     pub generation: u64,
+    /// Which start of an owner runs it: with the generation, the incarnation its task's slot records.
+    pub owner: u64,
     pub alive: bool,
     pub turn: Option<Running>,
     pub work: Vec<Work>,
@@ -124,8 +139,12 @@ pub(super) struct Host {
 }
 
 impl Host {
-    pub fn new(generation: u64) -> Self {
-        Self { generation, alive: true, turn: None, work: Vec::new(), offered: None, read: Default::default(), ignores: false, outbox: VecDeque::new(), sent: Vec::new(), late_until: 0 }
+    pub fn new(generation: u64, owner: u64) -> Self {
+        Self { generation, owner, alive: true, turn: None, work: Vec::new(), offered: None, read: Default::default(), ignores: false, outbox: VecDeque::new(), sent: Vec::new(), late_until: 0 }
+    }
+
+    pub fn incarnation(&self) -> HostIncarnation {
+        HostIncarnation { generation: self.generation, owner: self.owner }
     }
 
     /// Notes `fact` for the daemon after everything the host observed before it.
@@ -156,6 +175,9 @@ pub(super) struct World {
     pub turns_ended: BTreeMap<TaskId, usize>,
     /// The calls of run_command whose command Alondra runs, by task, oldest first.
     pub commands: BTreeMap<TaskId, VecDeque<String>>,
+    /// How the checks of each pull request finished, with a failure or not; one not here runs its checks.
+    pub checks: BTreeMap<PrId, bool>,
+    pub specs_fail: bool,
     seq: u64,
 }
 
@@ -163,7 +185,7 @@ impl World {
     pub fn new(script: Vec<Turn>, slots: usize) -> Self {
         Self {
             hosts: BTreeMap::new(), closing: BTreeMap::new(), retired: Vec::new(), slots, memory_tight: false, disk_full: false, usage_until: None,
-            orchestrator_answers: true, now: 1_800_000_000_000, script, turns_ended: BTreeMap::new(), commands: BTreeMap::new(), seq: 0,
+            orchestrator_answers: true, now: 1_800_000_000_000, script, turns_ended: BTreeMap::new(), commands: BTreeMap::new(), checks: BTreeMap::new(), specs_fail: false, seq: 0,
         }
     }
 
@@ -240,7 +262,82 @@ pub(super) fn history_with_commands_and_waits() -> impl Strategy<Value = History
     ];
     let script = prop::collection::vec(turn, 1..6);
     let action = prop_oneof![5 => action(), 2 => task().prop_map(Action::CommandEnds)];
-    (script, 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, actions })
+    (script, 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: false, actions })
+}
+
+/// Histories that move slots every way: hosts that end before taking their input, hosts replaced
+/// by restarts, messages to tasks that wait for the user, awaited tasks that are cancelled, commands
+/// that run while their node rests or a card waits for the user, answers and pauses that end with
+/// every slot taken, limits that change, and accepted deliveries whose node cleans up.
+pub(super) fn history_with_slot_changes() -> impl Strategy<Value = History> {
+    let turn = prop_oneof![
+        2 => Just(Turn::RunCommands),
+        2 => Just(Turn::WaitForTasks),
+        2 => Just(Turn::AskUser),
+        1 => Just(Turn::RunCommandsAndAsk),
+        2 => Just(Turn::Deliver),
+        1 => Just(Turn::Background),
+        1 => Just(Turn::Empty),
+    ];
+    let script = prop::collection::vec(turn, 1..6);
+    let action = prop_oneof![
+        6 => action(),
+        2 => task().prop_map(Action::CommandEnds),
+        1 => task().prop_map(Action::IgnoresNextInput),
+        1 => task().prop_map(Action::HostDies),
+        1 => task().prop_map(|task| Action::User(UserAct::Tell, task)),
+        1 => task().prop_map(|task| Action::User(UserAct::Cancel, task)),
+        1 => task().prop_map(Action::Rests),
+        1 => Just(Action::Restart),
+        2 => task().prop_map(|task| Action::User(UserAct::Answer, task)),
+        1 => task().prop_map(|task| Action::User(UserAct::Pause, task)),
+        1 => task().prop_map(|task| Action::User(UserAct::Resume, task)),
+        1 => task().prop_map(|task| Action::User(UserAct::Accept, task)),
+        1 => task().prop_map(Action::ConfirmsCleanup),
+        1 => (1..=3usize).prop_map(Action::Slots),
+    ];
+    let any = (script, 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: true, actions });
+    prop_oneof![3 => any.clone(), 1 => any.prop_map(cleans_up_in_the_queue)]
+}
+
+/// Histories whose first task goes in stages and whose nodes send specs with their plans, open pull
+/// requests whose checks finish, are validated and sent back, while the writing of the approved specs
+/// fails, hosts die, and the user answers and pauses.
+pub(super) fn history_with_checks_and_roles() -> impl Strategy<Value = History> {
+    let turn = prop_oneof![
+        5 => Just(Turn::NextStep),
+        2 => Just(Turn::OpenPr),
+        1 => Just(Turn::DeliverPr),
+        1 => Just(Turn::RunCommands),
+        1 => Just(Turn::WaitForTasks),
+        1 => Just(Turn::AskUser),
+        2 => Just(Turn::Empty),
+    ];
+    let script = prop::collection::vec(turn, 0..6).prop_map(|rest| std::iter::once(Turn::NextStep).chain(rest).collect::<Vec<_>>());
+    let action = prop_oneof![
+        5 => action(),
+        5 => task().prop_map(Action::TurnEnds),
+        4 => task().prop_map(|task| Action::User(UserAct::Answer, task)),
+        3 => (task(), any::<bool>()).prop_map(|(task, failed)| Action::ChecksEnd { task, failed }),
+        1 => task().prop_map(Action::ChecksRun),
+        1 => any::<bool>().prop_map(Action::SpecsFail),
+        2 => task().prop_map(Action::HostDies),
+        1 => task().prop_map(Action::CommandEnds),
+        1 => task().prop_map(|task| Action::User(UserAct::Pause, task)),
+        1 => task().prop_map(|task| Action::User(UserAct::Resume, task)),
+        1 => Just(Action::Restart),
+    ];
+    (script, 1..=3usize, prop::collection::vec(action, 1..50)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: false, actions })
+}
+
+/// The same history after the user accepted the delivery of the second task over a lowered limit, and
+/// its node handed over a command to clean up: the command waits in the queue beside the third task,
+/// that has not started.
+fn cleans_up_in_the_queue(mut history: History) -> History {
+    history.slots = 2;
+    history.script.splice(0..0, [Turn::Deliver, Turn::RunCommands]);
+    history.actions.splice(0..0, [Action::Slots(1), Action::TurnEnds(1), Action::User(UserAct::Accept, 1), Action::TurnEnds(1)]);
+    history
 }
 
 pub(super) fn script() -> impl Strategy<Value = Vec<Turn>> {
@@ -265,11 +362,13 @@ pub(super) struct History {
     /// A task (by index) that waits for an earlier one: the user cancelling the earlier one leaves
     /// it waiting for a cancelled task.
     pub depends: Option<(usize, usize)>,
+    /// It moves slots every way, so the screens and the gate's log are read at each step too.
+    pub moves_slots: bool,
     pub actions: Vec<Action>,
 }
 
 pub(super) fn history() -> impl Strategy<Value = History> {
-    (script(), 1..=3usize, prop::collection::vec(action(), 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, actions })
+    (script(), 1..=3usize, prop::collection::vec(action(), 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: false, actions })
 }
 
 /// A history where one task waits for an earlier one.
@@ -281,11 +380,11 @@ pub(super) fn history_with_a_dependency() -> impl Strategy<Value = History> {
 /// Histories where the user also answers again a card they already answered.
 pub(super) fn history_with_answers_again() -> impl Strategy<Value = History> {
     let action = prop_oneof![4 => action(), 1 => task().prop_map(|task| Action::User(UserAct::AnswerAgain, task))];
-    (script(), 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, actions })
+    (script(), 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: false, actions })
 }
 
 /// Histories whose nodes also confirm their cleanup, whatever their session is doing.
 pub(super) fn history_with_cleanups() -> impl Strategy<Value = History> {
     let action = prop_oneof![4 => action(), 1 => task().prop_map(Action::ConfirmsCleanup)];
-    (script(), 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, actions })
+    (script(), 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: false, actions })
 }

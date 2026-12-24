@@ -132,7 +132,7 @@ impl World {
             id: "run".into(), request_id: "weekly".into(), agent_id: None, title: "BlurCamera · weekly improvement".into(), state: TaskState::NotStarted,
             revision: 0, started: false, review_prs: false, created_revision: 0, pending_user_inputs: Default::default(), final_presentation: None, pr_id: None, later_prs: vec![], opened_prs: Default::default(), dependencies: BTreeSet::new(), stack: None,
             documents: BTreeMap::new(), archived: false, model: None, waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(),
-            verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+            verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
         };
         let options = alondra_core::options::OptionsFile::default().resolve(Some("BlurCamera"), &BTreeMap::new()).unwrap();
         w.must(Actor::System, Command::RecordScheduleRunSent {
@@ -420,7 +420,7 @@ impl World {
         let pending: Vec<_> = lifecycle.pending_inputs().iter().map(|input| (*input).clone()).collect();
         let texts: BTreeMap<_, _> = journal_writes(task, &self.s.lifecycle_journal[task], 0).unwrap().into_iter()
             .filter_map(|write| Some((write.input?, write.text?))).collect();
-        self.must(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false });
+        self.must(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false, end: None });
         for input in pending {
             self.must(Actor::System, Command::RecordDoubtfulHandoff { task_id: task.clone(), generation: 1,
                 input: input.as_str().into(), text: texts.get(&input).cloned().unwrap_or_else(|| "The original mission".into()), resumes: true, by_alondra: false,

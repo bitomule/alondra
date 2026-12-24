@@ -37,7 +37,7 @@ fn a_task_whose_validation_waits_for_a_new_agent_keeps_its_slot() {
     assert_eq!(counted(&s, "t"), (1, Some(Tally::Working)));
 
     begin(&mut s, "stage-2").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true, end: None });
 
     assert!(t(&s, "t").owns_slot(), "no agent runs and the slot is still its own");
     assert_eq!(counted(&s, "t"), (1, Some(Tally::Working)));
@@ -76,7 +76,7 @@ fn an_accepted_delivery_keeps_its_slot_while_alondra_merges_it() {
 
 /// The closer stops the node of `t` and records that nothing of it is left.
 fn close(s: &mut DomainState) {
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     must(s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
     if !t(s, "t").over() {
         must(s, Actor::System, Command::RecordTaskCleanup { task_id: "t".into() });

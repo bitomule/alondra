@@ -1431,12 +1431,16 @@ impl TaskLifecycle {
     /// back its turn: the task runs, the turn leaves no work and no notification behind, nothing
     /// already waits to reach the node, and its empty turns in a row are under `EMPTY_TURN_WAKES`.
     pub fn hands_back_an_empty_turn(&self) -> bool {
+        self.may_wake() && self.turn_leaves_nothing()
+    }
+    /// Whether nothing follows the running turn by itself: the task runs, the turn leaves no work
+    /// and no notification behind, and nothing already waits to reach the node.
+    pub fn turn_leaves_nothing(&self) -> bool {
         let State::InProgress(Progress::Executing { execution, .. }) = &self.state else {
             return false;
         };
         let execution = &execution.0;
-        self.may_wake()
-            && execution.inbox.is_empty()
+        execution.inbox.is_empty()
             && match &execution.activity {
                 Activity::Turn { work, continuations, taken, .. } => work.is_empty() && continuations.is_subset(taken),
                 Activity::Awaiting(_) | Activity::Resting => true,

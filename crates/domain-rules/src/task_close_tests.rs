@@ -408,6 +408,27 @@ fn a_worktree_released_while_its_task_waits_ends_removed_with_the_task_and_comes
     assert_eq!(the(&s).worktrees[path].end, Some(WorktreeEnd::Removed));
 }
 
+// spec: task-close/orphan-worktrees/locked-by-another-lets-the-task-end [unit]
+#[test]
+fn a_worktree_is_left_locked_only_by_a_task_that_ends_and_every_later_release_settles_it() {
+    let path = "/repo/.claude/worktrees/t";
+    let release = |end| Command::ReleaseTaskWorktree { task_id: "t".into(), path: path.into(), end };
+    let mut s = paused();
+    must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: path.into(), origin: WorktreeOrigin::Task, branch: None });
+    assert_eq!(exec(&mut s, Actor::System, release(WorktreeEnd::LeftLocked)).unwrap_err().code, "conflict", "the task goes on");
+    must(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
+    must(&mut s, Actor::System, release(WorktreeEnd::LeftLocked));
+    assert_eq!(the(&s).open_worktrees().count(), 0, "nothing keeps the task from ending");
+    assert_eq!(exec(&mut s, Actor::System, release(WorktreeEnd::ReleasedWhileIdle)).unwrap_err().code, "conflict");
+    for end in [WorktreeEnd::LeftLocked, WorktreeEnd::Removed, WorktreeEnd::KeptByUser, WorktreeEnd::UsersOwn] {
+        let mut settled = s.clone();
+        must(&mut settled, Actor::System, release(end));
+        assert_eq!(the(&settled).worktrees[path].end, Some(end));
+    }
+    must(&mut s, Actor::System, release(WorktreeEnd::Removed));
+    assert_eq!(exec(&mut s, Actor::System, release(WorktreeEnd::LeftLocked)).unwrap_err().code, "conflict", "a removed worktree stays removed");
+}
+
 #[test]
 fn a_worktree_of_a_task_that_ends_is_never_released_while_idle() {
     let path = "/repo/.claude/worktrees/t";
@@ -430,7 +451,7 @@ fn cancel(s: &mut DomainState) {
 }
 
 fn end_host(s: &mut DomainState) {
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None });
 }
 
 // spec: task-close/cancelled-task/open-turn-not-taken-over [unit]
@@ -482,6 +503,6 @@ fn a_cancelled_task_opened_again_offers_the_report_of_its_next_failure() {
     must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: task.clone(), agent_id: "fresh".into(),
         conversation: "after-reopening".into(), instance: "after-reopening".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
     let generation = s.lifecycle_of(&task).unwrap().execution().unwrap().generation();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: task, generation, resumes: false, ended_work: vec![], by_alondra: false });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: task, generation, resumes: false, ended_work: vec![], by_alondra: false, end: None });
     assert_eq!(crash_report(&s), Some(ReportedFailure::SessionEnded));
 }

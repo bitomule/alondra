@@ -42,7 +42,7 @@
       {
         "id": "tasks",
         "label": "Tasks",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -57,7 +57,7 @@
       {
         "id": "queued",
         "label": "queued",
-        "value": 1
+        "value": 2
       }
     ],
     "gauges": [

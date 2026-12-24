@@ -264,6 +264,8 @@ class World:
             return '', '', 0
         if args[0] == 'rev-parse':
             return self.source + '\n', '', 0
+        if args[:2] == ['worktree', 'list']:
+            return '', '', 0
         raise AssertionError(f'Unexpected git call: {args}')
 
     def bazel(self, args):

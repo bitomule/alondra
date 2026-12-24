@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "State",
               "tone": "neutral",
-              "value": "Waiting · Waits for the Mac since 09:01"
+              "value": "Waiting · 1st of 1 · Disk · 1.0 GB free of 5.0 GB needed"
             }
           ],
           "type": "facts"
