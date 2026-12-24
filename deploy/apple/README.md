@@ -1,3 +1,4 @@
+<!-- implements: apple-beta -->
 # Apple apps: TestFlight betas
 
 Betas of the iOS and Mac apps go out with the `/beta` skill

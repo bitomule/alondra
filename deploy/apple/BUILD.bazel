@@ -1,3 +1,4 @@
+# implements: apple-beta
 load("//bazel/rules:tree.bzl", "repo_tree")
 sh_test(
     name = "prepare_test",
