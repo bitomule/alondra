@@ -113,8 +113,17 @@ function fileCall({ name, key, path }) {
     const args = { [key]: path };
     return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name, args, status: 'in_progress', kind: name === 'read_file' || name === 'view_file' ? 'read' : 'edit', title: `File ${path}`, locations: [{ path }], rawInput: args };
   }
+  if (state.cwd !== undefined && (path === state.cwd || path.startsWith(`${state.cwd}/`))) assume("agy asks permission for a `write_file` of a file inside its working folder while in `accept-edits`.");
   const args = { Content: '*\n', Path: path };
   return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'write_file', args, status: 'in_progress', kind: 'edit', title: `File ${path}`, locations: [{ path }], rawInput: args, content: [{ type: 'diff', path, newText: '*\n' }] };
+}
+// agy completes a `run_command` with its output and exit code in `rawOutput`, and `call_mcp_tool` and
+// `read_file` with their output as text in `rawOutput`, each with the output again as text content, as
+// measured on agy 1.6.1 (recordings/agy-mcp-tool-and-bypass-command.jsonl, agy-update-steps.jsonl).
+function completed(call) {
+  const text = call.name === 'run_command' ? 'Command output:\nok\n' : 'ok\n';
+  if (call.name !== 'run_command' && call.name !== 'call_mcp_tool' && call.name !== 'read_file') assume("agy completes an allowed call of a tool other than `run_command`, `call_mcp_tool` and `read_file` with its output as text in `rawOutput` and again as text content.");
+  return { ...call, sessionUpdate: 'tool_call_update', status: 'completed', rawOutput: call.name === 'run_command' ? { output: text, exit_code: 0 } : text, content: [{ type: 'content', content: { type: 'text', text } }] };
 }
 /** agy's log of the session, `conversations/<session>.db` in its folder, that holds Google's errors, as measured. */
 function logStep(type, payload) {
@@ -208,6 +217,7 @@ async function runPrompt(id) {
       const asked = step.permission;
       if (asked.options) assume("agy offers options other than `allow` and `deny` for a permission.");
       const options = asked.options ?? [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
+      if (!asked.mcp && !asked.file && asked.bypass === false) assume("agy asks permission for a `run_command` whose `BypassSandbox` is false.");
       const call = asked.mcp ? mcpCall(asked.mcp.server, asked.mcp.tool) : asked.file ? fileCall(asked.file) : executeCall(asked.command ?? 'make test', { bypass: asked.bypass === undefined ? true : asked.bypass ?? undefined, summary: asked.summary });
       if (asked.unnamed) { assume("agy asks permission for a tool call that has no name."); delete call.name; }
       update(call);
@@ -225,7 +235,7 @@ async function runPrompt(id) {
       if (mine.cancelled) { assume("agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`."); finish('cancelled'); return; }
       const allowed = options.find((option) => option.optionId === answer?.result?.outcome?.optionId)?.kind?.startsWith('allow');
       update({ ...call, sessionUpdate: 'tool_call_update', status: 'in_progress' });
-      update(allowed ? { ...call, sessionUpdate: 'tool_call_update', status: 'completed', rawOutput: { output: 'Command output:\nok\n', exit_code: 0 } } : { ...call, sessionUpdate: 'tool_call_update', status: 'failed', rawOutput: `permission check failed for ${call.name}` });
+      update(allowed ? completed(call) : { ...call, sessionUpdate: 'tool_call_update', status: 'failed', rawOutput: `permission check failed for ${call.name}` });
     }
     if (step.hold) {
       await mine.cancel;
@@ -299,6 +309,7 @@ function request(message) {
     case 'session/new':
       // Not signed in, agy refuses a new session with -32000, as measured.
       if (signedOut) { refuse(id, -32000, 'Authentication required'); return; }
+      state.cwd = params.cwd;
       reply(id, opened());
       return;
     case 'session/resume':

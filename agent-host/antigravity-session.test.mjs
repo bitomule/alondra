@@ -1082,6 +1082,7 @@ for (const [mode, agy] of [['default', 'accept-edits'], ['dontAsk', 'accept-edit
 
 // spec: antigravity/sandbox/sandboxed-command-runs-without-a-card [unit]
 test('a command that stays in the sandbox runs without a card, and one that leaves it or does not say is asked', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks permission for a `run_command` whose `BypassSandbox` is false.
   const { byHost } = await answered(t, [{ command: 'make test', bypass: false }, { command: 'make test', bypass: true }, { command: 'make test', bypass: null }, { command: 'make test', bypass: 'false' }]);
   assert.deepEqual(byHost, ['allow', 'decision', 'decision', 'decision']);
 });
@@ -1111,6 +1112,8 @@ test('a file tool is answered by the host only when every location lies in the w
 // spec: antigravity/sandbox/file-inside-the-worktree-runs-without-a-card [unit]
 // spec: antigravity/sandbox/file-outside-asks-with-its-path [unit]
 test('an edit inside the working folder runs without a card, and one outside reaches the user with its path', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks permission for a `write_file` of a file inside its working folder while in `accept-edits`.
+  // assumption: agy completes an allowed call of a tool other than `run_command`, `call_mcp_tool` and `read_file` with its output as text in `rawOutput` and again as text content.
   const { byHost, decisions } = await answered(t, (home) => [{ file: { path: join(home, 'src', 'main.rs') } }, { file: { path: '/Users/ana/notes/todo.md' } }]);
   assert.deepEqual(byHost, ['allow', 'decision']);
   assert.equal(decisions[0].kind, 'permission');
@@ -1167,6 +1170,7 @@ test('a tool call with no name is named by its title', { timeout: 30000 }, async
 
 // spec: antigravity/sandbox/dont-ask-denies-leaving-the-sandbox [unit]
 test('in dontAsk, the sandbox and Alondra\'s tools run and leaving the sandbox is denied, all without a card', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks permission for a `run_command` whose `BypassSandbox` is false.
   const { byHost, decisions } = await answered(t, [{ command: 'make test', bypass: false }, { command: 'make test', bypass: true }, { mcp: { server: 'alondra', tool: 'present_result' } }], { mode: 'dontAsk' });
   assert.deepEqual(byHost, ['allow', 'deny', 'allow']);
   assert.equal(decisions.length, 0);
@@ -1175,6 +1179,7 @@ test('in dontAsk, the sandbox and Alondra\'s tools run and leaving the sandbox i
 // spec: antigravity/sandbox/plan-mode-asks-everything [unit]
 // spec: antigravity/permissions/own-tools-asked-in-plan-mode [unit]
 test('in plan mode every request is asked, even a sandboxed command or Alondra\'s own tool', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks permission for a `run_command` whose `BypassSandbox` is false.
   const { byHost, modes } = await answered(t, [{ command: 'make test', bypass: false }, { mcp: { server: 'alondra', tool: 'present_result' } }], { mode: 'plan' });
   assert.deepEqual(byHost, ['decision', 'decision']);
   assert.deepEqual(modes, ['plan']);
