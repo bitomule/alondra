@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f3f094c7f99120e49167a60baff7ab67",
+      "fingerprint": "5d21c4360638c0b1ba7d0c1a5b63ab3a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -294,7 +294,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
-          "digest": "6ab4e60b15abae866b699969a2f466ae"
+          "digest": "8a34201cde48099f06023e7a21e8f504"
         },
         {
           "role": "implementation",
@@ -432,6 +432,11 @@
           "digest": "9a103706fcf722571c4510e46d6624ff"
         }
       ]
+    },
+    {
+      "fingerprint": "f3f094c7f99120e49167a60baff7ab67",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e91d2eae0b20707579a1e531dc2eaecb",
@@ -740,11 +745,6 @@
     },
     {
       "fingerprint": "e64ca789e2e0cb67dc2b9564af0c521b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "bac5d8628af54cbef2769ca6a91c941e",
       "verdict": "met",
       "evidence": []
     }
