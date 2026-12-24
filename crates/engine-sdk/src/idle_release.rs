@@ -7,8 +7,8 @@
 //! did. What the wait saves is the 1 to 4 seconds a resume takes on a node answered at once.
 //!
 //! The decision reads the task's lifecycle (`DomainState::host_releasable`), and one thing outside
-//! it: a node whose Claude opened a sign-in to an MCP server listens on loopback for the browser's
-//! return, inside its own process. Closing the host closes that listener, and the browser that comes
+//! it: a node whose Claude opens a sign-in to an MCP server, then listens on loopback for the
+//! browser's return, inside its own process. Closing the host closes that listener, and the browser that comes
 //! back finds nothing. So the host stays open while the listener does, for at most `SIGN_IN_HOLD`,
 //! and its rest begins when the listener closes. What is measured lives in memory: a restarted
 //! daemon counts each rest from its start. A resume waits for a free node slot like any turn.
@@ -111,9 +111,13 @@ impl Rests {
     }
 }
 
-/// Whether the Claude of `task`'s node still listens on loopback for the browser's return of a
-/// sign-in it opened: its host must stay open for the return to reach it.
+/// Whether the Claude of `task`'s node is opening a sign-in Connect asked for, or still listens on
+/// loopback for the browser's return of one it opened: its host must stay open for the return to
+/// reach it.
 pub fn listens_for_a_sign_in(domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
+    if alondra_engine_ports::mcp::openings(domain.as_runtime()).opening(task) {
+        return true;
+    }
     let Some(node) = state.tasks.get(task).and_then(|task| state.mcp.get(task.agent_id.as_ref()?)) else { return false };
     let returns = domain.ports().sign_in_returns();
     node.sign_ins.values().filter_map(|open| open.callback_port).any(|port| returns.listening(port))

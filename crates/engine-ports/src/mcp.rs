@@ -76,6 +76,50 @@ pub enum Opened {
     Opening { server: String },
 }
 
+/// How long a sign-in Claude was asked to open counts as being opened: a node that rested takes its
+/// host back and resumes its session first, which a loaded Mac makes slow (the SDK owner gives a
+/// host as long to open its session). Past it, Connect asks Claude again.
+pub const OPENING: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// The sign-ins Claude was asked to open and has not answered yet: the task whose node was asked,
+/// the server, the revision that asked and when. A Connect while one is being opened waits for it
+/// instead of asking Claude again, and the node's host stays open meanwhile, as it does while its
+/// Claude listens for the browser's return.
+#[derive(Default)]
+pub struct Openings(Mutex<BTreeMap<(alondra_domain_model::TaskId, String), (u64, alondra_foundation::clock::Instant)>>);
+
+impl Openings {
+    pub fn begin(&self, task: &alondra_domain_model::TaskId, server: &str, since: u64) {
+        self.0.lock_or_recover("the MCP sign-ins being opened").insert((task.clone(), server.into()), (since, alondra_foundation::clock::instant()));
+    }
+
+    pub fn end(&self, task: &alondra_domain_model::TaskId, server: &str) {
+        self.0.lock_or_recover("the MCP sign-ins being opened").remove(&(task.clone(), server.into()));
+    }
+
+    /// The sign-in to `server` one of `tasks`' nodes is still opening, and the revision that asked.
+    pub fn pending(&self, tasks: &[alondra_domain_model::TaskId], server: &str) -> Option<(alondra_domain_model::TaskId, u64)> {
+        let mut openings = self.0.lock_or_recover("the MCP sign-ins being opened");
+        let now = alondra_foundation::clock::instant();
+        openings.retain(|_, (_, at)| now.saturating_duration_since(*at) < OPENING);
+        tasks.iter().find_map(|task| openings.get(&(task.clone(), server.into())).map(|(since, _)| (task.clone(), *since)))
+    }
+
+    /// Whether `task`'s node was asked to open a sign-in that no Connect has seen answered yet.
+    pub fn opening(&self, task: &alondra_domain_model::TaskId) -> bool {
+        let now = alondra_foundation::clock::instant();
+        self.0.lock_or_recover("the MCP sign-ins being opened").iter()
+            .any(|((asked, _), (_, at))| asked == task && now.saturating_duration_since(*at) < OPENING)
+    }
+}
+
+crate::extension!(Openings);
+
+/// The sign-ins being opened on `runtime`'s nodes.
+pub fn openings(runtime: &dyn crate::Runtime) -> &Openings {
+    crate::extension(runtime)
+}
+
 /// What Connect, Reconnect and Sign out act on: the card the tasks that wait for a server wait
 /// on, or a server the MCP servers screen names by its target.
 #[derive(Clone, Debug, PartialEq, Eq)]

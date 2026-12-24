@@ -23,10 +23,6 @@ use std::time::Duration;
 const ANSWER: Duration = Duration::from_secs(12);
 /// Tests wait less for an answer that never comes.
 const ANSWER_UNDER_TEST: Duration = Duration::from_secs(2);
-/// How long a sign-in Claude was asked to open counts as being opened: a node that rested takes its
-/// host back and resumes its session first, which a loaded Mac makes slow (the SDK owner gives a
-/// host as long to open its session). Past it, Connect asks Claude again.
-const OPENING: Duration = Duration::from_secs(120);
 /// How often an open sign-in's listener is looked at.
 const LISTENER: Duration = Duration::from_secs(2);
 /// Claude keeps what it read of its stored sign-ins this long: a reconnect inside it may read the
@@ -163,39 +159,13 @@ fn live(state: &DomainState, task: &TaskId) -> bool {
     state.lifecycle_of(task).is_ok_and(|lifecycle| !lifecycle.host_released())
 }
 
-/// The sign-ins Claude was asked to open and has not answered yet: the task whose node was asked,
-/// the server, the revision that asked and when. A Connect while one is being opened waits for it
-/// instead of asking Claude again.
-#[derive(Default)]
-pub struct Openings(Mutex<HashMap<(TaskId, String), (u64, clock::Instant)>>);
-
-impl Openings {
-    fn begin(&self, task: &TaskId, server: &str, since: u64) {
-        self.0.lock_or_recover("the MCP sign-ins being opened").insert((task.clone(), server.into()), (since, clock::instant()));
-    }
-
-    fn end(&self, task: &TaskId, server: &str) {
-        self.0.lock_or_recover("the MCP sign-ins being opened").remove(&(task.clone(), server.into()));
-    }
-
-    /// The sign-in to `server` one of `tasks`' nodes is still opening, and the revision that asked.
-    fn pending(&self, tasks: &[TaskId], server: &str) -> Option<(TaskId, u64)> {
-        let mut openings = self.0.lock_or_recover("the MCP sign-ins being opened");
-        let now = clock::instant();
-        openings.retain(|_, (_, at)| now.saturating_duration_since(*at) < OPENING);
-        tasks.iter().find_map(|task| openings.get(&(task.clone(), server.into())).map(|(since, _)| (task.clone(), *since)))
-    }
-}
-
-crate::extension!(Openings);
-
 trait OpeningsOf {
-    fn mcp_openings(&self) -> &Openings;
+    fn mcp_openings(&self) -> &alondra_engine_ports::mcp::Openings;
 }
 
 impl<R: alondra_engine_ports::Runtime + ?Sized> OpeningsOf for R {
-    fn mcp_openings(&self) -> &Openings {
-        alondra_engine_ports::extension(self.as_runtime())
+    fn mcp_openings(&self) -> &alondra_engine_ports::mcp::Openings {
+        alondra_engine_ports::mcp::openings(self.as_runtime())
     }
 }
 
@@ -236,6 +206,7 @@ pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target
         }
         for task in &waiting {
             if let Some(open) = open_sign_in(state, task, &name).filter(|open| still_open(domain, open)) {
+                domain.mcp_openings().end(task, &name);
                 return Ok(browser(&name, open));
             }
         }
