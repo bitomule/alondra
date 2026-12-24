@@ -10,7 +10,10 @@ Feature: Every end of a host has a typed outcome and its own way on, never a car
   wrote nothing; only a restart of Alondra does not count. Liveness has three values: alive, dead
   and unknown. A dead host never counts as a live one. Only a proved death lets another host start
   or the folder go; an unknown host is settled by the next
-  report of its owner or by the absence of its process. None of this opens a card for the user.
+  report of its owner or by the absence of its process. A start of Alondra serves messages before it
+  has taken its hosts over: what arrives meanwhile waits for that takeover and is no failure of a
+  host. A replacement cut before its new host started is taken up from the host that had ended, in
+  the same session. None of this opens a card for the user.
 
   @id:exit-without-result-is-a-failure @unit
   Scenario: A host that exits with code 0 without a result has failed
@@ -82,3 +85,26 @@ Feature: Every end of a host has a typed outcome and its own way on, never a car
     Given a lifecycle holding the outcomes "ended_without_result" and "session_missing", a failure count of 2 and the state "cannot_start"
     When it is stored and read again
     Then it holds the same outcomes, count and state
+
+  @id:message-before-the-takeover @unit
+  Scenario: A message that arrives while Alondra starts waits for the takeover and reaches the same session
+    Given task "t1" with session "s1" whose host runs on while Alondra restarts
+    And Alondra already answers and has not taken its hosts over yet
+    When the user tells "t1" "Are you there?"
+    Then 0 failures in a row are counted, "t1" is not in the state "cannot_start" and the user has no card about "t1"
+    And once Alondra has taken its hosts over, session "s1" gets the message "Are you there?"
+
+  @id:try-again-before-the-takeover @unit
+  Scenario: A "Try again" pressed while Alondra starts is kept until the takeover
+    Given task "t1" with session "s1" whose host ended because its account was refused, and its open card offers "Try again"
+    And Alondra already answers and has not taken its hosts over yet
+    When the user presses "Try again"
+    Then the takeover of that start tries the account again and a host resumes session "s1"
+
+  @id:cut-replacement-goes-on @unit
+  Scenario: A replacement cut before its new host started goes on in the same session
+    Given task "t1" with session "s1", launched with the effort "high", whose host ended
+    And Alondra stopped after it set the folder of that host aside and before the new host started
+    When Alondra starts
+    Then a host resumes session "s1" with the effort "high"
+    And the end of the first host is counted once, "t1" is not in the state "cannot_start" and the user has no card about "t1"
