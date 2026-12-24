@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d15cd0278961ace502d265eb90c33d76",
+      "fingerprint": "8952a72fb5a54c11b3f9de67e6aa18cc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/BUILD.bazel",
-          "digest": "b51ee5a0276a1385e24535a5732f93fc"
+          "digest": "ac88ab8d9357b8534ee3f32474527400"
         },
         {
           "role": "implementation",
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "17cbee681760bd751b802cee252ca548"
+          "digest": "d10e385cb40c231c9b1e6730531a2ba9"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "bddf95d1baaa9218a07985da137e915a"
+          "digest": "a72872980d88c6c48384eec4430570bd"
         },
         {
           "role": "implementation",
@@ -84,17 +84,17 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
           "id": "crates/provider-antigravity/src/agent.rs",
-          "digest": "bca240ded4bea727266fd60a91bc3768"
+          "digest": "38964f432ca9512e39b64325804c2c76"
         },
         {
           "role": "test",
@@ -102,6 +102,11 @@
           "digest": "ddf586a8d536629d4cf8ac86ec6650ae"
         }
       ]
+    },
+    {
+      "fingerprint": "d15cd0278961ace502d265eb90c33d76",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b8ea64fe76d6f29f5f54093ff5951fa0",

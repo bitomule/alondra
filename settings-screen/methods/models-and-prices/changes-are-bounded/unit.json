@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c85c04a9c64d829b032e3f429f24aa65",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ModelPricesScreen.swift",
+          "digest": "3d7a2bf180a509dc01910db1e5fba906"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/mcp_servers.rs",
+          "digest": "9587cc8e582cbc941f0fec4a32492898"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/models.rs",
+          "digest": "1291ad1fda765c8188ae4294065d4472"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/model_controls.rs",
+          "digest": "fddf741412a9fd2befc73bb377da2f4c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/model_prices.rs",
+          "digest": "a9ba893a407f8ebf8f69060ef0b9cda2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/model_prices_tests.rs",
+          "digest": "d5664dae9b654b0dec02d5fb4571ada5"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "b693ae8d2b9f17abaaff78f77088c6cd"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/model_data_tests.rs",
+          "digest": "a634fc5990bb3208551e2069369bc590"
+        }
+      ]
+    }
+  ]
+}

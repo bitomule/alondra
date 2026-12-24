@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d44222955a2c1c5dc91b96e77428c79d",
+      "fingerprint": "f0407b15b56ca5d7650e860177d44b96",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/Tests/MacWorkspaceSnapshotTests.swift",
-          "digest": "53572ac84541ea6d8111b1250cc21f39"
+          "digest": "686eddadf465abbf432fe48038dbf634"
         },
         {
           "role": "implementation",
@@ -29,17 +29,17 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/metrics.rs",
-          "digest": "2acd17ae60fbc0c6a8c517f18209729a"
+          "digest": "3c4a09ae4d3422fc92530e12b9dee100"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/metrics_fold.rs",
-          "digest": "64b3315ebf11a916afc99fff2308ce5e"
+          "digest": "6397d0ce89b53d372a9759eddcf6c5fb"
         },
         {
           "role": "implementation",
           "id": "crates/view-model/src/metrics.rs",
-          "digest": "2170ce9fa75945b3427155bdd234b90c"
+          "digest": "b481fa2934928aa406d0ae84623e88a3"
         },
         {
           "role": "implementation",
@@ -54,19 +54,24 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
           "id": "crates/cli/src/metrics.rs",
-          "digest": "38dfa57e95468c30fdc938af9e98a8f4"
+          "digest": "370b18cc07a70e6a01033d791b6c0ad0"
         }
       ]
+    },
+    {
+      "fingerprint": "d44222955a2c1c5dc91b96e77428c79d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "09df173a35d1c616c2197f6e8655c6a8",

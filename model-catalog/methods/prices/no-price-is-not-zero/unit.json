@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f96bb8564090393f404110e759eb820c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "catalog/BUILD.bazel",
+          "digest": "0fc7209daedcc6ebf2385ac4e03a3a75"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/model_catalog.rs",
+          "digest": "aa3e71d6df643609c508c6b3aec3a778"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/model_prices.rs",
+          "digest": "502630f534a1d01ff9d391bef2163839"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/model_reads.rs",
+          "digest": "f2250daa2465ef5098433c225361c4d0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/model_data.rs",
+          "digest": "9a8ab83038bc86c875eb4ee5c523c5ad"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/model_data_tests.rs",
+          "digest": "a634fc5990bb3208551e2069369bc590"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "ffc23476de12ffd87d24150ce61bb3f4"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/tests.rs",
+          "digest": "8ef54c7ac243179381b2a63a3cde1e1f"
+        }
+      ]
+    }
+  ]
+}

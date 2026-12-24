@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "43431f2e0dc4586887a5262f886318ec",
+      "fingerprint": "a693de0c4ff38971d0c25269d66e5c53",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "8bd6ad2b197cdacb37b7b04fa37d3cef"
+          "digest": "b3f873dc1b4c4476878edafa81e7d74c"
         },
         {
           "role": "implementation",
@@ -48,38 +48,8 @@
         },
         {
           "role": "implementation",
-          "id": "tests/sandbox/sdk_journey.sh",
-          "digest": "275f1a1d814d7842fae3ac781c5dadab"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/e2e-sandbox.sh",
-          "digest": "7a6d2c36e32b24f824376fce4a67887c"
-        },
-        {
-          "role": "implementation",
           "id": "tools/outside_guard.py",
           "digest": "d2a0eabf2f4929558299af31c7003d67"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/reap-test-hosts.py",
-          "digest": "fe00126bfcd92468b871ca9cac5b5d93"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/test-tmpdir.sh",
-          "digest": "5dfe1e483d55c842edc9dc609fd8aefa"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/test_bazel_test_tmpdir.py",
-          "digest": "79ccb5c238e27ff65ff979400877bb09"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/test_reap_test_hosts.py",
-          "digest": "3c6cfce3c57d9da3fd1b7cbe684f74e2"
         },
         {
           "role": "meaning",
@@ -102,6 +72,11 @@
           "digest": "e39975fe6ddbba6bdfc6536792fd5035"
         }
       ]
+    },
+    {
+      "fingerprint": "43431f2e0dc4586887a5262f886318ec",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "445a4d98f13c8fbaaa221564c60cd629",

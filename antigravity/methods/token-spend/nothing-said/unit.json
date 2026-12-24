@@ -1,0 +1,107 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "aa351e6c652016a3e2aeff10e66519a5",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/BUILD.bazel",
+          "digest": "ac88ab8d9357b8534ee3f32474527400"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-main.ts",
+          "digest": "d850fae950a6bb1e077e71832ccc0ff9"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-session.ts",
+          "digest": "d10e385cb40c231c9b1e6730531a2ba9"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-veto.test.mjs",
+          "digest": "027134266792976a64d79e6ac8b2e7d7"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-veto.ts",
+          "digest": "2649898384496da8f83acb382ad2d7c0"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/fake-agy-acp.mjs",
+          "digest": "a72872980d88c6c48384eec4430570bd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/antigravity_account.rs",
+          "digest": "f8a00b4cdd8cf0855203c89010016f65"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/antigravity_accounts.rs",
+          "digest": "fd59770583183a2a3ddd74bfcc77a208"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-live/src/antigravity_live.rs",
+          "digest": "b859d6e0d20eabfd7143623d4ac48b8b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
+          "digest": "51e3191546e0cae43a95cf5b03971ed7"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-antigravity/BUILD.bazel",
+          "digest": "ba769e73da8b32e0a2dea5301cc88e54"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-antigravity/Cargo.toml",
+          "digest": "2917fa500d8a2c35d213095243f7c0aa"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/src/antigravity_peer.rs",
+          "digest": "2790c893510990ab53b772cd82eb20aa"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/antigravity_metrics.rs",
+          "digest": "f1b3babba7916741a1c2eae983ceb0f6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/antigravity_account.rs",
+          "digest": "604d3166d37d481a037095227b10c3d8"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "c17e96875478a43a457ea6aec2faf791"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/store-sqlite/src/antigravity_metrics_tests.rs",
+          "digest": "db933ee4b01bc91253d1a123f78593b0"
+        }
+      ]
+    }
+  ]
+}

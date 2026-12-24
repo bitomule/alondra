@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0d756c5c7cbbfcaa97d13becd8e4a2f6",
+      "fingerprint": "6f623b0cf76f7e14817dd6f0f7f46a44",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/commands.rs",
-          "digest": "2f0c28ed732b4c3346c4805b29dda637"
+          "digest": "34dd1e4e30caba1ce4505ca6ba690ae0"
         },
         {
           "role": "meaning",
@@ -19,12 +19,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -32,6 +32,11 @@
           "digest": "79dc733205496209213cb55d88a4ce48"
         }
       ]
+    },
+    {
+      "fingerprint": "0d756c5c7cbbfcaa97d13becd8e4a2f6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0f1284a1517b186fb85eff99b1350afb",
