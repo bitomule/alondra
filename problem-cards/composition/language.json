@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cc7b4c5020c85d5813fe26a19472c640",
+      "fingerprint": "7614fa85db14934f43f072d79036b0cc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "child",
           "id": "problem-cards/language/stopped-session-card",
-          "digest": "6f7ff338618166e9f0edab307810bc595d4f4b37cf298b012ac33ae9ce3c2e90"
+          "digest": "454d496f2ce272a9cc5d56ab5d59d3c4ec7ac1d28644e74b9fb72bed712c0ee2"
         },
         {
           "role": "child",
@@ -26,7 +26,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "cc7b4c5020c85d5813fe26a19472c640",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
