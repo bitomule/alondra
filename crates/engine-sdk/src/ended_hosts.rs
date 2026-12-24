@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The folders of hosts that ended, kept beside the folder of the host that replaced them as
 //! evidence of what it received. Nothing else reads them once their task is over or a later host
 //! ended after them.

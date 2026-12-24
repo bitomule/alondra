@@ -23,6 +23,7 @@ pub fn sdk_message(observation: &OrderedObservation) -> Option<Value> {
     }
 }
 
+// implements: session-recovery
 /// What Claude wrote on its error output, which the host reports once Claude's process closed it.
 pub fn error_output(observation: &OrderedObservation) -> Option<String> {
     let payload = sdk_message(observation)?;
