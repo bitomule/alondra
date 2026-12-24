@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4ea17f0de675ba2e81927cf5d8288cc2",
+      "fingerprint": "b6c54a8b9f674f09760017ab09bc2304",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/ViewTransport.swift",
-          "digest": "46fb64fe12a0d07c9de7cef40c62d4e9"
+          "digest": "4a0ca32358c051b77a849f23241dc611"
         },
         {
           "role": "implementation",
@@ -219,7 +219,7 @@
         {
           "role": "runner-input",
           "id": "crates/core/src/allow_for_task.rs",
-          "digest": "c82504317cb8bd92e871111f18eeb9d0"
+          "digest": "c02532e3d31adbca8aae184f330cfca9"
         },
         {
           "role": "runner-input",
@@ -844,7 +844,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "782521de82a8fc0ee2717f745aa3b8db"
+          "digest": "00a681dc95e069e81f111e6ab53127c4"
         },
         {
           "role": "runner-input",
@@ -1214,7 +1214,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/decision_tests.rs",
-          "digest": "c7181556664dd2d93a76b4b08b9f7608"
+          "digest": "a5e8b145833a9bee27c95d2bad3a8999"
         },
         {
           "role": "runner-input",
@@ -1304,7 +1304,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/move_tests.rs",
-          "digest": "8dcc0d7570d66e43c054f6d9554765c3"
+          "digest": "f90c4954ea0f71391e04b8ba54817167"
         },
         {
           "role": "runner-input",
@@ -1409,7 +1409,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "93db72618b8a82210fa88b1c2abf6740"
+          "digest": "ee30ff22ab283c84f69fbe24ff2e9e12"
         },
         {
           "role": "runner-input",
@@ -3214,6 +3214,11 @@
       ]
     },
     {
+      "fingerprint": "4ea17f0de675ba2e81927cf5d8288cc2",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "3f346748286754e0fedc50bd5a2c2c7b",
       "verdict": "met",
       "evidence": []
@@ -3520,11 +3525,6 @@
     },
     {
       "fingerprint": "67fe31a9f4ce8f2f10f41a027a02bd16",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "725982133f9facb078ad2dea00f4262f",
       "verdict": "met",
       "evidence": []
     }
