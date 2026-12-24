@@ -1,5 +1,6 @@
 # What a provider does not say of a model. Every Mac with Alondra reads this file from GitHub, so a
 # change here reaches all of them without a release. Raise `revision` with every change.
+# implements: model-catalog
 #
 #   [[model]]
 #   id = "claude/claude-opus-5-6"   # provider/exact model version

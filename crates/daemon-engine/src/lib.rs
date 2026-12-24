@@ -1,6 +1,7 @@
 //! The daemon's engine: the domain runtime and its store, the nodes and their Agent SDK hosts and
 //! the transports, everything below the admission gate and the routes and views that `alondrad`
 //! serves. It asks the gate through the port of engine-ports (`gate`).
+// implements: model-catalog
 
 #[cfg(test)]
 #[path = "../../test_support.rs"]

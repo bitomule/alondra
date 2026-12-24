@@ -2,6 +2,7 @@
 //! The one SQL transaction that stages domain commands, provider observations and the lifecycle
 //! journal, and commits them together. Only `LifecycleTransaction::commit` commits it, and only
 //! that commit issues the store's seals.
+// implements: antigravity/token-spend
 pub use alondra_engine_ports::journal::owner::{Refuse, carried_refusal, refuse_next, Adoption, ObservationRefusal, OwnerCommit, OwnerDraft, Preparer, StagedOutcome};
 use super::*;
 use alondra_agent_application::{InputMetadata, ObservationNormalizer, ObservedFact};

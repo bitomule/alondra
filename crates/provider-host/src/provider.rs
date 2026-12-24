@@ -1,6 +1,7 @@
 //! What a provider's adapter gives the host transport: the native SDK its host runs, what that host
 //! must declare and can do, and the translation of what the host sees and is told. The transport
 //! itself is the same for every provider.
+// implements: antigravity/token-spend
 use crate::records::SessionRecord;
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Decision as WireDecision, Fence, NativeState, Observation as WireObservation, SdkRelease};

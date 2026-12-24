@@ -1,6 +1,7 @@
 // implements: worktree-volume
 //! The daemon's input adapter: the HTTP routes, the iroh and direct transports, the pushes and the
 //! screens' cache the clients read. `alondrad` assembles it with the engine and the screens.
+// implements: model-catalog
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 pub mod test_support;

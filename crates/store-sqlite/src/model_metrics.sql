@@ -1,5 +1,6 @@
 -- Created on every open, like task_models, so a store made before model metrics gains them
 -- without being moved aside.
+-- implements: antigravity/token-spend
 
 -- Every model the orchestrator or the user's effort chose for a Task: each launch, relaunch and
 -- each message that hands a Task to a node with a model or an approach, with the provider it runs

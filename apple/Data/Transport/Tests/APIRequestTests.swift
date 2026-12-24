@@ -1,3 +1,4 @@
+// implements: settings-screen/models-and-prices
 import Foundation
 import XCTest
 @testable import AlondraTransport
