@@ -755,6 +755,43 @@ fn how_a_prs_branch_is_updated_with_main_is_below_the_merge_method_and_picked_wi
 }
 
 #[test]
+fn settings_lead_to_models_and_prices_where_each_price_shows_and_update_now_posts_once() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = mcp_servers_open();
+    let row = |id: &str, title: &str, more: serde_json::Value| {
+        let mut row = json!({"type": "row", "id": id, "icon": "node", "depth": 0, "struck": false, "title": title});
+        row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        row
+    };
+    let section = |id: &str, title: &str, item: serde_json::Value| json!({"id": id, "title": title, "collapsed": false, "items": [item]});
+    let mut document = super::parity::view_fixture("mcp-servers-ios.json");
+    document["view"] = json!("model_prices");
+    document["key"] = json!("model_prices");
+    document["title"] = json!("Models and prices");
+    document["sections"] = json!([
+        section("update", "Updates", row("check", "Last check", json!({"subtitle": "Up to date, checked just now", "actions": [{"id": "models_check:view@1",
+            "label": "Update now", "style": "secondary", "presentation": "button", "input": {"kind": "none"}, "attachments": false, "enabled": true}]}))),
+        section("changes", "Recent changes", row("change:0", "Nova 9 is now called Nova Nine", json!({"trailing": {"kind": "text", "text": "23 Dec"}}))),
+        section("prices", "Prices per million tokens", row("claude/claude-nova-9", "Nova Nine", json!({"subtitle": "$4.00 in · $20.00 out · LiteLLM"}))),
+    ]);
+    let view: ViewDocument = serde_json::from_value(document).unwrap();
+    let settings = app.mcp_servers.as_mut().unwrap();
+    settings.sel = settings.rows().iter().position(|row| row.id == "models").expect("the row of Models and prices");
+    press(&mut app, KeyCode::Enter);
+    app.on_msg(Msg::ViewCard { key: "model_prices".into(), result: Ok(view) });
+    let screen = drawn(&mut app, 140, 60);
+    for shown in ["Settings › Models and prices", "Update now", "23 Dec", "PRICES PER MILLION TOKENS", "Nova Nine", "$4.00 in · $20.00 out · LiteLLM"] {
+        assert!(screen.contains(shown), "{shown}: {screen}");
+    }
+    press(&mut app, KeyCode::Char('1'));
+    let sent = app.posted.borrow().clone();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].1["action_id"], "models_check:view@1");
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.mcp_servers.as_ref().unwrap().selected().map(|row| row.id.as_str()), Some("models"), "back on the row it came from");
+}
+
+#[test]
 fn the_mcp_servers_screen_lists_each_project_s_servers_and_runs_the_selected_one_s_buttons() {
     crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
     let mut app = mcp_servers_open();
@@ -762,7 +799,7 @@ fn the_mcp_servers_screen_lists_each_project_s_servers_and_runs_the_selected_one
     let settings = drawn(&mut app, 140, 60);
     assert!(settings.contains("Enter open") && !settings.contains("Settings ›"), "{settings}");
     press(&mut app, KeyCode::Enter);
-    assert!(app.mcp_servers.as_ref().unwrap().detail, "Enter on the row opens the MCP servers' screen");
+    assert!(app.mcp_servers.as_ref().unwrap().detail.is_some(), "Enter on the row opens the MCP servers' screen");
     let screen = app.mcp_servers.as_mut().unwrap();
     screen.sel = screen.rows().iter().position(|row| row.title == "linear").expect("linear");
     let screen = drawn(&mut app, 140, 60);
@@ -799,7 +836,7 @@ fn the_mcp_servers_screen_lists_each_project_s_servers_and_runs_the_selected_one
 
     press(&mut app, KeyCode::Esc);
     let screen = app.mcp_servers.as_ref().expect("Esc goes back to Settings");
-    assert!(!screen.detail && screen.on_servers_row(), "on the row it came from");
+    assert!(screen.detail.is_none() && screen.on_servers_row(), "on the row it came from");
     press(&mut app, KeyCode::Esc);
     assert!(app.mcp_servers.is_none());
 }

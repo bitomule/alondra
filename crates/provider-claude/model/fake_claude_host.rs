@@ -1848,6 +1848,9 @@ impl ClaudeModel {
             .filter_map(|(key, value)| Some((key.to_string_lossy().into_owned(), value?.to_string_lossy().into_owned())))
             .collect();
         let answer = |stdout: Value| Ok(ProbeOutput { success: true, stdout: stdout.to_string().into_bytes(), stderr: Vec::new() });
+        if args == ["--version"] {
+            return Ok(ProbeOutput { success: true, stdout: b"2.1.354 (Claude Code)\n".to_vec(), stderr: Vec::new() });
+        }
         if args.ends_with(&["auth".into(), "status".into(), "--json".into()]) {
             let account = account_of(&self.0.home, &environment);
             if lock(&self.0.world).signed_out.contains(&account) {

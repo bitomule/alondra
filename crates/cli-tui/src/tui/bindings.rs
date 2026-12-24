@@ -32,7 +32,7 @@ pub(super) enum Act {
     RemoveRule,
     McpServers,
     CloseMcpServers,
-    OpenMcpDetail,
+    OpenSettingsDetail,
     RetrySettings,
     McpAction(usize),
     OpenAccountDetail,
@@ -616,15 +616,15 @@ impl App {
         if screen.account_detail.is_none() && screen.selected().is_some_and(|row| row.account.is_some()) {
             t.add(vec![plain(KeyCode::Enter)], "Enter", tr!("account details", "detalles de cuenta"), Act::OpenAccountDetail);
         }
-        if !screen.detail && screen.accounts.as_ref().is_some_and(|view| view.sections.iter().flat_map(|section| &section.actions).any(|action| action.enabled && action.id.starts_with("account_order:"))) {
+        if screen.detail.is_none() && screen.accounts.as_ref().is_some_and(|view| view.sections.iter().flat_map(|section| &section.actions).any(|action| action.enabled && action.id.starts_with("account_order:"))) {
             t.add(vec![char('o')], "o", tr!("reorder accounts", "ordenar cuentas"), Act::BeginAccountOrder);
         }
         if screen.on_retry_row().is_some() {
             t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("retry", "reintentar"), Act::RetrySettings);
         } else if screen.on_report_row() {
             t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("open", "abrir"), Act::CrashReport);
-        } else if screen.on_servers_row() {
-            t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("open", "abrir"), Act::OpenMcpDetail);
+        } else if screen.opens().is_some() {
+            t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("open", "abrir"), Act::OpenSettingsDetail);
         } else if screen.on_metrics_row() {
             t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("open", "abrir"), Act::Metrics);
         } else if let Some(row) = screen.selected() {
@@ -827,9 +827,9 @@ impl App {
             Act::TaskRules(task) => self.open_rules(super::rules::Source::Task(task)),
             Act::CloseRules => self.close_rules(),
             Act::RemoveRule => self.remove_rule(),
-            Act::McpServers => self.open_mcp_servers(false),
+            Act::McpServers => self.open_mcp_servers(None),
             Act::CloseMcpServers => self.close_mcp_servers(),
-            Act::OpenMcpDetail => self.open_mcp_detail(),
+            Act::OpenSettingsDetail => self.open_settings_detail(),
             Act::RetrySettings => self.retry_settings(),
             Act::McpAction(index) => return self.mcp_server_action(index),
             Act::OpenAccountDetail => self.open_account_detail(),

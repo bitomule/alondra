@@ -1,3 +1,4 @@
+// implements: settings-screen/models-and-prices
 import AlondraContract
 import AlondraDesign
 import ComposableArchitecture
@@ -39,7 +40,7 @@ public struct ServerSettingsSection: View {
                             if let heading = section.title { Text(verbatim: heading) }
                         }
                     } footer: {
-                        if let note = notes(section).first { Text(verbatim: note) }
+                        if !notes(section).isEmpty { Text(verbatim: notes(section).joined(separator: "\n")) }
                     }
                 }
             }
