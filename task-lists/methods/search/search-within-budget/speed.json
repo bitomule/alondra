@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2c7e53a6ea76846012cd9123769718ea",
+      "fingerprint": "1464ed28769492afde145ef2c2d35fd7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -774,7 +774,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/crash_report.rs",
-          "digest": "27c86e86a84a142d6f2ef179578691ff"
+          "digest": "8801690278987614fbc3213f887cc887"
         },
         {
           "role": "runner-input",
@@ -829,7 +829,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "3d96bfd8d040494dfecc174618cf3651"
+          "digest": "6ebfc53df6616268ea60b079355275ec"
         },
         {
           "role": "runner-input",
@@ -1534,7 +1534,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/task_close_tests.rs",
-          "digest": "4830bd629b1ad7927581b97b88ec6829"
+          "digest": "4a29d665bbb73816cd9d54da02e8f400"
         },
         {
           "role": "runner-input",
@@ -2794,7 +2794,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/BUILD.bazel",
-          "digest": "bfc34e18709cbed355637ddb325800a4"
+          "digest": "94e313d2d8cd5b2d266ead45a06c71e9"
         },
         {
           "role": "runner-input",
@@ -2838,23 +2838,8 @@
         },
         {
           "role": "runner-input",
-          "id": "crates/views/src/card_catalog_tests.rs",
-          "digest": "bd9850af09871100919ff097baab3c4b"
-        },
-        {
-          "role": "runner-input",
           "id": "crates/views/src/card_contract_tests.rs",
           "digest": "a67a06d2674040fd014c18281adcc411"
-        },
-        {
-          "role": "runner-input",
-          "id": "crates/views/src/card_reading_known.txt",
-          "digest": "e882245f1a83026e592fb42772d079cc"
-        },
-        {
-          "role": "runner-input",
-          "id": "crates/views/src/card_reading_tests.rs",
-          "digest": "200c9d564e47ad4a9c842146f41cf60a"
         },
         {
           "role": "runner-input",
@@ -2959,7 +2944,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/problem_card_language_tests.rs",
-          "digest": "4c539383423319786eee06d12088df2b"
+          "digest": "dfe1df8a74402c7b28b0abcbd3a6a7e6"
         },
         {
           "role": "runner-input",
@@ -3084,7 +3069,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/tests.rs",
-          "digest": "291a3ed55cbc21638cf37b6ecab4cddf"
+          "digest": "86f26cdd8297f9f1fa9d2fe42f7ac154"
         },
         {
           "role": "runner-input",
@@ -3187,6 +3172,11 @@
           "digest": "1e63e34c4dad55d22796bb5029a39db6"
         }
       ]
+    },
+    {
+      "fingerprint": "2c7e53a6ea76846012cd9123769718ea",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bf519281722bc1c315d64d217ec22336",
