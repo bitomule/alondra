@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f0d24de31c103dcd0fdd6b68cbfe0e70",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-close/cancelled-task/cancel-during-takeover",
+          "digest": "b71c4df0904c15bd8aa216448b9eea58cb42dbccae0c5b118cf0ae4cf3bf84d9"
+        },
+        {
+          "role": "child",
+          "id": "task-close/cancelled-task/earlier-failure-still-reported",
+          "digest": "5e28443ec92e2ad030b1e2b0be7861aa9dfee6c18b556a569c9d019325408cb9"
+        },
+        {
+          "role": "child",
+          "id": "task-close/cancelled-task/no-report-for-the-cancel",
+          "digest": "998c7a8d00b52507a6628cd85e52793c61ecfffcf5dd9c96e8240675a2ae012c"
+        },
+        {
+          "role": "child",
+          "id": "task-close/cancelled-task/open-turn-not-taken-over",
+          "digest": "987d7de8caca2d79453e8bb9a0ea7f4f549c9ca3cab3333633bbcedcd26ee785"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
