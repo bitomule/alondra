@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7ed3d92ceb1e85f21af58ac01e844974",
+      "fingerprint": "5e07c04eb387b4ff5a62ea8fcf9610b2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/merge_queue_tests.rs",
-          "digest": "3765b9fc094e2e24f0e4bb62593423d0"
+          "digest": "3a2d08600640ea56aec80f9bf369a5b7"
         },
         {
           "role": "implementation",
@@ -69,9 +69,14 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/merge_queue_tests.rs",
-          "digest": "3765b9fc094e2e24f0e4bb62593423d0"
+          "digest": "3a2d08600640ea56aec80f9bf369a5b7"
         }
       ]
+    },
+    {
+      "fingerprint": "7ed3d92ceb1e85f21af58ac01e844974",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f1033bfc1e6656eeaf63c1f949f71ebe",

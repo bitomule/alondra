@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a9bbbbeb129aca93f0f8b88830c97ac1",
+      "fingerprint": "e844ff66cf0b56e2213aeab0592e22c8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,11 +15,6 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/alondrad/tests/codex_adoption.rs",
-          "digest": "da3b911dace3684e1076b03b4751067d"
         },
         {
           "role": "implementation",
@@ -204,7 +199,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "3ed50a7ff9b42ea4cf35e760ea07b7ae"
+          "digest": "b493bbab53a2062fe56282b30edc1cec"
         },
         {
           "role": "implementation",
@@ -377,6 +372,11 @@
           "digest": "9a103706fcf722571c4510e46d6624ff"
         }
       ]
+    },
+    {
+      "fingerprint": "a9bbbbeb129aca93f0f8b88830c97ac1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "15370befa08b15bf31e97d1eb5cd30e8",
@@ -685,11 +685,6 @@
     },
     {
       "fingerprint": "b834890abf6336bd7228b37815426e54",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "6f095c60c330de29260d2b1915dec426",
       "verdict": "met",
       "evidence": []
     }
