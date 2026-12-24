@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7639e56822764073655bf36bad6db311",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "apple-beta/signed-build/checked-copy-ships",
+          "digest": "2979853992b47f4d6efab923c2f4f6627fc31937ca9966e7c6d1fc7c184735d2"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/signed-build/committed-checkout",
+          "digest": "f61514918e0e9ee5755145730ed7d50d689384be521d89a0671938f513b78103"
+        },
+        {
+          "role": "child",
+          "id": "apple-beta/signed-build/store-profile-per-bundle",
+          "digest": "e8c950c0bcd01dfc0327243ead026e1f5ef9d36a9ae51048dd8ff3c712c05c73"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
