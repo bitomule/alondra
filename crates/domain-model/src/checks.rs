@@ -1726,6 +1726,20 @@ impl DomainState {
             .map(|t| t.id.clone())
             .collect()
     }
+    /// The delivery `t` stands on for the user's review although every pull request it names is
+    /// merged and the inbox does not show it: its node registered another pull request after the
+    /// merge, or an older version left it so.
+    pub fn unseen_merged_review<'a>(&'a self, t: &Task) -> Option<&'a Interaction> {
+        if t.over() || t.ending.is_some() {
+            return None;
+        }
+        let p = t.final_presentation.as_ref().and_then(|p| self.interactions.get(p))?;
+        (self.merged_delivery(p) && !self.settled(t, p) && !self.delivery_shown(p)).then_some(p)
+    }
+    /// The tasks `unseen_merged_review` finds: what the daemon's start sets right.
+    pub fn unseen_merged_reviews(&self) -> Vec<TaskId> {
+        self.tasks.values().filter(|t| self.unseen_merged_review(t).is_some()).map(|t| t.id.clone()).collect()
+    }
     /// The tasks kept waiting whose waits are over: what `Command::ReviewWaits` moves on.
     pub fn ended_waits(&self) -> Vec<TaskId> {
         let cards = TaskCards::new(self);

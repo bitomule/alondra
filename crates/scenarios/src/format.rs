@@ -338,6 +338,9 @@ pub enum Step {
     ReadMessage { task: String },
     /// The node of `task` says it cleaned up after its task, as `cleanup_done` does.
     CleanupDone { task: String },
+    /// The node of `task` declares the work it runs after its pull request merges, as
+    /// `post_merge_work` does with `reason`; without it, the node says that work ended.
+    PostMergeWork { task: String, #[serde(default)] reason: Option<String> },
     /// The node of `task` ended and Alondra recorded it.
     NodeEnd { task: String },
     /// The daemon goes as a crash takes it and starts again over the same home: the SDK hosts

@@ -1982,6 +1982,7 @@ pub(crate) fn apply(
         }
         Command::ReviewWaits => {
             system(actor)?;
+            set_right_unseen_merged_reviews(domain, lifecycles)?;
             review_all_merged_work(domain, effects, created, lifecycles)?;
         }
         Command::BeginAccountLogin { account, attempt, started_at } => begin_account_login(domain, actor, account, attempt, *started_at)?,
@@ -3532,6 +3533,8 @@ pub(crate) fn apply(
                 sha.clone(), base.clone(), PrState::Open, None, allowed_methods.clone());
             registered.branch = branch.clone();
             adopt_pr(domain, registered)?;
+            let registered = format!("{repository}#{number}");
+            back_to_work_after_merge(domain, task_id, |merged, _| registered_after_merge(&registered, merged), lifecycles)?;
             created.push(pr_id.0.clone());
         }
         Command::NotePrChanges { task_id } => {
@@ -3587,6 +3590,10 @@ pub(crate) fn apply(
             adopt_pr(domain, PullRequest::registered(id.clone(), task_id.clone(), host.clone(), repository.clone(), *number,
                 sha.clone(), base.clone(), *state, merged_head.clone(), allowed_methods.clone()))?;
             created.push(id.0.clone());
+            if *state == PrState::Open {
+                let opened = format!("{repository}#{number}");
+                back_to_work_after_merge(domain, task_id, |merged, _| registered_after_merge(&opened, merged), lifecycles)?;
+            }
             if *state == PrState::Open && !told_as_it_goes_on && domain.task(task_id)?.final_presentation.is_some() && domain.active(task_id).is_ok() {
                 notify(domain, task_id, None, &opened_pr_after_delivery(repository, *number), effects)?;
             }
@@ -4022,6 +4029,7 @@ pub(crate) fn apply(
             }
             if *state != PrState::Open && !discarded {
                 review_merged_work(domain, &task, effects, created, lifecycles)?;
+                back_to_work_after_merge(domain, &task, merged_review_unseen, lifecycles)?;
             }
         }
         Command::ObserveMergeVerdict { pr_id, head: sha, verdict } => {
