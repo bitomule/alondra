@@ -2,15 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3e9af87181eef02e00965ceca80f18c4",
+      "fingerprint": "0fc0ccf64b9429f628cc3e22588419b1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "code",
-          "id": "crates/core/src/home_lock.rs",
-          "digest": "f99dc15aedefd9a361fd2a4e90ecf2ee"
-        },
         {
           "role": "code",
           "id": "docs/architecture/state-machines-review.md",
@@ -19,7 +14,7 @@
         {
           "role": "code",
           "id": "docs/architecture/state-machines.md",
-          "digest": "d07776253d257232509a32fdd4b1a917"
+          "digest": "3963bff27a95a88fb662a09edacb6694"
         },
         {
           "role": "code",
@@ -42,6 +37,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "3e9af87181eef02e00965ceca80f18c4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bcbbac87b5e40716fe117cb010f5fcf4",
