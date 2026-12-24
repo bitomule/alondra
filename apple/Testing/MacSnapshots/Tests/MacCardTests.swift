@@ -62,8 +62,8 @@ final class MacCardTests: XCTestCase {
 
     func test_aPullRequestOfADeliveryOfTwo_offersOnlyItsOwnMerge() throws {
         let buttons = MacCardButtons(try card("card-two-prs-es-mac"))
-        XCTAssertEqual(buttons.visible.first?.label, "Squash and merge")
-        XCTAssertEqual(buttons.visible.filter { $0.label == "Squash and merge" }.count, 1)
+        XCTAssertEqual(buttons.visible.first?.label, "Squash y merge")
+        XCTAssertEqual(buttons.visible.filter { $0.label == "Squash y merge" }.count, 1)
         XCTAssertEqual(buttons.visible.first?.paintedRole, .advance)
     }
 
