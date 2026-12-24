@@ -1017,13 +1017,14 @@ fn the_wait_of_a_turn_codex_cut_and_its_counts_survive_a_restart() {
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     seeded(&mut store);
     admit(&mut store, alondra_core::accounts::Provider::Codex);
+    let generation = store.load().unwrap().lifecycle_of(&"task-1".into()).unwrap().execution().unwrap().generation();
     let running = |store: &mut DomainStore, turn: &str| {
         let input = store.load().unwrap().lifecycle_of(&"task-1".into()).unwrap().pending_inputs()[0].as_str().into();
-        execute(store, &Actor::System, turn, Command::RecordRuntimeFacts { task_id: "task-1".into(), generation: 1, facts: vec![
+        execute(store, &Actor::System, turn, Command::RecordRuntimeFacts { task_id: "task-1".into(), generation, facts: vec![
             alondra_domain_model::RuntimeObservation::TurnStarted { turn: turn.into(), input } ] });
     };
-    let cut = |store: &mut DomainStore, turn: &str, cut, at| execute(store, &Actor::System, &format!("cut-{turn}"), Command::RecordNativeCut { task_id: "task-1".into(), generation: 1, turn: turn.into(), cut, at });
-    execute(&mut store, &Actor::System, "available", Command::RecordRuntimeFacts { task_id: "task-1".into(), generation: 1, facts: vec![alondra_domain_model::RuntimeObservation::ResourceAvailable] });
+    let cut = |store: &mut DomainStore, turn: &str, cut, at| execute(store, &Actor::System, &format!("cut-{turn}"), Command::RecordNativeCut { task_id: "task-1".into(), generation, turn: turn.into(), cut, at });
+    execute(&mut store, &Actor::System, "available", Command::RecordRuntimeFacts { task_id: "task-1".into(), generation, facts: vec![alondra_domain_model::RuntimeObservation::ResourceAvailable] });
     running(&mut store, "turn-1");
     cut(&mut store, "turn-1", alondra_domain_model::NativeCut::Unexplained, 1_000);
     running(&mut store, "turn-2");

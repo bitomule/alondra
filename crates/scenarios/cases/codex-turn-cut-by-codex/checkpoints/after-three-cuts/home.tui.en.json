@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -37,8 +43,8 @@
             "key": "card:turn-ended-t1-1-codex-1-1-turn-00000000-0000-4000-8000-000000000104",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Choose an option",
+          "meta": "Free disk space for the builds",
+          "need": "Codex cut the turn 3 times",
           "state": {
             "text": "Blocks Free disk space for the builds",
             "tone": "warning"
@@ -52,7 +58,6 @@
             }
           ],
           "title": "Codex cut the turn 3 times",
-          "title_is_separate": true,
           "type": "card",
           "why": "Codex stopped this task's turn by itself 3 times in 10 minutes without saying why, after Alondra sent it on twice."
         }
@@ -67,6 +72,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "Codex tries the turn once more",
               "enabled": true,
               "id": "ans:turn-ended-t1-1-codex-1-1-turn-00000000-0000-4000-8000-000000000104@<revision>",
               "input": {
@@ -80,6 +86,12 @@
               "role": "neutral",
               "stamp": "Answered",
               "style": "secondary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "context": [
@@ -108,8 +120,8 @@
             "key": "card:turn-ended-t1-1-codex-1-1-turn-00000000-0000-4000-8000-000000000104",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Choose an option",
+          "meta": "Free disk space for the builds",
+          "need": "Codex cut the turn 3 times",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -141,7 +153,6 @@
             }
           ],
           "title": "Codex cut the turn 3 times",
-          "title_is_separate": true,
           "type": "card",
           "why": "Codex stopped this task's turn by itself 3 times in 10 minutes without saying why, after Alondra sent it on twice."
         }

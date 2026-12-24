@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
   "client": "mac",
-  "version": "vcc1dc2bdde30be51",
+  "version": "v418d9e4fa1072bf1",
   "cursor": "cursor-1",
   "title": "Codex cut the turn 3 times",
   "status": {
@@ -88,10 +88,9 @@
           "type": "card",
           "id": "a98d034b-249e-4487-a89b-57de38c26372",
           "kind": "decide",
-          "need": "Choose an option",
-          "title_is_separate": true,
+          "need": "Codex cut the turn 3 times",
           "why": "Codex stopped this task's turn by itself 3 times in 10 minutes without saying why, after Alondra sent it on twice.",
-          "meta": "Alondra · Demo Garden",
+          "meta": "Restore the native review experience · Demo Garden",
           "reply": {
             "id": "reply:a98d034b-249e-4487-a89b-57de38c26372@1",
             "label": "Reply",
@@ -121,6 +120,12 @@
           },
           "title": "Codex cut the turn 3 times",
           "subtitle": "Codex stopped this task's turn by itself 3 times in 10 minutes without saying why, after Alondra sent it on twice.",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -151,6 +156,7 @@
               "style": "secondary",
               "role": "neutral",
               "option_id": "codex_again",
+              "description": "Codex tries the turn once more",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -167,6 +173,7 @@
               "style": "secondary",
               "role": "neutral",
               "option_id": "move_to_claude",
+              "description": "The task goes on with a Claude account, from its record",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -176,44 +183,6 @@
               "stamp": "Answered",
               "key": "2",
               "resolves_card": true
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "content",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "markdown",
-          "text": "Carry on\n\nCodex tries the turn once more",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Move to Claude\n\nThe task goes on with a Claude account, from its record",
-          "truncated": false,
-          "commentable": false
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Context",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Task",
-              "value": "Restore the native review experience",
-              "link": {
-                "kind": "view",
-                "key": "task:t-651c38484cd2f34e74d5107ba05f7f15"
-              }
             }
           ]
         }

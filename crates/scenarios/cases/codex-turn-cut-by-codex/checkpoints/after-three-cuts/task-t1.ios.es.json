@@ -92,6 +92,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -118,8 +124,8 @@
             "key": "card:turn-ended-t1-1-codex-1-1-turn-00000000-0000-4000-8000-000000000104",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Elige una opción",
+          "meta": "Free disk space for the builds",
+          "need": "Codex ha cortado el turno 3 veces",
           "state": {
             "text": "Bloquea a Free disk space for the builds",
             "tone": "warning"
@@ -133,7 +139,6 @@
             }
           ],
           "title": "Codex ha cortado el turno 3 veces",
-          "title_is_separate": true,
           "type": "card",
           "why": "Codex ha parado el turno de esta tarea por su cuenta 3 veces en 10 minutos sin decir por qué, después de que Alondra lo reanudara dos veces."
         }

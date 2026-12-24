@@ -18,6 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "Codex intenta el turno una vez más",
                   "enabled": true,
                   "id": "ans:turn-ended-t1-1-codex-1-1-turn-00000000-0000-4000-8000-000000000104@<revision>",
                   "input": {
@@ -30,6 +31,12 @@
                   "role": "neutral",
                   "stamp": "Respondida",
                   "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Alondra · Ana's Mac",
+                  "tone": "neutral"
                 }
               ],
               "context": [
@@ -58,8 +65,8 @@
                 "key": "card:turn-ended-t1-1-codex-1-1-turn-00000000-0000-4000-8000-000000000104",
                 "kind": "view"
               },
-              "meta": "Alondra",
-              "need": "Elige una opción",
+              "meta": "Free disk space for the builds",
+              "need": "Codex ha cortado el turno 3 veces",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -90,43 +97,10 @@
                 }
               ],
               "title": "Codex ha cortado el turno 3 veces",
-              "title_is_separate": true,
               "type": "card",
               "why": "Codex ha parado el turno de esta tarea por su cuenta 3 veces en 10 minutos sin decir por qué, después de que Alondra lo reanudara dos veces."
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "Seguir\n\nCodex intenta el turno una vez más",
-              "truncated": false,
-              "type": "markdown"
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t1",
-                    "kind": "view"
-                  },
-                  "value": "Free disk space for the builds"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Contexto"
         }
       ],
       "status": {
