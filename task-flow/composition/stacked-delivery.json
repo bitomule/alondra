@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "349e4783575777903e5a4a419240a1af",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/stacked-delivery/accepted-above-waits-in-line",
+          "digest": "da64a749c8312fa2a5c9b99e17d1ad34a36bb5d064b05c225354197eddc56934"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stacked-delivery/all-cards-at-once",
+          "digest": "658e671714ca157dcf6989a50762d7403606ef9bb880954e715b88c466dd765d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stacked-delivery/closed-below-holds-above",
+          "digest": "9a78453116224468d363e390b39290893fd02cce90108cbe9226c0c8709fc8c4"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/stacked-delivery/stacked-task-card-at-once",
+          "digest": "0a1b3b62e81fdf07bc8d0c3ff145eabce292f4ad6aa015521a88f904038967cc"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "42678572d3ebfeecbf18a078cc2d9de70eb691249425d8ae3d87c1ac6404feb5"
+        }
+      ]
+    }
+  ]
+}
