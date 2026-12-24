@@ -321,12 +321,12 @@
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Squash and merge",
+                  "label": "Merge after #7",
                   "option_id": "squash",
                   "presentation": "button",
                   "resolves_card": true,
                   "role": "advance",
-                  "stamp": "Merging…",
+                  "stamp": "Queued…",
                   "style": "primary"
                 }
               ],

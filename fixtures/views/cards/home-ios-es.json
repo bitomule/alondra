@@ -4,7 +4,7 @@
   "view": "home",
   "key": "home",
   "client": "ios",
-  "version": "v546eb22c7bdcaaa2",
+  "version": "v4db40194257b1639",
   "cursor": "cursor-1",
   "status": {
     "version": "vdf605cd37542c318",
@@ -542,7 +542,7 @@
       "view": "card",
       "key": "card:hf-weekly-2026-09-30",
       "client": "ios",
-      "version": "v6b491329d9e0528d",
+      "version": "v6ecb671f518fbe78",
       "cursor": "cursor-1",
       "title": "Review the beta candidate",
       "status": {

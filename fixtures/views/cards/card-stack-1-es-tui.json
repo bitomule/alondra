@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:pr-1",
   "client": "tui",
-  "version": "v8e7e25d4448ba99e",
+  "version": "v7d1ba4ac59ad6398",
   "cursor": "cursor-1",
   "title": "Add the parser",
   "status": {
-    "version": "vffadf918e6f37e89",
+    "version": "v490a1d0f519eae0e",
     "summary": "2 preguntas · 4 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

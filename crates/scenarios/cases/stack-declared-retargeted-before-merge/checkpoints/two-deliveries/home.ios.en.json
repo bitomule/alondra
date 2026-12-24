@@ -259,7 +259,7 @@
           "text": "idle",
           "tone": "neutral"
         },
-        "summary": "1 to read · 0 tasks working",
+        "summary": "2 to read · 0 tasks working",
         "summary_parts": [
           {
             "count": 2,
@@ -268,7 +268,7 @@
             "other": "{count} to read"
           },
           {
-            "count": 2,
+            "count": 0,
             "id": "working",
             "one": "{count} task working",
             "other": "{count} tasks working"
@@ -300,12 +300,12 @@
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Squash and merge",
+                  "label": "Merge after #7",
                   "option_id": "squash",
                   "presentation": "button",
                   "resolves_card": true,
                   "role": "advance",
-                  "stamp": "Merging…",
+                  "stamp": "Queued…",
                   "style": "primary"
                 }
               ],
@@ -482,22 +482,17 @@
           {
             "id": "working",
             "label": "working",
-            "value": 2
+            "value": 0
           },
           {
             "id": "needs_you",
-            "label": "waiting for you",
+            "label": "in inbox",
             "value": 0
           },
           {
-            "id": "paused",
-            "label": "paused",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "waiting",
-            "value": 0
+            "id": "queued",
+            "label": "queued",
+            "value": 2
           }
         ],
         "gauges": [
@@ -546,7 +541,7 @@
           "text": "idle",
           "tone": "neutral"
         },
-        "summary": "2 to read · 2 tasks working",
+        "summary": "2 to read · 0 tasks working",
         "summary_parts": [
           {
             "count": 2,
@@ -676,7 +671,7 @@
       "text": "idle",
       "tone": "neutral"
     },
-    "summary": "1 to read · 0 tasks working",
+    "summary": "2 to read · 0 tasks working",
     "summary_parts": [
       {
         "count": 2,

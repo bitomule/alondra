@@ -106,7 +106,7 @@
               "title": "Add the PDF export",
               "trailing": {
                 "kind": "count",
-                "value": 0
+                "value": 1
               },
               "worktrees": [
                 "<scenario>/repos/t1/.claude/worktrees/t1"
@@ -231,7 +231,7 @@
       "text": "idle",
       "tone": "neutral"
     },
-    "summary": "1 to read · 0 tasks working",
+    "summary": "2 to read · 0 tasks working",
     "summary_parts": [
       {
         "count": 2,

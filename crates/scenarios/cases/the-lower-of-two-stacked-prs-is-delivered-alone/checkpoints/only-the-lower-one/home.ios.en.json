@@ -184,6 +184,11 @@
           "id": "context",
           "items": [
             {
+              "text": "1 of 2 in the stack",
+              "tone": "neutral",
+              "type": "notice"
+            },
+            {
               "items": [
                 {
                   "label": "Task",

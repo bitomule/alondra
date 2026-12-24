@@ -45,7 +45,7 @@
         "actions": [
           {
             "id": "merge:d2@<revision>~9f91cabf-d2",
-            "label": "Squash and merge",
+            "label": "Merge after #7",
             "option": "squash"
           },
           {
