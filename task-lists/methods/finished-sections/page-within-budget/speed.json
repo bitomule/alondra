@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "055288a0325439cb159ff7e16007a01e",
+      "fingerprint": "dfc52508cb373ff9221c8d9d89b616fb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
-          "digest": "3ded5de061f22929660dba15e57738f0"
+          "digest": "385a810ef2f9a0051c9c53ffba6707fc"
         },
         {
           "role": "implementation",
@@ -39,12 +39,12 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/TasksSnapshotTests.swift",
-          "digest": "45f519a8e167ad966e677b1df7b37f7a"
+          "digest": "8d03d1221964e36b9b862fb8e9ada36d"
         },
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Tasks/TasksView.swift",
-          "digest": "e9a7b164e656459aa1ae718c8dbdc862"
+          "digest": "a9ba26ba5aa5d7793c4b81c7bfc61b24"
         },
         {
           "role": "implementation",
@@ -1699,7 +1699,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/agent_workers.rs",
-          "digest": "917cb5daee7132432f094b6201b057ea"
+          "digest": "49846f555884bac7fa5645bfa2c78d54"
         },
         {
           "role": "runner-input",
@@ -3214,6 +3214,11 @@
       ]
     },
     {
+      "fingerprint": "055288a0325439cb159ff7e16007a01e",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "c816d5f0a01224db8cf97930ad4e9bbb",
       "verdict": "met",
       "evidence": []
@@ -3520,11 +3525,6 @@
     },
     {
       "fingerprint": "6174b2ff297039a17665aa880477aabe",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2db3db3e9da1a69600287a355609d826",
       "verdict": "met",
       "evidence": []
     }
