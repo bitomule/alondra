@@ -2,54 +2,54 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2132baaed309f3a24ab032f178f5e3aa",
+      "fingerprint": "6c36c5fe0ce471158f145aa37ad0dfa9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "session-recovery/host-outcome/exit-without-result-is-a-failure",
-          "digest": "56b9bea4f7dbdfd3c1fa8b3f7027aeffe2a6a813e257baf04495cb6df62238b1"
+          "digest": "f94b170eca08c1b263c6e10dfe0a3124ca63953df1cb69ad07410f4c95bc015a"
         },
         {
           "role": "child",
           "id": "session-recovery/host-outcome/gone-process-is-dead",
-          "digest": "c8a45810550aca0e0b55af587cc4a0790de804f9246559cb0d377552848afd37"
+          "digest": "caaeacbd59e2b4fbe55ebdd33974964aeb3a3a050709085dedbc204b6a0fcb58"
         },
         {
           "role": "child",
           "id": "session-recovery/host-outcome/missing-session-goes-anew",
-          "digest": "2a3d0a174fff48903133e9f2951fae5f4f06176d2bbcf8d5ada5669a1d7127a6"
+          "digest": "acd030d9009f94e2a44c8f79aaf1c180fd6bc8197551368dc14c57fceb110290"
         },
         {
           "role": "child",
           "id": "session-recovery/host-outcome/never-run-start-counts",
-          "digest": "8eb90042484ee52a55703b7fc992d22dbbf06f1fbc70bf91ac9640268d87b71c"
+          "digest": "1dff1e818eec610a058529c5932981ce83287d1e75aa9e5a6082e5439bd8ff51"
         },
         {
           "role": "child",
           "id": "session-recovery/host-outcome/old-stop-cards-close",
-          "digest": "b1a91f504826645529b59da745d09083b8666d0c4b93b5b56e506c34bbabd1fe"
+          "digest": "fb3e6c0f3f65a347d105f783174aa7d037142bf5773f90e77217ccf93dae2697"
         },
         {
           "role": "child",
           "id": "session-recovery/host-outcome/outcomes-read-back",
-          "digest": "b5f6f6331a953885a15d82c14f3d79b949a29aba33d0e030c727c15a8eefc16d"
+          "digest": "5e129fcf7b063a00ea3d63fb9c68ec61e9603476ed07a3331700f5d09b72e0ba"
         },
         {
           "role": "child",
           "id": "session-recovery/host-outcome/speaking-resets",
-          "digest": "9bf19527a9746fcb69dd6146d83c44c4b267496c212524ed796c99239944ef6c"
+          "digest": "fae03d71efdb9305233617d60c89fbdc4417753455b4aed3d089905ce27fb8c0"
         },
         {
           "role": "child",
           "id": "session-recovery/host-outcome/unknown-liveness-frees-nothing",
-          "digest": "6afbcbfb5fa9417267c38ed714542d66ab6211e9568c2a3bbc39859c3426591c"
+          "digest": "38ecb7646c33468548d4133d80ea8cc4cb2b63f545d7f592af64a3bd4f5f7887"
         },
         {
           "role": "child",
           "id": "session-recovery/host-outcome/what-counts",
-          "digest": "2bd5dd5e69e39e1cefaaab24feacdf2489b0deb6821063dc6613869263991fed"
+          "digest": "18ab8596ed42c648143f8df8e9243b45e57f7a717f7e6f4585b2272167f4738e"
         },
         {
           "role": "parent",
@@ -57,6 +57,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "2132baaed309f3a24ab032f178f5e3aa",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d6f01d03f5cadf24ddba452c7a32546c",
