@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4e0187cd20e578b88f7ad913899a4e81",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "mcp-sign-in/connect-while-opening/apps-ask-again",
+          "digest": "6abf395d0c2d180e19a71e51b6b909f14e29bb46551666b8d725da9372060485"
+        },
+        {
+          "role": "child",
+          "id": "mcp-sign-in/connect-while-opening/still-opening-answer",
+          "digest": "21b1be0cbbcf7883eae81a6f2492de93a21242c75775fc6c61f27617ba0487f5"
+        },
+        {
+          "role": "child",
+          "id": "mcp-sign-in/connect-while-opening/tui-asks-again",
+          "digest": "8b8ae2051f08b2fdfac6be76e1a211bd62510cf83e4c167b6cfe5a35068dd637"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
