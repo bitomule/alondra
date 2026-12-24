@@ -14,9 +14,9 @@ Feature: The totals include estimated costs and say how much they are
     And its notice holds "<notice>"
 
     Examples:
-      | language | total    | notice                                      |
-      | English  | $500.00  | $120.00 of the cost is estimated by Alondra |
-      | Spanish  | 500,00 $ | 120,00 $ del coste los ha estimado Alondra  |
+      | language | total | notice                                   |
+      | English  | $500  | $120 of the cost is estimated by Alondra |
+      | Spanish  | 500 $ | 120 $ del coste los ha estimado Alondra  |
 
   @id:nothing-estimated @unit
   Scenario: With nothing estimated the notice is as before
