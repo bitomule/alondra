@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "68a2d333f88e8002febd79633a699d30",
+      "fingerprint": "9ddaefccd765a4fe88375c7d3437111c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "3d96bfd8d040494dfecc174618cf3651"
+          "digest": "6ebfc53df6616268ea60b079355275ec"
         },
         {
           "role": "implementation",
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "bef521250393e71d0fd8b331e3ec5f5d"
+          "digest": "a6acbed4437334ff7ed03cc6e20b22a8"
         },
         {
           "role": "implementation",
@@ -79,7 +79,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/worktrees.rs",
-          "digest": "3b55ffbdff228a3f576747f038f17880"
+          "digest": "03e74f0c9cbfc5f918a7ddbc80a9cf4f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/release_tests.rs",
+          "digest": "ff39169cc9ac93e38939ff13827b37f9"
         },
         {
           "role": "implementation",
@@ -94,7 +99,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-worktrees/src/ended_worktrees.rs",
-          "digest": "f7f195ca31485f254d730440f97eab88"
+          "digest": "6f9b077e8075850864a8f87a2fca9e22"
         },
         {
           "role": "implementation",
@@ -123,16 +128,6 @@
         },
         {
           "role": "implementation",
-          "id": "crates/scenarios/cases/a-task-ends-although-another-program-locked-its-worktree/scenario.toml",
-          "digest": "95739192465bf8b3c0df4c6cdab3cf5a"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/scenarios/cases/a-task-that-ended-is-reopened-after-a-restart-and-goes-on-where-it-stopped/scenario.toml",
-          "digest": "007de2308e3bc3f7e702682ac576fb89"
-        },
-        {
-          "role": "implementation",
           "id": "crates/scenarios/cases/task-close-paused-merged/scenario.toml",
           "digest": "e8d02fdc9510863ee51594db919368d2"
         },
@@ -149,7 +144,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/worktree.rs",
-          "digest": "d054b94e5746482090a3505b005ac6b1"
+          "digest": "d585c5b797a9e5a2ca4b4230cd2f07b5"
         },
         {
           "role": "implementation",
@@ -184,9 +179,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/task_closer/task_close_tests.rs",
-          "digest": "976cd0b438533d4169622fa1ea70ff7f"
+          "digest": "b1227d03c9c300403022bffdc0aa05d5"
         }
       ]
+    },
+    {
+      "fingerprint": "68a2d333f88e8002febd79633a699d30",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c38bb12b6ecec44ffefd3a9348a3eaea",
@@ -495,11 +495,6 @@
     },
     {
       "fingerprint": "f7fe157d95e1e5bbffc8ad36d63a6974",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "355f85d533f0834c90ef21175db9f64b",
       "verdict": "met",
       "evidence": []
     }
