@@ -2742,7 +2742,7 @@ impl DomainState {
         if facts.is_empty() {
             return Err(DomainError::new("invalid_input", "An observation without facts records nothing"));
         }
-        if facts.contains(&RuntimeObservation::TakenOver) && self.tasks.get(task).is_some_and(|t| self.node_closing(t)) {
+        if facts.contains(&RuntimeObservation::TakenOver) && self.tasks.get(task).is_some_and(|t| t.cancelled() || self.node_closing(t)) {
             return Err(DomainError::new(CLOSING, format!("Task {} is closing: its node only ends now, and no host takes it over", task.0)));
         }
         for fact in facts {

@@ -1,4 +1,5 @@
 // implements: session-recovery/refused-launch
+// implements: task-close/cancelled-task
 //! The failures a crash report explains, read from a task's lifecycle journal: its node's session
 //! ended on its own, a message never reached it, or its execution did not come back when the daemon
 //! started again. The “Send crash report” button of the task offers a report of the last one.
@@ -37,9 +38,11 @@ impl ReportedFailure {
 
 impl DomainState {
     /// The last failure of `task` a crash report explains, if it had one. A pause by the user stops
-    /// the host, so its end during one is no failure.
+    /// the host, so its end during one is no failure, and a cancel ends the node: what follows it is
+    /// none either, until the task is reopened.
     pub fn task_failure(&self, task: &TaskId) -> Option<ReportedFailure> {
         let mut paused = false;
+        let mut cancelled = false;
         let mut failure = None;
         let read;
         let journal = match self.lifecycle_journal.get(task) {
@@ -57,8 +60,13 @@ impl DomainState {
                 }
                 LifecycleRecord::Paused { card, .. } if self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::NodePause { pause: NodePauseKind::User, .. }))) => paused = true,
                 LifecycleRecord::Resumed { .. } | LifecycleRecord::PauseEnded { .. } => paused = false,
+                LifecycleRecord::Finished { intent: TaskEnding::Cancelling, .. } => cancelled = true,
+                LifecycleRecord::Reopened { .. } => cancelled = false,
                 LifecycleRecord::HostEnded { .. } if paused => continue,
                 _ => {}
+            }
+            if cancelled {
+                continue;
             }
             failure = ReportedFailure::of(record, &self.interactions).or(failure);
         }

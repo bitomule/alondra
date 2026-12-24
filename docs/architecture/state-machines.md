@@ -2598,6 +2598,16 @@ truth = ["sqlite:task_closings"]
   (`crates/domain-model/src/checks.rs::node_closing`: terminal, node end recorded or cleanup confirmed; refused in
   `crates/domain-model/src/lifecycle.rs::record_runtime_facts`), and takes nothing. Test:
   `the_closer_ending_a_host_waits_for_a_takeover_under_way_and_closes_at_its_first_pass` (`crates/engine-sdk/src/sdk_owner/release_tests.rs`).
+- **A cancel that lands during a takeover**: a takeover asked for while the task was open could start its host after
+  the cancel, for the close to kill it at once and leave a crash report offered on the cancelled task. A cancelled task
+  is no longer `takeable`, `record_runtime_facts` refuses its `TakenOver` with `CLOSING`, and every launch of a host
+  for an execution already admitted reads the cancel again as it begins and right before the host starts
+  (`crates/engine-sdk/src/sdk_owner.rs::not_cancelled`); the closer then ends the host the task had. A cancel that lands
+  after that last read finds a host with an owner, which the closer closes. What follows a cancel in the journal is no
+  failure (`crates/domain-model/src/crash_report.rs::task_failure`) until the task is reopened. Tests:
+  `a_takeover_whose_task_is_cancelled_while_it_waits_its_turn_starts_no_host`,
+  `a_takeover_whose_task_is_cancelled_after_it_reserved_its_owner_starts_no_host` and
+  `an_owner_whose_task_is_cancelled_as_it_replaces_its_ended_host_starts_no_other` (`crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs`).
 
 ### Timers that act on state outside `obligation_policy`
 

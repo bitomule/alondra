@@ -1017,19 +1017,22 @@ fn ending_on_a_read_notification(slice: &Slice) -> Driver {
 
 #[cfg(not(feature = "real-hosts"))]
 // Production, 2026-11-07 (t-main-red-accounts-email-lowercase): a host stopped at the end of a turn
-// that read a notification, cancelled. The cancel applies, and taking the execution over commits
-// what the task no longer waits for.
+// that read a notification, cancelled. The cancel applies, no host takes the execution over, and
+// ending the one it had, as its closer does, commits what the task no longer waits for.
 #[test]
-fn a_task_cancelled_with_a_turn_end_unread_is_cancelled_and_its_host_is_taken_over() {
+fn a_task_cancelled_with_a_turn_end_unread_is_cancelled_and_its_host_is_ended() {
     let slice = Slice::new();
     let driver = ending_on_a_read_notification(&slice);
     let (_, stranded) = strand_host(&slice, driver);
     slice.run(&user(), "cancel", Command::CancelTask { task_id: TASK.into(), reason: None });
     assert!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].cancelled() || lifecycle(&*slice.domain).phase() == alondra_domain::TaskPhase::Finishing, "the cancel applies");
-    let mut replaced = slice.take_over(&slice.domain);
+    let hosts = slice.hosts.model().hosts_of(TASK).len();
+    assert!(adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).is_err_and(|failed| failed.stepped_aside), "nothing takes a cancelled task over");
+    end_unowned_host(slice.domain.clone(), &slice.backend, TASK.into()).unwrap();
     assert!(!stranded.runs(), "the stopped host is gone");
+    assert_eq!(slice.hosts.model().hosts_of(TASK).len(), hosts, "no host took its place");
+    assert!(!claims_left(&*slice.domain, &TASK.into()).unwrap(), "nothing it was handed is left to settle");
     assert_eq!(lifecycle(&*slice.domain).phase(), alondra_domain::TaskPhase::Finishing, "the cancel stands");
-    replaced.stop().unwrap();
 }
 
 // B2: the writer crashes between the turn-end commit and its publication. A fresh daemon adopts the

@@ -418,3 +418,70 @@ fn a_worktree_of_a_task_that_ends_is_never_released_while_idle() {
     assert_eq!(refused.unwrap_err().code, "conflict");
     assert_eq!(the(&s).worktrees[path].end, None);
 }
+
+/// The failure the "Send crash report" button of `t` offers a report of, if it shows.
+fn crash_report(s: &DomainState) -> Option<ReportedFailure> {
+    let task = TaskId::from("t");
+    s.report_failure_action(&task).enabled.then(|| s.task_failure(&task)).flatten()
+}
+
+fn cancel(s: &mut DomainState) {
+    must(s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
+}
+
+fn end_host(s: &mut DomainState) {
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
+}
+
+// spec: task-close/cancelled-task/open-turn-not-taken-over [unit]
+#[test]
+fn a_task_cancelled_in_an_open_turn_is_never_taken_over() {
+    let mut s = running();
+    cancel(&mut s);
+    assert!(!the(&s).state.terminal(), "its node still has to close");
+
+    let journal = s.lifecycle_journal.clone();
+    let refused = exec(&mut s, Actor::System, Command::RecordRuntimeFacts {
+        task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::TakenOver],
+    }).unwrap_err();
+    assert_eq!(refused.code, CLOSING);
+    assert_eq!(s.lifecycle_journal, journal);
+}
+
+// spec: task-close/cancelled-task/no-report-for-the-cancel [unit]
+#[test]
+fn the_end_of_the_host_a_cancel_stops_offers_no_crash_report() {
+    let mut s = running();
+    cancel(&mut s);
+    end_host(&mut s);
+    assert_eq!(crash_report(&s), None);
+}
+
+// spec: task-close/cancelled-task/earlier-failure-still-reported [unit]
+#[test]
+fn a_failure_from_before_the_cancel_is_still_offered() {
+    let mut s = running();
+    end_host(&mut s);
+    assert_eq!(crash_report(&s), Some(ReportedFailure::SessionEnded));
+    cancel(&mut s);
+    assert_eq!(crash_report(&s), Some(ReportedFailure::SessionEnded));
+}
+
+// spec: task-close/cancelled-task/reopened-task-reports-again [unit]
+#[test]
+fn a_cancelled_task_opened_again_offers_the_report_of_its_next_failure() {
+    let mut s = running();
+    let task = TaskId::from("t");
+    cancel(&mut s);
+    end_host(&mut s);
+    must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: task.clone(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
+    must(&mut s, user(), Command::ReopenTask { task_id: task.clone() });
+    assert_eq!(crash_report(&s), None, "nothing failed since it was opened again");
+
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "fresh".into(), name: "Fresh".into(), at: 1 });
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: task.clone(), agent_id: "fresh".into(),
+        conversation: "after-reopening".into(), instance: "after-reopening".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+    let generation = s.lifecycle_of(&task).unwrap().execution().unwrap().generation();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: task, generation, resumes: false, ended_work: vec![], by_alondra: false });
+    assert_eq!(crash_report(&s), Some(ReportedFailure::SessionEnded));
+}
