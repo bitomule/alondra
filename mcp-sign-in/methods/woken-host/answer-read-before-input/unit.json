@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5e5dd9c37fcf02acd57ad5520960241c",
+      "fingerprint": "11c31f4557d3c3314ef844e45ce0f296",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/idle_release.rs",
-          "digest": "9a8b3e01ab3ce4b012df31bf787bb1cc"
+          "digest": "58f1651571ecd90be0a003cc68781511"
         },
         {
           "role": "implementation",
@@ -42,6 +42,11 @@
           "digest": "eec3c3ea912b46925e97fa3955dbe034"
         }
       ]
+    },
+    {
+      "fingerprint": "5e5dd9c37fcf02acd57ad5520960241c",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
