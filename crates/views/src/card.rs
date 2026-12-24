@@ -1924,17 +1924,22 @@ fn unsent_changes_menu(action: &mut Action, take: Take, interaction: &Interactio
     if unsent == 0 {
         return;
     }
-    let (send, drop) = match take {
-        Take::Approve => (t!(lang, "Send them instead of approving", "Enviarlos en vez de aprobar"), t!(lang, "Approve and drop them", "Aprobar y descartarlos")),
-        Take::Accept => (t!(lang, "Send them instead of accepting", "Enviarlos en vez de aceptar"), t!(lang, "Accept and drop them", "Aceptar y descartarlos")),
-        Take::Done => (t!(lang, "Send them instead of marking it done", "Enviarlos en vez de darla por hecha"), t!(lang, "Mark as done and drop them", "Darla por hecha y descartarlos")),
-        Take::Merge => (t!(lang, "Send them instead of merging", "Enviarlos en vez de hacer merge"), t!(lang, "Merge and drop them", "Hacer merge y descartarlos")),
+    let one = unsent == 1;
+    let (send, drop) = match (take, one) {
+        (Take::Approve, false) => (t!(lang, "Send them instead of approving", "Enviarlos en vez de aprobar"), t!(lang, "Approve and drop them", "Aprobar y descartarlos")),
+        (Take::Approve, true) => (t!(lang, "Send it instead of approving", "Enviarlo en vez de aprobar"), t!(lang, "Approve and drop it", "Aprobar y descartarlo")),
+        (Take::Accept, false) => (t!(lang, "Send them instead of accepting", "Enviarlos en vez de aceptar"), t!(lang, "Accept and drop them", "Aceptar y descartarlos")),
+        (Take::Accept, true) => (t!(lang, "Send it instead of accepting", "Enviarlo en vez de aceptar"), t!(lang, "Accept and drop it", "Aceptar y descartarlo")),
+        (Take::Done, false) => (t!(lang, "Send them instead of marking it done", "Enviarlos en vez de darla por hecha"), t!(lang, "Mark as done and drop them", "Darla por hecha y descartarlos")),
+        (Take::Done, true) => (t!(lang, "Send it instead of marking it done", "Enviarlo en vez de darla por hecha"), t!(lang, "Mark as done and drop it", "Darla por hecha y descartarlo")),
+        (Take::Merge, false) => (t!(lang, "Send them instead of merging", "Enviarlos en vez de hacer merge"), t!(lang, "Merge and drop them", "Hacer merge y descartarlos")),
+        (Take::Merge, true) => (t!(lang, "Send it instead of merging", "Enviarlo en vez de hacer merge"), t!(lang, "Merge and drop it", "Hacer merge y descartarlo")),
     };
     let dropped = match action.option_id.take() {
         Some(method) => format!("drop_{method}"),
         None => "drop".to_owned(),
     };
-    let asked = if unsent == 1 {
+    let asked = if one {
         t!(lang, "You have 1 requested change not sent", "Tienes 1 cambio pedido sin enviar").into()
     } else {
         tf!(lang, "You have {unsent} requested changes not sent", "Tienes {unsent} cambios pedidos sin enviar")

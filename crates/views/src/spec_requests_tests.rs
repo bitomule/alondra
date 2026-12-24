@@ -139,6 +139,8 @@ fn approving_with_unsent_changes_becomes_a_menu() {
     assert_eq!(approve.description.as_deref(), Some("Tienes 3 cambios pedidos sin enviar"));
     assert_eq!(approve.options.iter().map(|option| (option.id.as_str(), option.label.as_str())).collect::<Vec<_>>(),
         [("send", "Enviarlos en vez de aprobar"), ("drop", "Aprobar y descartarlos")]);
+    let single = approve_of(&with_map(&holding(planned(), three().into_iter().take(1).collect()), Lang::Es, "card:i-1"));
+    assert_eq!(single.options.iter().map(|option| option.label.as_str()).collect::<Vec<_>>(), ["Enviarlo en vez de aprobar", "Aprobar y descartarlo"]);
     let clean = approve_of(&with_map(&planned(), Lang::Es, "card:i-1"));
     assert_eq!(clean.presentation, Presentation::Button);
 }
