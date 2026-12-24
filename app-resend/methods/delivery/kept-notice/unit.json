@@ -1,0 +1,242 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d73cc56f40688d32bdb7a56bdd60e757",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Contract/Sources/ConnectionProblem.swift",
+          "digest": "e04088f4e8a4efff540d2673c26daf62"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Account/Sources/Composition/AccountSession.swift",
+          "digest": "143bf6c33faa06612936fe351254884d"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Account/Sources/Connection/Connection.swift",
+          "digest": "eb7a0617a351162b39bca1ced4c2fb5b"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Feed/ProcessFixtures/ActionJournalProcessClient.swift",
+          "digest": "5492eafddefcce616cf76a99d3738048"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Feed/Sources/FeedSession.swift",
+          "digest": "9dd85fa3e7ce246727f29f651fe905bc"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Feed/Sources/RetrySignal.swift",
+          "digest": "71762dde6a6d3a30e7ae8c6800c46281"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Feed/Sources/ViewTransport.swift",
+          "digest": "46fb64fe12a0d07c9de7cef40c62d4e9"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Feed/Tests/NotificationAnswerTests.swift",
+          "digest": "b3d98def1de0661cffbdb0b17ee92bf8"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/LiveActivity/Sources/ActivityRegistrar.swift",
+          "digest": "470a17cc4cf84071cb3c68f573e2edd0"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/LiveActivity/Tests/ActivityRegistrarTests.swift",
+          "digest": "dda320dba9243383b00242f6b76aa7ff"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/LiveActivity/Tests/ActivityRegistrationRecoveryTests.swift",
+          "digest": "cf17eb385e15e025e18b3367e8b58f73"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/LiveActivity/Tests/RegistrationRecoveryIntegrationTests.swift",
+          "digest": "d4df1df413090e5cc7a9d3eca05324ad"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Notifications/Sources/KeptAnswerNotice.swift",
+          "digest": "5c7ccda5b1c62d29844ffa426d3aa042"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Notifications/Sources/NotificationAction.swift",
+          "digest": "8cf7bdd9b684151f17400287f222232e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Notifications/Sources/NotificationClient.swift",
+          "digest": "763aeee1026d9a7c08fe138d837cddc6"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Notifications/Sources/NotificationRoutingCoordinator.swift",
+          "digest": "81ec1fb46eb6bbd313db710f8d75ca33"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Notifications/Sources/PushRegistrationCoordinator.swift",
+          "digest": "bef952269dbff6c1a96f96cc95bdc74d"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Notifications/Tests/PushRegistrationCoordinatorTests.swift",
+          "digest": "087cdf59e88cec3b951e99727a1b9905"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Direct/DirectSession.swift",
+          "digest": "4da5f23958475fe8c7d661909e20e6f0"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Direct/EnvelopeCarrier.swift",
+          "digest": "43139a6c0c40f33f6905c996304bde41"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Direct/HTTPDirectCarrier.swift",
+          "digest": "c02d359adfea882786a815952859c793"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Direct/RoutedSession.swift",
+          "digest": "4b983b73e3b4fc56d11f56e6358c2a58"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Errors/RegistrationFailure.swift",
+          "digest": "4105d2f175ec965f99751eaa08271072"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Internal/Deadline.swift",
+          "digest": "8ac0092903e4babd3604910df6bf741b"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Internal/RequestClock.swift",
+          "digest": "eb97a326e678bba316477b24d0cb0878"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Internal/RunningClock.swift",
+          "digest": "a6b3adaa5ecc3c99e795504f7b3cb340"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Iroh/IrohCarrier.swift",
+          "digest": "1614155a6b3dc776c2c7cfd46232826e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Loopback/LoopbackSession.swift",
+          "digest": "4d547c3f4434475807130a2e8738ecd4"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Tests/ActionJournalControlTests.swift",
+          "digest": "d14d7aa132bf96e0979249a93eb4e0a3"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Tests/DurableActionRecoveryTests.swift",
+          "digest": "dc7195e2803ee2cf7ace5d64a3a5e741"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Tests/IrohCarrierTests.swift",
+          "digest": "79afd5835924de472df4f2a45334b828"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Tests/MutationDeadlineTests.swift",
+          "digest": "fd5e0eeaa4900e13e7a258f3474d3345"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Shared/KeepObserving.swift",
+          "digest": "1b37cdf4672fa296f4c7af5e5c43081b"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Shared/ScreenFeature.swift",
+          "digest": "1cf08e2730e04bace7662e2ef13fc254"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SignIn/RestoreConnectionView.swift",
+          "digest": "9d63e1f7ef4682dd0127aa15bc69362e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SignIn/SignInFeature.swift",
+          "digest": "cec44406398d34d099ef9df92a40dce9"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Tests/Settings/ObservationRecoveryTests.swift",
+          "digest": "6c364c530566d01f140a3b635c2d2ca9"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Tests/Shared/ConnectionRecoveryTests.swift",
+          "digest": "4807bccf1b439503b43bfe759d08c56b"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/ViewsShipping/AppScene.swift",
+          "digest": "0cacf1a6e60d349ae9b1891ba9852d77"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/ViewsShipping/LiveActivityRuntime.swift",
+          "digest": "0e0d1dac9148e6c6dac66d536c4197c0"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/ViewsShipping/PushNotifications.swift",
+          "digest": "167bf1aaf863f06a9558da4a29f5561e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/ViewsShipping/MacServiceRoot.swift",
+          "digest": "f34dcdc4886b58e9faf2e2db9273bec3"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "e2edb4df9570afd79eff334ec52fc698"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "apple/Data/Notifications/Tests/KeptAnswerNoticeTests.swift",
+          "digest": "473981b76616c35a47a1f6d1e0877876"
+        }
+      ]
+    }
+  ]
+}
