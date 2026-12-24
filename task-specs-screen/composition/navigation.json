@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "45b2bde3f8bf3545fbdbe1235b2bdbfa",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/announces-the-map",
+          "digest": "0fe0e1824d14118ac5fb85544d1812090c4cba136177cea3d50345d1322d86bd"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/before-and-now",
+          "digest": "33359f8651fe885a4f1b89e792035a731e8ce25372e4680832e71b4e5db818a2"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/captures",
+          "digest": "13ccdca901458e10e87e49db427a5d32f7b09d9b83ea562d7b733e995102ad92"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/delivery-states",
+          "digest": "59ae02014d8ce35b3a4bf9b355a22f0932096ab0514a22e77e9d12140792de76"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/diagrams-drawn",
+          "digest": "43a7602bcf5e8ff93993e21442eeec7ed99fc53b9f4d25a254f16d618f64a847"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/every-node-reachable",
+          "digest": "dd5d709d5079a83b75a713bbee960b3c8798b8e192e24eab1768f7d79500f7d0"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/folded-in-the-card-pane",
+          "digest": "af574e2545c011c3f536ae519053b9a81760ac3718e0fa33adbb82b121796b03"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/layout",
+          "digest": "cab988c8fca43c6de1851fc33ef07cc0ace43df4c62e3516817aca75405175eb"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/marks-with-words",
+          "digest": "fcc0872d2d6ca80ec9780642eec1e713eaa1a952ccf7eed8fd4adeb784afb195"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/mockup-as-image",
+          "digest": "5835becf4f2cf678ff9d1e77a6508914ab953d80951f4ab5722057455d71c646"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/mockup-as-line",
+          "digest": "b712825887f266db712a72fa77a10ec6980aa60db2f96d48f45cb7b1430058e6"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/moving-asks-nothing",
+          "digest": "722ece655c3df066b0defc30c02516234c2315b91391e9536f1ac01410286da4"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/narrow",
+          "digest": "53c124e7268b33cb0c8e1fee3d1a33529dcbb6ae0598cc04b84620a32070c1c7"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/open-and-close",
+          "digest": "e57f37cb33d30c3d20e3b39e9c76f58000b83c1c9d38469c6f6a3c320146a281"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/search",
+          "digest": "d9151745df76a8034844c16ca26392ede8984ef141e62fdd021b2c481ac29d11"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/search-without-results",
+          "digest": "1ec5decdaa55d2fb8928157063898af2414115a56937b3bac5c94d13eb196724"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/selection-survives-a-new-map",
+          "digest": "cd44d163a84a3578785056d3242c9aef2ccca3a8007ff101704efbee2c0883f4"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "4fd50584413ccfced8c4368cdf1d318ed8e4e639f50aff698b45845806ebabaa"
+        }
+      ]
+    }
+  ]
+}
