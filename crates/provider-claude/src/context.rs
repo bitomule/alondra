@@ -23,6 +23,16 @@ pub fn sdk_message(observation: &OrderedObservation) -> Option<Value> {
     }
 }
 
+/// What Claude wrote on its error output, which the host reports once Claude's process closed it.
+pub fn error_output(observation: &OrderedObservation) -> Option<String> {
+    let payload = sdk_message(observation)?;
+    if payload.get("source")?.as_str()? != "stderr" {
+        return None;
+    }
+    let text = payload.get("text")?.as_str()?.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
 fn of(payload: &Value) -> Option<ContextEvent> {
     let root = payload.get("parent_tool_use_id").is_none_or(Value::is_null);
     match payload.get("type")?.as_str()? {

@@ -103,6 +103,7 @@ impl AgentProvider for Claude {
     fn live_scope(&self, _: &[u8]) -> Option<alondra_provider_contract::LiveScope> { None }
     fn signed_out(&self, _: &OrderedObservation) -> bool { false }
     fn session_failure(&self, _: &OrderedObservation) -> Option<String> { None }
+    fn error_output(&self, observation: &OrderedObservation) -> Option<String> { crate::context::error_output(observation) }
     fn account_refusal(&self, _: &OrderedObservation) -> Option<&'static str> { None }
     fn blocked_policy(&self, _: &[u8]) -> Option<String> { None }
 }

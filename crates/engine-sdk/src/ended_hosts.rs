@@ -3,7 +3,7 @@
 //! ended after them.
 use alondra_engine_ports::Runtime;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 const ENDED: &str = ".ended-";
@@ -41,6 +41,62 @@ pub fn spent(folders: &[(String, SystemTime)], owner: impl Fn(&str) -> Owner) ->
         }
     }
     spent
+}
+
+/// The folder of the last host of `node` that ended, by the order `spent` keeps it in.
+pub fn last(root: &Path, node: &str) -> std::io::Result<Option<PathBuf>> {
+    let mut last = None;
+    let entries = match std::fs::read_dir(root) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.split_once(ENDED).is_some_and(|(of, _)| of == node) && entry.file_type()?.is_dir() {
+            last = last.max(Some((entry.metadata()?.modified()?, name)));
+        }
+    }
+    Ok(last.map(|(_, name)| root.join(name)))
+}
+
+/// Whether `directory` is what a launch leaves before its host starts: nothing, or no more than an
+/// empty lock and the launch's options. Any other file is evidence that is never discarded.
+fn never_ran(directory: &Path) -> std::io::Result<bool> {
+    let entries = match std::fs::read_dir(directory) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(true),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        let left_by_the_launch = match entry.file_name().to_str() {
+            Some("host.lock") => entry.metadata()?.len() == 0,
+            Some("launch-options.json") => true,
+            _ => false,
+        };
+        if !left_by_the_launch {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Undoes a replacement that ended after it set the folder of the ended host aside and before its new
+/// host started: that folder comes back to `directory`, with the launch options, the marks and the
+/// journal of its host. Whether there was one to undo.
+pub fn undo_cut_replacement(directory: &Path) -> std::io::Result<bool> {
+    let (Some(root), Some(node)) = (directory.parent(), directory.file_name().and_then(|name| name.to_str())) else { return Ok(false) };
+    if !never_ran(directory)? {
+        return Ok(false);
+    }
+    let Some(ended) = last(root, node)? else { return Ok(false) };
+    match std::fs::remove_dir_all(directory) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    std::fs::rename(&ended, directory)?;
+    alondra_foundation::durability::flush(&std::fs::File::open(root)?)?;
+    Ok(true)
 }
 
 /// Deletes the spent folders of `root` and returns how many went.
