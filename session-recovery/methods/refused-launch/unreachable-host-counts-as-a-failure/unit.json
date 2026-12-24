@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ba5b2d3beb60dafbb965f3028fe1d8ee",
+      "fingerprint": "66fd87e63d39e9e2e5e8885c074aed50",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,16 @@
           "role": "implementation",
           "id": "crates/agent-runtime/tests/owned_host.rs",
           "digest": "bc2f0ca741a0bdb9eba7b8c24feb17d5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/sdk_handover.rs",
+          "digest": "00bb61ab1e8f2bc24b7344764d73fa92"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/start_failures.rs",
+          "digest": "4d616021bbdeda09febf06317bdfe985"
         },
         {
           "role": "implementation",
@@ -83,8 +93,13 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-sdk/src/bg_handover/tests.rs",
+          "digest": "29f55611c7575aaebcf852637ec70e80"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "59d6a84e793c4f640de2f4e404b30d19"
+          "digest": "69ae7d68179f1ddf4d7146e6f3941fcc"
         },
         {
           "role": "implementation",
@@ -105,6 +120,11 @@
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/stage_host_failure_tests.rs",
           "digest": "f161228b4715db3de1349634b9c05bcc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/start_retries.rs",
+          "digest": "7edaf4e3484769f9e4e5b98adced42c6"
         },
         {
           "role": "implementation",
@@ -149,7 +169,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/journal.rs",
-          "digest": "4308b983ef7aa03c832bdad3e51fb94a"
+          "digest": "318386535b1f2126656255d4434afba5"
         },
         {
           "role": "implementation",
@@ -192,6 +212,11 @@
           "digest": "78abfbc5640e08276d5b0add349f3d75"
         }
       ]
+    },
+    {
+      "fingerprint": "ba5b2d3beb60dafbb965f3028fe1d8ee",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f1bba01e396551e67c21dd91063ab27f",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "48fc69b63b5b4a8a209131b316988f44",
+      "fingerprint": "7b04c35b14da4edf938af75ff6af11f2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-admission/src/admission.rs",
-          "digest": "d3ddd81fff1dd4d90c286ffeff8ece25"
+          "digest": "326c6c8f209f56931ca2b6e93e92d862"
         },
         {
           "role": "implementation",
@@ -102,6 +102,11 @@
           "digest": "5c4abdfd85b99b0f39a3c07f47641dc2"
         }
       ]
+    },
+    {
+      "fingerprint": "48fc69b63b5b4a8a209131b316988f44",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "90625f4eed0ed4b607d62353f7f5771a",
@@ -410,11 +415,6 @@
     },
     {
       "fingerprint": "5a79e1cd2c16149228a8aa15bfa76795",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "0934f35f62ce855001f1ea22b9f3eb10",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "100368ecc3cbd97d46a4edc6d00dbd04",
+      "fingerprint": "4b5eb83decea6e8b3dd9afff72e32cf5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "200e4b2f5b429218ea2ade0210cd352c"
+          "digest": "5203b0c5a0e95185b9ebb6869c04c7a6"
         },
         {
           "role": "implementation",
@@ -54,12 +54,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/feed.rs",
-          "digest": "7e5a69f164945309705566ebfb3ef2a3"
+          "digest": "e6a39ae74cc3813d754ab65b5ae894c5"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "82bdac515823773599d5c544b280cb39"
+          "digest": "4c737a3480472cf4b18d1861eaa25212"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/domain_merges/tests.rs",
-          "digest": "93d32d5fb893acab6d3342ea223a94be"
+          "digest": "eb72180b79608a3c4ec2fd4055404626"
         },
         {
           "role": "implementation",
@@ -189,7 +189,7 @@
         {
           "role": "implementation",
           "id": "crates/view-model/src/live.rs",
-          "digest": "3bf2f2374838944ea165e0835fef4cb4"
+          "digest": "46f7c573e256ae237615be32e08334d0"
         },
         {
           "role": "implementation",
@@ -222,6 +222,11 @@
           "digest": "c344820b56341f75db4cca31cefd2704"
         }
       ]
+    },
+    {
+      "fingerprint": "100368ecc3cbd97d46a4edc6d00dbd04",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "95c88a0fd6f189f02b0c321917b8e354",
@@ -530,11 +535,6 @@
     },
     {
       "fingerprint": "b809b7e998fee34314d4ecc02d38d594",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "5ec27c1ebbc987afda33975d511abcb1",
       "verdict": "met",
       "evidence": []
     }
