@@ -50,7 +50,7 @@ node plugin registers the `WorktreeCreate` and `WorktreeRemove`
 with the node's own capability. The daemon makes the worktree and records it as the task's in the
 same step, so no path has to be derived afterwards:
 
-- With `worktrees_root`: `<folder>/<repository-name>/<task>--<name>`, beside the task's and never
+- With a worktrees folder, `worktrees_root` or else the Mac's volume: `<folder>/<repository-name>/<task>--<name>`, beside the task's and never
   inside it, since Claude Code refuses a hook's folder that Git resolves to another checkout.
 - Without it: `<repository>/.claude/worktrees/<name>`, where Claude Code puts its own.
 - On branch `worktree-<name>` (a `/` in the name becomes `+`), from the remote's default branch, or

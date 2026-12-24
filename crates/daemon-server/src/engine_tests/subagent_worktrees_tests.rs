@@ -7,6 +7,7 @@ use alondra_domain_model::*;
 use alondra_engine_doubles::worktrees::{FAKE_VOLUME, repository};
 use serde_json::{Value, json};
 
+// spec: worktree-volume/placement/subagent-worktree-is-made-in-the-folder [unit]
 #[tokio::test]
 async fn a_worktree_a_nodes_hook_asks_for_is_made_in_the_worktrees_folder_and_recorded_as_its_tasks() {
     super::wired();

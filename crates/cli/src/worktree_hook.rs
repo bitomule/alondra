@@ -55,6 +55,7 @@ fn from_head(project: &Path, config: Option<&Path>) -> bool {
 mod tests {
     use super::*;
 
+    // spec: worktree-volume/placement/plugin-hands-claude-codes-worktrees-to-alondra [unit]
     #[test]
     fn the_plugin_has_alondra_make_and_remove_claude_codes_worktrees() {
         let plugin: Value = serde_json::from_str(include_str!("../../../plugin/hooks/hooks.json")).unwrap();
