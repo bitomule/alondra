@@ -44,3 +44,19 @@ Feature: On a Mac with the worktree volume, new task worktrees are made only the
     Then the check fails naming "Outside" and that worktree
     And it passes when every worktree of every open task is in the folder
     And it is not shown when no worktree folder is configured
+
+  @id:plugin-hands-claude-codes-worktrees-to-alondra @unit
+  Scenario: The node plugin asks Alondra to make and remove Claude Code's worktrees
+    Given the node plugin
+    When Claude Code reads its hooks
+    Then "WorktreeCreate" runs "alondra hook"
+    And "WorktreeRemove" runs "alondra hook"
+
+  @id:subagent-worktree-is-made-in-the-folder @unit
+  Scenario: A subagent's worktree is made in the folder and recorded as the task's
+    Given no worktree folder is configured, the volume "AlondraWorktrees" exists and open task "t" of repository "App"
+    When the node of the task asks for the worktree "agent-a1"
+    Then it is at "App/t--agent-a1" of the "worktrees" folder of the volume, on branch "worktree-agent-a1"
+    And it is recorded as a subagent's worktree of task "t"
+    And a name that could leave the folder is refused
+    And removing it while it holds unsaved work is refused and keeps it
