@@ -36,7 +36,6 @@ answering-one-pr-card-keeps-the-other	0.77
 antigravity-forgotten-session-handoff	1.04
 antigravity-signed-out-holds-its-task	0.68
 antigravity-turn-cut-and-resumed	1.04
-bounded-api-recovery	1.22
 cancelling-a-staged-task-in-validation-ends-it	3.61
 claude-api-errors-raise-a-card-only-when-they-persist	1.09
 claude-result-dropped-turn-closes	0.33
