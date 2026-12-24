@@ -118,31 +118,37 @@ pub(crate) fn send_requested_changes(
     apply(domain, actor, &inner, effects, created, lifecycles)
 }
 
-/// Approves the waiting plan and drops the changes that were not sent.
-pub(crate) fn approve_dropping_requested_changes(
-    domain: &mut DomainState, actor: &Actor, interaction_id: &InteractionId,
+/// Takes a card as good and drops the changes that were not sent, in one step.
+pub(crate) fn take_dropping_requested_changes(
+    domain: &mut DomainState, actor: &Actor, take: &Command,
     effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles,
 ) -> Result<()> {
     user(actor)?;
-    let Scope::Task { task_id } = domain.interaction(interaction_id)?.scope.clone() else {
-        return refuse("not_found", "interaction_id", "This is not the plan of a task");
+    let card = match take {
+        Command::AnswerQuestion { interaction_id, option_id, .. }
+            if option_id == Hold::APPROVE && domain.holds.get(interaction_id) == Some(&Hold::Plan) => interaction_id,
+        Command::AcceptDelivery { presentation_id, .. }
+        | Command::DecideProposedPlan { presentation_id, .. }
+        | Command::AuthorizeMerge { presentation_id, .. } => presentation_id,
+        _ => return refuse("not_a_take", "take", "Requested changes are dropped only by approving a plan or taking a delivery as good"),
     };
-    if domain.holds.get(interaction_id) != Some(&Hold::Plan) {
-        return refuse("not_a_plan", "interaction_id", "Only a plan is approved dropping requested changes");
-    }
+    let Scope::Task { task_id } = domain.interaction(card)?.scope.clone() else {
+        return refuse("not_found", "take", "This card belongs to no task");
+    };
     domain.active(&task_id)?;
     changes_mut(domain, &task_id).clear();
-    let approve = Command::AnswerQuestion { interaction_id: interaction_id.clone(), option_id: Hold::APPROVE.into(), attachments: vec![], inputs: BTreeMap::new() };
-    apply(domain, actor, &approve, effects, created, lifecycles)
+    apply(domain, actor, take, effects, created, lifecycles)
 }
 
-/// Approving a plan while changes wait is refused: they are sent, or dropped on purpose.
-pub(crate) fn plan_requested_changes_refusal(domain: &DomainState, task_id: &TaskId) -> Result<()> {
+/// Taking a card as good while changes wait is refused: they are sent, or dropped on purpose.
+pub(crate) fn requested_changes_refusal(domain: &DomainState, task_id: &TaskId) -> Result<()> {
     let unsent = domain.tasks.get(task_id).map_or(0, |task| task.specs.requested.len());
-    if unsent == 0 {
-        return Ok(());
-    }
-    fail("requested_changes_unsent", &format!("{unsent} requested changes were not sent: send them, or approve dropping them"))
+    let count = match unsent {
+        0 => return Ok(()),
+        1 => "1 requested change was".to_owned(),
+        _ => format!("{unsent} requested changes were"),
+    };
+    fail("requested_changes_unsent", &format!("{count} not sent: send them, or say to drop them"))
 }
 
 /// What a new proposal of a task's specs leaves of the changes asked for on them.

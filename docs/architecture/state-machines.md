@@ -1156,7 +1156,7 @@ truth = ["sqlite:task_stages"]
 
 ```toml state-machine
 id = "M-LIFE-16"
-code = ["crates/domain-model/src/specs.rs::TaskSpecs", "crates/domain-rules/src/rules/spec_rules.rs::propose_specs", "crates/domain-rules/src/rules/spec_rules.rs::approve_plan_specs", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_written", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_unwritten", "crates/domain-rules/src/rules/spec_rules.rs::request_spec_change", "crates/domain-rules/src/rules/spec_rules.rs::propose_amendment", "crates/domain-rules/src/rules/spec_rules.rs::settle_spec_card", "crates/engine-sdk/src/spec_writes.rs::write_due", "crates/domain-rules/src/rules/requested_changes.rs::ask_requested_change", "crates/domain-rules/src/rules/requested_changes.rs::send_requested_changes", "crates/domain-rules/src/rules/requested_changes.rs::approve_dropping_requested_changes"]
+code = ["crates/domain-model/src/specs.rs::TaskSpecs", "crates/domain-rules/src/rules/spec_rules.rs::propose_specs", "crates/domain-rules/src/rules/spec_rules.rs::approve_plan_specs", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_written", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_unwritten", "crates/domain-rules/src/rules/spec_rules.rs::request_spec_change", "crates/domain-rules/src/rules/spec_rules.rs::propose_amendment", "crates/domain-rules/src/rules/spec_rules.rs::settle_spec_card", "crates/engine-sdk/src/spec_writes.rs::write_due", "crates/domain-rules/src/rules/requested_changes.rs::ask_requested_change", "crates/domain-rules/src/rules/requested_changes.rs::send_requested_changes", "crates/domain-rules/src/rules/requested_changes.rs::take_dropping_requested_changes"]
 truth = ["sqlite:task_specs"]
 states = "crates/domain-model/src/specs.rs::AmendmentState"
 variants = ["Requested", "Proposed", "Approved", "Rejected"]
@@ -1202,7 +1202,8 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
 | the plan or the final delivery waits | `AskRequestedChange` [the user, the task is active, a new change id, the text is not empty and at most `MAX_REQUESTED_CHANGE_CHARS`, fewer than `MAX_REQUESTED_CHANGES` held] | the change joins `requested`; asking the same id again is refused `duplicate` |
 | a change in `requested` | `EditRequestedChange` / `RemoveRequestedChange` [the user, the change is held] | its text replaced / it leaves `requested`; one already sent or removed is refused `not_found` |
 | the plan or the final delivery waits, changes in `requested` | `SendRequestedChanges` [the user, every id is still held] | the listed changes leave `requested` and go as one numbered text: the plan's `request_changes` answer, or the delivery's feedback `Changes`; a second send of the same ids is refused `already_sent` |
-| the plan waits, changes in `requested` | the user approves | refused `requested_changes_unsent` while any are held; `ApproveDroppingRequestedChanges` clears `requested` and approves |
+| the plan or the final delivery waits, changes in `requested` | the user approves the plan, accepts the delivery, approves its plan or merges one of its PRs | refused `requested_changes_unsent` while any are held; the same command inside `DroppingRequestedChanges` clears `requested` and does it |
+| changes in `requested` | Alondra would merge on its own | it does not: `AuthorizeMerge` and the claim of its own authorization are refused until they are sent or removed |
 | a new proposal while changes are held | `ProposeSpecs` / `ReviseSpecs` | each change whose spec, scenario or decision the proposal no longer holds is marked `orphaned`, and unmarked when it holds it again; it is still listed, edited and removed |
 | a task over | any | `requested` cleared |
 

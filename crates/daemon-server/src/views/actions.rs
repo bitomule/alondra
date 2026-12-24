@@ -1346,6 +1346,9 @@ fn map_domain_action(
     if let Some(refusal) = untracked_pr_refusal(state, action) {
         return Err(refusal);
     }
+    if request.option_id.as_deref() == Some(SEND) && matches!(action.verb, Verb::Merge | Verb::Accept) {
+        return send_instead(state, action, lang).ok_or_else(|| unavailable(state, action));
+    }
     if action.verb == Verb::Merge {
         return map_merge(state, action, request, lang);
     }
@@ -1353,6 +1356,24 @@ fn map_domain_action(
         seen_delivery_is_current(state, &action.subject)?;
     }
     map_action(state, action, request, attachments, lang).ok_or_else(|| unavailable(state, action))
+}
+
+/// The choices of a button that asks before taking a card as good while requested changes wait.
+const SEND: &str = "send";
+const DROP: &str = "drop";
+
+/// Sends the requested changes of the card's task instead of taking the card as good. A merge
+/// names its PR as subject on the card of one of several.
+fn send_instead(state: &alondra_domain_model::DomainState, action: &ActionId, lang: Lang) -> Option<(Command, String)> {
+    let interaction = state.interactions.get(&InteractionId(action.subject.clone()))
+        .or_else(|| pr_presentation(state, state.pull_requests.get(&PrId(action.subject.clone()))?))?;
+    let alondra_domain_model::Scope::Task { task_id } = &interaction.scope else { return None };
+    let change_ids = state.tasks.get(task_id)?.specs.requested.iter().map(|change| change.id.clone()).collect();
+    Some((Command::SendRequestedChanges { task_id: task_id.clone(), change_ids }, changes_stamp(lang).to_owned()))
+}
+
+fn changes_stamp(lang: Lang) -> &'static str {
+    if lang == Lang::Es { "Cambios solicitados" } else { "Changes requested" }
 }
 
 /// An action on the card of a pull request that joined another record, or that the user removed:
@@ -1541,7 +1562,8 @@ fn map_merge(
         && upstream.same_repository_as(pr) && upstream.head == pr.base) {
         return Err(Refusal::UpstreamPrOpen { number: upstream.number });
     }
-    let method = match (request.option_id.as_deref().filter(|id| !id.is_empty()), pr.allowed_methods.as_slice()) {
+    let chosen = request.option_id.as_deref().map(|id| id.strip_prefix(DROP).map_or(id, |method| method.trim_start_matches('_')));
+    let method = match (chosen.filter(|id| !id.is_empty()), pr.allowed_methods.as_slice()) {
         (Some("merge"), _) => MergeMethod::Merge,
         (Some("squash"), _) => MergeMethod::Squash,
         (Some("rebase"), _) => MergeMethod::Rebase,
@@ -1559,12 +1581,14 @@ fn map_merge(
             | alondra_domain_model::MergeAttemptState::Uncertain));
     if merging { return Err(Refusal::MergeInProgress { number: pr.number }); }
     let stamp = if lang == Lang::Es { "Haciendo merge…" } else { "Merging…" };
-    Ok((Command::AuthorizeMerge {
+    let merge = Command::AuthorizeMerge {
         authorization_id: AuthorizationId(format!("auth-{}", request.command_id)),
         presentation_id: interaction.id.clone(), pr_id: pr.id.clone(),
         expected_head: head, method,
         despite_pending_message: action.extra.as_deref().is_some_and(|extra| extra.starts_with(alondra_view_model::action_id::MERGE_ANYWAY)),
-    }, stamp.to_owned()))
+    };
+    let dropping = request.option_id.as_deref().is_some_and(|option| option.starts_with(DROP));
+    Ok((if dropping { Command::DroppingRequestedChanges { take: Box::new(merge) } } else { merge }, stamp.to_owned()))
 }
 
 const ANSWER_STAMP_LIMIT: usize = 60;
@@ -1684,27 +1708,23 @@ fn map_action(
         }
         Verb::Accept => {
             let interaction = state.interactions.get(&InteractionId(action.subject.clone()))?;
-            if held_plan(state, interaction) && matches!(interaction.payload, InteractionPayload::Question { answer: None, .. }) {
-                match (request.option_id.as_deref(), &interaction.scope) {
-                    (Some("drop"), _) => return Some((Command::ApproveDroppingRequestedChanges { interaction_id: interaction.id.clone() }, stamp("Approved", "Aprobado"))),
-                    (Some("send"), alondra_domain_model::Scope::Task { task_id }) => {
-                        let change_ids = state.tasks.get(task_id)?.specs.requested.iter().map(|change| change.id.clone()).collect();
-                        return Some((Command::SendRequestedChanges { task_id: task_id.clone(), change_ids }, stamp("Changes requested", "Cambios solicitados")));
-                    }
-                    _ => {}
+            let (take, stamp) = if held_plan(state, interaction) && matches!(interaction.payload, InteractionPayload::Question { answer: None, .. }) {
+                (Command::AnswerQuestion { interaction_id: interaction.id.clone(), option_id: Hold::APPROVE.into(),
+                    inputs: Default::default(), attachments: vec![] }, stamp("Approved", "Aprobado"))
+            } else {
+                let InteractionPayload::Delivery { targets, acceptance, .. } = &interaction.payload else { return None; };
+                if acceptance.as_ref().is_some_and(|acceptance| acceptance.valid) { return None; }
+                if interaction.card.plan.is_some() {
+                    let choice = alondra_view_model::action_id::plan_choice(action.extra.as_deref()?)?;
+                    (Command::DecideProposedPlan { presentation_id: interaction.id.clone(), targets: targets.clone(), choice },
+                        stamp("Approved", "Aprobado"))
+                } else {
+                    let done = if only_text(targets) { stamp("Seen", "Visto") } else { stamp("Accepted", "Aceptada") };
+                    (Command::AcceptDelivery { presentation_id: interaction.id.clone(), targets: targets.clone() }, done)
                 }
-                return Some((Command::AnswerQuestion { interaction_id: interaction.id.clone(), option_id: Hold::APPROVE.into(),
-                    inputs: Default::default(), attachments: vec![] }, stamp("Approved", "Aprobado")));
-            }
-            let InteractionPayload::Delivery { targets, acceptance, .. } = &interaction.payload else { return None; };
-            if acceptance.as_ref().is_some_and(|acceptance| acceptance.valid) { return None; }
-            if interaction.card.plan.is_some() {
-                let choice = alondra_view_model::action_id::plan_choice(action.extra.as_deref()?)?;
-                return Some((Command::DecideProposedPlan { presentation_id: interaction.id.clone(), targets: targets.clone(), choice },
-                    stamp("Approved", "Aprobado")));
-            }
-            let done = if only_text(targets) { stamp("Seen", "Visto") } else { stamp("Accepted", "Aceptada") };
-            Some((Command::AcceptDelivery { presentation_id: interaction.id.clone(), targets: targets.clone() }, done))
+            };
+            let dropping = request.option_id.as_deref() == Some(DROP);
+            Some((if dropping { Command::DroppingRequestedChanges { take: Box::new(take) } } else { take }, stamp))
         }
         Verb::Changes => {
             let (interaction, pr_head) = if state.pull_requests.contains_key(&alondra_domain_model::PrId(action.subject.clone())) {
@@ -2011,6 +2031,7 @@ impl Accepted {
 /// What the user is told an applied action did.
 fn applied_outcome(verb: Verb, lang: Lang, stamp: &str, accepted: Accepted) -> Outcome {
     let es = lang == Lang::Es;
+    let verb = if matches!(verb, Verb::Merge | Verb::Accept) && stamp == changes_stamp(lang) { Verb::Changes } else { verb };
     let say = |en: &str, es_text: &str| if es { es_text } else { en }.to_owned();
     match verb {
         Verb::Merge => Outcome::started(

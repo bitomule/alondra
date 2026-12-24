@@ -1072,9 +1072,10 @@ pub enum Command {
         task_id: TaskId,
         change_ids: Vec<String>,
     },
-    /// The user approves the waiting plan and drops the changes they had not sent.
-    ApproveDroppingRequestedChanges {
-        interaction_id: InteractionId,
+    /// The user takes a card as good and drops the requested changes they had not sent: `take`
+    /// approves the waiting plan, accepts the delivery, approves its plan or merges one of its PRs.
+    DroppingRequestedChanges {
+        take: Box<Command>,
     },
     /// What Alondra last read of the settings of the task's worktree: why they cannot be read, or
     /// nothing when they can.
@@ -1416,6 +1417,16 @@ pub enum Command {
         generation: u64,
         epoch: u64,
     },
+}
+
+impl Command {
+    /// The command that takes a card as good, out of the choice to drop its unsent changes.
+    pub fn taken(&self) -> &Command {
+        match self {
+            Command::DroppingRequestedChanges { take } => take,
+            command => command,
+        }
+    }
 }
 /// The MCP server that serves a tool, as the Agent SDK reports it: `source` says where its
 /// definition came from, and only it is trusted, never the name alone.

@@ -3,6 +3,7 @@
 use super::lifecycle_tests::{deliver, exec, must, node, task, user, world};
 use super::spec_tests::answer;
 use super::task_flow_tests::{approved, plan_card, plan_id, proposal, proposed, refunds, the, FULL};
+use super::several_prs_tests as prs;
 use super::*;
 use crate::requested_changes::MAX_REQUESTED_CHANGES;
 
@@ -34,6 +35,9 @@ fn answered_text(s: &DomainState, card: &InteractionId) -> (String, String) {
 fn second_plan() -> (Command, InteractionId) {
     let Command::RecordDecisionRequest { task_id, generation, hold, tool, input, mcp_server, prompt, .. } = plan_card() else { unreachable!() };
     (Command::RecordDecisionRequest { task_id: task_id.clone(), generation, epoch: 8, hold, tool, input, mcp_server, prompt }, decision_card_id(&task_id, generation, 8))
+}
+fn dropping(take: Command) -> Command {
+    Command::DroppingRequestedChanges { take: Box::new(take) }
 }
 fn delivered() -> DomainState {
     let mut s = world();
@@ -175,10 +179,10 @@ fn approving_with_unsent_changes_needs_the_choice_to_drop_them() {
         ask(&mut s, &format!("c{n}"), ELEMENT, TITLE, "Change").unwrap();
     }
     let refused = refusal(answer(&mut s, plan_id(), Hold::APPROVE, None));
-    assert_eq!(refused, "3 requested changes were not sent: send them, or approve dropping them");
+    assert_eq!(refused, "3 requested changes were not sent: send them, or say to drop them");
     assert_eq!(held(&s).len(), 3, "the plan is not approved and the changes wait");
     assert!(the(&s, "t").specs.approved.is_none());
-    must(&mut s, user(), Command::ApproveDroppingRequestedChanges { interaction_id: plan_id() });
+    must(&mut s, user(), dropping(Command::AnswerQuestion { interaction_id: plan_id(), option_id: Hold::APPROVE.into(), attachments: vec![], inputs: BTreeMap::new() }));
     assert!(held(&s).is_empty());
     assert!(the(&s, "t").specs.approved.is_some(), "the plan is approved");
     assert_eq!(answered_text_option(&s, &plan_id()), Hold::APPROVE);
@@ -228,4 +232,126 @@ fn a_task_that_ends_drops_its_waiting_changes() {
     must(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
     assert!(held(&s).is_empty());
     let _ = FULL;
+}
+
+const FIRST: &str = "github.com/example/repo#7";
+const SECOND: &str = "github.com/example/repo#8";
+
+fn accepting(targets: &[DeliveryTarget]) -> Command {
+    Command::AcceptDelivery { presentation_id: "d1".into(), targets: targets.to_vec() }
+}
+fn merging(number: u64) -> Command {
+    Command::AuthorizeMerge {
+        authorization_id: format!("auth-{number}").into(), presentation_id: "d1".into(), pr_id: hosted_pr_id("github.com", "example/repo", number),
+        expected_head: prs::FIRST_HEAD.into(), method: MergeMethod::Squash, despite_pending_message: false,
+    }
+}
+fn approving_the_plan(targets: &[DeliveryTarget]) -> Command {
+    Command::DecideProposedPlan { presentation_id: "d1".into(), targets: targets.to_vec(), choice: PlanChoice::Implement }
+}
+fn ask_some(s: &mut DomainState, n: usize) {
+    for n in 1..=n {
+        must(s, user(), Command::AskRequestedChange { task_id: "t".into(), change_id: format!("c{n}"), element: ELEMENT.into(), title: TITLE.into(), text: format!("Unsent change {n}"), at: 1 });
+    }
+}
+/// A final delivery that waits for the user with `changes` requested: its PRs, or a text with a plan.
+fn waiting_delivery(numbers: &[u64], plan: bool, changes: usize) -> (DomainState, Vec<DeliveryTarget>) {
+    let mut s = prs::at_work();
+    for number in numbers {
+        prs::register(&mut s, "example/repo", *number, prs::FIRST_HEAD);
+    }
+    let targets: Vec<DeliveryTarget> = if numbers.is_empty() {
+        vec![DeliveryTarget::Text { text: "Report".into() }]
+    } else {
+        numbers.iter().map(|number| prs::pr(&hosted_pr_id("github.com", "example/repo", *number).0, prs::FIRST_HEAD)).collect()
+    };
+    let mut present = prs::result("d1", targets.clone(), true);
+    if let Command::PresentResult { card, .. } = &mut present {
+        card.plan = plan.then(|| "- [ ] Index changes in the background\n".to_owned());
+    }
+    prs::must(&mut s, prs::node(), present);
+    ask_some(&mut s, changes);
+    (s, targets)
+}
+fn accepted(s: &DomainState) -> bool {
+    matches!(&s.interactions[&InteractionId::from("d1")].payload, InteractionPayload::Delivery { acceptance: Some(a), .. } if a.valid)
+}
+fn authorized(s: &DomainState) -> Vec<PrId> {
+    s.merge_authorizations.values().filter(|a| a.valid).map(|a| a.pr_id.clone()).collect()
+}
+
+// spec: task-flow/requested-changes/delivery-refused-with-unsent [unit]
+#[test]
+fn taking_a_final_delivery_as_good_with_unsent_changes_is_refused() {
+    let (first, second) = (7, 8);
+    let cases: [(&[u64], bool, fn(&[DeliveryTarget]) -> Command); 6] = [
+        (&[], false, accepting),
+        (&[first], false, accepting),
+        (&[first], false, |_| merging(7)),
+        (&[first, second], false, |_| merging(7)),
+        (&[first, second], false, |_| merging(8)),
+        (&[], true, approving_the_plan),
+    ];
+    for (numbers, plan, take) in cases {
+        let (mut s, targets) = waiting_delivery(numbers, plan, 3);
+        let requests = s.requests.len();
+        let refused = prs::exec(&mut s, prs::user(), take(&targets)).expect_err("refused");
+        assert!(refused.message.starts_with("3 requested changes were not sent"), "{numbers:?} {plan}: {}", refused.message);
+        assert!(!accepted(&s), "{numbers:?} {plan}");
+        assert!(authorized(&s).is_empty(), "{numbers:?} {plan}");
+        assert_eq!(s.requests.len(), requests, "{numbers:?} {plan}");
+        assert_eq!(held(&s).len(), 3, "{numbers:?} {plan}");
+    }
+}
+
+// spec: task-flow/requested-changes/delivery-dropping-unsent [unit]
+#[test]
+fn taking_a_final_delivery_as_good_saying_to_drop_the_changes_drops_them() {
+    let (mut s, targets) = waiting_delivery(&[], false, 3);
+    prs::must(&mut s, prs::user(), dropping(accepting(&targets)));
+    assert!(accepted(&s) && held(&s).is_empty());
+
+    for take in [accepting as fn(&[DeliveryTarget]) -> Command, |_| merging(7)] {
+        let (mut s, targets) = waiting_delivery(&[7], false, 3);
+        prs::must(&mut s, prs::user(), dropping(take(&targets)));
+        assert_eq!(authorized(&s), [hosted_pr_id("github.com", "example/repo", 7)]);
+        assert!(held(&s).is_empty());
+    }
+
+    let (mut s, targets) = waiting_delivery(&[], true, 3);
+    let requests = s.requests.len();
+    prs::must(&mut s, prs::user(), dropping(approving_the_plan(&targets)));
+    assert_eq!(s.requests.len(), requests + 1, "one request is created for the plan");
+    assert!(held(&s).is_empty());
+}
+
+// spec: task-flow/requested-changes/dropped-for-every-pull-request [unit]
+#[test]
+fn dropping_the_changes_on_one_pull_request_drops_them_for_the_others() {
+    let (mut s, _) = waiting_delivery(&[7, 8], false, 3);
+    prs::must(&mut s, prs::user(), dropping(merging(7)));
+    prs::must(&mut s, prs::user(), merging(8));
+    assert_eq!(authorized(&s).len(), 2);
+}
+
+// spec: task-flow/requested-changes/merged-on-github [unit]
+#[test]
+fn changes_waiting_when_the_last_pull_request_is_merged_on_github_go_with_the_task() {
+    let (mut s, _) = waiting_delivery(&[7], false, 2);
+    prs::observe(&mut s, FIRST, prs::FIRST_HEAD, PrState::Merged);
+    assert_eq!(the(&s, "t").state, TaskState::Done);
+    assert!(held(&s).is_empty());
+    let kept = serde_json::to_string(&(&s.lifecycle_journal, &s.interactions)).unwrap();
+    assert!(!kept.contains("Unsent change"), "its agent received neither: {kept}");
+}
+
+// spec: task-flow/requested-changes/merged-on-github-one-of-several [unit]
+#[test]
+fn changes_keep_waiting_while_another_pull_request_is_open() {
+    let (mut s, _) = waiting_delivery(&[7, 8], false, 2);
+    prs::observe(&mut s, FIRST, prs::FIRST_HEAD, PrState::Merged);
+    assert_eq!(held(&s).len(), 2);
+    let refused = prs::exec(&mut s, prs::user(), merging(8)).expect_err("refused");
+    assert!(refused.message.starts_with("2 requested changes were not sent"), "{}", refused.message);
+    assert_eq!(s.pull_requests[&PrId::from(SECOND)].state, PrState::Open);
 }

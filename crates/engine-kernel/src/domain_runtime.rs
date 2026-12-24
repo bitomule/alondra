@@ -1164,7 +1164,7 @@ fn command_kind(command: &Command) -> String {
 
 
 fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
-    match command {
+    match command.taken() {
         Command::CreateTask { task_id, .. }
         | Command::AssignTask { task_id, .. }
         | Command::RetitleTask { task_id, .. }
@@ -1292,7 +1292,6 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::Withdraw { interaction_id }
         | Command::RequestClarification { interaction_id, .. }
         | Command::AnswerQuestion { interaction_id, .. }
-        | Command::ApproveDroppingRequestedChanges { interaction_id }
         | Command::SettleSuggestion { interaction_id, .. }
         | Command::ReopenAnswer { interaction_id }
         | Command::LinkInteractionSubject { interaction_id, .. } => {

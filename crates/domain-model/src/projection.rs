@@ -144,6 +144,17 @@ impl DomainState {
     pub fn set_branch_update_action(&self, update: BranchUpdate) -> AvailableAction {
         self.action("set_branch_update", Command::SetBranchUpdate { update }, None, None, self)
     }
+    /// The buttons of a delivery whose task holds unsent requested changes stay pressable: they ask
+    /// first and then say to drop them, so that is the command they are judged by.
+    fn dropping_unsent(&self, command: Command) -> Command {
+        let (Command::AcceptDelivery { presentation_id, .. }
+        | Command::DecideProposedPlan { presentation_id, .. }
+        | Command::AuthorizeMerge { presentation_id, .. }) = &command else {
+            return command;
+        };
+        let unsent = self.presentation(presentation_id).is_ok_and(|(_, task, _)| !task.specs.requested.is_empty());
+        if unsent { Command::DroppingRequestedChanges { take: Box::new(command) } } else { command }
+    }
     pub(super) fn action(
         &self,
         kind: &str,
@@ -153,7 +164,8 @@ impl DomainState {
         holds: &dyn Holds,
     ) -> AvailableAction {
         let actor = Actor::User { user_id: "projection-user".into() };
-        let pr_id = match &command { Command::AuthorizeMerge { pr_id, .. } => Some(pr_id.clone()), _ => None };
+        let command = self.dropping_unsent(command);
+        let pr_id = match command.taken() { Command::AuthorizeMerge { pr_id, .. } => Some(pr_id.clone()), _ => None };
         let envelope = CommandEnvelope {
             protocol_version: PROTOCOL_VERSION,
             data_epoch: self.data_epoch.clone(),

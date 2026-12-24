@@ -1775,7 +1775,7 @@ impl DomainState {
         let task = |id: &TaskId| Some(self.tasks.get(id).map_or(0, |t| t.revision));
         let interaction =
             |id: &InteractionId| Some(self.interactions.get(id).map_or(0, |i| i.revision));
-        match c {
+        match c.taken() {
             Command::RequestTaskSelection { .. } | Command::MoveTask { .. } => Some(0),
             Command::AssignTask { task_id, .. }
             | Command::RetitleTask { task_id, .. }
@@ -1895,7 +1895,6 @@ impl DomainState {
             | Command::Withdraw { interaction_id }
             | Command::RequestClarification { interaction_id, .. }
             | Command::AnswerQuestion { interaction_id, .. }
-            | Command::ApproveDroppingRequestedChanges { interaction_id }
             | Command::SettleSuggestion { interaction_id, .. }
             | Command::ReopenAnswer { interaction_id }
             | Command::LinkInteractionSubject { interaction_id, .. }

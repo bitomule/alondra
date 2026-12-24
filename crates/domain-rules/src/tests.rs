@@ -3335,7 +3335,7 @@ fn variant_index(c: &Command) -> usize {
         Command::EditRequestedChange { .. } => 190,
         Command::RemoveRequestedChange { .. } => 191,
         Command::SendRequestedChanges { .. } => 192,
-        Command::ApproveDroppingRequestedChanges { .. } => 193,
+        Command::DroppingRequestedChanges { .. } => 193,
     }
 }
 const COMMAND_KINDS: usize = 194;
@@ -3596,7 +3596,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::EditRequestedChange { task_id: ids.task.into(), change_id: "c1".into(), text: "Change it again".into() }, false),
         (Command::RemoveRequestedChange { task_id: ids.task.into(), change_id: "c1".into() }, false),
         (Command::SendRequestedChanges { task_id: ids.task.into(), change_ids: vec!["c1".into()] }, false),
-        (Command::ApproveDroppingRequestedChanges { interaction_id: ids.interaction.into() }, false),
+        (Command::DroppingRequestedChanges { take: Box::new(Command::AcceptDelivery { presentation_id: ids.interaction.into(), targets: vec![] }) }, false),
         (Command::SetModelProfile { provider: alondra_core::accounts::Provider::Codex, profile: alondra_core::model_selection::ModelProfile::Orchestrator,
             policy: alondra_core::model_selection::RoleModelPolicy::NativeDefault, expected_config_version: "fixture".into() }, false),
         (Command::ReplaceAccountConfiguration { accounts: alondra_core::accounts::AccountsConfig::fresh().to_toml(), expected_config_version: "fixture".into() }, false),

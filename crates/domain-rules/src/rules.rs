@@ -1558,7 +1558,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     let mut effects = vec![];
     let mut created = vec![];
     let mut lifecycles = Lifecycles::new();
-    count_progress(&mut next, actor, &envelope.command);
+    count_progress(&mut next, actor, envelope.command.taken());
     apply(&mut next, actor, &envelope.command, &mut effects, &mut created, &mut lifecycles)?;
     let told = tell_changed_dependencies(&mut next, domain, &envelope.command, &mut effects);
     take_cancelled_out_of_waits(&mut next, &envelope.command, &mut effects);
@@ -3151,7 +3151,7 @@ pub(crate) fn apply(
             {
                 plan_waits(domain, task_id)?;
                 plan_specs_refusal(domain, task_id)?;
-                plan_requested_changes_refusal(domain, task_id)?;
+                requested_changes_refusal(domain, task_id)?;
             }
             let a = Answer {
                 attachments: attachments.clone(),
@@ -3846,6 +3846,7 @@ pub(crate) fn apply(
             targets,
         } => {
             let u = domain.accept_delivery_guard(actor, presentation_id, targets, domain)?;
+            requested_changes_refusal(domain, &domain.presentation(presentation_id)?.1.id)?;
             for (pr_id, head, method) in domain.accepted_merges(presentation_id, targets)? {
                 let authorization = domain.acceptance_authorization(pr_id);
                 authorize_merge(domain, &authorization, presentation_id, pr_id, head, method, false, &u, true)?;
@@ -3856,6 +3857,7 @@ pub(crate) fn apply(
         Command::DecideProposedPlan { presentation_id, targets, choice } => {
             let (u, plan) = domain.decide_plan_guard(actor, presentation_id, targets, *choice, domain)?;
             let source = domain.presentation(presentation_id)?.1.clone();
+            requested_changes_refusal(domain, &source.id)?;
             accept(domain, presentation_id, &u)?;
             if *choice == PlanChoice::Implement {
                 let request_id = guards::implementation_request(presentation_id);
@@ -3879,6 +3881,7 @@ pub(crate) fn apply(
                     authorize_merge(domain, authorization_id, presentation_id, pr_id, expected_head, *method, false, Feedback::ALONDRA, false)?;
                 }
                 Some(u) => {
+                    requested_changes_refusal(domain, &domain.presentation(presentation_id)?.1.id)?;
                     authorize_merge(domain, authorization_id, presentation_id, pr_id, expected_head, *method, *despite_pending_message, &u, true)?;
                     settle(domain, presentation_id, &u);
                 }
@@ -3901,6 +3904,9 @@ pub(crate) fn apply(
             }
             system(actor)?;
             domain.active(&a.task_id)?;
+            if a.user_id == Feedback::ALONDRA {
+                requested_changes_refusal(domain, &a.task_id)?;
+            }
             let (presentation, _, _) = domain.presentation(&a.presentation_id)?;
             let target = FeedbackTarget::PullRequest { pr_id: a.pr_id.clone(), head: a.head.clone() };
             let held = domain.authorized_merge_held(presentation, &a.user_id, &target);
@@ -4526,8 +4532,8 @@ pub(crate) fn apply(
         Command::SendRequestedChanges { task_id, change_ids } => {
             send_requested_changes(domain, actor, task_id, change_ids, effects, created, lifecycles)?;
         }
-        Command::ApproveDroppingRequestedChanges { interaction_id } => {
-            approve_dropping_requested_changes(domain, actor, interaction_id, effects, created, lifecycles)?;
+        Command::DroppingRequestedChanges { take } => {
+            take_dropping_requested_changes(domain, actor, take, effects, created, lifecycles)?;
         }
         Command::RecordSpecSettings { task_id, problem } => {
             record_spec_settings(domain, actor, task_id, problem.as_ref())?;
