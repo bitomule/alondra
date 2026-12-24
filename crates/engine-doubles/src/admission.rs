@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What the admission gate asks of the engine, answered from a script the test writes: what each
 //! node's host reports, which nodes are closed or launching, whether usage holds new work. It keeps
 //! what the gate told it, and moves nodes and tells them in the real domain, as the engine does, so

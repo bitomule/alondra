@@ -1,3 +1,4 @@
+// implements: daemon-memory
 //! Seeds a production-shaped domain for the opt-in measurements of `daemon-server`.
 use super::*;
 use std::collections::BTreeSet;

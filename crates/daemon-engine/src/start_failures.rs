@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! What keeps every open task in someone's hands once its start goes wrong: the failures are
 //! recorded in the kernel (`alondra_engine_kernel_api::start_failures`); the engine adds what it knows
 //! of how each open task gets going.

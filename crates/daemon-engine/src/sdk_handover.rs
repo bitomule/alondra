@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The `claude --bg` sessions an earlier release planned to move to the Agent SDK, as the rest of
 //! the engine meets them: what is said to such a node follows it to its SDK node once its move is
 //! done, and how Alondra asks Claude Code about a session and stops it. The moves themselves are

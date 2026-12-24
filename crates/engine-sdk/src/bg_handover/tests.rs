@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! A `claude --bg` node's move through the real owner: the daemon's store and commands, and the
 //! hosts of `crate::engine_tests::SliceHosts`, which record every start with the session it
 //! resumed and its folder. The node's `claude --bg` process and Claude Code's `claude stop` are the

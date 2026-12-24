@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! What keeps every open task in someone's hands once its start goes wrong, carried out: a task whose
 //! start failed is put in front of the user or started again, as the domain decides
 //! (`DomainState::react`). The failures themselves are recorded by `start_failures`.

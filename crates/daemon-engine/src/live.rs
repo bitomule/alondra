@@ -1,3 +1,4 @@
+// implements: task-screens
 //! What the daemon keeps of each session beside the domain: the live view a client shows next to
 //! the projection, which sessions the user closed, which launches and closes run, and which
 //! clients the user was at. The domain never records it: it is kept in memory with the legacy

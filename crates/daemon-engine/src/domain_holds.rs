@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A permission prompt, plan waiting for approval, AskUserQuestion or MCP elicitation of a node
 //! becomes a held card the user answers from any device. The SDK host persists each as a decision
 //! (`sdk_decision`), and the card it becomes is the one `hold_card` makes.

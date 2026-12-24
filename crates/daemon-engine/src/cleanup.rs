@@ -1,3 +1,4 @@
+// implements: task-close
 //! `alondra cleanup`: closes the sessions Alondra launched whose tasks ended before tasks closed
 //! their own node, and the ones stopped without a task for more than a day; a session stopped in
 //! Claude agents while its task was open frees that task for a relaunch. It looks only at sessions

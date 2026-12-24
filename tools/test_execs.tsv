@@ -1,3 +1,4 @@
+# implements: outside-world
 # Why a test runs each program its target lists in TEST_EXECS, one line per program:
 # program<TAB>reason. tools/test_execs.py fails on a program with no line and a line no target uses.
 tmpdir	Fake `gh`, `claude`, `codex`, `brew` and daemons the tests write under their own temporary folder.

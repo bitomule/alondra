@@ -1,3 +1,4 @@
+// implements: task-screens
 //! What the hosts of the Agent SDK and Codex say of each session: its turns, the tool it runs and
 //! the work it left running. Kept in memory; the domain never records it. A `SessionStart` report,
 //! which only tests send since the Claude Code mod went, marks a session as a node and binds it to

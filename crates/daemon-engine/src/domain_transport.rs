@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What a node is told, and the facts of a session that end with it. A message Alondra writes for
 //! an Agent reaches it as the text `render` makes; the session's end revokes its bearer.
 use alondra_engine_ports::Runtime;

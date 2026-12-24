@@ -1,4 +1,5 @@
 # Crate layers
+<!-- implements: ci/build-files -->
 
 Every production Rust crate has one layer, and a dependency may only point at the layers its own is
 allowed to use. The goal is the build: a crate that only the roots link is a leaf, so editing it

@@ -1,4 +1,5 @@
 # Build graph
+<!-- implements: ci/build-files -->
 
 Bazel only rebuilds and retests what an edit reaches, so the shape of the crate graph decides what
 an edit costs. Rust has no early cutoff: a change to a private function body, or a test file that is
