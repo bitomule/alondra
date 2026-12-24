@@ -47,13 +47,6 @@ rust_inputs_test(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
-# An input of the component account-usage, for the test that validates the repository's specs.
-filegroup(
-    name = "account_usage_inputs",
-    srcs = ["src/model_selection.rs", "src/usage.rs"],
-    visibility = ["//:__pkg__"],
-)
-
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them.
 filegroup(
@@ -62,26 +55,5 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/cli-report:__pkg__"],
 )
 
-# What the component sdd-record owns, reads and tests here, for the test that validates the repository's specs.
-filegroup(
-    name = "sdd_record_files",
-    srcs = [
-        "src/model_selection.rs",
-        "src/options.rs",
-        "src/metrics/sdd.rs",
-        "src/metrics/sdd_tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()
 
-# What the component disk-gate reads here, for the test that validates the repository's specs.
-filegroup(
-    name = "disk_gate_files",
-    srcs = [
-        "src/machine_incident.rs",
-        "src/model.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)

@@ -2,9 +2,9 @@
 # Worktree storage
 
 Without a `worktrees_root` setting, new task worktrees live in
-`<repository>/.claude/worktrees/<task>`, as before. Existing worktrees keep their location. A
-restarted or reopened task reuses its recorded worktree and branch; changing the setting does
-not move work or change native session history.
+`<repository>/.claude/worktrees/<task>`, as before. A restarted or reopened task reuses its recorded
+worktree and branch. Setting a folder moves the worktrees open tasks already have into it
+("Moving the worktrees that already exist").
 Tasks launched from a repository subfolder keep that working directory inside their worktree;
 ownership and cleanup refer to the whole worktree.
 
@@ -67,7 +67,8 @@ result as “configured automatically”. The detection and the adoption are one
 If the volume exists but cannot be used (an account that cannot mount it, a folder it cannot
 write), the task waits with “Worktree folder unavailable” like any other missing storage. It never
 falls back to the repository. Without the volume nothing changes: new worktrees stay in
-`<repository>/.claude/worktrees`. Worktrees that already exist stay where they are.
+`<repository>/.claude/worktrees`. Worktrees open tasks already have elsewhere move there, as the next
+section says.
 
 `alondra doctor` has a deterministic check, “Worktrees outside their folder”. When `worktrees_root`
 is set, it fails and names every open task whose worktree, its own or a subagent's, is not below
@@ -76,6 +77,40 @@ a configured folder the check has nothing to compare and is not shown.
 
 The daemon skips the lookup when `ALONDRA_SANDBOX=1`, so a sandbox never adopts the volume of the
 Mac it runs on.
+
+## Moving the worktrees that already exist
+
+`engine-sdk/src/worktree_moves.rs` looks at every change of the domain for open tasks with a worktree
+outside `worktrees_root`, in `<repository>/.claude/worktrees` or in a folder an earlier setting named,
+and moves them one at a time. It never waits on a clock: a move that failed is tried again when its
+task changes, or when the daemon starts.
+
+- **When.** Only while no agent process has the task: it has no node, or its session waits with no
+  host. A resting host is asked to close at once instead of after its two minutes. A worktree where a
+  command of the node runs waits for it. While the move lasts nothing takes the task's execution in
+  hand (`WorktreeMoving` in `engine-sdk/src/sdk_owner.rs`), and a message that arrives waits for it.
+- **What** (`engine-worktrees/src/relocation.rs`). The task's own worktree goes to
+  `<folder>/<repository-name>/<task>`, and those of its subagents to `<task>--<name>` beside it. A
+  subagent's whose folder is gone is recorded as removed. One of the task's own with no folder on
+  disk, released while idle or deleted, is only recorded in its new place, where it is made again.
+  A linked worktree in a folder of the user's, and one two open tasks have, are left alone.
+- **How** (`system/src/worktree_move.rs`). Alondra checks that the volume would not be low on space
+  with the copy in it; copies everything to `.<task>.arriving`, uncommitted and ignored files,
+  permissions, times, extended attributes and hard links included; compares both folders byte by
+  byte, and `git status` with ignored files in both; checks that nothing changed in the original
+  meanwhile; renames the copy; points git's record at it; records the new path
+  (`Command::MoveTaskWorktree`); and deletes the original, with no link left. Any failure before the
+  record is committed points git back and deletes the copy. An original that a stopped daemon left is
+  deleted at its next start, unless something else made that folder since.
+- **The conversation.** Claude Code's transcript and subagent files go to the project folder of the
+  new path, and so does the trust its settings kept under the old one. The table `worktree_moves`
+  keeps every move, so the ended host of the session and the folder a conversation was launched in are
+  still recognized. The first input after a move starts with a line that names the old folder and the
+  new one, because the conversation remembers the old one.
+- **Not moved.** Git cannot move a worktree with submodules: it stays, and doctor keeps naming it.
+
+Claude Code 2.1.354 and Codex 0.163.0 resume a session by its id from any folder, so the folder of a
+conversation is no condition to resume it. Antigravity gets the new folder with `session/resume`.
 
 ## Availability and admission
 
@@ -193,7 +228,7 @@ volume needs root.
 When `AlondraWorktrees` already exists and no worktree folder is configured, `doctor --fix` uses
 it without asking: it mounts it if needed, creates `worktrees`, excludes it, turns Spotlight off
 and saves the folder and the volume identity in `options.toml`. New tasks use it without
-restarting the daemon. Existing tasks do not move.
+restarting the daemon. The worktrees of open tasks move there.
 
 An account without administrator rights may not be able to create the volume, write to it or
 turn Spotlight off. Doctor then says which of those is missing and prints the exact commands for

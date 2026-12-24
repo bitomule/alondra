@@ -715,7 +715,7 @@ fn git_admin_dir(worktree: &Path) -> Option<PathBuf> {
 
 /// Deletes `path` and everything under it, also folders made read-only, as Bazel makes its
 /// outputs. Links are deleted, never followed.
-fn remove_tree(path: &Path) -> std::io::Result<()> {
+pub(crate) fn remove_tree(path: &Path) -> std::io::Result<()> {
     remove_tree_counting(path, &mut crate::disk::Tally::default())
 }
 

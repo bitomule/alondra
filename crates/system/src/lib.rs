@@ -33,6 +33,7 @@ pub mod sign_in_returns;
 pub mod spec_worktree;
 pub mod volume_adoption;
 pub mod worktree;
+pub mod worktree_move;
 pub mod worktrees_root;
 
 use alondra_core::options::WorktreesRoot;
@@ -48,7 +49,7 @@ use alondra_engine_ports::processes::{Process, Processes};
 use alondra_engine_ports::sign_in_returns::SignInReturns;
 use alondra_engine_ports::disk::{Disk, Space};
 use alondra_engine_ports::machine::MachineProbe;
-use alondra_engine_ports::worktrees::{Git, Held, LaunchError, Listed, Protected, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees};
+use alondra_engine_ports::worktrees::{Git, Held, LaunchError, Listed, Protected, Relocated, Relocation, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -194,6 +195,9 @@ impl Accounts for MacAccounts {
     fn grant_trust(&self, repository: &Path, profiles: &[PathBuf]) -> Result<(), String> {
         claude_trust::grant(repository, profiles)
     }
+    fn carry_trust(&self, from: &Path, to: &Path, profiles: &[PathBuf]) -> Result<(), String> {
+        claude_trust::carry(from, to, profiles)
+    }
 }
 
 pub struct Disks;
@@ -302,6 +306,15 @@ impl Worktrees for GitWorktrees {
     fn chosen(&self, workplace: &Workplace) -> Option<PathBuf> {
         launch_worktree::chosen(workplace).map(Path::to_path_buf)
     }
+    fn relocate<'a>(&'a self, from: &'a Path, relocation: &'a Relocation<'a>) -> Git<'a, Result<Relocated, String>> {
+        Box::pin(worktree_move::relocate(from, relocation))
+    }
+    fn finish_relocation<'a>(&'a self, from: &'a Path, to: &'a Path) -> Git<'a, Result<(), String>> {
+        Box::pin(worktree_move::finish(from, to))
+    }
+    fn relocated_place<'a>(&'a self, from: &'a Path, root: &'a WorktreesRoot, name: &'a str) -> Git<'a, Result<PathBuf, String>> {
+        Box::pin(worktree_move::place(from, root, name))
+    }
     fn stored(&self, worktree: &Path) -> Option<Repository> {
         worktrees_root::stored(worktree)
     }
@@ -379,6 +392,7 @@ mod tests {
     #[test]
     fn the_macs_git_keeps_the_contract_the_doubles_keep() {
         alondra_engine_doubles::contract::worktrees(&GitWorktrees { claude_home: PathBuf::new }, &git_repository);
+        alondra_engine_doubles::contract::relocation(&GitWorktrees { claude_home: PathBuf::new }, &git_repository);
         alondra_engine_doubles::contract::final_checks(&GitWorktrees { claude_home: PathBuf::new }, &git_repository, &slow_status, &alondra_domain_rules::Rules);
         let git = |dir: &std::path::Path, args: &[&str]| std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
         alondra_engine_doubles::contract::saved_work(&GitWorktrees { claude_home: PathBuf::new }, &alondra_engine_doubles::contract::Saving {

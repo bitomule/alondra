@@ -263,7 +263,7 @@ impl<P: NativeProvider> HostWorker<P> {
         }
         if commands.is_empty() { return Ok(Vec::new()); }
         let stored: SessionRecord = serde_json::from_slice(state.conversation()).map_err(|_| AdapterError::InvalidObservation)?;
-        let validate = |bytes: &[u8]| self.adapter.retained(grant, bytes, &stored).map(|retained| retained.control.host_instance_id)
+        let validate = |bytes: &[u8]| self.adapter.retained(grant, bytes, &stored, true).map(|retained| retained.control.host_instance_id)
             .map_err(|_| alondra_agent_protocol::Error::Invalid("archive bootstrap scope"));
         let (directory, fence, execution) = (&self.adapter.configuration.state_directory, fence(grant, &self.adapter.control), execution(grant));
         let proofs = if ended { alondra_agent_protocol::ended_receipts(directory, &fence, &execution, commands, validate) }
@@ -624,6 +624,9 @@ pub struct HostAdapter<P: NativeProvider> {
     retired: Option<std::path::PathBuf>,
     /// The existing native session the conversation this worker stages continues.
     continuing: Option<MessageUuid>,
+    /// The folder the ended host of this execution worked in, when Alondra moved it since: the next
+    /// input the native session takes says so.
+    moved_from: Option<std::path::PathBuf>,
     native_expected: bool,
     native_process: Option<alondra_process_group::Member>,
     native_lost: bool,
@@ -667,7 +670,7 @@ impl<P: NativeProvider> HostAdapter<P> {
             normalizer: HostNormalizer::new(HostScope::default()),
             ended: None,
             retired: None,
-            continuing: None,
+            continuing: None, moved_from: None,
             native_expected: false,
             native_process: None,
             native_lost: false,
@@ -754,8 +757,9 @@ impl<P: NativeProvider> HostAdapter<P> {
     }
     /// The retained bootstrap of a host of this execution, checked against this grant and
     /// configuration and against the stored conversation. The host may have been launched by a
-    /// daemon of another release, before an upgrade: its manifest says what it runs.
-    fn retained(&self, grant: &OwnerGrant, bytes: &[u8], stored: &SessionRecord) -> std::io::Result<Retained> {
+    /// daemon of another release, before an upgrade: its manifest says what it runs. One that
+    /// `ended` may have worked where its folder was before Alondra moved it.
+    fn retained(&self, grant: &OwnerGrant, bytes: &[u8], stored: &SessionRecord, ended: bool) -> std::io::Result<Retained> {
         let retained: RetainedBootstrap = serde_json::from_slice(bytes).map_err(std::io::Error::other)?;
         let refuse = |why: &str| std::io::Error::other(format!("retained host bootstrap {why}"));
         let control = |secret| ControlIdentity {
@@ -768,7 +772,8 @@ impl<P: NativeProvider> HostAdapter<P> {
         if retained.execution != execution(grant) || retained.fence != fence(grant, &control([0; 32])) {
             return Err(refuse("fence or execution differs"));
         }
-        if std::path::Path::new(&retained.native.cwd) != self.configuration.native_directory {
+        let directory = std::path::PathBuf::from(&retained.native.cwd);
+        if directory != self.configuration.native_directory && !(ended && self.configuration.earlier_directories.contains(&directory)) {
             return Err(refuse("native working directory differs"));
         }
         let session = SessionRecord { session_id: MessageUuid::new(&retained.native.session_id).map_err(|_| refuse("native session id"))?, continued: stored.continued };
@@ -777,7 +782,7 @@ impl<P: NativeProvider> HostAdapter<P> {
         }
         let secret = decode_secret(&retained.control_secret).ok_or_else(|| refuse("control secret"))?;
         let launched = LaunchedAs { host_sha256: retained.manifest.host_sha256, executable_sha256: retained.manifest.executable_sha256, sdk_version: retained.manifest.sdk_version };
-        Ok(Retained { control: control(secret), session, journal_base: retained.journal_base, launched })
+        Ok(Retained { directory, control: control(secret), session, journal_base: retained.journal_base, launched })
     }
     /// Adopts the host a previous daemon left running: it reads the retained bootstrap, verifies it
     /// against this grant and configuration, rebuilds the control identity and session from it, and
@@ -791,7 +796,7 @@ impl<P: NativeProvider> HostAdapter<P> {
         }
         let stored: SessionRecord = serde_json::from_slice(state.conversation()).map_err(|_| AdapterError::InvalidObservation)?;
         let expected = fence(&owner, &self.control);
-        let (host, retained) = AdoptedHost::adopt(&*self.configuration.hosts, owner, &self.configuration.state_directory, |grant, _, bytes| self.retained(grant, bytes, &stored))
+        let (host, retained) = AdoptedHost::adopt(&*self.configuration.hosts, owner, &self.configuration.state_directory, |grant, _, bytes| self.retained(grant, bytes, &stored, false))
             .map_err(|_| AdapterError::Disconnected)?;
         if let Some(why) = P::HOST.sdk.refuses_adoption(&retained.control.host_release, &retained.launched.sdk_version) {
             return Err(AdapterError::Protocol(why));
@@ -826,7 +831,8 @@ impl<P: NativeProvider> HostAdapter<P> {
             RetainedHost::Held => return Ok(Found::Live),
             RetainedHost::Absent => EndedJournal::without_evidence(committed),
             RetainedHost::Ended(ended) => {
-                let retained = self.retained(owner, ended.bootstrap(), &stored).map_err(|_| AdapterError::InvalidObservation)?;
+                let retained = self.retained(owner, ended.bootstrap(), &stored, true).map_err(|_| AdapterError::InvalidObservation)?;
+                self.moved_from = Some(retained.directory).filter(|directory| *directory != self.configuration.native_directory);
                 let journal = EndedJournal::read(ended.state_dir(), &wire_fence, &execution(owner), &retained.control.host_instance_id, committed)?;
                 self.ended = Some((ended, retained.control.host_instance_id));
                 journal
@@ -886,6 +892,7 @@ pub enum Found {
     Ended(EndedJournal),
 }
 struct Retained {
+    directory: std::path::PathBuf,
     control: ControlIdentity,
     session: SessionRecord,
     journal_base: Option<u64>,
@@ -934,6 +941,11 @@ fn decode_secret(hex: &str) -> Option<[u8; 32]> {
     }
     Some(secret)
 }
+/// The input of a session whose folder moved: what it remembers names the old one, and a file it wrote
+/// there would be in no worktree.
+fn moved_folder(from: &std::path::Path, to: &std::path::Path, text: &str) -> String {
+    format!("[Alondra moved your work folder, with everything in it and your uncommitted changes, from {} to {}. The old folder no longer exists: use the new one in every path and command, and never write to the old one.]\n\n{text}", from.display(), to.display())
+}
 impl<P: NativeProvider> Adapter for HostAdapter<P> {
     type NativeInput = InputRecord;
     fn binding(&self) -> &ProviderBinding {
@@ -948,6 +960,10 @@ impl<P: NativeProvider> Adapter for HostAdapter<P> {
         if invocation.binding != &self.binding || invocation.execution != owner.execution() {
             return Err(AdapterError::InvalidObservation);
         }
+        let text = match &self.moved_from {
+            Some(from) => moved_folder(from, &self.configuration.native_directory, invocation.text),
+            None => invocation.text.to_owned(),
+        };
         let action = match invocation.operation {
             Operation::Launch => {
                 let Some(Placement::LocalDirectory(directory)) = invocation.placement else {
@@ -959,12 +975,12 @@ impl<P: NativeProvider> Adapter for HostAdapter<P> {
                 Action::Start {
                     cwd: directory.clone(),
                     input_id: native.message_id,
-                    prompt: self.configuration.worker.as_ref().and_then(|profile|profile.handoff_context.as_ref()).map_or_else(||invocation.text.to_owned(),|context|format!("{context}\n\nCurrent input:\n{}",invocation.text)),
+                    prompt: self.configuration.worker.as_ref().and_then(|profile|profile.handoff_context.as_ref()).map_or_else(||text.clone(),|context|format!("{context}\n\nCurrent input:\n{text}")),
                 }
             }
             Operation::Input => Action::Offer {
                 input_id: native.message_id,
-                prompt: invocation.text.into(),
+                prompt: text,
             },
         };
         self.command(invocation.command, action)
@@ -977,12 +993,17 @@ impl<P: NativeProvider> Adapter for HostAdapter<P> {
         if invocation.binding != &self.binding {
             return Err(AdapterError::InvalidObservation);
         }
-        if !P::HOST.receipt_after_native_opens {
-            return self.send(invocation.execution, command);
-        }
         // What opening the native thread takes is the provider's, as is the time a turn takes, and
         // the host says how it went, or ends.
-        self.send_waiting(invocation.execution, command, ReceiptWait::WhileTheHostLives(self.configuration.io_timeout))
+        let handoff = if P::HOST.receipt_after_native_opens {
+            self.send_waiting(invocation.execution, command, ReceiptWait::WhileTheHostLives(self.configuration.io_timeout))
+        } else {
+            self.send(invocation.execution, command)
+        }?;
+        if handoff == Handoff::Offered {
+            self.moved_from = None;
+        }
+        Ok(handoff)
     }
     fn next(&mut self) -> Result<Option<OrderedObservation>, AdapterError> {
         let deadline = self.deadline()?;

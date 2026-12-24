@@ -604,17 +604,17 @@ async fn run(dir: &Path, args: &[&str]) -> Result<(), String> {
 mod placement_tests;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    pub(super) fn sh(dir: &Path, args: &[&str]) -> String {
+    pub(crate) fn sh(dir: &Path, args: &[&str]) -> String {
         let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
     /// A main checkout with one commit, cloned from a bare `origin` so it has a default branch.
-    pub(super) fn repository(_tag: &str) -> (crate::test_support::Directory, PathBuf) {
+    pub(crate) fn repository(_tag: &str) -> (crate::test_support::Directory, PathBuf) {
         let root = crate::test_support::Directory::new();
         std::fs::create_dir_all(&root).unwrap();
         sh(&root, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
@@ -628,7 +628,7 @@ mod tests {
         (root, repo)
     }
 
-    pub(super) fn configured_root(root: &Path) -> alondra_core::options::WorktreesRoot {
+    pub(crate) fn configured_root(root: &Path) -> alondra_core::options::WorktreesRoot {
         let path = root.join("storage");
         std::fs::create_dir_all(&path).unwrap();
         crate::worktrees_root::capture(&path).unwrap()

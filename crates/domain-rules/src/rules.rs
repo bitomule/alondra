@@ -4638,6 +4638,32 @@ pub(crate) fn apply(
             }
             domain.tasks.get_mut(task_id).unwrap().worktrees.get_mut(path).unwrap().end = Some(*end);
         }
+        Command::MoveTaskWorktree { task_id, path, to } => {
+            system(actor)?;
+            if !to.starts_with('/') || path == to {
+                return fail("invalid_input", "A worktree moves to another absolute path");
+            }
+            let t = domain.task(task_id)?;
+            if t.over() || t.ending() {
+                return fail("conflict", &format!("Task {} is ending: its worktrees end with it", task_id.0));
+            }
+            if t.agent_id.is_some() && !domain.lifecycle_of(task_id)?.host_released() {
+                return fail("conflict", &format!("A node has task {}: its worktree moves once it has none", task_id.0));
+            }
+            if domain.commands_use_worktree(task_id) {
+                return fail("conflict", &format!("A command of task {} uses its worktree", task_id.0));
+            }
+            let Some(known) = t.worktrees.get(path).filter(|known| matches!(known.end, None | Some(WorktreeEnd::ReleasedWhileIdle))) else {
+                return fail("not_found", &format!("{path} is not a worktree task {} has", task_id.0));
+            };
+            if t.worktrees.get(to).is_some_and(|there| there.end.is_none()) || domain.worktree_held_by_other(path, task_id).or(domain.worktree_held_by_other(to, task_id)).is_some() {
+                return fail("conflict", &format!("Another worktree or task is in the way of moving {path} to {to}"));
+            }
+            let moved = known.clone();
+            let worktrees = &mut domain.tasks.get_mut(task_id).unwrap().worktrees;
+            worktrees.get_mut(path).unwrap().end = Some(WorktreeEnd::Removed);
+            worktrees.insert(to.clone(), moved);
+        }
         Command::ArchiveTask { task_id, archived } => {
             domain.archive_guard(actor, task_id, *archived)?;
             domain.tasks.get_mut(task_id).unwrap().archived = *archived;

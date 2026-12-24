@@ -59,11 +59,4 @@ filegroup(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
-# What the component spec-cli owns, for the test that validates the repository's specs.
-filegroup(
-    name = "spec_cli_files",
-    srcs = glob(["**"], exclude = ["**/.DS_Store"]),
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()

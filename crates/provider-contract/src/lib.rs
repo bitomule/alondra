@@ -603,6 +603,11 @@ pub struct LiveScope {
 /// only what it keeps: a record another provider wrote names nothing to it.
 pub trait SessionWorktrees: Send + Sync {
     fn made_by(&self, conversations: &Conversations<'_>) -> Vec<SessionWorktree>;
+    /// Takes the files the provider keeps of the conversations by the folder they ran in, `from`, to
+    /// where it keeps those of `to`: their worktree moves there.
+    fn follow(&self, _conversations: &Conversations<'_>, _from: &std::path::Path, _to: &std::path::Path) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// Whether a shell command line runs `gh pr close`, also inside `sh -c '...'`. It only says that

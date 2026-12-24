@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@build_bazel_rules_apple//apple:ios.bzl", "ios_application", "ios_unit_test")
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
@@ -144,13 +145,6 @@ test_suite(
         ":AlondraTriageSnapshotTests",
     ],
     visibility = ["//visibility:public"],
-)
-
-# What the component delivery-card owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "delivery_card_files",
-    srcs = ["Tests/SpecSheetSnapshotTests.swift"] + glob(["Tests/__Snapshots__/SpecSheetSnapshotTests/**"]),
-    visibility = ["//:__pkg__"],
 )
 
 repo_tree()

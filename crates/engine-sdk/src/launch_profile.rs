@@ -51,6 +51,7 @@ pub(crate) fn configuration(domain: &dyn Runtime, backend: &SdkBackend, binding:
         host_environment: backend.host_environment.clone(),
         native_executable: backend.native.clone(),
         native_directory: directory.into(),
+        earlier_directories: vec![],
         native_environment,
         profile_id: "alondra".into(),
         account_id: binding.credential().into(),

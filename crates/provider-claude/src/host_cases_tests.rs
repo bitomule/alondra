@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! The behaviour cases of a Claude host, run by `sdk_worker_test` against the real Node host with
 //! the fake native Claude, and by `claude_host_model_test` against the Claude host model on the
 //! doubled hosts: the same steps and the same expectations, so the model cannot drift from the
@@ -176,7 +177,7 @@ fn launch(prompt: &str, worker: Option<WorkerProfile>) -> Launched {
         state_directory: state.clone(),
         host_environment: test_support::fixture_environment(&home),
         native_executable: under.native.clone(),
-        native_directory: cwd.clone(),
+        native_directory: cwd.clone(), earlier_directories: vec![],
         native_environment: under.native_environment.clone(),
         profile_id: "case-profile".into(),
         account_id: "case-account".into(),

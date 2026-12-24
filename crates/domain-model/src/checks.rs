@@ -1752,6 +1752,7 @@ impl DomainState {
             | Command::RecordOpenedPr { task_id, .. }
             | Command::AskToRegisterPr { task_id }
             | Command::ReleaseTaskWorktree { task_id, .. }
+            | Command::MoveTaskWorktree { task_id, .. }
             | Command::DeclarePostMergeWork { task_id, .. }
             | Command::RecordNodeEnd { task_id, .. }
             | Command::RecordTaskCleanup { task_id }

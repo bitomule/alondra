@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! Actual SDK child-process fixture. The wrapper observes/delegates; it creates no facts.
 #[path = "../../agent-application/tests/support/controller.rs"]
 mod fixture_controller;
@@ -208,7 +209,7 @@ fn scenario(prompt: &str, terminal_gap: bool) {
         state_directory: state.clone(),
         host_environment: environment,
         native_executable: native,
-        native_directory: cwd.clone(),
+        native_directory: cwd.clone(), earlier_directories: vec![],
         native_environment,
         profile_id: "sdk-profile".into(),
         account_id: "sdk-account".into(),
@@ -546,7 +547,7 @@ impl FacadeFixture {
             state_directory: state,
             host_environment: environment,
             native_executable: native,
-            native_directory: native_cwd,
+            native_directory: native_cwd, earlier_directories: vec![],
             native_environment,
             profile_id: "sdk-profile".into(),
             account_id: "sdk-account".into(),
