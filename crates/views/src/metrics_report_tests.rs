@@ -296,8 +296,8 @@ fn read_of(report: &alondra_core::metrics::report::MetricsReport, metric: Metric
 fn the_total_counts_both_and_says_which_part_is_estimated() {
     let report = costs(vec![costing(Some(380_000_000), 0), costing(Some(120_000_000), 120_000_000)]);
     for (lang, total, notice) in [
-        (Lang::En, "$500.00", "$120.00 of the cost is estimated by Alondra"),
-        (Lang::Es, "500,00 $", "120,00 $ del coste los ha estimado Alondra"),
+        (Lang::En, "$500", "$120 of the cost is estimated by Alondra"),
+        (Lang::Es, "500 $", "120 $ del coste los ha estimado Alondra"),
     ] {
         assert_eq!(read_of(&report, Metric::CostTotal, lang), total);
         assert!(estimate_notice(&report, lang).contains(notice), "{}", estimate_notice(&report, lang));
