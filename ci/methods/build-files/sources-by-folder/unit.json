@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8f99f4c47f67a4cbbd6f276cd0ecacae",
+      "fingerprint": "275f5b63028d903d5d3bf7f2635a9b8a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,12 +39,12 @@
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/BUILD.bazel",
-          "digest": "6e9af5d98b5cb4ef7427157c04f9eafc"
+          "digest": "e22d32f6955dbb28e55b0a488d7832e1"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/BUILD.bazel",
-          "digest": "11362780ec4ab258730f2069f7ca4e38"
+          "digest": "56c6e62b3bd53c94db782170d910bb03"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/cli/BUILD.bazel",
-          "digest": "fd79b038200389505f6551db02a0552a"
+          "digest": "c655f03f5d4945589e6597e1ddcf81d9"
         },
         {
           "role": "implementation",
@@ -142,6 +142,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "8f99f4c47f67a4cbbd6f276cd0ecacae",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ca7f0909bce508567957a56bc1fe0c81",
