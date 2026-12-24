@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "eaee5ab8f7e6e374d32d0915ffa05839",
+      "fingerprint": "6be7d2c3a9d28238f77287787d7ed82c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/ModelPricesSnapshotTests.swift",
-          "digest": "6dda978da1b94e632cad7d3ecccd9f6f"
+          "digest": "187d75b21c26cb416f9e4f015d349c27"
         },
         {
           "role": "implementation",
@@ -107,6 +107,11 @@
           "digest": "d5664dae9b654b0dec02d5fb4571ada5"
         }
       ]
+    },
+    {
+      "fingerprint": "eaee5ab8f7e6e374d32d0915ffa05839",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c61070fc98d3dd23d002a2017cac3255",
