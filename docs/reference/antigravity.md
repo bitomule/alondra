@@ -165,7 +165,8 @@ with Go-style names such as `CommandLine`, `BypassSandbox`, `toolSummary`, `Path
 <tool>" for `call_mcp_tool`) and `locations`; a tool call is first reported `in_progress`, then
 `pending` while its permission is asked, then `in_progress` and `completed` or `failed`; a command's
 output and exit code come in `rawOutput`, and a refused call's `rawOutput` is text; Alondra's tools
-are called through `call_mcp_tool` with `ServerName`, `ToolName` and `Arguments`; the steps of a
+are called through `call_mcp_tool`, a tool call of kind `execute`, with `ServerName`, `ToolName` and
+`Arguments`; the steps of a
 turn are kept with the tool `update_steps`; `usage_update` carries `_meta.antigravity.turnUsage`
 after each model call and a prompt whose model answered carries `usage`; a used-up quota answers
 with a message, `end_turn` and no usage, and the session's log on disk holds Google's
@@ -178,7 +179,9 @@ folders; images and embedded context in prompts; signing out; Antigravity's tier
 append under `_meta`; the name `Antigravity ACP Server` with its version in `agentInfo.version`;
 and the sign-in methods `oauth-personal`, `oauth-business`, `gemini-api-key` and `agent-platform`.
 These are still assumptions that the fake encodes: `session/set_mode` refused with -32602 for a mode
-`agy` does not offer; the same request asked again with the same id; a call that reads or edits a
+`agy` does not offer; the same request asked again with the same id; a command that stays inside
+`agy`'s sandbox (`BypassSandbox` false) run without asking and reported `in_progress`, then
+`completed` with its output and exit code; a call that reads or edits a
 file asked with its path under `Path` for `read_file` and `edit_file`, the names the
 [hooks documentation](https://antigravity.google/docs/hooks/) gives, and under `AbsolutePath` and
 `TargetFile` for the retired `view_file` and `write_to_file`; a prompt ended `cancelled` once `agy` receives
