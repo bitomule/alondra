@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import CryptoKit
 import Foundation
@@ -55,7 +56,7 @@ public actor IrohCarrier: EnvelopeCarrier {
                 connectWait: Duration = .seconds(5), dialTimeout: Duration = .seconds(10),
                 attemptTimeouts: [Duration] = [.seconds(4), .seconds(6)], rebindAfterFailures: Int = 3,
                 lingerAfterUse: Duration = .seconds(3),
-                retryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(5), .seconds(15), .seconds(30)]) {
+                retryDelays: [Duration] = [.seconds(5)]) {
         self.dialer = dialer
         self.macID = macID
         self.deviceID = deviceID
@@ -150,7 +151,7 @@ public actor IrohCarrier: EnvelopeCarrier {
         await dialer.shutdown()
     }
 
-    func deliver(_ body: Data, open: @escaping @Sendable (Envelope) throws -> APIResponse, mutation: Bool,
+    func deliver(_ bytes: @escaping SealedBytes, open: @escaping @Sendable (Envelope) throws -> APIResponse, mutation: Bool,
                  timeout: Duration, attempts: Int, lifetime: DirectSessionLifetime) async throws -> CarrierAnswer {
         var reconnected = false
         for attempt in 0..<max(attempts, 2) {
@@ -159,6 +160,8 @@ public actor IrohCarrier: EnvelopeCarrier {
             inUse += 1
             defer { release() }
             guard let link = await readyLink() else { throw IrohCarrierError.unavailable }
+            try MutationScope.check()
+            guard let body = try await bytes(false) else { return .unknown }
             try MutationScope.check()
             let reply: Data
             do {

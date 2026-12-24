@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import Foundation
 
@@ -32,8 +33,8 @@ public struct NotificationAction: Equatable, Sendable {
 
 public enum NotificationActionResult: Equatable, Sendable {
     case sent(ActionResponse)
-    /// The Mac could not be reached; the answer goes once the app is open.
-    case kept
+    /// The Mac could not be reached; the answer waits on this device and goes on its own.
+    case kept(ActionRequest)
     case uncertain
     case failed(String)
     case noLongerPending

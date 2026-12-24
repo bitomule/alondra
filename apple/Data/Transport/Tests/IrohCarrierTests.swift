@@ -1,3 +1,4 @@
+// implements: app-resend
 @testable import AlondraTransport
 import AlondraContract
 import AlondraTestSupport
@@ -243,7 +244,7 @@ private struct Fixture {
             lingerAfterUse: lingerAfterUse, retryDelays: retryDelays)
         session = DirectSession(macID: "mac-1", deviceID: "phone-1", signing: mac.device, agreement: mac.deviceAgreement,
             macSigning: mac.macSigning.publicKey, macAgreement: mac.macAgreement.publicKey, carrier: carrier,
-            journal: journal, now: { UInt64(Date().timeIntervalSince1970 * 1000) }, requestClock: .continuous,
+            journal: journal, now: { UInt64(Date().timeIntervalSince1970 * 1000) }, requestClock: .running,
             quickSlack: quickSlack)
         let events = events
         await carrier.observe { events.record($0) }
