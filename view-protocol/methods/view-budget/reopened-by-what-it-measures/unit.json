@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8470aad0b091cfe343df545ebf12f4da",
+      "fingerprint": "0b894a1345576bdef4598042885a07f9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,13 +18,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/daemon-server/src/client_routes/tests.rs",
-          "digest": "b593b81b2af214a65fb912ef19ec76ee"
-        },
-        {
-          "role": "implementation",
           "id": "crates/view-model/src/capabilities.rs",
-          "digest": "ee7f0a5f22d834112da839c4977e78e0"
+          "digest": "8750996fe14047ef8d0d940ae5a65ec9"
         },
         {
           "role": "implementation",
@@ -34,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/lib.rs",
-          "digest": "af20fc92d220d271d0b7eaa37ab63f82"
+          "digest": "c958de6a5f594ca10b746e5330b218c0"
         },
         {
           "role": "meaning",
@@ -54,9 +49,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_local_release.py",
-          "digest": "42ff7f657884389ffb45daec115202c7"
+          "digest": "2cc3746bbb8329c84a4639e2e3a8b716"
         }
       ]
+    },
+    {
+      "fingerprint": "8470aad0b091cfe343df545ebf12f4da",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f135a7ca758b88ade0463a0db5ac0975",

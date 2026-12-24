@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bc47b436703bb8f0374bdd68c69abef3",
+      "fingerprint": "42788a184cbc5329ed811e06083f2001",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "deploy/apple/BUILD.bazel",
-          "digest": "8f1d34caefd465058ca255679ec36c93"
+          "digest": "29e35a804bbaa393693cb0418ce4f5ee"
         },
         {
           "role": "implementation",
           "id": "deploy/apple/README.md",
-          "digest": "debe241921f9504d6b0b2be8b811b7b5"
+          "digest": "6b9add94c0096e33f855de07e1fd67ba"
         },
         {
           "role": "implementation",
@@ -42,6 +42,11 @@
           "digest": "5f1e37527b2c021b44ead4655df6cc37"
         }
       ]
+    },
+    {
+      "fingerprint": "bc47b436703bb8f0374bdd68c69abef3",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

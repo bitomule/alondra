@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7e59751d9025024700c4d1062ca77b70",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "deploy/apple/BUILD.bazel",
+          "digest": "29e35a804bbaa393693cb0418ce4f5ee"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/apple/README.md",
+          "digest": "6b9add94c0096e33f855de07e1fd67ba"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/apple/beta.py",
+          "digest": "f0fd7954fd4611ac4caf497a40c4e9d5"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/local-release.py",
+          "digest": "f9e49087a6b063944227248a4ec37679"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/tests/fakes/programs.py",
+          "digest": "0afdfcd9a3fdc98bd7db1d8cace6a3c0"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/releasing.md#Releasing > From the Mac, in reserve > The TestFlight beta that goes with it",
+          "digest": "97db308be03647f5e9370d669a32ca8a"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "19e68b3a0238ee542bcd35b409ebe0c2"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "deploy/apple/test_beta.py",
+          "digest": "536304d612a546b41078d249858aee98"
+        }
+      ]
+    }
+  ]
+}
