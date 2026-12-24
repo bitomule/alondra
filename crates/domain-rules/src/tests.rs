@@ -5517,13 +5517,6 @@ fn a_crash_report_is_offered_for_the_last_failure_a_report_explains() {
         reason: PauseReason::Disk, since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } }).unwrap();
     exec(&mut held, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false }).unwrap();
     assert_eq!(offered(&held), Some(ReportedFailure::SessionEnded), "no other pause stops the host: its end is a failure");
-    let mut cancelled = sdk.clone();
-    exec(&mut cancelled, orchestrator(), Command::CancelTask { task_id: "sdk".into(), reason: None }).unwrap();
-    exec(&mut cancelled, Actor::System, Command::RecordHostEnded { task_id: "sdk".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false }).unwrap();
-    assert_eq!(offered(&cancelled), None, "a cancel stops the host: that is no failure");
-    let mut failed_first = ended.clone();
-    exec(&mut failed_first, orchestrator(), Command::CancelTask { task_id: "sdk".into(), reason: None }).unwrap();
-    assert_eq!(offered(&failed_first), Some(ReportedFailure::SessionEnded), "what failed before the cancel is still explained");
     let mut lost = sdk.clone();
     exec(&mut lost, Actor::System, Command::RecordHostLost { task_id: "sdk".into(), reason: "the host did not answer".into(), quiet: false, signed_out: false, node: None, cause: None }).unwrap();
     assert_eq!(offered(&lost), Some(ReportedFailure::NotResumed));

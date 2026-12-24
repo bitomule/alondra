@@ -1,3 +1,4 @@
+// implements: task-close
 // implements: task-flow
 //! A node that rests holds no process, its session goes on when its task has something to do, and a
 //! node with anything of the task in its host keeps it.
@@ -248,96 +249,6 @@ async fn the_closer_ending_a_host_waits_for_a_takeover_under_way_and_closes_at_i
     assert_eq!(slice.starts().len(), 1, "no Claude starts only to be closed: {:?}", slice.starts());
     assert!(!slice.domain.owns_sdk_host(&agent), "the takeover left no host behind");
     slice.domain.stop_sdk_owners();
-}
-
-/// A task told to go on whose host died with its message still to be taken.
-#[cfg(not(feature = "real-hosts"))]
-fn told_with_its_host_gone(slice: &Slice) {
-    slice.domain.enable_sdk(slice.backend.clone());
-    let mut driver = slice.launch();
-    slice.settle(&mut driver);
-    instruct(&*slice.domain, "Add the tests first");
-    slice.kill_host_and_daemon(driver);
-}
-
-/// The cancelled task closes at the first pass, no host of it started besides the `hosts` it had,
-/// and it offers no crash report.
-#[cfg(not(feature = "real-hosts"))]
-async fn closes_with_no_new_host(slice: &Slice, hosts: usize) {
-    close_pass(slice).await;
-    slice.domain.stop_sdk_owners();
-    assert_eq!(slice.hosts.model().hosts_of(TASK).len(), hosts, "no host starts for a cancelled task");
-    let state = slice.domain.state().unwrap();
-    assert_eq!(state.tasks[&TaskId::from(TASK)].state, TaskState::Cancelled);
-    assert_eq!(state.task_failure(&TASK.into()), None, "nothing failed for a crash report to explain");
-    assert!(open_card(&slice.domain, alondra_domain_model::HOST_LOST_PREFIX).is_none(), "the user is asked nothing about it");
-}
-
-#[cfg(not(feature = "real-hosts"))]
-// A takeover asked for while the task was open waited its turn, the user cancelled the task, and
-// the takeover then started a host only for the close to kill it, which left «Send crash report»
-// on the cancelled task.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_takeover_whose_task_is_cancelled_while_it_waits_its_turn_starts_no_host() {
-    let slice = Slice::new();
-    told_with_its_host_gone(&slice);
-    let hosts = slice.hosts.model().hosts_of(TASK).len();
-    let (waits, waiting) = std::sync::mpsc::channel();
-    slice.domain.on_takeover_wait(move || { let _ = waits.send(()); });
-    let task = TaskId::from(TASK);
-    let turn = TakeoverTurn::wait(&*slice.domain, &task);
-    crate::sdk_owner::retake(&*slice.domain, TASK.into());
-    tokio::task::block_in_place(|| waiting.recv()).expect("the takeover never waited its turn");
-    slice.run(&user(), "cancel-while-it-waits", Command::CancelTask { task_id: TASK.into(), reason: None });
-    drop(turn);
-    slice.domain.join_retakes();
-    closes_with_no_new_host(&slice, hosts).await;
-}
-
-#[cfg(not(feature = "real-hosts"))]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_takeover_whose_task_is_cancelled_after_it_reserved_its_owner_starts_no_host() {
-    use std::sync::mpsc::channel;
-    let slice = Slice::new();
-    told_with_its_host_gone(&slice);
-    let hosts = slice.hosts.model().hosts_of(TASK).len();
-    let (reserved, takeover_reserved) = channel();
-    let (go, gone) = channel::<()>();
-    slice.domain.after_owner_reserved(move || {
-        reserved.send(()).unwrap();
-        gone.recv().unwrap();
-    });
-    crate::sdk_owner::retake(&*slice.domain, TASK.into());
-    tokio::task::block_in_place(|| takeover_reserved.recv()).expect("the takeover never reserved its owner");
-    slice.run(&user(), "cancel-while-reserved", Command::CancelTask { task_id: TASK.into(), reason: None });
-    go.send(()).unwrap();
-    slice.domain.join_retakes();
-    closes_with_no_new_host(&slice, hosts).await;
-}
-
-#[cfg(not(feature = "real-hosts"))]
-#[tokio::test(flavor = "multi_thread")]
-async fn an_owner_whose_task_is_cancelled_as_it_replaces_its_ended_host_starts_no_other() {
-    use std::sync::mpsc::channel;
-    let slice = Slice::new();
-    slice.domain.enable_sdk(slice.backend.clone());
-    let mut driver = slice.launch();
-    slice.settle(&mut driver);
-    instruct(&*slice.domain, "Add the tests first");
-    let group = driver.worker.host_group().unwrap();
-    let hosts = slice.hosts.model().hosts_of(TASK).len();
-    let (replacing, replacement) = channel();
-    let (go, gone) = channel::<()>();
-    slice.domain.before_replacement(move || {
-        replacing.send(()).unwrap();
-        gone.recv().unwrap();
-    });
-    slice.hosts.kill(group);
-    slice.domain.add_sdk_owner(Owner::spawn(driver));
-    tokio::task::block_in_place(|| replacement.recv()).expect("the owner never replaced its ended host");
-    slice.run(&user(), "cancel-while-replaced", Command::CancelTask { task_id: TASK.into(), reason: None });
-    go.send(()).unwrap();
-    closes_with_no_new_host(&slice, hosts).await;
 }
 
 // No host to stop: the task ends as one whose host ended, and no Claude starts just to end it.

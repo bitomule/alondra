@@ -2607,7 +2607,7 @@ truth = ["sqlite:task_closings"]
   failure (`crates/domain-model/src/crash_report.rs::task_failure`) until the task is reopened. Tests:
   `a_takeover_whose_task_is_cancelled_while_it_waits_its_turn_starts_no_host`,
   `a_takeover_whose_task_is_cancelled_after_it_reserved_its_owner_starts_no_host` and
-  `an_owner_whose_task_is_cancelled_as_it_replaces_its_ended_host_starts_no_other` (`crates/engine-sdk/src/sdk_owner/release_tests.rs`).
+  `an_owner_whose_task_is_cancelled_as_it_replaces_its_ended_host_starts_no_other` (`crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs`).
 
 ### Timers that act on state outside `obligation_policy`
 
