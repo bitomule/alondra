@@ -4898,7 +4898,7 @@ fn guards_refuse_what_the_commands_refuse() {
         authorization_id: authorization.into(), presentation_id: "d".into(), pr_id: "pr".into(),
         expected_head: head.into(), method, despite_pending_message: false,
     };
-    let commands = vec![
+    let mut commands = vec![
         Command::SnoozeCard { interaction_id: "d".into(), until: 200, now: 100 },
         Command::SnoozeCard { interaction_id: "d".into(), until: 100, now: 100 },
         Command::SnoozeCard { interaction_id: "missing".into(), until: 200, now: 100 },
@@ -4996,7 +4996,7 @@ fn guards_refuse_what_the_commands_refuse() {
     ] }).unwrap();
     let mut waiting_mcp = mcp.clone();
     exec(&mut waiting_mcp, Actor::Agent { agent_id: "s".into() }, Command::WaitForMcp { task_id: "sdk".into(), server: "linear".into() }).unwrap();
-    let commands: Vec<Command> = commands.into_iter().chain([
+    commands.append(&mut vec![
         Command::BeginAccountLogin { account: alondra_core::accounts::AccountKey::native(Provider::Codex), attempt: "attempt".into(), started_at: 0 },
         Command::BeginAccountLogin { account: alondra_core::accounts::AccountKey::new(Provider::Codex, alondra_core::accounts::AccountId::parse("missing").unwrap()), attempt: "attempt".into(), started_at: 0 },
         Command::CancelAccountLogin { account: alondra_core::accounts::AccountKey::native(Provider::Codex), attempt: "stale".into() },
@@ -5010,7 +5010,7 @@ fn guards_refuse_what_the_commands_refuse() {
         Command::ReportFailure { task_id: "sdk".into() },
         Command::ReportFailure { task_id: "t".into() },
         Command::ReportFailure { task_id: "missing".into() },
-    ]).collect();
+    ]);
     use alondra_core::accounts::{AccountBilling, AccountChange, AccountId, AccountState, AccountStatus, Policy, Provider};
     let account = |id: &str, state| AccountStatus { antigravity: None,
         provider: Provider::Claude, id: AccountId::parse(id).unwrap(), name: id.into(), state, native_identity: None, email: None, plan: Some("max".into()),
@@ -5029,7 +5029,7 @@ fn guards_refuse_what_the_commands_refuse() {
     ], reserve: alondra_core::usage::default_reserve() }).unwrap();
     let id = |text: &str| AccountId::parse(text).unwrap();
     let change = |change| Command::ChangeAccounts { provider: Provider::Claude, change };
-    let commands: Vec<Command> = commands.into_iter().chain([
+    commands.append(&mut vec![
         change(AccountChange::Disable { account: id("default") }),
         change(AccountChange::Disable { account: id("work") }),
         change(AccountChange::Disable { account: id("old") }),
@@ -5056,17 +5056,17 @@ fn guards_refuse_what_the_commands_refuse() {
         change(AccountChange::Add { antigravity: None, name: "WORK".into() }),
         change(AccountChange::Add { antigravity: None, name: " ".into() }),
         Command::ChangeAccounts { provider: Provider::Codex, change: AccountChange::Add { antigravity: None, name: "Side".into() } },
-    ]).collect();
+    ]);
     let mut proposing = fixture();
     let mut proposal = crate::CardSpec::delivery("Approve the plan", &text(), true);
     proposal.plan = Some("- [ ] Build it\n".into());
     exec(&mut proposing, agent(), Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "t".into(),
         interaction_id: "p".into(), body: "Report".into(), targets: text(), is_final: true, nothing_to_review: false, card: proposal }).unwrap();
-    let commands: Vec<Command> = commands.into_iter().chain([
+    commands.append(&mut vec![
         Command::AcceptDelivery { presentation_id: "p".into(), targets: text() },
         Command::DecideProposedPlan { presentation_id: "p".into(), targets: text(), choice: PlanChoice::Implement },
         Command::DecideProposedPlan { presentation_id: "p".into(), targets: text(), choice: PlanChoice::Archive },
-    ]).collect();
+    ]);
     let mut snoozed = presented.clone();
     exec(&mut snoozed, user(), Command::SnoozeCard { interaction_id: "d".into(), until: 200, now: 100 }).unwrap();
     let (mut allowed, mut refusals) = (0, BTreeSet::new());

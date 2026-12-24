@@ -998,7 +998,7 @@ fn the_wait_of_a_turn_codex_cut_and_its_counts_survive_a_restart() {
         model: None, account: None, leaves_limit: None,
     });
     let running = |store: &mut DomainStore, turn: &str| {
-        let input = store.load().unwrap().lifecycle_of(&"task-1".into()).unwrap().pending_inputs()[0].clone();
+        let input = store.load().unwrap().lifecycle_of(&"task-1".into()).unwrap().pending_inputs()[0].as_str().into();
         execute(store, &Actor::System, turn, Command::RecordRuntimeFacts { task_id: "task-1".into(), generation: 1, facts: vec![
             alondra_domain_model::RuntimeObservation::ResourceAvailable, alondra_domain_model::RuntimeObservation::TurnStarted { turn: turn.into(), input } ] });
     };
