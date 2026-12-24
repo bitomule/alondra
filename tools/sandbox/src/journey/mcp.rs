@@ -89,7 +89,17 @@ fn sign_in_card(report: &mut Report, user: &User, server: &str, waiting: usize) 
 
 fn connect(report: &mut Report, user: &User, card: &str) -> Result<String> {
     report.step("Connect opens the sign-in on a waiting node and hands back its page", || {
-        let (status, body) = user.send("POST", &format!("/mcp-sign-ins/{card}/connect"), Some(json!({})))?;
+        // A node that rests takes its host back first: while Claude is still opening the sign-in,
+        // the Mac says so and Connect asks again, as the apps do.
+        let mut asks = 0;
+        let (status, body) = loop {
+            let (status, body) = user.send("POST", &format!("/mcp-sign-ins/{card}/connect"), Some(json!({})))?;
+            asks += 1;
+            if status != 200 || body["opening"] != json!(true) || asks >= 12 {
+                break (status, body);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        };
         if status != 200 || body["returns_to_claude"] != json!(true) || !body["port"].is_u64() {
             bail!("connect answered {status}: {body}");
         }
@@ -274,6 +284,31 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Ok(((again && forgotten).then_some(()), format!("forgotten {forgotten}: {files:?}")))
         })?;
         report.snapshot("mcp-servers-signed-out", &user.view("mcp_servers")?)
+    });
+    report.case("M6", "A node that rests opens the sign-in when Connect wakes it, and its Claude still takes the browser's return long after a resting host closes", |report| {
+        request(report, fakes, &user, &task_script("req-m6", "t-m6", "List the shared files nobody opened"), "List the shared files nobody opened")?;
+        let node = launched(report, fakes, "t-m6")?;
+        waits(report, fakes, &node, "the node waits for files", "t-m6", "files")?;
+        report.step("the node ends its turn while it waits", || {
+            crate::fake::native::order(fakes, &node, &crate::fake::native::Order { steps: vec![], end_turn: true }).map(drop)
+        })?;
+        wait(report, "the node rests and its host closes", || {
+            let session = fakes.session_of("t-m6")?.context("no session")?;
+            Ok(((!session.alive()).then_some(()), format!("{:?}, alive {}", session.state, session.alive())))
+        })?;
+        let (card, _) = sign_in_card(report, &user, "files", 1)?;
+        let page = connect(report, &user, &card)?;
+        report.step("the user signs in at the provider for longer than a resting host stays open", || {
+            std::thread::sleep(std::time::Duration::from_secs(10));
+            Ok(())
+        })?;
+        let back = report.step("the provider's page sends the browser back to Claude on this Mac", || browse(&page)?.1.context("no way back"))?;
+        report.step("Claude's listener is still there and takes the return", || match browse(&back) {
+            Ok((200, _)) => Ok(()),
+            Ok((status, _)) => bail!("the return answered {status}"),
+            Err(error) => bail!("nothing took the return: {error}"),
+        })?;
+        went_on(report, fakes, &[&node], "files is connected")
     });
     report.case("M5", "Settings checks the MCP servers of a project no node runs in, through the SDK host and without a turn", |report| {
         let root = sandbox.dir.join("mcp-projects");

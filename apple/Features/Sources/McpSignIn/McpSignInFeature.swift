@@ -9,7 +9,9 @@ import Foundation
 /// Mac for the sign-in page and opens it; the browser then comes back to `localhost:<port>`.
 /// On the daemon's Mac that is Claude's own listener; anywhere else this device listens on that
 /// port, or the user pastes the address of the page that did not load. Either way the address goes
-/// to the Mac and is never kept here: not in a draft, a journal or a log.
+/// to the Mac and is never kept here: not in a draft, a journal or a log. A node that rests takes
+/// its host back to open the sign-in, which may outlast one reply: while the Mac says Claude is
+/// still opening it, Connect asks again.
 @Reducer
 public struct McpSignInFeature: Sendable {
     public init() {}
@@ -76,7 +78,13 @@ public struct McpSignInFeature: Sendable {
         }
     }
 
+    /// How many times Connect asks while Claude is still opening the sign-in. The Mac holds each ask
+    /// up to 12 s for Claude's answer, so together they outlast the two minutes a node that rested
+    /// may take to open its session again.
+    static let asks = 12
+
     @Dependency(\.mcpSignIn) var client
+    @Dependency(\.continuousClock) var clock
     @Dependency(\.viewsClient) var viewsClient
     @Dependency(\.dismiss) var dismiss
     private enum CancelID { case page, settled }
@@ -100,6 +108,9 @@ public struct McpSignInFeature: Sendable {
                 return .none
             case .connectAnswered(.connected?, nil):
                 return signedIn(state)
+            case .connectAnswered(.opening?, nil):
+                state.phase = .failed(.noNode)
+                return .none
             case let .connectAnswered(.browser(url, port)?, nil):
                 state.page = url
                 state.port = port
@@ -166,9 +177,16 @@ public struct McpSignInFeature: Sendable {
         state.pasted = ""
         state.pasteRefused = false
         let card = state.card
-        return .concatenate(.cancel(id: CancelID.page), .run { [client] send in
-            do { await send(.connectAnswered(try await client.connect(card), nil)) }
-            catch { await send(.connectAnswered(nil, Self.failure(of: error, opening: true))) }
+        return .concatenate(.cancel(id: CancelID.page), .run { [client, clock] send in
+            do {
+                var page = try await client.connect(card)
+                for _ in 1..<Self.asks where page == .opening {
+                    try await clock.sleep(for: .seconds(1))
+                    page = try await client.connect(card)
+                }
+                await send(.connectAnswered(page, nil))
+            } catch is CancellationError {
+            } catch { await send(.connectAnswered(nil, Self.failure(of: error, opening: true))) }
         })
     }
 

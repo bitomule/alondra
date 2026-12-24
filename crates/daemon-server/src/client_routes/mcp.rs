@@ -72,6 +72,7 @@ impl Client {
                     Reply::ok(json!({"server": server, "url": url, "returns_to_claude": port.is_some(), "port": port}))
                 }
                 Ok(Opened::Connected { server }) => Reply::ok(json!({"server": server, "connected": true})),
+                Ok(Opened::Opening { server }) => Reply::ok(json!({"server": server, "opening": true})),
                 Err(error) => Reply::error(error),
             },
             Step::Reconnect => match self.api.mcp.reconnect(&*self.domain, &target) {

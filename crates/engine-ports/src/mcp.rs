@@ -71,6 +71,9 @@ pub enum Opened {
     Browser { server: String, url: String, port: Option<u16> },
     /// Claude's stored sign-in works: nothing to do in a browser.
     Connected { server: String },
+    /// Claude is still opening the sign-in: a node that rested starts its host and its Claude first.
+    /// Connect again gives its page as soon as Claude opened it, without asking Claude again.
+    Opening { server: String },
 }
 
 /// What Connect, Reconnect and Sign out act on: the card the tasks that wait for a server wait

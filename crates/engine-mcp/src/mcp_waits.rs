@@ -17,8 +17,16 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// How long Claude may take to open a sign-in or say how its servers are.
-const ANSWER: Duration = Duration::from_secs(20);
+/// How long Connect waits for Claude to open a sign-in or say how its servers are, before it
+/// answers that Claude is still opening it. The apps give up on a reply after 20 s over a direct or
+/// an iroh connection, so the answer comes well before.
+const ANSWER: Duration = Duration::from_secs(12);
+/// Tests wait less for an answer that never comes.
+const ANSWER_UNDER_TEST: Duration = Duration::from_secs(2);
+/// How long a sign-in Claude was asked to open counts as being opened: a node that rested takes its
+/// host back and resumes its session first, which a loaded Mac makes slow (the SDK owner gives a
+/// host as long to open its session). Past it, Connect asks Claude again.
+const OPENING: Duration = Duration::from_secs(120);
 /// How often an open sign-in's listener is looked at.
 const LISTENER: Duration = Duration::from_secs(2);
 /// Claude keeps what it read of its stored sign-ins this long: a reconnect inside it may read the
@@ -104,7 +112,7 @@ fn browser(server: &str, open: &OpenSignIn) -> Opened {
 /// Waits until `outcome` says something of the domain, for at most `ANSWER`.
 async fn answered<T>(domain: &dyn Runtime, mut outcome: impl FnMut(&DomainState) -> Option<T>) -> Option<T> {
     let mut changes = domain.subscribe();
-    let deadline = clock::instant() + ANSWER;
+    let deadline = clock::instant() + if alondra_foundation::under_test() { ANSWER_UNDER_TEST } else { ANSWER };
     loop {
         if let Some(answer) = outcome(domain.read().state()) {
             return Some(answer);
@@ -155,15 +163,69 @@ fn live(state: &DomainState, task: &TaskId) -> bool {
     state.lifecycle_of(task).is_ok_and(|lifecycle| !lifecycle.host_released())
 }
 
-/// Connect: the open sign-in of a waiting node whose Claude still waits for it, or a new one on
-/// the node of the oldest waiting task that can open it. A node that has not said how its
-/// servers are since the daemon started is asked first. A connector of the user's account is
-/// signed in to on the provider's website: a node whose host runs gives the page that signs in
+/// The sign-ins Claude was asked to open and has not answered yet: the task whose node was asked,
+/// the server, the revision that asked and when. A Connect while one is being opened waits for it
+/// instead of asking Claude again.
+#[derive(Default)]
+pub struct Openings(Mutex<HashMap<(TaskId, String), (u64, clock::Instant)>>);
+
+impl Openings {
+    fn begin(&self, task: &TaskId, server: &str, since: u64) {
+        self.0.lock_or_recover("the MCP sign-ins being opened").insert((task.clone(), server.into()), (since, clock::instant()));
+    }
+
+    fn end(&self, task: &TaskId, server: &str) {
+        self.0.lock_or_recover("the MCP sign-ins being opened").remove(&(task.clone(), server.into()));
+    }
+
+    /// The sign-in to `server` one of `tasks`' nodes is still opening, and the revision that asked.
+    fn pending(&self, tasks: &[TaskId], server: &str) -> Option<(TaskId, u64)> {
+        let mut openings = self.0.lock_or_recover("the MCP sign-ins being opened");
+        let now = clock::instant();
+        openings.retain(|_, (_, at)| now.saturating_duration_since(*at) < OPENING);
+        tasks.iter().find_map(|task| openings.get(&(task.clone(), server.into())).map(|(since, _)| (task.clone(), *since)))
+    }
+}
+
+crate::extension!(Openings);
+
+trait OpeningsOf {
+    fn mcp_openings(&self) -> &Openings;
+}
+
+impl<R: alondra_engine_ports::Runtime + ?Sized> OpeningsOf for R {
+    fn mcp_openings(&self) -> &Openings {
+        alondra_engine_ports::extension(self.as_runtime())
+    }
+}
+
+/// Waits for how the sign-in `task`'s node was asked to open at revision `since` goes on. While
+/// Claude has not answered, Connect says so and the sign-in stays being opened; `page`, the
+/// provider's page of connectors, stands for one Claude could not open.
+async fn settle(domain: &dyn Runtime, target: &Target, task: &TaskId, key: &McpServerKey, since: u64, page: Option<&'static str>) -> Result<Opened, DomainError> {
+    let name = key.name.clone();
+    let opened = answered(domain, |state| opened(state, target, task, key, since)).await;
+    if opened.is_some() || page.is_some() {
+        domain.mcp_openings().end(task, &name);
+    }
+    match (opened, page) {
+        (Some(Ok(opened)), _) => Ok(opened),
+        (_, Some(url)) => Ok(Opened::Browser { server: name, url: url.into(), port: None }),
+        (Some(Err(error)), None) => Err(error),
+        (None, None) => Ok(Opened::Opening { server: name }),
+    }
+}
+
+/// Connect: the open sign-in of a waiting node whose Claude still waits for it, the one a node is
+/// still opening, or a new one on the node of the oldest waiting task that can open it. A node
+/// that rests takes its host back to open it, which may outlast a reply: Connect then says Claude
+/// is still opening it, and the next Connect waits for that same sign-in. A node that has not said
+/// how its servers are since the daemon started is asked first. A connector of the user's account
+/// is signed in to on the provider's website: a node whose host runs gives the page that signs in
 /// to it, and when none can at once the provider's page of connectors stands for it, so Connect
 /// never waits for a resting node to start or for the daemon to learn its servers again.
 pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target) -> Result<Opened, DomainError> {
     let mut name = String::new();
-    let mut page = None;
     for asked in [false, true] {
         let snapshot = domain.read();
         let state = snapshot.state();
@@ -177,18 +239,17 @@ pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target
                 return Ok(browser(&name, open));
             }
         }
-        page = connectors_page(domain, state, target, &key, &waiting);
+        let page = connectors_page(domain, state, target, &key, &waiting);
+        if let Some((task, since)) = domain.mcp_openings().pending(&waiting, &name) {
+            drop(snapshot);
+            return settle(domain, target, &task, &key, since, page).await;
+        }
         let start = |task: &TaskId| Command::StartMcpSignIn { task_id: task.clone(), server: name.clone() };
         if let Some(task) = waiting.iter().find(|task| allowed(state, start(task)) && (page.is_none() || live(state, task))).cloned() {
             drop(snapshot);
             let since = system(domain, start(&task))?;
-            let opened = answered(domain, |state| opened(state, target, &task, &key, since)).await;
-            return match (opened, page) {
-                (Some(Ok(opened)), _) => Ok(opened),
-                (_, Some(url)) => Ok(Opened::Browser { server: name, url: url.into(), port: None }),
-                (Some(Err(error)), None) => Err(error),
-                (None, None) => Err(DomainError::new("unavailable", format!("Claude did not open the sign-in to {name}: press Connect again"))),
-            };
+            domain.mcp_openings().begin(&task, &name, since);
+            return settle(domain, target, &task, &key, since, page).await;
         }
         if let Some(url) = page {
             return Ok(Opened::Browser { server: name, url: url.into(), port: None });
@@ -392,7 +453,11 @@ pub async fn run(domain: Arc<dyn Runtime>) {
         for (sign_in, port) in &open {
             if !ended.contains(sign_in) && !domain.ports().sign_in_returns().listening(*port) {
                 ended.insert(sign_in.clone());
-                over.push(sign_in.clone());
+                // A listener that closed with its host was cut, not answered: no node owes a
+                // reconnect for it, and a resting node is not woken for nothing.
+                if live(state, &sign_in.0) {
+                    over.push(sign_in.clone());
+                }
             }
         }
         ended.retain(|sign_in| still.contains(sign_in));

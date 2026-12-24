@@ -188,11 +188,41 @@ final class McpSignInFeatureTests: XCTestCase {
         }
     }
 
+    /// 24 Dec: Connect woke a node that rested, and its first press did nothing: Claude took longer to
+    /// open the sign-in than one reply waits. The Mac says Claude is still opening it, and Connect
+    /// asks again until it has the page.
+    @MainActor
+    func testConnectAsksAgainWhileClaudeIsStillOpeningTheSignIn() async {
+        let asked = LockIsolated(0)
+        let store = TestStore(initialState: McpSignInFeature.State(card: card, server: "linear")) { McpSignInFeature() } withDependencies: {
+            $0.mcpSignIn.connect = { [page] _ in asked.withValue { $0 += 1; return $0 < 3 ? .opening : .browser(url: page, port: 53682) } }
+            $0.mcpSignIn.open = { _, _ in AsyncStream { $0.finish() } }
+            $0.viewsClient.observe = { _ in AsyncThrowingStream { _ in } }
+            $0.continuousClock = ImmediateClock()
+        }
+        store.exhaustivity = .off
+        let appeared = await store.send(.appeared)
+        await store.receive(\.connectAnswered) { $0.phase = .signingIn(.paste) }
+        await appeared.cancel()
+        XCTAssertEqual(asked.value, 3, "it asked until Claude had opened the sign-in")
+
+        let stalled = TestStore(initialState: McpSignInFeature.State(card: card, server: "linear")) { McpSignInFeature() } withDependencies: {
+            $0.mcpSignIn.connect = { _ in .opening }
+            $0.viewsClient.observe = { _ in AsyncThrowingStream { _ in } }
+            $0.continuousClock = ImmediateClock()
+        }
+        stalled.exhaustivity = .off
+        let waited = await stalled.send(.appeared)
+        await stalled.receive(\.connectAnswered) { $0.phase = .failed(.noNode) }
+        await waited.cancel()
+    }
+
     func testTheDaemonsReplyOpensOnlyHttpsOrThisDevicesLocalhost() {
         let reply = { (object: [String: Any]) in McpSignInPage(daemonReply: try! JSONSerialization.data(withJSONObject: object)) }
         XCTAssertEqual(reply(["url": page.absoluteString, "returns_to_claude": true, "port": 53682]), .browser(url: page, port: 53682))
         XCTAssertEqual(reply(["url": "https://claude.ai/x", "returns_to_claude": false]), .browser(url: URL(string: "https://claude.ai/x")!, port: nil))
         XCTAssertEqual(reply(["server": "linear", "connected": true]), .connected)
+        XCTAssertEqual(reply(["server": "linear", "opening": true]), .opening)
         XCTAssertNil(reply(["url": "http://evil.example.com/", "returns_to_claude": true, "port": 53682]))
         XCTAssertNil(reply(["url": "javascript:alert(1)", "returns_to_claude": true, "port": 53682]))
         XCTAssertNil(reply(["url": page.absoluteString, "returns_to_claude": true]), "a return to Claude says where")
