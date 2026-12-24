@@ -16,8 +16,7 @@ use super::{PATIENCE, User, steps::*, user::{collect, mentions}};
 use crate::{
     fake::{
         Fakes,
-        native::{REFUSE, Session},
-        node::rfc3339,
+        native::{REFUSE, Session, rfc3339},
         script::Step,
         write_json,
     },

@@ -25,7 +25,7 @@ use std::{path::PathBuf, time::Duration};
 use anyhow::{Context, Result, bail};
 
 use crate::{
-    fake::{self, Fakes},
+    fake::Fakes,
     sandbox::Sandbox,
 };
 pub(crate) use local::pair_terminal;
@@ -109,7 +109,7 @@ fn cancel_open_tasks(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) -> R
         }
     }
     steps::wait(report, "no node works", || {
-        let working: Vec<String> = fakes.all_nodes()?.into_iter().filter(|node| node.state == fake::node::State::Running).map(|node| node.short).collect();
+        let working: Vec<String> = fakes.all_sessions()?.into_iter().filter(|session| session.running()).map(|session| session.short).collect();
         Ok((working.is_empty().then_some(()), format!("still running: {working:?}")))
     })
 }

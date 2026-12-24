@@ -13,7 +13,6 @@ use alondra_engine_ports::Runtime;
 use crate::engine::EngineOf as _;
 use alondra_engine_ports::sdk::{SessionStart, StartKind};
 use crate::account_move::MovesOf as _;
-use alondra_engine_kernel_api::bg_sessions::HandoversOf as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use crate::locks::Poisonable as _;
@@ -611,8 +610,6 @@ fn native_recovery_status(domain: &dyn Runtime, backend: &SdkBackend, task: &Tas
 
 /// The existing Claude session an SDK execution continues instead of starting one.
 pub enum Continuation {
-    /// A `claude --bg` node's: its id is the session.
-    Node(AgentId),
     Native { session: String },
     /// The task's own, which its execution on another account takes past `card`, the usage limit
     /// of the account it leaves, as the task's move `number`.
@@ -623,7 +620,6 @@ pub enum Continuation {
 impl Continuation {
     fn session(&self) -> Option<&str> {
         match self {
-            Self::Node(node) => Some(&node.0),
             Self::Native { session } => Some(session),
             Self::Moved { session, .. } => Some(session),
             Self::Transition { .. } => None,
@@ -763,7 +759,6 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
             let text = if matches!(continuation,Some(Continuation::Transition { .. })) { owner.transition_launch_text(&launch.task,&launch.prompt)? } else { launch.prompt.clone() };
             let admitted = owner.launch(&launch.task, &text, &launch.directory, &binding, &mut worker)?;
             match &continuation {
-                Some(Continuation::Node(node)) => owner.record_sdk_admitted(node, &launch.task, &agent)?,
                 Some(Continuation::Moved { number, .. }) => owner.record_move_admitted(&launch.task, *number, &agent)?,
                 Some(Continuation::Transition { id }) => owner.admit_provider_transition(id, &admitted)?,
                 Some(Continuation::Native { .. }) | None => {}
@@ -774,7 +769,6 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
         .map_err(failed("admitting the execution"))?;
     unadmitted.admitted();
     if match &continuation {
-        Some(Continuation::Node(_)) => *domain.handovers().crash_after.lock_or_recover("the handover's crash point") == Some(crate::domain_store::HandoverStep::SdkAdmitted),
         Some(Continuation::Moved { .. }) => *domain.moves().crash_after.lock_or_recover("the account move's crash point") == Some(crate::domain_store::AccountMoveStep::Admitted),
         None => *domain.moves().crash_after.lock_or_recover("the account move's crash point") == Some(crate::domain_store::AccountMoveStep::Admitted),
         Some(Continuation::Transition { .. }) | Some(Continuation::Native { .. }) => false,

@@ -1024,7 +1024,7 @@ generate `DependenciesLanded`.
 #### F-LIFE-2 · Reopening a task whose SDK node the user left open creates a `claude --bg` execution nobody runs
 **Class**: CONFIRMED in the domain (the part of the engine that leaves the task idle is H-LIFE-4) · **Severity**: S2 (the task stays "Delivering message" with no host accepting its facts; cancelling it is the way out) · **Probability**: low (needs "Leave it open" on the closing card and then `ReopenTask`) · **Overlap**: none in the plans of related work or in issues. `git log -S` of that line: no changes since #297. The evidence is new.
 **Status**: still holds at `3fc0370ea`. #536's `reopen_requests_with_open_tasks` does not reach it: `ReopenTask` still requires the request to be open (`reopen_guard`, `crates/domain-model/src/guards.rs::reopen_guard`), so the request is never closed at that point. Refreshed refs at `3fc0370ea`: `ReopenTask` `crates/domain-rules/src/rules.rs::apply` (kept node and synthetic execution `apply`), host stamp `claude-bg` `crates/domain-model/src/lifecycle.rs::control_of`, `current_sdk` `current_sdk`.
-- **Invalid state/transition and broken invariant**: "No node runs on `claude --bg` any more" (`crates/engine-sdk/src/bg_handover.rs`): the domain still admits new `claude --bg` executions, and does so on a node that runs through the SDK, so the task's current execution and the node's real host diverge.
+- **Invalid state/transition and broken invariant**: every node runs through the Agent SDK host: the domain still admits new `claude --bg` executions, and does so on a node that runs through the SDK, so the task's current execution and the node's real host diverge.
 - **Evidence**:
   1. The closer records `NodeEnd::KeptByUser` when the user chooses to leave the node (`crates/engine-sdk/src/task_closer.rs::close_one`); neither that path nor `crates/daemon-engine/src/cleanup.rs::closed_task_worktrees` closes the session, so `agents[a].phase` stays `ThroughSdk` (alive).
   2. `ReopenTask` (`crates/domain-rules/src/rules.rs::apply`): `released` is false (node alive and no other task), `node_gone` only looks at `Closed|Gone`, so `kept = Some(a)` and `Admitted{node: a, execution: None}` + `ResourceAvailable` is decided.
@@ -1052,7 +1052,7 @@ Missing to confirm: a real sequence in which the delivery is settled (accepted o
 `from_lifecycle` (`crates/engine-ports/src/live_view.rs::from_lifecycle`) translates every `LiveState::Working(_)`, including `Working(Alondra(Answering|Starting|Delivering|Waking|Merging|Finishing))`, into `NodeState::Working`/`Busy`, while `Situation` reads it as waiting (`crates/domain-model/src/situation.rs::of_live`) and the doc says an Alondra step "is not work". Missing: confirm which screen shows the `/runtime` node state today (the Fleet screen is being retired). S3.
 
 #### H-LIFE-4 · The task of F-LIFE-2 does not leave "Delivering" by itself
-Missing: confirm in the engine that no loop picks up a `claude-bg` execution in `InputPending` of a `ThroughSdk` node (gate: `passes_gate_in` requires `admitted_through_sdk`; `obligation_watch`: `Requeue` only if `hosts().owns(agent)`; `bg_handover` only advances handovers already recorded, `crates/engine-sdk/src/bg_handover.rs::tick`).
+Missing: confirm in the engine that no loop picks up a `claude-bg` execution in `InputPending` of a `ThroughSdk` node (gate: `passes_gate_in` requires `admitted_through_sdk`; `obligation_watch`: `Requeue` only if `hosts().owns(agent)`).
 **Status: CONFIRMED, then fixed with F-LIFE-2** (#552). `engine-sdk` `auto_launch::tests::a_task_reopened_with_its_node_kept_by_the_user_gets_a_new_execution_that_resumes_its_session` runs the real automatic-launch pass and the gate twice after the reopen. With the `ReopenTask` fix reverted, no loop starts anything: after both passes the task still has the kept node and its `claude-bg` execution, and the test fails on that host (`left: "claude-bg"`). With the fix, the gate starts a new SDK execution (generation 2) that resumes the original session.
 
 ### Docs that differ from the code
@@ -2069,10 +2069,9 @@ Scope: the engine that drives nodes, audited at commit `1567967b9`. Read end to 
 `crates/engine-admission/src/admission.rs`, `pauses.rs`, `engine-ports/src/admission.rs`;
 `crates/engine-sdk/src/sdk_owner.rs` (take/adopt, `Owner`, `Owners`, `retake`/`take_again`, `take_all`,
 `launch_admitted`, `start_bound`), `account_move.rs`, `provider_transition.rs` (phases and `advance`),
-`ended_hosts.rs`, parts of `host_folders.rs`, `task_closer.rs` (`close_sdk_node`), `bg_handover.rs`
-(`admit`/`finish`), `auto_launch.rs` (admission step); `crates/daemon-engine/src/obligation_watch.rs`,
+`ended_hosts.rs`, parts of `host_folders.rs`, `task_closer.rs` (`close_sdk_node`), `auto_launch.rs` (admission step); `crates/daemon-engine/src/obligation_watch.rs`,
 `usage_pause.rs` (parts), `node_close.rs`, `gate.rs`, `wiring.rs` (`AdmissionEngine`), `start_failures.rs`.
-Second pass: `machine_watch.rs`, `disk_peaks.rs`, `launches.rs`, `bg_sessions.rs` (M-ENGINE-11..17), and
+Second pass: `machine_watch.rs`, `disk_peaks.rs`, `launches.rs` (M-ENGINE-11..17), and
 `engine-live`, `engine-kernel/domain_runtime*`, `domain_transport.rs` (M-ENGINE-18..27). H-ENGINE-1 was
 confirmed and is now F-ENGINE-12. The overlap of each finding was checked against the related-coverage notes
 and the open-issues list.
@@ -2187,7 +2186,7 @@ truth = ["derived"]
   `crates/domain-model/src/node_machine.rs::node_next`, `crates/domain-rules/src/node_machine.rs::move_node`). The gate translates with `hand_pauses`
   (`crates/engine-admission/src/admission.rs::hand_pauses`).
 - **States**:
-  - `Memory` (legacy only), `Declared`, `Usage` (`--bg` nodes only), `ByUser`, `ApiError`, `Disk`;
+  - `Memory` (legacy only), `Declared`, `Usage` (legacy only), `ByUser`, `ApiError`, `Disk`;
   - cleanup `Pending → Done`, `TERMINATE_AFTER` after the pause began, on a node that does not run through the Agent
     SDK (`crates/engine-admission/src/pauses.rs::clean_up`); nothing is signalled any more. `Terminated` is only read back from an older daemon's state;
   - extras in the gate: `released`, `resumed[session]` and `owed[session]`.
@@ -2289,7 +2288,7 @@ truth = ["memory", "sqlite:provider_execution_owners"]
     `end_and_claim_unowned_host` and `adopt_for_transition`;
   - `take_all` (`crates/domain-model/src/lifecycle.rs`) and `adopt_all`;
   - the `Owner` itself with `replace_ended_host` (`crates/domain-model/src/lifecycle.rs`);
-  - `account_move::admit/finish`, `bg_handover::admit/finish` and `provider_transition::{start_target, advance}`.
+  - `account_move::admit/finish` and `provider_transition::{start_target, advance}`.
 - **Exclusion guards**:
   - `unowned()` (`crates/domain-model/src/lifecycle.rs`), which only the retake paths consult (`to_take`, `retake_waiting_for_space`,
     `wake_released`);
@@ -2640,8 +2639,8 @@ truth = ["memory"]
   signed-in subscription account is out of usage; every probe pass (`usage_probe::hold`) derives it again from the
   domain's accounts and readings, and a change of it is announced again. It only picks what the app and the notice
   say: either wait ends on the same facts.
-- **Persistence and restart**: rebuilt with `usage_probe`. The gate's `Reason::Usage` pauses are only created for
-  `--bg` nodes (`wake_nodes`); SDK nodes wait on `ClaudeHeld` cards of the domain, which belong to another audit (described as M-ENGINE-28 since #540).
+- **Persistence and restart**: rebuilt with `usage_probe`. No `Reason::Usage` pause of the gate is created
+  any more (one an older daemon left still ends once usage is clear); nodes wait on `ClaudeHeld` cards of the domain, which belong to another audit (described as M-ENGINE-28 since #540).
 - **Jitter**: a pause the user did not choose resumes up to `JITTER_MAX_MS` (45 s) after its reset, at random
   (`jitter`, `usage_pause.rs`). Under `bazel test` it is half that range, so a scenario that lets the reset pass
   sees the same instants on every run. It only paces the resume; no state depends on it.
@@ -2656,7 +2655,7 @@ truth = ["sqlite:task_closings"]
 
 - **Kind**: implicit. **Defined in**: the `TaskClosing` row (`attempts`, `next_attempt`, `rm_started_at`,
   `attempted_cleaned_at`, `since`) plus `due()` (`crates/engine-sdk/src/task_closer.rs::due`) and `close_sdk_node` (`close_sdk_node`).
-- **Deadlines outside the policy**: `Timing.wait` (cleanup wait, only for nodes of `claude --bg`), `RETRY` = 5 min
+- **Deadlines outside the policy**: `Timing.wait` (cleanup wait, only for a node outside the Agent SDK), `RETRY` = 5 min
   and `MAX_FAILURES` = 3, which ends in a card. An SDK node asked to clean up closes when it confirms, when the user
   ends its work after the merge, when its folder is gone or no host can start for it (M-LIFE-23), or when the turn the request started ends at rest
   (`wrap_up.cleanup_turn == Rested`, M-LIFE-10), or while a pause of Alondra's own holds the request from it
@@ -2708,7 +2707,7 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 | idle_release 2 min | `idle_release.rs` | Closes the host of an idle node (documented in admission.md) |
 | `UNKNOWN_RESET_WAIT_MS` 30 min | `crates/daemon-engine/src/usage_pause.rs::UNKNOWN_RESET_WAIT_MS`, `crates/daemon-engine/src/usage_pause.rs::legacy_account_retry_ready` | An exhausted window with no reset time stops blocking |
 | `TERMINATE_AFTER` | `crates/engine-admission/src/pauses.rs::TERMINATE_AFTER` | Marks done the cleanup of a pause of a node outside the Agent SDK; it signals nothing |
-| `Timing.wait`, `RETRY` | `crates/engine-sdk/src/task_closer.rs::RETRY` | Forced close of a `claude --bg` node after the cleanup wait; an SDK node closes on the rest of its turn after the request instead (M-LIFE-10) |
+| `Timing.wait`, `RETRY` | `crates/engine-sdk/src/task_closer.rs::RETRY` | Forced close of a node outside the Agent SDK after the cleanup wait; an SDK node closes on the rest of its turn after the request instead (M-LIFE-10) |
 | `INTERRUPT_GRACE` 10 s | `sdk_owner.rs` (`settle_interrupt`) | How long the owner waits for a host asked to interrupt its turn and stop to close, reading its interrupted result, before killing it |
 | GitHub's own time to resume (`x-ratelimit-reset` from its `Date`, or `retry-after`) | `engine-ports/src/github_limit.rs` (`RateLimit::of`) | Holds the `gh` calls of the refused budget (every `gh` for a secondary limit) until the time the refusal named, and wakes the PR watcher then (M-GH-15). A time GitHub gives, not one Alondra decides |
 | `UNTIMED_FIRST_WAIT` 60 s doubled up to `UNTIMED_LONGEST_WAIT` 16 min | `engine-ports/src/github_limit.rs` (`GithubPause::refused`) | Holds the `gh` calls of a limit that names no time (every `gh` for a secondary one, the refused budget's for one `gh` reports only in words), as GitHub's guidance asks (M-GH-15) |
@@ -2724,11 +2723,9 @@ At `3fc0370ea` the `sdk_owner.rs` rows above read: `opening_deadline` `dispatch`
 minutes before a resting task's prompt cache expired and was not listed here (M-ENGINE-25).
 
 Second-pass coverage A (M-ENGINE-11..17): `crates/engine-admission/src/machine_watch.rs` (code, 1-1068, and the tests
-that fix the design), `crates/engine-admission/src/disk_peaks.rs`, `crates/engine-kernel-api/src/launches.rs`,
-`crates/engine-kernel-api/src/bg_sessions.rs`. Followed only as far as needed to check guards:
+that fix the design), `crates/engine-admission/src/disk_peaks.rs`, `crates/engine-kernel-api/src/launches.rs`. Followed only as far as needed to check guards:
 `engine-admission/src/admission.rs` (`admit`, `snapshot_locked`, `working_tasks`, `reserving_tasks`,
 `hold_for_disk`), `engine-ports/src/disk.rs`, `system/src/disk.rs`, `engine-ports/src/machine.rs`, `engine-admission/src/swap_disk.rs`,
-`engine-sdk/src/bg_handover.rs`, `store-sqlite/src/handover.rs`, `engine-ports/src/journal/handover.rs`,
 `engine-sdk/src/sdk_owner.rs` (`start_bound`), `domain-rules/src/rules.rs` (`AdmitExecution`, `RecordTaskWorktree`),
 `engine-kernel/src/domain_runtime.rs` (`set_task_worktree`, `changed`), `engine-worktrees/src/ended_worktrees.rs`,
 `daemon-server/src/domain_bootstrap.rs` (`agent_waiting_machine`), `alondrad/src/{lib,assemble}.rs`. Not audited:
@@ -3327,16 +3324,6 @@ where = "crates/engine-github/src/open_pr_sweep.rs"
 decides = "pace"
 [[timer]]
 name = "EVERY"
-where = "crates/engine-kernel-api/src/bg_sessions.rs"
-decides = "pace"
-[[timer]]
-name = "TURN_DEADLINE"
-where = "crates/engine-kernel-api/src/bg_sessions.rs"
-decides = "state"
-machine = "M-LIFE-3"
-triggers = "stops a replaced claude --bg node whose turn did not end"
-[[timer]]
-name = "EVERY"
 where = "crates/engine-kernel/src/retention.rs"
 decides = "pace"
 [[timer]]
@@ -3863,42 +3850,17 @@ What follows describes the machine as it was audited.
 - **Persistence and restart**: membership survives a restart; presence and budget do not. After a restart, every
   learned volume is Mounted without budget until the first look (documented in `admission.md`).
 
-### M-ENGINE-16 · Handover of a `claude --bg` node to the Agent SDK (explicit, legacy)
+### M-ENGINE-16 · Handover of a `claude --bg` node to the Agent SDK (removed)
 
 ```toml state-machine
 id = "M-ENGINE-16"
-code = ["crates/engine-sdk/src/bg_handover.rs::advance", "crates/engine-kernel-api/src/bg_sessions.rs::Handovers"]
-truth = ["sqlite:sdk_handover_steps"]
-states = "crates/engine-ports/src/journal/handover.rs::Step"
-variants = ["Planned", "BgStopped", "SdkAdmitted", "Done"]
-terminals = ["Done"]
+code = []
+removed = true
+truth = []
 ```
 
-- **Kind**: explicit. **Defined in**:
-  - `Step = Planned → BgStopped → SdkAdmitted → Done` (`crates/engine-ports/src/journal/handover.rs::Step`);
-  - insert-only table `sdk_handover_steps`, with triggers that prevent changing, deleting or skipping steps
-    (`crates/store-sqlite/src/handover.rs::SDK_HANDOVER_STEPS`);
-  - reader `handovers` (`handovers`);
-  - engine `bg_handover::advance` (`crates/engine-sdk/src/bg_handover.rs::advance`), serialized with `Handovers.moving`
-    (`crates/engine-kernel-api/src/bg_sessions.rs::Handovers`).
-- **Source of truth / copies**: SQLite (`domain.db`). Derivatives:
-  - `handover_of` and `successor` (`crates/engine-kernel-api/src/bg_sessions.rs::successor`);
-  - `sdk_handover::tell`/`follow`, which wait for `Done` to forward messages
-    (`crates/daemon-engine/src/sdk_handover.rs::follow`);
-  - `holds_messages` (`crates/cli/src/commands.rs::pending_lines`).
-- **Transitions and effects**:
-
-| From | Step | Effect |
-|---|---|---|
-| Planned | `stop` | `claude stop`; then `record_bg_stopped` |
-| BgStopped | `admit` | `continue_session` → `start_bound`; records `SdkAdmitted` in the same transaction as `AdmitExecution` (`crates/engine-sdk/src/sdk_owner.rs::start_bound`) |
-| SdkAdmitted | `finish` | adopts or launches, delivers the message it carried, closes the old node and records `Done` |
-
-- **Terminals**: `Done` (the triggers make it irreversible).
-- **Production**: no handover is planned any more. `plan_handover` is only called by a test
-  (`crates/engine-sdk/src/bg_handover/tests.rs::plan_move`), so only those left by an earlier version advance.
-- **Missing guards**: `tick` (`crates/engine-sdk/src/bg_handover.rs::tick`) retries every non-`Done` handover without checking whether
-  its task has ended. See H-ENGINE-4.
+**Removed**: every release since 0.3.0 runs its nodes through the Agent SDK host, so no `claude --bg` node is left to
+move. The daemon drops the `sdk_handover_steps` table when it opens a database that still has it.
 
 ### M-ENGINE-17 · Worktree ownership at launch (implicit, small)
 
@@ -3931,17 +3893,17 @@ Second-pass coverage B (M-ENGINE-18..27): `crates/engine-live/src/{node_reports,
 `crates/daemon-engine/src/domain_transport.rs` (production code). To follow each guard, these were also
 read, only in the cited span: `daemon-engine/src/{domain_holds,domain_messages,idle_compaction,gate,wiring}.rs` (`idle_compaction.rs` was removed by #507),
 `engine-sdk/src/sdk_owner.rs` (capability revocation and seal consumption), `store/src/lib.rs` (permit issue on
-commit), `cli/src/args.rs` (`hook`), `plugin/hooks/{hooks.json,register.ts}`.
+commit), `cli/src/args.rs` (`hook`), and the plugin's hooks of that release.
 
 Context that changes the severity of everything in `domain_transport.rs`: **no node runs on `claude --bg` any more**
-(`crates/engine-sdk/src/bg_handover.rs`: "No node runs on `claude --bg` any more, so no new move is planned"), and the
+(every node runs through the Agent SDK host), and the
 hooks of an SDK node did not reach the daemon: `alondra hook` only refused, locally, what a node may never run, and
 exited (the command is gone since the provider hosts refuse it themselves); the mod opened no connection and no
 `node hold` under the SDK either (`plugin/hooks/register.ts`, removed since). What stayed alive of that transport
 was: sessions the user drove with the plugin, `--bg` sessions of an earlier release, and the sandbox
 (`register_probe`). That is why the findings about that file carry low probability. By the user's decision of
 2026-12-08 Alondra supports neither of those sessions any more and the transport is removed (M-ENGINE-26): the node
-plugin keeps no hook, and each provider's host refuses what a node may never run (`agent-host/node-veto.ts`).
+plugin keeps no hook that reports or guards, and each provider's host refuses what a node may never run (`agent-host/node-veto.ts`).
 
 Paths about to change: `DomainRuntime::of` (`crates/engine-kernel/src/domain_runtime.rs::of`, the Bazel layers work (phase 4d-runtime)) and
 `domain_transport.rs` moves to the GitHub port (the Bazel layers work (phase 5-adapters-out), point 3). No finding below
@@ -4221,8 +4183,8 @@ truth = []
 
 **Removed** by the user's decision of 2026-12-08: Alondra no longer supports Claude sessions that load its plugin by
 hand nor `claude --bg` nodes; every node runs through the Agent SDK host. The hook socket (`hooks.sock`), the node
-mod (`plugin/hooks/register.ts`), `alondra node event|connect|ack|hold` and every hook but the plugin's PreToolUse
-guard are gone. The daemon's leftovers of the mod went with them: its connection state, the pushes down its
+mod, `alondra node event|connect|ack|hold` and every hook the plugin had then are gone (the two it has today, which
+make subagent worktrees, came later: [worktrees.md](worktrees.md)). The daemon's leftovers of the mod went with them: its connection state, the pushes down its
 connection and the `stop_blocks` table, which the daemon drops when it opens a database that still has it. What
 follows describes the machine as it was audited.
 
@@ -4648,7 +4610,7 @@ new): `prepare` → `TakeoverTurn`; `stale()` `stale` → `stale`, its uses `rec
     A. Only one live `Owner` must remain. Today there are two.
   - Ablation: remove the fix (taking `TakeoverTurn` in `adopt_for_transition`) and see both fail.
 - **Expected fix and files**:
-  - every take (`adopt_for_transition`, `account_move::finish`, `bg_handover::finish`) goes through
+  - every take (`adopt_for_transition`, `account_move::finish`) goes through
     `TakeoverTurn` and, inside it, checks `owned_now` and `holds_execution` again;
   - `advance` for `Kind::Model` respects `being_retaken`, like `Move|Refresh`;
   - `owns_sdk_host` (or a variant for the takes) counts `in_hand` and `retakes`;
@@ -4935,28 +4897,7 @@ related-coverage notes or the open-issues list.
   there is a pause; it would have to be seen in `end_of_pause`/`decide`, `crates/domain-rules/src/node_machine.rs::move_node`, `crates/domain-model/src/node_machine.rs::end_of_pause`).
 
 #### H-ENGINE-4 · A `--bg` → SDK handover whose task already ended is retried forever, and each attempt wakes the next
-**Severity if confirmed**: S2 (CPU, growth of agent rows, held messages). Probability low. **Overlap**:
-the tests-by-layer work (host model) (points 22 and 35) moves the `bg_handover` tests, but not this guard.
-- **What is known**:
-  - `tick` retries every non-`Done` handover without looking at its task (`crates/engine-sdk/src/bg_handover.rs::tick`);
-  - in `BgStopped`, `admit` → `start_bound` runs `RegisterAgent` as its own commit (`crates/engine-sdk/src/sdk_owner.rs::start_bound`) before
-    `AdmitExecution` fails with `active` for a finished task (`crates/domain-rules/src/rules.rs::apply`). `active_account_immutable` also
-    fails if the task moved to another account or provider (`apply`);
-  - the commit changes the revision (`crates/engine-kernel/src/domain_runtime.rs::commit`), and `run` wakes with it (`crates/engine-sdk/src/bg_handover.rs::run`):
-    a continuous loop of `RegisterAgent` + bind and revoke capability + configure the worker;
-  - meanwhile, `sdk_handover::tell`/`follow` leave a tokio task waiting for `Done` per message
-    (`crates/daemon-engine/src/sdk_handover.rs::follow`) and `holds_messages` holds that node's inbox.
-- **Missing to confirm**:
-  1. That real databases still have non-`Done` handovers: query `sdk_handover_steps` for nodes without a `done` row.
-     No new ones are planned any more.
-  2. That `Worker::configured` (the registry's `AgentProvider::configured`) does not launch a process per attempt.
-  3. That `require_initial_check` does not cut earlier (in that case the retry is every 10 s, with no loop).
-- **Proposed test**: an `engine-sdk` test with the host double and the `test_support::Directory` store. Insert
-  `planned` + `bg_stopped` for a cancelled task, advance two `tick`s and check that the handover closes (or is marked
-  without retry) and that no agent is registered.
-- **Probable fix**: in `tick`/`advance`, a handover whose task ended is closed without admitting. That needs a new
-  step, because the triggers demand order; for example, allow `done` without `sdk_admitted` with a reason. Treat
-  `task_not_active` as the end of the handover.
+**Status: moot**. The handover went with `claude --bg` (M-ENGINE-16).
 
 #### H-ENGINE-5 · A watched volume that stays mounted but cannot be measured blocks launches and incident recovery forever
 **Severity if confirmed**: not stated in the report. **Overlap**: none stated.
@@ -5178,9 +5119,8 @@ truth = ["sqlite:domain_outbox", "sqlite:delivery_attempts", "sqlite:domain_mess
   (`crates/alondrad/src/lib.rs::supervise_workers`). `resolve_uncertain_authenticated` returns a typed `delivery_uncertain`.
 - **Terminals**: `handed`, `discarded`. `retryable` is not terminal (it goes back to `dispatching`). Nothing reopens
   `handed`.
-- **Consumers**: users and SDK nodes → `domain_delivery::run` (`crates/daemon-server/src/domain_delivery.rs::run`); `claude --bg` nodes →
-  `domain_transport`; orchestrator → `engine-orchestrator/src/domain_orchestrator.rs` (batches); `--bg`→SDK handover →
-  `crates/store-sqlite/src/handover.rs::hand_carried_message` (claim and finish in two transactions; a cut between them leaves `uncertain`, conservative).
+- **Consumers**: users and SDK nodes → `domain_delivery::run` (`crates/daemon-server/src/domain_delivery.rs::run`); orchestrator →
+  `engine-orchestrator/src/domain_orchestrator.rs` (batches).
 - **Invariants**: enforced: states by CHECK; a single live attempt per message in practice (the claim requires
   `pending/retryable`); ids never reused (there is no `DELETE` of `domain_messages`/`delivery_attempts`).
   **Enforced since G3**: only one daemon opens the database as writer (`daemon.lock`, F-STORE-1).
@@ -5378,8 +5318,8 @@ truth = ["derived"]
 
 ```toml state-machine
 id = "M-STORE-11"
-code = ["crates/store-sqlite/src/provider_transition.rs", "crates/store-sqlite/src/account_move.rs", "crates/store-sqlite/src/handover.rs"]
-truth = ["sqlite:provider_transition_steps", "sqlite:account_move_steps", "sqlite:sdk_handover_steps"]
+code = ["crates/store-sqlite/src/provider_transition.rs", "crates/store-sqlite/src/account_move.rs"]
+truth = ["sqlite:provider_transition_steps", "sqlite:account_move_steps"]
 ```
 
 - `provider_transition_steps` (`crates/store-sqlite/src/provider_transition.rs::SCHEMA`): phases
@@ -5387,14 +5327,13 @@ truth = ["sqlite:provider_transition_steps", "sqlite:account_move_steps", "sqlit
   shortcuts, `aborted`/`uncertain` from any non-terminal, and **`done → start_refused → done`** (a terminal that
   reopens, only with `deferred_start`). One open per task (trigger).
 - `account_move_steps` (`account_move.rs`): planning is disabled (`bail!`), only old moves are read.
-- `sdk_handover_steps` (`handover.rs`): `planned → bg_stopped → sdk_admitted → done`, order by trigger.
 
 ### M-STORE-12 · State in JSON files in the home folder (implicit machines split with SQLite)
 
 ```toml state-machine
 id = "M-STORE-12"
 code = ["crates/daemon-engine/src/live.rs", "crates/engine-admission/src/admission.rs"]
-truth = ["file:closed-sessions.json", "file:aborted-replaces.json", "file:orchestrator.json", "file:admission.json", "file:domain-capabilities.json"]
+truth = ["file:closed-sessions.json", "file:orchestrator.json", "file:admission.json", "file:domain-capabilities.json"]
 ```
 
 Inventory (helpers: `crates/foundation/src/save.rs::atomic` `save::atomic` does fsync of the file, not of the folder;
@@ -5402,7 +5341,7 @@ Inventory (helpers: `crates/foundation/src/save.rs::atomic` `save::atomic` does 
 
 | File | Write | Also in SQLite? | Reconciliation at startup |
 |---|---|---|---|
-| `closed-sessions.json`, `aborted-replaces.json` (`crates/daemon-engine/src/live.rs::save`) | tmp+rename **without fsync**; an error is only logged | No | None; unreadable → empty silently (`crates/daemon-engine/src/live.rs::persisted_in`) |
+| `closed-sessions.json` (`crates/daemon-engine/src/live.rs::save`) | tmp+rename **without fsync**; an error is only logged | No | None; unreadable → empty silently (`crates/daemon-engine/src/live.rs::persisted_in`) |
 | ~~`closed-task-nodes.json`~~ (until G2, #552) | — | Replaced by `Task.released` in `task_released_nodes`, written by the commit of `ReleaseTask`/`RecordNodeEnd` | A daemon that starts deletes the old file; a task whose entry it held is caught by `holder()` (F-STORE-4) |
 | `orchestrator.json` (`crates/engine-orchestrator/src/domain_orchestrator.rs::store`) | tmp+rename without fsync | Yes, after the batch claim (`tick_with_clock` → `tick_with_clock`) | Yes, `repair_incomplete` (`crates/engine-orchestrator/src/domain_orchestrator/recovery.rs::repair_incomplete`); unreadable → retries every 5 s |
 | `admission.json` (`crates/engine-admission/src/admission.rs::save`) | `save::atomic` | Partial (pauses in SQLite first) | `crates/engine-admission/src/pauses.rs::look` prunes `owed/resumed` |
@@ -5417,10 +5356,6 @@ Inventory (helpers: `crates/foundation/src/save.rs::atomic` `save::atomic` does 
 | `startup-failures.json`, `auto-update.json` (in-place write), several device files | without fsync | No | by default |
 
 ```toml state-files
-[[file]]
-name = "aborted-replaces.json"
-writer = "crates/daemon-engine/src/live.rs"
-machine = "M-LIFE-9"
 [[file]]
 name = "admission.json"
 writer = "crates/engine-admission/src/admission.rs"

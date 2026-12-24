@@ -33,12 +33,12 @@ account on any build cache.
 - [Homebrew](https://brew.sh) only to get the generic tools below.
 - `bazelisk` (it downloads the Bazel version pinned in `.bazelversion`). You do **not** need
   Rust for Alondra: Bazel's `rules_rust` downloads its own toolchain.
-- Claude Code with background sessions (`claude --bg`), logged in.
-- `tmux` (Alondra wakes stopped nodes through it), `gh` (logged in) and `jq`.
+- Claude Code 2.1.321 or later, logged in.
+- `gh` (logged in) and `jq`.
 
 ```bash
 xcode-select --install 2>/dev/null; sudo xcodebuild -license accept
-brew install bazelisk tmux gh jq
+brew install bazelisk gh jq
 ```
 
 Nothing else is installed by hand to build and test. Bazel downloads, checks against a pinned hash
@@ -55,14 +55,14 @@ Its version is in `bazel/env/tools.bzl`, the only place to change it.
 
 ```bash
 uname -m; sw_vers -productVersion; xcodebuild -version | head -1; xcode-select -p
-bazelisk --version; tmux -V; gh auth status 2>&1 | head -3; jq --version
-claude --version; claude --help | grep -c -- '--bg'
+bazelisk --version; gh auth status 2>&1 | head -3; jq --version
+claude --version
 ```
 
 **Success:** `arm64`; macOS `26.x` or later; `Xcode 27.x` or later; a path inside
 `Xcode*.app/Contents/Developer` (not `/Library/Developer/CommandLineTools`: if so, run
 `sudo xcode-select -s /Applications/Xcode.app`); `bazel 8.4.2` (run it from the repo, it reads
-`.bazelversion`); `tmux 3.x`; gh logged in (if not: `gh auth login`); `jq-1.x`; a Claude Code
+`.bazelversion`); gh logged in (if not: `gh auth login`); `jq-1.x`; a Claude Code
 version and a number ≥ 1.
 
 ### Apple tests need Xcode 27 *selected*, not only installed
@@ -155,7 +155,7 @@ alondra config list; curl -s http://127.0.0.1:47800/v1/health | jq .config; alon
 
 **Success:** `alondra config list` shows your `name`, `listen = 0.0.0.0`, `public_url`; the health
 answer has the same values; `alondra doctor` shows ✓ for `config`, `alondrad`, `launchd`,
-`claude`, `plugin`, `tmux`. Expected at this point: `!` for
+`claude`, `plugin`. Expected at this point: `!` for
 `apns` (step 4) and `pairing` (step 5). Only the sessions Alondra launches load the plugin;
 any other Claude session never talks to Alondra.
 
@@ -316,8 +316,8 @@ alondra device list; alondra doctor
 ```
 
 **Success:** the iPhone is listed; `alondra doctor` is all ✓ and exits with code 0. Last
-proof: `claude --bg --name "test/alondra" -- "Use the alondra ask tool to ask me yes or no."`
-makes the question appear on the iPhone with a notification.
+proof: write a request in Alondra, "Ask me yes or no before you do anything": the question its node
+asks appears on the iPhone with a notification.
 
 ## 6. Remote access (optional)
 
@@ -344,13 +344,11 @@ command that fixes it. It exits with 1 when any check is ✗.
 |---|---|---|
 | `config` | `~/.alondra/config.toml` missing (! defaults) or invalid (✗) | `alondra doctor --fix`; or fix/remove the file |
 | `alondrad` | ✗ the daemon does not answer on the port. ! it answers with other settings than `config.toml` | `alondra doctor --fix`, `tail ~/.alondra/alondrad.log`; ! → `launchctl kickstart -k gui/$(id -u)/dev.alondra.alondrad` |
-| `hooks` | the port is not 47800, so the plugin's hooks miss the daemon | remove `port` from `config.toml` and `ALONDRA_PORT` |
 | `launchd` | ✗ service not loaded; ! loaded but stopped (usually a crash at start), disabled in launchd (also while the daemon runs: it would not start after restarting the Mac), the daemon was started by hand, the daemon runs another version than the installed `alondrad`, or a daemon holds the HOME without answering and launchd has no job for it | `alondra doctor --fix`; read `~/.alondra/alondrad.log` |
 | `login-item` | ! macOS has Alondra turned off in System Settings > General > Login Items & Extensions (read from ServiceManagement's status of the LaunchAgent plist, which asks for no authorization; nothing is said unless it reports the item needs approval) | turn it on under Allow in the Background; `--fix` cannot |
 | `ledger-driver` | ! the clone you run it in registers a specs ledger merge driver whose program does not exist, so merging `specs/ledger/` stops on a conflict (nothing is said in a clone with no driver or a working one) | `make ledger-merge-driver` |
 | `claude` | Claude Code is not on `PATH` | install Claude Code |
 | `plugin` | ✗ the marketplace is not registered, so alondrad cannot load the plugin into its nodes; ! the plugin is enabled for every Claude session | ✗ → run from the repo: `claude plugin marketplace add "$PWD"`; ! → `alondra doctor --fix` (or the `claude plugin disable … --scope …` doctor prints) |
-| `tmux` | tmux missing: stopped nodes cannot be woken | `brew install tmux` |
 | `apns` | ! no relay: no notifications | `alondra relay on` (step 4b) |
 | `apns push` | Apple rejects the push (403) or answers oddly | `alondra doctor --deep --test-push`; check `alondra relay status` |
 | `pairing` | no paired device | step 5 |

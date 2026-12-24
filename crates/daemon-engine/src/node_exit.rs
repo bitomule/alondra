@@ -5,14 +5,9 @@ use crate::live::Relaunch;
 use alondra_engine_ports::Runtime;
 use alondra_domain_model::{AgentId, Command, CommandEnvelope, NodeEvent, TaskId, PROTOCOL_VERSION};
 
-/// Whether the user stopped, killed or deleted the session in Claude agents: its job file says
-/// `stopped`, or the job folder Alondra last saw is gone. A session whose job was never seen is
-/// not known to be closed.
-pub(crate) fn session_ended(domain: &dyn Runtime, session: &str) -> bool {
-    session_ended_in(domain, &crate::watcher::claude_home(), session)
-}
-
-/// `session_ended` with Claude Code's home at `claude_home`.
+/// Whether the user stopped, killed or deleted the session in Claude agents, with Claude Code's home
+/// at `claude_home`: its job file says `stopped`, or the job folder Alondra last saw is gone. A
+/// session whose job was never seen is not known to be closed.
 pub(crate) fn session_ended_in(domain: &dyn Runtime, claude_home: &std::path::Path, session: &str) -> bool {
     let known = crate::reports(domain).session(domain, session).and_then(|reported| reported.job_dir);
     let Some(dir) = known.or_else(|| crate::job_state::locate(claude_home, session)) else { return false };
@@ -31,21 +26,11 @@ fn open_task(state: &alondra_domain_model::DomainState, session: &str) -> bool {
 /// The user closed the session: the node closes, is not brought back, and the tasks it had
 /// open go back to not started with no node, for the user to relaunch. What a relaunch needs of
 /// the node is kept.
-/// A session whose replacement stopped short because it could not be stopped ends for that
-/// reason, and Alondra starts its tasks' next node by itself.
 pub fn user_closed(domain: &dyn Runtime, session: &str) -> anyhow::Result<()> {
     let cwd = crate::reports(domain).session(domain, session).and_then(|reported| reported.cwd);
-    let Some(why) = domain.live().take_aborted_replace(session) else {
-        take_out(domain, session, "node closed by the user", cwd, Relaunch::AskUser)?;
-        return Ok(());
-    };
-    for task_id in take_out(domain, session, REPLACE_ABORTED, cwd, Relaunch::ByItself)? {
-        log!("{task_id} has no node: its node ended after a replacement that could not stop it ({why}); Alondra starts a new one");
-    }
+    take_out(domain, session, "node closed by the user", cwd, Relaunch::AskUser)?;
     Ok(())
 }
-
-pub const REPLACE_ABORTED: &str = "node ended after the orchestrator's replacement could not stop it";
 
 /// `user_closed` for a session that ends for `reason`; a relaunch of its tasks starts in `cwd`,
 /// by whoever `relaunch` names. The tasks it frees.

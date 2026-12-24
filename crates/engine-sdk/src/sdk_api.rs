@@ -82,8 +82,4 @@ impl SdkApi for Api {
     ) -> Result<Value, DomainError> {
         crate::provider_transition::request_move(runtime, actor, task, account, expected_selection, authorize)
     }
-
-    fn handover_rows(&self, runtime: &dyn Runtime) -> anyhow::Result<Vec<Value>> {
-        crate::bg_handover::dry_run(runtime)?.iter().map(|row| Ok(serde_json::to_value(row)?)).collect()
-    }
 }

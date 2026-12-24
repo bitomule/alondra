@@ -2,7 +2,6 @@
 pub use alondra_engine_ports::journal::*;
 pub use alondra_engine_ports::journal::{Journal, JournalFiles, OwnerJournal, ReadTransaction};
 pub use alondra_engine_ports::journal::account_move::{AccountMove, Plan as AccountMovePlan, Step as AccountMoveStep};
-pub use alondra_engine_ports::journal::handover::{Handover, Plan as HandoverPlan, Process as HandoverProcess, Step as HandoverStep, copy_path as handover_copy_path};
 pub use alondra_engine_ports::journal::owner::{
     AdapterRefusal, Adoption, DiscardReason, ObservationRefusal, OwnerCommit, OwnerDraft, Preparer, Refuse, StagedOutcome, carried_refusal, refuse_next,
 };

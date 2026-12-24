@@ -128,36 +128,21 @@ pub async fn deliver(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str
     {
         return Err(refused("task_not_active", "the task has ended: nothing was sent. Send the work as a new request"));
     }
-    if let Some((_, successor)) = crate::sdk_handover::successor(domain, agent) {
-        return tell_through_sdk(domain, &state, home, user, name, &successor, body, as_user);
-    }
     if domain.live().is_closed(&agent.0) {
         return Err(refused("session_unreachable", "the node is not connected to Alondra: its session is stopped. Nothing was sent"));
     }
-    let task = match &body.task_id {
-        Some(id) => {
-            let task = state.tasks.get(id).ok_or_else(|| refused("not_found", "task does not exist"))?;
-            if task.agent_id.as_ref() != Some(agent) {
-                return Err(refused("not_assigned", format!("{id} is not this node's task")));
-            }
-            Some((id, task.title.as_str()))
+    if let Some(id) = &body.task_id {
+        let task = state.tasks.get(id).ok_or_else(|| refused("not_found", "task does not exist"))?;
+        if task.agent_id.as_ref() != Some(agent) {
+            return Err(refused("not_assigned", format!("{id} is not this node's task")));
         }
-        None => None,
-    };
-    let text = wording(&body, task, name, home)?;
-    let author = if body.from_claude { format!("Claude, for {name}") } else { name.to_owned() };
-    let owed = task.map(|(id, _)| id).or_else(|| state.tasks.values()
-        .find(|task| task.agent_id.as_ref() == Some(agent) && !task.state.terminal()).map(|task| &task.id));
-    if as_user && owed.is_some() {
+    }
+    let owed = body.task_id.is_some() || state.tasks.values().any(|task| task.agent_id.as_ref() == Some(agent) && !task.state.terminal());
+    if as_user && owed {
         return Err(refused("message_receipt_unavailable", alondra_view_model::refusal::refusal_text(
             &alondra_domain_model::Refusal::UserMessageUnavailable, alondra_view_model::Lang::En)));
     }
-    crate::sdk_handover::tell(domain, &agent.0, &author, &text)
-        .map_err(|_| refused("session_unreachable", "the node is not connected to Alondra: its session is stopped. Nothing was sent"))?;
-    if as_user {
-        domain.gate().release_by_user_message(&agent.0);
-    }
-    Ok(read_after(domain, user, &body, json!({"delivery_state": State::Dispatching})))
+    Err(refused("session_unreachable", "the node is not connected to Alondra: its session is stopped. Nothing was sent"))
 }
 
 /// What someone tells the node of an SDK task becomes an input of its lifecycle, kept before it

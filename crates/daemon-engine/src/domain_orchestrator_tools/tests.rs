@@ -18,15 +18,6 @@ fn a_launch_or_send_with_an_unknown_approach_is_refused_naming_the_three() {
 }
 
 #[test]
-fn a_stopped_session_is_one_claude_agents_no_longer_shows_running() {
-    let listing = json!([{"id": "agent-b", "state": "idle"}, {"id": "old00000", "state": "stopped"}, {"id": "done0000", "state": "done"}]).to_string();
-    assert!(crate::sdk_handover::still_running(&listing, "agent-b"));
-    for gone in ["old00000", "done0000", "missing0"] {
-        assert!(!crate::sdk_handover::still_running(&listing, gone), "{gone}");
-    }
-}
-
-#[test]
 fn partial_launch_plan_refuses_null_unknown_and_duplicate_fields() {
     for changes in [json!({"mission": "lost"}), json!({"name": "lost"}), json!({"cwd": "/"}),
         json!({"role": "review"}), json!({"project": "other"}), json!({"model": null}), json!({"effort": null}),

@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
 use super::{Report, User, steps::*, validation::{git, next_node, turn}};
-use crate::{fake::{Fakes, native::{self, Order, Session}, node::Outcome, script::Step}, sandbox::{Sandbox, card_language}};
+use crate::{fake::{Fakes, native::{self, Order, Outcome, Session}, script::Step}, sandbox::{Sandbox, card_language}};
 
 const TASK: &str = "t-probata";
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = [\"README.md\"]\n";

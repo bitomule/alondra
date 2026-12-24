@@ -1,5 +1,5 @@
 //! What the engine's pieces use of the kernel, written on `dyn Runtime`: the journal's records,
-//! the SDK backend, the handovers of `claude --bg` sessions, launches, accounts, start failures,
+//! the SDK backend, launches, accounts, start failures,
 //! untaken work, the capture of metrics, sessions, the settings projection, the observers of commits
 //! and their seals. The kernel implements `Runtime`; only the roots and the tests open it.
 
@@ -16,7 +16,6 @@ pub use alondra_daemon_engine_model::options;
 pub use alondra_engine_ports::{Runtime, extension};
 
 pub mod accounts_file;
-pub mod bg_sessions;
 pub mod domain_runtime;
 pub mod domain_sessions;
 pub mod domain_store;

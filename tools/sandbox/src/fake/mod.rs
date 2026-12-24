@@ -7,7 +7,6 @@ mod gh;
 pub mod github_api;
 mod mcp;
 pub mod native;
-pub mod node;
 mod oauth;
 mod orchestrator;
 pub mod script;
@@ -56,10 +55,6 @@ impl Fakes {
 
     pub fn alondra(&self) -> PathBuf {
         self.sandbox.join("bin/alondra")
-    }
-
-    pub fn tool(&self) -> PathBuf {
-        self.sandbox.join("bin/alondra-sandbox")
     }
 
     /// The repository nodes work in, whose `origin` is the bare `remote.git` next to it.

@@ -193,8 +193,6 @@ pub trait MessagesApi: Send + Sync {
     /// Tells the Agent SDK node of `task`, as an input of its lifecycle.
     fn tell_sdk_node(&self, runtime: &dyn Runtime, task: &TaskId, author: &str, text: &str, command_id: &str, from_user: bool, answers: Option<InteractionId>)
         -> Result<(), DomainError>;
-    /// The task and node a `claude --bg` session moved to the Agent SDK continues as.
-    fn successor(&self, runtime: &dyn Runtime, agent: &AgentId) -> Option<(TaskId, AgentId)>;
     /// The text a node reads for an outbox message.
     fn render(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String;
     /// Whether the user wrote the outbox message.
@@ -323,9 +321,6 @@ pub trait SdkApi: Send + Sync {
         expected_selection: &str,
         authorize: Box<dyn FnOnce() -> Result<(), DomainError> + '_>,
     ) -> Result<Value, DomainError>;
-    /// What the move to the Agent SDK does with each task in progress, one row each; it changes
-    /// nothing.
-    fn handover_rows(&self, runtime: &dyn Runtime) -> anyhow::Result<Vec<Value>>;
 }
 
 /// The admission gate's controls and reads beyond `AdmissionGate`, which `engine-admission`

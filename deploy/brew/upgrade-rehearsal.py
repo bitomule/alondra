@@ -603,54 +603,8 @@ def fresh_previous(rehearsal, home, old):
         daemon.stop()
 
 
-SDK_CASE = 'sdk-handover'
-FIRST_SDK_RELEASE = (0, 3, 0)
-
-
-def has_sdk_backend(version):
-    """From 0.3.0 a release runs every node through the Agent SDK: it leaves no claude --bg node
-    for the next one to move."""
-    return tuple(int(part) for part in version.split('.')[:3]) >= FIRST_SDK_RELEASE
-HANDOVER_STEPS = ('planned', 'bg_stopped', 'sdk_admitted', 'done')
 STUBBED_FOR_FAKES = tuple(name for name in STUBBED_COMMANDS if name not in ('claude', 'gh', 'git', 'brew'))
 PATIENCE = 300
-# The tasks the previous release leaves in progress: the node at rest moves with the answer to its
-# card, the crashing one too while the daemon dies after each step of its move, the working one
-# only once its turn ended and its next input came, the lost one as Alondra brings it back.
-RESTING, CRASHING, WORKING, LOST = 't-resting', 't-crashing', 't-working', 't-lost'
-SEEDED = {RESTING: 'Name the settings flag', CRASHING: 'Rename the log file', WORKING: 'Write the release notes',
-          LOST: 'Migrate the settings file'}
-ANSWER = 'Short name'
-DURING_TURN = 'Also list the fixed crashes'
-AFTER_TURN = 'Add the release date to the notes'
-BROUGHT_BACK = 'Alondra restarted'
-LATER_REQUEST = 'req-after-the-update'
-# Like the native Claude, a session keeps its transcript: the one claude --bg wrote before the update.
-TRANSCRIPT = '"the turns this session had under claude --bg"\n'
-# Loaded into every SDK host before it starts: while the gate file exists the host waits, so the
-# daemon, which admitted the execution and waits for its host, stops right after recording it.
-HOST_GATE = '''const fs = require('fs');
-const gate = process.env.ALONDRA_REHEARSAL_HOST_GATE;
-if (gate && fs.existsSync(gate)) {
-  fs.writeFileSync(gate + '.held', String(process.pid));
-  const nap = new Int32Array(new SharedArrayBuffer(4));
-  while (fs.existsSync(gate)) Atomics.wait(nap, 0, 0, 20);
-}
-'''
-NATIVE = '''#!/usr/bin/python3
-"""The native Claude of the rehearsal's SDK backend: an orchestrator batch (--restricted) goes to the
-orchestrator fixture, every other session to the persistent one, which records each start and keeps
-each session's transcript."""
-import os, sys
-here = os.path.dirname(os.path.abspath(__file__))
-orchestrator = '--restricted' in sys.argv
-if orchestrator:
-    os.environ['FIXTURE_CAPTURE'] += '.orchestrator'
-script = os.path.join(here, 'orchestrator-fake-claude.py' if orchestrator else 'persistent-fake-claude.py')
-os.execv('/usr/bin/python3', ['/usr/bin/python3', script] + sys.argv[1:])
-'''
-
-
 class SdkArtifacts:
     """What the case needs besides the release: the native Claude fixtures and the sandbox tool
     whose fakes stand in for Claude Code and GitHub. The host is the one the new release installs."""
@@ -662,7 +616,7 @@ class SdkArtifacts:
                 raise Failed(f'{path} does not exist: build it with Bazel first')
 
 
-FIXTURES = ('persistent-fake-claude.py', 'orchestrator-fake-claude.py')
+FIXTURES = ('persistent-fake-claude.py',)
 
 
 def keg_from_archive(archive, keg, published):
@@ -701,51 +655,10 @@ def rows(home, table):
         connection.close()
 
 
-def domain_snapshot(home):
-    """Every task, request and card as domain.db holds them."""
-    return {table: rows(home, table) for table in ('tasks', 'requests', 'interactions')}
-
-
-def snapshot_changes(before, after):
-    changes = []
-    for table in sorted(before.keys() | after.keys()):
-        old = {row['id']: row for row in before.get(table, [])}
-        new = {row['id']: row for row in after.get(table, [])}
-        for key in sorted(old.keys() | new.keys()):
-            if old.get(key) != new.get(key):
-                fields = sorted(name for name in (old.get(key) or {}).keys() | (new.get(key) or {}).keys()
-                                if (old.get(key) or {}).get(name) != (new.get(key) or {}).get(name))
-                changes.append(f'{table} {key}: {", ".join(fields)}')
-    return changes
-
-
-def journal(home):
-    """Each node's move to the SDK, its steps in order."""
-    moves = {}
-    try:
-        for row in rows(home, 'sdk_handover_steps'):
-            moves.setdefault(row['node'], []).append(row['step'])
-    except sqlite3.OperationalError:
-        return {}
-    for steps in moves.values():
-        steps.sort(key=HANDOVER_STEPS.index)
-    return moves
-
-
 def read_lines(path):
     if not path.exists():
         return []
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-
-
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
 
 
 def until(what, probe, within=PATIENCE):
@@ -762,7 +675,7 @@ def until(what, probe, within=PATIENCE):
 
 class Supervisor:
     """One sandbox instance for a whole case: macOS lets a sandboxed process signal only processes of
-    its own sandbox instance, and the new daemon must stop the claude --bg nodes the previous one
+    its own sandbox instance, and a daemon of the case must reach the processes an earlier one
     started. Every process of the case starts here; this script, outside, only kills them."""
 
     def __init__(self, rehearsal):
@@ -861,20 +774,16 @@ class CaseDaemon:
                 self.kill()
 
 
-class HandoverWorld:
+class SdkWorld:
     """The previous release, installed as Homebrew does, with Claude Code and GitHub replaced by
-    the sandbox's fakes, a phone paired over the direct listener, and the SDK backend the new
-    release's installation would write."""
+    the sandbox's fakes and a phone paired over the direct listener."""
 
     def __init__(self, rehearsal, root, sdk):
         self.rehearsal, self.root, self.sdk = rehearsal, root, sdk
         self.home = root / 'home'
         self.fakes = root / 'fakes'
         self.claude_home = root / 'fakehome/.claude'
-        self.state_root = root / 'h'
         self.runtime = root / 'sdk'
-        self.capture = self.runtime / 'capture'
-        self.host_gate = self.runtime / 'hold-host'
         self.port, self.direct_port = free_port(), free_port()
         self.log = root / 'alondrad.log'
         self.daemon = None
@@ -898,7 +807,6 @@ class HandoverWorld:
         root = self.root
         for directory in ('bin', 'fakes/scripts', 'stubs', 'fakehome/.claude/plugins', 'opt'):
             (root / directory).mkdir(parents=True)
-        self.state_root.mkdir(mode=0o700)
         make_new_keg(new_keg)
         if old:
             old_keg = root / 'Cellar/alondra' / old['version']
@@ -991,74 +899,11 @@ class HandoverWorld:
     def press(self, view, action, text=None):
         self.tool('phone', '--mac', '1', 'press', '--direct', view, action, *(('--text', text) if text else ()))
 
-    def node(self, task):
-        found = [read_json(path) for path in sorted((self.fakes / 'nodes').glob('*/node.json'))]
-        found = [node for node in found if node.get('task_id') == task]
-        return found[-1] if found else None
-
-    def bound(self, task):
-        node = self.node(task)
-        if not node or node['state'] != 'running':
-            return False
-        settings = read_json(pathlib.Path(node['settings']))
-        return 'ALONDRA_DOMAIN_CAPABILITY' in settings.get('env', {})
-
-    def settled(self, task):
-        """The node finished starting its first turn: the fake reads around ten times before it
-        only listens, and a daemon that goes away before that ends its process."""
-        hooks = read_lines(self.fakes / 'nodes' / self.node(task)['short'] / 'hooks.jsonl')
-        return sum(hook['hook'] == 'PostToolUse' for hook in hooks) >= 10
-
-    def act(self, task, verb):
-        """The step the node took, as `fake node` prints it: `ok <step as JSON>: <what Alondra said>`."""
-        line = last_line(self.tool('fake', 'node', task, verb))
-        if not line.startswith('ok '):
-            raise Failed(f'the node of {task} could not {verb}: {line}')
-        return json.JSONDecoder().raw_decode(line[3:])[0]
-
     def calls(self):
         return read_lines(self.fakes / 'calls.jsonl')
 
-    def pushed(self, task):
-        return [push.get('text') or '' for push in read_lines(self.fakes / 'nodes' / self.node(task)['short'] / 'pushed.jsonl')]
-
     def task_state(self, task):
         return next((row['state'] for row in rows(self.home, 'tasks') if row['id'] == task), None)
-
-    def verdicts(self):
-        with urllib.request.urlopen(f'http://127.0.0.1:{self.port}/sdk-handover', timeout=5) as response:
-            report = json.loads(response.read())
-        return {row['task']: (row['verdict'], row['reason']['code']) for row in report['tasks']}
-
-    def starts(self, session):
-        return [start for start in read_lines(self.runtime / 'capture.starts') if start['session'] == session]
-
-    def transcript(self, session):
-        path = self.runtime / f'capture.transcript-{session}'
-        return path.read_text().splitlines()[1:] if path.exists() else []
-
-    def install_sdk_backend(self, keg):
-        """The host the new release installed in `keg`, which checks its own bytes when it starts,
-        with a gate it loads through NODE_OPTIONS that holds its start for the crash after
-        `sdk_admitted`, and a native Claude that records every start and the session it resumed:
-        the configuration replaces only the user's Claude Code and adds the gate."""
-        self.runtime.mkdir()
-        host = keg / 'libexec/alondra' / release.HOST
-        for name in FIXTURES:
-            shutil.copy2(self.sdk.fixtures / name, self.runtime / name)
-        write_executable(self.runtime / 'claude', NATIVE)
-        (self.runtime / 'gate.cjs').write_text(HOST_GATE)
-        environment = {'PATH': '/usr/bin:/bin'}
-        host_environment = dict(environment, NODE_OPTIONS=f'--require={self.runtime / "gate.cjs"}',
-                                ALONDRA_REHEARSAL_HOST_GATE=str(self.host_gate))
-        backend = {
-            'node': str(host), 'node_sha256': checksum(host),
-            'host': str(host), 'host_sha256': checksum(host),
-            'native': str(self.runtime / 'claude'), 'native_sha256': checksum(self.runtime / 'claude'),
-            'host_environment': host_environment, 'native_environment': dict(environment, FIXTURE_CAPTURE=str(self.capture)),
-            'state_root': str(self.state_root), 'io_timeout_seconds': 300,
-        }
-        (self.home / 'sdk-backend.json').write_text(json.dumps(backend, indent=2) + '\n')
 
     def stop_everything(self):
         """Every process the case started: daemons, fake nodes, their connections and SDK hosts."""
@@ -1085,20 +930,6 @@ def write_executable(path, text):
     path.chmod(0o755)
 
 
-def sdk_handover(rehearsal, old, new, sdk):
-    """The previous release leaves tasks in progress on claude --bg; after the update each node
-    moves to the Agent SDK with its same session, by facts, and a SIGKILL after each step of a move
-    changes nothing."""
-    world = HandoverWorld(rehearsal, rehearsal.work / SDK_CASE, sdk)
-    world.root.mkdir()
-    try:
-        return run_handover(world, old, new)
-    except Failed as error:
-        raise Failed(f'{error}\n{log_tail(world.log)}') from None
-    finally:
-        world.stop_everything()
-
-
 def log_tail(log, lines=40):
     """The end of a case's daemon log, which goes with the rehearsal's folder: each line once, in
     the order it first appeared, so a line repeated every second does not hide the rest."""
@@ -1121,7 +952,7 @@ def fresh_sdk(rehearsal, new, sdk):
     """A Mac that installs the new release: no `sdk-backend.json` and no Node on the PATH. A request
     becomes a task whose node runs through the host the release installed, with the Claude Code on
     the daemon's PATH, here the sandbox's fake."""
-    world = HandoverWorld(rehearsal, rehearsal.work / FRESH_SDK_CASE, sdk)
+    world = SdkWorld(rehearsal, rehearsal.work / FRESH_SDK_CASE, sdk)
     world.root.mkdir()
     try:
         world.lay_out(None, new['keg'], new['make_keg'])
@@ -1168,131 +999,6 @@ def restart_into(world, old, new):
     if code != RELAUNCH:
         raise Failed(f'{old["version"]} exited {code} instead of {RELAUNCH}: {last_line(world.log.read_text())}')
     return swapped
-
-
-def run_handover(world, old, new):
-    world.lay_out(old, new['keg'], new['make_keg'])
-    fresh_previous(world.rehearsal, world.home, old)
-    world.provision()
-    world.start(old['version'])
-    world.tool('phone', '--mac', '1', 'pair', '--direct')
-    for task, title in SEEDED.items():
-        world.request(task, title)
-    for task in SEEDED:
-        until(f'{old["version"]} launches the claude --bg node of {task}', lambda task=task: (world.bound(task), world.node(task)), within=PATIENCE * 2)
-    until('every node is past the start of its first turn', lambda: (all(world.settled(task) for task in SEEDED),
-                                                                     {task: world.settled(task) for task in SEEDED}))
-    cards = {task: world.act(task, 'ask')['id'] for task in (RESTING, CRASHING)}
-    until('the asking nodes wait for the user', lambda: (all(world.task_state(task) == 'needs_you' for task in cards),
-                                                       {task: world.task_state(task) for task in SEEDED}))
-    sessions = {task: world.node(task)['session_id'] for task in SEEDED}
-    world.install_sdk_backend(new['keg'])
-    for session in sessions.values():
-        (world.runtime / f'capture.transcript-{session}').write_text(TRANSCRIPT)
-    before = domain_snapshot(world.home)
-    swapped = restart_into(world, old, new)
-    world.act(LOST, 'die')
-    world.start(new['version'])
-    changes = snapshot_changes(before, domain_snapshot(world.home))
-    if changes:
-        raise Failed(f'the update changed tasks, requests or cards: {"; ".join(changes[:5])}')
-    expected = {RESTING: ('passes', 'next_message'), CRASHING: ('passes', 'next_message'), WORKING: ('waits', 'in_turn')}
-    until('the new daemon judges each node by its facts', lambda: (all(world.verdicts().get(task) == verdict for task, verdict in expected.items()),
-                                                                   world.verdicts()))
-    if journal(world.home):
-        raise Failed(f'a node moved before its next input: {journal(world.home)}')
-    for task in (RESTING, CRASHING, WORKING):
-        if not alive(world.node(task)['pid']):
-            raise Failed(f'the claude --bg node of {task} stopped with the update')
-    until(f'the lost node of {LOST} moves to the Agent SDK as Alondra brings it back',
-          lambda: (journal(world.home).get(sessions[LOST]) == list(HANDOVER_STEPS), journal(world.home)))
-    crashes = crash_through_each_step(world, sessions[CRASHING], cards[CRASHING], new['version'])
-    world.press(f'card:{cards[RESTING]}', ANSWER)
-    until(f'the node of {RESTING} moves with the answer to its card',
-          lambda: (journal(world.home).get(sessions[RESTING]) == list(HANDOVER_STEPS), journal(world.home)))
-    world.press(f'task:{WORKING}', 'msg:', DURING_TURN)
-    until(f'the node of {WORKING} takes the message inside its turn on claude --bg',
-          lambda: (any(DURING_TURN in text for text in world.pushed(WORKING)), world.pushed(WORKING)))
-    until(f'the node of {WORKING} rests once its turn ended',
-          lambda: (world.verdicts().get(WORKING, ('',))[0] == 'passes', world.verdicts().get(WORKING)))
-    if sessions[WORKING] in journal(world.home):
-        raise Failed(f'the node of {WORKING} moved while it was in a turn')
-    world.press(f'task:{WORKING}', 'msg:', AFTER_TURN)
-    until(f'the node of {WORKING} moves with its next input',
-          lambda: (journal(world.home).get(sessions[WORKING]) == list(HANDOVER_STEPS), journal(world.home)))
-    batch = run_orchestrator_batch(world)
-    inputs = {RESTING: ANSWER, CRASHING: ANSWER, WORKING: AFTER_TURN, LOST: BROUGHT_BACK}
-    for task, text in inputs.items():
-        check_moved(world, task, sessions[task], text)
-    late = [call for call in world.calls() if call['at'] >= swapped and call['tool'] == 'claude'
-            and ('--bg' in call['args'] or 'respawn' in call['args'] or '-p' in call['args'])]
-    if late:
-        raise Failed(f'after the update Alondra still ran claude {" ".join(late[0]["args"][:3])}')
-    if not (world.home / 'domain.db.before-sdk-handover').is_file():
-        raise Failed('domain.db was not kept as domain.db.before-sdk-handover before the first move')
-    return {'moved': sorted(inputs), 'crashed_after': crashes, 'orchestrator_batch': batch}
-
-
-def crash_through_each_step(world, session, card, version):
-    """The answer to its card moves the node. Before each step a fact the next one needs is held
-    back, so the move stops right after recording the step: `claude stop` fails, the SDK state
-    root takes no new host folder, the SDK host waits before it starts while the daemon waits for
-    it. The daemon dies there by SIGKILL and comes back with that fact restored and the next held."""
-    stop_held = world.fakes / 'hold-stop'
-    holds = [
-        ('planned', stop_held.touch, stop_held.unlink, lambda: True),
-        ('bg_stopped', lambda: world.state_root.chmod(0o500), lambda: world.state_root.chmod(0o700), lambda: True),
-        ('sdk_admitted', world.host_gate.touch, world.host_gate.unlink, pathlib.Path(f'{world.host_gate}.held').exists),
-    ]
-    crashed = []
-    holds[0][1]()
-    world.press(f'card:{card}', ANSWER)
-    for at, (step, _, restore, stopped_there) in enumerate(holds):
-        until(f'the move of {CRASHING} stops at {step}',
-              lambda step=step, stopped_there=stopped_there: ((journal(world.home).get(session) or [None])[-1] == step and stopped_there(),
-                                                              journal(world.home)))
-        world.crash()
-        crashed.append(step)
-        restore()
-        if at + 1 < len(holds):
-            holds[at + 1][1]()
-        world.start(version)
-    until(f'the move of {CRASHING} ends after its crashes', lambda: (journal(world.home).get(session) == list(HANDOVER_STEPS), journal(world.home)))
-    return crashed
-
-
-def run_orchestrator_batch(world):
-    """A request after the update: its batch runs through the SDK host, a new conversation."""
-    world.tool('phone', '--mac', '1', 'request', '--direct', 'POST', '/requests',
-               json.dumps({'request_id': LATER_REQUEST, 'text': 'Plan the next release'}))
-    prompts = pathlib.Path(f'{world.capture}.orchestrator.prompts')
-    until('the next orchestrator batch runs through the Agent SDK',
-          lambda: (prompts.exists() and LATER_REQUEST in prompts.read_text(), prompts.exists()))
-    arguments = read_json(pathlib.Path(f'{world.capture}.orchestrator'))['args']
-    session = [argument.split('=', 1)[1] for argument in arguments if argument.startswith('--session-id=')]
-    if len(session) != 1 or any(argument.startswith('--resume') for argument in arguments):
-        raise Failed(f'the orchestrator batch through the SDK did not start a new conversation: {arguments}')
-    return {'session': session[0]}
-
-
-def check_moved(world, task, session, first_input):
-    """Its SDK node resumed the same Claude session once, in the node's folder, with the input
-    that moved it as its first and only copy; the claude --bg process is gone and never got it."""
-    node = world.node(task)
-    starts = world.starts(session)
-    if len(starts) != 1:
-        raise Failed(f'the SDK started the session of {task} {len(starts)} times')
-    start = starts[0]
-    folder = pathlib.Path(node.get('worktree') or node['cwd']).resolve()
-    if start['resume'] != session or start['history'] != 1 or pathlib.Path(start['cwd']).resolve() != folder:
-        raise Failed(f'the SDK did not resume the session of {task} in its folder with its transcript: {start}')
-    copies = sum(first_input in line for line in world.transcript(session))
-    if copies != 1:
-        raise Failed(f'the input that moved {task} reached its session {copies} times')
-    if any(first_input in text for text in world.pushed(task)):
-        raise Failed(f'the input that moved {task} also reached its claude --bg node')
-    if node['state'] not in ('stopped', 'dead') or alive(node['pid']):
-        raise Failed(f'the claude --bg node of {task} still runs after its move')
 
 
 UPGRADE_CASE = 'sdk-upgrade'
@@ -1481,7 +1187,7 @@ def sdk_upgrade(rehearsal, old, new, sdk):
     """The previous release leaves nodes on its own SDK hosts with a command running in the
     background; the update keeps each command and host, and each node moves to a host of the new
     release once it rests, resuming its session, also with the new daemon killed around the move."""
-    world = HandoverWorld(rehearsal, rehearsal.work / UPGRADE_CASE, sdk)
+    world = SdkWorld(rehearsal, rehearsal.work / UPGRADE_CASE, sdk)
     world.root.mkdir()
     try:
         return run_upgrade(world, old, new)
@@ -1635,7 +1341,7 @@ def delivered_upgrade(rehearsal, old, new, sdk):
     """The previous release leaves a node that declared work after its merge and rests on a delivery
     still in review: the update closes its host as it does a resting node's, asks nobody, and a
     message resumes the same session in a host of the new release."""
-    world = HandoverWorld(rehearsal, rehearsal.work / DELIVERED_CASE, sdk)
+    world = SdkWorld(rehearsal, rehearsal.work / DELIVERED_CASE, sdk)
     world.root.mkdir()
     try:
         return run_delivered_upgrade(world, old, new)
@@ -1667,7 +1373,7 @@ def run_delivered_upgrade(world, old, new):
 def to_launchd(rehearsal, old, new, sdk):
     """A daemon started by hand, with a node at work, gives way to the one launchd starts: that
     one waits for the HOME, takes the node's host, and the node goes on."""
-    world = HandoverWorld(rehearsal, rehearsal.work / LAUNCHD_CASE, sdk)
+    world = SdkWorld(rehearsal, rehearsal.work / LAUNCHD_CASE, sdk)
     world.root.mkdir()
     try:
         return run_to_launchd(world, old, new)
@@ -1707,7 +1413,7 @@ def run_to_launchd(world, old, new):
 def skew_card(rehearsal, old, new, sdk):
     """The refusal of 2026-11-05 on the real release: an upgraded CLI sends a card the running
     daemon cannot read. The card waits, reaches the new daemon once, and the task goes on."""
-    world = HandoverWorld(rehearsal, rehearsal.work / SKEW_CASE, sdk)
+    world = SdkWorld(rehearsal, rehearsal.work / SKEW_CASE, sdk)
     world.root.mkdir()
     try:
         return run_skew_card(world, old, new)
@@ -1777,14 +1483,11 @@ def run_skew_card(world, old, new):
 
 
 def sdk_cases(previous):
-    """A release before the Agent SDK leaves claude --bg nodes to move; one after it, SDK hosts to
-    keep. Every release also installs fresh."""
-    if not has_sdk_backend(previous):
-        return (SDK_CASE, FRESH_SDK_CASE)
+    """The upgrade keeps the SDK hosts of `previous`; every release also installs fresh."""
     return (UPGRADE_CASE, DELIVERED_CASE, LAUNCHD_CASE, *((SKEW_CASE,) if previous == SKEW_FROM else ()), FRESH_SDK_CASE)
 
 
-ALL_CASES = (LIVE_CASE, *CASES, SDK_CASE, UPGRADE_CASE, DELIVERED_CASE, LAUNCHD_CASE, SKEW_CASE, FRESH_SDK_CASE)
+ALL_CASES = (LIVE_CASE, *CASES, UPGRADE_CASE, DELIVERED_CASE, LAUNCHD_CASE, SKEW_CASE, FRESH_SDK_CASE)
 
 
 def chosen_cases(previous, sdk, only=None):
@@ -1860,15 +1563,6 @@ def rehearse(new_binary, previous_archive, live_home, work, old_version, new_keg
         except Failed as error:
             raise Failed(f'case {READER_CASE}: {error}') from None
         print(f'{READER_CASE}: the previous doctor reads the HOME written by {new["version"]}')
-    if SDK_CASE in chosen:
-        keg = work / SDK_CASE / 'Cellar/alondra' / new['version']
-        try:
-            result['cases'][SDK_CASE] = sdk_handover(rehearsal, old, {**new, 'keg': keg, 'make_keg': new_keg}, sdk)
-        except Failed as error:
-            raise Failed(f'case {SDK_CASE}: {error}') from None
-        moved = result['cases'][SDK_CASE]
-        print(f'{SDK_CASE}: {len(moved["moved"])} claude --bg nodes moved to the Agent SDK with their sessions, '
-              f'the daemon killed after {", ".join(moved["crashed_after"])}')
     if UPGRADE_CASE in chosen:
         keg = work / UPGRADE_CASE / 'Cellar/alondra' / new['version']
         try:
@@ -1922,7 +1616,7 @@ EPILOG = '''Only one case, for local iteration: what `make upgrade-rehearsal` ru
   python3 deploy/brew/upgrade-rehearsal.py --new "$(files //crates/alondrad)" --cli "$(files //crates/alondra)" \\
     --host "$(files //agent-host:release_host | grep 'alondra-host$')" --sdk-fixtures agent-host \\
     --sandbox-tool "$(files //tools/sandbox:alondra-sandbox)" --from latest --case sdk-upgrade
-sdk-handover runs from a release before 0.3.0, sdk-upgrade from 0.3.0 on. `--case live` rehearses on a
+`--case live` rehearses on a
 copy of the real HOME (--home); it runs only when it is named.'''
 
 
@@ -1962,7 +1656,7 @@ def main():
         if not archive and None in (args.cli, args.host):
             parser.error('--cli and --host are required with an alondrad binary')
         if None in (args.sdk_fixtures, args.sandbox_tool):
-            parser.error(f'--sdk-fixtures and --sandbox-tool are required: the {SDK_CASE} case needs them')
+            parser.error(f'--sdk-fixtures and --sandbox-tool are required: the Agent SDK cases need them')
         sdk = SdkArtifacts(args.sdk_fixtures, args.sandbox_tool)
         new_binary = unpack(archive, work / 'new', signed=not args.ad_hoc) if archive else args.new.resolve()
         if archive:
