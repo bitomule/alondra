@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bd383c14bf948801c8052f3e05d768c7",
+      "fingerprint": "2fe24f20fbb1ce7318a974b8cb3021a4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -48,6 +48,11 @@
         },
         {
           "role": "child",
+          "id": "stage-handover/packet/shared-explanation-once",
+          "digest": "e9a2c9d783bcc5921054c54d7cb594f533c767b555b1d46f2634ebf1fd151474"
+        },
+        {
+          "role": "child",
           "id": "stage-handover/packet/specs-by-path",
           "digest": "e4e529612011cad806eeb91b8446ebf8586466e718c1290c18a145e8561ce375"
         },
@@ -61,7 +66,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "bd383c14bf948801c8052f3e05d768c7",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
