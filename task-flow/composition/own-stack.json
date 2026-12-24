@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2fa8827f48dc32e27d22cfc2e2075fcf",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/own-stack/another-branch-is-refused",
+          "digest": "62c65433c500205d29bff65b25da289ad37ef713da2890b21fbad51958a644fe"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/own-stack/goes-on-with-the-rest",
+          "digest": "f26f5f15fa3d697529b5f8efb1d66543deca141de14b1a25dca21bb81ef77ac3"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/own-stack/no-commit-takes-all",
+          "digest": "ed049fb5de2250651293af3a209a617dfe430e15a31aa5dc76881ff04746a8d1"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/own-stack/notice-counts-the-open-ones",
+          "digest": "92e1aee9dc411839f6ff5a6e1a20867b3d968b05f24e46cdf349981ee284bf68"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/own-stack/one-not-above-is-taken",
+          "digest": "68bb525702d1f0023ba391e31e954b7df094eb5d5ce5a85e4d14f692b0ef4c59"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/own-stack/only-the-lowest",
+          "digest": "6dd3f3e1892a8a1d83e6e516026e45a6008f6951f585c4c97c9dc11c2a29e647"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/own-stack/registered-on-its-own-branch",
+          "digest": "f18ea9f7fecaa4a7aeb2e02ab3aab4f47d6d0a0456ab5d06b302e216ad76b08b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/own-stack/the-one-above-closed",
+          "digest": "bd4be04629200cf2f8ff826df7cebb62f207593650ca9cf54dea8af36572d9ba"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/own-stack/the-one-below-is-taken",
+          "digest": "b524ba27cc5bf47de371ac57eb09988e493fef06f559878a3712a13b89d483bc"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/own-stack/whole-stack",
+          "digest": "03039e3fdb9c1110be511566b5ad245731cb6b592976c7fda7ac191561b571fa"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "d37e8a263c7f07d54bba7ff7c2290fc08d0c38910e7e874f64dc926fe29fb3f9"
+        }
+      ]
+    }
+  ]
+}
