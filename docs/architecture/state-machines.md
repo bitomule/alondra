@@ -1178,8 +1178,7 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   (the changes the user asked of the agent on an element of the waiting plan or final delivery, each
   tied to its element with the element's title, until they are sent together or dropped; at most
   `MAX_REQUESTED_CHANGES` per task, a single list because a task's plan and delivery never wait at
-  the same time).
-  (why the worktree's `alondra.toml` cannot be read, when Alondra last found it could not) ×
+  the same time) ×
   `write_failure: Option<String>` (why the last write of `unwritten` failed). Each
   reading (`draft.check`, an amendment's `check`) also holds `kept`: per component the changed specs
   touch, its boundary and up to `MAX_KEPT_SPECS` of its other specs; approving copies it to

@@ -3545,6 +3545,11 @@ mod tests {
             let joined = &amendment.probata_joined.as_ref().unwrap().views;
             assert_eq!(shown["base"], shown["head"], "the change is marked against the specs the user approved: {shown}");
             assert_eq!(joined["base"], sha('0'), "what the task keeps once approved, against where the branch left its base: {joined}");
+
+            answer_change(&mut s, "approve");
+            let approved = s.tasks[&TaskId::from(TASK)].specs.approved.as_ref().expect("the change joins what was approved");
+            let kept = &approved.probata.as_ref().expect("the task keeps Probata's reading").views;
+            assert_eq!(kept["base"], sha('0'), "what the task keeps is compared against where the branch left its base: {kept}");
         }
 
         // spec: task-flow/probata-map/kept-with-the-delivery [unit]

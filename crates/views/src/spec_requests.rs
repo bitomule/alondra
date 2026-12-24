@@ -45,7 +45,7 @@ impl Requests<'_> {
             } else {
                 tf!(lang, "Send the {n} requested changes to the agent?", "¿Enviar los {n} cambios pedidos al agente?")
             },
-            message: t!(lang, "The agent receives them together and the plan is not approved.", "El agente los recibe juntos y el plan no se aprueba.").into(),
+            message: t!(lang, "The agent receives them together, as your request for changes.", "El agente los recibe juntos, como tu petición de cambios.").into(),
             button: t!(lang, "Send", "Enviar").into(),
             cancel: None,
         });
