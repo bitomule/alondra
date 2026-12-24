@@ -79,7 +79,7 @@ pub fn unrecorded_check(worktrees: &[PathBuf]) -> Option<Outcome> {
         status: Status::Warn,
         detail: trf!("{n} that Alondra never removes: {list}", "{n} que Alondra nunca borra: {list}"),
         fix: Some(Fix::Manual(tr!("remove each one you no longer need with git worktree remove <path>",
-            "borra las que ya no necesites con git worktree remove <ruta>").into())),
+            "borra los que ya no necesites con git worktree remove <ruta>").into())),
     })
 }
 
