@@ -196,6 +196,7 @@ fn time_waits_for_the_machine() {
     tokio::time::pause();
 }
 
+// spec: direct-connection/hello/paired-device-is-served [unit]
 #[tokio::test]
 async fn a_paired_device_gets_a_whole_request_answered_on_one_stream() {
     let f = Fixture::new().await;
@@ -240,6 +241,7 @@ async fn a_late_envelope_over_iroh_is_told_the_macs_clock() {
     assert!(reply["late_ms"].as_u64().is_some_and(|late| late >= 5_000), "{reply}");
 }
 
+// spec: direct-connection/hello/unproven-hello-is-refused [unit]
 #[tokio::test]
 async fn a_device_not_paired_here_is_refused_before_any_request() {
     let f = Fixture::new().await;
@@ -266,14 +268,18 @@ async fn a_device_not_paired_here_is_refused_before_any_request() {
     assert!(send(&connection, b"{}").await.is_err(), "nothing is served after a refused hello");
 }
 
+// spec: direct-connection/hello/silent-connection-is-closed [unit]
 #[tokio::test]
 async fn a_connection_that_never_says_hello_is_closed() {
     let f = Fixture::with_limits(Limits::default()).await;
+    let connecting = tokio::time::Instant::now();
     let (_client, connection) = f.connect(55).await;
     time_waits_for_the_machine();
     assert_eq!(close_code(&connection).await, VarInt::from_u32(close::HELLO_TIMEOUT));
+    assert!(connecting.elapsed() >= Duration::from_secs(5), "closed after {:?}", connecting.elapsed());
 }
 
+// spec: direct-connection/hello/late-hello-is-not-answered [unit]
 #[tokio::test]
 async fn a_hello_after_the_timeout_finds_the_connection_closed_however_well_it_is_signed() {
     let f = Fixture::with_limits(Limits::default()).await;
@@ -316,6 +322,7 @@ async fn a_revoked_device_loses_the_open_connection_and_is_told_so_sealed() {
     assert_eq!(close_code(&connection).await, VarInt::from_u32(close::UNAUTHORIZED), "told once, then closed");
 }
 
+// spec: direct-connection/hello/silent-connections-leave-room [unit]
 #[tokio::test]
 async fn connections_that_never_say_hello_leave_room_for_a_paired_device() {
     let f = Fixture::new().await;

@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 
 /// A fake `agy` written for the test: it answers `--version`, the ACP methods a check sends, and
 /// `-p /usage`, as `FAKE_AGY` (a JSON object in its environment) says, and records every request
-/// to `FAKE_AGY_TRACE`. A prompt fails the test.
+/// to `FAKE_AGY_TRACE`. A prompt fails the test. `silent` names a call it never answers: a fault a
+/// test injects, not something `agy` is known to do.
 const FAKE_AGY: &str = r#"#!/usr/bin/python3
 import json, os, signal, sys
 behaviour = json.loads(os.environ.get('FAKE_AGY', '{}'))
