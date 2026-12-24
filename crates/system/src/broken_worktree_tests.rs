@@ -1,7 +1,7 @@
 //! What the Mac's git and disk do with a task's folder that is there and is no longer a worktree.
 use super::*;
 use super::task_close_tests::{fresh_worktree, git};
-use alondra_engine_ports::worktrees::{Recreated, Worktrees as _};
+use alondra_engine_ports::worktrees::Recreated;
 use std::path::Path;
 
 const GIT: GitWorktrees = GitWorktrees { claude_home: PathBuf::new };

@@ -40,3 +40,10 @@ Feature: What a node reserves on the disk
     And the disk was read once
     When the gate admits the task "A" of "app" three times before the next reading, for its start, a resume and a handover to another stage
     Then the gate counts 3.0 GB reserved for "A"
+
+  @id:node-at-work-reserves-what-is-left @unit
+  Scenario: A node at work reserves its estimate less what it already took
+    Given the project "app" kept peaks of 6 GB, 6 GB and 6 GB
+    And a task of "app" at work whose node has taken 5 GB of the disk since it started
+    When the gate reads the disk
+    Then the gate reserves 1.0 GB for it

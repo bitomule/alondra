@@ -16,3 +16,11 @@ Feature: What a handover's context may take in its destination model
     Given a destination model whose context window its account's catalog does not give
     When a handover's context is estimated at 100,001 tokens
     Then the handover is refused because the context does not fit, needing 100,001 tokens with 100,000 available
+
+  @id:known-window-budget @unit
+  Scenario: A model with a known window takes its window less the answer reserve and the continuing message
+    Given a destination model whose context window its account's catalog gives as 10,000 tokens
+    And the message that continues the task is estimated at 3 tokens
+    When a handover's context is estimated at 5,901 tokens
+    Then the handover is prepared with that context whole
+    And a context of 5,902 tokens is refused because it does not fit, needing 5,902 tokens with 5,901 available

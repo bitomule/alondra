@@ -782,7 +782,7 @@ pub struct Risk {
 /// Everything this marks, `rules_for` refuses.
 pub fn risks(command: &str) -> Vec<Risk> {
     let mut found: Vec<Risk> = vec![];
-    for segment in command.split(|c: char| matches!(c, ';' | '&' | '|' | '(' | ')' | '`' | '\n' | '{' | '}')) {
+    for segment in command.split([';', '&', '|', '(', ')', '`', '\n', '{', '}']) {
         let all: Vec<String> = segment.split_whitespace().map(|w| w.trim_matches(['\'', '"']).to_owned()).collect();
         let words = unwrapped(&all);
         let kind = risk_of(words);
@@ -794,13 +794,11 @@ pub fn risks(command: &str) -> Vec<Risk> {
 }
 
 fn risk_of(words: &[String]) -> Option<RiskKind> {
-    if base_name(words.first()?) == "find" {
-        if let Some(at) = words.iter().position(|w| matches!(w.as_str(), "-exec" | "-execdir" | "-ok" | "-okdir")) {
-            if let Some(kind) = risk_of(unwrapped(&words[at + 1..])) {
+    if base_name(words.first()?) == "find"
+        && let Some(at) = words.iter().position(|w| matches!(w.as_str(), "-exec" | "-execdir" | "-ok" | "-okdir"))
+            && let Some(kind) = risk_of(unwrapped(&words[at + 1..])) {
                 return Some(kind);
             }
-        }
-    }
     let program = base_name(words.first()?);
     let has = |w: &str| words.iter().any(|x| x == w);
     let force = words.iter().any(|w| w.starts_with("--force"));

@@ -84,7 +84,7 @@ fn hand_over(s: &mut DomainState, task: &str, agent: &str, generation: u64) {
         model: ModelSelection { model: ModelKey { provider: Provider::Claude, model: "sonnet".into() }, reasoning_effort: None, catalog_revision: "catalog".into() },
         reason: "The next role takes the task over".into() };
     must(s, Actor::System, Command::BeginStageHandover { task_id: task.into(), expected_selection, transition: format!("stage-{generation}"), pending, trial_arm: None });
-    must(s, Actor::System, Command::RecordHostEnded { task_id: task.into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: task.into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(s, task, agent, generation);
 }
 
@@ -260,6 +260,44 @@ fn every_failed_validation_reaches_the_implementer_whole() {
     }
 }
 
+// spec: task-flow/finished-checks/sent-back-carries-the-failure [unit]
+#[test]
+fn work_sent_back_carries_the_findings_and_the_failed_checks_of_its_commit() {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Uncommitted, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    hand_over(&mut s, "t-refund", "b", 2);
+    must(&mut s, node("b"), Command::RegisterPr { task_id: "t-refund".into(), pr_id: "github.com/example/repo#7".into(), host: "github.com".into(), repository: "example/repo".into(),
+        number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    let part = ValidationItem { subject: "billing.partial/part".into(), kind: ValidationKind::Adequate, inputs: "sha256:part".into() };
+    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: vec![part.clone()], scope: vec![], unpassed: vec![] });
+    hand_over(&mut s, "t-refund", "v", 3);
+    let failed = ChecksRun::finished(vec!["CI".into()], &MergeVerdict::Unknown);
+    must(&mut s, Actor::System, Command::ObservePrChecks { pr_id: "github.com/example/repo#7".into(), head: HEAD.into(), run: failed });
+    let findings = "The refunded amount is never checked";
+    let unmet = "The test refunds 30 EUR, not 10 EUR";
+    must(&mut s, node("v"), Command::RecordValidation { task_id: "t-refund".into(), subject: part.subject, check: part.kind, verdict: ValidationVerdict::Unmet,
+        reasoning: Some(unmet.into()), nearest_wrong: None, output: None, evidence: vec![], inputs: part.inputs, listed: None, head: None });
+    must(&mut s, node("v"), Command::EndValidation { task_id: "t-refund".into(), findings: findings.into() });
+
+    let packet = packet(&s, "t-refund", ExecutionRole::Implementer);
+    for wanted in [findings, unmet, "The checks of your pull request example/repo#7 failed on 0123456: CI. Fix them and push."] {
+        assert_eq!(packet.matches(wanted).count(), 1, "{wanted}: {packet}");
+    }
+}
+
+// spec: task-flow/alondra-step/step-without-owner-wakes [unit]
+#[test]
+fn a_packet_says_why_the_approved_specs_are_not_in_the_worktree() {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Committed, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    must(&mut s, Actor::System, Command::RecordSpecsUnwritten { task_id: "t-refund".into(), reason: "No space left on device".into() });
+
+    let packet = packet(&s, "t-refund", ExecutionRole::Implementer);
+    assert!(packet.contains(&format!("could not write these approved spec files into the worktree yet: {PARTIAL_PATH} (No space left on device)")), "{packet}");
+}
+
 // spec: stage-handover/packet/blocked-findings-whole [unit]
 #[test]
 fn an_implementer_gets_why_a_validator_could_not_deliver_validated_work() {
@@ -341,10 +379,11 @@ fn every_packet_of_work_sent_back_says_what_to_do_when_a_scenario_clashes_with_a
 fn the_packet_says_to_pass_the_suites_before_asking_for_validation() {
     let packet = packet(&failed_rounds(1), "t-refund", ExecutionRole::Implementer);
 
-    let steps = ["Before ready_for_validation", "`alondra spec run <component>` for every component the work changed", "`alondra spec run legacy` last",
-        "on the final commit you hand over", "commit the ledger entries they write"];
+    let steps = ["Before ready_for_validation", "run `alondra spec run` without a component", "on the final commit you hand over",
+        "commit the ledger entries it writes"];
     let at: Vec<usize> = steps.iter().map(|step| packet.find(step).unwrap_or_else(|| panic!("the packet says «{step}»: {packet}"))).collect();
     assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "in order: {packet}");
+    assert!(!packet.contains("spec run legacy") && !packet.contains("spec run <component>"), "no run by hand of one component at a time: {packet}");
 }
 
 #[test]

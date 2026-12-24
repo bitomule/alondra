@@ -4,9 +4,10 @@ Feature: The service reads a commit of a Probata project in the task's own workt
   "refs/probata/ledger", outside every branch. The service reads a commit of a task in the worktree
   the task already has, with the same files and the same ledger as "alondra spec run", and makes no
   other copy of the project. It reads only when the worktree is at that commit with nothing left to
-  commit, so what it reads is the commit; otherwise it says what differs and reads nothing. It first
-  brings the ledger "origin" holds, which Probata joins with the one of the clone. Reading never
-  starts a runner, never changes a file of the worktree and never moves a branch or the ledger.
+  commit, so what it reads is the commit; otherwise it says what differs and reads nothing. Before
+  the reading ends it brings the ledger "origin" holds, unless the clone already has it, and Probata
+  joins it with the one of the clone. Reading never starts a runner, never changes a file of the
+  worktree and never moves a branch or the ledger.
 
   Background:
     Given a repository whose "alondra.toml" has "engine = 'probata'" in "[specs]"
@@ -47,21 +48,6 @@ Feature: The service reads a commit of a Probata project in the task's own workt
     When the service reads "c2"
     Then the repository has the worktrees it had
     And Alondra's home and the worktree hold the files they held
-
-  @id:what-the-branch-changed @unit
-  Scenario Outline: The reading tells the checks of the branch from those of its base
-    Given the base of "c2" also has "billing/refund-what-is-left [unit]" with a pass
-    And the branch <change>
-    When the service reads "c2" compared with its base
-    Then the check "billing/refund-what-is-left [unit]" <counts> as one of the branch
-
-    Examples:
-      | change                                                       | counts         |
-      | changes "tests/refund_test.rs"                               | counts         |
-      | changes the "Then" of the scenario "Refund what is left"     | counts         |
-      | changes the runner of "unit" in "specs/probata.toml"         | counts         |
-      | adds only the scenario "Refund twice" to the same feature    | does not count |
-      | changes only "README.md", which no check reads               | does not count |
 
   @id:says-what-origin-lacks @unit
   Scenario: The reading tells what origin's ledger does not hold yet

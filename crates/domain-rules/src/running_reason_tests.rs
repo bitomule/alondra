@@ -119,7 +119,7 @@ fn a_task_whose_host_rested_while_it_waits_for_another_task_keeps_that_reason() 
 #[test]
 fn a_task_whose_next_turn_the_disk_holds_reads_the_disk() {
     let mut s = working();
-    must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    pause(&mut s, PauseReason::Disk);
     end_turn(&mut s);
     rest(&mut s);
     assert_eq!(t(&s).running_reason, Some(RunningReason::Disk));

@@ -1,3 +1,4 @@
+// implements: task-screens
 //! One task in the words of the Tasks list: one of seven states, the one reason that explains it, since when that
 //! reason holds, and the block of the list it belongs to. The state is read from the task's `Situation`, computed
 //! once in core; nothing here decides it again.
@@ -8,7 +9,7 @@ use super::{
 };
 use alondra_domain::LiveState;
 use alondra_domain_model::{
-    Attention, Delivery, Doing, RunningReason, Tally, TaskReading, Instruction, InteractionId, PrState, Situation, StallClosing, Task,
+    Attention, CameBack, Delivery, Doing, RunningReason, Tally, TaskReading, Instruction, InteractionId, PrState, Situation, StallClosing, Task,
     TaskEnding, TaskId, TaskPriority, WaitReason, WaitsFor,
 };
 use alondra_domain_model::AlondraStep as Step;
@@ -97,7 +98,7 @@ impl Presentation {
     pub(super) fn block(&self) -> Block { self.block }
     /// What the header counts it as.
     pub(super) fn tally(&self) -> Tally { self.tally }
-    /// Its place in the queue of starts.
+    /// Its place in the gate's queue, whatever its situation.
     pub(super) fn queue(&self) -> Option<usize> { self.queue }
     /// What the list says beside the state.
     pub(super) fn reason(&self) -> Option<&str> { self.reason.as_deref() }
@@ -108,6 +109,22 @@ impl Presentation {
     pub(super) fn since_for_test(mut self, at: &str) -> Self {
         self.since = Some(at.into());
         self
+    }
+
+    /// A task on its own slot while Alondra does something for it reads as working, and still says what.
+    fn on_its_slot(self, lang: super::Lang) -> Self {
+        let label = StateLabel::Working;
+        Self { label, state: label.text(lang).into(), tone: Tone::Accent, icon: Icon::Mission, block: Block::InProgress, fact_in_state: true, ..self }
+    }
+
+    /// A task in the gate's queue says its place first, whatever else it says.
+    fn in_the_queue(self, queued: &super::LiveQueued, lang: super::Lang) -> Self {
+        let place = place_text(queued, lang);
+        let placed = |said: Option<String>| Some(match said.as_deref().map(|said| said.trim_start_matches(" · ")).filter(|said| !said.is_empty()) {
+            Some(said) => format!("{place} · {said}"),
+            None => place.clone(),
+        });
+        Self { queue: Some(queued.position), fact: placed(self.fact), reason: placed(self.reason), ..self }
     }
 
     fn new(state: StateFact, tone: Tone, block: Block, lang: super::Lang) -> Self {
@@ -129,7 +146,7 @@ impl Presentation {
             StateLabel::Waiting | StateLabel::Paused => Icon::Task,
         };
         let reason = (label != StateLabel::Working).then(|| fact.clone()).flatten();
-        Self { label, state: label.text(lang).into(), tone, icon, fact, reason, since: None, block, tally: Tally::Waiting, queue: None, fact_in_state: false }
+        Self { label, state: label.text(lang).into(), tone, icon, fact, reason, since: None, block, tally: Tally::Queued, queue: None, fact_in_state: false }
     }
 }
 
@@ -139,19 +156,21 @@ pub(super) fn situation(task: &Task, context: &RenderContext<'_>) -> Situation {
         .queued_at_gate(common::gate_queued(task, context).is_some())
 }
 
-/// What the header, the Live Activity and the list count the task as: its reading's, except that a paused task
-/// whose next start already waits in the gate's queue is queued, as its situation says.
+/// The group the header, the Live Activity and the list count the task in, as its reading says.
 pub(super) fn tally(task: &Task, context: &RenderContext<'_>) -> Option<Tally> {
-    match context.reading(&task.id).and_then(TaskReading::tally) {
-        Some(Tally::Paused) if common::gate_queued(task, context).is_some() => Some(Tally::Queued),
-        other => other,
-    }
+    context.reading(&task.id).and_then(TaskReading::tally)
 }
 
 pub(super) fn present(task: &Task, context: &RenderContext<'_>) -> Presentation {
     let situation = situation(task, context);
     let mut presentation = classify(task, situation, context);
-    presentation.tally = tally(task, context).unwrap_or(Tally::Waiting);
+    presentation.tally = tally(task, context).unwrap_or(Tally::Queued);
+    if let Some(queued) = common::gate_queued(task, context) {
+        presentation = presentation.in_the_queue(queued, context.lang);
+    }
+    if presentation.tally == Tally::Working && presentation.label == StateLabel::Waiting {
+        presentation = presentation.on_its_slot(context.lang);
+    }
     if presentation.since.is_none() {
         presentation.since = task_since(task, context);
     }
@@ -187,9 +206,14 @@ fn classify(task: &Task, situation: Situation, context: &RenderContext<'_>) -> P
                 .unwrap_or_else(|| t!(lang, "Waiting for your answer", "Espera tu respuesta").into())), Tone::Warning, Block::ForYou, lang),
         Situation::Paused => Presentation::new(StateFact::Paused(paused_fact(task, context)), Tone::Neutral, Block::Waiting, lang),
         Situation::Delivered(delivery) => delivered(task, delivery, context),
+        Situation::Working(doing) if doing != Doing::AfterMerge && context.domain.in_cleanup(task) => delivered(task, Delivery::Closing, context),
         Situation::Working(doing) => failed_merge(task, working(task, doing, context), context),
         Situation::Waiting(waits) => failed_merge(task, waiting(task, waits, context), context),
     }
+}
+
+fn cannot_start_fact(lang: super::Lang) -> &'static str {
+    t!(lang, "Cannot start · Alondra is looking into it", "No arranca · Alondra lo revisa")
 }
 
 /// The line of a task in progress in the list: that it runs, the one reason it runs with, which
@@ -199,26 +223,56 @@ pub(super) fn running_line(task: &Task, presentation: &Presentation, context: &R
         return None;
     }
     let lang = context.lang;
+    let place = common::gate_queued(task, context).map(|queued| place_text(queued, lang));
+    if context.domain.cannot_start(&task.id) && !alondra_domain_model::runs_commands(task) {
+        let fact = cannot_start_fact(lang);
+        return Some(place.map_or_else(|| fact.to_owned(), |place| format!("{fact} · {place}")));
+    }
     let reason = context.reading(&task.id)?.running?;
+    if let Some(line) = failing_checks_line(task, reason, context) {
+        return Some(line);
+    }
     let phrase = running_phrase(task, reason, context);
     // A step of Alondra and an interrupted turn are said by what the task's fact names.
     let interrupted = reason == RunningReason::Paused
         && matches!(context.reading(&task.id).and_then(|read| read.live.as_ref()), Some(LiveState::Paused));
     let named_by_its_fact = presentation.reason().filter(|_| interrupted || reason == RunningReason::AlondraStep).map(str::to_owned);
-    let detail = if named_by_its_fact.is_some() { None } else { running_detail(task, reason, context) };
+    let (place, detail) = if named_by_its_fact.is_some() { (None, None) } else { (place, running_detail(task, reason, context)) };
     let phrase = named_by_its_fact.unwrap_or(phrase);
+    let working = !matches!(reason, RunningReason::Disk | RunningReason::Memory | RunningReason::Turn | RunningReason::Usage
+        | RunningReason::ProviderApi | RunningReason::Tasks | RunningReason::Paused);
     let mut line = match lang {
-        super::Lang::Es => format!("En marcha · {phrase}"),
-        _ => format!("Running · {phrase}"),
+        super::Lang::Es if working => format!("En marcha · {phrase}"),
+        super::Lang::Es => format!("En cola · {phrase}"),
+        _ if working => format!("Running · {phrase}"),
+        _ => format!("Queued · {phrase}"),
     };
-    if let Some(detail) = detail {
-        line = format!("{line} · {detail}");
+    for said in place.into_iter().chain(detail).filter(|said| !said.is_empty()) {
+        line = format!("{line} · {said}");
     }
     if presentation.label != StateLabel::Working
         && let Some((_, failure)) = context.reading(&task.id).and_then(|read| read.merge_failure.clone()) {
         line = format!("{line} · {}", tf!(lang, "Couldn't merge · {failure}", "No se pudo hacer merge · {failure}"));
     }
     Some(line)
+}
+
+/// The checks its node was told to fix, while it fixes them or waits for its turn to.
+fn failing_checks_line(task: &Task, reason: RunningReason, context: &RenderContext<'_>) -> Option<String> {
+    let lang = context.lang;
+    let who = match reason {
+        RunningReason::Working | RunningReason::AlondraStep => t!(lang, "its node is fixing it", "el nodo lo arregla"),
+        RunningReason::Turn => t!(lang, "waits for its turn", "espera su turno"),
+        _ => return None,
+    };
+    match context.domain.failing_checks(task)[..] {
+        [] => None,
+        [number] => Some(tf!(lang, "CI failing on #{number} · {who}", "CI en rojo en #{number} · {who}")),
+        ref several => {
+            let count = several.len();
+            Some(tf!(lang, "CI failing on {count} PRs · {who}", "CI en rojo en {count} PR · {who}"))
+        }
+    }
 }
 
 fn running_phrase(task: &Task, reason: RunningReason, context: &RenderContext<'_>) -> String {
@@ -334,6 +388,10 @@ pub(super) fn working(task: &Task, doing: Doing, context: &RenderContext<'_>) ->
     let now = now_fact(node, &doing, since, lang);
     let mut presentation = Presentation { fact_in_state: true,
         ..Presentation::new(StateFact::Working(now), Tone::Accent, Block::InProgress, lang) };
+    if let Doing::Step(step) = doing {
+        let fact = step_fact(task, step, context);
+        return Presentation { fact: Some(fact.clone()), reason: Some(fact), ..presentation };
+    }
     if doing == Doing::Commands {
         presentation.fact = Some(commands_fact(task, context));
     }
@@ -356,25 +414,38 @@ pub(super) fn working(task: &Task, doing: Doing, context: &RenderContext<'_>) ->
     presentation
 }
 
-fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Presentation {
+/// What Alondra does for the task before its node goes on, and since when.
+fn step_fact(task: &Task, step: Step, context: &RenderContext<'_>) -> String {
     let lang = context.lang;
-    let since = since_clock(task, context);
-    let from = |text: String| match &since {
+    let text = match step {
+        Step::Starting => t!(lang, "Starting", "Arrancando").into(),
+        Step::Delivering if context.domain.delivers_an_answer(&task.id) => t!(lang, "Alondra delivers your answer to it", "Alondra le entrega tu respuesta").into(),
+        Step::Delivering => match context.reading(&task.id).and_then(|read| read.handed_back) {
+            Some(Instruction::Changes) => t!(lang, "Alondra delivers your changes to it", "Alondra le entrega tus cambios"),
+            Some(Instruction::Conflicts) => t!(lang, "Alondra delivers the PR's conflicts to it", "Alondra le entrega los conflictos de la PR"),
+            _ => t!(lang, "Alondra delivers your message to it", "Alondra le entrega tu mensaje"),
+        }.into(),
+        Step::Waking => t!(lang, "Alondra tells it its work finished", "Alondra le avisa de que su trabajo acabó").into(),
+        Step::Answering => answering_fact(task, context),
+    };
+    match since_clock(task, context) {
         Some(at) => tf!(lang, "{text} · since {at}", "{text} · desde las {at}"),
         None => text,
-    };
+    }
+}
+
+fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Presentation {
+    let lang = context.lang;
     let waits = match waits {
         WaitsFor::Slot | WaitsFor::Machine if common::held_for_disk(task, context).is_some() => WaitsFor::Disk,
         other => other,
     };
-    let mut queue = None;
     let mut listed = None;
     let disk = || t!(lang, "Disk space · resumes by itself", "Espacio en disco · se reanuda sola").to_owned();
     let fact = match waits {
         WaitsFor::Slot => {
-            let (fact, place) = slot_fact(task, context);
-            queue = place;
-            if place.is_some() && !matches!(common::gate_queued(task, context).map(|queued| &queued.hold), Some(LiveHold::Disk { .. } | LiveHold::BuildDisk { .. })) {
+            let (fact, queued) = slot_fact(task, context);
+            if queued.is_some_and(|queued| !matches!(queued.hold, LiveHold::Disk { .. } | LiveHold::BuildDisk { .. })) {
                 listed = Some(t!(lang, "Starts when there is room", "Arranca cuando haya sitio").into());
             }
             fact
@@ -382,10 +453,7 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
         WaitsFor::Machine => machine_fact(task, context),
         WaitsFor::Disk => {
             match (common::gate_queued(task, context), common::held_for_disk(task, context)) {
-                (Some(queued), Some(_)) => {
-                    queue = Some(queued.position);
-                    queue_fact(task, queued, lang)
-                }
+                (Some(queued), Some(_)) => queue_fact(task, queued, lang),
                 (_, Some(held)) => held,
                 _ => disk(),
             }
@@ -400,40 +468,30 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
         },
         WaitsFor::Tasks => tasks_fact(task, context),
         WaitsFor::PlanReview => plan_review_fact(task, context),
-        WaitsFor::Step(Step::Starting) => from(t!(lang, "Starting", "Arrancando").into()),
-        WaitsFor::Step(Step::Delivering) => {
-            let answer = context.domain.delivers_an_answer(&task.id);
-            match (common::gate_queued(task, context), answer) {
-                (Some(queued), answer) => {
-                    queue = Some(queued.position);
-                    listed = Some(if answer {
-                        t!(lang, "Your answer waits for a slot", "Tu respuesta espera hueco")
-                    } else {
-                        t!(lang, "Your message waits for a slot", "Tu mensaje espera hueco")
-                    }.to_owned());
-                    let place = common::ordinal(queued.position, lang);
-                    let of = queued.of;
-                    if answer {
-                        tf!(lang, "{place} of {of} · your answer waits for a slot", "{place} de {of} · tu respuesta espera hueco")
-                    } else {
-                        tf!(lang, "{place} of {of} · your message waits for a slot", "{place} de {of} · tu mensaje espera hueco")
-                    }
-                }
-                (_, true) => from(t!(lang, "Alondra delivers your answer to it", "Alondra le entrega tu respuesta").into()),
-                _ => from(match context.reading(&task.id).and_then(|read| read.handed_back) {
-                    Some(Instruction::Changes) => t!(lang, "Alondra delivers your changes to it", "Alondra le entrega tus cambios"),
-                    Some(Instruction::Conflicts) => t!(lang, "Alondra delivers the PR's conflicts to it", "Alondra le entrega los conflictos de la PR"),
-                    _ => t!(lang, "Alondra delivers your message to it", "Alondra le entrega tu mensaje"),
-                }.into()),
+        WaitsFor::CannotStart => cannot_start_fact(lang).into(),
+        WaitsFor::Step(step) => match common::gate_queued(task, context).filter(|_| step == Step::Delivering) {
+            Some(queued) => {
+                let answer = context.domain.delivers_an_answer(&task.id);
+                listed = Some(if answer {
+                    t!(lang, "Your answer waits for a slot", "Tu respuesta espera hueco")
+                } else {
+                    t!(lang, "Your message waits for a slot", "Tu mensaje espera hueco")
+                }.to_owned());
+                let waits = if answer {
+                    t!(lang, "your answer waits for a slot", "tu respuesta espera hueco")
+                } else {
+                    t!(lang, "your message waits for a slot", "tu mensaje espera hueco")
+                };
+                let held = queue_fact(task, queued, lang);
+                if held.is_empty() { waits.to_owned() } else { format!("{held} · {waits}") }
             }
-        }
-        WaitsFor::Step(Step::Waking) => from(t!(lang, "Alondra tells it its work finished", "Alondra le avisa de que su trabajo acabó").into()),
-        WaitsFor::Step(Step::Answering) => from(answering_fact(task, context)),
+            None => step_fact(task, step, context),
+        },
     };
     let pending = matches!(waits, WaitsFor::Slot | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Usage | WaitsFor::ProviderApi);
     let pending = |text: String| if pending { with_pending(text, task, context) } else { text };
     let reason = pending(listed.unwrap_or_else(|| fact.clone()));
-    Presentation { queue, reason: Some(reason), ..Presentation::new(StateFact::Waiting(pending(fact)), Tone::Neutral, Block::Waiting, lang) }
+    Presentation { reason: Some(reason), ..Presentation::new(StateFact::Waiting(pending(fact)), Tone::Neutral, Block::Waiting, lang) }
 }
 
 /// What the orchestrator has still to decide about the task, or Alondra's own next step.
@@ -453,13 +511,13 @@ fn provider_name(task: &Task) -> &'static str {
 }
 
 /// Why a task waits for a slot: its retry, the refusal that sent it back, or its place in the queue.
-fn slot_fact(task: &Task, context: &RenderContext<'_>) -> (String, Option<usize>) {
+fn slot_fact<'a>(task: &Task, context: &'a RenderContext<'_>) -> (String, Option<&'a super::LiveQueued>) {
     let lang = context.lang;
     if context.reading(&task.id).is_some_and(|read| read.plan_refusal.is_some()) {
         return (t!(lang, "The orchestrator fixes its launch plan or cancels it", "El orquestador corrige su plan de arranque o la cancela").into(), None);
     }
     if let Some(queued) = common::gate_queued(task, context) {
-        return (queue_fact(task, queued, lang), Some(queued.position));
+        return (queue_fact(task, queued, lang), Some(queued));
     }
     let refusal = context.live.launch_refusals.get(&task.id.0).map(|refusal| match (refusal.reason.as_str(), refusal.detail.as_deref()) {
         ("workspace_untrusted", _) => t!(lang, "Claude Code doesn't trust its folder", "Claude Code no confía en su carpeta").into(),
@@ -507,21 +565,40 @@ fn no_usage_left(lang: super::Lang) -> &'static str {
     t!(lang, "No usage left · starts once an account has room", "Sin margen de uso · arranca cuando una cuenta tenga margen")
 }
 
-/// «2nd of 3 · 6 of 6 slots taken», or the one that goes next.
-fn queue_fact(task: &Task, queued: &super::LiveQueued, lang: super::Lang) -> String {
+/// «2nd of 3»: the place of a task in the gate's queue.
+fn place_text(queued: &super::LiveQueued, lang: super::Lang) -> String {
     let place = common::ordinal(queued.position, lang);
     let of = queued.of;
+    tf!(lang, "{place} of {of}", "{place} de {of}")
+}
+
+/// What holds a task in the queue, said beside its place: «6 of 6 slots taken», or that it goes next.
+fn queue_fact(task: &Task, queued: &super::LiveQueued, lang: super::Lang) -> String {
     match &queued.hold {
-        LiveHold::Next if queued.position == 1 => t!(lang, "Starts within a minute", "Arranca en menos de un minuto").into(),
-        LiveHold::Slots { working, limit } => tf!(lang, "{place} of {of} · {working} of {limit} slots taken", "{place} de {of} · {working} de {limit} huecos ocupados"),
-        disk @ (LiveHold::Disk { .. } | LiveHold::BuildDisk { .. }) => {
-            let room = common::disk_fact(disk, lang).unwrap_or_default();
-            tf!(lang, "{place} of {of} · {room}", "{place} de {of} · {room}")
-        }
-        LiveHold::Memory { .. } => with_priority(task, tf!(lang, "{place} of {of} · the Mac is short of memory", "{place} de {of} · el Mac va justo de memoria"), lang),
-        LiveHold::Cpu { .. } => with_priority(task, tf!(lang, "{place} of {of} · the Mac is very busy", "{place} de {of} · el Mac está muy cargado"), lang),
-        LiveHold::Next => with_priority(task, tf!(lang, "{place} of {of}", "{place} de {of}"), lang),
+        LiveHold::Next if queued.position == 1 => t!(lang, "starts within a minute", "arranca en menos de un minuto").into(),
+        LiveHold::Slots { working, limit, back } => slots_fact(*working, *limit, *back, lang),
+        disk @ (LiveHold::Disk { .. } | LiveHold::BuildDisk { .. }) => common::disk_fact(disk, lang).unwrap_or_default(),
+        LiveHold::Memory { .. } => with_priority(task, t!(lang, "the Mac is short of memory", "el Mac va justo de memoria").into(), lang),
+        LiveHold::Cpu { .. } => with_priority(task, t!(lang, "the Mac is very busy", "el Mac está muy cargado").into(), lang),
+        LiveHold::Next => priority(task, lang).unwrap_or_default(),
     }
+}
+
+/// «5 of 5 slots taken · 1 more back from your answer»: never more slots taken than there are, and the
+/// tasks that work beyond them told apart.
+fn slots_fact(working: usize, limit: u32, back: Option<CameBack>, lang: super::Lang) -> String {
+    let taken = working.min(limit as usize);
+    let slots = tf!(lang, "{taken} of {limit} slots taken", "{taken} de {limit} huecos ocupados");
+    let more = match (working - taken, back) {
+        (0, _) => return slots,
+        (1, Some(CameBack::Answer)) => t!(lang, "1 more back from your answer", "1 más que volvió de tu respuesta").to_owned(),
+        (more, Some(CameBack::Answer)) => tf!(lang, "{more} more back from your answer", "{more} más que volvieron de tu respuesta"),
+        (1, Some(CameBack::Pause)) => t!(lang, "1 more back from a pause", "1 más que volvió de una pausa").to_owned(),
+        (more, Some(CameBack::Pause)) => tf!(lang, "{more} more back from a pause", "{more} más que volvieron de una pausa"),
+        (1, None) => t!(lang, "1 more until its next pause", "1 más hasta que haga una pausa").to_owned(),
+        (more, None) => tf!(lang, "{more} more until their next pause", "{more} más hasta que hagan una pausa"),
+    };
+    format!("{slots} · {more}")
 }
 
 fn machine_fact(task: &Task, context: &RenderContext<'_>) -> String {

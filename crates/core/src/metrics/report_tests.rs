@@ -7,7 +7,7 @@ fn task(days_ago: i64, model: &str, cost: Option<i64>) -> TaskRow {
     let finished_at = NOW - days_ago * DAY_MS;
     TaskRow {
         project: Some("alondra".into()),
-        model: Some(model.into()),
+        model: Some(model.into()), version: None,
         effort: Some("medium".into()),
         approach: Some("solo".into()),
         provider: None,

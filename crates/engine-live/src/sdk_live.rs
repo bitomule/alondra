@@ -1,3 +1,4 @@
+// implements: task-screens
 //! What a node's Agent SDK host observes, read as the live state of its session: the call it runs,
 //! what it said last, what it cost, what it runs in the background, its subagents, workflows and
 //! task list. The SDK's messages say all of it (the
@@ -383,9 +384,21 @@ fn progress(name: &str, input: &Value, result: &Value) -> Option<Report> {
     }
 }
 
+/// The model the session's own thread runs on, when a message says it.
+fn main_thread_model(message: &Value) -> Option<&str> {
+    match (message["type"].as_str()?, message["subtype"].as_str()) {
+        ("system", Some("init")) => message["model"].as_str(),
+        ("assistant", _) if message.get("parent_tool_use_id").and_then(Value::as_str).is_none() => message["message"]["model"].as_str(),
+        _ => None,
+    }
+}
+
 /// What one Agent SDK message of a node's host says, kept in the node's reports.
 pub fn feed(domain: &dyn alondra_engine_ports::Runtime, reports: &crate::node_reports::Reports, agent: &alondra_domain_model::AgentId, message: &Value) {
     let now = alondra_core::now_millis();
+    if let Some(model) = main_thread_model(message) {
+        crate::metrics_capture::node_model(domain, agent, model);
+    }
     if let Some(steps) = reports.apply_sdk(&agent.0, message, now) {
         crate::metrics_capture::node_turn(domain, agent, message, steps, now);
     }

@@ -69,7 +69,7 @@ built yet, makes a turn that ends because its group's quota ran out wait for tha
 then go on by itself, while the account keeps taking tasks whose models have room.
 
 ## A node's session
-<!-- section: antigravity.sessions explains: antigravity.host-opening, antigravity.sessions, antigravity.permissions, antigravity.turns, decision:antigravity-handoff-when-resume-fails, decision:antigravity-blocked-tools-hold-the-account -->
+<!-- section: antigravity.sessions explains: antigravity.host-opening, antigravity.sessions, antigravity.permissions, antigravity.turns, decision:antigravity-forgotten-session-goes-on-from-files, decision:antigravity-blocked-tools-hold-the-account -->
 
 The host checks the `agy` it started before it offers any input, builds agy's environment from the
 account alone (inherited Google credentials are always removed), gives agy Alondra's MCP server so
@@ -81,8 +81,10 @@ says why.
 The host remembers which ACP session it opened, in a private file, and a later host of the same
 node resumes it, so the conversation goes on where it was. When `agy` no longer holds that session,
 after the node's host died or after a new daemon took the host over, the new session's first prompt
-holds the node's instructions, the task's handoff and the next input, in that order (decision
-`antigravity-handoff-when-resume-fails`). The host sends one prompt at
+holds the node's instructions, the task's handoff and the next input, in that order. As after a
+reset, the handoff names the file of the task's records (and of its approved plan) in the task's
+folder of Alondra's files instead of carrying them, so it fits the host's 64 KiB of startup data
+however long the task's history is (decision `antigravity-forgotten-session-goes-on-from-files`). The host sends one prompt at
 a time; an input offered during a turn waits for the turn to end. A prompt `agy` ends without a
 stop reason Alondra can read fails its turn and leaves the node idle; a `tool_call_update` `agy`
 sends after its prompt ended opens no turn of its own. Stopping a node by force ends `agy` and every
@@ -93,7 +95,16 @@ mode answers it by itself, and answers with exactly one of `agy`'s own options, 
 one: "allow once" or "reject once" for a permission, the chosen option for a question `agy` asks
 with options of its own. A question the user denies, and any request an interrupt ends, is answered
 "cancelled". A call to one of Alondra's own tools is allowed without asking in every mode but plan,
-whatever modes `agy` offers; in plan mode it asks like any other. A request too large to keep on a
+whatever modes `agy` offers; in plan mode it asks like any other. Before any of that, in every mode,
+the host refuses what a node may never do, with the same rules and the same list of cases as the
+Claude and Codex hosts: it answers "reject once", or "cancelled" when `agy` offers no such option,
+and puts no card in front of the user. It checks a command as a shell command, and the path of a
+call that reads or writes a file as that file; a check that fails lets the request go on as before.
+Two limits remain. The veto sees only what `agy` asks about: a call `agy` runs without asking, as
+its `auto` mode or an allow rule lets it, and a file read outside `strict` permissions, never
+reaches the host
+([settings](https://antigravity.google/docs/settings/)). And an ACP permission answer carries no
+reason, so `agy` learns only that the call was rejected, never why. A request too large to keep on a
 card is answered by the host ("reject once", or "cancelled" when it has no such option) and
 reported, and the session goes on. The host keeps the answers of the current turn only, so a long
 session can ask as many decisions as it needs. The decision
@@ -127,7 +138,11 @@ These are still assumptions that the fake encodes: an `auto` session mode, which
 offer; `session/set_mode` accepted for an offered mode and refused with -32602 for another; a
 permission asked with `session/request_permission`, carrying the tool call and its options, the
 turn going on once it is answered, and the same request asked again with the same id; a tool
-call's `name` shaped `mcp_alondra_<tool>`, and its title that name; a command's tool call named `run_command`, titled with
+call's `name` shaped `mcp_alondra_<tool>`, and its title that name; a permission asked for a call
+that reads or writes a file with its path in `rawInput`, under `Path` for `read_file`, `write_file`
+and `edit_file`, the names the [hooks documentation](https://antigravity.google/docs/hooks/) gives,
+and under `AbsolutePath` and `TargetFile` for the retired `view_file` and `write_to_file`, the
+path again in `args`, the `kind` `read` or `edit`, and a title made of the name and the path; a command's tool call named `run_command`, titled with
 its command line and of `kind` `execute`, reported `pending`, then `in_progress`, then `completed`
 with the output and exit code in `rawOutput`; a prompt ended `cancelled` once `agy` receives
 `session/cancel`; a `usage_update` before an answer that does not end with `end_turn`, as before an
@@ -148,7 +163,7 @@ exercise Alondra's own defences, whatever a real `agy` does: `agy` ignoring SIGT
 alive after its input closes; `agy` never answering `session/cancel`; `agy` never replying to a
 method; `agy` exiting in the middle of a method; a process `agy` started ignoring SIGTERM; a
 folder of `agy`'s TMPDIR the host cannot empty; and an `initialize` answer that does not advertise
-resuming, closing a session or appending to the system prompt, carries another protocol version, or
-comes from another agent. These are faults, neither measured facts nor assumptions about `agy`: the
+resuming, closing a session or appending to the system prompt, carries another protocol version or
+no version Alondra can read, or comes from another agent. These are faults, neither measured facts nor assumptions about `agy`: the
 fake makes each only when a test turns it on, and calls `inject` with it where it makes it, which
 records it apart from the assumptions.

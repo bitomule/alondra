@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//tools/layers:crates.bzl", "application_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
@@ -61,24 +62,6 @@ rust_inputs_test(
 )
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
-
-# What the component disk-gate owns here and its admission suite, for the test that validates the
-# repository's specs.
-filegroup(
-    name = "disk_gate_files",
-    srcs = [
-        "BUILD.bazel",
-        "src/admission.rs",
-        "src/build_volumes.rs",
-        "src/build_volumes_tests.rs",
-        "src/disk_gate_tests.rs",
-        "src/disk_peaks.rs",
-        "src/lib.rs",
-        "src/machine_watch.rs",
-        "src/pauses.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
 
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them; alondrad's lock policy test reads them too.

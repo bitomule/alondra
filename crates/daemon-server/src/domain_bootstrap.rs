@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! Local HTTP bootstrap: the routes are the shared domain handlers.
 #[cfg(test)]
 use alondra_daemon_engine::live::LiveOf as _;
@@ -174,6 +175,7 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/agents/spec-views", post(read_spec_views))
         .route("/agents/plan-mode",post(request_plan_mode))
         .route("/agents/waiting-machine", post(agent_waiting_machine))
+        .route("/agents/worktree", post(crate::subagent_worktrees::route))
         .route("/cards/open", get(open_cards))
         .route(crate::settings::PATH, get(settings_read).put(settings_write))
         .route(crate::settings::FOLDERS, get(settings_folders))
@@ -537,12 +539,23 @@ async fn daemon(
         "update":crate::updates::status(&state.home),
         "preflight_rejected": crate::relaunch::rejected(), "supervised": crate::relaunch::under_launchd(),
         "machine": machine, "usage": usage,
+        "open_worktrees": open_worktrees(&state.domain.state()),
         "claude": crate::claude_check::status(),
         "direct": state.service.get().filter(|_| state.direct.get().is_some()).map(|service| json!({
             "port": service.direct_config().port, "bonjour": crate::direct::bonjour::status()})),
         "iroh": state.service.get().filter(|service| service.iroh_config().enabled).map(|_| crate::iroh_endpoint::status())}),
     )
     .into_response()
+}
+
+/// The folders of the worktrees each open task holds, its own and its subagents', for the doctor.
+fn open_worktrees(state: &alondra_domain_model::DomainState) -> Vec<Value> {
+    state.tasks.values().filter(|task| !task.state.terminal())
+        .filter_map(|task| {
+            let folders: Vec<&String> = task.open_worktrees().map(|(folder, _)| folder).collect();
+            (!folders.is_empty()).then(|| json!({"task": task.id.0, "title": task.title, "worktrees": folders}))
+        })
+        .collect()
 }
 
 /// The challenge `alondra device invite` signs to approve a phone through the service; local only.

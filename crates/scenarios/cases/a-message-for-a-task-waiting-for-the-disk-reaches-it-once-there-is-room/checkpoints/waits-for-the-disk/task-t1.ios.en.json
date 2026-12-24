@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "State",
               "tone": "neutral",
-              "value": "Waiting · 1st of 1 · your message waits for a slot"
+              "value": "Waiting · 1st of 1 · Disk · 1.0 GB free of 5.0 GB needed"
             },
             {
               "kind": "request",
@@ -175,17 +175,18 @@
             },
             {
               "attachments": false,
+              "description": "As soon as a slot is free",
               "enabled": true,
-              "id": "pause:<node>@<revision>",
+              "id": "resume:<node>@<revision>",
               "input": {
                 "kind": "none"
               },
-              "label": "Pause",
+              "label": "Resume",
               "presentation": "button",
               "resolves_card": false,
-              "role": "neutral",
-              "stamp": "Paused",
-              "style": "secondary"
+              "role": "advance",
+              "stamp": "Resuming…",
+              "style": "primary"
             },
             {
               "attachments": false,
@@ -301,17 +302,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 1
       }
     ],

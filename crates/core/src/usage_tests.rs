@@ -233,8 +233,8 @@ fn the_pace_card_quotes_each_account_and_never_an_average_of_them() {
     assert_eq!(summed.week_percent.round(), 57.0, "the average no account has");
     assert!(summed.over_pace);
     let card = PaceCard::of(&summed.accounts, NOW, on_the_30th_at_one);
-    assert_eq!(card.why(Lang::En, 240), "claude-2: 15% used today of its 14% share, 85% of the week left · default: at its weekly limit, back Nov 30 at 01:00");
-    assert_eq!(card.why(Lang::Es, 240), "claude-2: hoy 15 % de su parte del 14 %, le queda el 85 % de la semana · default: en su límite semanal, vuelve el 30 nov a las 01:00");
+    assert_eq!(card.why(Lang::En, 240), "claude-2: 15% of the week spent today, its share was 14%, 85% left · default: at its weekly limit, back Nov 30 at 01:00");
+    assert_eq!(card.why(Lang::Es, 240), "claude-2: hoy gastó el 15 % de la semana y su parte era el 14 %, le queda el 85 % · default: en su límite semanal, vuelve el 30 nov a las 01:00");
     assert_eq!(PaceCard::from_body(&card.to_body()), Some(card));
 }
 
@@ -252,6 +252,13 @@ fn the_pace_is_over_only_when_no_account_that_can_work_has_any_of_todays_share_l
     assert!(!none_has_share_left(&[over(), line(AccountStand::CanWork, Some(5.0), None, None)]), "today is not known yet");
     assert!(!none_has_share_left(&[stopped()]), "nothing can work: there is no pace to go over");
     assert!(!none_has_share_left(&[]));
+}
+
+#[test]
+fn twenty_one_percent_spent_of_a_thirty_percent_share_is_not_over_the_pace() {
+    let under = line(AccountStand::CanWork, Some(40.0), None, Some((21.0, 30.0)));
+    assert!(!none_has_share_left(std::slice::from_ref(&under)));
+    assert!(PaceCard::of(&[under], NOW, on_the_30th_at_one).accounts.is_empty(), "no card quotes an account under its share");
 }
 
 #[test]
@@ -490,7 +497,7 @@ proptest! {
 fn without_recorded_accounts_the_default_sign_in_is_chosen() {
     assert_eq!(choose_account(Policy::Margin, Provider::Claude, &[], &[], default_reserve(), NOW, TODAY), Some(AccountId::default_account()));
     let out = record(None, Provider::Claude, &AccountId::default_account(), &reading(1.0, 0.5), NOW, TODAY);
-    assert_eq!(choose_account(Policy::Chain, Provider::Claude, &[], &[out.clone()], default_reserve(), NOW, TODAY), None);
+    assert_eq!(choose_account(Policy::Chain, Provider::Claude, &[], std::slice::from_ref(&out), default_reserve(), NOW, TODAY), None);
     assert_eq!(margin_returns_at(Provider::Claude, &[], &[out], NOW), Some(SESSION_RESET));
 }
 

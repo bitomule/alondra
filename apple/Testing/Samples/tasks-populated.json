@@ -254,7 +254,7 @@
           },
           "trailing": {
             "kind": "time",
-            "at": "2025-12-30T10:00:00.000Z",
+            "at": "2026-09-30T09:20:00.000Z",
             "format": "relative"
           },
           "children": [
@@ -289,19 +289,78 @@
           "title": "Rename the settings screen",
           "depth": 0,
           "struck": false,
-          "subtitle": "Withdrawn",
+          "subtitle": "Finished",
+          "link": {
+            "kind": "view",
+            "key": "task:t-6"
+          },
+          "children": [
+            {
+              "type": "row",
+              "id": "t-6",
+              "icon": "mission",
+              "title": "Rename the settings screen",
+              "depth": 1,
+              "struck": false,
+              "subtitle": "Finished",
+              "link": {
+                "kind": "view",
+                "key": "task:t-6"
+              }
+            }
+          ],
           "trailing": {
             "kind": "time",
-            "at": "2025-12-29T10:00:00.000Z",
+            "at": "2026-09-27T10:00:00.000Z",
             "format": "relative"
           }
         }
       ],
-      "title": "Completed",
+      "title": "Delivered",
       "count": 27,
       "more": {
         "key": "tasks?section=finished&after=20",
         "remaining": 7
+      },
+      "actions": [
+        {
+          "id": "clear_completed:view@12",
+          "label": "Clear Completed",
+          "style": "secondary",
+          "presentation": "button",
+          "input": {
+            "kind": "none"
+          },
+          "attachments": false,
+          "enabled": true,
+          "resolves_card": true
+        }
+      ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
+      "count": 3,
+      "collapsed": true,
+      "items": [
+        {
+          "type": "row",
+          "id": "r-9",
+          "icon": "mission",
+          "title": "Drop the old export format",
+          "depth": 0,
+          "struck": false,
+          "subtitle": "Withdrawn",
+          "trailing": {
+            "kind": "time",
+            "at": "2026-09-26T10:00:00.000Z",
+            "format": "relative"
+          }
+        }
+      ],
+      "more": {
+        "key": "tasks?section=cancelled&after=0",
+        "remaining": 3
       },
       "actions": [
         {

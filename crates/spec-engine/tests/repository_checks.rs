@@ -1,7 +1,7 @@
 use alondra_spec_engine::{Kind, Verdict};
 
 use crate::repository_check::failures;
-use crate::support::{OVERVIEW_PATH, Tree, billing, project, rich};
+use crate::support::{OVERVIEW_PATH, Tree, billing, project, rich, test_file};
 
 const SUITE_ENTRY: &str = "specs/ledger/billing/suites/unit.toml";
 
@@ -103,4 +103,27 @@ fn a_document_that_cites_a_line_fails_the_check_even_for_a_component_left_out() 
 
     assert_eq!(failures(&tree, &[]), cited);
     assert_eq!(failures(&tree, &["billing"]), cited);
+}
+
+// spec: spec-engine/repository-check/untested-scenario-fails [unit]
+#[test]
+fn a_scenario_no_test_declares_fails_the_check() {
+    let tree = with_suite_passed(billing().with("crates/billing/tests/full.rs", "#[test]\nfn refunds_in_full() {}\n"));
+
+    let failed = failures(&tree, &[]);
+
+    assert!(failed.len() == 1 && failed[0].contains("billing.refunds/full"), "{failed:?}");
+}
+
+// spec: spec-engine/repository-check/test-outside-its-suite-fails [unit]
+#[test]
+fn a_scenario_whose_test_no_suite_runs_fails_the_check() {
+    let mut tree = billing();
+    tree.remove("crates/billing/tests/full.rs");
+    tree.put("crates/billing/outside/full.rs", &test_file("billing.refunds/full", "refunds_in_full"));
+    let tree = with_suite_passed(tree);
+
+    let failed = failures(&tree, &[]);
+
+    assert!(failed.len() == 1 && failed[0].contains("billing.refunds/full"), "{failed:?}");
 }

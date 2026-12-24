@@ -1,6 +1,5 @@
 //! Keeps the phone's Live Activity up to date with this Mac's counts, the ones the status header
-//! shows: the cards in Waiting for You, and the tasks waiting for you, working, queued, paused and
-//! waiting for something else. Each phone gets them sealed
+//! shows: the cards in Waiting for You, and the tasks in the inbox, working and queued. Each phone gets them sealed
 //! with its own key, so neither the relay nor Apple reads this copy: the relay keeps the latest
 //! envelope of every Mac for the phone and hands them, unopened, to the Live Activity, whose
 //! widget extension opens and adds them up. The first count also reaches the phone's icon badge
@@ -16,8 +15,6 @@
 //! daemon can ship before the relay; and a phone the relay no longer has a registration for (410)
 //! is asked again after [`DORMANT`], or at once with a new push binding: turning Live Activities
 //! back on registers the same phone with the same binding.
-#[cfg(test)]
-use alondra_daemon_engine::live::LiveOf as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use alondra_engine_ports::Runtime;
@@ -246,15 +243,13 @@ fn backoff(failures: u32) -> Duration {
 /// The envelope's plaintext: the counts, which Mac they are from and when they were measured.
 /// `seq` grows with every report of this Mac, across restarts too, so the extension keeps the
 /// newest one.
-fn payload(counts: ActivityCounts, mac_name: &str, measured_at_ms: u64, seq: u64) -> Value {
+pub(crate) fn payload(counts: ActivityCounts, mac_name: &str, measured_at_ms: u64, seq: u64) -> Value {
     json!({
         "inbox": counts.inbox,
         "waiting": counts.needs_you,
         "needs_you": counts.needs_you,
         "working": counts.working,
         "queued": counts.queued,
-        "paused": counts.paused,
-        "other_waiting": counts.waiting,
         "mac_name": mac_name,
         "measured_at_ms": measured_at_ms,
         "seq": seq,
@@ -266,18 +261,12 @@ fn now_ms() -> u64 {
 }
 
 fn mac_name() -> String {
-    let name = std::process::Command::new("scutil")
-        .args(["--get", "ComputerName"])
-        .output()
-        .ok()
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "Mac".into());
+    let name = alondra_foundation::outside::computer_name().unwrap_or_else(|| "Mac".into());
     name.chars().take(MAC_NAME_LIMIT).collect()
 }
 
 /// What the status header says right now: the counts the phone's Live Activity shows.
-async fn current(domain: &dyn Runtime, client: &crate::client_routes::Client) -> ActivityCounts {
+pub(crate) async fn current(domain: &dyn Runtime, client: &crate::client_routes::Client) -> ActivityCounts {
     let read = domain.read();
     let live = crate::views::live::gather(client, &read, Lang::En, &[], false, false).await;
     crate::screens::get().activity_counts(&RenderContext {
@@ -583,6 +572,17 @@ mod tests {
         assert_eq!(opened, json!({"push_binding": binding, "payload": body}));
         let other = SecretKey::from_slice(&[0x63; 32]).unwrap();
         assert!(envelope.open(mac_signing.verifying_key(), &other, "mac-1", "phone-1", "mac-1", envelope.expires_at_ms).is_err(), "only that phone opens it");
+    }
+
+    /// The Live Activity says what the header counts: the tasks in the inbox, working and queued, under the
+    /// keys the installed apps already read, and no count the header no longer has.
+    #[test]
+    fn the_live_activity_carries_the_three_counts_of_the_header() {
+        let counts = ActivityCounts { inbox: 5, needs_you: 2, working: 3, queued: 4 };
+        let body = payload(counts, "Mac mini", 1, 2);
+        assert_eq!((body["inbox"].clone(), body["waiting"].clone(), body["needs_you"].clone(), body["working"].clone(), body["queued"].clone()),
+            (json!(5), json!(2), json!(2), json!(3), json!(4)));
+        assert!(body.get("paused").is_none() && body.get("other_waiting").is_none(), "{body}");
     }
 
     const ACTIVITY_PUSH_FIXTURE: &str = "fixtures/push/activity.json";

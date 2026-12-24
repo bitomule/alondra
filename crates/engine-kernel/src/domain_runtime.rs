@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Serialization boundary for the SQL domain and its authenticated producers.
 use crate::domain_store::IntoDomainError as _;
 use crate::locks::{Poisonable as _, PoisonableRw as _};
@@ -409,11 +410,13 @@ impl DomainRuntime {
     }
     /// Ends every wait the store keeps whose waits are over, such as one whose dependency a newer
     /// release counts as landed: the task goes on, saved, and its node is told or it starts. A task
-    /// whose work is merged ends too.
+    /// whose work is merged ends too, and one left in review on a merged delivery nobody sees goes
+    /// back to work.
     fn review_waits(&self) -> Result<()> {
         let state = self.state()?;
         let ended = state.ended_waits();
-        let merged = state.merged_work_candidates();
+        let mut merged = state.merged_work_candidates();
+        merged.extend(state.unseen_merged_reviews());
         if ended.is_empty() && merged.is_empty() {
             return Ok(());
         }
@@ -1170,6 +1173,9 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::SetPriority { task_id, .. }
         | Command::PauseQueuedTask { task_id, .. }
         | Command::ResumeQueuedTask { task_id }
+        | Command::RecordHostStarted { task_id, .. }
+        | Command::RecordHostExited { task_id, .. }
+        | Command::GrantSlot { task_id }
         | Command::RecordVerdict { task_id, .. }
         | Command::StartTask { task_id }
         | Command::CreateDocument { task_id, .. }
@@ -1193,6 +1199,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordOpenedPr { task_id, .. }
         | Command::AskToRegisterPr { task_id }
         | Command::ReleaseTaskWorktree { task_id, .. }
+        | Command::MoveTaskWorktree { task_id, .. }
         | Command::DeclarePostMergeWork { task_id, .. }
         | Command::RecordNodeEnd { task_id, .. }
         | Command::RecordTaskCleanup { task_id }
@@ -1245,12 +1252,14 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordCancelledNewSession { task_id, .. }
         | Command::AbortTaskSelection { task_id, .. }
         | Command::RecordTaskStages { task_id, .. }
+        | Command::RecordRunModel { task_id, .. }
         | Command::BeginStageHandover { task_id, .. }
         | Command::StageHandoverFailed { task_id, .. }
         | Command::ProposeSpecs { task_id, .. }
         | Command::ReviseSpecs { task_id, .. }
         | Command::RecordSpecSettings { task_id, .. }
         | Command::RecordSpecsWritten { task_id, .. }
+        | Command::RecordSpecsUnwritten { task_id, .. }
         | Command::RequestSpecChange { task_id, .. }
         | Command::ProposeAmendment { task_id, .. }
         | Command::ProposeDecision { task_id, .. }
@@ -1305,7 +1314,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
             .merge_authorizations
             .get(authorization_id)
             .map(|authorization| authorization.task_id.clone()),
-        Command::ObservePrState { pr_id, .. } | Command::ObservePrMergeMethods { pr_id, .. } | Command::ObserveMergeVerdict { pr_id, .. }
+        Command::ObservePrState { pr_id, .. } | Command::ObservePrMergeMethods { pr_id, .. } | Command::ObserveMergeVerdict { pr_id, .. } | Command::ObservePrChecks { pr_id, .. }
         | Command::RecordBranchRefresh { pr_id, .. } | Command::SettleBranchRefresh { pr_id } | Command::DropBranchRefresh { pr_id }
         | Command::ObservePrAddress { pr_id, .. } | Command::DetachPr { pr_id, .. } => {
             state.pull_requests.get(pr_id).map(|pr| pr.task_id.clone())
@@ -1332,6 +1341,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordLastWords { .. }
         | Command::RecordDiskRoom { .. }
         | Command::RecordTurnHolds { .. }
+        | Command::ReturnSlots { .. }
         | Command::AdvanceOrchestratorGeneration { .. }
         | Command::BindOrchestratorSession { .. }
         | Command::HoldHook { .. }
@@ -1358,7 +1368,11 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordImplementerTrial { .. }
         | Command::SetModelProfile { .. }
         | Command::SetMergeMethod { .. }
-        | Command::SetBranchUpdate { .. } => None,
+        | Command::SetBranchUpdate { .. }
+        | Command::StampQueued { .. }
+        | Command::ReconcileHosts { .. }
+        | Command::ImportQueueTimes { .. }
+        | Command::RecoverStoppedTasks { .. } => None,
     }
 }
 fn interaction_task(state: &DomainState, id: &InteractionId) -> Option<TaskId> {

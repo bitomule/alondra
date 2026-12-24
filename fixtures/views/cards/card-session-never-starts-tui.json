@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "vd7fba35cf46d3e72",
+  "version": "v6ceab3ddd337ddb1",
   "cursor": "cursor-1",
   "title": "“Publish the release” stopped: Claude does not start even in a new session",
   "status": {
-    "version": "v06ba2f0ffd2d446d",
+    "version": "v1baf4185ab201621",
     "summary": "1 question · 1 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

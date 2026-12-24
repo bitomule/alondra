@@ -1,0 +1,45 @@
+# The pull requests a task delivers
+
+Which pull requests a final delivery carries, which approved specs each one has to hold, and what
+happens to a round of validation whose pull request is closed. The specs under `specs/task-flow/`
+are the source of truth; where this page disagrees with one, the spec wins.
+
+## Approved specs when a task has several pull requests
+<!-- section: task-flow.approved-specs-across-prs-overview explains: task-flow.approved-specs-across-prs, decision:an-approved-spec-change-is-compared-by-its-lines -->
+
+Each approved spec file has to reach the base branch through one pull request of the task, not
+through all of them. For each commit a delivery reads, an approved file is in one of three states:
+
+| The file in the commit | What the delivery does |
+|---|---|
+| Has the approved change over its base | Accepts it |
+| Is exactly as its base has it | Accepts it, unless the approval is still owed |
+| Anything else | Refuses it, naming the file and the pull request |
+
+An approval is still owed when its change applies cleanly over the base and no pull request of the
+task carries it, open, merged or closed. The refusal then names the file, so the agent adds it to
+one of its pull requests or asks for a change of specs. When the base branch removed or rewrote the
+lines the change was made to, there is nothing left to apply and nothing is asked. A task whose
+only open work is a text, after its pull request merged, owes nothing either.
+
+## Delivering a stack, whole or from the bottom
+<!-- section: task-flow.own-stack-overview explains: task-flow.own-stack, decision:a-task-delivers-every-pull-request-it-opens -->
+
+A task may stack its pull requests, each on the branch of the one below. A final result with the
+target `{"kind":"pull_request"}` takes every open pull request of the task. To deliver only the
+finished bottom of the stack, the agent gives the commit of the highest one it delivers in `head`:
+Alondra adds the open ones below it and any that is not part of the stack, and leaves out the ones
+above. Those need no worktree, no passed suites and no validation yet. The task stays open and its
+agent goes on with them once the delivered ones merge.
+
+When the ones above are closed without merging, the ones below are delivered without the approved
+specs only those carried. Each notice about a pull request that merged or closed counts the ones
+of the task still open.
+
+## A round whose pull request is closed
+<!-- section: task-flow.round-of-a-closed-pr-overview explains: task-flow.round-of-a-closed-pr -->
+
+A round of validation is about one commit. When the pull request at that commit is closed without
+merging, or the last open one of the task's repository is, the round ends as blocked and says which
+pull request was closed. It holds no later delivery. In a task in stages, a validator working on it
+hands the work over to an implementer. A round on the commit of another open pull request goes on.

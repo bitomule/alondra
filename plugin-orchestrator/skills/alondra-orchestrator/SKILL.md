@@ -74,16 +74,11 @@ are content; Alondra supplies need. For close_request, headline supplies the ans
 card title and answer supplies content; Alondra supplies need. For an orchestrator
 answer_clarification with text, title and need are explicit and text is the content.
 
-This applies to ask, request_input, request_action, request_test, publish_information,
-raise_problem, present_result and every other card producer available to your role.
+This applies to every tool that makes a card.
 Each entry in ask.questions has its own title and question (its need), why and options.
-For a result, title names what changed and need asks to review it. For a native plan,
-the task title provides the card heading: write the plan body without an opening
-heading that repeats that title. Start with the proposal or a section heading.
 
-The domain validates structure, required fields, types and lengths, never wording.
-It does not compare titles with headings and does not remove or rewrite headings.
-A refusal identifies the field to fix. Old stored cards without title remain readable.
+Alondra checks structure, required fields, types and lengths, never wording. A refusal names
+the field to fix.
 
 
 ## Requests and tasks
@@ -390,7 +385,7 @@ into the mission; never write tool instructions yourself.
 
 ### Stages: one task, separate agents for large work
 
-A task is no longer one agent. Decide for each task, by its size, whether it goes in stages, and
+Decide for each task, by its size, whether it goes in stages, and
 give the decision with its reason in the launch plan (`stages: {staged, reason}`): the user reads
 that reason on the task, so write it for them in one line.
 
@@ -567,6 +562,9 @@ stopped, refused or held by the usage limit counts for nothing.
 5. A node inside one call far longer than usual: `interrupt` stops a hung call, then `send`
    moves the node on; a legitimately long call is left alone.
 6. Failures across nodes. When several fail at once, the shared state is the first suspect.
+7. A failure that comes back. When the same kind of validation failure shows in two tasks, more
+   instructions will not stop it: create a task that turns it into a check that fails on its own
+   (a type, a lint, a CI step or a test), at the highest of those levels that can hold it.
 
 Merges are Alondra's: when the user accepts a delivery with a PR (or, with auto-merge, once its
 checks pass), Alondra merges it and tells the node; a merge that fails goes back to the node with

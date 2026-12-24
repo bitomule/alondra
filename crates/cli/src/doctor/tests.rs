@@ -1491,8 +1491,28 @@ fn the_doctor_checks_that_agy_is_installed_and_recent_enough_once_antigravity_is
     crate::i18n::set_for_this_thread(Lang::Es);
     assert!(check(None).unwrap().detail.contains("Instala Antigravity CLI"));
     english();
-    let mut sys = Fake::healthy();
+    let sys = Fake::healthy();
     *sys.options.borrow_mut() = Some("[accounts]\nconnected = [\"claude\"]\n".into());
     let env = Env { sys: &sys, deep: false, first_run: false, yes: false, select: Selection::All };
     assert!(diagnose(&env).iter().all(|outcome| outcome.id != "antigravity"), "nothing is checked of a provider not connected");
+}
+
+// spec: task-close/orphan-worktrees/unrecorded-worktree-kept-and-listed [unit]
+#[test]
+fn doctor_lists_each_worktree_no_task_recorded_with_its_path() {
+    let home = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&*home).unwrap();
+    let listed = || worktrees::unrecorded_check(&alondra_core::unrecorded_worktrees::read(&home));
+    assert!(listed().is_none(), "nothing listed before any sweep");
+    let found = [
+        std::path::PathBuf::from("/Users/ana/repo/.claude/worktrees/release-0-3-102"),
+        std::path::PathBuf::from("/Volumes/AlondraWorktrees/worktrees/repo/release-0-3-102"),
+    ];
+    alondra_core::unrecorded_worktrees::write(&home, &found).unwrap();
+    let listed = listed().unwrap();
+    assert_eq!((listed.id, listed.status), ("worktrees.unrecorded", Status::Warn));
+    for path in &found {
+        assert!(listed.detail.contains(&path.display().to_string()), "{}", listed.detail);
+    }
+    assert!(checks::CHECKS.iter().any(|check| check.id == "worktrees.unrecorded"), "alondra doctor runs it");
 }

@@ -11,6 +11,7 @@ load("//bazel/rules:rust.bzl", "rust_binary")
 # piece of the engine: only the roots see it, and editing it rebuilds this crate and their link.
 WORKSPACE_DEPS = [
     "//crates/core:alondra_core",
+    "//crates/foundation:foundation",
     "//crates/domain-model:domain_model",
     "//crates/engine-ports:engine_ports",
 ]
@@ -60,17 +61,3 @@ filegroup(
 
 repo_tree()
 
-filegroup(
-    name = "github_reads_files",
-    srcs = [
-        "src/cli.rs",
-        "src/cli_tests.rs",
-        "src/batch.rs",
-        "src/batch_tests.rs",
-        "src/limit_tests.rs",
-        "src/lib.rs",
-        "src/prs.rs",
-        "src/merges.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)

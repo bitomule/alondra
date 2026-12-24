@@ -1,3 +1,4 @@
+// implements: daemon-memory
 use alondra_core::accounts::Provider;
 use alondra_domain_model::{DomainState, TaskId};
 use anyhow::{Context, Result};
@@ -67,7 +68,7 @@ pub(super) fn save(c: &Connection, before: &DomainState, after: &DomainState) ->
             None => { exec(c, "DELETE FROM task_fresh_sessions WHERE task_id=?1", [&task.id.0])?; }
         }
     }
-    for task in after.tasks.values().filter(|task| before.tasks.get(&task.id).map_or(task.cancelled_new_session.is_some(), |prior| prior.cancelled_new_session != task.cancelled_new_session)) {
+    for task in changed.iter().copied().filter(|task| before.tasks.get(&task.id).map_or(task.cancelled_new_session.is_some(), |prior| prior.cancelled_new_session != task.cancelled_new_session)) {
         match &task.cancelled_new_session {
             Some(cancelled) => { exec(c, "INSERT INTO task_cancelled_new_sessions(task_id,cancelled) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET cancelled=excluded.cancelled", params![task.id.0, serde_json::to_string(cancelled)?])?; }
             None => { exec(c, "DELETE FROM task_cancelled_new_sessions WHERE task_id=?1", [&task.id.0])?; }

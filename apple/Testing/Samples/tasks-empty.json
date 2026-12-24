@@ -48,8 +48,15 @@
       "id": "finished",
       "collapsed": true,
       "items": [],
-      "title": "Completed",
+      "title": "Delivered",
       "count": 0
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ],
   "empty": {

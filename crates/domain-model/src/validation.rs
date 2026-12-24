@@ -8,10 +8,9 @@ use serde::{Deserialize, Serialize};
 
 /// How many rounds in a row the validator may send the work back before the user decides.
 pub const MAX_VALIDATION_ROUNDS: u8 = 3;
-/// The most validations a task keeps; the oldest go first.
-pub const MAX_VALIDATION_RECORDS: usize = 1024;
-/// The most items one round validates.
-pub const MAX_ROUND_ITEMS: usize = 1024;
+/// The most records a task keeps of checks it recorded again since at another fingerprint; the
+/// oldest go first. The latest record of each check is always kept: the delivery asks for it.
+pub const MAX_SUPERSEDED_RECORDS: usize = 1024;
 /// The most rounds a task keeps; the oldest go first.
 pub const MAX_KEPT_ROUNDS: usize = 16;
 /// The most deliveries whose validation a task keeps for their cards.
@@ -293,6 +292,10 @@ pub struct ValidationRound {
     /// A validator already ended before finishing it once: the next end is the stuck task's path.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retried: bool,
+    /// The second validator could not run it either, and the work went back to an implementer
+    /// instead of to the user: the task does that once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub returned: bool,
 }
 
 impl ValidationRound {
@@ -500,8 +503,21 @@ impl TaskValidation {
     pub fn push_record(&mut self, record: ValidationRecord) {
         self.records.retain(|old| !(old.subject == record.subject && old.kind == record.kind && old.inputs == record.inputs));
         self.records.push(record);
-        let over = self.records.len().saturating_sub(MAX_VALIDATION_RECORDS);
-        self.records.drain(..over);
+        if self.records.len() > MAX_SUPERSEDED_RECORDS {
+            self.drop_superseded_records();
+        }
+    }
+
+    fn drop_superseded_records(&mut self) {
+        let mut latest = std::collections::HashSet::new();
+        let superseded: Vec<bool> = self.records.iter().rev().map(|record| !latest.insert((record.subject.as_str(), record.kind))).collect();
+        let mut over = superseded.iter().filter(|superseded| **superseded).count().saturating_sub(MAX_SUPERSEDED_RECORDS);
+        let mut superseded = superseded.into_iter().rev();
+        self.records.retain(|_| {
+            let goes = superseded.next().unwrap_or_default() && over > 0;
+            over -= usize::from(goes);
+            !goes
+        });
     }
 
     pub fn push_delivered(&mut self, delivered: DeliveredValidation) {

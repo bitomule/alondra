@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The validation of a task in stages: the implementer says its work is ready, a new execution in
 //! the validator's role records what each check found, sends the work back up to three rounds in a
 //! row or delivers it, and what comes after the delivery goes back to an implementer.
@@ -42,7 +43,7 @@ pub(super) fn handover(s: &DomainState) -> Option<StageHandover> {
 /// The change of role the task owes runs: the current execution ends and `agent` takes over.
 pub(super) fn hand_over(s: &mut DomainState, agent: &str, generation: u64) {
     begin(s, &format!("stage-{generation}")).unwrap();
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(s, agent, generation);
 }
 /// `implementing`, with the implementer's work ready and a validator at work on round 1.
@@ -89,19 +90,53 @@ fn the_implementer_hands_its_ready_work_to_a_new_validator_that_owes_every_liste
     assert_aggregate_rules(&s);
 }
 
+/// More checks than the 1612 a pull request that touched a file every test reads left on this repository.
+const EVERY_CHECK_OF_A_LARGE_PROJECT: usize = 2100;
+
 #[test]
-fn a_round_of_more_than_five_hundred_checks_is_validated_and_every_record_is_kept() {
-    let round: Vec<ValidationItem> = (0..564).map(|n| item(&format!("billing/suite-{n}"), ValidationKind::Suite)).collect();
+fn a_round_of_every_check_of_a_large_project_is_validated_whole_and_holds_every_record() {
+    let round: Vec<ValidationItem> = (0..EVERY_CHECK_OF_A_LARGE_PROJECT).map(|n| item(&format!("billing/suite-{n}"), ValidationKind::Suite)).collect();
     let mut s = implementing();
     must(&mut s, node("b"), ready(round.clone()));
+    assert_eq!(validation(&s).current().unwrap().items.len(), round.len(), "the round lists every check");
     hand_over(&mut s, "c", 3);
-    for item in &round {
-        must(&mut s, node("c"), record(&item.subject, ValidationKind::Suite, ValidationVerdict::Met));
+
+    for part in round.chunks(crate::validation::MAX_VALIDATION_RESULTS) {
+        must(&mut s, node("c"), batch(part.iter().map(|item| result(&item.subject, item.kind, ValidationVerdict::Met)).collect()));
     }
-    assert_eq!(validation(&s).records.len(), 564, "no record of the round was dropped to make room");
-    assert!(round.iter().all(|item| validation(&s).records.iter().any(|record| record.subject == item.subject)));
-    let too_many: Vec<ValidationItem> = (0..1025).map(|n| item(&format!("billing/suite-{n}"), ValidationKind::Suite)).collect();
-    assert_eq!(exec(&mut implementing(), node("b"), ready(too_many)).unwrap_err().code, "invalid_input");
+
+    assert_eq!(validation(&s).current().unwrap().owed().count(), 0);
+    let held = validation(&s);
+    assert!(round.iter().all(|item| held.record(&item.subject, item.kind, &item.inputs).is_some_and(|record| record.verdict == ValidationVerdict::Met)), "every check of the round holds its record");
+}
+
+#[test]
+fn a_task_drops_only_records_of_checks_recorded_again_since() {
+    let limit = crate::validation::MAX_SUPERSEDED_RECORDS;
+    let mut s = validating();
+    must(&mut s, node("c"), record("billing.partial/part", ValidationKind::Adequate, ValidationVerdict::Met));
+    must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
+    let mut kept = validation(&s).clone();
+    let unit = kept.records.last().unwrap().clone();
+
+    for n in 0..limit + 5 {
+        kept.push_record(ValidationRecord { inputs: format!("sha256:{n}"), ..unit.clone() });
+    }
+
+    assert_eq!(kept.records.len(), limit + 2, "the latest record of each of the two checks, and the superseded ones the limit keeps");
+    assert_eq!(kept.records[0].subject, "billing.partial/part", "the oldest record stays: it is the latest of its check");
+    assert!(kept.record("billing/unit", ValidationKind::Suite, &unit.inputs).is_none(), "the oldest superseded record goes first");
+    assert!(kept.record("billing/unit", ValidationKind::Suite, &format!("sha256:{}", limit + 4)).is_some());
+}
+
+#[test]
+fn a_check_without_a_fingerprint_holds_the_round_back_by_name() {
+    let mut s = implementing();
+    let missing = ValidationItem { inputs: String::new(), ..item("billing/look", ValidationKind::Judged) };
+    let refused = exec(&mut s, node("b"), ready(vec![item("billing/unit", ValidationKind::Suite), missing])).unwrap_err();
+    assert_eq!(refused.code, "invalid_input");
+    assert!(refused.message.contains("no fingerprint") && refused.message.contains("billing/look") && !refused.message.contains("billing/unit"), "{}", refused.message);
+    assert!(validation(&s).rounds.is_empty());
 }
 
 #[test]
@@ -182,7 +217,7 @@ fn after_three_failed_rounds_the_user_may_change_the_specs_instead() {
 }
 
 #[test]
-fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
+fn what_could_not_run_goes_to_one_new_validator_then_to_an_implementer() {
     let mut s = validating();
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Incomplete));
     must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is not installed".into() });
@@ -194,7 +229,20 @@ fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
     let round = validation(&s).current().unwrap();
     assert_eq!((round.state, round.generation), (RoundState::Validating, Some(4)));
     assert!(round.items.iter().all(|item| item.state == ValidationState::Running), "what could not run is owed again");
-    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
+    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "the done-check glob misses the captures".into() });
+    assert_eq!(validation(&s).exhausted, None, "the user is not asked: an implementer can fix what blocks the run");
+    let back = handover(&s).unwrap();
+    assert_eq!((back.to, back.cause.clone()), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+    assert_eq!((validation(&s).current().unwrap().state, validation(&s).failed), (RoundState::Blocked, 0));
+    assert_aggregate_rules(&s);
+}
+
+#[test]
+fn what_could_not_run_after_an_implementer_took_it_back_asks_the_user() {
+    let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().retried = true;
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
     let card = validation(&s).exhausted.clone().expect("the stuck task asks the user");
     assert_eq!(SpecCard::from_body(&s.interactions[&card].body), Some(SpecCard::ValidationStuck { task: "t".into(), round: 1 }));
     answer(&mut s, card, VALIDATE_AGAIN, None).unwrap();
@@ -206,7 +254,7 @@ fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
 fn a_lost_validator_keeps_what_it_recorded_and_owes_the_rest_once_taken_over() {
     let mut s = validating();
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "The host stopped".into(), quiet: false, signed_out: false, node: None, cause: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Its account is not signed in".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
     let round = validation(&s).current().unwrap();
     assert_eq!(round.state, RoundState::Interrupted);
     assert_eq!(round.items.iter().map(|item| item.state).collect::<Vec<_>>(), [ValidationState::Met, ValidationState::Incomplete]);
@@ -259,9 +307,8 @@ fn delivered_then_moved() -> DomainState {
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 3, facts: vec![RuntimeObservation::TurnStarted { turn: "turn-v".into(), input }] });
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
     must(&mut s, node("c"), record("billing.partial/part", ValidationKind::Adequate, ValidationVerdict::Met));
-    let ledger = items().into_iter().map(|item| crate::LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: crate::CommitReading {
-        commit: HEAD1.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger, stray: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
+        commit: HEAD1.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
     let mut delivery = present_command("r1");
     if let Command::PresentResult { targets, .. } = &mut delivery { *targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD1.into() }]; }
     must(&mut s, node("c"), delivery);

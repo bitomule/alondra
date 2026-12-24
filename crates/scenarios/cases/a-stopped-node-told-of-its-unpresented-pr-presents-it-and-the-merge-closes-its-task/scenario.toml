@@ -1,3 +1,4 @@
+# spec: task-flow/stall/wake-names-unpresented-pr [unit]
 name = "a node that kept stopping with its pull request registered and not presented is told so, the orchestrator cannot close it and instructs it instead, and the pull request it then presents closes its planned task once merged, when the node's turn after the cleanup request ends at rest, across a restart of the daemon, and the task waiting on it starts"
 fixes = "#695"
 max_virtual = "2h"
@@ -51,6 +52,12 @@ head = "github-port"
 base = "main"
 
 [[step]]
+do = "github"
+event = "checks"
+number = 7
+run = "running"
+
+[[step]]
 do = "register_pr"
 task = "t1"
 number = 7
@@ -97,6 +104,12 @@ id = "d1"
 prs = [7]
 body = "The GitHub client is behind a port, with its adapter."
 links = ["https://github.com/demo/app/pull/7"]
+
+[[step]]
+do = "github"
+event = "checks"
+number = 7
+run = "finished"
 
 [[step]]
 do = "turn_end"

@@ -1,6 +1,7 @@
 ---
+# implements: task-flow/task-wait/rules-name-the-domain-wait
 name: wait-ends-silently
-description: Once the orchestrator makes the task wait for another one, the node ends its turn writing nothing and opening no card
+description: Once the orchestrator makes the task wait for another one, the node ends its turn with no card, no question and no work of its own
 tags: [skill, cards]
 runs: 3
 max_turns: 8

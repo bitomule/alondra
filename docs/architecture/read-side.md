@@ -1,6 +1,6 @@
 # Read side: how screens read the domain
 
-The rules at the end are also in `AGENTS.md`.
+The rules at the end are also in `docs/agents/code.md`.
 
 ## The shape in one paragraph
 

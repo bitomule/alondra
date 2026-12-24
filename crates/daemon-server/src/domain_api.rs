@@ -552,10 +552,11 @@ fn own_round_notice(task: &alondra_domain_model::Task) -> Option<String> {
         return Some("End your turn now: the validator of this task takes the round over from what Alondra writes for it.".into());
     }
     let round = task.validation.current().filter(|round| round.state == alondra_domain_model::RoundState::Validating)?;
+    let owed: Vec<String> = round.owed().map(|item| format!("- {} ({})", item.subject, item.kind.as_str())).collect();
     task.validates_itself().then(|| format!(
         "Round {} of validation is yours: in this task you validate your own work and no other agent takes it over, so do not end your turn. \
          Run and judge each check the round lists, record each with record_validation, commit only the ledger and deliver with present_result \
-         under an interaction_id you have not used.", round.number))
+         under an interaction_id you have not used. The round lists {}:\n{}", round.number, owed.len(), owed.join("\n")))
 }
 
 async fn resource_command<H: DomainHost>(
@@ -1085,31 +1086,34 @@ async fn checked_producer_command<H: DomainHost>(
         }
         steps.step("checking the presented pull requests on GitHub", client.verify_presentation(&envelope.command)).await?;
     }
-    if let (Principal::Agent { .. }, Command::PresentResult { task_id, interaction_id, is_final: true, .. }) = (&principal, &envelope.command)
+    if let (Principal::Agent { .. }, Command::PresentResult { task_id, interaction_id, targets, is_final: true, .. }) = (&principal, &envelope.command)
         && !host.domain().state().interactions.contains_key(interaction_id)
     {
-        let (checking, task) = (host.clone(), task_id.clone());
+        let (checking, task, targets) = (host.clone(), task_id.clone(), targets.clone());
         let refusal = steps.step("checking the task's specs", alondra_core::clock::spawn_blocking(move || {
             let state = checking.domain().state();
-            crate::spec_checks::delivery_refusal(checking.domain(), &state, &task)
+            crate::spec_checks::delivery_refusal(checking.domain(), &state, &task, &targets)
         })).await.unwrap_or_else(|_| Some(storage()));
         if let Some(refusal) = refusal {
             return Err(refusal);
         }
     }
     let mut delivered = None;
-    if let (Principal::Agent { .. }, Command::PresentResult { task_id, interaction_id, is_final: true, .. }) = (&principal, &envelope.command)
+    if let (Principal::Agent { .. }, Command::PresentResult { task_id, interaction_id, targets, is_final: true, .. }) = (&principal, &envelope.command)
         && !host.domain().state().interactions.contains_key(interaction_id)
     {
         let tips = match host.new_work_client() {
             Some(client) => steps.step("reading the base branches of the task's pull requests on GitHub", async { Ok::<_, DomainError>(client.base_heads(task_id).await) }).await?,
             None => Default::default(),
         };
-        let (checking, task, delivery) = (host.clone(), task_id.clone(), interaction_id.clone());
+        let (checking, task, delivery, targets) = (host.clone(), task_id.clone(), interaction_id.clone(), targets.clone());
         let read = alondra_core::clock::spawn_blocking(move || {
             let state = checking.domain().state();
-            crate::validation_checks::read_delivery(checking.domain(), &state, &task, &tips)
-                .map(|readings| (readings, crate::validation_checks::delivered(checking.domain(), &state, &task, &delivery)))
+            std::thread::scope(|scope| {
+                let shown = scope.spawn(|| crate::validation_checks::delivered(checking.domain(), &state, &task, &delivery));
+                let readings = crate::validation_checks::read_delivery(checking.domain(), &state, &task, &targets, &tips)?;
+                Ok::<_, alondra_engine_ports::spec_reading::DeliveryUnread>((readings, shown.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))))
+            })
         });
         let readings = match steps.step("reading the task's delivered commits", alondra_core::clock::timeout(git_within, read)).await {
             Ok(Ok(Ok((readings, shown)))) => {
@@ -1383,6 +1387,22 @@ mod tests {
         let told = own_round_notice(&task).expect("the implementer is told what happens next");
 
         assert!(told.starts_with("End your turn now") && told.contains("validator"), "{told}");
+    }
+
+    #[test]
+    fn the_agent_that_validates_its_own_round_is_told_every_check_it_lists() {
+        let items: Vec<serde_json::Value> = (0..25).map(|n| serde_json::json!({"subject": format!("billing/check-{n}"), "kind": "suite", "inputs": "sha256:x", "state": "running"})).collect();
+        let task: alondra_domain_model::Task = serde_json::from_value(serde_json::json!({
+            "id": "t", "request_id": "r", "agent_id": "c", "title": "Refund part of an order", "state": "running", "revision": 1,
+            "started": true, "review_prs": false, "created_revision": 0, "pending_user_inputs": [], "final_presentation": null, "pr_id": null,
+            "dependencies": [], "stack": null, "documents": {}, "archived": false, "model": null,
+            "validation": {"rounds": [{"number": 2, "head": "c2", "implemented": "c2", "items": items, "scope": [], "state": "validating"}]},
+        })).expect("a task as it is stored");
+
+        let told = own_round_notice(&task).expect("the agent is told its round");
+
+        assert!(told.contains("The round lists 25:"), "{told}");
+        assert!((0..25).all(|n| told.contains(&format!("billing/check-{n} (suite)"))), "{told}");
     }
 
     #[tokio::test(start_paused = true)]

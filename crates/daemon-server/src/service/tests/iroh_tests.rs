@@ -70,11 +70,7 @@ const PATIENT: Duration = Duration::from_secs(300);
 
 impl Fixture {
     async fn new() -> Self {
-        Self::waiting_for_hello(PATIENT).await
-    }
-
-    async fn waiting_for_hello(hello: Duration) -> Self {
-        Self::with_limits(Limits { hello, ..Limits::default() }).await
+        Self::with_limits(Limits { hello: PATIENT, ..Limits::default() }).await
     }
 
     async fn with_limits(limits: Limits) -> Self {
@@ -186,13 +182,21 @@ fn node_proof(endpoint_seed: u8, device_id: &str) -> String {
     URL_SAFE_NO_PAD.encode(key.sign(&[b"alondra-iroh-node-v1\0", device_id.as_bytes()].concat()).to_bytes())
 }
 
-async fn close_code(connection: &Connection) -> Option<VarInt> {
+async fn close_code(connection: &Connection) -> VarInt {
     match connection.closed().await {
-        ConnectionError::ApplicationClosed(close) => Some(close.error_code),
-        _ => None,
+        ConnectionError::ApplicationClosed(close) => close.error_code,
+        other => panic!("the connection ended without the Mac's code: {other:?}"),
     }
 }
 
+/// Stops the clock the Mac and QUIC read, so it only jumps to the next deadline once nothing is left
+/// to do. QUIC forgets a closed connection some milliseconds after it closes: on a running clock, a
+/// machine that stalls there loses the code the phone is owed.
+fn time_waits_for_the_machine() {
+    tokio::time::pause();
+}
+
+// spec: direct-connection/hello/paired-device-is-served [unit]
 #[tokio::test]
 async fn a_paired_device_gets_a_whole_request_answered_on_one_stream() {
     let f = Fixture::new().await;
@@ -237,6 +241,7 @@ async fn a_late_envelope_over_iroh_is_told_the_macs_clock() {
     assert!(reply["late_ms"].as_u64().is_some_and(|late| late >= 5_000), "{reply}");
 }
 
+// spec: direct-connection/hello/unproven-hello-is-refused [unit]
 #[tokio::test]
 async fn a_device_not_paired_here_is_refused_before_any_request() {
     let f = Fixture::new().await;
@@ -246,35 +251,41 @@ async fn a_device_not_paired_here_is_refused_before_any_request() {
     let signature = f.hello_signature(&stranger.signing, stranger.id, &client);
     let reply = exchange(&connection, &json!({"device_id": stranger.id, "signature": signature})).await;
     assert_eq!(reply, json!({"error": "unauthorized"}));
-    assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::UNAUTHORIZED)));
+    assert_eq!(close_code(&connection).await, VarInt::from_u32(close::UNAUTHORIZED));
 
     let (client, connection) = f.connect(52).await;
     let forged = f.hello_signature(&stranger.signing, f.phone.id, &client);
     let reply = exchange(&connection, &json!({"device_id": f.phone.id, "signature": forged})).await;
     assert_eq!(reply, json!({"error": "unauthorized"}), "a paired ID signed by another key proves nothing");
-    assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::UNAUTHORIZED)));
+    assert_eq!(close_code(&connection).await, VarInt::from_u32(close::UNAUTHORIZED));
 
     let (elsewhere, _) = f.connect(53).await;
     let replayed = f.hello_signature(&f.phone.signing, f.phone.id, &elsewhere);
     let (_client, connection) = f.connect(54).await;
     let reply = exchange(&connection, &json!({"device_id": f.phone.id, "signature": replayed})).await;
     assert_eq!(reply, json!({"error": "unauthorized"}), "a hello signed for another endpoint cannot be replayed");
-    assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::UNAUTHORIZED)));
+    assert_eq!(close_code(&connection).await, VarInt::from_u32(close::UNAUTHORIZED));
     assert!(send(&connection, b"{}").await.is_err(), "nothing is served after a refused hello");
 }
 
+// spec: direct-connection/hello/silent-connection-is-closed [unit]
 #[tokio::test]
 async fn a_connection_that_never_says_hello_is_closed() {
-    let f = Fixture::waiting_for_hello(Duration::from_millis(1)).await;
+    let f = Fixture::with_limits(Limits::default()).await;
+    let connecting = tokio::time::Instant::now();
     let (_client, connection) = f.connect(55).await;
-    assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::HELLO_TIMEOUT)));
+    time_waits_for_the_machine();
+    assert_eq!(close_code(&connection).await, VarInt::from_u32(close::HELLO_TIMEOUT));
+    assert!(connecting.elapsed() >= Duration::from_secs(5), "closed after {:?}", connecting.elapsed());
 }
 
+// spec: direct-connection/hello/late-hello-is-not-answered [unit]
 #[tokio::test]
 async fn a_hello_after_the_timeout_finds_the_connection_closed_however_well_it_is_signed() {
-    let f = Fixture::waiting_for_hello(Duration::from_millis(1)).await;
+    let f = Fixture::with_limits(Limits::default()).await;
     let (client, connection) = f.connect(61).await;
-    assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::HELLO_TIMEOUT)));
+    time_waits_for_the_machine();
+    assert_eq!(close_code(&connection).await, VarInt::from_u32(close::HELLO_TIMEOUT));
     let signature = f.hello_signature(&f.phone.signing, f.phone.id, &client);
     let hello = serde_json::to_vec(&json!({"device_id": f.phone.id, "signature": signature})).unwrap();
     assert!(send(&connection, &hello).await.is_err(), "a hello that arrives late is never answered");
@@ -301,16 +312,17 @@ async fn a_revoked_device_loses_the_open_connection_and_is_told_so_sealed() {
         json!({"error": "unauthorized"}),
         "a revocation on this Mac cuts the open connection at its next request"
     );
-    assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::UNAUTHORIZED)));
+    assert_eq!(close_code(&connection).await, VarInt::from_u32(close::UNAUTHORIZED));
 
     f.service.remember_revoked("phone-1");
     let (_client, connection) = f.paired(&f.phone, 58).await;
     let request = f.phone.work(&f.service, "op-told", "GET", crate::direct::routes::PATH, None);
     let answer = f.phone.opened(&exchange(&connection, &request).await["revoked"]);
     assert_eq!((answer["status"].as_u64(), answer["error"].as_str()), (Some(403), Some("device_revoked")));
-    assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::UNAUTHORIZED)), "told once, then closed");
+    assert_eq!(close_code(&connection).await, VarInt::from_u32(close::UNAUTHORIZED), "told once, then closed");
 }
 
+// spec: direct-connection/hello/silent-connections-leave-room [unit]
 #[tokio::test]
 async fn connections_that_never_say_hello_leave_room_for_a_paired_device() {
     let f = Fixture::new().await;
@@ -323,7 +335,7 @@ async fn connections_that_never_say_hello_leave_room_for_a_paired_device() {
     assert_eq!(f.phone.opened(&exchange(&connection, &envelope).await["response"])["status"], 200);
     assert_eq!(
         close_code(&silent[0].1).await,
-        Some(VarInt::from_u32(close::BUSY)),
+        VarInt::from_u32(close::BUSY),
         "the oldest connection still waiting for its hello gives way"
     );
 }
@@ -345,7 +357,7 @@ async fn a_revoked_device_holds_no_room_an_approved_one_needs() {
     let request = f.phone.work(&f.service, "op-revoked", "GET", crate::direct::routes::PATH, None);
     let answer = f.phone.opened(&exchange(last, &request).await["revoked"]);
     assert_eq!(answer["error"], "device_revoked");
-    assert_eq!(close_code(last).await, Some(VarInt::from_u32(close::UNAUTHORIZED)));
+    assert_eq!(close_code(last).await, VarInt::from_u32(close::UNAUTHORIZED));
 }
 
 #[tokio::test]
@@ -358,7 +370,7 @@ async fn a_device_keeps_its_newest_connections_and_others_keep_theirs() {
     }
     assert_eq!(
         close_code(&mine[0].1).await,
-        Some(VarInt::from_u32(close::BUSY)),
+        VarInt::from_u32(close::BUSY),
         "a device's fifth connection closes its oldest"
     );
     for (index, (_, connection)) in mine.iter().enumerate().skip(1) {
@@ -378,7 +390,7 @@ async fn a_full_mac_turns_a_new_connection_away_and_keeps_the_open_ones() {
     let signature = f.hello_signature(&f.other.signing, f.other.id, &client);
     let hello = serde_json::to_vec(&json!({"device_id": f.other.id, "signature": signature})).unwrap();
     assert!(send(&connection, &hello).await.is_err(), "no hello answer when the Mac is full");
-    assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::BUSY)));
+    assert_eq!(close_code(&connection).await, VarInt::from_u32(close::BUSY));
     let envelope = f.phone.work(&f.service, "op-first", "GET", crate::direct::routes::PATH, None);
     assert_eq!(f.phone.opened(&exchange(&first, &envelope).await["response"])["status"], 200);
 }
@@ -733,7 +745,7 @@ async fn a_hello_whose_proof_does_not_hold_is_refused_and_nothing_is_kept() {
         let signature = f.hello_signature(&f.phone.signing, f.phone.id, &client);
         let hello = json!({"device_id": f.phone.id, "signature": signature, "node_proof": proof});
         assert_eq!(exchange(&connection, &hello).await, json!({"error": "unauthorized"}), "{case}");
-        assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::UNAUTHORIZED)), "{case}");
+        assert_eq!(close_code(&connection).await, VarInt::from_u32(close::UNAUTHORIZED), "{case}");
     }
     assert!(f.service.iroh_hellos().is_empty());
 }

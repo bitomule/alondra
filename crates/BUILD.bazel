@@ -1,3 +1,4 @@
+# implements: ci
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
@@ -73,7 +74,7 @@ WORKSPACE_MEMBERS = [
 filegroup(
     name = "workspace_manifests",
     srcs = ["//crates/{}:Cargo.toml".format(member) for member in WORKSPACE_MEMBERS] + ["//tools/ci:Cargo.toml"],
-    visibility = ["//deploy/brew:__pkg__"],
+    visibility = ["//deploy/brew:__pkg__", "//tools:__pkg__"],
 )
 
 sh_test(

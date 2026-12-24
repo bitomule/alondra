@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+// implements: node-veto/refusals/same-answers
+import { vetoCases } from './node-veto-cases.mjs';
 
 export const patch = (path) => `*** Begin Patch\n*** Update File: ${path}\n@@\n-a\n+b\n*** End Patch`;
 
@@ -10,8 +10,7 @@ function codexCalls({ tool, input }) {
   return [];
 }
 
-/** The shared list of `crates/core/fixtures/node-veto-cases.json` as Codex calls, each with the refusal it expects. */
+/** The shared list of `agent-host/node-veto-cases.mjs` as Codex calls, each with the refusal it expects. */
 export function codexVetoCases() {
-  const cases = JSON.parse(readFileSync(join(process.env.TEST_SRCDIR, process.env.TEST_WORKSPACE, 'crates/core/fixtures/node-veto-cases.json'), 'utf8'));
-  return cases.flatMap((entry) => codexCalls(entry).map((call) => ({ ...call, refusal: entry.refusal })));
+  return vetoCases.flatMap((entry) => codexCalls(entry).map((call) => ({ ...call, refusal: entry.refusal })));
 }

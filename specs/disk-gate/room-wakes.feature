@@ -36,3 +36,11 @@ Feature: Room on the disk wakes the tasks that wait for it
     When Alondra restarts and its first reading finds the disk under its floor
     Then "t-a" reads as running with the reason "disk" and no host starts for it
     And when a later reading finds room "t-a" gets its turn
+
+  @id:pending-message-replaces-the-line @unit
+  Scenario: A task with a message pending is handed that message and no extra line when the disk has room
+    Given task "t-a" whose next turn the disk held and whose host rested
+    And a message waits for "t-a"
+    When a reading finds room again
+    Then "t-a" gets a host that is handed the message
+    And the line that says the disk had no room is not handed

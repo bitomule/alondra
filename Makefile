@@ -1,7 +1,10 @@
+# implements: ci
 BIN ?= $(HOME)/.local/bin
 PLUGIN := $(CURDIR)/plugin
 LABEL = $(shell $(BIN)/alondra config get service_label 2>/dev/null)
 DEVICE ?=
+# What is installed or measured keeps Rust optimized: `.bazelrc` compiles it at opt-level 0.
+OPTIMIZED_RUST := --@rules_rust//rust/settings:extra_rustc_flags=
 # A Rust target's executable: cquery also lists the clippy report it builds beside it.
 exe_path = $$(bazelisk cquery --output=files $(1) 2>/dev/null | grep -v '\.ok$$')
 # That path is relative to the execution root, which the symlink prefix in .bazelrc links as .bazel-links/bazel-out.
@@ -150,7 +153,8 @@ brew-guard:
 		echo "Alondra is installed with Homebrew; dev installs would replace the user's daemon. Use make e2e-sandbox, or FORCE_DEV_INSTALL=1 if you really mean it"; exit 1; \
 	fi
 
-install: brew-guard build
+install: brew-guard
+	bazelisk build $(OPTIMIZED_RUST) //crates/alondrad //crates/alondrad:alondrad-launcher //crates/alondra
 	mkdir -p $(BIN) $(PLUGIN)/bin $(HOME)/.alondra
 	install -m 755 $(call exe,//crates/alondrad) $(BIN)/alondrad
 	install -m 755 $(call exe,//crates/alondra) $(BIN)/alondra
@@ -442,7 +446,7 @@ e2e-sandbox-logs:
 	@dir=$${SANDBOX_DIR:-$$(git rev-parse --show-toplevel)/.scratch/sandbox}; \
 	if [ "$(MAC)" = relay ]; then tail -F $$dir/relay.log; else tail -F $$dir/mac-$${MAC:-1}/alondrad.log; fi
 
-# The previous published release must restart into this build on copies of the live HOME, and its
+# The previous published release must restart into this build on homes the two releases write, and its
 # claude --bg nodes move to the Agent SDK with their sessions, also with the daemon killed after each
 # step (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version
 # names the release to upgrade from; by default the newest published one.
@@ -451,14 +455,14 @@ REHEARSAL_TARGETS = //crates/alondrad //crates/alondrad:alondrad-launcher //crat
 upgrade-rehearsal:
 	bazelisk build $(REHEARSAL_TARGETS)
 	python3 deploy/brew/upgrade-rehearsal.py --new $(call exe,//crates/alondrad) --cli $(call exe,//crates/alondra) \
-		--host $$(bazelisk cquery --output=files //agent-host:release_host 2>/dev/null | grep 'alondra-host$$') \
+		--host "$(CURDIR)/.bazel-links/$$(bazelisk cquery --output=files //agent-host:release_host 2>/dev/null | grep 'alondra-host$$')" \
 		--sdk-fixtures agent-host --sandbox-tool $(call exe,//tools/sandbox:alondra-sandbox) --from $(or $(FROM),latest)
 
 # Where each view's time and CPU go on a copy of a real domain:
 # sqlite3 -readonly ~/.alondra/domain.db ".backup /path/copy.db" && make views-measure DB=/path/copy.db
 views-measure:
 	@test -n "$(DB)" || { echo "DB=<copy of domain.db> is required"; exit 1; }
-	bazelisk build //crates/daemon-server:daemon_server_test
+	bazelisk build $(OPTIMIZED_RUST) //crates/daemon-server:daemon_server_test
 	home=$$(mktemp -d) && trap 'rm -rf "$$home"' EXIT && HOME="$$home" ALONDRA_VIEWS_MEASURE_DB="$(abspath $(DB))" \
 		$(call exe,//crates/daemon-server:daemon_server_test) --ignored --exact views::measure_tests::measure_real_domain_views --nocapture
 

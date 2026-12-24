@@ -66,6 +66,17 @@ fn a_task_admitted_three_times_between_two_readings_reserves_one_estimate() {
     assert_eq!(watch.disk_reserved(&BTreeMap::new()), 3 * GB);
 }
 
+// spec: disk-gate/reservation/node-at-work-reserves-what-is-left [unit]
+#[test]
+fn a_node_at_work_reserves_its_estimate_less_what_it_already_took() {
+    let watch = watch_with(&[("app", &[6.0, 6.0, 6.0])]);
+    let working = BTreeMap::from([(TaskId::from("t"), Some("app".to_owned()))]);
+    watch.measure_peaks(40 * GB, &BTreeMap::new(), 0);
+    watch.measure_peaks(40 * GB, &working, 1);
+    watch.measure_peaks(35 * GB, &working, 2);
+    assert_eq!(watch.disk_reserved(&working), GB, "6 GB less the 5 it took");
+}
+
 fn create(domain: &DomainRuntime, id: &str, title: &str, project: &str) {
     let mut launch = alondra_domain_model::LaunchPlan::new("node", "/tmp");
     launch.project = Some(project.into());
@@ -186,7 +197,7 @@ fn the_gates_log_line_names_every_task_that_holds_the_disk() {
     let (_home, domain, now) = four_reserve_and_echo_waits();
     let snapshot = domain.admission().snapshot(&*domain, now).unwrap();
     let hold = snapshot.hold.expect("the disk holds echo");
-    let line = hold_line(&domain.state().unwrap(), snapshot.queue.len(), "echo", TaskPriority::Normal, &hold, &[], &[], 0).unwrap();
+    let line = hold_line(&domain.state().unwrap(), snapshot.queue.len(), "echo", TaskPriority::Normal, &hold, None, &[], &[], 0).unwrap();
     assert_eq!(line, "the admission gate holds 1 waiting (next echo, Normal): the disk has no room for one more build: 12.0 GB free of 18.0 GB needed, reserved by alpha 4.00 GB, beta 3.00 GB, gamma 2.00 GB, delta 1.00 GB");
 }
 

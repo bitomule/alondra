@@ -92,6 +92,14 @@ function executeCall(command) {
   const toolCallId = `call_${++state.tools}`;
   return { sessionUpdate: 'tool_call', toolCallId, name: 'run_command', args: { CommandLine: command }, status: 'pending', kind: 'execute', title: command, rawInput: { CommandLine: command } };
 }
+// https://antigravity.google/docs/hooks/ names the file tools `read_file`, `write_file` and
+// `edit_file`, each with its `Path`, and calls `view_file` and `write_to_file` retired names.
+function fileCall({ name, key, path }) {
+  assume("agy asks permission for a call that reads or writes a file with the tool's name, its path in `rawInput` and again in `args` (`Path` for `read_file`, `write_file` and `edit_file`, `AbsolutePath` for the retired `view_file` and `TargetFile` for the retired `write_to_file`), the `kind` `read` or `edit`, and a title made of the name and the path.");
+  const toolCallId = `call_${++state.tools}`;
+  const kind = name === 'read_file' || name === 'view_file' ? 'read' : 'edit';
+  return { sessionUpdate: 'tool_call', toolCallId, name, args: { [key]: path }, status: 'pending', kind, title: `${name} ${path}`, rawInput: { [key]: path } };
+}
 async function runPrompt(id) {
   const turn = script[state.prompts] ?? defaultTurn;
   state.prompts += 1;
@@ -112,7 +120,7 @@ async function runPrompt(id) {
       assume("agy reports a step's reasoning as `agent_thought_chunk` updates before its answer.");
       update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: step.thought } });
     }
-    if (step.message) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.message } });
+    if (step.message) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.message.repeat(step.repeat ?? 1) } });
     if (step.tool) {
       const call = executeCall(step.tool);
       assume("agy reports a command it runs as `pending`, then `in_progress`, then `completed` with the output and exit code in `rawOutput` and the output again as text content.");
@@ -136,11 +144,10 @@ async function runPrompt(id) {
       const options = step.permission.options ?? [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
       assume("agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.");
       if (step.permission.name) assume("agy names a tool of Alondra's MCP server `mcp_alondra_<tool>` and titles its call with that name.");
-      const call = { ...executeCall(step.permission.command ?? 'make test'), ...(step.permission.name ? { name: step.permission.name, title: step.permission.name } : {}) };
+      const call = step.permission.file ? fileCall(step.permission.file) : { ...executeCall(step.permission.command ?? 'make test'), ...(step.permission.name ? { name: step.permission.name, title: step.permission.name } : {}) };
       update(call);
       const answered = answerRequest(request);
       send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall: call, options } });
-      if (step.permission.wait === false) continue;
       await answered;
       if (step.permission.repeat) {
         assume("agy asks again for a permission with the same id and question, and takes the answer it gets.");
@@ -181,6 +188,7 @@ function request(message) {
       if (env.ALONDRA_FAKE_AGY_SYSTEM_PROMPT === '0') inject('agy does not advertise appending to its system prompt');
       if (env.ALONDRA_FAKE_AGY_PROTOCOL !== undefined) inject('agy answers with another protocol version');
       if ((env.ALONDRA_FAKE_AGY_AGENT_NAME ?? 'Antigravity ACP Server') !== 'Antigravity ACP Server') inject('another agent answers in place of agy');
+      if (!/\d/.test(version)) inject('agy reports no version Alondra can read');
       const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, list: {}, additionalDirectories: {} };
       reply(id, {
         protocolVersion: Number(env.ALONDRA_FAKE_AGY_PROTOCOL ?? 1),

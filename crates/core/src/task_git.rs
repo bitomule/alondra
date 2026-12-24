@@ -43,7 +43,7 @@ pub fn judge(command: &str, cwd: Option<&str>, branches: &[TaskBranch]) -> Optio
     let here = |base: &Path| branches.iter().filter(|b| base.starts_with(&b.worktree)).max_by_key(|b| b.worktree.components().count());
     let mut verdicts = vec![];
     for part in &parts {
-        let Some(task) = here(&base) else { return None };
+        let task = here(&base)?;
         if !part.redirects.is_empty() {
             verdicts.push(None);
             continue;

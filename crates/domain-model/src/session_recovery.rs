@@ -24,6 +24,27 @@ pub enum FreshSessionCause {
     WorktreeRecreatedFromBase { base: String },
     /// Claude did not start in the hosts that resumed the session.
     ResumedSessionNeverStarted,
+    /// Alondra refused to launch a host that resumed the session, for `cause`.
+    HostLaunchRefused { cause: RefusedLaunchCause },
+}
+
+/// Why Alondra refused to start a host before its process ran: the startup data it would hand
+/// the host fails a check every launch with the same session fails again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RefusedLaunchCause {
+    /// The startup data exceeds 64 KiB.
+    StartupDataTooLarge,
+    StartupDataEmpty,
+}
+
+impl RefusedLaunchCause {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::StartupDataTooLarge => "startup_data_too_large",
+            Self::StartupDataEmpty => "startup_data_empty",
+        }
+    }
 }
 
 impl From<MissingHistory> for FreshSessionCause {
@@ -47,6 +68,7 @@ impl FreshSessionCause {
             Self::WorktreeRecreatedFromBranch => "worktree_recreated_from_branch",
             Self::WorktreeRecreatedFromBase { .. } => "worktree_recreated_from_base",
             Self::ResumedSessionNeverStarted => "resumed_session_never_started",
+            Self::HostLaunchRefused { .. } => "host_launch_refused",
         }
     }
 
@@ -86,6 +108,8 @@ pub struct LaunchFacts {
     pub transcript_found: bool,
     /// The cause of a new session asked for in place of this session and cancelled before it started.
     pub cancelled: Option<FreshSessionCause>,
+    /// The hosts that resumed this session failed in a row, and a new one is due.
+    pub never_started: bool,
 }
 
 impl LaunchFacts {
@@ -98,6 +122,9 @@ impl LaunchFacts {
         }
         if self.has_session && !self.transcript_found {
             return LaunchDecision::Fresh(FreshSessionCause::TranscriptDeleted);
+        }
+        if self.has_session && self.never_started {
+            return LaunchDecision::Fresh(FreshSessionCause::ResumedSessionNeverStarted);
         }
         LaunchDecision::Resume
     }
@@ -113,11 +140,10 @@ pub enum HostLostCause {
     WorktreeUnrecoverable { git: String },
     /// The new session asked for because the task's session cannot open was cancelled before any host started.
     NewSessionCancelled,
+    /// Alondra refused to launch the host of the new session too, for `cause`, as it refused the
+    /// host of the session that new one replaced.
+    LaunchRefusedAnew { cause: RefusedLaunchCause },
 }
-
-/// Hosts in a row that end before Claude says anything, in each of the two sessions a task is tried
-/// in, before the task goes on in a new session and, in that one, before its card.
-pub const SILENT_HOSTS_IN_A_ROW: usize = 4;
 
 /// The option of the card of a session that never starts that moves the task to the account the
 /// rest of the id names.

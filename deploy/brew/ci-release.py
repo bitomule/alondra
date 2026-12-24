@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Release job of GitHub Actions: builds, signs and notarizes what a release ships and leaves it in a
-draft release of the tap. It never tags, never publishes and never writes the formula."""
+# implements: ci/release-from-ci
+"""Release job of GitHub Actions, a whole release: builds, signs and notarizes what a release ships, tests
+and rehearses those archives, and only then uploads them to the tap, tags the source commit, publishes the
+release and writes the formula. Run again after a cut, it goes on with the archives it had uploaded."""
 import argparse
 import base64
 import contextlib
@@ -16,6 +18,7 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+# implements: ci/changed-files
 import release  # noqa: E402
 
 _LOCAL = importlib.util.spec_from_file_location('local_release', HERE / 'local-release.py')
@@ -24,11 +27,23 @@ _LOCAL.loader.exec_module(local)
 
 SIGNING_P12 = 'ALONDRA_SIGNING_P12'
 SIGNING_P12_PASSWORD = 'ALONDRA_SIGNING_P12_PASSWORD'
-STEPS = ('checks', 'build', 'sign', 'notarize', 'package', 'smoke', 'upload')
+CACHE_KEY = 'BUILDBUDDY_API_KEY'
+# The job's own token, which writes the tag; GH_TOKEN is the tap's.
+SOURCE_TOKEN = 'ALONDRA_SOURCE_TOKEN'
+# Taken out of the environment as the job starts, so no program it runs inherits one.
+HELD = (SIGNING_P12, SIGNING_P12_PASSWORD, local.NOTARY_KEY, local.NOTARY_KEY_ID, local.NOTARY_ISSUER, CACHE_KEY, SOURCE_TOKEN)
+SOURCE_REPO = 'bitomule/alondra'
+LEDGER = 'refs/probata/ledger'
+LEDGER_COPIES = (LEDGER, 'refs/probata/remotes/origin/ledger')
+STEPS = ('checks', 'build', 'sign', 'notarize', 'package', 'smoke', 'tests', 'rehearsal', 'upload', 'tag', 'publish')
 TIMINGS = 'timings.json'
-SPEC_VALIDATOR = '//crates/alondra:alondra-spec'
-# A runner starts empty and has no remote cache credentials: it compiles from scratch.
-CI_CONFIG = '--config=ci'
+# A runner starts empty. Without the cache's key it compiles from scratch; with it, it reads what
+# `Warm remote cache` left and never writes: that comes last, so no configuration turns it back on.
+FROM_SCRATCH = local.Cache(configs=('--config=ci',))
+# Most of the build is then downloads: `--config=ci` allows two actions at once, downloads included, so
+# more start while the CPU they declare still lets only two compile.
+READ_CACHE = ('--config=ci', '--config=buildbuddy', '--jobs=48', '--local_resources=cpu=2')
+NEVER_UPLOAD = '--noremote_upload_local_results'
 KEYCHAIN_LIFETIME_SECONDS = '21600'
 
 
@@ -65,30 +80,95 @@ def require_actions():
         raise RuntimeError('The release job runs only inside GitHub Actions; release on this Mac with deploy/brew/release.sh')
 
 
-def check_tag_absent(ver):
-    tag = f'alondra-v{ver}'
-    remote = local.run('git', 'ls-remote', 'origin', f'refs/tags/{tag}', f'refs/tags/{tag}^{{}}', capture=True)
-    if remote.strip() or local.run('git', 'tag', '--list', tag, capture=True).strip():
+def take_secrets():
+    return {name: value for name in HELD if (value := os.environ.pop(name, None))}
+
+
+def tag_exists(tag, source):
+    """True when the tag already names this commit, as a job cut after it leaves it."""
+    listing = local.run('git', 'ls-remote', 'origin', f'refs/tags/{tag}', f'refs/tags/{tag}^{{}}', capture=True)
+    refs = dict(line.split()[::-1] for line in listing.splitlines())
+    commit = refs.get(f'refs/tags/{tag}^{{}}', refs.get(f'refs/tags/{tag}'))
+    if commit not in (None, source):
         raise RuntimeError('Tag exists; release a new version')
+    return commit is not None
 
 
-def ledger_gaps():
-    """What the spec ledger does not give as validated for this commit, as `component/name`."""
-    local.bazel('build', SPEC_VALIDATOR)
-    listing = json.loads(local.run(local.bazel_file(SPEC_VALIDATOR), 'validate', '--json', capture=True, check=False))
-    return [item['subject'] for item in listing['items'] if item['state'] != 'valid']
+def create_tag(tag, ver, source, token):
+    created = release.api(f'repos/{SOURCE_REPO}/git/tags', {'tag': tag, 'message': f'Alondra {ver}', 'object': source, 'type': 'commit'},
+                          method='POST', token=token)
+    release.api(f'repos/{SOURCE_REPO}/git/refs', {'ref': f'refs/tags/{tag}', 'sha': created['sha']}, method='POST', token=token)
 
 
-def release_credentials(dry_run):
-    """The notary key of this run; None only for a dry run that was given no secret at all."""
-    if dry_run and not os.environ.get(SIGNING_P12) and not os.environ.get(local.NOTARY_KEY):
+def bring_ledger():
+    """A checkout brings no ref outside its branch, and without the ledger every check reads as missing."""
+    try:
+        local.run('git', 'fetch', '--no-tags', 'origin', *(f'+{LEDGER}:{copy}' for copy in LEDGER_COPIES))
+    except subprocess.CalledProcessError:
+        raise RuntimeError('The validation ledger of origin could not be read') from None
+
+
+def bring_history():
+    """A checkout brings only the release commit, and compared with itself no file ever changed."""
+    if local.run('git', 'rev-parse', '--is-shallow-repository', capture=True).strip() != 'true':
+        return
+    commit = local.run('git', 'rev-parse', 'HEAD', capture=True).strip()
+    try:
+        local.run('git', 'fetch', '--unshallow', '--tags', 'origin', commit)
+    except subprocess.CalledProcessError:
+        raise RuntimeError('The history of this commit could not be read') from None
+
+
+def refuse_ledger_gaps(listing):
+    gaps = [item['subject'] for item in listing['items'] if item['kind'] != 'file' and item['state'] != 'valid']
+    if gaps:
+        raise RuntimeError(f'The spec ledger does not validate this commit: {", ".join(gaps)}')
+
+
+def check_specs(dry_run):
+    """A release stops on a commit with a changed file no spec covers or that the ledger does not
+    validate. A dry run publishes nothing and usually rehearses a change that is still being
+    validated: it says what is missing and goes on."""
+    bring_ledger()
+    bring_history()
+    listing = local.spec_listing()
+    for refuse in (local.refuse_files_without_spec, refuse_ledger_gaps):
+        try:
+            refuse(listing)
+        except RuntimeError as refusal:
+            if not dry_run:
+                raise
+            print(f'{refusal}. A release would stop here.', file=sys.stderr)
+
+
+def release_credentials(held, dry_run):
+    """The notary key of this run; None only for a dry run that was given no signing or notary secret."""
+    if not os.environ.get(local.TAP_TOKEN):
+        raise RuntimeError(f'A release in GitHub Actions needs {local.TAP_TOKEN}')
+    if dry_run and SIGNING_P12 not in held and local.NOTARY_KEY not in held:
         return None
-    credentials = tuple(os.environ.get(name) for name in (local.NOTARY_KEY, local.NOTARY_KEY_ID, local.NOTARY_ISSUER))
+    credentials = tuple(held.get(name) for name in (local.NOTARY_KEY, local.NOTARY_KEY_ID, local.NOTARY_ISSUER))
     if not all(credentials):
         raise RuntimeError(f'A release in GitHub Actions needs {local.NOTARY_KEY}, {local.NOTARY_KEY_ID} and {local.NOTARY_ISSUER}')
-    if not (os.environ.get(SIGNING_P12) and os.environ.get(SIGNING_P12_PASSWORD)):
+    if not (held.get(SIGNING_P12) and held.get(SIGNING_P12_PASSWORD)):
         raise RuntimeError(f'A release in GitHub Actions needs {SIGNING_P12} and {SIGNING_P12_PASSWORD}')
+    if not dry_run and SOURCE_TOKEN not in held:
+        raise RuntimeError(f'A release in GitHub Actions needs {SOURCE_TOKEN}')
     return credentials
+
+
+@contextlib.contextmanager
+def remote_cache(key):
+    """The key reaches Bazel in a file only the job reads, never in an argument."""
+    if not key:
+        yield FROM_SCRATCH
+        return
+    with local.scratch('alondra-cache-') as temp:
+        rc = pathlib.Path(temp) / 'buildbuddy.bazelrc'
+        descriptor = os.open(rc, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, 'w') as handle:
+            handle.write(f'common --remote_header=x-buildbuddy-api-key={key}\n')
+        yield local.Cache((f'--bazelrc={rc}',), READ_CACHE, (NEVER_UPLOAD,))
 
 
 def keychain_search_list():
@@ -102,7 +182,7 @@ def imported_identities(keychain):
 
 
 @contextlib.contextmanager
-def temporary_keychain():
+def temporary_keychain(held):
     """The Developer ID identity lives in a keychain made for this job, which goes away with its files
     whether the job passed or failed."""
     with local.scratch('alondra-keychain-') as temp:
@@ -114,11 +194,11 @@ def temporary_keychain():
         try:
             descriptor = os.open(identity, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(descriptor, 'wb') as handle:
-                handle.write(base64.b64decode(os.environ[SIGNING_P12]))
+                handle.write(base64.b64decode(held[SIGNING_P12]))
             local.run('security', 'create-keychain', '-p', password, keychain)
             local.run('security', 'set-keychain-settings', '-lut', KEYCHAIN_LIFETIME_SECONDS, keychain)
             local.run('security', 'unlock-keychain', '-p', password, keychain)
-            local.run('security', 'import', identity, '-P', os.environ[SIGNING_P12_PASSWORD], '-T', '/usr/bin/codesign',
+            local.run('security', 'import', identity, '-P', held[SIGNING_P12_PASSWORD], '-T', '/usr/bin/codesign',
                       '-t', 'cert', '-f', 'pkcs12', '-k', keychain)
             local.run('security', 'set-key-partition-list', '-S', 'apple-tool:,apple:,codesign:', '-s', '-k', password, keychain)
             local.run('security', 'list-keychains', '-d', 'user', '-s', keychain, *previous)
@@ -130,48 +210,99 @@ def temporary_keychain():
             local.run('security', 'delete-keychain', keychain, check=False)
 
 
-def release_job(ver, dry_run, output, timings):
-    with timings.step('checks'):
-        source = local.check_source(ver, on_main=not dry_run)
-        if not dry_run:
-            check_tag_absent(ver)
-        credentials = release_credentials(dry_run)
-        if not dry_run:
-            existing = release.lookup_release(f'alondra-v{ver}')
-            if existing is not None and not existing['draft']:
-                raise RuntimeError('Published release is immutable; release a new version')
-        gaps = ledger_gaps()
-        if gaps:
-            raise RuntimeError(f'The spec ledger does not validate this commit: {", ".join(gaps)}')
+def download_uploaded(uploaded, ver, source, output):
+    """The archives and manifest of the release a job before this one uploaded; anything that does not
+    match this commit, its manifest or a notarized release is refused."""
+    assets = release.release_assets(uploaded['id'])
+    if local.MANIFEST not in assets:
+        raise RuntimeError('The uploaded release has no manifest')
+    release.download_asset(assets[local.MANIFEST]['id'], output / local.MANIFEST)
+    saved = json.loads((output / local.MANIFEST).read_text())
+    if saved.get('version') != ver:
+        raise RuntimeError('The release was prepared for another version')
+    if saved.get('source') != source:
+        raise RuntimeError('The release was prepared from another commit')
+    if saved.get('notarized') is not True:
+        raise RuntimeError('The uploaded release is not notarized')
+    archives = saved.get('archives') or {}
+    if set(archives) != {f'alondra-{ver}-{target}.tar.gz' for target in release.TARGETS} or set(archives) - set(assets):
+        raise RuntimeError('The uploaded release is incomplete')
+    for name, digest in archives.items():
+        release.download_asset(assets[name]['id'], output / name)
+        if release.sha(output / name) != digest:
+            raise RuntimeError('Uploaded archive differs from its manifest')
+
+
+def make_archives(ver, source, output, held, credentials, timings):
     with timings.step('build'):
         built = local.release_build(ver)
-    signing = temporary_keychain() if credentials else contextlib.nullcontext(local.AD_HOC)
-    with signing as identity:
+    with temporary_keychain(held) if credentials else contextlib.nullcontext(local.AD_HOC) as identity:
         local.package_targets(ver, built, output, identity, credentials, step=timings.step)
     local.write_manifest(ver, source, output, credentials is not None)
-    if not dry_run:
+
+
+def run_release_tests():
+    """One call per target, so a failure names its test."""
+    for label in (local.WRAPPER_TEST, *local.RELEASE_ONLY_TESTS):
+        try:
+            local.bazel('test', local.TEST_WRAPPER, label)
+        except subprocess.CalledProcessError:
+            raise RuntimeError(f'The test {label} did not pass') from None
+
+
+def release_job(ver, dry_run, output, timings, held):
+    tag = f'alondra-v{ver}'
+    tagged, uploaded = False, None
+    with timings.step('checks'):
+        source = local.check_source(ver, on_main=not dry_run)
+        credentials = release_credentials(held, dry_run)
+        if not dry_run:
+            tagged = tag_exists(tag, source)
+            uploaded = release.lookup_release(tag)
+        if uploaded is not None:
+            download_uploaded(uploaded, ver, source, output)
+            if tagged and not uploaded['draft'] and release.published_formula()[0] == release.render(ver, output):
+                return f'{tag} is already published'
+        check_specs(dry_run)
+    if uploaded is None:
+        make_archives(ver, source, output, held, credentials, timings)
+    with timings.step('tests'):
+        run_release_tests()
+    with timings.step('rehearsal'):
+        local.rehearse_upgrade(ver, output, signed=credentials is not None)
+        local.verify_prepared(ver, source, output)
+    if dry_run:
+        return f'Prepared and rehearsed without publishing: {output}'
+    if uploaded is None:
         with timings.step('upload'):
             release.upload_draft(ver, output)
+    if not tagged:
+        with timings.step('tag'):
+            create_tag(tag, ver, source, held[SOURCE_TOKEN])
+    with timings.step('publish'):
+        release.publish(ver, output)
+    return f'Published {tag}'
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('version')
     parser.add_argument('--dry-run', action='store_true',
-                        help='Go through every step but the upload; sign ad hoc and skip notarization when no secret is set')
+                        help='Go through every step but the upload, the tag and the publication; sign ad hoc and skip notarization when no secret is set')
     args = parser.parse_args()
     require_actions()
     ver = release.version(args.version)
-    local.UPLOAD_CONFIG = CI_CONFIG
+    held = take_secrets()
     base = pathlib.Path(os.environ.get('ALONDRA_RELEASE_DIR') or pathlib.Path(os.environ.get('RUNNER_TEMP') or tempfile.gettempdir()) / 'alondra-release' / ver)
     output = base.resolve()
     output.mkdir(parents=True, mode=0o700)
     timings = Timings()
     try:
-        release_job(ver, args.dry_run, output, timings)
+        with remote_cache(held.get(CACHE_KEY)) as local.CACHE:
+            outcome = release_job(ver, args.dry_run, output, timings, held)
     finally:
         timings.report(output, args.dry_run)
-    print(f'Prepared release artifacts: {output}')
+    print(outcome)
 
 
 if __name__ == '__main__':

@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:request-tasks-r-sync-1",
   "client": "ios",
-  "version": "va3ffcb39fdc9fc04",
+  "version": "v0728673c9e3f3cff",
   "cursor": "cursor-1",
   "title": "I created 3 tasks",
   "status": {
-    "version": "v64ad5a612c7e927e",
+    "version": "vef11a7f437e3f8e4",
     "summary": "3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 3
       }
     ],

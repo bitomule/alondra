@@ -44,10 +44,12 @@ build the script and run it outside Bazel:
 `make measure-round` times a validation round (`views_test`, `domain_rules_test`,
 `engine_sdk_engine_test`, `cli_tui_test` and `scenarios_test`, one at a time through the queue) cold
 and after an edit of `domain-model`, in each compilation mode, and prints per suite the total,
-analysis, compiling, test and queue-wait seconds. It empties this checkout's Bazel outputs first. Tests
-compile their Rust at opt-level 0 (`test --@rules_rust//rust/settings:extra_rustc_flags` in
-`.bazelrc`); Swift and C stay at `-c opt`, where the Apple suites pass, and CI and release empty the
-flag. A test that counts the instructions or memory of optimized Rust goes through `opt_test_of`
+analysis, compiling, test and queue-wait seconds. It empties this checkout's Bazel outputs first.
+`build`, `run` and `test` compile Rust at opt-level 0
+(`build --@rules_rust//rust/settings:extra_rustc_flags` in `.bazelrc`), so going from one to another
+recompiles nothing; Swift and C stay at `-c opt`, where the Apple suites pass, and CI and release empty
+the flag. `make install` and the measurement `make views-measure` empty it
+too. A test that counts the instructions or memory of optimized Rust goes through `opt_test_of`
 (`bazel/rules/opt_test.bzl`), which builds it without the flag.
 
 `bazel run //tools:test_catalog -- list` prints every Rust test of `//crates/...` with its target and
@@ -60,11 +62,12 @@ longer does, unless a line of `--moves` says where it went and why.
 A test's package decides how often it runs. A test outside the root may not depend on a crate or a
 binary of the root (`//tools/layers:crate_layers_test` fails on it): it would rerun on every edit of
 the daemon. The tests that start the real daemon several times are `manual` targets of the root
-that the release's tests name (`RELEASE_ONLY_TESTS` in `deploy/brew/local-release.py`);
+that a release's tests name (`RELEASE_ONLY_TESTS` in `deploy/brew/local-release.py`);
 `bazelisk test //crates/alondrad:codex_adoption_process_test` runs them on request.
 A test that needs the local Mac's hardware (`//crates/views:views_budget_test` counts CPU instructions,
-which a GitHub runner does not allow) is `manual`, tagged `release_only` and named there too: no wildcard
-and no CI runs it.
+which a GitHub runner does not allow) is `manual` and has a method of its own in `specs/probata.toml`
+(`speed`): no wildcard and no CI runs it, `alondra spec run` runs it on a Mac when a file of the crates
+it measures changed, and a release refuses a commit whose ledger lacks its result.
 
 ## Iterating without blocking the queue
 <!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->
@@ -77,7 +80,7 @@ crate such as `core` or `engine-ports`) or when an option skips the cache. Waiti
 not running, is where most of a checkout's time goes, and every extra pass adds to everyone's wait.
 
 The passes that can be avoided come from the same few habits, each with its rule in `AGENTS.md`
-("Build and test"):
+("Build and test") or `docs/agents/`:
 
 | Habit | Instead |
 |---|---|
@@ -276,7 +279,7 @@ generated from the BUILD files: `bazel run //tools:test_execs -- write` rewrites
 | `/usr/bin/id` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//crates/alondrad:relaunch_test`, `//crates/cli-tui:cli_tui_test`, `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_test`, `//crates/scenarios:scenarios_harness_test`, `//crates/system:system_test` | The code under test asks `id` for the user it runs as. |
 | `/usr/bin/python3` | `//agent-host:umask_test`, `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_host_test`, `//crates/daemon-server:daemon_server_test`, `//crates/provider-claude:sdk_worker_test`, `//crates/provider-codex:codex_host_test`, `//crates/scenarios:from_report_bin_test`, `//crates/system:system_test` | `HostRoot` fixtures start a Python reaper beside each host; some tests run Python fakes. |
 | `//agent-host:persistent-fake-claude.py` | `//agent-host:consecutive_inputs_test`, `//agent-host:controls_test`, `//agent-host:decisions_test`, `//agent-host:host_stop_test`, `//agent-host:probe_test`, `//agent-host:reconcile_test`, `//agent-host:umask_test` | A fake Claude Code the hosts under test talk to. |
-| `//crates/alondra:alondra` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_json_test`, `//crates/alondra:doctor_service_test`, `//crates/alondra:domain_mcp_test`, `//crates/alondra:node_hook_test`, `//crates/alondra:version_test`, `//crates/alondrad:binary_smoke_test` | CLI tests run the real `alondra` binary. |
+| `//crates/alondra:alondra` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_json_test`, `//crates/alondra:doctor_service_test`, `//crates/alondra:domain_mcp_test`, `//crates/alondra:version_test`, `//crates/alondrad:binary_smoke_test` | CLI tests run the real `alondra` binary. |
 | `/bin/sleep` | `//crates/alondrad:launcher_test`, `//crates/daemon-server:daemon_server_test`, `//crates/host:host_test`, `//crates/process-group:process_group_test`, `//crates/scenarios:scenarios_harness_test`, `//tools:reap_test_hosts_test` | Tests that need a process that keeps running for a while. |
 | `/usr/bin/defaults` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//crates/cli-tui:cli_tui_test`, `//crates/cli:cli_test`, `//crates/daemon-server:daemon_server_test`, `//crates/scenarios:from_report_bin_test` | The code under test reads macOS preferences with `defaults`. |
 | `/bin/rm` | `//:plugin_validate_test`, `//crates/alondra:doctor_service_test`, `//crates/daemon-engine:daemon_engine_test`, `//deploy/apple:increment_version_test`, `//tools:plugin_validate_tmpdir_test` | The plugin test script removes its work folder. |
