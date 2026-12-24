@@ -45,8 +45,8 @@ fn explanations(state: &DomainState) -> [String; 2] {
     [Lang::Es, Lang::En].map(|lang| crate::card::provider_hold_text(&state.interactions[&card], state, lang).expect("a hold's card").1)
 }
 
-// spec: usage-hold.held-state/state-without-reset
-// spec: usage-hold.held-state/state-names-the-provider
+// spec: usage-hold/held-state/state-without-reset [unit]
+// spec: usage-hold/held-state/state-names-the-provider [unit]
 #[test]
 fn a_hold_with_no_reset_time_says_it_goes_on_when_the_account_has_room() {
     assert_eq!(states(&one(Provider::Claude, None), true),
@@ -55,8 +55,8 @@ fn a_hold_with_no_reset_time_says_it_goes_on_when_the_account_has_room() {
         ["Límite de Codex · sigue cuando la cuenta tenga margen", "Codex limit · goes on when the account has room"]);
 }
 
-// spec: usage-hold.held-state/state-names-the-account
-// spec: usage-hold.held-state/state-names-the-account-of-another-provider
+// spec: usage-hold/held-state/state-names-the-account [unit]
+// spec: usage-hold/held-state/state-names-the-account-of-another-provider [unit]
 #[test]
 fn with_several_accounts_of_the_provider_the_state_names_the_held_one() {
     let claude = held(Provider::Claude, vec![account(Provider::Claude, "default", "Personal"), account(Provider::Claude, "work", "Trabajo")], "work", None);
@@ -68,8 +68,8 @@ fn with_several_accounts_of_the_provider_the_state_names_the_held_one() {
         ["Límite de Antigravity (Casa) · sigue cuando la cuenta tenga margen", "Antigravity (Casa) limit · goes on when the account has room"]);
 }
 
-// spec: usage-hold.held-state/state-with-reset-ahead
-// spec: usage-hold.held-state/state-after-reset-passed
+// spec: usage-hold/held-state/state-with-reset-ahead [unit]
+// spec: usage-hold/held-state/state-after-reset-passed [unit]
 #[test]
 fn a_reset_time_shows_only_while_it_is_ahead() {
     let before = (i64::try_from(NOON).unwrap() - 3600) * 1000;
@@ -83,8 +83,8 @@ fn a_reset_time_shows_only_while_it_is_ahead() {
     assert_eq!(states(&one(Provider::Claude, Some(NOON)), false)[0], "Límite de Claude · sigue cuando la cuenta tenga margen");
 }
 
-// spec: usage-hold.held-state/card-says-what-it-waits-for
-// spec: usage-hold.held-state/card-names-the-provider
+// spec: usage-hold/held-state/card-says-what-it-waits-for [unit]
+// spec: usage-hold/held-state/card-names-the-provider [unit]
 #[test]
 fn the_card_of_the_hold_says_what_it_waits_for_and_names_the_provider() {
     for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex")] {
@@ -110,8 +110,8 @@ fn waiting(waits_for_room: bool, refused_launch: bool, lang: Lang) -> (String, S
     (header, active_row(&state, &live, Client::Mac, lang, "t-1").1.subtitle.expect("its state"))
 }
 
-// spec: usage-hold.no-account-has-room/header-no-usage-left
-// spec: usage-hold.no-account-has-room/queued-task-no-usage-left
+// spec: usage-hold/no-account-has-room/header-no-usage-left [unit]
+// spec: usage-hold/no-account-has-room/queued-task-no-usage-left [unit]
 #[test]
 fn with_signed_in_accounts_out_of_usage_the_header_and_the_queue_say_what_lets_work_go_on() {
     for refused_launch in [false, true] {
@@ -122,7 +122,7 @@ fn with_signed_in_accounts_out_of_usage_the_header_and_the_queue_say_what_lets_w
     }
 }
 
-// spec: usage-hold.no-account-has-room/no-signed-in-account-keeps-check-accounts
+// spec: usage-hold/no-account-has-room/no-signed-in-account-keeps-check-accounts [unit]
 #[test]
 fn with_no_signed_in_account_the_header_says_to_check_accounts() {
     assert_eq!(waiting(false, false, Lang::Es).0, "No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
@@ -153,7 +153,7 @@ fn alone(provider: Provider) -> Vec<AccountStatus> {
     vec![account(provider, "default", "Personal")]
 }
 
-// spec: usage-hold.hold-card/sign-in-card
+// spec: usage-hold/hold-card/sign-in-card [unit]
 #[test]
 fn a_card_for_a_signed_out_provider_names_the_provider() {
     for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex"), (Provider::Antigravity, "Antigravity")] {
@@ -168,7 +168,7 @@ fn alone_named(provider: Provider) -> Vec<AccountStatus> {
     vec![account(provider, "work", "Trabajo")]
 }
 
-// spec: usage-hold.hold-card/sign-in-card
+// spec: usage-hold/hold-card/sign-in-card [unit]
 #[test]
 fn with_a_single_account_the_sign_in_card_names_none_even_when_it_is_not_the_default_one() {
     let card = |lang| hold_card(Provider::Codex, alone_named(Provider::Codex), "work", ProviderHold::SignedOut, failing(None, None), 1, lang).0;
@@ -176,7 +176,7 @@ fn with_a_single_account_the_sign_in_card_names_none_even_when_it_is_not_the_def
     assert_eq!(card(Lang::En), "Sign in to Codex outside Alondra");
 }
 
-// spec: usage-hold.hold-card/sign-in-card-of-an-account
+// spec: usage-hold/hold-card/sign-in-card-of-an-account [unit]
 #[test]
 fn with_several_accounts_the_sign_in_card_names_the_one_signed_out() {
     for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex")] {
@@ -188,7 +188,7 @@ fn with_several_accounts_the_sign_in_card_names_the_one_signed_out() {
     }
 }
 
-// spec: usage-hold.hold-card/outage-card
+// spec: usage-hold/hold-card/outage-card [unit]
 #[test]
 fn a_card_for_a_failing_service_counts_the_tasks_that_wait() {
     for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex")] {
@@ -200,7 +200,7 @@ fn a_card_for_a_failing_service_counts_the_tasks_that_wait() {
     }
 }
 
-// spec: usage-hold.hold-card/outage-cannot-reach
+// spec: usage-hold/hold-card/outage-cannot-reach [unit]
 #[test]
 fn a_card_for_a_provider_this_mac_cannot_reach_says_so() {
     for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex")] {
@@ -211,7 +211,7 @@ fn a_card_for_a_provider_this_mac_cannot_reach_says_so() {
     }
 }
 
-// spec: usage-hold.hold-card/outage-quotes-the-provider
+// spec: usage-hold/hold-card/outage-quotes-the-provider [unit]
 #[test]
 fn a_failing_services_card_quotes_what_the_provider_said() {
     for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex")] {
@@ -220,7 +220,7 @@ fn a_failing_services_card_quotes_what_the_provider_said() {
     }
 }
 
-// spec: usage-hold.hold-card/usage-card
+// spec: usage-hold/hold-card/usage-card [unit]
 #[test]
 fn a_card_for_a_usage_limit_names_the_provider_and_with_several_accounts_the_account() {
     let limit = || failing(None, None);

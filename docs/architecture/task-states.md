@@ -1,3 +1,4 @@
+<!-- implements: task-close -->
 # Task states
 
 What a task shows, who owes its next step, and what keeps it from standing still. This is the
@@ -18,15 +19,15 @@ deadlines that each say why they exist, and tests that prove no task is left sta
 
 ## The seven visible states
 
-| State | When | Block of the Tasks list |
-|---|---|---|
-| Working | A turn runs, work of the node's own runs in the background, or the work it declared for after the merge runs | In progress |
-| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own | Waiting |
-| Needs you | A card of yours is open that is not its delivery, and the inbox lists it | For you |
-| Paused | You paused it, or interrupted its turn | Waiting |
-| Delivered | Its result is presented: for your review, held behind another task, or accepted and closing | For you / In progress |
-| Finished | Completed | — |
-| Cancelled | Cancelled by you, or closed by Alondra with the reason | — |
+| State | When |
+|---|---|
+| Working | A turn runs, work of the node's own runs in the background, the work it declared for after the merge runs, or Alondra does a step of its own for a task that owns a slot |
+| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own for a task with no slot |
+| Needs you | A card of yours is open that is not its delivery, and the inbox lists it |
+| Paused | You paused it, or interrupted its turn |
+| Delivered | Its result is presented: for your review, held behind another task, or accepted and closing |
+| Finished | Completed |
+| Cancelled | Cancelled by you, or closed by Alondra with the reason |
 
 Precedence, first match wins (`situation_with` in `crates/domain-model/src/situation.rs`):
 ended; a card of yours the inbox lists; a closed node, which reads as waiting for a slot before
@@ -36,8 +37,24 @@ yet, which reads as a step of Alondra's; a standing delivery; a cancellation sti
 which already reads as cancelled; waiting, with its reason. `Waiting` without a reason cannot be
 built.
 
+## Three groups: inbox, working and queued
+
+Every open task is counted in exactly one of three groups (`Tally`, decided by `TaskReading::tally`
+in `crates/domain-model/src/read_index.rs` and never stored), and the Tasks list, the header, the Mac
+window, the TUI, `alondra status` and the Live Activity all read it:
+
+| Group | When | Block of the Tasks list |
+|---|---|---|
+| Inbox | It waits for you: a card to answer, act on or test, or its result or plan to review, even while a command of its own still runs | Bandeja / Inbox |
+| Working | It uses a slot of the working limit: a turn, a step Alondra takes for it, its merge or its closing included, or commands that still run | Trabajando / Working |
+| Queued | Any other open task: it waits for a slot, memory, disk, a usage limit, the provider, another task or a step, or you paused it | En cola / Queued |
+
+A task that owns a slot and lends it while it waits is not working, so the working count is always the
+number of slots in use (`ReadIndex::slots`); a task that ended is in none. The row of each task still says what it waits
+for. The decision is `specs/task-screens/adr/three-task-counts.md`.
+
 Every task that has not ended is in exactly one block of the Tasks list, and it never depends on its
-request: `task_bucket` in `crates/views/src/tasks.rs` puts an open task in the active list whether its
+request: `task_bucket` in `crates/views/src/task_lists.rs` puts an open task in the active list whether its
 request is closed, cleared or missing, and a request is closed or cleared only while none of its tasks
 is open (the domain reopens it when one starts again). Only an ended task leaves the active list.
 `every_open_task_is_in_exactly_one_block_whatever_its_request_says` enumerates every task state against
@@ -46,12 +63,14 @@ every request flag.
 `Situation` (`crates/domain-model/src/situation.rs`) is that state, computed once per task in the
 `ReadIndex` from the lifecycle, the task's row (a closed node, a cancellation winding down) and the
 cards the inbox lists. Labels, icons, detail lines, blocks, counters, the Live Activity and the
-gate's slots all read it (`classify` in `crates/views/src/task_state.rs`, `Tally` for blocks and
-counts); clients never compute a state.
+gate's slots all read it (`classify` in `crates/views/src/task_state.rs`, and `Tally` with the slot
+for blocks and counts); clients never compute a state.
 
-A step of Alondra's own (starting a session, handing an input or an answer, waking a node) holds a
-slot of the gate and is not work: the header says how many tasks work, the queue says how many
-slots are taken, and both numbers come from the same computation.
+A step of Alondra's own (starting a session, handing an input or an answer, waking a node, merging)
+counts as work while its task owns a slot of the gate: the row reads Working and says which step it is.
+A task owns its slot until it ends or waits for another task, and lends it while it waits for you or
+nobody can move it (`docs/architecture/admission.md`). The header's count of tasks at work and the
+gate's count of slots taken come from the same computation.
 
 ## A task in stages
 
@@ -64,6 +83,36 @@ The change waits only for the author to rest with nothing pending, and for the g
 implementer cannot start after three tries, the task Needs you, on a card that offers to try again
 or cancel it. The task's detail lists the role, model and cost of each of its agents
 (`docs/architecture/state-machines.md`, M-LIFE-15).
+
+## What a node leaves running when it delivers
+
+A node may end its turn with commands running in the background (a build, a test run, a monitor).
+Once its task presented a final result and declared no work for after the merge, nothing of that has
+a use: the lifecycle lets the host close as a resting node's does (`can_release_host`), and the
+owner closes it as soon as it reads the turn's end, with no clock, ending every process under it,
+the commands in a process group of their own included. The task's history keeps their command lines
+(`CommandsStopped`, at the final result or at the close of the session). The end of such work never
+wakes the node (`delivered_owes`, `wake_command`), so it takes no slot to repeat its report; if the
+user sends the result back, a new host resumes the session as for any released node. Work declared
+for after the merge keeps running. Closing the session ends every process under the host too.
+Specs: `task-close.delivery-leftovers`.
+
+## A task whose work is merged
+
+A task whose agent is not in a turn ends as delivered when the last of its open pull requests is
+merged or closed, at least one of them merged, with or without a final result: paused, waiting for
+other tasks, for the user's answer or for a slot. The merge Alondra observes (`ObservePrState`) and
+the daemon's start (`ReviewWaits`) are the only events that ask (`rules/merged_work.rs`); there is
+no timer. The lifecycle records it as `WorkMerged`, its open cards are withdrawn, its history says
+which pull requests ended it, and a node it has is closed without being asked to clean up.
+
+It does not end when a turn runs (the node only gets the merged notice), when it declared work
+after the merge, or while a message of the user's has no delivery yet. With points of its approved
+plan unproven, the user gets one card: close the task, or resume it with the merged notice. That
+card is withdrawn once the task works again, has another pull request open or the user writes to it,
+and the user is asked again once it is parked like that again. A task
+with no pull request never ends this way. How its worktrees are released is in
+[Worktree storage](worktrees.md#closing-and-cleanup).
 
 ## Who owes the next step
 
@@ -97,13 +146,14 @@ deadline never ends work by itself: it triggers a closed outcome (the turn goes 
 the input goes back to the queue, or the task reads a factual state). It never opens a card for
 the user. `obligation_policy` (`crates/domain-model/src/obligation_policy.rs`) holds every deadline
 on what a task owes, and one clock in the daemon (`obligation_watch`) applies them. `enforced` says
-which are acted on: `HandInput` and `Wake`. What the orchestrator owes has none since #516: it is
+which are acted on: only `HandInput`. `Wake` has no deadline since the stalled-node recovery
+work (phase 3): a provider that says it is idle while the node's finished work waits is the event
+that hands the result to the node (`WakeUntaken`, a contradiction of the lifecycle). What the orchestrator owes has none since #516: it is
 settled by state, each time a turn of the orchestrator ends handled.
 
 | Step | The event that would make it unnecessary, and why it is not enough | What the deadline triggers | Length |
 |---|---|---|---|
 | `HandInput`: an input written to a session whose provider has named nothing yet, last resort for a **hung process** | Every provider event ends it: the provider holds the input (`ReadInput`, no deadline), starts it, or refuses it. A refusal (Claude `refused`, `discarded`, or `cancelled` without Alondra's stop; a result that does not name the message; Codex's error on `turn/start` or a turn that ends without our message) is resent at once with a new identifier, and a second refusal hands the message to a host that resumes the same session. A hung process emits nothing by definition | Only when the process is alive and has written nothing at all for the whole length: Alondra stops it, a host that resumes the same session takes its place, and the message goes again flagged as possibly received. Nothing is offered again and no card asks the user | 5 minutes since the process's last output (not since the delivery), and never during a turn or once the provider holds the input |
-| `Wake`: the node's own work ended | The turn the provider opens by itself to read that result. Measured over a week on one Mac: it opened in 1,637 of 1,644 cases (median 4.7 s, 99th percentile 49 s); it never does after the host was replaced, because the new process no longer knows that work | Alondra hands the result to the node as an input | 2 minutes: 2.4 times the measured 99th percentile. A false positive only adds an input the open turn reads |
 
 A turn start is recorded when the provider says the session runs, not when the model's first
 message arrives: over a week, that first message took more than 2 minutes in 13% of healthy
@@ -118,6 +168,7 @@ No deadline, because an event ends the state:
 | An input the host refused before offering it | The refusal is the event: the input is prepared again at once |
 | An answer to an open turn | The answer is the event: it reaches its turn as soon as a slot is free, and the gate knows it waits from the state, not because someone asked |
 | A move to another account | Each step advances or fails; a failure aborts the move with its reason |
+| Finished background work no turn took up | The provider saying the session is idle while the result waits: Alondra hands the result to the node as an input at once |
 | Capacity, another task, the user | Read again on every pass |
 
 Timers of the engine outside the policy. None of them decides what a task owes; each paces or
@@ -128,12 +179,58 @@ bounds the engine's own work, and none opens a card on its own except where the 
 | `IN_FLIGHT`, 3 minutes | `crates/engine-admission/src/admission.rs` | A node admitted this recently counts against the Mac's memory before its own use shows. A start whose launch is still under way keeps its slot past it, until its node exists or its launch ends | It estimates memory, not a step anyone owes |
 | `OPENING_TIMEOUT`, 2 minutes | `crates/engine-sdk/src/sdk_owner.rs` | A host handed an input that has not opened its session is replaced, after the owner reads what the host already wrote | Owned by the stalled-node recovery work, which decides whether it moves into the policy |
 | `RELAUNCH_WAITS` (2 s, 10 s, 30 s, 2 min, then 5 min) and `SILENT_HOSTS` (3) | `crates/engine-sdk/src/sdk_owner.rs` | The wait before each new host that replaces one that ended without taking its input; after three hosts in a row whose Claude never showed it ran, the task holds on the card that says its session could not be resumed | A back-off between attempts and a count of ended hosts, not a time a step may take. It is the one rule here that opens a card |
-| `UNOWNED_TAKE_EVERY`, 1 minute | `crates/engine-sdk/src/sdk_owner.rs` | How often the gate tries again to take over a task that reads as working with no host of this daemon | A cadence of retries |
 | Idle release, 2 minutes | `crates/engine-sdk/src/idle_release.rs` | Closes the host of a node that rests; its next input starts a host that resumes the session | It frees memory; the task owes nothing while it rests |
 | `UNKNOWN_RESET_WAIT_MS`, 30 minutes | `crates/daemon-engine/src/usage_pause.rs` | A usage window reported exhausted with no reset time stops holding starts | It stands in for a reset time the provider did not give |
 | `TERMINATE_AFTER` 10 s, `KILL_AFTER` 20 s | `crates/engine-admission/src/pauses.rs` | Signals to the processes of a paused node that do not stop | Bounds a stop Alondra asked for |
 | Cleanup wait, `RETRY` 5 minutes | `crates/engine-sdk/src/task_closer.rs` | How long a node may take to clean up before Alondra closes it anyway, and how often a failed close is tried again | Bounds a close Alondra asked for |
 | Handoff I/O timeout | `crates/engine-sdk/src/sdk_owner.rs`, `crates/provider-claude/src/adapter.rs` | How long a stopping owner waits for the input or control it hands to the host before asking the host to end | Bounds one frame on the host's socket |
+
+## Contradictions
+
+Every state above names the event that ends it, so a stuck node is not detected by elapsed time:
+it is a contradiction between what the lifecycle expects and what the host or the provider
+reported. Each contradiction is a typed fact the aggregate checks against its own state
+(`crates/domain/src/lifecycle/contradiction.rs`), and the recovery it takes depends on how many
+came in a row with nothing between them that moved the task on (a turn the provider ended, a
+question, work of the node's own, an input, a card or a delivery):
+
+| Contradictions in a row | Recovery |
+|---|---|
+| First | Its own: for a turn end the lifecycle could not apply, the open turn ends as one that explains nothing, which hands the node back its turn with what happened |
+| Second | A host that resumes the same session takes the place of the current one (`replaces_host`, acted on by the SDK owner); the host's end settles it |
+| Third | The open turn ends and the orchestrator gets the case, settled with a closed outcome like any stopped node |
+
+Nothing in this chain reaches the user until the task has used up its `STALL_ATTEMPTS` cases since
+it last moved on; after that the next case goes to the user, as for any stopped node. What the provider reported and Alondra could not apply is
+recorded as `EvidenceUnapplied` (`RecordUnappliedEvidence`) instead of a log line: a turn end the
+domain refused, an observation discarded whole (with whether it held a turn end), a provider
+result the normalizer could not read (Claude: a `result` that names no input of the open turn;
+Codex: a `turn/completed` of the running turn with a status it does not know), and Codex's lost
+transport. Only a turn end while the lifecycle holds a turn open is a contradiction; the rest is
+evidence the task's record keeps.
+
+A host that announces `host_state` also says its own state (`Observation::HostState`, recorded with
+`RecordHostState`): when it changes, when its owner attaches, and when the owner asks with `report`
+after it recorded `EvidenceUnapplied`. A state that disagrees with the lifecycle is a contradiction
+with the same count in a row; a force-stopped turn and a host that already ended or is being
+replaced are never one. Claude's host ends with its session, as Codex's does.
+
+| Contradiction | Evidence | Status |
+|---|---|---|
+| `TurnEndUnapplied` | A turn end the lifecycle could not apply while its turn is open | Detected and recovered |
+| `HostLost` | No host can be taken over for an execution that runs | In the domain; the daemon does not report it yet |
+| `TurnClosedByHost` | The host runs no turn and holds no input while the lifecycle holds a turn open | Detected and recovered: the turn ends and the node is woken |
+| `InputVanished` | The host says it was handed the pending input and no longer holds it | Detected and recovered: the input goes again with the same text (`HandAgain`) |
+| `NeverOpened` | The native process failed to start, exited or ended its stream before the session opened | Detected and recovered: a new host |
+| `StreamEndedMidTurn`, `NativeGone` | The stream ended, or the native process exited, while a turn runs or the node works | Detected and recovered: a new host that resumes the session |
+| `HostUnreliable` | An adopted host whose storage is marked `uncertain` (`StorageUncertain`) | Detected and recovered: a new host that resumes the session |
+| `OwnerEnded` | The thread that owns the host of a working node panicked or stopped (`RecordOwnerEnded`) | Detected and recovered: a new owner takes the host over (`TakeOver`) |
+| `ForceUnapplied` | The stop control's receipt says the host did not take the forced stop the user asked for (`RecordForceUnapplied`) | Detected and recovered: the host's processes are killed and a new host resumes the session |
+| `WakeUntaken` | The provider says it is idle while the node's finished work waits for a turn to take up its notice (`RecordProviderIdle`) | Detected and recovered: the node is told its work ended, once (`Wake`) |
+| `DecisionGone` | The host no longer lists, by its epoch, a decision the user answered | Detected and recovered: the decision ends as aborted and the turn goes on (`AbortDecision`) |
+
+Two deadlines remain for a native process that is alive and says nothing at all, where no event
+exists: the session that never opens and `HandInput`. Each logs when it fires.
 
 ## Rules
 
@@ -183,7 +280,7 @@ dies and that is seen, and an observation that was not acknowledged is delivered
 The domain, its saved form, the clock (`obligation_watch`) and what the screens and the gate read
 are the real code. The gate, the hosts' owners and the account move are modelled at the level of
 the commands they record: the model calls their pure decisions (`admission::turns_to_grant`,
-`admission::ordered`, `sdk_owner::due_unowned`, `provider_transition::ready_in`, among others) but
+`admission::ordered`, `provider_transition::ready_in`, among others) but
 keeps its own slots, hosts and in-flight bookkeeping, so a fault in that bookkeeping (as the slot
 of a start that expired before its node existed) is outside what it checks.
 
@@ -196,9 +293,13 @@ at the top of `crates/machine-model/src/lib.rs`, so no property covers it:
 - a host released and retaken, an input dropped or held by the host, a turn the provider starts on
   its own, and compaction;
 - Codex: every model host is Claude's;
-- a held plan review (`SettlePlanReview`), a node's `wait_for_tasks`, work declared for after the
+- a held plan review (`SettlePlanReview`), work declared for after the
   merge (`DeclarePostMergeWork`), a hold of a task on its provider (`RecordClaudeHold`) and an
   aborted decision.
+
+The histories of `world::history_with_commands_and_waits` also hand Alondra commands to run
+(`run_command`) and declare waits for other tasks (`wait_for_tasks`); only the property that every
+task in progress has its reason judges them.
 
 ## What a row says
 
@@ -219,6 +320,21 @@ until it is cleared or replaced, its `pid` exits, or the node's turn ends.
 `alondra report-wait <what> [--progress …] [--detail …] [--pid …]` writes it and
 `alondra report-wait --clear` removes it.
 
+## A session Claude cannot resume
+
+Claude resumes a session only from its history file in the `projects/` folder of the profile its
+host starts it with; without that file it answers «No conversation found» and exits before the
+session starts. A host that replaces one that ended starts Claude on its first input, and before
+it resumes a session that ran, Alondra looks for that file (`claude_history::diagnose`). When it
+is missing, the session is not resumed: the task takes a `refresh` selection change
+(`provider_transition`, `Anew::HistoryMissing`), which ends the old execution and starts a new
+session on the same account and model from the task's records (worktree, branch, pull requests,
+plan, last message and the records file), with no conversation file to read. The task keeps why
+(`fresh_session`), one of `profile_folder_missing`, `profile_recreated`, `profile_not_shared` or
+`transcript_deleted`, and shows it. A session that never started a turn is never replaced, and a
+new session is tried once per execution: one that cannot start either ends on the card that says
+the task could not be resumed.
+
 ## Status
 
 All sixteen phases of the plan are merged into `main`. The table lists each phase with its pull
@@ -233,7 +349,7 @@ request. Where a phase differs from the plan, it is listed below the table.
 | 5 | Turn start, turn end and work end from the provider's session events | `agent-host`, `crates/provider-claude`, `crates/provider-codex` | #161 | Merged |
 | 6 | An empty turn goes back to its node at once, up to three times in a row | `crates/domain`, `crates/core` | #162 | Merged |
 | 7 | `HandInput` and `Wake` deadlines | `obligation_watch` | #164 | Merged; `HandInput` became the hung-process last resort in the delivery with certainty phases (#185 and its second phase) |
-| 8 | `Answer` deadline | `orchestrator_inbox` | #167 | Merged; removed by #516: what the orchestrator owes is settled by state when a turn of it ends handled |
+| 8 | `Answer` deadline | `orchestrator_inbox` | #167 | Merged; removed by #516: what the orchestrator owes is settled by state when a turn of it ends handled. The scenario `orchestrator-skips-a-case` plays it end to end: a stall case left unsettled for two turns is settled with no virtual time passing |
 | 9 | `Situation` | `crates/domain-model/src/situation.rs` | #157 | Merged |
 | 10 | Seven state labels | `crates/views/src/task_state.rs` | #163 | Merged |
 | 11 | One count of work and of slots | `crates/core`, `admission` | #160 | Merged |
@@ -251,8 +367,8 @@ you»), #180 (a delivery sent back whose node waits for the orchestrator).
 
 ### Where the result differs from the plan
 
-- **Two deadlines, not three.** #516 removed the orchestrator's `Answer` deadline; the policy
-  keeps `HandInput` and `Wake`. The stranded-task clock (`STRANDED_AFTER`) was replaced by an
+- **One deadline, not three.** #516 removed the orchestrator's `Answer` deadline and the
+  stalled-node recovery work (phase 3) the `Wake` one; the policy keeps only `HandInput`. The stranded-task clock (`STRANDED_AFTER`) was replaced by an
   event in #179: the end of a host owes the start. The engine's other timers pace or bound its own
   work and are listed under [Deadlines](#deadlines).
 - **The model test is partly real.** It calls the pure decisions of the gate, the host owners and

@@ -1,0 +1,97 @@
+name = "a pull request of another repository whose worktree the node made itself is delivered once it names that worktree"
+max_virtual = "3h"
+
+[[step]]
+do = "request"
+text = "Read the new config format"
+task = "t1"
+title = "Read the new config format"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+stages = true
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t1"
+
+[[step]]
+do = "plan"
+task = "t1"
+request = "author-plan"
+plan = "# Read the new config format\n\n- [ ] Parse the new format in the parser library"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "decision-t1-1-6"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "other_repository"
+task = "t1"
+repository = "owner/lib"
+branch = "parse-config"
+base = "lib-main"
+made_by_node = true
+
+[[step.files]]
+path = "src/parser.rs"
+text = "pub fn parse(text: &str) -> Vec<&str> { text.lines().collect() }\n"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 2
+head = "parse-config"
+base = "lib-main"
+repository = "owner/lib"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 2
+worktree = true
+
+[[step]]
+do = "present"
+task = "t1"
+id = "result-1"
+prs = [2]
+body = "The parser library reads the new format."
+links = ["https://github.com/owner/lib/pull/2"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-library-pull-request-read-in-the-named-worktree-is-a-card"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "lib#2"

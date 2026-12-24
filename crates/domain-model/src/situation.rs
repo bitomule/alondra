@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The one state a task shows: seven situations every screen, count and the gate read, decided
 //! once from its lifecycle, who owes its next step and the cards the inbox lists.
 use super::*;
@@ -22,6 +23,8 @@ pub enum Doing {
     OwnWork,
     /// The work its node said comes after its PR merged.
     AfterMerge,
+    /// The commands its node handed Alondra with `run_command`: they run, so the task works.
+    Commands,
 }
 
 /// What a waiting task goes on with by itself once it arrives.
@@ -54,31 +57,18 @@ pub enum Delivery {
     Closing,
 }
 
-/// What an open task counts as in the status header, the Live Activity and the Tasks list. The categories are
-/// disjoint, so they add up to the open tasks, and they are declared in the order the list shows them.
+/// The one group an open task is counted in by the status header, the Live Activity and the Tasks list, declared
+/// in the order the list shows them. It is derived from the task's reading and never stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Tally {
-    NeedsYou,
+    /// It waits for the user: a card to answer, act on or test, or its result or plan to review, even while
+    /// a command of its own still runs.
+    Inbox,
+    /// It uses a slot of the working limit: a turn, a step Alondra takes for it, or commands that still run.
     Working,
-    /// It waits for the room to start: a slot, the machine, the disk, a usage limit or the provider's API.
+    /// Any other open task: it waits for a slot, the machine, the disk, a usage limit, the provider, another
+    /// task or a step, or the user paused it.
     Queued,
-    Paused,
-    /// It waits for something else: other tasks, a plan review, a step Alondra owes it, or its delivery.
-    Waiting,
-}
-
-impl Situation {
-    /// The category of a task that is not waiting for the user to look at its delivery; none once it ended.
-    pub fn tally(self) -> Option<Tally> {
-        Some(match self {
-            Self::NeedsYou => Tally::NeedsYou,
-            Self::Working(_) => Tally::Working,
-            Self::Waiting(WaitsFor::Slot | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Usage | WaitsFor::ProviderApi) => Tally::Queued,
-            Self::Paused => Tally::Paused,
-            Self::Waiting(WaitsFor::Tasks | WaitsFor::PlanReview | WaitsFor::Step(_)) | Self::Delivered(_) => Tally::Waiting,
-            Self::Finished | Self::Cancelled => return None,
-        })
-    }
 }
 
 /// What the inbox lists of a task: whether a card of it other than its delivery asks the user to
@@ -136,12 +126,26 @@ impl DomainState {
             LifecycleRecord::Told { input, answers: Some(_), .. } if pending.iter().any(|pending| pending.as_str() == input.as_str())))
     }
 
+    /// The user accepted its final delivery: what is left is Alondra's to do, not theirs.
+    fn delivery_accepted(&self, task: &Task) -> bool {
+        task.final_presentation.as_ref().and_then(|delivery| self.interactions.get(delivery)).is_some_and(|delivery| self.accepted(delivery))
+    }
+
     /// The one state `task` shows, given what the inbox lists of it.
     pub fn situation(&self, task: &Task, listing: &Listing<'_>) -> Reckoned {
         self.situation_with(task, listing, || self.obligation_of(&task.id))
     }
 
+    /// A task whose command runs works on it, whatever step or room it also waits for.
     pub(crate) fn situation_with(&self, task: &Task, listing: &Listing<'_>, obligation: impl FnOnce() -> Option<alondra_domain::Obligation>) -> Reckoned {
+        let reckoned = self.reckon(task, listing, obligation);
+        match reckoned.situation {
+            Situation::Waiting(_) if works_on_commands(task) => Reckoned { situation: Situation::Working(Doing::Commands), ..reckoned },
+            _ => reckoned,
+        }
+    }
+
+    fn reckon(&self, task: &Task, listing: &Listing<'_>, obligation: impl FnOnce() -> Option<alondra_domain::Obligation>) -> Reckoned {
         match task.state {
             TaskState::Done => return Situation::Finished.into(),
             TaskState::Cancelled => return Situation::Cancelled.into(),
@@ -193,6 +197,7 @@ impl DomainState {
         if lifecycle.phase() == TaskPhase::Delivered {
             match obligation.owed {
                 Owed::User if self.task_handed_back(&task.id).is_some() => return Situation::Waiting(WaitsFor::Step(AlondraStep::Delivering)).into(),
+                Owed::User if self.delivery_accepted(task) => return Situation::Delivered(Delivery::Closing).into(),
                 Owed::User => return Situation::Delivered(Delivery::ForReview).into(),
                 Owed::Tasks => return Situation::Waiting(WaitsFor::Tasks).into(),
                 Owed::Merge | Owed::Close => return Situation::Delivered(Delivery::Closing).into(),
@@ -213,6 +218,7 @@ impl DomainState {
             Owed::Start => WaitsFor::Step(AlondraStep::Starting),
             Owed::HandInput | Owed::ReadInput | Owed::HandDecision => WaitsFor::Step(AlondraStep::Delivering),
             Owed::Wake => WaitsFor::Step(AlondraStep::Waking),
+            Owed::Commands => return Situation::Working(Doing::Commands).into(),
             Owed::Merge | Owed::Close => return Situation::Delivered(Delivery::Closing).into(),
             Owed::Answer | Owed::Replan | Owed::User | Owed::Turn | Owed::OwnWork => WaitsFor::Step(AlondraStep::Answering),
         }).into()
@@ -256,6 +262,7 @@ impl Situation {
             LiveState::WaitingCapacity(Capacity::Usage) => Self::Waiting(WaitsFor::Usage),
             LiveState::WaitingCapacity(Capacity::ClaudeApi) => Self::Waiting(WaitsFor::ProviderApi),
             LiveState::WaitingTask(_) => Self::Waiting(WaitsFor::Tasks),
+            LiveState::RunningCommands => Self::Working(Doing::Commands),
             LiveState::Paused => Self::Paused,
         }
     }

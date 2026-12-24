@@ -179,7 +179,7 @@ fn said(label: &str, text: &str, level: Level) -> (String, String, Level, bool) 
     (label.into(), text.into(), level, false)
 }
 
-// spec: account-usage.header/stopped-account-is-named
+// spec: account-usage/header/stopped-account-is-named [unit]
 #[test]
 fn the_header_names_an_account_at_its_limit_while_another_can_work() {
     let over = line("Claude 2", AccountStand::CanWork, Some(50.0), Some(10.0), Some((15.0, 14.0)));
@@ -188,7 +188,7 @@ fn the_header_names_an_account_at_its_limit_while_another_can_work() {
     assert_eq!(header(&providers, Lang::En), said("Claude", "Default has no room", Level::Warm));
 }
 
-// spec: account-usage.header/signed-out-account-is-named
+// spec: account-usage/header/signed-out-account-is-named [unit]
 #[test]
 fn the_header_names_a_signed_out_account_while_another_can_work() {
     let providers = [claude(vec![signed_out("Default"), working("Claude 2")])];
@@ -196,7 +196,7 @@ fn the_header_names_a_signed_out_account_while_another_can_work() {
     assert_eq!(header(&providers, Lang::En), said("Claude", "Default is signed out", Level::Warm));
 }
 
-// spec: account-usage.header/several-stopped-are-counted
+// spec: account-usage/header/several-stopped-are-counted [unit]
 #[test]
 fn with_several_stopped_accounts_the_header_names_the_first_and_counts_the_rest() {
     let providers = [claude(vec![at_its_limit("Default", None), signed_out("Trabajo"), working("Claude 2")])];
@@ -204,17 +204,24 @@ fn with_several_stopped_accounts_the_header_names_the_first_and_counts_the_rest(
     assert_eq!(header(&providers, Lang::En).1, "Default has no room, and 1 more");
 }
 
-// spec: account-usage.header/detail-says-which-limit
+// spec: account-usage/header/detail-says-which-limit [unit]
 #[test]
 fn the_line_under_the_header_says_why_the_account_stopped_and_that_work_goes_on() {
     let detail = |first: AccountLine, lang| usage_of(&[claude(vec![first, working("Claude 2")])], lang).detail.unwrap();
     let weekly = || at_its_limit("Default", Some(PlanLimit::Week));
     assert_eq!(detail(weekly(), Lang::Es), "Default en su límite semanal · el trabajo nuevo sigue en las demás cuentas de Claude");
     assert_eq!(detail(weekly(), Lang::En), "Default is at its weekly limit · new work goes on in Claude's other accounts");
-    assert_eq!(detail(signed_out("Default"), Lang::Es), "Default sin sesión · el trabajo nuevo sigue en las demás cuentas de Claude");
 }
 
-// spec: account-usage.header/waiting-provider-is-red
+// spec: account-usage/header/signed-out-detail-asks-to-sign-in [unit]
+#[test]
+fn the_line_under_the_header_asks_to_sign_in_to_a_signed_out_account_whose_work_waits() {
+    let detail = |lang| usage_of(&[claude(vec![signed_out("Default"), working("Claude 2")])], lang).detail.unwrap();
+    assert_eq!(detail(Lang::Es), "Default sin sesión · inicia sesión: el trabajo que le toca espera");
+    assert_eq!(detail(Lang::En), "Default is signed out · sign in: the work that falls on it waits");
+}
+
+// spec: account-usage/header/waiting-provider-is-red [unit]
 #[test]
 fn a_provider_with_no_account_able_to_work_is_red() {
     let providers = [claude(vec![at_its_limit("Default", None), signed_out("Trabajo")])];
@@ -223,14 +230,14 @@ fn a_provider_with_no_account_able_to_work_is_red() {
     assert!(text.starts_with("sin margen · vuelve "), "{text}");
 }
 
-// spec: account-usage.header/every-account-signed-out
+// spec: account-usage/header/every-account-signed-out [unit]
 #[test]
 fn a_provider_whose_accounts_are_all_signed_out_says_so() {
     let providers = [claude(vec![signed_out("Default"), signed_out("Trabajo"), stateless("Vieja", AccountStand::Disabled)])];
     assert_eq!(header(&providers, Lang::Es), said("Claude", "sin sesión", Level::Hot));
 }
 
-// spec: account-usage.header/waiting-provider-outranks-stopped-account
+// spec: account-usage/header/waiting-provider-outranks-stopped-account [unit]
 #[test]
 fn a_provider_whose_new_work_waits_comes_before_one_stopped_account() {
     let providers = [claude(vec![at_its_limit("Default", None), working("Claude 2")]),
@@ -239,7 +246,7 @@ fn a_provider_whose_new_work_waits_comes_before_one_stopped_account() {
     assert_eq!((label.as_str(), level), ("Codex", Level::Hot));
 }
 
-// spec: account-usage.header/stopped-account-outranks-low
+// spec: account-usage/header/stopped-account-outranks-low [unit]
 #[test]
 fn a_stopped_account_comes_before_another_provider_running_low() {
     let providers = [claude(vec![at_its_limit("Default", None), working("Claude 2")]),
@@ -247,14 +254,14 @@ fn a_stopped_account_comes_before_another_provider_running_low() {
     assert_eq!(header(&providers, Lang::Es), said("Claude", "Default sin margen", Level::Warm));
 }
 
-// spec: account-usage.header/disabled-and-per-use-are-not-named
+// spec: account-usage/header/disabled-and-per-use-are-not-named [unit]
 #[test]
 fn disabled_and_pay_per_use_accounts_leave_the_header_alone() {
     let providers = [claude(vec![working("Default"), stateless("Vieja", AccountStand::Disabled), stateless("Facturas", AccountStand::PayPerUse)])];
     assert_eq!(header(&providers, Lang::Es), said("Claude", "con margen", Level::Calm));
 }
 
-// spec: account-usage.header/only-unmeasured
+// spec: account-usage/header/only-unmeasured [unit]
 #[test]
 fn a_provider_never_measured_is_not_said_to_have_room() {
     let providers = [provider(Provider::Antigravity, vec![never_measured_line("Default")])];
@@ -262,7 +269,7 @@ fn a_provider_never_measured_is_not_said_to_have_room() {
     assert_eq!(header(&providers, Lang::En).1, "not measured");
 }
 
-// spec: account-usage.header/unmeasured-provider-is-not-promised
+// spec: account-usage/header/unmeasured-provider-is-not-promised [unit]
 #[test]
 fn the_line_under_the_header_promises_room_only_where_it_was_measured() {
     let providers = [claude(vec![working("Default")]), provider(Provider::Antigravity, vec![never_measured_line("Default")])];
@@ -274,7 +281,7 @@ fn row(account: AccountLine, lang: Lang) -> GaugePart {
     usage_of(&[claude(vec![account, working("Otra")])], lang).parts.remove(0)
 }
 
-// spec: account-usage.account-row/today-share-line
+// spec: account-usage/account-row/today-share-line [unit]
 #[test]
 fn a_spent_share_of_today_says_what_was_spent_and_what_was_due() {
     let account = || line("Default", AccountStand::CanWork, Some(30.0), Some(10.0), Some((15.0, 14.0)));
@@ -282,7 +289,7 @@ fn a_spent_share_of_today_says_what_was_spent_and_what_was_due() {
     assert!(row(account(), Lang::En).lines.contains(&"Today: 15% spent, share was 14%".to_owned()));
 }
 
-// spec: account-usage.account-row/limit-is-named
+// spec: account-usage/account-row/limit-is-named [unit]
 #[test]
 fn a_row_at_its_limit_says_which_limit_stopped_it() {
     for (limit, spanish, english) in [
@@ -298,7 +305,7 @@ fn a_row_at_its_limit_says_which_limit_stopped_it() {
     }
 }
 
-// spec: account-usage.account-row/disabled-word
+// spec: account-usage/account-row/disabled-word [unit]
 #[test]
 fn a_disabled_account_is_called_disabled_with_no_figure_drawn() {
     let mut account = stateless("Codex", AccountStand::Disabled);
@@ -308,7 +315,7 @@ fn a_disabled_account_is_called_disabled_with_no_figure_drawn() {
     assert_eq!(row(account, Lang::En).text, "disabled");
 }
 
-// spec: account-usage.account-row/not-checked-word
+// spec: account-usage/account-row/not-checked-word [unit]
 #[test]
 fn an_account_not_checked_yet_uses_the_words_of_the_accounts_screen() {
     let unchecked = || stateless("Default", AccountStand::CanWork);
@@ -319,7 +326,7 @@ fn an_account_not_checked_yet_uses_the_words_of_the_accounts_screen() {
     }
 }
 
-// spec: account-usage.account-row/never-measured
+// spec: account-usage/account-row/never-measured [unit]
 #[test]
 fn an_account_never_measured_says_so_once() {
     let es = row(never_measured_line("Default"), Lang::Es);
@@ -328,7 +335,7 @@ fn an_account_never_measured_says_so_once() {
     assert_eq!(row(never_measured_line("Default"), Lang::En).text, "not measured");
 }
 
-// spec: account-usage.account-row/no-week-figure
+// spec: account-usage/account-row/no-week-figure [unit]
 #[test]
 fn without_a_figure_for_the_week_there_is_no_bar_to_fill() {
     let mut no_percentage = at_its_limit("Default", None);
@@ -344,7 +351,7 @@ fn without_a_figure_for_the_week_there_is_no_bar_to_fill() {
     assert!(per_use.neutral);
 }
 
-// spec: account-usage.account-row/measured-bar
+// spec: account-usage/account-row/measured-bar [unit]
 #[test]
 fn a_measured_week_fills_the_bar_with_what_is_left() {
     let part = row(working("Default"), Lang::Es);

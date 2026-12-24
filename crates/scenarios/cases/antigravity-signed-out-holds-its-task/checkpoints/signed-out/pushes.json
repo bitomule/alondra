@@ -6,23 +6,23 @@
       "alondra": {
         "actions": [
           {
-            "id": "ans:host-lost-t1-14@<revision>",
+            "id": "ans:host-lost-t1-<revision>@<revision>",
             "label": "★ Try again",
             "option": "retake"
           },
           {
-            "id": "ans:host-lost-t1-14@<revision>",
+            "id": "ans:host-lost-t1-<revision>@<revision>",
             "label": "Cancel the task",
             "option": "cancel_task"
           },
           {
-            "id": "reply:host-lost-t1-14@<revision>",
+            "id": "reply:host-lost-t1-<revision>@<revision>",
             "label": "Reply",
             "placeholder": "Reply to Add the CSV export…",
             "text": true
           }
         ],
-        "card": "host-lost-t1-14",
+        "card": "host-lost-t1-<revision>",
         "data_epoch": "<data_epoch>",
         "kind": "question",
         "protocol": 1

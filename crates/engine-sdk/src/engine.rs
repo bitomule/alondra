@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! What the owners of the SDK hosts and the launching of tasks ask of the rest of the engine,
 //! through the ports the daemon wires, each bound to the runtime they run in: `SdkEngine`, and what
 //! they share with the gate (`AdmissionEngine`), the orchestrator (`OrchestratorEngine`) and the task
@@ -13,7 +14,8 @@ use alondra_engine_ports::orchestrator::{Exhausted, OrchestratorEngine};
 use alondra_engine_ports::sdk::{LastRequest, SdkEngine, SessionStart, StartKind};
 use alondra_engine_ports::task_worktrees::TaskWorktrees;
 use alondra_provider_contract::OrderedObservation;
-use std::collections::BTreeMap;
+use alondra_domain::ActivityView;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::watch;
@@ -224,23 +226,87 @@ impl<'a> Engine<'a> {
         self.worktrees().leftovers(self.runtime, task).await
     }
 
-    pub async fn release_worktrees(&self, task: &Task) -> anyhow::Result<Vec<(String, String)>> {
+    pub async fn release_worktrees(&self, task: &Task) -> anyhow::Result<()> {
         self.worktrees().release_all(self.runtime, task).await
     }
 
-    pub async fn sweep_cancelled_worktrees(&self) -> anyhow::Result<()> {
-        self.worktrees().sweep_cancelled(self.runtime).await
+    pub async fn release_idle_worktrees(&self, task: &TaskId) -> anyhow::Result<(usize, u64)> {
+        self.worktrees().release_idle(self.runtime, task).await
+    }
+
+    pub async fn relocate_worktrees(&self, task: &TaskId, root: &alondra_core::options::WorktreesRoot) -> anyhow::Result<usize> {
+        self.worktrees().relocate(self.runtime, task, root).await
+    }
+
+    pub async fn finish_worktree_relocations(&self) -> anyhow::Result<()> {
+        self.worktrees().finish_relocations(self.runtime).await
+    }
+
+    pub async fn restore_idle_worktrees(&self, task: &TaskId) -> anyhow::Result<Option<String>> {
+        self.worktrees().restore_idle(self.runtime, task).await
+    }
+
+    /// Releases the worktrees without work of their own of the open tasks that came to wait with no
+    /// agent process: those not in `seen`, which holds the ones already looked at while they wait.
+    /// At the daemon's start a paused node counts too, since its pause stopped its Claude. How many
+    /// tasks gave one up, and the bytes freed.
+    pub async fn release_waiting_worktrees(&self, seen: &mut HashSet<TaskId>, at_start: bool) -> (usize, u64) {
+        let state = self.runtime.state();
+        let waiting: HashSet<TaskId> = state.tasks.values()
+            .filter(|task| !task.over() && !state.in_cleanup(task) && !state.node_closing(task)
+                && task.open_worktrees().next().is_some() && waits_without_agent(&state, task, at_start))
+            .map(|task| task.id.clone()).collect();
+        drop(state);
+        seen.retain(|task| waiting.contains(task));
+        let (mut tasks, mut bytes) = (0, 0);
+        for task in waiting {
+            if seen.contains(&task) {
+                continue;
+            }
+            let Some(_launching) = self.runtime.engine().begin_launch(&task) else {
+                continue;
+            };
+            seen.insert(task.clone());
+            match self.worktrees().release_idle(self.runtime, &task).await {
+                Ok((0, _)) => {}
+                Ok((_, freed)) => {
+                    tasks += 1;
+                    bytes += freed;
+                }
+                Err(error) => log!("could not release the worktree of {task}, which waits: {error:#}"),
+            }
+        }
+        (tasks, bytes)
+    }
+
+    pub async fn lock_open_worktrees(&self) {
+        self.worktrees().lock_open(self.runtime).await
+    }
+
+    pub async fn sweep_ended_worktrees(&self) -> anyhow::Result<()> {
+        self.worktrees().sweep_ended(self.runtime).await
     }
 
     pub async fn sweep_worktree_shells(&self) -> anyhow::Result<usize> {
         self.worktrees().sweep_shells(self.runtime).await
     }
 
-    pub async fn release_cancelled_worktrees(&self, task: &Task) -> anyhow::Result<()> {
-        self.worktrees().release_cancelled(self.runtime, task).await
+    pub async fn settle_worktrees(&self) -> anyhow::Result<()> {
+        self.worktrees().settle(self.runtime).await
     }
+}
 
-    pub async fn apply_cancelled_worktree_answers(&self) -> anyhow::Result<()> {
-        self.worktrees().apply_cancelled_answers(self.runtime).await
+/// Whether no Claude process of `task`, nor a command of its node, can be using its worktree until
+/// something wakes it.
+fn waits_without_agent(state: &DomainState, task: &Task, at_start: bool) -> bool {
+    if state.commands_use_worktree(&task.id) {
+        return false;
     }
+    let Some(agent) = &task.agent_id else { return at_start || task.started };
+    if at_start && state.paused_nodes().contains_key(agent) {
+        return true;
+    }
+    state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.host_released() && lifecycle.pending_inputs().is_empty()
+        && lifecycle.takeover() == alondra_domain::Takeover::None
+        && matches!(lifecycle.activity(), ActivityView::None | ActivityView::Resting))
 }

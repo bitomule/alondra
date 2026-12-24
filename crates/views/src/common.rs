@@ -1,3 +1,4 @@
+// implements: task-screens
 use super::{
     Action, BuildError, Input, Item, Link, Presentation, RenderContext, Row, Section, Style,
     VIEWS_PROTOCOL, View,
@@ -69,6 +70,7 @@ pub(super) fn row(
         folded: false,
         actions: vec![],
         worktrees: vec![],
+        listed_in: None,
     }
 }
 
@@ -79,7 +81,7 @@ pub(super) fn state_tone(state: &str) -> super::Tone {
         "your_turn" => Tone::YourTurn,
         "in_review" | "for_your_review" | "awaiting_blocker" | "waiting_merge" | "waiting_machine"
         | "waiting_dependency" | "closing" | "defining" => Tone::Info,
-        "running" | "working" | "busy" | "free" | "waiting_answer" => Tone::Accent,
+        "running" | "working" | "busy" | "free" | "waiting_answer" | "running_commands" => Tone::Accent,
         "done" | "delivered" => Tone::Success,
         "cancelled" | "not_started" | "connected" | "idle" => Tone::Neutral,
         "offline" => Tone::Critical,
@@ -173,7 +175,6 @@ pub(super) fn working(agent: &str, context: &RenderContext<'_>) -> bool {
 }
 
 /// The task's pause, if its node is paused.
-
 pub(super) fn paused<'a>(task: &alondra_domain_model::Task, context: &'a RenderContext<'_>) -> Option<&'a super::LivePaused> {
     if task.state.terminal() { return None; }
     let paused = context.live.pacing.as_ref()?.paused.iter().find(|paused| paused.task_id == task.id.0)?;

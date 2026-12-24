@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 //! The specs of a task as one map every client draws: a summary, the components the specs touch,
 //! each spec with its scenarios, then the decisions and the reference prose. The daemon decides
 //! every count, word, mark, state, order and action; a client only draws the map and moves

@@ -25,7 +25,7 @@ pub struct Antigravity;
 impl NativeProvider for Antigravity {
     const PROVIDER: Provider = Provider::Antigravity;
     const HOST: HostSpec = HostSpec {
-        sdk: SdkRelease { name: "Antigravity host protocol", version: "antigravity-acp-1", adoptable: &["antigravity-acp-1"], oldest_host_release: "0.3.65" },
+        sdk: SdkRelease { name: "Antigravity host protocol", version: "antigravity-acp-1", adoptable: &["antigravity-acp-1"], oldest_host_release: "0.3.105" },
         task_capabilities: &["streaming_input", "owner_attach", "commit_ack", "exact_decisions"],
         orchestrator_capabilities: None,
         watches_native_child: true,
@@ -94,4 +94,43 @@ impl AgentProvider for Antigravity {
     fn session_failure(&self, observation: &OrderedObservation) -> Option<String> { crate::context::session_failure(observation).map(|failure| failure.to_string()) }
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str> { crate::context::account_refusal(observation) }
     fn blocked_policy(&self, checkpoint: &[u8]) -> Option<String> { crate::normalizer::blocked_policy(checkpoint) }
+    fn refused_effort(&self, effort: &str, offered: &[String]) -> Option<String> {
+        crate::level_for(effort, &offered.iter().map(String::as_str).collect::<Vec<_>>()).err().map(|refused| refused.to_string())
+    }
+    fn hands_off_a_forgotten_session(&self) -> bool { true }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Antigravity;
+    use alondra_agent_protocol::{Body, Error, Frame, Hello, HostExpectation};
+    use alondra_provider_host::NativeProvider;
+
+    // spec: antigravity/turns/task-host-needs-decisions-and-no-orchestrator-host [unit]
+    #[test]
+    fn a_task_host_must_carry_decisions_and_no_orchestrator_host_is_attached() {
+        let spec = Antigravity::HOST;
+        let frame = serde_json::json!({"protocol_version": 1, "body": {
+            "type": "hello",
+            "protocol_versions": [1],
+            "capabilities": ["streaming_input", "owner_attach", "commit_ack"],
+            "fence": {"profile_id": "default", "account_id": "account-test", "data_epoch": "epoch-test", "host_id": "host-test"},
+            "host_release": "fixture-release",
+            "host_sha256": "a".repeat(64),
+            "sdk_version": spec.sdk.version,
+        }});
+        let Body::Hello(mut hello) = serde_json::from_value::<Frame>(frame).unwrap().body else { unreachable!() };
+        let attach = |hello: &Hello| hello.negotiate(&HostExpectation {
+            fence: &hello.fence,
+            host_release: &hello.host_release,
+            host_sha256: &hello.host_sha256,
+            sdk_version: &hello.sdk_version,
+            adoptable_sdk_versions: spec.sdk.adoptable,
+            required_capabilities: spec.task_capabilities,
+        });
+        assert!(matches!(attach(&hello), Err(Error::MissingCapability)));
+        hello.capabilities.push("exact_decisions".into());
+        assert!(attach(&hello).is_ok());
+        assert!(spec.orchestrator_capabilities.is_none());
+    }
 }

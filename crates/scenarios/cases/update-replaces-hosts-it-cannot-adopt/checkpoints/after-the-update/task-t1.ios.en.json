@@ -76,11 +76,11 @@
         {
           "depth": 0,
           "icon": "history",
-          "id": "2026-11-15T09:00:41.000+00:00",
+          "id": "2026-11-15T09:00:40.000+00:00",
           "struck": false,
           "title": "Working",
           "trailing": {
-            "at": "2026-11-15T09:00:41.000+00:00",
+            "at": "2026-11-15T09:00:40.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -106,7 +106,7 @@
           "struck": false,
           "title": "Last message",
           "trailing": {
-            "at": "2026-11-15T09:00:41.000+00:00",
+            "at": "2026-11-15T09:00:40.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -326,17 +326,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

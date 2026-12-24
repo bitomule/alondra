@@ -1,3 +1,4 @@
+// implements: delivery-card/captures
 import AlondraContract
 import SwiftUI
 

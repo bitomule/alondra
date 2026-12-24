@@ -64,8 +64,12 @@ public struct EnvelopeCodec: Sendable {
             sender: macID, recipient: deviceID, route: macID, nowMilliseconds: nowMilliseconds)
         guard let json = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
               let status = json["status"] as? Int, (100...599).contains(status) else { throw RelayWireError.invalidResponse }
-        if json["error"] as? String == "uncertain" || status >= 500 { return .unknown }
         let body = try JSONSerialization.data(withJSONObject: json["body"] ?? json, options: [.fragmentsAllowed, .sortedKeys])
+        switch APIError.from(status: status, body: body) {
+        case .inProgress, .outcomeUnknown: return .completed(status: status, body: body)
+        default: break
+        }
+        if json["error"] as? String == "uncertain" || status >= 500 { return .unknown }
         return .completed(status: status, body: body)
     }
 
@@ -106,6 +110,12 @@ public struct EnvelopeCodec: Sendable {
             try Task.checkCancellation()
             let request = index == 0 ? first : try recoveryRequest(original, envelope: envelope, offset: bytes.count)
             let answer = try await read(request)
+            if case let .completed(status, body) = answer {
+                switch APIError.from(status: status, body: body) {
+                case .inProgress, .outcomeUnknown: return .completed(status: status, body: body)
+                default: break
+                }
+            }
             if index == 0, case .completed(404, _) = answer { return .absent }
             guard case let .completed(status, body) = answer, status == 200 else { return .unknown }
             let part = try JSONDecoder().decode(Attestation.self, from: body)

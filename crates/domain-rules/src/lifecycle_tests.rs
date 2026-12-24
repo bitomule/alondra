@@ -294,8 +294,8 @@ fn a_task_without_a_journal_is_refused_and_moves_nowhere() {
     let unjournaled = Task {
         id: "old".into(), request_id: "r".into(), agent_id: Some("a".into()), title: "Old".into(), state: TaskState::Running, revision: 0,
         started: true, review_prs: false, created_revision: 0, pending_user_inputs: Default::default(), final_presentation: None, pr_id: None, later_prs: vec![], opened_prs: Default::default(), dependencies: BTreeSet::new(), stack: None,
-        documents: BTreeMap::new(), archived: false, model: None, waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(),
-        verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, account: None, allowed: Default::default(), project: None,
+        documents: BTreeMap::new(), archived: false, model: None, waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(),
+        verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     };
     s.tasks.insert(unjournaled.id.clone(), unjournaled);
     assert_eq!(s.validate_journal().unwrap_err().code, "lifecycle_journal", "a loaded state with a task and no journal is refused");
@@ -670,8 +670,8 @@ fn a_node_of_the_sdk_takes_a_slot_only_while_its_task_runs() {
 }
 
 /// Nodes of the Agent SDK whose turn stays open on a plan or a question for the user hold no slot,
-/// as the log's "waiting on the user" says: only the one at work does. Answered, a node takes its
-/// slot back at once, whatever else works.
+/// as the log's "waiting on the user" says: only the one at work does. Answered, each uses its own
+/// slot again at once, whatever else works, also before the answer reaches its turn.
 #[test]
 fn nodes_of_the_sdk_waiting_on_the_user_inside_their_turn_hold_no_slot_until_answered() {
     let mut s = world();
@@ -704,8 +704,8 @@ fn nodes_of_the_sdk_waiting_on_the_user_inside_their_turn_hold_no_slot_until_ans
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: decision_card_id(&"p1".into(), 1, 1),
         option_id: Hold::APPROVE.into(), inputs: BTreeMap::new() });
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "ask-q1".into(), option_id: "short".into(), inputs: BTreeMap::new() });
-    assert_eq!(slots(&s), ["node-busy", "node-q1"], "the question answered through Alondra works again");
-    assert!(!holds_slot(&s, "p1") && s.waits_for_turn(&"p1".into()), "the approved plan has not reached its turn: it waits for a slot and holds none");
+    assert_eq!(slots(&s), ["node-busy", "node-p1", "node-q1"], "the two the user answered work again");
+    assert!(!holds_slot(&s, "p1") && s.waits_for_turn(&"p1".into()), "the approved plan has not reached its turn");
     assert_aggregate_rules(&s);
 }
 
@@ -2003,7 +2003,7 @@ fn a_node_resting_on_a_delivery_in_review_with_work_declared_after_the_merge_may
     sdk_turn(&mut s, "t", "a");
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(&mut s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("release.sh publishes 0.3.0".into()), waits_for: vec![] });
     must(&mut s, node("a"), Command::PresentResult {
@@ -2146,7 +2146,7 @@ fn a_mission_whose_session_never_opened_goes_again_after_every_host_that_ends() 
 fn a_quiet_host_loss_opens_its_card_without_a_push() {
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
-    let lost = must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "the account changed".into(), quiet: true, signed_out: false, node: None });
+    let lost = must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "the account changed".into(), quiet: true, signed_out: false, node: None, cause: None });
     assert!(s.interactions.keys().any(|id| id.0.starts_with(HOST_LOST_PREFIX)), "the card opens");
     assert!(!lost.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyUser { .. })), "and no push goes out");
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
@@ -2161,7 +2161,7 @@ fn a_quiet_host_loss_opens_its_card_without_a_push() {
 fn a_host_loss_of_a_node_the_task_no_longer_runs_on_is_refused() {
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
-    let lost = |node: &str| Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: Some(node.into()) };
+    let lost = |node: &str| Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: Some(node.into()), cause: None };
     let before = s.clone();
     let refused = exec(&mut s, Actor::System, lost("the-node-before")).unwrap_err();
     assert_eq!(refused.code, "conflict");
@@ -2173,6 +2173,7 @@ fn a_host_loss_of_a_node_the_task_no_longer_runs_on_is_refused() {
 
 /// The host said its account was refused for want of a sign-in or a key: the account is signed
 /// out, so no other work starts on it, and the task's card asks to sign in before trying again.
+// spec: antigravity/signed-out/refusal-signs-the-account-out [unit]
 #[test]
 fn a_host_refused_for_its_sign_in_signs_its_account_out_and_asks_to_sign_in() {
     use alondra_core::accounts::{AccountId, AccountState, AccountStatus, Provider};
@@ -2181,7 +2182,7 @@ fn a_host_refused_for_its_sign_in_signs_its_account_out_and_asks_to_sign_in() {
         name: "Antigravity".into(), state: AccountState::SignedIn, native_identity: None, email: None, plan: None, billing: Default::default(), sign_ins: 0, profile: None }],
         reserve: alondra_core::usage::default_reserve() });
     sdk_turn_on_provider(&mut s, Provider::Antigravity, "t", "a", "turn-1", None);
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Antigravity is not signed in on this account".into(), quiet: false, signed_out: true, node: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Antigravity is not signed in on this account".into(), quiet: false, signed_out: true, node: None, cause: None });
     let card = s.interactions.values().find(|card| card.id.0.starts_with(HOST_LOST_PREFIX)).expect("the task holds on a card");
     assert_eq!(card.card.effective_title(), "Sign in to Antigravity outside Alondra");
     assert!(retakes(card), "the card tries again once the user signed in");
@@ -2196,7 +2197,7 @@ fn a_task_the_usage_limit_holds_is_not_lost_when_its_host_ends_and_gives_up_its_
     sdk_turn(&mut s, "t", "a");
     usage_turn(&mut s, "t", 4_102_444_800);
     assert!(!task_holds_slot(&s, &"t".into()), "the limit frees the slot");
-    let lost = must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its new host stopped".into(), quiet: false, signed_out: false, node: None });
+    let lost = must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its new host stopped".into(), quiet: false, signed_out: false, node: None, cause: None });
     assert!(!s.interactions.keys().any(|id| id.0.starts_with(HOST_LOST_PREFIX)), "no lost-host card");
     assert_eq!(notices(&lost), 0);
     assert_eq!(held(&s), [("t".into(), ProviderHold::Usage)], "it still waits for the limit");
@@ -2209,7 +2210,7 @@ fn a_task_the_usage_limit_holds_is_not_lost_when_its_host_ends_and_gives_up_its_
 fn a_task_whose_execution_is_lost_holds_on_a_card_with_the_reason_until_the_user_retries_or_cancels() {
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
-    let lost = must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host refused to be taken over and did not stop: pid 7 is still alive".into(), quiet: false, signed_out: false, node: None });
+    let lost = must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host refused to be taken over and did not stop: pid 7 is still alive".into(), quiet: false, signed_out: false, node: None, cause: None });
     let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).expect("the task has a card").clone();
     let shown = &s.interactions[&card];
     assert_eq!(shown.card.effective_title(), "“Task t” stopped: Alondra could not resume its session");
@@ -2217,7 +2218,7 @@ fn a_task_whose_execution_is_lost_holds_on_a_card_with_the_reason_until_the_user
     assert_eq!(options(&s, &card), [RETAKE, CANCEL_TASK]);
     assert!(lost.effects.iter().any(|e| matches!(e, DomainEffect::NotifyUser { interaction_id, .. } if *interaction_id == card)));
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "again".into(), quiet: false, signed_out: false, node: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "again".into(), quiet: false, signed_out: false, node: None, cause: None });
     assert_eq!(s.interactions.keys().filter(|id| id.0.starts_with(HOST_LOST_PREFIX)).count(), 1, "one card while it waits");
     answer(&mut s, &card, RETAKE);
     assert!(matches!(s.lifecycle_journal[&TaskId::from("t")].last(),
@@ -2229,7 +2230,7 @@ fn a_task_whose_execution_is_lost_holds_on_a_card_with_the_reason_until_the_user
     sdk_turn(&mut s, "t", "a");
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
     let asked = s.interactions.keys().find(|id| id.0.starts_with(SESSION_ENDED_PREFIX)).expect("the task asks how to go on").clone();
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "launching the host that resumes the session failed".into(), quiet: false, signed_out: false, node: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "launching the host that resumes the session failed".into(), quiet: false, signed_out: false, node: None, cause: None });
     let open: Vec<&InteractionId> = s.interactions.values().filter(|i| s.open(i)).map(|i| &i.id).collect();
     assert_eq!(open, [&asked], "the card it waited on becomes the one that says it could not resume: one card for the task");
     assert_eq!(options(&s, &asked), [RETAKE, CANCEL_TASK]);
@@ -2241,7 +2242,7 @@ fn a_task_whose_execution_is_lost_holds_on_a_card_with_the_reason_until_the_user
 
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "the node plugin was not found".into(), quiet: false, signed_out: false, node: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "the node plugin was not found".into(), quiet: false, signed_out: false, node: None, cause: None });
     let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).unwrap().clone();
     answer(&mut s, &card, CANCEL_TASK);
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Closing, "it ends, closing its execution first");
@@ -2292,11 +2293,11 @@ fn a_message_claude_never_reads_can_be_let_go_and_the_orchestrator_settles_how_i
 
 /// An SDK task whose node declared work after the merge and whose PR was accepted and merged while
 /// its turn runs that work.
-fn working_after_the_merge(s: &mut DomainState) {
+pub(super) fn working_after_the_merge(s: &mut DomainState) {
     sdk_turn(s, "t", "a");
     must(s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("release.sh publishes 0.3.0".into()), waits_for: vec![] });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
@@ -2673,6 +2674,23 @@ fn a_message_claude_never_read_offers_a_crash_report_as_not_delivered() {
     assert_eq!(s.task_failure(&"t".into()), Some(ReportedFailure::MessageNotDelivered));
 }
 
+#[test]
+fn a_crash_report_is_still_offered_for_a_task_whose_journal_was_released() {
+    struct Stored(Vec<LifecycleRecord>);
+    impl JournalSource for Stored {
+        fn read(&self, _: &TaskId) -> Result<Vec<LifecycleRecord>, DomainError> {
+            Ok(self.0.clone())
+        }
+    }
+    let mut s = world();
+    dropped(&mut s);
+    let task = TaskId::from("t");
+    s.lifecycle_journal.read_from(std::sync::Arc::new(Stored(s.lifecycle_journal.read(&task).unwrap().iter().cloned().collect())));
+    assert!(s.lifecycle_journal.release(&task));
+    assert!(s.lifecycle_journal.get(&task).is_none());
+    assert_eq!(s.task_failure(&task), Some(ReportedFailure::MessageNotDelivered));
+}
+
 /// t-duo-parcel, 25 October: its node presented its PR and went on working, in that turn, in the
 /// turn its background work woke and in the one the user's message started. The task's live state
 /// is work while any of them runs and waits for the review only once none does.
@@ -2867,7 +2885,7 @@ fn a_host_lost_while_the_orchestrator_holds_the_stalled_case_leaves_it_with_the_
     let mut s = world();
     let case = InteractionId::from(sdk_woken_turn(&mut s, "t", "a").as_str());
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
-    let lost = must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: None });
+    let lost = must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: None, cause: None });
     let open: Vec<&InteractionId> = s.interactions.values().filter(|i| s.open(i)).map(|i| &i.id).collect();
     assert_eq!(open, [&case], "the case stays the only card of the task, with the orchestrator");
     assert!(!s.interactions.keys().any(|id| id.0.starts_with(HOST_LOST_PREFIX)), "no card for the user");

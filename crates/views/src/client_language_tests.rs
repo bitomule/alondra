@@ -1,3 +1,4 @@
+// implements: disk-gate
 use super::*;
 use alondra_domain_model::{CardKind, CardSpec, CardType, InboxCard, NodePauseKind, Reader, SystemCard, SystemCardKind};
 
@@ -27,6 +28,10 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         K::ClaudeOutage => (SystemCard::ClaudeOutage { quiet: false, detail: None, said: None }, String::new()),
         K::ClaudeUsage => (SystemCard::ClaudeUsage { resets_at: None }, String::new()),
         K::HostLost => (SystemCard::HostLost { signed_out: false }, String::new()),
+        K::SessionNeverStarts => (SystemCard::SessionNeverStarts { account: "Work".into() }, String::new()),
+        K::WorktreeUnrecoverable => (SystemCard::WorktreeUnrecoverable, "Fatal: invalid reference: worktree-t-1".into()),
+        K::NewSessionCancelled => (SystemCard::NewSessionCancelled, "could not prepare the handover".into()),
+        K::LaunchRefusedAnew => (SystemCard::LaunchRefusedAnew { cause: alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge }, "Alondra did not launch its host: its startup data exceeds 64 KiB".into()),
         K::TurnEnded => (SystemCard::TurnEnded, String::new()),
         K::SessionEnded => (SystemCard::SessionEnded, String::new()),
         K::HandoffDoubt => (SystemCard::HandoffDoubt, String::new()),
@@ -45,8 +50,11 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         K::CloseProblem => (SystemCard::CloseProblem, alondra_domain_model::close_problem::CloseProblem {
             title: "Publicar la versión".into(), cancelled: false, stop: alondra_domain_model::close_problem::CloseStop::Working, detail: String::new(),
         }.to_body()),
+        K::MergedUnproven => (SystemCard::MergedUnproven, alondra_domain_model::close_problem::MergedUnproven {
+            title: "Publicar la versión".into(), pull_requests: vec!["example/repo#12".into()], points: vec!["2".into(), "3".into()],
+        }.to_body()),
         K::DiscardWorktrees => (SystemCard::DiscardWorktrees, alondra_domain_model::discard_worktrees::DiscardWorktrees { tasks: vec![
-            alondra_domain_model::discard_worktrees::CancelledWorktree { task_id: "t-1".into(), title: "Publicar la versión".into(), files: 1, paths: vec!["src/main.rs".into()] },
+            alondra_domain_model::discard_worktrees::CancelledWorktree { task_id: "t-1".into(), title: "Publicar la versión".into(), files: 1, paths: vec!["src/main.rs".into()], holds: vec![] },
         ] }.to_body()),
         K::OpenPrDelivery => (SystemCard::OpenPrDelivery, alondra_domain_model::open_pr_delivery::OpenPrDelivery {
             title: "Publicar la versión".into(), repository: "example/repo".into(), number: 12,
@@ -58,7 +66,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         }.to_body()),
         K::StuckProblem => (SystemCard::StuckProblem, alondra_domain_model::orchestrator_cards::StuckProblem { failures: 3, error: String::new() }.to_body()),
         K::RequestDone => (SystemCard::RequestDone, alondra_domain_model::request_outcome::DoneCard {
-            request_id: "r-1".into(), summary: Some("Publicada la versión 1.2, build 34, en TestFlight".into()), tasks: vec![],
+            request_id: "r-1".into(), withdrawn: false, summary: Some("Publicada la versión 1.2, build 34, en TestFlight".into()), tasks: vec![],
         }.to_body()),
         K::RequestTasks => (SystemCard::RequestTasks, alondra_domain_model::request_outcome::TasksCard {
             request_id: "r-1".into(), more: false, tasks: vec![alondra_domain_model::request_outcome::AnnouncedTask {
@@ -80,6 +88,10 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         InteractionPayload::Question { options: fixture_options(kind, &interaction.body), answer: None }
     };
     interaction.blocking = !matches!(&interaction.payload, InteractionPayload::Information { .. });
+    if matches!(kind, K::SessionNeverStarts | K::WorktreeUnrecoverable | K::NewSessionCancelled | K::LaunchRefusedAnew) {
+        interaction.card = CardSpec::new(CardKind::Problem, stored_title(kind)).why("Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”.")
+            .content(alondra_domain_model::ContentKind::Diagnosis, &interaction.body);
+    }
     if kind == K::HostLost {
         interaction.payload = InteractionPayload::Question { options: vec![QuestionOption {
             id: alondra_domain_model::RETAKE.into(), label: alondra_domain_model::RETAKE_LABEL.into(), description: None,
@@ -122,11 +134,18 @@ fn fixture_options(kind: SystemCardKind, body: &str) -> Vec<QuestionOption> {
         CapabilityCapacity => vec![option(alondra_domain_model::capability_capacity_card::CHECK_AGAIN_OPTION, alondra_domain_model::capability_capacity_card::CHECK_AGAIN_LABEL)],
         McpWait => vec![option(alondra_domain_model::MCP_GO_ON_WITHOUT, "Go on without example")],
         ClaudeSignedOut => vec![option(alondra_domain_model::SIGNED_IN, alondra_domain_model::SIGNED_IN_LABEL)],
+        SessionNeverStarts => vec![
+            QuestionOption { id: format!("{}claude/personal", alondra_domain_model::MOVE_TO_PREFIX), label: "Move to “Personal”".into(),
+                description: Some("The task goes on in a new session on that account, with all its context".into()) },
+            QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) },
+        ],
+        WorktreeUnrecoverable | NewSessionCancelled | LaunchRefusedAnew => vec![QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) }],
         ClaudeOutage | ClaudeUsage => vec![option(alondra_domain_model::TRY_NOW, alondra_domain_model::TRY_NOW_LABEL)],
         PostMergeProblem => vec![option(alondra_domain_model::POST_MERGE_CLOSE, "Close the node"), option(alondra_domain_model::POST_MERGE_LEAVE, "Leave it")],
         LaunchProblem => vec![option(alondra_domain_model::LAUNCH_RETRY_OPTION, "Try again"), option("seen", "Skip it")],
         StartProblem => alondra_domain_model::start_problem::options(&alondra_domain_model::start_problem::from_body(body).unwrap(), Lang::En),
         CloseProblem => alondra_domain_model::close_problem::CloseProblem::from_body(body).unwrap().options().0,
+        MergedUnproven => alondra_domain_model::close_problem::MergedUnproven::from_body(body).unwrap().options(),
         DiscardWorktrees => alondra_domain_model::discard_worktrees::DiscardWorktrees::from_body(body).unwrap().options().0,
         BatchProblem => vec![option(alondra_domain_model::orchestrator_batch::BATCH_CONTINUE, alondra_domain_model::orchestrator_batch::BATCH_CONTINUE_LABEL), option(alondra_domain_model::orchestrator_batch::BATCH_RETRY, alondra_domain_model::orchestrator_batch::BATCH_RETRY_LABEL)],
         StuckProblem => vec![option(alondra_domain_model::orchestrator_cards::STUCK_RETRY, alondra_domain_model::orchestrator_cards::STUCK_RETRY_LABEL)],
@@ -151,6 +170,10 @@ fn stored_title(kind: SystemCardKind) -> &'static str {
         ClaudeOutage => "Claude's API is failing: a task waits",
         ClaudeUsage => "Claude's usage limit is reached: a task waits",
         HostLost => "“Publicar la versión” stopped: Alondra could not resume its session",
+        SessionNeverStarts => "“Publicar la versión” stopped: Claude does not start even in a new session",
+        WorktreeUnrecoverable => "“Publicar la versión” stopped: its work folder was deleted and could not be recreated",
+        NewSessionCancelled => "“Publicar la versión” stopped: a new session could not be started",
+        LaunchRefusedAnew => "“Publicar la versión” stopped: its host does not start even in a new session",
         TurnEnded => "“Publicar la versión” stopped without delivering or asking: tell it how to go on",
         SessionEnded => "“Publicar la versión” was interrupted when its session closed: tell it how to go on",
         HandoffDoubt => "“Publicar la versión” closed before confirming it read your message: send it again?",
@@ -161,6 +184,7 @@ fn stored_title(kind: SystemCardKind) -> &'static str {
         StartProblem => "Relaunch “Publicar la versión” or cancel it",
         PostMergeProblem => "Decide whether to close the session",
         CloseProblem => "Alondra can't close the session of “Publicar la versión”",
+        MergedUnproven => "Close or resume “Publicar la versión”: its work is merged",
         DiscardWorktrees => "Delete the worktree of “Publicar la versión”?",
         OpenPrDelivery => "Review PR #12 of “Publicar la versión”",
         LaunchProblem => "Scheduled task \"Publicar la versión\" could not start",

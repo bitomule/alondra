@@ -8,7 +8,7 @@ use super::{
     CheckState, Label, Lang, LiveCheck, LivePullRequest, Tone,
     text::{t, tf},
 };
-use alondra_domain_model::{PrState, PullRequest};
+use alondra_domain_model::{MergeVerdict, ObservedVerdict, PrState, PullRequest};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrStatus {
@@ -27,7 +27,10 @@ pub enum PrStatus {
     Uncheckable,
 }
 
-pub fn status(pr: &PullRequest, live: Option<&LivePullRequest>) -> PrStatus {
+/// `verdict` is what the merge button follows: GitHub may report a PR blocked that the signed-in
+/// account can still merge.
+pub fn status(pr: &PullRequest, live: Option<&LivePullRequest>, verdict: Option<&ObservedVerdict>) -> PrStatus {
+    let mergeable = verdict.is_some_and(|observed| observed.head == pr.head && matches!(observed.verdict, MergeVerdict::Mergeable { .. }));
     match pr.state {
         PrState::Merged => return PrStatus::Merged,
         PrState::Closed => return PrStatus::Closed,
@@ -48,7 +51,7 @@ pub fn status(pr: &PullRequest, live: Option<&LivePullRequest>) -> PrStatus {
         PrStatus::Draft
     } else if live.mergeability_unknown {
         PrStatus::Unknown
-    } else if live.blocked {
+    } else if live.blocked && !mergeable {
         PrStatus::Blocked
     } else {
         PrStatus::Ready
@@ -124,7 +127,7 @@ mod tests {
             state,
             merged_head: None,
             allowed_methods: vec![],
-            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         }
     }
 
@@ -134,6 +137,14 @@ mod tests {
 
     fn github(checks: Vec<LiveCheck>) -> LivePullRequest {
         LivePullRequest { id: "pr".into(), fetched: true, checks, ..LivePullRequest::default() }
+    }
+
+    #[test]
+    fn a_pr_the_account_can_merge_does_not_read_as_blocked() {
+        let blocked = LivePullRequest { blocked: true, ..github(vec![]) };
+        let verdict = |head: &str| ObservedVerdict { head: head.into(), verdict: MergeVerdict::mergeable() };
+        assert_eq!(status(&pr(PrState::Open), Some(&blocked), Some(&verdict("abc"))), PrStatus::Ready);
+        assert_eq!(status(&pr(PrState::Open), Some(&blocked), Some(&verdict("old"))), PrStatus::Blocked);
     }
 
     #[test]
@@ -157,7 +168,7 @@ mod tests {
             ("merged, nothing known", PrState::Merged, None, PrStatus::Merged),
         ];
         for (what, state, live, expected) in cases {
-            assert_eq!(status(&pr(state), live.as_ref()), expected, "{what}");
+            assert_eq!(status(&pr(state), live.as_ref(), None), expected, "{what}");
         }
     }
 

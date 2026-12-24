@@ -30,12 +30,14 @@ pub(crate) struct Batch {
     pub(crate) selection: BatchSelection,
 }
 
-pub(crate) fn selection(domain: &dyn alondra_engine_ports::Runtime, home: &std::path::Path, now: alondra_core::Millis) -> Result<BatchSelection, alondra_domain_model::DomainError> {
+/// The account and model of the next batch. `conversation` is the account the orchestrator's
+/// conversation runs on, which keeps it while it is signed out.
+pub(crate) fn selection(domain: &dyn alondra_engine_ports::Runtime, home: &std::path::Path, conversation: Option<&alondra_core::accounts::AccountKey>, now: alondra_core::Millis) -> Result<BatchSelection, alondra_domain_model::DomainError> {
     use alondra_core::model_selection::{TaskSelection, ModelProfile};
     let before = domain.read();
     let policy_revision = format!("{}:{}", before.state().account_config_version, before.state().model_profiles_version);
     drop(before);
-    let decision = domain.engine().select_account(home, &TaskSelection::automatic(ModelProfile::Orchestrator), now)?;
+    let decision = domain.engine().select_account(home, &TaskSelection::automatic(ModelProfile::Orchestrator), conversation, now)?;
     let read = domain.read();
     if policy_revision != format!("{}:{}",read.state().account_config_version,read.state().model_profiles_version) {
         return Err(alondra_domain_model::DomainError::new("stale_configuration","Account/model policy changed during selection"));

@@ -1,3 +1,4 @@
+// implements: outside-world
 //! A model of the Claude host: the Agent SDK host and the native Claude behind it, played in the
 //! test's own process. It speaks the daemon's wire protocol with the real codec and proofs on the
 //! connection it is given, and says what a Claude session says: the native messages the SDK
@@ -43,6 +44,8 @@ const SDK_ERRORS: &str = include_str!("../../agent-protocol/fixtures/sdk-errors.
 
 /// The models Claude offers to switch to, as the repository's fake native Claude lists them.
 const OFFERED_MODELS: &[&str] = &["fixture-model"];
+/// As `SELF_WAKE_TOOLS` in `agent-host/session.ts`: no Claude session is offered them.
+const SELF_WAKE_TOOLS: &[&str] = &["CronCreate", "ScheduleWakeup"];
 
 /// Claude's tool for Alondra's questions, served by the Alondra plugin.
 const ALONDRA_TOOL: &str = "mcp__plugin_alondra_alondra__ask";
@@ -76,6 +79,8 @@ pub struct ApiError {
     pub said: Option<String>,
     /// The usage limit refuses without saying when it resets.
     pub without_reset: bool,
+    /// The weekly limit of one account refuses the turn, and resets then, in milliseconds.
+    pub weekly_resets_at: Option<i64>,
 }
 
 impl ApiError {
@@ -127,8 +132,18 @@ struct World {
     limit_resets_at: Option<i64>,
     /// A usage limit stands that says nothing of when it resets.
     limit_without_reset: bool,
+    /// The accounts whose weekly limit refuses every turn, with when it resets, in milliseconds.
+    weekly_limits: BTreeMap<String, i64>,
+    /// The share of its week each account used, as its usage reading says; a tenth when unset.
+    weekly_used: BTreeMap<String, f64>,
     /// Tasks no new host can start for.
     unstartable: BTreeSet<String>,
+    /// Tasks whose every host launch Alondra refuses for its startup data.
+    launch_refused: BTreeSet<String>,
+    /// Tasks no host that starts a new session can start for.
+    new_session_unstartable: BTreeSet<String>,
+    /// The tasks whose hosts' Claude exits as soon as it starts, in any session.
+    broken: BTreeSet<String>,
     /// How many tokens each session's conversation holds, for the tasks whose answers report what
     /// their requests cost; the hosts of other tasks report nothing.
     conversations: BTreeMap<String, u64>,
@@ -211,6 +226,8 @@ struct Shared {
     closed: AtomicBool,
     starts: Mutex<Vec<NativeStart>>,
     prompts: Mutex<Vec<String>>,
+    /// The inputs Claude has not taken up yet, by their host's process, while a test holds them.
+    held_back: Mutex<Option<Vec<(u32, String, String)>>>,
     /// The prompts each native session took, across the hosts that ran it.
     sessions: Mutex<BTreeMap<String, usize>>,
     /// The sessions Claude lost what it kept of, apart from the transcript in its profile.
@@ -347,9 +364,13 @@ impl Bootstrap {
         if let Some(effort) = worker.and_then(|worker| worker.effort.as_ref()) {
             arguments.extend(["--effort".to_owned(), effort.clone()]);
         }
-        if let Some(tools) = worker.map(|worker| &worker.disallowed_tools).filter(|tools| !tools.is_empty()) {
-            arguments.extend(["--disallowedTools".to_owned(), tools.join(",")]);
+        let mut disallowed: Vec<String> = worker.map(|worker| worker.disallowed_tools.clone()).unwrap_or_default();
+        for &tool in SELF_WAKE_TOOLS {
+            if !disallowed.iter().any(|known| known == tool) {
+                disallowed.push(tool.to_owned());
+            }
         }
+        arguments.extend(["--disallowedTools".to_owned(), disallowed.join(",")]);
         if let Some(worker) = worker {
             if !worker.settings.is_empty() {
                 arguments.extend(["--settings".to_owned(), Value::Object(worker.settings.clone()).to_string()]);
@@ -383,6 +404,7 @@ impl ClaudeModel {
             closed: AtomicBool::new(false),
             starts: Mutex::default(),
             prompts: Mutex::default(),
+            held_back: Mutex::default(),
             sessions: Mutex::default(),
             forgotten: Mutex::default(),
             decisions: Mutex::default(),
@@ -444,12 +466,37 @@ impl ClaudeModel {
         lock(&self.0.world).recovered = true;
     }
 
+    /// The weekly limit of `account` refuses every turn on it until `resets_at`, in milliseconds,
+    /// and its usage reading says its week is used up; none lifts it.
+    pub fn set_weekly_limit(&self, account: &str, resets_at: Option<i64>) {
+        let mut world = lock(&self.0.world);
+        match resets_at {
+            Some(resets_at) => world.weekly_limits.insert(account.to_owned(), resets_at),
+            None => world.weekly_limits.remove(account),
+        };
+    }
+
+    /// The usage reading of `account` says it used `used` of its week from now on.
+    pub fn set_weekly_used(&self, account: &str, used: f64) {
+        lock(&self.0.world).weekly_used.insert(account.to_owned(), used);
+    }
+
     pub fn set_signed_in(&self, account: &str, signed_in: bool) {
         let mut world = lock(&self.0.world);
         if signed_in {
             world.signed_out.remove(account);
         } else {
             world.signed_out.insert(account.to_owned());
+        }
+    }
+
+    /// Claude exits as soon as a host of `task` starts it, resuming a session or not, from now on.
+    pub fn set_claude_broken(&self, task: &str, broken: bool) {
+        let mut world = lock(&self.0.world);
+        if broken {
+            world.broken.insert(task.to_owned());
+        } else {
+            world.broken.remove(task);
         }
     }
 
@@ -528,6 +575,38 @@ impl ClaudeModel {
         lock(&self.0.world).unstartable.contains(task)
     }
 
+    /// Alondra refuses every launch of a host of `task` for its startup data, as one over the
+    /// host's limit is, from now on and as long as `refused`.
+    pub fn set_launch_refused(&self, task: &str, refused: bool) {
+        let mut world = lock(&self.0.world);
+        if refused {
+            world.launch_refused.insert(task.to_owned());
+        } else {
+            world.launch_refused.remove(task);
+        }
+    }
+
+    /// Whether Alondra refuses to launch a host of `task` for its startup data.
+    pub fn launch_refused(&self, task: &str) -> bool {
+        lock(&self.0.world).launch_refused.contains(task)
+    }
+
+    /// No host of `task` that starts a new session can start from now
+    /// on, as long as `unstartable`.
+    pub fn set_new_session_unstartable(&self, task: &str, unstartable: bool) {
+        let mut world = lock(&self.0.world);
+        if unstartable {
+            world.new_session_unstartable.insert(task.to_owned());
+        } else {
+            world.new_session_unstartable.remove(task);
+        }
+    }
+
+    /// Whether no host of `task` that starts a new session can start.
+    pub fn new_session_unstartable(&self, task: &str) -> bool {
+        lock(&self.0.world).new_session_unstartable.contains(task)
+    }
+
     /// Every native Claude the hosts started, in order.
     pub fn starts(&self) -> Vec<NativeStart> {
         lock(&self.0.starts).clone()
@@ -544,6 +623,7 @@ impl ClaudeModel {
     /// comes fails the test instead of hanging it.
     pub fn until_prompts(&self, within: std::time::Duration, holds: impl Fn(&[String]) -> bool) -> Result<Vec<String>, Vec<String>> {
         let deadline = std::time::Instant::now() + within;
+        self.take_held_back();
         let mut moved = lock(&self.0.moved.0);
         loop {
             let prompts = self.prompts();
@@ -552,6 +632,21 @@ impl ClaudeModel {
             }
             let Some(left) = deadline.checked_duration_since(std::time::Instant::now()).filter(|left| !left.is_zero()) else { return Err(prompts) };
             moved = self.0.moved.1.wait_timeout(moved, left).unwrap_or_else(std::sync::PoisonError::into_inner).0;
+        }
+    }
+
+    /// From now on Claude takes no prompt up until a test waits for one (`until_prompts`), so what
+    /// a test reads between a host's start and its prompt is the same on every run.
+    pub fn take_prompts_when_awaited(&self) {
+        lock(&self.0.held_back).get_or_insert_default();
+    }
+
+    fn take_held_back(&self) {
+        let held = lock(&self.0.held_back).take();
+        for (process, input, prompt) in held.into_iter().flatten() {
+            let Some(host) = self.host(process) else { continue };
+            let mut state = lock(&host.state);
+            self.offered(&host, &mut state, input, prompt);
         }
     }
 
@@ -583,11 +678,47 @@ impl ClaudeModel {
         lock(&self.0.forgotten).insert(session.to_lowercase());
     }
 
+    /// Claude's profile loses the history of every session of `task`, as when its transcripts are
+    /// deleted: a host that resumes one of them fails before Claude starts.
+    pub fn forget_history(&self, task: &str) -> Result<(), String> {
+        self.forget_sessions(task, true)
+    }
+
+    /// Claude can no longer open any session of `task`, though its transcripts are still where
+    /// Claude Code keeps them: a host that resumes one fails before Claude starts.
+    pub fn forget_sessions(&self, task: &str, delete_transcripts: bool) -> Result<(), String> {
+        let hosts = self.hosts_of(task);
+        if hosts.is_empty() {
+            return Err(format!("no host of {task} ever ran"));
+        }
+        for host in hosts {
+            self.forget(&host.session);
+            if !delete_transcripts {
+                continue;
+            }
+            let Some((transcript, _)) = Self::transcript_of(&host) else { continue };
+            match std::fs::remove_file(&transcript) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(format!("{}: {error}", transcript.display())),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     /// Another Claude Code ran `session` before any host: its transcript in the profile holds
     /// `prompts` prompts, which a host that resumes it starts on.
     pub fn ran_elsewhere(&self, session: &str, prompts: usize) {
         lock(&self.0.forgotten).remove(&session.to_lowercase());
         lock(&self.0.sessions).insert(session.to_lowercase(), prompts);
+    }
+
+    /// The host of `task` cannot tell whether what it last wrote landed, and marks its folder
+    /// `uncertain`, as its journal does; it lives on.
+    pub fn mark_storage_uncertain(&self, task: &str) {
+        let Some(host) = self.running(task) else { return };
+        if let Err(why) = std::fs::write(host.bootstrap.state_dir.join("uncertain"), b"") {
+            self.troubled(format!("marking the storage of {task}'s host uncertain: {why}"));
+        }
     }
 
     /// The process of `task`'s host dies, with whatever it started.
@@ -677,9 +808,11 @@ impl ClaudeModel {
         state.turns = Some(lock(&self.0.world).turns);
         let session = host.session.to_lowercase();
         let history = lock(&self.0.sessions).get(&session).copied().unwrap_or_default();
-        if host.resumes && lock(&self.0.forgotten).contains(&session) {
+        let broken = lock(&self.0.world).broken.contains(&host.task);
+        if broken || (host.resumes && lock(&self.0.forgotten).contains(&session)) {
             state.native_ended = true;
-            let said = format!("RuntimeError: No conversation found with session ID: {session}\n");
+            let said = if broken { "RuntimeError: Claude exited before it started\n".to_owned() } else { format!("RuntimeError: No conversation found with session ID: {session}\n") };
+            host.write_errors(&said);
             self.event(host, state, json!({"type": "sdk", "kind": "diagnostic", "native": {}, "payload": {"source": "stderr", "text": said, "truncated_at_bytes": 16_384}, "failures": []}));
             self.event(host, state, json!({"type": "process_exited", "exit_code": 1, "signal": null}));
             return;
@@ -720,6 +853,9 @@ impl ClaudeModel {
         let world = lock(&self.0.world);
         if world.signed_out.contains(&host.account) {
             return Some(ApiError::signed_out());
+        }
+        if let Some(resets_at) = world.weekly_limits.get(&host.account).filter(|resets_at| **resets_at > alondra_core::now_millis()) {
+            return Some(ApiError { error: "rate_limit".into(), status: Some(429), weekly_resets_at: Some(*resets_at), ..ApiError::default() });
         }
         let (error, tasks) = world.outage.as_ref()?;
         (tasks.is_empty() || tasks.contains(&host.task)).then(|| error.clone())
@@ -876,6 +1012,10 @@ impl ClaudeModel {
         if turns == Turns::Ignored {
             return;
         }
+        if let Some(held) = lock(&self.0.held_back).as_mut() {
+            held.push((host.process_id, input, prompt));
+            return;
+        }
         lock(&self.0.prompts).push(prompt.clone());
         self.tick();
         *lock(&self.0.sessions).entry(host.session.to_lowercase()).or_default() += 1;
@@ -891,7 +1031,11 @@ impl ClaudeModel {
     fn queue(&self, host: &Host, state: &mut State, input: String, prompt: String) {
         let queued = self.uuid();
         self.emit(host, state, "status", json!({"type": "command_lifecycle", "state": "queued", "uuid": queued, "command_uuid": input, "session_id": host.session}));
-        self.transcribe_sized(host, &prompt);
+        if lock(&self.0.world).sized.contains(&host.task) {
+            self.transcribe_sized(host, &prompt);
+        } else {
+            self.transcribe(host, &input, &prompt);
+        }
         state.prompts.insert(input.clone(), prompt.clone());
         state.queued.push_back((input, prompt));
         if state.turn.is_none() {
@@ -1023,6 +1167,12 @@ impl ClaudeModel {
                     "task_type": "local_agent", "uuid": "00000000-0000-4000-8000-000000000101", "session_id": session}));
                 state.turn = Some(taken);
             }
+            _ if prompt.starts_with("leave:") => {
+                let Some(served) = self.doubled(host, state) else { return };
+                let commands: Vec<Member> = prompt["leave:".len()..].split('|').map(|command| served.start_command(None, true, command)).collect();
+                lock(&self.0.background).extend(commands);
+                self.background_bash(host, state, &input, &taken, ("toolu_fixture_leave", "left running", "bfixture-leave"));
+            }
             _ if prompt.ends_with("background-group") => {
                 let Some(served) = self.doubled(host, state) else { return };
                 let shell = served.start_descendant(None, true);
@@ -1075,7 +1225,8 @@ impl ClaudeModel {
     /// Claude left a command running in the background that ends once the test releases it
     /// (`ClaudeModel::background`, `InProcessHosts::end_descendant`), as the fake native Claude
     /// does for `background-command`. Its notification, which names no run, opens a turn of
-    /// Claude's own when `opens_turn`, and otherwise waits for the next turn to read it.
+    /// Claude's own when `opens_turn`; otherwise Claude says it is idle and the notification waits
+    /// for the next turn to read it.
     fn background_command(&self, host: &Host, state: &mut State, input: &str, taken: &[String], opens_turn: bool) {
         let Some(served) = self.doubled(host, state) else { return };
         let command = served.start_descendant(None, false);
@@ -1098,6 +1249,8 @@ impl ClaudeModel {
         self.emit(host, state, "task", json!({"type": "system", "subtype": "task_notification", "task_id": "fixture-command", "tool_use_id": "toolu_fixture_background",
             "status": if completed { "completed" } else { "failed" }, "output_file": "fixture-output", "summary": "read line < release", "uuid": notification, "session_id": session}));
         if !opens_turn {
+            let idle = self.uuid();
+            self.emit(host, state, "status", json!({"type": "system", "subtype": "session_state_changed", "state": "idle", "uuid": idle, "session_id": session}));
             return;
         }
         let (init, answer, result) = (self.uuid(), self.uuid(), self.uuid());
@@ -1377,20 +1530,25 @@ impl ClaudeModel {
         }
     }
 
-    /// Appends the prompt to the session's transcript where the native Claude keeps it: under the
-    /// profile its environment names, in the folder named after its working directory.
-    fn transcribe(&self, host: &Host, input: &str, prompt: &str) {
+    /// Where the native Claude keeps the transcript of `host`'s session: under the profile its
+    /// environment names, in the folder named after its working directory.
+    fn transcript_of(host: &Host) -> Option<(PathBuf, PathBuf)> {
         let environment = &host.bootstrap.native.env;
         let profile = ["CLAUDE_CONFIG_DIR", "CLAUDE_HOME"].iter().find_map(|key| environment.get(*key).filter(|value| !value.trim().is_empty()).map(PathBuf::from))
-            .or_else(|| environment.get("HOME").map(|home| Path::new(home).join(".claude")));
-        let Some(profile) = profile else { return };
+            .or_else(|| environment.get("HOME").map(|home| Path::new(home).join(".claude")))?;
         let cwd = std::fs::canonicalize(&host.bootstrap.native.cwd).unwrap_or_else(|_| host.bootstrap.native.cwd.clone());
         let project: String = cwd.to_string_lossy().chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '-' }).collect();
-        let folder = profile.join("projects").join(project);
+        Some((profile.join("projects").join(project).join(format!("{}.jsonl", host.session.to_lowercase())), cwd))
+    }
+
+    /// Appends the prompt to the session's transcript where the native Claude keeps it.
+    fn transcribe(&self, host: &Host, input: &str, prompt: &str) {
+        let Some((transcript, cwd)) = Self::transcript_of(host) else { return };
         let line = json!({"type": "user", "sessionId": host.session.to_lowercase(), "cwd": cwd, "uuid": input, "message": {"role": "user", "content": prompt}});
+        let folder = transcript.parent().map(Path::to_path_buf).unwrap_or_default();
         let written = std::fs::create_dir_all(&folder).and_then(|()| {
             use std::io::Write as _;
-            let mut file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{}.jsonl", host.session.to_lowercase())))?;
+            let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&transcript)?;
             writeln!(file, "{line}")
         });
         if let Err(error) = written {
@@ -1454,7 +1612,10 @@ impl ClaudeModel {
                 let limited = error.error == "rate_limit";
                 if limited {
                     let mut info = json!({"status": "rejected", "rateLimitType": "five_hour", "utilization": 1.0});
-                    if !error.without_reset {
+                    if let Some(resets_at) = error.weekly_resets_at {
+                        info["rateLimitType"] = "seven_day".into();
+                        info["resetsAt"] = (resets_at / 1000).into();
+                    } else if !error.without_reset {
                         info["resetsAt"] = (self.limit_resets_at() / 1000).into();
                     }
                     let event = self.uuid();
@@ -1679,15 +1840,23 @@ impl ClaudeModel {
                 });
             }
             drop(probe);
-            let session = {
+            let requested: BTreeMap<String, String> = serde_json::from_slice::<Value>(&run.input).ok()
+                .and_then(|request| serde_json::from_value(request["env"].clone()).ok()).unwrap_or_default();
+            let account = account_of(&self.0.home, &requested);
+            let (session, week) = {
                 let world = lock(&self.0.world);
-                match world.limit_resets_at {
+                let session = match world.limit_resets_at {
                     Some(resets_at) => json!({"kind": "five_hour", "used": 1.0, "resets_at": resets_at}),
                     None if world.limit_without_reset => json!({"kind": "five_hour", "used": 1.0}),
                     None => json!({"kind": "five_hour", "used": 0.2}),
-                }
+                };
+                let week = match world.weekly_limits.get(&account).filter(|resets_at| **resets_at > alondra_core::now_millis()) {
+                    Some(resets_at) => json!({"kind": "seven_day", "used": 1.0, "resets_at": resets_at}),
+                    None => json!({"kind": "seven_day", "used": world.weekly_used.get(&account).copied().unwrap_or(0.1)}),
+                };
+                (session, week)
             };
-            return answer(json!({"plan": "max", "rate_limits_available": true, "windows": [session, {"kind": "seven_day", "used": 0.1}]}));
+            return answer(json!({"plan": "max", "rate_limits_available": true, "windows": [session, week]}));
         }
         if args.iter().any(|arg| arg == "--model-probe") {
             let window = lock(&self.0.world).context_window;
@@ -1757,6 +1926,9 @@ fn native_ids(payload: &Value) -> Value {
 /// What the API answers a turn the fake native Claude refuses, `signed-out`, `overloaded` or
 /// `rate-limited`.
 fn refusal(prompt: &str) -> Option<ApiError> {
+    if prompt.ends_with("rate-limited-without-reset") {
+        return Some(ApiError { without_reset: true, ..scripted_refusal(429) });
+    }
     [("signed-out", 401), ("overloaded", 529), ("rate-limited", 429)].into_iter()
         .find(|(script, _)| prompt.ends_with(script)).map(|(_, status)| scripted_refusal(status))
 }
@@ -1767,7 +1939,7 @@ fn scripted_refusal(status: u16) -> ApiError {
         429 => ("rate_limit", LIMIT_TEXT),
         _ => ("server_error", "API Error: 529 Overloaded"),
     };
-    ApiError { error: error.into(), status: Some(status), detail: None, said: Some(said.into()), without_reset: false }
+    ApiError { error: error.into(), status: Some(status), detail: None, said: Some(said.into()), without_reset: false, weekly_resets_at: None }
 }
 
 /// The plan Claude's own turn first asks to leave plan mode with: longer than Alondra takes.

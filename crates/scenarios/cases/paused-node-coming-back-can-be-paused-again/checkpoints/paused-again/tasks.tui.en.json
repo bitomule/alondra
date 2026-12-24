@@ -74,7 +74,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Write the release notes",
+              "subtitle": "Running · working · Write the release notes",
               "title": "Write the release notes"
             }
           ],
@@ -131,15 +131,15 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "You paused it at 09:00 · Write the release notes",
+              "subtitle": "Queued · paused by you · at 09:01 · Write the release notes",
               "title": "Add the changelog"
             }
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:paused",
+          "id": "block:queued",
           "struck": false,
-          "title": "Paused",
+          "title": "Queued",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -154,7 +154,14 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completed"
+      "title": "Delivered"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Cancelled"
     }
   ],
   "service": {
@@ -191,18 +198,13 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
+        "id": "queued",
+        "label": "queued",
         "value": 1
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
-        "value": 0
       }
     ],
     "gauges": [

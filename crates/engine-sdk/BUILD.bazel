@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//tools/layers:crates.bzl", "application_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_test.bzl", "incremental_rust_test", "low_opt_rust_test")
@@ -227,6 +228,8 @@ rust_inputs_test(
 )
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__", "//deploy/brew:__pkg__"])
+# The host's tests read the assumptions this test names about the fake agy.
+exports_files(["src/sdk_owner/antigravity_tests.rs"], visibility = ["//agent-host:__pkg__"])
 
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them; alondrad's lock policy test reads them too.
@@ -234,44 +237,6 @@ filegroup(
     name = "report_sources",
     srcs = production_sources(test_only = TEST_ONLY),
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/alondrad:__pkg__", "//crates/daemon-server:__pkg__"],
-)
-
-# What the component sdd-record reads here and its sdk suite, for the test that validates the
-# repository's specs.
-filegroup(
-    name = "sdd_record_files",
-    srcs = [
-        "src/provider_transition.rs",
-        "src/sdk_owner/implementer_trial_tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component stage-handover owns here, its sdk suite, for the test that validates the
-# repository's specs.
-# The engine suite of the component account-usage, for the test that validates the repository's specs.
-filegroup(
-    name = "account_usage_files",
-    srcs = ["src/engine_tests/unavailable_provider_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "stage_handover_files",
-    srcs = ["src/sdk_owner/stage_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# The stages, orchestrator tools and disk pauses suites of the component task-flow, for the test that validates
-# the repository's specs.
-filegroup(
-    name = "task_flow_files",
-    srcs = [
-        "src/engine_tests/orchestrator_tools_tests.rs",
-        "src/sdk_owner/pause_tests.rs",
-        "src/sdk_owner/stage_tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
 )
 
 repo_tree()

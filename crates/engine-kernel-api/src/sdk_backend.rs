@@ -266,7 +266,7 @@ fn compatible(hosts: &dyn AgentHost, native: &Path, sha256: &str) -> Result<Stri
 }
 
 fn version_of(hosts: &dyn AgentHost, native: &Path) -> Result<String> {
-    let mut command = std::process::Command::new(native);
+    let mut command = alondra_foundation::outside::Command::new(native);
     command.arg("--version");
     let output = match hosts.run(ProbeRun { command, input: Vec::new(), timeout: Some(VERSION_TIMEOUT) }) {
         Ok(output) => output,

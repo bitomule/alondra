@@ -24,6 +24,8 @@ impl std::ops::Deref for Normalizer<'_> {
 
 /// The most of a turn's answer kept for the task's context.
 const MAX_ANSWER_BYTES: usize = 64 * 1024;
+/// The failure of a turn whose prompt agy answered without a stop reason it can be ended by.
+pub(crate) const STOP_REASON_UNREADABLE: &str = "stop_reason_unreadable";
 /// Session updates that describe the session, not the work of a turn: they arrive outside any
 /// prompt too, after a session opens or a setting changes.
 const SESSION_UPDATES: &[&str] = &["available_commands_update", "config_option_update", "current_mode_update", "session_info_update", "usage_update"];
@@ -277,7 +279,7 @@ fn fold(
                 Some("end_turn") => TurnOutcome::Completed,
                 Some("cancelled") => TurnOutcome::Interrupted,
                 Some(reason) if !reason.is_empty() && reason.len() <= 64 => TurnOutcome::Failed { code: reason.into() },
-                _ => return invalid(),
+                _ => TurnOutcome::Failed { code: STOP_REASON_UNREADABLE.into() },
             };
             end_turn(batch, state, &prompt.turn, outcome, facts, context)?;
         }
@@ -314,6 +316,8 @@ fn fold(
             }
             match state.prompt.clone() {
                 Some(prompt) => start_turn(batch, state, &prompt, facts, &lookup)?,
+                // A tool call agy reports after it answered the prompt that ran it: no new work.
+                None if state.unprompted.is_none() && kind == "tool_call_update" => return Ok(()),
                 None if state.unprompted.is_none() => {
                     state.unprompted_turns += 1;
                     let turn = format!("unprompted-{}", state.unprompted_turns);
@@ -501,6 +505,11 @@ mod tests {
             fact => format!("{fact:?}").split([' ', '{', '(']).next().unwrap().to_owned(),
         }).collect()
     }
+    fn observed(state: &mut Checkpoint, method: &str, params: Value) -> Vec<Observation> {
+        let mut facts = vec![];
+        fold(&batch(), state, method, &params, &mut facts, &mut vec![], input).unwrap();
+        facts
+    }
     fn update(update: Value) -> Value {
         json!({"sessionId": "session-1", "update": update})
     }
@@ -513,6 +522,7 @@ mod tests {
         facts
     }
 
+    // spec: antigravity/turns/session-updates-open-no-turn [unit]
     #[test]
     fn each_session_update_kind_of_a_turn() {
         let mut state = session();
@@ -524,13 +534,15 @@ mod tests {
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Done"}}))), ["ModelAnswered"]);
         assert!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": " now."}}))).is_empty(), "ModelAnswered once per turn");
         assert!(step(&mut state, "session/update", update(json!({"sessionUpdate": "session_info_update", "title": "Task"}))).is_empty());
-        assert_eq!(state.answer, "Done now.");
-        let facts = ended(&mut state, "end_turn");
+        let (mut facts, mut context) = (vec![], vec![]);
+        fold(&batch(), &mut state, "alondra/promptEnded", &json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "stopReason": "end_turn"}), &mut facts, &mut context, input).unwrap();
         assert!(matches!(&facts[..], [Observation::TurnEnded { outcome: TurnOutcome::Completed, .. }, Observation::Reconciled { idle: true, live }] if live.is_empty()));
+        assert!(matches!(&context[..], [item] if item.source == ContextSource::Assistant && item.content == "Done now."), "the turn's answer reaches the task: {context:?}");
         sent(&mut state);
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Again"}}))), ["TurnStarted", "ModelAnswered"], "the next turn answers again");
     }
 
+    // spec: antigravity/turns/stop-reasons [unit]
     #[test]
     fn each_stop_reason_ends_its_turn() {
         for (reason, outcome) in [
@@ -548,14 +560,47 @@ mod tests {
         }
     }
 
+    // spec: antigravity/turns/prompt-without-stop-reason-fails-its-turn [unit]
+    #[test]
+    fn a_prompt_ended_without_a_usable_stop_reason_fails_its_turn() {
+        for reason in [None, Some(String::new()), Some("r".repeat(65))] {
+            let mut state = session();
+            sent(&mut state);
+            let mut params = json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7"});
+            if let Some(reason) = &reason {
+                params["stopReason"] = json!(reason);
+            }
+            let mut facts = vec![];
+            fold(&batch(), &mut state, "alondra/promptEnded", &params, &mut facts, &mut vec![], input).unwrap();
+            assert!(matches!(&facts[..], [Observation::TurnStarted { .. }, Observation::TurnEnded { outcome: TurnOutcome::Failed { code }, .. }, Observation::Reconciled { idle: true, .. }] if code == STOP_REASON_UNREADABLE), "{reason:?}: {facts:?}");
+            assert!(state.prompt.is_none(), "the node is idle");
+            assert!(crate::context::failure_message(STOP_REASON_UNREADABLE).is_some());
+        }
+    }
+
+    // spec: antigravity/turns/late-update-after-a-prompt-ended-opens-no-turn [unit]
+    #[test]
+    fn a_tool_call_update_after_its_prompt_ended_opens_no_turn() {
+        let mut state = session();
+        sent(&mut state);
+        step(&mut state, "session/update", update(json!({"sessionUpdate": "tool_call", "toolCallId": "call_1", "kind": "execute", "status": "pending"})));
+        assert!(matches!(&ended(&mut state, "cancelled")[..], [Observation::TurnEnded { .. }, Observation::Reconciled { idle: true, .. }]));
+        assert!(step(&mut state, "session/update", update(json!({"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "failed"}))).is_empty());
+        assert!(state.prompt.is_none() && state.unprompted.is_none(), "the node stays idle");
+        assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Scheduled check"}}))), ["TurnUnprompted"], "a message of agy's own still opens one");
+    }
+
+    // spec: antigravity/turns/error-before-any-update-drops-the-input [unit]
     #[test]
     fn a_prompt_answered_with_an_error_before_any_update_drops_its_input() {
         let mut state = session();
         sent(&mut state);
-        assert_eq!(step(&mut state, "alondra/promptFailed", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": {"code": -32603}})), ["InputDiscarded", "Reconciled"]);
+        let facts = observed(&mut state, "alondra/promptFailed", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": {"code": -32603}}));
+        assert!(matches!(&facts[..], [Observation::Input { stage: InputStage::Discarded, .. }, Observation::Reconciled { idle: true, .. }]), "{facts:?}");
         assert!(state.prompt.is_none());
     }
 
+    // spec: antigravity/turns/errors-by-their-structured-data [unit]
     #[test]
     fn errors_with_and_without_structured_data() {
         let outcome = |error: Value| failed_outcome(&error).unwrap();
@@ -568,12 +613,21 @@ mod tests {
         assert_eq!(outcome(json!({"code": -32603})), TurnOutcome::Failed { code: "agy_-32603".into() });
         assert_eq!(outcome(json!({"code": -32000, "data": "Quota exceeded, retry later"})), TurnOutcome::Failed { code: "agy_-32000".into() }, "text is never read");
         assert!(failed_outcome(&json!({"message": "no code"})).is_err());
-        let mut state = session();
-        sent(&mut state);
-        step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Working"}})));
-        assert_eq!(step(&mut state, "alondra/promptFailed", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": {"code": -32603, "data": {"code": 429, "status": "RESOURCE_EXHAUSTED"}}})), ["TurnEnded", "Reconciled"]);
+        for (error, expected) in [
+            (json!({"code": -32603, "data": {"code": 429, "status": "RESOURCE_EXHAUSTED"}}), api("rate_limit", 429)),
+            (json!({"code": -32603}), TurnOutcome::Failed { code: "agy_-32603".into() }),
+            (json!({"code": -32000, "data": "Quota exceeded, retry later"}), TurnOutcome::Failed { code: "agy_-32000".into() }),
+        ] {
+            let mut state = session();
+            sent(&mut state);
+            step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Working"}})));
+            let mut facts = vec![];
+            fold(&batch(), &mut state, "alondra/promptFailed", &json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": error}), &mut facts, &mut vec![], input).unwrap();
+            assert!(matches!(&facts[..], [Observation::TurnEnded { outcome, .. }, Observation::Reconciled { .. }] if *outcome == expected), "a prompt agy started ends its turn {expected:?}: {facts:?}");
+        }
     }
 
+    // spec: antigravity/turns/api-failure-before-any-update-is-a-failed-turn [unit]
     #[test]
     fn a_model_api_failure_before_any_update_is_a_failed_turn_not_a_dropped_input() {
         for (data, error) in [(json!({"code": 429, "status": "RESOURCE_EXHAUSTED"}), "rate_limit"), (json!({"code": 401}), "authentication_failed"), (json!({"code": 503}), "api_error")] {
@@ -587,6 +641,7 @@ mod tests {
         }
     }
 
+    // spec: antigravity/turns/error-before-any-update-drops-the-input [unit]
     #[test]
     fn a_prompt_held_is_consumed_dropped_or_left_uncertain() {
         // Consumed: answered with a stop reason, even with nothing said first.
@@ -596,7 +651,8 @@ mod tests {
         // Dropped: answered with an error before any update.
         let mut dropped = session();
         sent(&mut dropped);
-        assert_eq!(step(&mut dropped, "alondra/promptFailed", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": {"code": -32602}})), ["InputDiscarded", "Reconciled"]);
+        let facts = observed(&mut dropped, "alondra/promptFailed", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": {"code": -32602}}));
+        assert!(matches!(&facts[..], [Observation::Input { stage: InputStage::Discarded, .. }, Observation::Reconciled { idle: true, .. }]), "{facts:?}");
         // Uncertain: the process died with the prompt held; nothing is decided about the input here,
         // and the next process's session forgets the turn.
         let mut uncertain = session();
@@ -606,6 +662,7 @@ mod tests {
         assert!(uncertain.prompt.is_none());
     }
 
+    // spec: antigravity/turns/prompt-of-a-dead-process [unit]
     #[test]
     fn a_prompt_answered_after_the_process_died_is_the_last_host_s() {
         let mut state = session();
@@ -615,21 +672,25 @@ mod tests {
         let mut other = session();
         sent(&mut other);
         let mut facts = vec![];
-        assert!(fold(&batch(), &mut other, "alondra/promptEnded", &json!({"sessionId": "session-1", "turnId": "alondra:9", "stopReason": "end_turn"}), &mut facts, &mut vec![], input).is_err(), "the answer of another prompt while one is open");
+        let answered = fold(&batch(), &mut other, "alondra/promptEnded", &json!({"sessionId": "session-1", "turnId": "alondra:9", "stopReason": "end_turn"}), &mut facts, &mut vec![], input);
+        assert!(matches!(answered, Err(AdapterError::InvalidObservation)), "the answer of another prompt while one is open: {answered:?}");
     }
 
+    // spec: antigravity/turns/turn-agy-opens-by-itself [unit]
     #[test]
     fn a_turn_agy_opens_by_itself_ends_when_its_model_call_reports_usage() {
         let mut state = session();
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Scheduled check"}}))), ["TurnUnprompted"]);
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Checked"}}))), ["ModelAnswered"]);
-        assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "usage_update", "used": 900, "size": 1048576}))), ["TurnEnded", "Reconciled"]);
+        let facts = observed(&mut state, "session/update", update(json!({"sessionUpdate": "usage_update", "used": 900, "size": 1048576})));
+        assert!(matches!(&facts[..], [Observation::TurnEnded { .. }, Observation::Reconciled { idle: true, .. }]), "{facts:?}");
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Again"}}))), ["TurnUnprompted", "ModelAnswered"]);
         assert_eq!(step(&mut state, "alondra/promptSent", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7"})), ["TurnEnded", "Reconciled", "InputAccepted"], "a prompt of Alondra's closes it");
     }
 
     /// No pull request is taken from a command's text or output; a closed one only tells the
     /// task to read its pull requests again.
+    // spec: antigravity/turns/pull-requests-only-from-a-successful-close [unit]
     #[test]
     fn no_pull_request_is_taken_from_a_commands_text_or_output() {
         let finished = |command: &str, exit: i64, output: &str| {
@@ -640,18 +701,22 @@ mod tests {
             let mut context = vec![];
             fold(&batch(), &mut state, "session/update", &update(json!({"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "kind": "execute", "status": "completed",
                 "rawInput": {"CommandLine": command}, "rawOutput": {"output": output, "exit_code": exit}})), &mut facts, &mut context, input).unwrap();
-            assert_eq!(context.len(), usize::from(!output.is_empty()), "the command's output is context of the task");
+            let expected = if output.is_empty() { vec![] } else { vec![(ContextSource::ToolResult, output, Some(exit))] };
+            let held: Vec<_> = context.iter().map(|item| (item.source, item.content.as_str(), item.exit_code)).collect();
+            assert_eq!(held, expected, "the command's output is context of the task");
             facts
         };
         let output = "Command output:\nhttps://github.com/acme/storefront/pull/6\n";
         let plain = finished("make test", 0, output);
+        assert!(!plain.contains(&Observation::PullRequestsChanged), "a command's output naming a pull request changes none");
         for command in ["gh pr create --fill", "make test && gh pr create --fill", "gh pr view 6"] {
             assert_eq!(finished(command, 0, output), plain, "{command}");
         }
         assert!(finished("gh pr close 6", 0, "").contains(&Observation::PullRequestsChanged));
-        assert!(!finished("gh pr close 6", 1, "").contains(&Observation::PullRequestsChanged), "a failed close changed nothing");
+        assert!(!finished("gh pr close 6", 1, output).contains(&Observation::PullRequestsChanged), "a failed close changed nothing");
     }
 
+    // spec: antigravity/turns/updates-of-another-session-ignored [unit]
     #[test]
     fn updates_of_another_session_are_not_this_task_s() {
         let mut state = session();
@@ -665,6 +730,7 @@ mod tests {
         assert!(!of_this_session(&state, &chunk(json!("session-1"))), "nothing is routed before a session opens");
     }
 
+    // spec: antigravity/turns/reconciled-work-is-antigravitys [unit]
     #[test]
     fn a_reconciled_antigravity_work_is_noticed_as_antigravity_s() {
         let named = |work: &str| alondra_provider_contract::reconciled_continuation(&alondra_foundation::WorkId::new(work).unwrap()).as_str().to_owned();

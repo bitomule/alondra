@@ -10,12 +10,13 @@ use alondra_engine_ports::Runtime as _;
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
-use crate::branch_refresh_flow::{bring_up_to_date, hand_back_expired, observe_status, recorded};
+use crate::branch_refresh_flow::{Restack, bring_up_to_date, hand_back_expired, observe_status, recorded, restack_onto};
 use alondra_engine_ports::branch_refresh::Outcome;
 use crate::domain_github::{GhFailure, execute_system, pr_url};
 use crate::pr_identity::{identify, read_start};
 use alondra_engine_ports::Runtime;
-use alondra_domain_model::{
+use alondra_engine_ports::github_limit::{Origin, counted_as};
+use alondra_domain_model::{MergeNote, 
     AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
     MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Scope, clip,
 };
@@ -121,6 +122,39 @@ pub async fn draft_refusal(state: &DomainState, targets: &[DeliveryTarget], gith
     None
 }
 
+/// Whether a stacked pull request can go on to merge this round.
+enum Ready {
+    Continue(Status),
+    Stop(Step),
+}
+
+const WAIT: Ready = Ready::Stop(Step::Wait);
+
+/// Whether a pull request `pr` may be built on has merged, read without asking GitHub anything.
+fn something_merged_below(state: &DomainState, pr: &PullRequest) -> bool {
+    let upstream = state.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref()).map(|stack| state.surviving_pr(&stack.pr_id));
+    state.pull_requests.values().any(|other| other.id != pr.id && other.state == PrState::Merged && (other.task_id == pr.task_id || upstream == Some(&other.id)))
+}
+
+/// The open pull requests of final deliveries the user has not decided on nor sent back.
+fn undecided(state: &DomainState) -> Vec<(InteractionId, PullRequest, String)> {
+    let mut undecided = vec![];
+    for task in state.tasks.values().filter(|task| !task.over()) {
+        let Some(p) = task.final_presentation.as_ref().and_then(|p| state.interactions.get(p)) else { continue };
+        let InteractionPayload::Delivery { targets, acceptance, .. } = &p.payload else { continue };
+        if acceptance.as_ref().is_some_and(|acceptance| acceptance.valid) || state.handed_back(p).is_some() {
+            continue;
+        }
+        for target in targets {
+            let DeliveryTarget::PullRequest { pr_id, head } = target else { continue };
+            if let Some(pr) = state.pull_requests.get(pr_id).filter(|pr| pr.is_tracked() && pr.state == PrState::Open && &pr.head == head) {
+                undecided.push((p.id.clone(), pr.clone(), head.clone()));
+            }
+        }
+    }
+    undecided
+}
+
 enum Step {
     Wait,
     /// A merge GitHub failed transiently, tried again once its backoff is over rather than after the poll.
@@ -170,6 +204,8 @@ pub struct Merger {
     pressed: BTreeMap<PrId, AuthorizationId>,
     /// PRs whose merge past their required checks GitHub refused: they wait for the checks.
     bypass_refused: BTreeSet<PrId>,
+    /// The head of each undecided pull request that needs no replay.
+    replayed_at: BTreeMap<PrId, String>,
 }
 
 impl Default for Merger {
@@ -182,13 +218,13 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new() }
+            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), replayed_at: BTreeMap::new() }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
     pub async fn merge_due(&mut self, domain: &dyn Runtime, github: &impl PrMerger) -> Result<bool> {
-        let mut waiting = false;
         let due = due(&*domain.state());
+        let mut waiting = self.replay_undecided(domain, github, &due).await?;
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
         self.forget_all_but(domain, &open);
         for item in due {
@@ -229,78 +265,132 @@ impl Merger {
         self.transient.values().filter(|retry| retry.at > now).map(|retry| retry.at - now).fold(self.poll, Duration::min)
     }
 
-    async fn retarget_stack(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Option<Status>> {
+    async fn retarget_stack(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Ready> {
         let state = domain.state();
         let Some(stack) = state.tasks.get(&item.pr.task_id).and_then(|task| task.stack.as_ref()).cloned() else {
             return self.retarget_sibling(domain, github, item, key, status).await;
         };
-        if state.stack_ready(&state.tasks[&item.pr.task_id]).is_err() { return Ok(None); }
-        let Some(upstream) = state.pull_requests.get(state.surviving_pr(&stack.pr_id)).filter(|upstream| upstream.is_tracked()) else { return Ok(None) };
-        if !upstream.same_repository_as(&item.pr) { return Ok(None); }
+        if state.stack_ready(&state.tasks[&item.pr.task_id]).is_err() { return Ok(WAIT); }
+        let Some(upstream) = state.pull_requests.get(state.surviving_pr(&stack.pr_id)).filter(|upstream| upstream.is_tracked()) else { return Ok(WAIT) };
+        if !upstream.same_repository_as(&item.pr) { return Ok(WAIT); }
         let started = read_start();
         let remote = match github.status(upstream).await {
             Ok(remote) => remote,
-            Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(None); }
+            Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(WAIT); }
         };
-        let Some((upstream, _)) = identify(domain, upstream, &upstream.repository, started, Ok((remote.identity.as_ref(), &remote.head)))? else { return Ok(None) };
+        let Some((upstream, _)) = identify(domain, upstream, &upstream.repository, started, Ok((remote.identity.as_ref(), &remote.head)))? else { return Ok(WAIT) };
         let upstream = &upstream;
-        if remote.state != PrState::Merged || remote.head != stack.head { return Ok(None); }
+        if remote.state == PrState::Open && status.merge_state == MergeState::Conflicting {
+            let update = domain.state().branch_update;
+            hand_back(domain, item, &format!("it has conflicts with {base}: {how}", base = status.base, how = update.summary(&status.base)))?;
+            return Ok(Ready::Stop(Step::Settled));
+        }
+        if remote.state != PrState::Merged || remote.head != stack.head { return Ok(WAIT); }
         let default = match github.default_branch(&item.pr).await {
             Ok(base) => base,
-            Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(None); }
+            Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(WAIT); }
         };
-        if remote.base != default { return Ok(None); }
+        if remote.base != default { return Ok(WAIT); }
         record_merged(domain, upstream, &remote)?;
-        let mut current = match github.status(&item.pr).await {
+        let current = match github.status(&item.pr).await {
             Ok(current) => current,
-            Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(None); }
+            Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(WAIT); }
         };
-        if !observe_status(domain, &item.pr.id, &current)? { return Ok(None); }
-        if current.state != PrState::Open || current.head != item.head || current.base != status.base { return Ok(None); }
+        if !observe_status(domain, &item.pr.id, &current)? { return Ok(WAIT); }
+        if current.state != PrState::Open || current.head != item.head || current.base != status.base { return Ok(WAIT); }
         let state = domain.state();
         if state.tasks.get(&item.pr.task_id).and_then(|task| task.stack.as_ref()) != Some(&stack)
             || !due(&state).iter().any(|now| now.pr.id == item.pr.id && now.head == item.head
                 && now.presentation == item.presentation && now.authorization == item.authorization)
-        { return Ok(None); }
+        { return Ok(WAIT); }
+        if current.state != PrState::Open || current.head != item.head {
+            return Ok(WAIT);
+        }
+        if let Some(step) = self.replayed(domain, github, item, key, &current, &default).await? {
+            return Ok(Ready::Stop(step));
+        }
         if current.base != default {
             return self.move_onto(domain, github, item, key, &default).await;
         }
-        Ok((current.state == PrState::Open && current.head == item.head).then_some(current))
+        Ok(Ready::Continue(current))
     }
 
     /// A pull request opened on the branch of another pull request of its own task, with no stack declared:
     /// it waits until that one is merged, then moves onto the default branch before it merges.
-    async fn retarget_sibling(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Option<Status>> {
+    async fn retarget_sibling(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Ready> {
         let state = domain.state();
         let siblings: Vec<_> = state.pull_requests.values().filter(|other| other.id != item.pr.id && other.task_id == item.pr.task_id
             && other.is_tracked() && other.same_repository_as(&item.pr)).cloned().collect();
-        if siblings.is_empty() { return Ok(Some(status)); }
+        if siblings.is_empty() { return Ok(Ready::Continue(status)); }
         let default = match github.default_branch(&item.pr).await {
             Ok(base) => base,
-            Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(None); }
+            Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(WAIT); }
         };
-        if status.base == default { return Ok(Some(status)); }
+        if status.base == default {
+            return Ok(match self.replayed(domain, github, item, key, &status, &default).await? {
+                Some(step) => Ready::Stop(step),
+                None => Ready::Continue(status),
+            });
+        }
         for sibling in &siblings {
             let started = read_start();
             let remote = match github.status(sibling).await {
                 Ok(remote) => remote,
-                Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(None); }
+                Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(WAIT); }
             };
             let Some((sibling, _)) = identify(domain, sibling, &sibling.repository, started, Ok((remote.identity.as_ref(), &remote.head)))? else { continue };
             let sibling = &sibling;
             if remote.head_ref != status.base { continue; }
             match remote.state {
-                PrState::Open => return Ok(None),
-                PrState::Closed => return Ok(Some(status)),
-                PrState::Merged if remote.base != default => return Ok(None),
+                PrState::Open => return Ok(WAIT),
+                PrState::Closed => return Ok(Ready::Continue(status)),
+                PrState::Merged if remote.base != default => return Ok(WAIT),
                 PrState::Merged => record_merged(domain, sibling, &remote)?,
+            }
+            if let Some(step) = self.replayed(domain, github, item, key, &status, &default).await? {
+                return Ok(Ready::Stop(step));
             }
             return self.move_onto(domain, github, item, key, &default).await;
         }
-        Ok(Some(status))
+        Ok(Ready::Continue(status))
     }
 
-    async fn move_onto(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, default: &str) -> Result<Option<Status>> {
+    /// Replays a pull request whose lower one merged before its base moves; `None` when there was
+    /// nothing to replay or it could not be done.
+    async fn replayed(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: &Status, default: &str) -> Result<Option<Step>> {
+        let outcome = restack_onto(domain, github, &item.pr, status, default).await?;
+        if matches!(outcome, Restack::Done(Outcome::Current { .. } | Outcome::Expired { .. }) | Restack::Conflicts(_))
+            && status.base != default
+            && matches!(self.move_base(domain, github, item, key, default).await?, None)
+        {
+            return Ok(Some(Step::Wait));
+        }
+        match outcome {
+            Restack::NotStacked => Ok(None),
+            Restack::Done(Outcome::Declined(reason)) => {
+                log!("{} is not replayed onto {default}: {reason}", item.pr.id);
+                Ok(None)
+            }
+            Restack::Done(Outcome::Pending) => Ok(Some(Step::Wait)),
+            Restack::Done(Outcome::Current { head }) => {
+                log!("{} was replayed onto {default} at {head}", item.pr.id);
+                Ok(Some(Step::Retry))
+            }
+            Restack::Done(Outcome::Expired { head, what }) => {
+                hand_back_expired(domain, &item.pr.id, &head, &what)?;
+                Ok(Some(Step::Settled))
+            }
+            Restack::Conflicts(files) => {
+                let below = domain.state().merged_below(&item.pr, default);
+                let own = below.first().map(|below| format!(" Keep only your own commits: git rebase --onto origin/{default} {below}.")).unwrap_or_default();
+                let update = domain.state().branch_update;
+                hand_back(domain, item, &format!("it has conflicts with {default} in {}: {}{own}", files.join(", "), update.summary(default)))?;
+                Ok(Some(Step::Settled))
+            }
+        }
+    }
+
+    async fn move_base(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, default: &str) -> Result<Option<Status>> {
         if let Err(error) = github.retarget(&item.pr, key, default).await {
             self.troubled(domain, &item.pr, &error);
             return Ok(None);
@@ -310,21 +400,78 @@ impl Merger {
             Err(error) => { self.troubled(domain, &item.pr, &error); return Ok(None); }
         };
         if !observe_status(domain, &item.pr.id, &current)? { return Ok(None); }
-        Ok((current.state == PrState::Open && current.head == item.head && current.base == default).then_some(current))
+        Ok((current.base == default).then_some(current))
+    }
+
+    async fn move_onto(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, default: &str) -> Result<Ready> {
+        Ok(match self.move_base(domain, github, item, key, default).await? {
+            Some(current) if current.state == PrState::Open && current.head == item.head => Ready::Continue(current),
+            _ => WAIT,
+        })
+    }
+
+    /// A delivered pull request the user has not decided on is replayed too once the one below it
+    /// merged, so that it stays theirs to decide without a conflict.
+    async fn replay_undecided(&mut self, domain: &dyn Runtime, github: &impl PrMerger, due: &[Due]) -> Result<bool> {
+        let state = domain.state();
+        let mut waiting = false;
+        for (presentation, pr, head) in undecided(&state) {
+            if due.iter().any(|item| item.pr.id == pr.id) || self.replayed_at.get(&pr.id) == Some(&head) || !something_merged_below(&state, &pr) {
+                continue;
+            }
+            let Ok(default) = github.default_branch(&pr).await else { continue };
+            if domain.state().merged_below(&pr, &default).is_empty() {
+                continue;
+            }
+            let Ok(status) = github.status(&pr).await else { continue };
+            let Some((_, key)) = identify(domain, &pr, &pr.repository, read_start(), Ok((status.identity.as_ref(), &status.head)))? else { continue };
+            if status.state != PrState::Open || (status.head != pr.head && domain.state().live_refresh(&pr.id).is_none()) {
+                continue;
+            }
+            let item = Due { presentation, targets: vec![], head: head.clone(), method: MergeMethod::Squash, authorization: None, pr: pr.clone() };
+            let outcome = restack_onto(domain, github, &pr, &status, &default).await?;
+            if matches!(outcome, Restack::Done(Outcome::Pending)) {
+                waiting = true;
+                continue;
+            }
+            let replayed = matches!(outcome, Restack::Done(Outcome::Current { .. } | Outcome::Expired { .. }) | Restack::Conflicts(_));
+            if (replayed || matches!(outcome, Restack::NotStacked)) && status.base != default && self.move_base(domain, github, &item, &key, &default).await?.is_none() {
+                waiting = true;
+                continue;
+            }
+            match outcome {
+                Restack::Done(Outcome::Expired { head, what }) => hand_back_expired(domain, &pr.id, &head, &what)?,
+                Restack::Done(Outcome::Current { .. }) => {}
+                _ => {
+                    self.replayed_at.insert(pr.id.clone(), head);
+                }
+            }
+        }
+        Ok(waiting)
     }
 
     async fn step(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due) -> Result<Step> {
         let started = read_start();
-        let status = match github.status(&item.pr).await {
+        let (status, over_rest) = match github.status(&item.pr).await {
             Ok(status) => {
                 self.recovered(domain, &item.pr);
-                status
+                (status, false)
             }
-            Err(reason) => {
-                identify(domain, &item.pr, &item.pr.repository, started, Err(&reason))?;
-                self.troubled(domain, &item.pr, &reason);
-                return Ok(Step::Wait);
-            }
+            Err(reason) => match reason.rate_limited().then(|| github.status_over_rest(&item.pr)) {
+                Some(read) => match read.await.ok().flatten() {
+                    Some(status) => (status, true),
+                    None => {
+                        identify(domain, &item.pr, &item.pr.repository, started, Err(&reason))?;
+                        self.troubled(domain, &item.pr, &reason);
+                        return Ok(Step::Wait);
+                    }
+                },
+                None => {
+                    identify(domain, &item.pr, &item.pr.repository, started, Err(&reason))?;
+                    self.troubled(domain, &item.pr, &reason);
+                    return Ok(Step::Wait);
+                }
+            },
         };
         let Some((checked, key)) = identify(domain, &item.pr, &item.pr.repository, started, Ok((status.identity.as_ref(), &status.head)))? else {
             log!("{} did not answer as the pull request Alondra was asked to merge: nothing is changed on it", item.pr.id);
@@ -348,7 +495,10 @@ impl Merger {
             }
             PrState::Open => {}
         }
-        let Some(status) = self.retarget_stack(domain, github, item, key, status).await? else { return Ok(Step::Wait) };
+        let status = match self.retarget_stack(domain, github, item, key, status).await? {
+            Ready::Continue(status) => status,
+            Ready::Stop(step) => return Ok(step),
+        };
         if self.queued.contains(&pr.id) {
             return match github.in_queue(pr).await {
                 Ok(true) => Ok(Step::Wait),
@@ -370,6 +520,11 @@ impl Merger {
                     }
                 },
                 Err(reason) => {
+                    if reason.rate_limited() && let Some(now) = github.status_over_rest(pr).await.ok().flatten().filter(|now| now.state == PrState::Merged) {
+                        record_merged(domain, pr, &now)?;
+                        self.forget(domain, &pr.id);
+                        return Ok(Step::Settled);
+                    }
                     self.troubled(domain, pr, &reason);
                     Ok(Step::Wait)
                 }
@@ -428,8 +583,25 @@ impl Merger {
             Checks::None | Checks::Passed => self.clear_action(domain, pr),
         }
         if status.review_required && status.merge_state != MergeState::Clean {
-            self.ask_review(domain, pr);
-            return Ok(Step::Wait);
+            if !self.authorized_bypass(domain, item) {
+                self.ask_review(domain, pr);
+                return Ok(Step::Wait);
+            }
+            match github.verdict(pr).await {
+                Ok(MergeVerdict::Mergeable { notes }) if notes.contains(&MergeNote::ReviewBypassed) => bypass = true,
+                Ok(MergeVerdict::Blocked { blockers }) if !blockers.iter().any(review_blocks) => {
+                    self.clear_review(domain, pr);
+                    return Ok(Step::Wait);
+                }
+                Ok(_) => {
+                    self.ask_review(domain, pr);
+                    return Ok(Step::Wait);
+                }
+                Err(reason) => {
+                    log!("cannot tell whether {} may merge without its review: {reason}", pr.id);
+                    return Ok(Step::Wait);
+                }
+            }
         }
         self.clear_review(domain, pr);
         let authorization = match &item.authorization {
@@ -458,9 +630,12 @@ impl Merger {
         if !still_due(&*domain.state(), item, &authorization) {
             return Ok(Step::Settled);
         }
-        let marked = match github.is_draft(pr).await {
-            Ok(false) => Ok(()),
-            Ok(true) | Err(_) => github.ready(pr, key).await,
+        let marked = match over_rest {
+            true => Ok(()),
+            false => match github.is_draft(pr).await {
+                Ok(false) => Ok(()),
+                Ok(true) | Err(_) => github.ready(pr, key).await,
+            },
         };
         if let Err(failure) = marked {
             return self.not_ready(domain, item, &failure);
@@ -482,6 +657,9 @@ impl Merger {
         if !still_due(&*domain.state(), item, &authorization) { return Ok(Step::Settled); }
         let merged = if bypass {
             github.merge_bypassing(pr, key, &item.head, item.method).await
+        } else if over_rest {
+            let Some(merged) = github.merge_over_rest(pr, &item.head, item.method).await.ok().flatten() else { return Ok(Step::Wait) };
+            merged
         } else {
             github.merge(pr, key, &item.head, item.method).await
         };
@@ -491,13 +669,13 @@ impl Merger {
                 if let Some(Trouble { card: Some(card), .. }) = self.merge_trouble.remove(&pr.id) {
                     let _ = domain.withdraw_problem(&card);
                 }
-                let past = if bypass { ", past its required checks" } else { "" };
+                let past = if bypass { ", past its rules" } else { "" };
                 log!("asked GitHub to merge {} at {}{past}", pr_url(&pr.host, &pr.repository, pr.number), item.head);
                 self.confirm(domain, github, pr).await
             }
             Err(failure) => {
                 if bypass {
-                    log!("GitHub refused to merge {} past its required checks, waiting for them: {failure}", pr.id);
+                    log!("GitHub refused to merge {} past its rules, waiting for them: {failure}", pr.id);
                     self.bypass_refused.insert(pr.id.clone());
                 }
                 self.merge_failed(domain, github, item, &failure).await
@@ -505,14 +683,18 @@ impl Merger {
         }
     }
 
+    /// The user authorized the merge and GitHub has not refused a bypass of it. An auto-merge
+    /// never goes past a rule.
+    fn authorized_bypass(&self, domain: &dyn Runtime, item: &Due) -> bool {
+        let by_user = item.authorization.as_ref()
+            .is_some_and(|authorization| domain.state().merge_authorizations.get(authorization).is_some_and(|a| a.user_id != Feedback::ALONDRA));
+        by_user && !self.bypass_refused.contains(&item.pr.id)
+    }
+
     /// The user authorized the merge and every required check still missing is one GitHub lets
     /// the signed-in account bypass. An auto-merge always waits for its checks.
     async fn may_bypass(&self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, base: &str, missing: &[String]) -> Result<bool> {
-        let by_user = match &item.authorization {
-            Some(authorization) => domain.state().merge_authorizations.get(authorization).is_some_and(|a| a.user_id != Feedback::ALONDRA),
-            None => false,
-        };
-        if !by_user || self.bypass_refused.contains(&item.pr.id) {
+        if !self.authorized_bypass(domain, item) {
             return Ok(false);
         }
         match github.bypassable_checks(&item.pr, base).await {
@@ -645,7 +827,11 @@ impl Merger {
     /// After `gh pr merge`, only GitHub saying MERGED records the merge; otherwise the PR waits
     /// in GitHub's merge queue.
     async fn confirm(&mut self, domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest) -> Result<Step> {
-        match github.status(pr).await {
+        let status = match github.status(pr).await {
+            Err(reason) if reason.rate_limited() => github.status_over_rest(pr).await.ok().flatten().ok_or(reason),
+            read => read,
+        };
+        match status {
             Ok(status) if status.state == PrState::Merged => {
                 record_merged(domain, pr, &status)?;
                 Ok(Step::Settled)
@@ -708,6 +894,12 @@ impl Merger {
         for pr in known.difference(due) {
             self.forget(domain, pr);
         }
+    }
+
+    /// The tries of merging `pr` that failed, and the failed reads counted toward its card.
+    #[cfg(test)]
+    pub(crate) fn spent(&self, pr: &PrId) -> (u32, u32) {
+        (self.transient.get(pr).map_or(0, |retry| retry.failures), self.trouble.get(pr).map_or(0, |trouble| trouble.count))
     }
 
     pub fn tracked(&self) -> usize {
@@ -793,6 +985,10 @@ impl Merger {
     }
 }
 
+fn review_blocks(blocker: &MergeBlocker) -> bool {
+    matches!(blocker, MergeBlocker::ReviewRequired | MergeBlocker::ReviewRequiredOfAdmins | MergeBlocker::ReviewRequiredByRuleset { .. })
+}
+
 fn record_merged(domain: &dyn Runtime, pr: &PullRequest, status: &Status) -> Result<()> {
     log!("{} is merged at {}", pr_url(&pr.host, &pr.repository, pr.number), status.head);
     recorded(execute_system(domain, Command::ObservePrState {
@@ -825,7 +1021,12 @@ fn next_backoff(backoff: Duration) -> Duration {
     (backoff * 2).min(LAST_BACKOFF)
 }
 
-pub async fn run(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, mut merger: Merger) {
+/// The merger, its calls to GitHub counted as its own.
+pub async fn run(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, merger: Merger) {
+    counted_as(Origin::Merger, merge(domain, github, merger)).await
+}
+
+async fn merge(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, mut merger: Merger) {
     let mut changed = domain.subscribe();
     let mut backoff = FIRST_BACKOFF;
     loop {
@@ -886,6 +1087,8 @@ pub struct FakeGithub {
     pub after_retarget: std::sync::Mutex<BTreeMap<u64, Status>>,
     pub on_draft: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_default: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// What REST says of a PR while GraphQL is held; unlisted PRs cannot be read over REST.
+    pub rest_statuses: std::sync::Mutex<BTreeMap<u64, Status>>,
 }
 
 impl FakeGithub {
@@ -895,7 +1098,7 @@ impl FakeGithub {
             drafts: Default::default(), readies: Default::default(), calls: Default::default(),
             required: Default::default(), bypassable: Default::default(), verdicts: Default::default(), refused_as: Default::default(), merged_anyway: Default::default(),
             no_access: Default::default(), default_base: std::sync::Mutex::new("main".into()),
-            retargets: Default::default(), after_retarget: Default::default(), on_draft: Default::default(), on_default: Default::default() }
+            retargets: Default::default(), after_retarget: Default::default(), on_draft: Default::default(), on_default: Default::default(), rest_statuses: Default::default() }
     }
     pub fn open(&self, number: u64, head: &str, checks: Checks) {
         self.statuses.lock_or_recover("a test's fixture").insert(number, Ok(Status { state: PrState::Open, head: head.into(), head_ref: String::new(), base: "main".into(), checks,
@@ -987,6 +1190,24 @@ impl PrMerger for FakeGithub {
                 status
             });
         Box::pin(async move { status })
+    }
+    fn status_over_rest<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Option<Status>> {
+        let status = self.rest_statuses.lock_or_recover("a test's fixture").get(&pr.number).cloned().map(|mut status| {
+            status.identity.get_or_insert_with(|| crate::domain_github::ReadIdentity { key: fake_key(pr.number),
+                locator: alondra_domain_model::ProviderLocator(format!("PR_{}", pr.number)), repository: pr.repository.clone(), head_ref: status.head_ref.clone() });
+            status
+        });
+        Box::pin(async move { Ok(status) })
+    }
+    fn merge_over_rest<'a>(&'a self, pr: &'a PullRequest, head: &'a str, method: MergeMethod) -> Pending<'a, Option<Result<(), GhFailure>>> {
+        let mut rest = self.rest_statuses.lock_or_recover("a test's fixture");
+        let merged = rest.get_mut(&pr.number).map(|status| {
+            status.state = PrState::Merged;
+            self.merged.lock_or_recover("a test's fixture").push((pr.number, head.to_owned(), method));
+            self.calls.lock_or_recover("a test's fixture").push(format!("merge {} over REST", pr.number));
+            Ok(())
+        });
+        Box::pin(async move { Ok(merged) })
     }
     fn merge<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
         self.fake_merge(pr, expected, head, method, format!("merge {}", pr.number))

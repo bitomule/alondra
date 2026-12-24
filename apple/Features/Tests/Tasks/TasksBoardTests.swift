@@ -1,3 +1,4 @@
+// implements: task-lists
 import AlondraContract
 import AlondraFeatures
 import Foundation
@@ -51,8 +52,9 @@ final class TasksBoardTests: XCTestCase {
     func testAFinishedRequestOpensItsLastTaskAndOneWithoutTasksOpensNothing() throws {
         let board = TasksBoard(document: try Samples.document("tasks-populated"))
 
-        XCTAssertEqual(board.finished.requests.map(\.link), [.view(key: "task:t-5"), nil])
-        XCTAssertEqual(board.finished.requests.map(\.tasks.isEmpty), [false, true])
+        XCTAssertEqual(board.finished.requests.map(\.link), [.view(key: "task:t-5"), .view(key: "task:t-6")])
+        XCTAssertEqual(board.finished.requests.map(\.tasks.isEmpty), [false, false])
+        XCTAssertEqual(board.cancelled.requests.map(\.link), [nil])
     }
 
     func testCompletedWorkIsFoldedUnderItsCountWithTheNextPageKey() throws {
@@ -62,8 +64,17 @@ final class TasksBoardTests: XCTestCase {
         XCTAssertEqual(board.finished.requests.map(\.id), ["r-3", "r-4"])
         XCTAssertEqual(board.finished.more?.key, "tasks?section=finished&after=20")
         XCTAssertEqual(board.finished.more?.remaining, 7)
-        XCTAssertEqual(board.finished.title, "Completed")
-        XCTAssertTrue(try XCTUnwrap(board.finished.requests.last).tasks.isEmpty, "a withdrawn request has no tasks")
+        XCTAssertEqual(board.finished.title, "Delivered")
+    }
+
+    func testCancelledWorkIsAFoldOfItsOwnWithItsPages() throws {
+        let board = TasksBoard(document: try Samples.document("tasks-populated"))
+
+        XCTAssertEqual(board.cancelled.title, "Cancelled")
+        XCTAssertEqual(board.cancelled.count, 3)
+        XCTAssertTrue(try XCTUnwrap(board.cancelled.requests.first).tasks.isEmpty, "a withdrawn request has no tasks")
+        XCTAssertEqual(board.cancelled.more?.key, "tasks?section=cancelled&after=0")
+        XCTAssertEqual(board.folds.map(\.id), ["active", "finished", "cancelled"])
     }
 
     func testTheEntryToScheduledTasksAndClearCompletedComeFromTheirSections() throws {
@@ -86,15 +97,15 @@ final class TasksBoardTests: XCTestCase {
 
         let daemons = TasksBoard(document: try Fixtures.document("tasks-ios"))
         XCTAssertEqual(daemons.clearCompleted?.command, "clear_completed", "the daemon offers it in the Completed header")
-        XCTAssertEqual(daemons.finished.title, "Completed")
+        XCTAssertEqual(daemons.finished.title, "Delivered")
         XCTAssertEqual(daemons.schedules?.count, 0, "the daemon sends no count when nothing is scheduled")
-        XCTAssertEqual(daemons.active.requests.count, 10)
-        XCTAssertEqual(daemons.active.count, 9, "the active work is counted in tasks, not the request still being split")
+        XCTAssertEqual(daemons.active.requests.count, 9)
+        XCTAssertEqual(daemons.active.count, 9)
     }
 
     func testAScheduledRunInProgressIsAnActiveRequestMarkedScheduled() throws {
         let board = TasksBoard(document: try Fixtures.document("tasks-ios"))
-        XCTAssertEqual(board.active.blocks.map(\.id), ["block:for-you", "block:working", "block:paused", "block:waiting"])
+        XCTAssertEqual(board.active.blocks.map(\.id), ["block:inbox", "block:working", "block:queued"])
         let request = try XCTUnwrap(board.active.requests.first { $0.id == "t-scheduled-lumo" })
         let task = try XCTUnwrap(request.tasks.first)
 
@@ -115,17 +126,17 @@ final class TasksBoardTests: XCTestCase {
     func testTheActiveWorkComesInBlocksByWhatEachTaskIsDoing() throws {
         let board = TasksBoard(document: try Fixtures.document("tasks-ios"))
 
-        XCTAssertEqual(board.active.blocks.map(\.title), ["Waiting for you", "Working", "Paused", "Waiting"])
-        XCTAssertEqual(board.active.blocks.map(\.count), [1, 2, 1, 5], "a block counts its tasks, the ones that wait for another too")
-        XCTAssertEqual(board.active.blocks.map(\.isCompact), [false, false, false, true], "only waiting work reads as short lines")
+        XCTAssertEqual(board.active.blocks.map(\.title), ["Inbox", "Working", "Queued"])
+        XCTAssertEqual(board.active.blocks.map(\.count), [1, 2, 6], "a block counts its tasks, the ones that wait for another too")
+        XCTAssertEqual(board.active.blocks.map(\.isCompact), [false, false, true], "only queued work reads as short lines")
         let forYou = try XCTUnwrap(board.active.blocks.first)
         XCTAssertEqual(forYou.requests.flatMap(\.tasks).filter { $0.depth == 0 }.map(\.state), ["Needs you"],
                        "only a task with a card waiting for you is For you")
     }
 
-    func testATaskThatWaitsForAnotherIsInWaitingSayingWhatItWaitsFor() throws {
+    func testATaskThatWaitsForAnotherIsQueuedSayingWhatItWaitsFor() throws {
         let board = TasksBoard(document: try Fixtures.document("tasks-ios"))
-        let waiting = try XCTUnwrap(board.active.blocks.first { $0.id == "block:waiting" })
+        let waiting = try XCTUnwrap(board.active.blocks.first { $0.id == "block:queued" })
         let task = try XCTUnwrap(waiting.requests.flatMap(\.tasks).first { $0.id == "t-badge-decrement" })
 
         XCTAssertEqual(task.activity, "Waits for “Restore the native review experience” · Badge accuracy")
@@ -134,10 +145,10 @@ final class TasksBoardTests: XCTestCase {
                       "no «waits for» rows and no «from:» lines")
     }
 
-    func testTheWaitingBlockSaysOnceWhatHoldsNewStarts() throws {
+    func testTheQueuedBlockSaysOnceWhatHoldsNewStarts() throws {
         let board = TasksBoard(document: try Fixtures.document("tasks-ios-es"))
 
-        XCTAssertEqual(board.active.blocks.map(\.note), [nil, nil, nil, "Los arranques nuevos esperan: el Mac va justo de memoria"])
+        XCTAssertEqual(board.active.blocks.map(\.note), [nil, nil, "Los arranques nuevos esperan: el Mac va justo de memoria"])
     }
 
     func testTheTasksOfAnUntitledRequestWithSeveralTasksStandLooseWithoutAHeader() throws {
@@ -148,17 +159,6 @@ final class TasksBoardTests: XCTestCase {
         XCTAssertEqual(loose.map(\.isLoose), [true, true])
         XCTAssertEqual(loose.map { $0.tasks.map(\.title) }, [["Review the schedule editor"], ["Write the release notes"]])
         XCTAssertEqual(loose.map(\.title), ["", ""])
-    }
-
-    func testARequestStillBeingSplitIsNamedByItsFirstSentence() throws {
-        let board = TasksBoard(document: try Fixtures.document("tasks-ios"))
-        let request = try XCTUnwrap(board.active.requests.first { $0.id == "r-new" })
-
-        XCTAssertTrue(request.isLoose, "it reads as one more row of its block, its time inside the row")
-        XCTAssertEqual(request.tasks.map(\.title), ["Import lists from Notes"])
-        XCTAssertEqual(request.tasks.first?.state, "Preparing its tasks")
-        XCTAssertNotNil(request.tasks.first?.activityAt)
-        XCTAssertNil(request.tasks.first?.link)
     }
 
     func testARequestAnsweredWithoutTasksIsNotListed() throws {
@@ -177,9 +177,9 @@ final class TasksBoardTests: XCTestCase {
         XCTAssertTrue(board.finished.requests.isEmpty)
         XCTAssertEqual(board.finished.more?.remaining, UInt32(board.finished.count))
         let live = board.active.requests.filter { $0.id.hasPrefix("t-hf-") }
-        XCTAssertEqual(live.map(\.isLoose), [true, true], "a request whose tasks wait stands loose in Waiting")
-        XCTAssertEqual(live.flatMap(\.tasks).filter { $0.depth == 0 }.map(\.title), ["Photos extension hint after the first blur", "Link the website in app.json"])
-        XCTAssertEqual(live.flatMap(\.tasks).filter { $0.depth == 0 }.map(\.state), ["Paused", "Waiting"])
+        XCTAssertEqual(live.map(\.isLoose), [true, true], "a request whose tasks wait stands loose in Queued")
+        XCTAssertEqual(live.flatMap(\.tasks).filter { $0.depth == 0 }.map(\.title), ["Link the website in app.json", "Photos extension hint after the first blur"])
+        XCTAssertEqual(live.flatMap(\.tasks).filter { $0.depth == 0 }.map(\.state), ["Waiting", "Paused"])
 
         let page = try Fixtures.document("tasks-ios-finished")
         let ended = page.sections.first { $0.id == "finished" }?.items.compactMap { item -> String? in

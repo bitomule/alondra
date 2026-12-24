@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 use super::*;
 
 fn app() -> App {
@@ -29,17 +30,10 @@ fn tasks_search_types_and_pastes_into_the_views_key() {
     let mut app = app();
     app.screen = Screen::Tasks;
     press(&mut app, KeyCode::Char('/'));
-    assert!(app.search.as_ref().is_some_and(|search| search.editing));
+    assert!(app.search.is_some());
     press(&mut app, KeyCode::Char('N'));
     app.on_paste("ode One");
-    assert_eq!(
-        app.view_navigation.last().map(String::as_str),
-        Some("search?q=node+one")
-    );
-    assert!(matches!(
-        app.search.as_ref().map(|search| &search.remote),
-        Some(Remote::Pending)
-    ));
+    assert_eq!(app.asked_views.borrow().last().map(String::as_str), Some("search?q=node+one"));
 }
 
 #[test]
@@ -109,7 +103,7 @@ fn failed_views_feed_marks_cached_status_offline_until_recovery() {
         .unwrap(),
     );
     app.on_msg(Msg::ViewFeed(Err(crate::client::availability::ViewFailure { error: anyhow::anyhow!("offline"), availability: crate::client::availability::Availability::Unavailable })));
-    assert!(app.offline);
+    assert!(app.connection.is_unreachable());
     assert!(app.view_status.is_some());
     let status = app.view_status.clone().unwrap();
     app.on_msg(Msg::ViewFeed(Ok(crate::client::ViewsFeed {
@@ -122,7 +116,7 @@ fn failed_views_feed_marks_cached_status_offline_until_recovery() {
         superseded: false,
         service: None,
     })));
-    assert!(!app.offline);
+    assert!(!app.connection.is_unreachable());
 }
 
 fn http_rejection(status: u16, home: bool) -> (Client, crate::client::availability::ViewFailure) {
@@ -158,15 +152,14 @@ fn http_rejected_feed_keeps_the_tui_connected_and_preserves_cached_status() {
         for status in [401, 403, 404, 409, 422, 500, 503] {
             let (_client, error) = http_rejection(status, false);
             let mut app = app();
-            app.connected = !initially_offline;
-            app.offline = initially_offline;
+            if initially_offline { app.connection.lost(0); } else { app.connection.reached(); }
             app.view_status = Some(serde_json::from_value(json!({
                 "version":"1", "summary":"cached", "badge":0, "counts":[], "gauges":[],
                 "orchestrator":{"text":"Idle","tone":"neutral"}, "update":null
             })).unwrap());
             app.on_msg(Msg::ViewFeed(Err(error)));
-            assert!(!app.offline, "HTTP {status} proves that the daemon answered");
-            assert!(app.connected);
+            assert!(!app.connection.is_unreachable(), "HTTP {status} proves that the daemon answered");
+            assert!(app.connection.is_online());
             assert_eq!(app.view_status.as_ref().unwrap().summary, "cached");
         }
     }
@@ -178,14 +171,13 @@ fn http_rejected_home_keeps_the_tui_connected_and_preserves_cached_view() {
         for status in [401, 403, 404, 409, 422, 500, 503] {
             let (_client, error) = http_rejection(status, true);
             let mut app = app();
-            app.connected = !initially_offline;
-            app.offline = initially_offline;
+            if initially_offline { app.connection.lost(0); } else { app.connection.reached(); }
             app.loaded = true;
             app.home_view = Some(serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap());
             let cached_version = app.home_view.as_ref().unwrap().version.clone();
             app.on_msg(Msg::home(Err(error)));
-            assert!(!app.offline, "HTTP {status} proves that the daemon answered");
-            assert!(app.connected);
+            assert!(!app.connection.is_unreachable(), "HTTP {status} proves that the daemon answered");
+            assert!(app.connection.is_online());
             assert!(app.loaded);
             assert_eq!(app.home_view.as_ref().unwrap().version, cached_version);
         }
@@ -201,8 +193,8 @@ fn a_failed_main_view_is_retried_when_the_feed_recovers() {
         error: anyhow::anyhow!("unavailable"),
         availability: crate::client::availability::Availability::Unavailable,
     })));
-    assert!(app.offline);
-    assert!(!app.connected);
+    assert!(app.connection.is_unreachable());
+    assert!(!app.connection.is_online());
     assert!(app.screen_view_asked.is_none());
     let view: ViewDocument = serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap();
     app.on_msg(Msg::ViewFeed(Ok(crate::client::ViewsFeed {
@@ -210,8 +202,8 @@ fn a_failed_main_view_is_retried_when_the_feed_recovers() {
         cursor: "1".into(), data_epoch: view.data_epoch.clone(), status: view.status.clone(),
         stale: vec![], reset: false, superseded: false, service: None,
     })));
-    assert!(app.connected);
-    assert!(!app.offline);
+    assert!(app.connection.is_online());
+    assert!(!app.connection.is_unreachable());
     assert_eq!(app.spawned.borrow().len(), 2);
     assert_eq!(app.screen_view_asked.as_deref(), Some("home"));
     app.on_msg(Msg::home(Ok(view)));
@@ -242,7 +234,7 @@ fn a_screen_view_asked_for_earlier_never_replaces_a_newer_one_that_arrived_first
         error: anyhow::anyhow!("unavailable"),
         availability: crate::client::availability::Availability::Unavailable,
     })));
-    assert!(!app.offline, "a late failure does not undo the newer answer");
+    assert!(!app.connection.is_unreachable(), "a late failure does not undo the newer answer");
 }
 
 fn direct_mac(id: &str) -> MacTarget {
@@ -275,13 +267,18 @@ fn waiting(id: &str) -> PendingDevice {
     }
 }
 
+fn shown_a_moment_ago(app: &mut App) {
+    app.note_pairing_shown(Instant::now().checked_sub(PAIRING_ARMING).unwrap());
+}
+
 #[test]
-fn p_allows_and_d_denies_the_device_the_prompt_shows() {
+fn shift_y_allows_and_shift_d_denies_the_device_the_prompt_shows() {
     let mut app = app();
     app.on_msg(Msg::PendingDevices(vec![waiting("p-1"), waiting("p-2")]));
-    press(&mut app, KeyCode::Char('p'));
+    shown_a_moment_ago(&mut app);
+    press(&mut app, KeyCode::Char('Y'));
     assert_eq!(app.pairing_prompt().map(|d| d.id.as_str()), Some("p-2"));
-    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char('D'));
     assert_eq!(app.pairing_prompt(), None);
     assert_eq!(
         *app.posted.borrow(),
@@ -301,16 +298,74 @@ fn p_allows_and_d_denies_the_device_the_prompt_shows() {
         chips: vec![],
         form: None,
     });
-    press(&mut app, KeyCode::Char('p'));
-    assert_eq!(app.posted.borrow().len(), 2, "p while typing is a letter");
+    shown_a_moment_ago(&mut app);
+    press(&mut app, KeyCode::Char('Y'));
+    assert_eq!(app.posted.borrow().len(), 2, "Y while typing is a letter");
     assert_eq!(app.pairing_prompt().map(|d| d.id.as_str()), Some("p-3"));
+}
+
+#[test]
+fn the_prompt_says_allow_is_waiting_until_it_answers() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = app();
+    app.on_msg(Msg::PendingDevices(vec![waiting("p-1")]));
+    let fresh = drawn(&mut app, 140, 30);
+    assert!(fresh.contains("[Y] Allow, in a moment · [D] Deny"), "{fresh}");
+    assert!(fresh.contains("Y allow the device, in a moment"), "{fresh}");
+
+    app.pairing_shown = None;
+    shown_a_moment_ago(&mut app);
+    assert!(app.on_timers(), "the prompt is drawn again once Y answers");
+    let armed = drawn(&mut app, 140, 30);
+    assert!(armed.contains("[Y] Allow · [D] Deny") && !armed.contains("in a moment"), "{armed}");
+}
+
+#[test]
+fn allow_answers_only_once_the_prompt_has_been_on_screen_for_a_moment() {
+    let mut app = app();
+    app.on_msg(Msg::PendingDevices(vec![waiting("p-1"), waiting("p-2")]));
+    let shown = Instant::now();
+    assert!(!app.pairing_armed_at(shown + PAIRING_ARMING), "a prompt never drawn is never armed");
+    app.note_pairing_shown(shown);
+    assert!(!app.pairing_armed_at(shown));
+    assert!(!app.pairing_armed_at(shown + Duration::from_millis(1499)));
+    assert!(app.pairing_armed_at(shown + PAIRING_ARMING));
+    app.note_pairing_shown(shown + Duration::from_secs(1));
+    assert!(app.pairing_armed_at(shown + PAIRING_ARMING), "drawing the same prompt again keeps its time");
+
+    let after_the_press = Instant::now() + Duration::from_secs(3600);
+    app.note_pairing_shown(after_the_press);
+    assert!(app.pairing_armed_at(shown + PAIRING_ARMING), "the prompt on screen keeps the time it first showed");
+    app.pairing_shown = None;
+    app.note_pairing_shown(after_the_press);
+    press(&mut app, KeyCode::Char('Y'));
+    assert!(app.posted.borrow().is_empty(), "Y before the moment passes allows nothing");
+    press(&mut app, KeyCode::Char('D'));
+    assert_eq!(app.posted.borrow().len(), 1, "deny never waits");
+    assert_eq!(app.pairing_prompt().map(|d| d.id.as_str()), Some("p-2"));
+    app.note_pairing_shown(shown);
+    assert!(!app.pairing_armed_at(shown + Duration::from_millis(1499)), "the next device starts its own wait");
+
+    app.composer = Some(Composer {
+        target: Target::Form { view: "new_request".into() },
+        input: TextInput::default(),
+        chips: vec![],
+        form: None,
+    });
+    app.note_pairing_shown(shown);
+    assert!(!app.pairing_armed_at(shown + PAIRING_ARMING), "a hidden prompt is not armed");
+    app.composer = None;
+    app.note_pairing_shown(shown + Duration::from_secs(10));
+    assert!(!app.pairing_armed_at(shown + Duration::from_secs(11)), "shown again, it waits again");
+    assert!(app.pairing_armed_at(shown + Duration::from_millis(11_500)));
 }
 
 #[test]
 fn a_failed_answer_brings_the_prompt_back() {
     let mut app = app();
     app.on_msg(Msg::PendingDevices(vec![waiting("p-1")]));
-    press(&mut app, KeyCode::Char('p'));
+    shown_a_moment_ago(&mut app);
+    press(&mut app, KeyCode::Char('Y'));
     assert_eq!(app.pairing_prompt(), None);
     app.on_msg(Msg::PairingAnswered {
         device: waiting("p-1"),
@@ -686,7 +741,7 @@ fn the_mcp_servers_screen_lists_each_project_s_servers_and_runs_the_selected_one
     let screen = app.mcp_servers.as_mut().unwrap();
     screen.sel = screen.rows().iter().position(|row| row.title == "linear").expect("linear");
     let screen = drawn(&mut app, 140, 60);
-    for shown in ["Settings › MCP servers", "alondra", "quill", "Other projects", "Check reads the state of their servers without starting a task.",
+    for shown in ["Settings › MCP servers", "ALONDRA", "QUILL", "OTHER PROJECTS", "Check reads the state of their servers without starting a task.",
         "linear  Needs sign-in", "notion  Signing in", "sentry  Sign-in failed", "revenuecat  Needs sign-in", "1 Connect"] {
         assert!(screen.contains(shown), "{shown}: {screen}");
     }
@@ -765,7 +820,7 @@ fn settings_list_the_claude_accounts_between_general_and_mcp_servers_and_run_the
     for shown in ["Settings", "ACCOUNTS", "Default  Signed in", "someone@work.example · max_20x · weight 8, set by you",
         "5 h 61 % · week 48 % · Reading age unknown · 1 node", "Personal  Signed out",
         "Open Terminal on the Mac, run CLAUDE_CONFIG_DIR=~/.alondra/accounts/personal claude and sign in with /login", "Old  Off", "Add a Claude account", "New work", "Most room first",
-        "Move a node when its account runs out  Off", "Continue with the next eligible account in your order when quota runs out",
+        "Move a node when its account runs out  Off", "A task held by its account's limit goes on in the same conversation",
         "1 Weight   2 Move up   3 Move down   4 Turn off", "MCP SERVERS"] {
         assert!(screen.contains(shown), "{shown}: {screen}");
     }
@@ -798,6 +853,19 @@ fn settings_list_the_claude_accounts_between_general_and_mcp_servers_and_run_the
     press(&mut app, KeyCode::Char(char::from_digit(remove as u32 + 1, 10).unwrap()));
     assert_eq!(app.modal.as_ref().map(|modal| modal.title.as_str()), Some("Remove Old?"), "removing asks first");
     press(&mut app, KeyCode::Esc);
+}
+
+#[test]
+fn turning_an_account_off_says_at_once_that_it_is_being_done_while_the_mac_applies_it() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = accounts_open("accounts-ios.json");
+    select(&mut app, "Work");
+    let off = super::mcp_servers::actions(app.mcp_servers.as_ref().unwrap().selected().unwrap()).iter().position(|action| action.label == "Turn off").unwrap();
+    press(&mut app, KeyCode::Char(char::from_digit(off as u32 + 1, 10).unwrap()));
+    let (_, body) = app.posted.borrow().last().cloned().unwrap();
+    assert!(body["action_id"].as_str().unwrap().starts_with("account_disable:work@"), "{body}");
+    let flash = app.flash.as_ref().expect("the press is acknowledged before the Mac answers");
+    assert_eq!((flash.text.as_str(), flash.kind), ("Turn off…", super::FlashKind::Pending));
 }
 
 #[test]
@@ -924,6 +992,21 @@ fn provider_account_details_and_order_keep_identity_and_send_one_atomic_save_unt
     assert!(app.mcp_servers.as_ref().unwrap().order.is_some(), "another receipt cannot acknowledge this draft");
     app.view_action_done(request, done());
     assert!(app.mcp_servers.as_ref().unwrap().order.is_none());
+}
+
+#[test]
+fn p_keeps_placing_an_account_while_a_device_asks_to_pair() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = accounts_open("accounts-ios.json");
+    app.accounts_loaded(&mixed_provider_accounts());
+    press(&mut app, KeyCode::Char('o'));
+    app.on_msg(Msg::PendingDevices(vec![waiting("p-1")]));
+    shown_a_moment_ago(&mut app);
+    assert!(drawn(&mut app, 140, 40).contains("[Y] Allow · [D] Deny"));
+    press(&mut app, KeyCode::Char('p'));
+    assert!(matches!(app.composer.as_ref().map(|composer| &composer.target), Some(Target::AccountPosition)));
+    assert!(app.posted.borrow().is_empty(), "p places the account and answers no device");
+    assert_eq!(app.pairing_prompt().map(|d| d.id.as_str()), Some("p-1"));
 }
 
 #[test]
@@ -1249,4 +1332,64 @@ fn declining_a_card_with_a_form_answers_at_once_without_values() {
     let (_, request) = app.posted.borrow().last().cloned().unwrap();
     assert_eq!(request["option_id"], "decline");
     assert!(request["input"].get("content").is_none());
+}
+
+#[test]
+fn the_new_request_form_lists_the_requests_still_being_prepared_under_its_fields() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = app();
+    app.home_view = Some(serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap()); app.loaded = true;
+    let view: ViewDocument = serde_json::from_value(super::parity::view_fixture("new-request-mac.json")).unwrap();
+    let mut form = work::OptionsForm::new(&view.key); form.loaded(&view);
+    app.composer = Some(Composer { target: Target::Form { view: view.key.clone() }, input: TextInput::default(), chips: vec![], form: Some(form) });
+    let screen = drawn(&mut app, 100, 30);
+    println!("{screen}");
+    assert!(screen.contains("Import lists from Notes · Queued"), "{screen}");
+}
+
+fn feed_answer(app: &mut App) {
+    let status = serde_json::from_value(json!({
+        "version":"1", "summary":"cached", "badge":0, "counts":[], "gauges":[],
+        "orchestrator":{"text":"Idle","tone":"neutral"}, "update":null
+    })).unwrap();
+    app.on_msg(Msg::ViewFeed(Ok(crate::client::ViewsFeed {
+        protocol: alondra_views::VIEWS_PROTOCOL,
+        cursor: "1".into(),
+        data_epoch: "epoch".into(),
+        status,
+        stale: vec![],
+        reset: false,
+        superseded: false,
+        service: None,
+    })));
+}
+
+fn silent_daemon() -> crate::client::availability::ViewFailure {
+    crate::client::availability::ViewFailure { error: anyhow::anyhow!("down"), availability: crate::client::availability::Availability::Unavailable }
+}
+
+#[test]
+fn a_daemon_that_just_stopped_answering_is_not_announced_until_thirty_seconds_pass() {
+    let mut app = app();
+    feed_answer(&mut app);
+    app.on_msg(Msg::ViewFeed(Err(silent_daemon())));
+    assert!(app.connection.is_unreachable());
+    assert!(!app.offline_shown(), "the header stays quiet at first");
+    let super::connection::Connection::Unreachable { since } = app.connection else { panic!() };
+    assert!(app.connection.notice_due(since + super::connection::NOTICE_AFTER_MS));
+    assert!(!app.connection.notice_due(since + super::connection::NOTICE_AFTER_MS - 1));
+}
+
+#[test]
+fn an_answer_that_did_not_arrive_goes_again_when_the_daemon_answers_not_before() {
+    let mut app = app();
+    feed_answer(&mut app);
+    let request = json!({"command_id": "c1", "data_epoch": "epoch", "action_id": "ans:card", "option_id": "yes", "input": {}});
+    let answer = super::optimistic::Answer { card: "card".into(), label: "Yes".into() };
+    app.optimistic.begin(request, Some(super::Key("card".into())), answer, 0);
+    app.on_msg(Msg::ViewAction { request: json!({"command_id": "c1"}), result: Err(crate::client::Delivery::Unanswered) });
+    app.on_msg(Msg::ViewFeed(Err(silent_daemon())));
+    assert!(app.optimistic.due(i64::MAX).is_empty(), "a silent daemon and a long wait send nothing");
+    feed_answer(&mut app);
+    assert_eq!(app.optimistic.due(i64::MAX).len(), 1, "the daemon answering again sends it");
 }

@@ -117,8 +117,8 @@ pub struct Engine<'a> {
 }
 
 impl<'a> Engine<'a> {
-    pub fn select_account(&self, home: &Path, intent: &TaskSelection, now: Millis) -> Result<SelectionDecision, DomainError> {
-        self.port.select_account(self.domain, home, intent, now)
+    pub fn select_account(&self, home: &Path, intent: &TaskSelection, conversation: Option<&AccountKey>, now: Millis) -> Result<SelectionDecision, DomainError> {
+        self.port.select_account(self.domain, home, intent, conversation, now)
     }
 
     pub fn registered_accounts(&self, home: &Path, provider: Provider) -> Vec<AccountId> {
@@ -153,8 +153,8 @@ impl<'a> Engine<'a> {
         self.port.settle_overdue(self.domain, now);
     }
 
-    pub fn render_message(&self, state: &DomainState, message: &OutboxMessage) -> String {
-        self.port.render_message(state, message)
+    pub fn render_message(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String {
+        self.port.render_message(home, state, message)
     }
 
     pub fn last_words(&self, agent: &AgentId) -> Option<String> {

@@ -1,3 +1,4 @@
+// implements: delivery-captures/gate
 //! The daemon's input adapter: the HTTP routes, the iroh and direct transports, the pushes and the
 //! screens' cache the clients read. `alondrad` assembles it with the engine and the screens.
 #[cfg(test)]
@@ -109,8 +110,10 @@ pub mod iroh_terminals;
 pub mod domain_bootstrap;
 pub mod delivery_review;
 pub mod domain_delivery;
+mod iroh_admission;
 pub mod iroh_endpoint;
 pub mod reachability;
+pub(crate) mod app_requests;
 pub mod device_expiry;
 pub mod notices;
 pub mod public_content;
@@ -124,6 +127,9 @@ pub mod service;
 pub use service::scenario_phone;
 pub mod settings;
 pub(crate) mod spec_checks;
+pub(crate) mod spec_views;
+#[cfg(test)]
+mod spec_views_tests;
 pub mod validation_checks;
 pub mod client_routes;
 pub mod reply;

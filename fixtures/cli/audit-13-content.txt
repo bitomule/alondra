@@ -1,0 +1,32 @@
+ Alondra   Inbox 5  Tasks 1                 1 in inbox · 0 working ▰▰▱▱ 6.1 GB of 16 GB ▰▰▰▱ 120 GB
+╭ ? decide · Weekly review ────────────────────────────────────────────────────────────────────────╮
+│ ▌ Weekly improvements                                                                            │
+│                                                                                                  │
+│   The new empty state is ready; the beta ships with the copy you pick.                           │
+│                                                                                                  │
+│   Weekly review                                                                                  │
+│                                                                                                  │
+│   The complete report.                                                                           │
+│                                                                                                  │
+│   PR: #42                                                                                        │
+│                                                                                                  │
+│   All checks passed                                                                              │
+│                                                                                                  │
+│   ✓ Regression tests                                                                             │
+│                                                                                                  │
+│   YYYY-MM-DD HH:MM — Published                                                                   │
+│                                                                                                  │
+│   The release is available.                                                                      │
+│                                                                                                  │
+│   Full report                                                                                    │
+│                                                                                                  │
+│   The detail includes the measured outcome.                                                      │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰───────────────────────────────────────────────────────────────────────────────────── no comments ╯
+ j/k block   / search   y copy   c comment   Shift+C general comment   s send your comments
+ 1 ★ Ship the concise copy   2 Keep the warmer copy   r reply   Esc/q back   ? help

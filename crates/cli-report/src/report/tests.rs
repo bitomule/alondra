@@ -573,6 +573,12 @@ fn a_huge_log_is_read_back_only_up_to_the_cap() {
 }
 
 #[test]
+fn the_report_reads_both_whole_log_files() {
+    const ROTATE_AT: u64 = 48 * 1024 * 1024;
+    assert!(daemon_log::READ_CAP >= 2 * ROTATE_AT);
+}
+
+#[test]
 fn the_window_stops_at_the_first_older_line_and_the_rotated_log_comes_first() {
     let home = Directory::new();
     std::fs::create_dir_all(&*home).unwrap();

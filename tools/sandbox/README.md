@@ -36,7 +36,7 @@ Mac apps browse it only when built with `--define=alondra_sandbox=1` and launche
 
 - `mac-N/`: that Mac's HOME, with `service-keys/`, `service.toml`, `config.toml`, `env`,
   `settings.json`, `alondrad.log`.
-- `relay.json`, `relay.log`: the real `alondra-relay`, without Postgres or Keycloak.
+- `relay.json`, `relay.log`: the real `alondra-relay`.
 - `issuer/`: the RSA key that signs sandbox account tokens and its `jwks.json`, served on loopback.
 - `phones/<name>/mac-N.json`: the synthetic phone's identity toward each Mac it paired with the
   account (enrolled at the relay, reached over iroh); `mac-N-direct.json` the one it paired directly.
@@ -91,7 +91,7 @@ login is needed. The extra `NEW_MAC=1` Mac stays unconfigured for the setup wiza
 - **Background session** (`claude --bg`, `src/fake/node.rs`) and **`claude -p`**: what a daemon
   without the SDK backend calls, as the previous release does in `deploy/brew/upgrade-rehearsal.py`.
   The node keeps its job file in `claude-home/jobs`, the plugin's reports and connection (`alondra
-  node event|connect|ack`), the classic hooks (`alondra hook`) and the real `alondra mcp-node` with
+  node event|connect|ack`), the classic hooks of such a release and the real `alondra mcp-node` with
   the settings file Alondra wrote; `claude stop|respawn|rm|agents` act on it. While
   `fakes/hold-stop` exists, `claude stop` fails and the session goes on.
   While `fakes/hold-interrupt` exists, the native Claude accepts an interrupt and its turn goes
@@ -202,22 +202,22 @@ one, the configuration's native Claude runs in the user's real HOME with their d
 `alondrad --preflight` checks the configuration as the daemon would admit it.
 
 `bazelisk test //tests/sandbox:sdk_journey --nocache_test_results --zip_undeclared_test_outputs=false --test_output=streamed` (opt-in, macOS arm64, ~250 MB native binary) starts such a sandbox and runs
-the `sdk` journey: the phone sends a request, the native Claude's first turn ends with the card
-«stopped without delivering or asking», «Carry on» with a note reaches Claude, its next turn ends
-with a card of its own, and what the user writes on that card reaches Claude too. Then the model
+the `sdk` journey: the phone sends a request, the native Claude keeps ending its turns with nothing
+that explains its next step until, past the reminders and the orchestrator's cases, one card asks the
+user; «Let it go on» with a note reaches Claude, which stops again on a card of its own, and what the
+user writes on that card reaches Claude too. Then the model
 double answers the tasks' requests with a 401 and later a 529 while `sdk/model-refuse` holds that
-status: the native Claude's error holds each task on its sign-in or API card, and «I signed in» or
-«Try now» lets it go on once the double answers again. While `sdk/model-usage` holds a usage as
-JSON, the double reports it for the tasks' answers: a 250 000-token conversation with a five-minute
-cache rests on its card and Alondra compacts it once, seconds later, keeping that card. Last, a task's native Claude, in a synthetic HOME
+status: the native Claude's error holds each task on its sign-in card, or on its API card once Alondra's own retry, two minutes
+later, fails too, and «I signed in» or
+«Try now» lets it go on once the double answers again. Last, a task's native Claude, in a synthetic HOME
 that is its default profile, loads the user's CLAUDE.md, skill and enabled plugin, the project's
 CLAUDE.md, the local CLAUDE.local.md and Alondra's node plugin, whose MCP server connects.
 Then the double answers tasks with tool calls the journey scripts in `sdk/model-tools`: a command
 waits on its permission card and runs once the phone allows it; a question's option reaches Claude
 as its answer; a plan the model writes to plan mode's plan file waits on its Review card and Claude
-goes on with it once the phone approves it; «Interrupt» on the task stops a running command and the turn ends with one card; a
+goes on with it once the phone approves it; «Interrupt» on the task stops a running command and the task pauses without a card; a
 command that acts as the user is refused by the node guard with no card; a command that runs for
-seconds finishes and its turn ends with one card. Last, a task's detail shows what its node reads from
+seconds finishes and its stopped node asks with one card. Last, a task's detail shows what its node reads from
 the SDK host alone: its task list as «Steps», the call it and its subagent run in «Right now», its
 shell and subagent in the background, then what it said last, its context and its cost.
 `alondra-sandbox journey sdk` runs it against a sandbox already started with `SDK=1`; `journey all`
@@ -299,6 +299,6 @@ leases an iPhone 17 Pro on iOS 26.3 from `simpool`, finds the sandbox Mac on Bon
 pairing through the Mac's local route. It covers the direct connection only: the app signs in to
 the relay with the production account server, which the sandbox does not have, so the relay is
 covered by the synthetic phone. `tools/e2e_cards.py` with no `--client` keeps a seeded sandbox up
-for a person until Ctrl+C. None of these run in `musts validate`; the same flows without a client
+for a person until Ctrl+C. None of these run in `bazelisk test //...`; the same flows without a client
 run there as `every_card_kind_leaves_the_queue_when_its_action_says_so_and_never_returns`
 (`crates/alondrad/tests/binary_smoke/cli_journeys.rs`).

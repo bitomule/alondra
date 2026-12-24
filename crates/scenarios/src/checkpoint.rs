@@ -13,7 +13,7 @@ pub type Files = BTreeMap<String, String>;
 const VOLATILE: &[&str] = &["data_epoch", "version", "cursor"];
 
 /// The ids the daemon draws at random (`sdk-` and sixteen hex digits, the node of a task) and the
-/// revision that ends the id of a row (`@25`): they differ from run to run and say nothing to a reader.
+/// revision that ends the id of a row (`@25`), with the 64 hex digits of the state stamp an action carries after it: they differ from run to run and say nothing to a reader.
 fn mask_ids(text: &str) -> String {
     let mut masked = String::with_capacity(text.len());
     let mut rest = text;
@@ -25,6 +25,11 @@ fn mask_ids(text: &str) -> String {
         if digits > 0 {
             masked.push_str("@<revision>");
             rest = &tail[1 + digits..];
+            let stamp = rest.strip_prefix('~').map(|after| after.bytes().take_while(u8::is_ascii_hexdigit).count()).unwrap_or(0);
+            if stamp == 64 {
+                masked.push_str("~<stamp>");
+                rest = &rest[1 + stamp..];
+            }
         } else if hex >= 16 {
             masked.push_str("<node>");
             rest = &tail[4 + hex..];
@@ -37,19 +42,48 @@ fn mask_ids(text: &str) -> String {
     masked
 }
 
-pub fn normalize(value: &mut Value) {
+/// A host-lost card ends its id with the revision the domain was at when it was put (`host-lost-t1-44`).
+/// Under load other events come first and move it, so the revision is masked like the one of a row.
+fn mask_host_lost_revision(text: &str) -> String {
+    const PREFIX: &str = "host-lost-";
+    let mut masked = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(PREFIX) {
+        let id_start = at + PREFIX.len();
+        let id_length = rest[id_start..].bytes().take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'-').count();
+        let id = &rest[id_start..id_start + id_length];
+        masked.push_str(&rest[..id_start]);
+        match id.rsplit_once('-') {
+            Some((task, revision)) if !revision.is_empty() && revision.bytes().all(|byte| byte.is_ascii_digit()) => {
+                masked.push_str(task);
+                masked.push_str("-<revision>");
+            }
+            _ => masked.push_str(id),
+        }
+        rest = &rest[id_start + id_length..];
+    }
+    masked.push_str(rest);
+    masked
+}
+
+/// The folder a scenario runs in is new on every run, so the paths inside it keep only what follows it;
+/// the program that plays the case, which a node's command runs again, is wherever the build put it.
+pub fn normalize(value: &mut Value, scenario_folder: &str) {
     match value {
-        Value::String(text) => *text = mask_ids(text),
+        Value::String(text) => {
+            let unrooted = text.replace(scenario_folder, "<scenario>").replace(&crate::fake_command::program(), "<runner>");
+            *text = mask_ids(&mask_host_lost_revision(&unrooted));
+        }
         Value::Object(map) => {
             for (key, inner) in map.iter_mut() {
                 if VOLATILE.contains(&key.as_str()) && inner.is_string() {
                     *inner = Value::String(format!("<{key}>"));
                 } else {
-                    normalize(inner);
+                    normalize(inner, scenario_folder);
                 }
             }
         }
-        Value::Array(items) => items.iter_mut().for_each(normalize),
+        Value::Array(items) => items.iter_mut().for_each(|item| normalize(item, scenario_folder)),
         _ => {}
     }
 }

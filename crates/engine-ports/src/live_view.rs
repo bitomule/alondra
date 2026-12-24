@@ -179,7 +179,7 @@ fn from_lifecycle(node: &mut Node, state: &alondra_domain_model::DomainState) {
         Some(LiveState::Working(_)) => NodeState::Working,
         Some(LiveState::WaitingUser(cards)) if cards.iter().all(|card| Some(card) == result) => NodeState::WaitingMerge,
         Some(LiveState::Paused) => NodeState::Idle,
-        Some(LiveState::WaitingUser(_) | LiveState::WaitingTask(_)) => NodeState::WaitingAnswer,
+        Some(LiveState::WaitingUser(_) | LiveState::WaitingTask(_) | LiveState::RunningCommands) => NodeState::WaitingAnswer,
         Some(LiveState::WaitingCapacity(_)) => NodeState::WaitingMachine,
         None => NodeState::Done,
     };

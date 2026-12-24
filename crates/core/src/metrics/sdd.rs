@@ -1,3 +1,4 @@
+// implements: sdd-record
 //! What spec-driven work cost and what it came to, one record per ended task, and the comparisons
 //! of `alondra metrics specs`. The record is facts only: what Alondra did not store is empty.
 use super::report::{DAY_MS, Period, Tokens};

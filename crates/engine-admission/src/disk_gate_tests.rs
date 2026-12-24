@@ -1,10 +1,10 @@
 //! What the disk gate reserves for each task, when a task stops reserving, and how the gate says
 //! who holds the disk.
-use super::tests::{GB, Home, ask, enqueue, run, start, world};
+use super::tests::{GB, Home, ask, enqueue, finish, run, start, world};
 use super::*;
 use crate::domain_runtime::DomainRuntime;
 use alondra_core::Machine;
-use alondra_domain_model::{Actor, Command};
+use alondra_domain_model::{Actor, Command, RunningReason};
 use alondra_engine_ports::disk::Space;
 
 const SAMPLE: Millis = 10_000;
@@ -30,19 +30,19 @@ fn reserves(watch: &crate::machine_watch::MachineWatch, task: &str, project: &st
     watch.disk_holders(&BTreeMap::new(), &|_| false, 0).iter().find(|holder| holder.key == key(task)).map_or(0, |holder| holder.bytes)
 }
 
-// spec: disk-gate.reservation/average-of-its-project
+// spec: disk-gate/reservation/average-of-its-project [unit]
 #[test]
 fn a_project_measured_three_times_reserves_the_average_of_its_peaks() {
     assert_eq!(reserves(&watch_with(&[("app", &[1.0, 2.0, 6.0])]), "t", "app"), 3 * GB);
 }
 
-// spec: disk-gate.reservation/never-under-one-gigabyte
+// spec: disk-gate/reservation/never-under-one-gigabyte [unit]
 #[test]
 fn the_average_is_never_under_one_gigabyte() {
     assert_eq!(reserves(&watch_with(&[("app", &[0.1, 0.2, 0.3])]), "t", "app"), GB);
 }
 
-// spec: disk-gate.reservation/project-measured-too-few-times
+// spec: disk-gate/reservation/project-measured-too-few-times [unit]
 #[test]
 fn a_project_measured_too_few_times_reserves_the_average_of_the_measured_ones_or_its_own_if_larger() {
     let watch = watch_with(&[("app", &[1.0, 2.0, 6.0]), ("web", &[2.0, 2.0, 2.0]), ("new", &[0.5]), ("big", &[9.0])]);
@@ -50,13 +50,13 @@ fn a_project_measured_too_few_times_reserves_the_average_of_the_measured_ones_or
     assert_eq!(reserves(&watch, "t-big", "big"), 9 * GB);
 }
 
-// spec: disk-gate.reservation/nothing-measured-yet
+// spec: disk-gate/reservation/nothing-measured-yet [unit]
 #[test]
 fn with_no_project_measured_three_times_the_gate_reserves_8_gb() {
     assert_eq!(reserves(&watch_with(&[("web", &[2.0, 2.0])]), "t", "app"), 8 * GB);
 }
 
-// spec: disk-gate.reservation/one-estimate-per-task
+// spec: disk-gate/reservation/one-estimate-per-task [unit]
 #[test]
 fn a_task_admitted_three_times_between_two_readings_reserves_one_estimate() {
     let watch = watch_with(&[("app", &[1.0, 2.0, 6.0])]);
@@ -64,6 +64,17 @@ fn a_task_admitted_three_times_between_two_readings_reserves_one_estimate() {
         watch.reserve_admission(key("A"), Some("app".into()));
     }
     assert_eq!(watch.disk_reserved(&BTreeMap::new()), 3 * GB);
+}
+
+// spec: disk-gate/reservation/node-at-work-reserves-what-is-left [unit]
+#[test]
+fn a_node_at_work_reserves_its_estimate_less_what_it_already_took() {
+    let watch = watch_with(&[("app", &[6.0, 6.0, 6.0])]);
+    let working = BTreeMap::from([(TaskId::from("t"), Some("app".to_owned()))]);
+    watch.measure_peaks(40 * GB, &BTreeMap::new(), 0);
+    watch.measure_peaks(40 * GB, &working, 1);
+    watch.measure_peaks(35 * GB, &working, 2);
+    assert_eq!(watch.disk_reserved(&working), GB, "6 GB less the 5 it took");
 }
 
 fn create(domain: &DomainRuntime, id: &str, title: &str, project: &str) {
@@ -75,7 +86,7 @@ fn create(domain: &DomainRuntime, id: &str, title: &str, project: &str) {
     });
 }
 
-// spec: disk-gate.release/ended-task-releases
+// spec: disk-gate/release/ended-task-releases [unit]
 #[test]
 fn a_task_that_ends_stops_reserving_at_the_gates_next_decision() {
     let (_home, domain) = world();
@@ -113,7 +124,7 @@ fn disk_sample(domain: &DomainRuntime, usable: u64, free: u64, now: Millis) {
 /// 28 November, 10:23: a high priority task that only had to run one command waited with 25.6 GB
 /// usable, because the gate counted the admissions of a task that kept handing over between its
 /// stages, and kept counting them once it was cancelled.
-// spec: disk-gate.release/held-command-task-starts
+// spec: disk-gate/release/held-command-task-starts [unit]
 #[test]
 fn a_task_that_only_runs_a_command_is_not_held_by_the_reservations_of_a_cancelled_task() {
     let (_home, domain): (Home, _) = world();
@@ -172,7 +183,7 @@ fn four_reserve_and_echo_waits() -> (Home, Arc<DomainRuntime>, Millis) {
     (home, domain, base + SAMPLE)
 }
 
-// spec: disk-gate.waiting-reason/orchestrator-gets-every-one
+// spec: disk-gate/waiting-reason/orchestrator-gets-every-one [unit]
 #[test]
 fn the_orchestrator_reads_every_task_that_holds_the_disk() {
     let (_home, domain, now) = four_reserve_and_echo_waits();
@@ -180,7 +191,7 @@ fn the_orchestrator_reads_every_task_that_holds_the_disk() {
         "It waits in the queue, 1 of 1: the disk has no room for one more build (12.0 GB free of 18.0 GB needed; reserved by “Alpha” 4.0 GB, “Beta” 3.0 GB, “Gamma” 2.0 GB and “Delta” 1.0 GB). Alondra starts it by itself when its turn comes; you do not need to launch it again.");
 }
 
-// spec: disk-gate.waiting-reason/log-gets-every-one
+// spec: disk-gate/waiting-reason/log-gets-every-one [unit]
 #[test]
 fn the_gates_log_line_names_every_task_that_holds_the_disk() {
     let (_home, domain, now) = four_reserve_and_echo_waits();
@@ -211,7 +222,7 @@ fn memory_world() -> (Home, Arc<DomainRuntime>) {
     (home, domain)
 }
 
-// spec: disk-gate.memory-hold/card-names-who-holds-memory
+// spec: disk-gate/memory-hold/card-names-who-holds-memory [unit]
 #[test]
 fn memory_that_holds_the_queue_with_no_node_working_puts_a_card_in_front_of_the_user() {
     let (_home, domain) = memory_world();
@@ -224,7 +235,7 @@ fn memory_that_holds_the_queue_with_no_node_working_puts_a_card_in_front_of_the_
     assert!(why.contains("Restart the Mac or close those programs"), "{why}");
 }
 
-// spec: disk-gate.memory-hold/one-card-while-held
+// spec: disk-gate/memory-hold/one-card-while-held [unit]
 #[test]
 fn a_queue_that_stays_held_keeps_one_card() {
     let (_home, domain) = memory_world();
@@ -234,7 +245,7 @@ fn a_queue_that_stays_held_keeps_one_card() {
     assert_eq!(open_machine_cards(&domain).len(), 1);
 }
 
-// spec: disk-gate.memory-hold/card-closes-when-admitting
+// spec: disk-gate/memory-hold/card-closes-when-admitting [unit]
 #[test]
 fn the_card_closes_when_memory_has_room_again() {
     let (_home, domain) = memory_world();
@@ -247,7 +258,7 @@ fn the_card_closes_when_memory_has_room_again() {
     assert!(open_machine_cards(&domain).is_empty());
 }
 
-// spec: disk-gate.memory-hold/no-card-while-a-node-works
+// spec: disk-gate/memory-hold/no-card-while-a-node-works [unit]
 #[test]
 fn memory_only_paces_starts_while_a_node_works() {
     let (_home, domain) = memory_world();
@@ -262,7 +273,7 @@ fn memory_only_paces_starts_while_a_node_works() {
     assert!(open_machine_cards(&domain).is_empty());
 }
 
-// spec: disk-gate.memory-hold/next-is-not-blocked-by-dependencies
+// spec: disk-gate/memory-hold/next-is-not-blocked-by-dependencies [unit]
 #[test]
 fn a_task_that_waits_for_another_is_never_the_next_to_start() {
     let (_home, domain) = world();
@@ -281,11 +292,60 @@ fn a_task_that_waits_for_another_is_never_the_next_to_start() {
     assert!(queued.contains(&&key("echo")) && !queued.contains(&&key("alpha")), "{queued:?}");
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/disk-gate/boundary.toml");
+// spec: disk-gate/room-wakes/room-for-one-of-two [unit]
+#[tokio::test]
+async fn room_for_one_build_gives_the_turn_to_the_task_that_waited_longest() {
+    let (home, domain): (Home, _) = world();
+    let gate = &domain.admission();
+    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(6)) });
+    gate.ignore_mac();
+    domain.machine_watch().seed_peaks("app", &[3 * GB, 3 * GB, 3 * GB]);
+    let base = alondra_core::now_millis();
+    disk_sample(&domain, 100 * GB, 100 * GB, base);
+    for id in ["t-a", "t-b"] {
+        create(&domain, id, id, "app");
+        assert_eq!(ask(&domain, id, base), Ok(()), "{id} starts");
+        start(&domain, id, base);
+        finish(&domain, id, base);
+        run(&domain, Actor::System, Command::RecordHostReleased { task_id: id.into(), generation: 1 });
+    }
+    let short = GB;
+    for (id, at) in [("t-b", base + SAMPLE), ("t-a", base + 2 * SAMPLE)] {
+        disk_sample(&domain, short, short, at);
+        run(&domain, Actor::System, Command::TellNode { task_id: id.into(), text: "Run the suites again".into(), from_user: true, answers: None });
+        pass_at(&*domain, &home.0, at).await.unwrap();
+    }
+    let held = |id: &str| domain.state().unwrap().tasks[&TaskId::from(id)].running_reason;
+    assert_eq!((held("t-a"), held("t-b")), (Some(RunningReason::Disk), Some(RunningReason::Disk)));
 
-// spec: disk-gate.boundary/depends-on-no-component
+    let one_more = alondra_engine_ports::disk::recovered_lines().usable + GB;
+    disk_sample(&domain, one_more, one_more, base + 3 * SAMPLE);
+    pass_at(&*domain, &home.0, base + 3 * SAMPLE).await.unwrap();
+    let working = gate.snapshot(&*domain, base + 3 * SAMPLE).unwrap().working_tasks;
+    assert_eq!(working.iter().collect::<Vec<_>>(), [&TaskId::from("t-b")]);
+    assert_eq!((domain.state().unwrap().tasks[&TaskId::from("t-b")].turn_held, held("t-a")), (None, Some(RunningReason::Disk)));
+}
+
 #[test]
-fn the_disk_gate_depends_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
+fn a_map_of_holds_read_before_one_already_recorded_never_replaces_it() {
+    let (_home, domain): (Home, _) = world();
+    let gate = &domain.admission();
+    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(6)) });
+    gate.ignore_mac();
+    let base = alondra_core::now_millis();
+    disk_sample(&domain, 100 * GB, 100 * GB, base);
+    create(&domain, "t-a", "t-a", "app");
+    assert_eq!(ask(&domain, "t-a", base), Ok(()));
+    start(&domain, "t-a", base);
+    finish(&domain, "t-a", base);
+    run(&domain, Actor::System, Command::RecordHostReleased { task_id: "t-a".into(), generation: 1 });
+    run(&domain, Actor::System, Command::TellNode { task_id: "t-a".into(), text: "Run the suites again".into(), from_user: true, answers: None });
+    let held = || domain.state().unwrap().tasks[&TaskId::from("t-a")].turn_held;
+
+    crate::admission::record_holds(&*domain, 2, [(TaskId::from("t-a"), alondra_domain_model::TurnHold::Disk)].into());
+    crate::admission::record_holds(&*domain, 1, Default::default());
+    assert_eq!(held(), Some(alondra_domain_model::TurnHold::Disk));
+
+    crate::admission::record_holds(&*domain, 3, Default::default());
+    assert_eq!(held(), None);
 }

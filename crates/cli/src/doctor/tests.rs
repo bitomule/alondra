@@ -14,6 +14,8 @@ use super::system::{DaemonState, MacInfo, Memory, PluginPass, ServiceView, Start
 use super::ui::{Plain, Recorded};
 use super::*;
 
+mod worktrees_tests;
+
 fn english() {
     crate::i18n::set_for_this_thread(Lang::En);
 }
@@ -42,6 +44,10 @@ fn running() -> ServiceView {
 /// A Mac where every check passes, which each test then breaks in one place. Repairs change
 /// it the way the real ones change the Mac, and every call that writes is recorded.
 struct Fake {
+    worktree_folder_denied: std::cell::Cell<bool>,
+    worktree_calls: RefCell<Vec<worktrees::Command>>,
+    worktree_replies: RefCell<std::collections::VecDeque<(worktrees::Command, worktrees::Output)>>,
+    worktree_dirs: RefCell<Vec<PathBuf>>,
     config_text: RefCell<Option<String>>,
     mac: MacInfo,
     health: RefCell<Result<Value, String>>,
@@ -78,9 +84,13 @@ impl Fake {
     fn healthy() -> Self {
         let claude = [
             ("--version", (true, "2.1.321 (Claude Code)".to_string())),
-            ("plugin validate --strict /m/plugin", (true, String::new())),
+            ("plugin validate /m/plugin", (true, String::new())),
         ];
         Fake {
+            worktree_folder_denied: Default::default(),
+            worktree_calls: Default::default(),
+            worktree_replies: Default::default(),
+            worktree_dirs: Default::default(),
             config_text: RefCell::new(Some("name = \"Ana\"\nwake = true\n".into())),
             mac: MacInfo { os: "macOS 26.1".into(), arch: "Apple Silicon".into(), install: "Homebrew".into(), dev_over_brew: false },
             health: RefCell::new(Ok(healthy())),
@@ -107,6 +117,7 @@ impl Fake {
             memory: RefCell::new(Memory {
                 plugin: Some(PluginPass { fingerprint: "fp-1".into(), at: 0 }),
                 test_push: Some(TestPush { device: "phone-1".into(), name: "iPhone".into(), at: 0 }),
+                worktrees_on_system_disk: true,
             }),
             starts_failing: RefCell::new(0),
             push: Ok(()),
@@ -129,6 +140,32 @@ impl Fake {
 }
 
 impl System for Fake {
+    fn worktree_command(&self, request: &worktrees::Command) -> Result<worktrees::Output> {
+        self.worktree_calls.borrow_mut().push(request.clone());
+        let Some((expected, output)) = self.worktree_replies.borrow_mut().pop_front() else {
+            let text = if request.is_inventory() {
+                r#"{"Containers":[]}"#
+            } else {
+                assert_eq!(request, &worktrees::Command::plist("/usr/sbin/diskutil", &["info", "-plist", "/System/Volumes/Data"]), "unexpected worktree command");
+                r#"{"APFSContainerReference":"disk3"}"#
+            };
+            return Ok(worktrees::Output { success: true, text: text.into() });
+        };
+        assert_eq!(request, &expected);
+        Ok(output)
+    }
+    fn set_worktrees(&self, root: &alondra_core::options::WorktreesRoot) -> Result<()> {
+        let text = alondra_core::options::with_worktrees_root(self.options.borrow().as_deref().unwrap_or(""), Some(root)).map_err(anyhow::Error::msg)?;
+        *self.options.borrow_mut() = Some(text);
+        Ok(())
+    }
+    fn make_worktrees_dir(&self, path: &Path) -> Result<()> {
+        if self.worktree_folder_denied.get() {
+            return Err(anyhow!("permission denied"));
+        }
+        self.worktree_dirs.borrow_mut().push(path.into());
+        Ok(())
+    }
     fn home(&self) -> PathBuf {
         "/h/.alondra".into()
     }
@@ -263,7 +300,7 @@ impl System for Fake {
                 outcome => return Err(anyhow!(super::claude_update::describe(&outcome))),
             },
             Action::EnableRelay => *self.relay.borrow_mut() = true,
-            Action::SetProjects => {}
+            Action::SetProjects | Action::SetWorktrees => {}
         }
         Ok(())
     }
@@ -546,8 +583,10 @@ fn the_node_plugin_must_validate() {
     let ok = || Some((true, String::new()));
     assert_eq!(validate_check(Some(plugin), ok()).status, Status::Pass);
     let invalid = validate_check(Some(plugin), Some((false, "❯ author: No author\n✘ Validation failed".into())));
-    assert_eq!((invalid.status, invalid.fix), (Status::Fail, Some(Fix::Manual("claude plugin validate --strict /r/plugin".into()))));
+    assert_eq!((invalid.status, invalid.fix), (Status::Fail, Some(Fix::Manual("claude plugin validate /r/plugin".into()))));
     assert!(invalid.detail.contains("Validation failed"), "{}", invalid.detail);
+    let warned = validate_check(Some(plugin), Some((true, "any output at all, warnings included".into())));
+    assert_eq!(warned.status, Status::Pass, "only the exit status decides, never the text");
     assert_eq!(validate_check(Some(plugin), None).status, Status::Fail);
     assert_eq!(validate_check(None, ok()).fix, Some(Fix::Manual("brew reinstall alondra".into())));
 }
@@ -563,7 +602,7 @@ fn the_slow_plugin_check_runs_only_with_deep_or_a_changed_plugin() {
 
     let deep = Env { sys: &sys, deep: true, first_run: false, yes: false, select: Selection::All };
     assert_eq!(find(&diagnose(&deep), "validate").detail, "the node plugin validates");
-    assert!(sys.claude_calls.borrow().contains(&"plugin validate --strict /m/plugin".to_string()));
+    assert!(sys.claude_calls.borrow().contains(&"plugin validate /m/plugin".to_string()));
     assert!(!sys.claude_calls.borrow().iter().any(|c| c.starts_with("plugin test")), "the node plugin's own tests no longer run");
 
     let mut changed = Fake::healthy();
@@ -573,7 +612,7 @@ fn the_slow_plugin_check_runs_only_with_deep_or_a_changed_plugin() {
 
     let mut failing = Fake::healthy();
     failing.fingerprint = Some("fp-3".into());
-    failing.claude.borrow_mut().insert("plugin validate --strict /m/plugin".into(), (false, "boom".into()));
+    failing.claude.borrow_mut().insert("plugin validate /m/plugin".into(), (false, "boom".into()));
     assert_eq!(find(&diagnose(&env(&failing)), "validate").status, Status::Fail);
     assert!(failing.remembered.borrow().is_empty(), "a failure is never remembered as a pass");
 }
@@ -913,7 +952,7 @@ fn after_an_update_only_the_checks_that_need_something_are_listed() {
 
 #[test]
 fn doctor_json_keeps_the_key_it_was_written_with() {
-    let memory = Memory { plugin: Some(PluginPass { fingerprint: "fp".into(), at: 7 }), test_push: None };
+    let memory = Memory { plugin: Some(PluginPass { fingerprint: "fp".into(), at: 7 }), test_push: None, worktrees_on_system_disk: false };
     let text = serde_json::to_string(&memory).unwrap();
     assert!(text.contains(r#""mods":{"fingerprint":"fp","at":7}"#), "{text}");
     assert_eq!(serde_json::from_str::<Memory>(&text).unwrap(), memory);
@@ -1001,6 +1040,7 @@ fn new_mac(cwd: &Path) -> Fake {
     *sys.service_config.borrow_mut() = false;
     *sys.relay.borrow_mut() = false;
     *sys.options.borrow_mut() = None;
+    sys.memory.borrow_mut().worktrees_on_system_disk = false;
     sys.devices.clear();
     sys.cwd = cwd.to_path_buf();
     sys
@@ -1027,13 +1067,15 @@ fn the_wizard_asks_for_the_folder_and_the_relay_in_the_order_of_the_screens() {
     let cwd = root.join("Projects");
     folder(&cwd, 2);
     let sys = new_mac(&cwd);
-    let mut ui = Recorded { choices: vec![Some(0)], answers: vec![Some(true)], ..Default::default() };
+    let mut ui = Recorded { choices: vec![Some(0), Some(1)], answers: vec![Some(true)], ..Default::default() };
     let repaired = repair(&wizard_env(&sys), &mut ui).unwrap();
     in_order(&ui.lines, &[
         "✓ This Mac: macOS 26.1 · Apple Silicon · Homebrew",
         "! AI providers: No AI provider is connected.",
         "select Projects folder — where your git repos live. You can change it later in the app.",
         "✓ Projects folder: ",
+        "select Worktrees folder [Create a dedicated volume | Keep using the system disk]",
+        "✓ Worktrees folder: New worktrees:",
         "progress Starting the background service…",
         "✓ Background service: running on port 47800",
         "✓ Ready for your devices",
@@ -1160,6 +1202,7 @@ fn an_install_like_this_macs_has_nothing_to_change() {
         "✓ This Mac: already set",
         "✓ Claude Code: 2.1.321",
         "✓ Claude Code sign-in: signed in",
+        "✓ Worktrees folder: New worktrees: <repo>/.claude/worktrees (system disk)",
         "✓ Background service: running (com.bitomule.alondra)",
         "✓ Claude plugin: already set",
         "✓ Devices: 12 paired · away from home: on",
@@ -1429,6 +1472,7 @@ fn only_a_login_item_turned_off_is_reported_and_only_a_person_fixes_it() {
     assert!(matches!(&c.fix, Some(Fix::Person(way)) if way.contains("Allow in the Background")), "{:?}", c.fix);
 }
 
+// spec: antigravity/account-check/doctor-checks-agy [unit]
 #[test]
 fn the_doctor_checks_that_agy_is_installed_and_recent_enough_once_antigravity_is_connected() {
     let check = |printed: Option<&str>| {
@@ -1449,7 +1493,7 @@ fn the_doctor_checks_that_agy_is_installed_and_recent_enough_once_antigravity_is
     crate::i18n::set_for_this_thread(Lang::Es);
     assert!(check(None).unwrap().detail.contains("Instala Antigravity CLI"));
     english();
-    let mut sys = Fake::healthy();
+    let sys = Fake::healthy();
     *sys.options.borrow_mut() = Some("[accounts]\nconnected = [\"claude\"]\n".into());
     let env = Env { sys: &sys, deep: false, first_run: false, yes: false, select: Selection::All };
     assert!(diagnose(&env).iter().all(|outcome| outcome.id != "antigravity"), "nothing is checked of a provider not connected");

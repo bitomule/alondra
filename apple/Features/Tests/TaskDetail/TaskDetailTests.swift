@@ -298,9 +298,9 @@ final class TaskDetailTests: XCTestCase {
     @MainActor
     func testACancelTheMacNeverConfirmsShowsItsButtonAgainWithANoticeAfterTheTimeout() async throws {
         let gate = Gate()
-        let clock = TestClock<Duration>()
+        let connection = ConnectionStub()
         let store = try await loaded()
-        store.dependencies.continuousClock = clock
+        store.dependencies.viewsClient.connection = { connection.stream() }
         store.dependencies.viewsClient.perform = { _ in
             await gate.wait()
             return try Responses.applied("Cancelled")
@@ -312,12 +312,12 @@ final class TaskDetailTests: XCTestCase {
         await store.receive(\.actions.sent)
         XCTAssertTrue(store.state.optimistic.hides(cancel.id), "the button leaves at once")
 
-        await clock.advance(by: Optimistic.confirmationTimeout - .milliseconds(1))
+        connection.set(.connecting)
         XCTAssertTrue(store.state.optimistic.hides(cancel.id), "nothing shows while it retries")
 
-        await clock.advance(by: .milliseconds(1))
+        connection.set(.unreachable(.macNotAnswering))
         await store.receive(\.actionOverdue, try XCTUnwrap(cancel.id))
-        await store.receive(\.delegate.failed, "Your Mac hasn’t confirmed it yet: still sending “\(cancel.label)”.")
+        await store.receive(\.delegate.failed, "Your Mac isn’t answering: still sending “\(cancel.label)”.")
         XCTAssertFalse(store.state.optimistic.hides(cancel.id), "the unconfirmed cancel shows its button again")
 
         await gate.open()

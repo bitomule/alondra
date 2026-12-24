@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! What the SDK hosts' owners and the launching of tasks ask of the rest of the engine, for tests
 //! that do not run that engine: the account and model a launch takes, whether a worktree is ready
 //! and the last request the daemon timed come from a script the test writes; what the hosts report
@@ -245,23 +246,29 @@ impl TaskWorktrees for Engine {
         whole_engine("leftovers")
     }
 
-    fn release_all<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, anyhow::Result<Vec<(String, String)>>> {
+    fn release_all<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, anyhow::Result<()>> {
         whole_engine("release_all")
     }
-
-    fn sweep_cancelled<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
-        whole_engine("sweep_cancelled")
+    fn release_idle<'a>(&'a self, _: &'a dyn Runtime, _: &'a TaskId) -> Work<'a, anyhow::Result<(usize, u64)>> {
+        whole_engine("release_idle")
     }
-
+    fn relocate<'a>(&'a self, _: &'a dyn Runtime, _: &'a TaskId, _: &'a alondra_core::options::WorktreesRoot) -> Work<'a, anyhow::Result<usize>> {
+        whole_engine("relocate")
+    }
+    fn finish_relocations<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        whole_engine("finish_relocations")
+    }
+    fn restore_idle<'a>(&'a self, _: &'a dyn Runtime, _: &'a TaskId) -> Work<'a, anyhow::Result<Option<String>>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn sweep_ended<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        whole_engine("sweep_ended")
+    }
     fn sweep_shells<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<usize>> {
         whole_engine("sweep_shells")
     }
 
-    fn release_cancelled<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, anyhow::Result<()>> {
-        whole_engine("release_cancelled")
-    }
-
-    fn apply_cancelled_answers<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
-        whole_engine("apply_cancelled_answers")
+    fn settle<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        whole_engine("settle")
     }
 }

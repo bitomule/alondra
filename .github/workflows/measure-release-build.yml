@@ -1,0 +1,71 @@
+name: Measure release build
+on:
+  workflow_dispatch: {}
+  pull_request:
+    branches: [main]
+    paths: [.github/workflows/measure-release-build.yml]
+permissions:
+  contents: read
+concurrency:
+  group: measure-release-build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  measure:
+    name: Measure
+    runs-on: xcode-27
+    timeout-minutes: 350
+    env:
+      ALONDRA_PRIVATE_LITERALS: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Describe the runner
+        run: |
+          {
+            echo '### Runner'
+            echo '```'
+            sysctl -n machdep.cpu.brand_string
+            echo "cores: $(sysctl -n hw.ncpu)  memory: $(($(sysctl -n hw.memsize) / 1073741824)) GB"
+            xcodebuild -version
+            bazelisk version | head -3
+            df -h / | tail -1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build what a release ships from scratch
+        run: |
+          start=$(date +%s)
+          bazelisk build --config=ci --config=release --profile=build.profile.gz \
+            //crates/alondra:alondra //crates/alondrad:alondrad //crates/alondrad:alondrad-launcher \
+            //crates/alondra:alondra-spec //agent-host:release_host //agent-host:codex_release_host \
+            //agent-host:antigravity_release_host
+          echo "build_seconds=$(($(date +%s) - start))" >> measurements.txt
+      - name: Run the release tests from scratch
+        run: |
+          start=$(date +%s)
+          bazelisk test --config=ci --config=release --profile=test.profile.gz --keep_going \
+            --run_under=//tools:test_tmpdir //crates/... //deploy/brew/... //tools:test_wrapper_test
+          echo "test_seconds=$(($(date +%s) - start))" >> measurements.txt
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo '### Times and disk'
+            echo '```'
+            cat measurements.txt || true
+            df -h / | tail -1
+            du -sh "$(bazelisk info output_base)" || true
+            echo '```'
+            echo '### Slowest actions of the last command'
+            echo '```'
+            bazelisk analyze-profile test.profile.gz 2>/dev/null | sed -n '1,40p' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: release-build-measurements
+          path: |
+            measurements.txt
+            *.profile.gz
+          retention-days: 14

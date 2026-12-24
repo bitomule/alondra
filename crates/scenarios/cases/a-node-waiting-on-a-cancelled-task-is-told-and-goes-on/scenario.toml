@@ -1,0 +1,125 @@
+name = "a node that waits for a task, as a dependency and with wait_for_tasks, is told once that the task was cancelled, also when the daemon restarts before the message reaches it"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Validate the specs of the pull request and deliver it"
+task = "t1"
+title = "Fix the validation round"
+
+[[step]]
+do = "task"
+id = "t2"
+title = "Validate the specs"
+
+[[step]]
+do = "node"
+task = "t2"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+# The orchestrator makes the fix a dependency of the validation, and its node waits for it too.
+[[step]]
+do = "orchestrator_dependencies"
+task = "t2"
+on = ["t1"]
+reason = "The validation needs the fixed round"
+
+[[step]]
+do = "wait_for_tasks"
+task = "t2"
+on = ["t1"]
+
+[[step]]
+do = "turn_end"
+task = "t2"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "waits-for-the-fix"
+
+[[step.expect]]
+check = "task_state"
+task = "t2"
+state = "waiting_dependency"
+
+[[step.expect]]
+check = "node_told"
+text = "What you were waiting for is over"
+times = 0
+
+# No node can start a turn, so what the cancel tells the node waits when the daemon goes.
+[[step]]
+do = "node_limit"
+count = 0
+
+[[step]]
+do = "orchestrator_cancel"
+task = "t1"
+reason = "Replaced by a smaller fix"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "node_limit"
+count = 3
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "told-once"
+
+[[step.expect]]
+check = "node_told"
+text = "What you were waiting for is over: “Fix the validation round”."
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "It was cancelled: Replaced by a smaller fix. Nothing of it landed."
+times = 1
+
+[[step.expect]]
+check = "task_state"
+task = "t2"
+state = "running"
+
+[[step]]
+do = "turn_end"
+task = "t2"
+
+[[step]]
+do = "orchestrator_cancel"
+task = "t1"
+refused = "task_not_active"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "told-nothing-more"
+
+[[step.expect]]
+check = "node_told"
+text = "What you were waiting for is over"
+times = 1

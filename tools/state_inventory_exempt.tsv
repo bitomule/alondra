@@ -3,6 +3,7 @@
 # Never exempt real state to make the guard pass: declare it in docs/architecture/state-machines.md.
 enum	crates/agent-protocol/src/correlation.rs::CommandStatus	only tells a caller whether a command was new or a duplicate; holds no state
 enum	crates/agent-protocol/src/correlation.rs::SequenceStatus	only tells whether an event cursor was the next or a duplicate; holds no state
+enum	crates/agent-protocol/src/schema.rs::NativeState	the host's own report of its native process, converted on arrival into the domain fact NativeProcess; the daemon keeps no copy of the wire enum
 enum	crates/daemon-server/src/direct/pairing.rs::Status	response projection of the pairing State plus Expired; holds no state of its own
 enum	crates/engine-ports/src/job_state.rs::Phase	read of what Claude Code reports about a job; Alondra never keeps or changes it
 enum	crates/domain-model/src/mcp.rs::McpStatus	how Claude reports an MCP server, parsed on read; not kept by a machine
@@ -43,9 +44,6 @@ file	usage.json	retired file; startup only deletes it, usage now lives in the do
 file	versions.json	section file of a report bundle; a snapshot, not daemon state
 table	codex_usage_baselines	baseline token readings used only to compute usage deltas for the metrics report
 table	daemon_releases	first-seen date of each daemon version for the metrics report; append-only, no lifecycle
-table	management_audit	Append-only audit log of admin actions; rows are never read back to decide anything
-table	management_device_labels	Display names the owner gave devices; no transitions
-table	management_schema	Migration version marker of the relay database, not a lifecycle
 table	metric_weeks	weekly totals of ended tasks for the metrics report; derived, no lifecycle
 table	model_decisions	log of model choices kept for the metrics report; nothing reads it to decide a state
 table	pr_adoption_copy	scratch copy made and dropped inside one migration transaction
@@ -72,3 +70,7 @@ timer	crates/engine-sdk/src/sdk_owner/session_refresh.rs::HOUR	test-only unit: o
 timer	crates/store-sqlite/src/metrics_fold.rs::DAY_MS	unit: milliseconds in a day, not a limit
 timer	crates/store-sqlite/src/testing.rs::DAY_MS	test re-export of the metrics_fold unit, not a limit of its own
 timer	crates/store-sqlite/src/testing.rs::WINDOW_MS	test re-export of the retention window, not a limit of its own
+enum	crates/engine-ports/src/probata_reading.rs::ProbataState	read of what Probata recorded for a check at its fingerprint, rebuilt on every reading; Alondra never keeps or changes it
+file	extensions/all-tests/extension.json	descriptor of the Probata extension alondra spec migrate installs in a project it migrates, compiled in with include_str; not state of the Alondra home
+file	extensions/bazel/extension.json	descriptor of the Probata extension alondra spec migrate installs in a project it migrates, compiled in with include_str; not state of the Alondra home
+file	probata.toml	settings a repository commits for Probata, written by alondra spec migrate; not state of the Alondra home

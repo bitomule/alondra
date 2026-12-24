@@ -32,10 +32,17 @@ for path in "$cli" "$daemon" "$launcher" "$spec_cli" "$host" "$codex_host" "$ant
   [[ -f $path && -x $path ]] || { echo "missing executable: $path" >&2; exit 2; }
   codesign --verify --strict "$path"
   signature=$(codesign --display --verbose=4 "$path" 2>&1)
-  [[ $signature == *'Authority=Developer ID Application:'* ]] || {
-    echo "executable has no Developer ID Application signature: $path" >&2
-    exit 2
-  }
+  if [[ -n ${ALONDRA_PACKAGE_AD_HOC:-} ]]; then
+    [[ $signature == *'Signature=adhoc'* ]] || {
+      echo "executable has no ad hoc signature: $path" >&2
+      exit 2
+    }
+  else
+    [[ $signature == *'Authority=Developer ID Application:'* ]] || {
+      echo "executable has no Developer ID Application signature: $path" >&2
+      exit 2
+    }
+  fi
 done
 for path in "$repo_root/.claude-plugin/marketplace.json" "$repo_root/plugin" "$repo_root/plugin-orchestrator" "$repo_root/LICENSE.md" "$repo_root/THIRD_PARTY_NOTICES.md" "$repo_root/deploy/brew/node/LICENSE"; do
   [[ -e $path ]] || { echo "missing asset: $path" >&2; exit 2; }

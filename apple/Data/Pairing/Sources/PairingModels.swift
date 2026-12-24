@@ -80,7 +80,8 @@ public struct PairingInvitation: Decodable, Sendable {
     }
 
     public init(qrPayload: String) throws {
-        self = try JSONDecoder().decode(Self.self, from: Data(qrPayload.utf8))
+        do { self = try JSONDecoder().decode(Self.self, from: Data(qrPayload.utf8)) }
+        catch { throw PairingError.invalidInvitation }
         guard version == 1, url.scheme == "https", url.host() != nil,
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
               url.path.isEmpty || url.path == "/",

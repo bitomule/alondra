@@ -4,16 +4,20 @@ import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, openS
 import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { Decision, DecisionKind } from './frame.js';
-import { InputNotOffered, type DecisionRequest, type HostConfiguration, type HostSession, type Observation } from './host-session.js';
+import { hookCommand } from './codex-veto.js';
+import { InputNotOffered, remember, StateReport, type DecisionRequest, type HostConfiguration, type HostSession, type HostState, type NativeState, type Observation } from './host-session.js';
 
 export const CODEX_VERSION = 'codex-app-server-0.163.0';
-export const CODEX_CAPABILITIES = ['streaming_input', 'exact_decisions', 'owner_attach', 'commit_ack', 'interrupt', 'force_stop', 'set_model', 'set_permission_mode', 'mcp_status', 'mcp_sign_in', 'native_account_policy', 'causal_child_continuations', 'plan_supersession'] as const;
+export const CODEX_CAPABILITIES = ['streaming_input', 'exact_decisions', 'owner_attach', 'commit_ack', 'interrupt', 'force_stop', 'set_model', 'set_permission_mode', 'mcp_status', 'mcp_sign_in', 'native_account_policy', 'causal_child_continuations', 'plan_supersession', 'host_state'] as const;
 const MAX_NATIVE_LINE = 4 * 1024 * 1024;
 const MAX_PENDING = 64;
 /** Codex answers its startup in about a second; past this its session is not going to open. */
 const OPENING_TIMEOUT_MS = 90_000;
+const VETO_TIMEOUT_SECONDS = 30;
 type OpeningStep = 'initialize' | 'account' | 'thread_resume' | 'thread_start';
 type Json = Record<string, unknown>;
+/** The Codex host hands its own veto command, as argv, to the sessions of task workers. */
+export type CodexConfiguration = HostConfiguration & { nodeVeto?: readonly string[] };
 type RequestId = string | number;
 type Pending = { method: string; resolve: (value: Json) => void; reject: (error: Error) => void };
 type Asked = { id: RequestId; method: string; kind: DecisionKind; epoch: number; payload: Json; tool: string | null };
@@ -69,6 +73,7 @@ export class CodexSession implements HostSession {
   private child: ChildProcessWithoutNullStreams;
   private pending = new Map<string, Pending>();
   private asked = new Map<string, Asked>();
+  private answering = new Map<string, Asked>();
   private answered = new Map<string, { identity: string; result: Json }>();
   private sequence = 0;
   private buffer = Buffer.alloc(0);
@@ -100,22 +105,30 @@ export class CodexSession implements HostSession {
   private childItems = new Set<string>();
   private childPolls = new Map<string, ReturnType<typeof setTimeout>>();
   private mapping?: string;
+  private offered: string[] = [];
+  private native: NativeState = 'running';
+  private report: StateReport;
+  private readonly veto?: string;
 
-  constructor(private config: HostConfiguration) {
+  constructor(private config: CodexConfiguration) {
     if (!config.sessionId || !/^[0-9a-f-]{36}$/.test(config.sessionId)) throw new Error('Codex conversation identity absent');
     alondraMcpEnvironment(config);
     this.finished = new Promise((resolve) => { this.finish = resolve; });
+    this.report = new StateReport(config.observe, () => this.state());
     this.model = config.worker?.model ?? config.orchestrator?.model;
     if (object(config.worker?.settings.codex).initial_mode === 'plan') this.mode = 'plan';
     this.config.beforeSpawn?.();
     const accountArgs = config.accountId && config.accountId !== 'default' ? ['-c', 'cli_auth_credentials_store="file"'] : [];
-    this.child = spawn(config.executable, [...accountArgs, 'app-server', '--listen', 'stdio://'], {
+    // Declared at launch so that hooks/list reports the hash Codex trusts it by; see trustedVeto.
+    if (config.worker && config.nodeVeto) this.veto = hookCommand(config.nodeVeto);
+    const vetoArgs = this.veto ? ['-c', `hooks.PreToolUse=[{hooks=[{type="command",command=${JSON.stringify(this.veto)},timeout=${VETO_TIMEOUT_SECONDS}}]}]`] : [];
+    this.child = spawn(config.executable, [...accountArgs, ...vetoArgs, 'app-server', '--listen', 'stdio://'], {
       cwd: config.cwd, env: { ...config.env, ...(config.stateDirectory && { ALONDRA_WAIT_FILE: join(config.stateDirectory, 'wait.json') }) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     });
     this.child.stdout.on('data', (bytes: Buffer) => this.consume(bytes));
     // Native stderr must always be drained. It is not semantic evidence and may contain credentials.
     this.child.stderr.on('data', () => {});
-    this.child.on('error', () => this.fail('native_spawn_failed'));
+    this.child.on('error', () => { if (this.child.pid === undefined) this.nativeIs('spawn_failed'); this.fail('native_spawn_failed'); });
     let exiting = false;
     const ended = (code: number | null, signal: NodeJS.Signals | null) => {
       if (exiting || this.closed) return;
@@ -139,6 +152,7 @@ export class CodexSession implements HostSession {
           for (const [key, asked] of this.asked) this.settled(key, asked, 'cancelled');
           if (this.failure) this.emit('alondra/transportFailed', { code: this.failure, ...(this.failure === 'native_initialization_timeout' ? { step: this.opening } : {}) }, 'diagnostic');
           this.config.observe({ type: 'process_exited', exit_code: code, signal });
+          this.nativeIs('exited', false);
           this.finish();
         });
       };
@@ -171,6 +185,16 @@ export class CodexSession implements HostSession {
   }
   private raw(message: Json): void {
     this.config.observe({ type: 'sdk', kind: 'message', native: {}, payload: message, failures: [] });
+  }
+  state(): HostState {
+    const outstanding = this.queue.filter((input) => !input.plan).map((input) => input.id);
+    return { turn_open: this.turn !== undefined || this.starting, native: this.native, outstanding_inputs: outstanding, offered_inputs: [...this.offered], open_decisions: [...this.asked.values(), ...this.answering.values()].map((entry) => String(entry.epoch)), idle: this.turn === undefined && !this.starting && this.queue.length === 0 };
+  }
+  /** An exit is said by `process_exited` itself, the host's last event, so it is reported only when asked. */
+  private nativeIs(native: NativeState, report = true): void {
+    if (this.native === native || this.native === 'spawn_failed' || this.native === 'exited') return;
+    this.native = native;
+    if (report) this.report.changed();
   }
   private fail(code: string): void {
     if (this.closed || this.closing) return;
@@ -359,6 +383,8 @@ export class CodexSession implements HostSession {
       }
       overrides[`mcp_servers.${name}`] = { ...object(mcp[name]), enabled: true, required: true };
     }
+    const veto = await this.trustedVeto();
+    if (veto) Object.assign(overrides, { 'features.hooks': true, hooks: veto });
     const args: Json = {
       cwd: this.config.cwd, ...(this.model ? { model: this.model } : {}), config: overrides,
       approvalPolicy: this.config.orchestrator ? 'never' : 'on-request',
@@ -380,6 +406,22 @@ export class CodexSession implements HostSession {
     this.writeMapping(id);
     this.emit('alondra/threadReady', { threadId: id, logicalConversationId: this.config.sessionId, cwd: this.config.cwd, ...(this.model ? { model: this.model } : {}), processGeneration: this.config.processGeneration ?? this.config.sessionId }, 'initialized');
     void this.pump();
+  }
+  /**
+   * Codex runs a hook only when the configuration that declares it also trusts its hash, and asks
+   * nobody in an app server: the thread declares the veto with the trust Codex reported for the
+   * same declaration at launch. Without that report the calls go on unvetoed, as the user decided.
+   */
+  private async trustedVeto(): Promise<Json | undefined> {
+    if (!this.veto) return undefined;
+    const command = this.veto;
+    try {
+      const listed = await this.rpc('hooks/list', { cwds: [this.config.cwd] });
+      const hooks = (Array.isArray(listed.data) ? listed.data : []).flatMap((entry) => Array.isArray(object(entry).hooks) ? object(entry).hooks as unknown[] : []).map(object);
+      const declared = hooks.find((hook) => hook.source === 'sessionFlags' && hook.eventName === 'preToolUse' && hook.command === command);
+      const key = text(declared?.key); const hash = text(declared?.currentHash);
+      return key && hash ? { PreToolUse: [{ hooks: [{ type: 'command', command, timeout: VETO_TIMEOUT_SECONDS }] }], state: { [key]: { trusted_hash: hash } } } : undefined;
+    } catch { return undefined; }
   }
   private readMapping(): string | undefined {
     if (!this.config.stateDirectory) return undefined;
@@ -418,7 +460,9 @@ export class CodexSession implements HostSession {
     if (this.inputs.has(inputId) || this.queue.length >= 64) throw new Error('Codex input refused');
     if (Buffer.byteLength(prompt) > 900_000) throw new Error('Codex input capacity');
     this.inputs.add(inputId); this.queue.push({ id: inputId, prompt });
+    remember(this.offered, inputId);
     if (this.turn || this.starting) this.emit('alondra/inputQueued', { threadId: this.thread, inputId });
+    this.report.changed();
     void this.pump();
     if(this.config.worker && !this.thread)return this.ready.catch((error: unknown) => { throw error instanceof InputNotOffered ? error : new InputNotOffered(this.failure === 'native_initialization_timeout' ? this.failure : 'native_initialization_failed'); });
   }
@@ -447,6 +491,7 @@ export class CodexSession implements HostSession {
         this.emit('alondra/planContinuationAccepted', { threadId: this.thread, turnId: turn, inputId: input.id, requestId: input.plan.key, epoch: input.plan.entry.epoch });
       } else this.emit('alondra/inputAccepted', { threadId: this.thread, turnId: turn, inputId: input.id, ...(this.model ? { model: this.model } : {}) });
       this.starting = false;
+      this.report.changed();
       for (const message of this.notifications.splice(0)) this.notification(message);
       this.notificationBytes = 0;
     } catch (error) {
@@ -485,6 +530,7 @@ export class CodexSession implements HostSession {
     if (message.method === 'turn/started' && params.threadId === this.thread && text(object(params.turn).id)) this.turn = text(object(params.turn).id);
     if (message.method === 'turn/completed' && params.threadId === this.thread && object(params.turn).id === this.turn) {
       this.turn = undefined;
+      this.report.changed();
       if (this.config.orchestrator) this.close();
       else void this.pump();
     }
@@ -662,11 +708,13 @@ export class CodexSession implements HostSession {
     const identity = createHash('sha256').update(JSON.stringify({ method: entry.method, params: entry.payload.native })).digest('hex');
     this.answered.set(request.request_id, { identity, result });
     this.asked.delete(request.request_id);
+    this.answering.set(request.request_id, entry);
     void this.send({ id: entry.id, result }).then(() => this.settled(request.request_id, entry, 'answered'), () => this.fail('native_response_uncertain'));
     return true;
   }
   private settled(key: string, entry: Asked, outcome: 'answered' | 'cancelled'): void {
     this.asked.delete(key);
+    this.answering.delete(key);
     this.config.observe({ type: 'decision_settled', request_id: key, epoch: entry.epoch, outcome });
   }
   async interrupt(): Promise<void> { await this.interruptTurn(); }

@@ -1,3 +1,4 @@
+// implements: worktree-volume
 use super::ui::Ui;
 use super::{Env, Outcome, Status};
 
@@ -30,6 +31,7 @@ pub fn steps() -> Vec<Step> {
         Step { name: "", checks: &["claude.profile"], show: Show::Wizard },
         Step { name: tr!("Claude Code sign-in", "Sesión de Claude Code"), checks: &["claude.signin"], show: Show::Always },
         Step { name: tr!("Projects folder", "Carpeta de proyectos"), checks: &["projects"], show: Show::Wizard },
+        Step { name: tr!("Worktrees folder", "Carpeta de worktrees"), checks: &["worktrees", "worktrees.outside"], show: Show::Always },
         Step {
             name: tr!("Background service", "Servicio en segundo plano"),
             checks: &["config", "service", "alondrad", "login-item", "state", "startup", "upgrade", "update", "hooks"],
@@ -45,6 +47,7 @@ pub fn steps() -> Vec<Step> {
         },
         Step { name: tr!("Devices", "Dispositivos"), checks: &["devices", "notifications"], show: Show::Fix },
         Step { name: tr!("Direct connection", "Conexión directa"), checks: &["direct"], show: Show::Problems },
+        Step { name: tr!("Specs ledger merge driver", "Merge driver del ledger de specs"), checks: &["ledger-driver"], show: Show::Problems },
     ]
 }
 
@@ -66,6 +69,7 @@ fn summary(env: &Env, step: &Step, outcomes: &[&Outcome], touched: bool) -> Stri
         "claude.profile" => detail("claude.profile"),
         "claude.signin" => tr!("signed in", "sesión iniciada").into(),
         "projects" => detail("projects"),
+        "worktrees" => detail("worktrees"),
         "config" if env.first_run => {
             let port = env.sys.config().port;
             trf!("running on port {port}", "en marcha en el puerto {port}")

@@ -1,5 +1,6 @@
 //! The notification of the engine's over-pace card (`daemon-engine`'s `usage_pause`), as `views`
 //! words it for each device's language.
+// implements: usage-hold
 use crate::usage_pause_fixtures::*;
 use crate::usage_pause::raise_over_pace_card;
 use alondra_core::now_millis;
@@ -24,9 +25,9 @@ fn the_over_pace_card_has_the_numbers_and_two_options_and_reads_in_each_devices_
     let spanish = push_content(&read, &card.id.0, Lang::Es).unwrap();
     assert_eq!(english.interruption_level, "passive");
     assert_eq!(english.alert.as_ref().unwrap().title, "Today is over its share of the weekly Claude usage");
-    assert_eq!(english.alert.unwrap().body.as_deref(), Some("Personal: 41% used today of its 18% share, 47% of the week left"));
+    assert_eq!(english.alert.unwrap().body.as_deref(), Some("Personal: 41% of the week spent today, its share was 18%, 47% left"));
     assert_eq!(spanish.alert.as_ref().unwrap().title, "Hoy vas por encima de tu parte del uso semanal");
-    assert_eq!(spanish.alert.unwrap().body.as_deref(), Some("Personal: hoy 41 % de su parte del 18 %, le queda el 47 % de la semana"));
+    assert_eq!(spanish.alert.unwrap().body.as_deref(), Some("Personal: hoy gastó el 41 % de la semana y su parte era el 18 %, le queda el 47 %"));
     let labels = |lang| push_content(&read, &card.id.0, lang).unwrap().actions.into_iter().map(|action| action.label).collect::<Vec<_>>();
     let english_labels = labels(Lang::En);
     let spanish_labels = labels(Lang::Es);
@@ -69,8 +70,8 @@ fn the_over_pace_card_quotes_each_account_and_names_the_limit_that_holds_one() {
     let read = domain.read();
     let body = |lang| push_content(&read, &card.id.0, lang).unwrap().alert.unwrap().body.unwrap();
     let english = body(Lang::En);
-    assert!(english.starts_with("Claude 2: 15% used today of its 14% share, 85% of the week left · Default: at its weekly limit, back "), "{english}");
+    assert!(english.starts_with("Claude 2: 15% of the week spent today, its share was 14%, 85% left · Default: at its weekly limit, back "), "{english}");
     let spanish = body(Lang::Es);
-    assert!(spanish.starts_with("Claude 2: hoy 15 % de su parte del 14 %, le queda el 85 % de la semana · Default: en su límite semanal, vuelve el "), "{spanish}");
+    assert!(spanish.starts_with("Claude 2: hoy gastó el 15 % de la semana y su parte era el 14 %, le queda el 85 % · Default: en su límite semanal, vuelve el "), "{spanish}");
     std::fs::remove_dir_all(home).unwrap();
 }

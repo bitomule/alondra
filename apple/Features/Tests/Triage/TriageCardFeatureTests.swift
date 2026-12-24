@@ -47,7 +47,7 @@ final class TriageCardFeatureTests: XCTestCase {
     }
 
     @MainActor
-    func testACardWhoseViewNeverArrivesBecomesAnErrorWithRetryInsteadOfSpinningForever() async throws {
+    func testACardWhoseViewHasNotArrivedKeepsLoadingWithoutAScreenClock() async throws {
         let clock = TestClock()
         let store = TestStore(initialState: TriageCardFeature.State(id: Fixtures.questionID)) { TriageCardFeature() } withDependencies: {
             $0.continuousClock = clock
@@ -56,23 +56,15 @@ final class TriageCardFeatureTests: XCTestCase {
         store.exhaustivity = .off
 
         await store.send(.screen(.task))
-        XCTAssertEqual(store.state.screen.phase, .loading)
-        await clock.advance(by: TriageFeature.loadDeadline)
-        await store.skipReceivedActions()
+        await clock.advance(by: .seconds(120))
 
-        XCTAssertEqual(store.state.screen.phase, .failed(TriageFeature.loadFailure))
+        XCTAssertEqual(store.state.screen.phase, .loading)
         XCTAssertNil(store.state.card)
-
-        await store.send(.screen(.retry))
-        XCTAssertEqual(store.state.screen.phase, .loading)
-        await clock.advance(by: TriageFeature.loadDeadline)
-        await store.skipReceivedActions()
-        XCTAssertEqual(store.state.screen.phase, .failed(TriageFeature.loadFailure))
         await store.send(.screen(.stop))
     }
 
     @MainActor
-    func testACardThatLoadsInTimeIsNeverFailedByTheDeadline() async throws {
+    func testACardThatLoadedStaysLoaded() async throws {
         let clock = TestClock()
         let feed = FeedStub([try Fixtures.card(Fixtures.questionID)])
         let store = TestStore(initialState: TriageCardFeature.State(id: Fixtures.questionID)) { TriageCardFeature() } withDependencies: {
@@ -83,7 +75,7 @@ final class TriageCardFeatureTests: XCTestCase {
 
         await store.send(.screen(.task))
         await store.skipReceivedActions()
-        await clock.advance(by: TriageFeature.loadDeadline * 2)
+        await clock.advance(by: .seconds(120))
 
         XCTAssertEqual(store.state.screen.phase, .loaded)
         XCTAssertNotNil(store.state.card)
@@ -402,7 +394,7 @@ final class TriageCardFeatureTests: XCTestCase {
     }
 
     @MainActor
-    func testAFailedReplyKeepsItsWordsAndReportsUpward() async throws {
+    func testAFailedReplyKeepsItsWordsAndShowsTheErrorWithoutAToast() async throws {
         struct Offline: Error {}
         var state = TriageCardFeature.State(id: Fixtures.questionID)
         state.screen.document = try Fixtures.card(Fixtures.questionID)
@@ -415,8 +407,8 @@ final class TriageCardFeatureTests: XCTestCase {
         await store.send(.replyChanged("Ship the warmer one"))
         await store.send(.replySent(reply))
         await store.receive(\.actions.undelivered)
-        await store.receive(\.actions.delegate.failed)
         XCTAssertEqual(store.state.reply, "Ship the warmer one")
+        XCTAssertNotNil(store.state.actions.error)
         XCTAssertNil(store.state.stamp)
         XCTAssertFalse(store.state.actions.inFlight, "the card can be answered again")
     }

@@ -668,6 +668,14 @@ impl Clock {
     }
 }
 
+/// Names the virtual run the calling thread belongs to; `None` under the system clock.
+pub fn run_key() -> Option<usize> {
+    match Clock::current() {
+        Clock::Virtual { work, .. } => Some(std::ptr::from_ref(work) as usize),
+        Clock::System => None,
+    }
+}
+
 pub fn now_millis() -> Millis {
     Clock::current().now_millis()
 }
@@ -857,9 +865,10 @@ where
 }
 
 /// [`tokio::task::spawn_blocking`] whose job counts as working from the moment it is submitted until
-/// it ends, so a test that moves virtual time waits for it (see [`working`]) instead of moving the
-/// time under a job that has not read the clock yet, or has read it and not committed what it found.
-/// Under the system clock it is the plain call.
+/// whoever awaits it has taken its result, so a test that moves virtual time waits for it (see
+/// [`working`]) instead of moving the time under a job that has not read the clock yet, has read it
+/// and not committed what it found, or ended while the task that awaits it is not yet woken. A job
+/// nobody awaits stops counting when it ends. Under the system clock it is the plain call.
 ///
 /// Every job of the daemon goes through here: a plain `tokio::task::spawn_blocking` is invisible to
 /// [`working`], so a loaded Mac that starts its thread late lets the scenario runner declare the
@@ -867,25 +876,76 @@ where
 /// `clippy.toml` refuses the plain call. A job that must not count, because it waits on the clock
 /// for a long time or is what the runner polls with, uses [`spawn_blocking_unwatched`].
 #[track_caller]
-pub fn spawn_blocking<F, T>(work: F) -> tokio::task::JoinHandle<T>
+pub fn spawn_blocking<F, T>(work: F) -> BlockingJob<T>
 where
     F: FnOnce() -> T + Send + 'static,
     T: Send + 'static,
 {
-    let Clock::Virtual { work: counter, .. } = Clock::current() else { return spawn_blocking_unwatched(work) };
+    let Clock::Virtual { work: counter, .. } = Clock::current() else {
+        return BlockingJob { handle: spawn_blocking_unwatched(work), handoff: None };
+    };
     let at = std::panic::Location::caller();
     *counter.jobs().entry(at).or_default() += 1;
     counter.add();
-    let submitted = Submitted(Some((counter, at)));
-    spawn_blocking_unwatched(move || {
+    let handoff = Arc::new(Handoff { work: counter, taken: std::sync::atomic::AtomicBool::new(false) });
+    let submitted = Submitted(Some((counter, at)), Some(handoff.clone()));
+    let handle = spawn_blocking_unwatched(move || {
         let _running = submitted.start();
         work()
-    })
+    });
+    BlockingJob { handle, handoff: Some(handoff) }
+}
+
+/// What a job of [`spawn_blocking`] hands over when it ends: one unit of work that stays counted until
+/// the job's awaiter takes the result, since the task that awaits it wakes only after the job's thread
+/// is done, and the daemon is not calm in between.
+struct Handoff {
+    work: &'static Work,
+    taken: std::sync::atomic::AtomicBool,
+}
+
+impl Handoff {
+    fn hold(&self) {
+        self.work.add();
+        self.taken.store(true, Ordering::SeqCst);
+    }
+}
+
+impl Drop for Handoff {
+    fn drop(&mut self) {
+        if self.taken.load(Ordering::SeqCst) {
+            self.work.remove();
+        }
+    }
+}
+
+/// The job [`spawn_blocking`] runs: awaited, it ends with the job's result.
+pub struct BlockingJob<T> {
+    handle: tokio::task::JoinHandle<T>,
+    handoff: Option<Arc<Handoff>>,
+}
+
+impl<T> BlockingJob<T> {
+    pub fn is_finished(&self) -> bool {
+        self.handle.is_finished()
+    }
+}
+
+impl<T> Future for BlockingJob<T> {
+    type Output = Result<T, tokio::task::JoinError>;
+
+    fn poll(mut self: std::pin::Pin<&mut Self>, context: &mut std::task::Context<'_>) -> std::task::Poll<Self::Output> {
+        let poll = std::pin::Pin::new(&mut self.handle).poll(context);
+        if poll.is_ready() {
+            self.handoff = None;
+        }
+        poll
+    }
 }
 
 /// The unit [`spawn_blocking`] counted for a job, held until its thread starts it, or given back if
 /// the job never starts.
-struct Submitted(Option<(&'static Work, &'static std::panic::Location<'static>)>);
+struct Submitted(Option<(&'static Work, &'static std::panic::Location<'static>)>, Option<Arc<Handoff>>);
 
 impl Submitted {
     /// The thread of the pool takes over the unit as a thread of its own does ([`started`]): the job
@@ -893,7 +953,7 @@ impl Submitted {
     fn start(mut self) -> Running {
         let job = self.0.take();
         started(job.map(|(work, _)| work));
-        Running(job)
+        Running(job, self.1.take())
     }
 }
 
@@ -908,12 +968,15 @@ impl Drop for Submitted {
 
 /// A job that runs on a thread of the pool: when it ends, or panics, the thread gives back what it
 /// held and counts for no later job.
-struct Running(Option<(&'static Work, &'static std::panic::Location<'static>)>);
+struct Running(Option<(&'static Work, &'static std::panic::Location<'static>)>, Option<Arc<Handoff>>);
 
 impl Drop for Running {
     fn drop(&mut self) {
         if let Some((work, at)) = self.0 {
             work.job_ended(at);
+        }
+        if let Some(handoff) = self.1.take() {
+            handoff.hold();
         }
         rest();
         let _ = HELD.try_with(|held| held.counted.set(false));
@@ -1144,6 +1207,11 @@ pub struct VirtualRuntime {
 
 impl VirtualRuntime {
     pub fn new(epoch_millis: Millis) -> std::io::Result<VirtualRuntime> {
+        Self::with_thread_start(epoch_millis, || ())
+    }
+
+    /// A virtual runtime whose threads also run `on_thread_start` once their clock is current.
+    pub fn with_thread_start(epoch_millis: Millis, on_thread_start: impl Fn() + Send + Sync + 'static) -> std::io::Result<VirtualRuntime> {
         let shared: Arc<OnceLock<Clock>> = Arc::new(OnceLock::new());
         let for_threads = shared.clone();
         let work: &'static Work = Box::leak(Box::default());
@@ -1154,6 +1222,7 @@ impl VirtualRuntime {
                 if let Some(clock) = for_threads.get() {
                     std::mem::forget(clock.enter());
                 }
+                on_thread_start();
             })
             .on_thread_park(|| work.parked())
             .on_thread_unpark(|| work.unparked())

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Upgrade rehearsal: the previous release must replace itself with this one on copies of the live HOME.
+# implements: ci/release-from-ci
+"""Upgrade rehearsal: the previous release must replace itself with this one on homes the two releases write.
 
-The live HOME is only read. Every process the rehearsal starts runs under sandbox-exec, which
-refuses writes anywhere in the user's home directory, outbound connections other than loopback,
-unix sockets outside the rehearsal's own directory and signals to processes outside the
-sandbox. The copies lose the files that reach relay, APNs or a paired device, and every daemon
-runs with its own label, port, HOME and TMPDIR and a PATH whose tools only record their calls.
+Every case starts from invented data inside the rehearsal's own folder. Only `--case live` reads a
+real HOME: it rehearses on a copy, which loses the files that reach relay, APNs or a paired device.
+Every process the rehearsal starts runs under sandbox-exec, which refuses writes anywhere in the
+user's home directory, outbound connections other than loopback, unix sockets outside the
+rehearsal's own directory and signals to processes outside the sandbox. Every daemon runs with its
+own label, port, HOME and TMPDIR and a PATH whose tools only record their calls.
 """
 import argparse
 import base64
@@ -32,6 +34,8 @@ import release  # noqa: E402
 SCRIPT = pathlib.Path(__file__).resolve()
 TEAM = '658YBSK6MG'
 LABEL = 'com.alondra.upgrade-rehearsal'
+# The user's language in every case, whatever the Mac speaks: a daemon refuses a card declared in another.
+LANGUAGE = 'en'
 REAL_PORTS = frozenset({47800, 47810})
 OUTWARD_FILES = ('service.toml', 'service.toml.staged', 'apns.json')
 STUBBED_COMMANDS = ('claude', 'gh', 'git', 'tmux', 'brew', 'launchctl', 'osascript', 'open', 'curl',
@@ -48,10 +52,17 @@ STAY_UP = 10
 LAUNCHER_ANSWER_WITHIN = 10
 PREFLIGHT_TIMEOUT = 300
 READER_CASE = 'previous-doctor'
-CASES = ('live', 'empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher', 'fresh-previous', READER_CASE)
+FRESH_CASE = 'fresh-previous'
+CASES = ('empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher', FRESH_CASE, READER_CASE)
+# On a copy of a real HOME, so only for whoever names it: a release never waits for it.
+LIVE_CASE = 'live'
 
 
 class Failed(RuntimeError):
+    pass
+
+
+class Exited(Failed):
     pass
 
 
@@ -307,6 +318,7 @@ class Rehearsal:
             'ALONDRA_RESUME_DEAD_NODES': '0',
             'ALONDRA_BINARY_CHECK_SECS': '1',
             'ALONDRA_REHEARSAL_MAC': '1',
+            'ALONDRA_LANG': LANGUAGE,
         }
         if 'USER' in os.environ:
             env['USER'] = os.environ['USER']
@@ -358,7 +370,7 @@ class Daemon:
         deadline = time.monotonic() + within
         while time.monotonic() < deadline:
             if self.process.poll() is not None:
-                raise Failed(f'the daemon exited {self.process.returncode}: {last_line(self.log.read_text())}')
+                raise Exited(f'the daemon exited {self.process.returncode}: {last_line(self.log.read_text())}')
             if (self.status() or {}).get('version') == ver:
                 return
             time.sleep(0.02)
@@ -370,11 +382,29 @@ class Daemon:
         deadline = time.monotonic() + within
         while time.monotonic() < deadline:
             if self.process.poll() is not None:
-                raise Failed(f'the daemon exited {self.process.returncode}: {last_line(self.log.read_text())}')
+                raise Exited(f'the daemon exited {self.process.returncode}: {last_line(self.log.read_text())}')
             if not (home / START_RECORD).exists():
                 return
             time.sleep(0.02)
         raise Failed(f'the daemon did not finish starting within {within} s: {last_line(self.log.read_text())}')
+
+    def stays_up(self, ver, within):
+        """Running and answering as `ver` for `within` s. A Mac that swaps can hold one answer past
+        the status timeout, so only an exit, another version or silence for SERVE_WITHIN fails."""
+        deadline = time.monotonic() + within
+        answered = time.monotonic()
+        while time.monotonic() < deadline or answered < deadline:
+            if self.process.poll() is not None:
+                raise Failed(f'{ver} exited {self.process.returncode} after the restart: {last_line(self.log.read_text())}')
+            status = self.status()
+            if status is not None:
+                if status.get('version') != ver:
+                    raise Failed(f'{ver} answered as {status.get("version")} after the restart')
+                answered = time.monotonic()
+            elif time.monotonic() - answered > SERVE_WITHIN:
+                raise Failed(f'{ver} stopped answering for {SERVE_WITHIN} s after the restart while still running: '
+                             f'{last_line(self.log.read_text())}')
+            time.sleep(0.5)
 
     def stop(self):
         if self.process.poll() is None:
@@ -436,9 +466,12 @@ def link(path, target):
     os.replace(staged, path)
 
 
-def upgrade(rehearsal, case, home, old, new, while_running=None):
+def upgrade(rehearsal, case, home, old, new, while_running=None, previous_may_refuse=False):
     """Homebrew's layout: launchd runs opt/alondra/bin/alondrad and brew upgrade repoints opt.
-    `while_running` changes the HOME under the running daemon, as a stray tool did before 0.2.54."""
+    `while_running` changes the HOME under the running daemon, as a stray tool did before 0.2.54.
+    With `previous_may_refuse`, a previous release that exits while starting on this HOME (a store
+    it cannot read and the new release repairs) leaves the new release to start on it directly,
+    after `while_running` changed it as it would have under the running daemon."""
     root = rehearsal.work / case
     kegs = {}
     for ver, binary in ((old['version'], old['binary']), (new['version'], new['binary'])):
@@ -454,43 +487,71 @@ def upgrade(rehearsal, case, home, old, new, while_running=None):
     launch_path = opt / 'bin/alondrad'
     log = root / 'alondrad.log'
     daemon = Daemon(rehearsal, launch_path, home, log)
+    refused = None
     try:
-        daemon.wait_for_version(old['version'], SERVE_WITHIN)
-        if not watches_from_first_answer(old['version']):
-            daemon.wait_until_started(home, SERVE_WITHIN)
+        try:
+            daemon.wait_for_version(old['version'], SERVE_WITHIN)
+            if not watches_from_first_answer(old['version']):
+                daemon.wait_until_started(home, SERVE_WITHIN)
+        except Exited as error:
+            if not previous_may_refuse:
+                raise
+            refused = str(error)
+        if refused is None:
+            if while_running:
+                while_running(home)
+            link(opt, kegs[new['version']])
+            swapped = time.monotonic()
+            try:
+                code = daemon.process.wait(EXIT_WITHIN)
+            except subprocess.TimeoutExpired:
+                rejected = (daemon.status() or {}).get('preflight_rejected') or {}
+                reason = rejected.get('reason') or last_line(log.read_text())
+                raise Failed(f'{old["version"]} did not restart into {new["version"]} within {EXIT_WITHIN} s: {reason}') from None
+            if code != RELAUNCH:
+                raise Failed(f'{old["version"]} exited {code} instead of {RELAUNCH}: {last_line(log.read_text())}')
+            exited_ms = round((time.monotonic() - swapped) * 1000)
+    finally:
+        daemon.stop()
+    if refused:
         if while_running:
             while_running(home)
         link(opt, kegs[new['version']])
-        swapped = time.monotonic()
-        try:
-            code = daemon.process.wait(EXIT_WITHIN)
-        except subprocess.TimeoutExpired:
-            rejected = (daemon.status() or {}).get('preflight_rejected') or {}
-            reason = rejected.get('reason') or last_line(log.read_text())
-            raise Failed(f'{old["version"]} did not restart into {new["version"]} within {EXIT_WITHIN} s: {reason}') from None
-        if code != RELAUNCH:
-            raise Failed(f'{old["version"]} exited {code} instead of {RELAUNCH}: {last_line(log.read_text())}')
-        exited_ms = round((time.monotonic() - swapped) * 1000)
-    finally:
-        daemon.stop()
-    bundled = kegs[new['version']] / 'bin' / LAUNCHER
+        return {'previous_refused': refused, **start_new(rehearsal, launch_path, home, log, kegs[new['version']], new)}
+    return {'exited_after_swap_ms': exited_ms,
+            **start_new(rehearsal, launch_path, home, log, kegs[new['version']], new, daemon.port)}
+
+
+def start_new(rehearsal, launch_path, home, log, keg, new, port=None):
+    bundled = keg / 'bin' / LAUNCHER
     installed = home / 'bin' / LAUNCHER
     before = launcher_state(rehearsal, home, installed)
-    relaunched = Daemon(rehearsal, launch_path, home, log, port=daemon.port)
+    relaunched = Daemon(rehearsal, launch_path, home, log, port=port)
     try:
         started = time.monotonic()
         relaunched.wait_for_version(new['version'], SERVE_WITHIN)
         answered_ms = round((time.monotonic() - started) * 1000)
-        deadline = time.monotonic() + STAY_UP
-        while time.monotonic() < deadline:
-            if relaunched.process.poll() is not None or (relaunched.status() or {}).get('version') != new['version']:
-                raise Failed(f'{new["version"]} stopped answering after the restart: {last_line(log.read_text())}')
-            time.sleep(0.5)
+        relaunched.stays_up(new['version'], STAY_UP)
     finally:
         relaunched.stop()
     if bundled.exists():
         check_launcher(rehearsal, home, new['version'], bundled, installed, before)
-    return {'exited_after_swap_ms': exited_ms, 'answered_ms': answered_ms}
+    return {'answered_ms': answered_ms}
+
+
+WORKTREE_VOLUME = '/Volumes/AlondraWorktrees'
+
+
+def worktree_volume_mounted():
+    return os.path.ismount(WORKTREE_VOLUME)
+
+
+def settings_written(text, volume_mounted):
+    """The new daemon writes a legacy options.toml in separate steps, in no fixed order: its accounts
+    always, and the worktree volume's folder on a Mac that has the volume. The previous doctor reads
+    the file once both are there; a file read between them would blame it for the daemon's second write."""
+    tables = set(re.findall(r'^\[([^\]]+)\]', text, re.MULTILINE))
+    return 'accounts' in tables and (not volume_mounted or 'worktrees_root' in tables)
 
 
 def previous_doctor(rehearsal, old, new):
@@ -507,7 +568,8 @@ def previous_doctor(rehearsal, old, new):
     daemon = Daemon(rehearsal, new['binary'], home, root / 'alondrad.log')
     try:
         daemon.wait_for_version(new['version'], SERVE_WITHIN)
-        until('the new daemon to write options.toml', lambda: (options.read_text() != legacy, options.read_text()))
+        until('the new daemon to write all of options.toml',
+              lambda: (settings_written(options.read_text(), worktree_volume_mounted()), options.read_text()))
         written = checksum(options)
         cli = old['binary'].with_name('alondra')
         result = rehearsal.run([cli, 'doctor', '--json', '--only', 'config,projects'],
@@ -899,9 +961,10 @@ class HandoverWorld:
         has no provider connected, and no request runs until one is."""
         listing = self.settings('GET', '/settings/accounts')
         config = listing['config']
-        connected = config.get('connected') or []
-        config['connected'] = connected if 'claude' in connected else [*connected, 'claude']
-        self.settings('PUT', '/settings/accounts', {'version': listing['version'], 'accounts': config})
+        connected = config.get('connected', ['claude'])
+        if 'claude' not in connected:
+            config['connected'] = [*connected, 'claude']
+            self.settings('PUT', '/settings/accounts', {'version': listing['version'], 'accounts': config})
         self.settings('POST', '/settings/accounts/check')
 
     def connect_claude_where_asked(self):
@@ -1466,7 +1529,7 @@ def delivered_node(world, task, title, version, known):
     until(f'the first turn of {task} ends', first_turn_ended)
     node = node_tools(world, world.root / 'bin/alondra', session)
     answers, _ = node.communicate(mcp_call({'task_id': task, 'reason': WORK_AFTER_MERGE}, 'post_merge_work', 1)
-                                  + mcp_call({**node_result(task, f'{task}-result'), 'language': 'es'}, 'present_result', 2), timeout=PATIENCE)
+                                  + mcp_call({**node_result(task, f'{task}-result'), 'language': LANGUAGE}, 'present_result', 2), timeout=PATIENCE)
     failed = [line for line in answers.splitlines() if json.loads(line).get('result', {}).get('isError')]
     if failed:
         raise Failed(f'{version} refused what the node of {task} said: {failed}')
@@ -1721,24 +1784,23 @@ def sdk_cases(previous):
     return (UPGRADE_CASE, DELIVERED_CASE, LAUNCHD_CASE, *((SKEW_CASE,) if previous == SKEW_FROM else ()), FRESH_SDK_CASE)
 
 
-ALL_CASES = (*CASES, SDK_CASE, UPGRADE_CASE, DELIVERED_CASE, LAUNCHD_CASE, SKEW_CASE, FRESH_SDK_CASE)
+ALL_CASES = (LIVE_CASE, *CASES, SDK_CASE, UPGRADE_CASE, DELIVERED_CASE, LAUNCHD_CASE, SKEW_CASE, FRESH_SDK_CASE)
 
 
 def chosen_cases(previous, sdk, only=None):
-    """The cases an upgrade from `previous` runs, in order, or only those of `only`; naming one that
-    does not run from `previous` is an error."""
+    """The cases an upgrade from `previous` runs, in order, or only those of `only`, the one way to
+    run the case on a real HOME; naming one that does not run from `previous` is an error."""
     planned = (*CASES, *(sdk_cases(previous) if sdk else ()))
-    if only:
-        missing = sorted(set(only) - set(planned))
-        if missing:
-            raise Failed(f'{", ".join(missing)} does not run when upgrading from {previous}')
-    return [case for case in planned if not only or case in only]
+    if not only:
+        return list(planned)
+    missing = sorted(set(only) - {LIVE_CASE, *planned})
+    if missing:
+        raise Failed(f'{", ".join(missing)} does not run when upgrading from {previous}')
+    return [case for case in (LIVE_CASE, *planned) if case in only]
 
 
 def rehearse(new_binary, previous_archive, live_home, work, old_version, new_keg=None, sdk=None, only=None):
     protected = pathlib.Path.home().resolve()
-    if not inside(live_home, protected):
-        raise Failed(f'The live HOME {live_home} must be inside {protected}, which the sandbox keeps read-only')
     rehearsal = Rehearsal(work, protected, live_home)
     old_binary = unpack(previous_archive, work / 'previous', published=True)
     old = {'version': old_version, 'binary': old_binary, 'archive': previous_archive}
@@ -1749,8 +1811,12 @@ def rehearse(new_binary, previous_archive, live_home, work, old_version, new_keg
         raise Failed(f'The new build reports {old_version}, the version it should replace')
     result = {'schema': 1, 'from': old_version, 'to': new['version'], 'cases': {}}
     chosen = chosen_cases(old_version, sdk, only)
-    generic = [case for case in CASES if case in chosen and case != READER_CASE]
-    if generic:
+    generic = [case for case in (LIVE_CASE, *CASES) if case in chosen and case != READER_CASE]
+    if LIVE_CASE in chosen:
+        if not inside(live_home, protected):
+            raise Failed(f'The live HOME {live_home} must be inside {protected}, which the sandbox keeps read-only')
+        if not live_home.is_dir():
+            raise Failed(f'There is no HOME at {live_home} to rehearse on')
         try:
             result['live_preflight_ms'] = rehearsal.preflight(new_binary, live_home)
         except Failed as error:
@@ -1761,10 +1827,10 @@ def rehearse(new_binary, previous_archive, live_home, work, old_version, new_keg
         (work / case).mkdir()
         mutate = MUTATIONS.get(case)
         try:
-            if case == 'fresh-previous':
-                fresh_previous(rehearsal, home, old)
-            else:
+            if case == LIVE_CASE:
                 rehearsal.copy(live_home, home)
+            else:
+                fresh_previous(rehearsal, home, old)
             checked = work / case / 'preflight-home'
             checked.mkdir()
             clone(home.iterdir(), checked)
@@ -1777,12 +1843,17 @@ def rehearse(new_binary, previous_archive, live_home, work, old_version, new_keg
                 changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
                 raise Failed(f'preflight changed the HOME it checked: {", ".join(changed[:5])}')
             remove(checked)
-            timings = {'preflight_ms': preflight_ms, **upgrade(rehearsal, case, home, old, new, mutate)}
+            timings = {'preflight_ms': preflight_ms,
+                       **upgrade(rehearsal, case, home, old, new, mutate, previous_may_refuse=case == LIVE_CASE)}
         except Failed as error:
             raise Failed(f'case {case}: {error}') from None
         result['cases'][case] = timings
-        print(f'{case}: {old_version} → {new["version"]} restarted {timings["exited_after_swap_ms"]} ms after '
-              f'the swap and answered in {timings["answered_ms"]} ms')
+        if 'previous_refused' in timings:
+            print(f'{case}: {old_version} cannot start on this HOME ({timings["previous_refused"]}); '
+                  f'{new["version"]} started on it and answered in {timings["answered_ms"]} ms')
+        else:
+            print(f'{case}: {old_version} → {new["version"]} restarted {timings["exited_after_swap_ms"]} ms after '
+                  f'the swap and answered in {timings["answered_ms"]} ms')
     if READER_CASE in chosen:
         try:
             result['cases'][READER_CASE] = previous_doctor(rehearsal, old, new)
@@ -1851,7 +1922,8 @@ EPILOG = '''Only one case, for local iteration: what `make upgrade-rehearsal` ru
   python3 deploy/brew/upgrade-rehearsal.py --new "$(files //crates/alondrad)" --cli "$(files //crates/alondra)" \\
     --host "$(files //agent-host:release_host | grep 'alondra-host$')" --sdk-fixtures agent-host \\
     --sandbox-tool "$(files //tools/sandbox:alondra-sandbox)" --from latest --case sdk-upgrade
-sdk-handover runs from a release before 0.3.0, sdk-upgrade from 0.3.0 on.'''
+sdk-handover runs from a release before 0.3.0, sdk-upgrade from 0.3.0 on. `--case live` rehearses on a
+copy of the real HOME (--home); it runs only when it is named.'''
 
 
 def main():
@@ -1865,7 +1937,8 @@ def main():
     parser.add_argument('--from', dest='previous',
                         help='Published version to upgrade from, or latest (default: the newest one older than --new)')
     parser.add_argument('--previous-archive', type=pathlib.Path, help='Use this archive of --from instead of downloading it')
-    parser.add_argument('--home', type=pathlib.Path, default=pathlib.Path.home() / '.alondra')
+    parser.add_argument('--home', type=pathlib.Path, default=pathlib.Path.home() / '.alondra', help=f'The real HOME that --case {LIVE_CASE} copies')
+    parser.add_argument('--ad-hoc', action='store_true', help='The archive given as --new has an ad hoc signature, as a dry run without secrets leaves it')
     parser.add_argument('--output', type=pathlib.Path, help='Where to write the result as JSON')
     parser.add_argument('--case', action='append', choices=ALL_CASES,
                         help='Run only this case (repeatable), for local iteration; writes no result')
@@ -1891,7 +1964,7 @@ def main():
         if None in (args.sdk_fixtures, args.sandbox_tool):
             parser.error(f'--sdk-fixtures and --sandbox-tool are required: the {SDK_CASE} case needs them')
         sdk = SdkArtifacts(args.sdk_fixtures, args.sandbox_tool)
-        new_binary = unpack(archive, work / 'new') if archive else args.new.resolve()
+        new_binary = unpack(archive, work / 'new', signed=not args.ad_hoc) if archive else args.new.resolve()
         if archive:
             new_keg = lambda keg: keg_from_archive(archive, keg, published=False)
         else:

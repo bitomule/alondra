@@ -1,3 +1,4 @@
+// implements: delivery-captures
 //! What a pull request's description shows of a final delivery's captures, and what the delivery
 //! must attach for it: an uploaded image names its file in its alt text, a file of the repository
 //! is refused unless a spec keeps it as evidence, and any other image is not a capture.
@@ -73,6 +74,22 @@ pub fn read(description: Description<'_>, attached: &[AttachedFile], evidence: &
         reading.problems.push(format!("The delivery has {} captures; at most {MOST_CAPTURES}.", reading.captures.len()));
     }
     reading
+}
+
+/// The patterns of committed evidence a feature file Probata reads names, one per `Evidence:` line.
+pub fn evidence_patterns(feature: &str) -> Vec<String> {
+    let mut quoted = false;
+    feature
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            quoted ^= line.starts_with("\"\"\"");
+            !quoted
+        })
+        .filter_map(|line| line.strip_prefix("Evidence:"))
+        .map(|pattern| pattern.trim().to_owned())
+        .filter(|pattern| !pattern.is_empty())
+        .collect()
 }
 
 fn kept_as_evidence(path: &str, evidence: &[String]) -> bool {

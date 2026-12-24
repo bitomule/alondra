@@ -20,6 +20,10 @@ private actor FakeDirectMac: HTTPTransport {
     var revokedAnswers: Set<String> = []
     var statusByHost: [String: Int] = [:]
     var failNextRequests = 0
+    /// The Mac's clock minus the device's: an envelope sealed on the device's clock reaches the
+    /// Mac already expired once the Mac runs this far ahead.
+    var clockAheadMilliseconds: Int64 = 0
+    private(set) var lateRefusals = 0
     private(set) var requestBodies: [Data] = []
     private(set) var hosts: [String] = []
     private var journal: [String: (request: Data, response: Data)] = [:]
@@ -43,6 +47,9 @@ private actor FakeDirectMac: HTTPTransport {
     func sayRevoked(on host: String) { revokedAnswers.insert(host) }
     func answer(on host: String, with status: Int) { statusByHost[host] = status }
     func failRequests(_ count: Int) { failNextRequests = count }
+    func runClock(aheadBy milliseconds: Int64) { clockAheadMilliseconds = milliseconds }
+    private(set) var refusesEverythingAsLate = false
+    func alwaysRefuseAsLate() { refusesEverythingAsLate = true }
     var executed: Int { executions }
     func executions(of requestID: String) -> Int { runs[requestID, default: 0] }
 
@@ -60,6 +67,10 @@ private actor FakeDirectMac: HTTPTransport {
         }
         if let status = statusByHost[host] { return HTTPReply(status: status, body: Data("{}".utf8)) }
         let envelope = try JSONDecoder().decode(Envelope.self, from: request.httpBody!)
+        if let macNow = lateness(of: envelope) {
+            return HTTPReply(status: 401, body: try seal(envelope.requestID, by: macSigning,
+                answer: ["status": 401, "refusal": "expired", "body": ["error": "expired", "mac_now_ms": macNow, "late_ms": 1]]))
+        }
         let revoked = revokedAnswers.contains(host)
         if forged.contains(host) {
             return HTTPReply(status: 200, body: try seal(envelope.requestID, by: P256.Signing.PrivateKey(), revoked: revoked))
@@ -80,9 +91,20 @@ private actor FakeDirectMac: HTTPTransport {
     func overIroh(_ body: Data) throws -> Data {
         irohRequests += 1
         let envelope = try JSONDecoder().decode(Envelope.self, from: body)
+        if let macNow = lateness(of: envelope) {
+            return Data(#"{"error":"expired","mac_now_ms":\#(macNow),"late_ms":1}"#.utf8)
+        }
         guard let sealed = try run(envelope) else { return Data(#"{"error":"idempotency_conflict"}"#.utf8) }
         if irohLosesAnswers { throw IrohLinkError.noAnswer }
         return Data(#"{"response":"#.utf8) + sealed + Data("}".utf8)
+    }
+
+    /// The Mac's clock when it refuses an envelope as expired, and nothing ran.
+    private func lateness(of envelope: Envelope) -> UInt64? {
+        let macNow = UInt64(Int64(Date().timeIntervalSince1970 * 1000) + clockAheadMilliseconds)
+        guard refusesEverythingAsLate || envelope.expiresAtMilliseconds <= macNow else { return nil }
+        lateRefusals += 1
+        return macNow
     }
 
     /// Runs a request ID once; the same bytes again get the stored answer, other bytes nothing.
@@ -100,14 +122,15 @@ private actor FakeDirectMac: HTTPTransport {
         return body
     }
 
-    private func seal(_ requestID: String, by signer: P256.Signing.PrivateKey, revoked: Bool = false) throws -> Data {
-        let answer: [String: Any] = revoked
+    private func seal(_ requestID: String, by signer: P256.Signing.PrivateKey, revoked: Bool = false,
+                      answer sealedAnswer: [String: Any]? = nil) throws -> Data {
+        let answer: [String: Any] = sealedAnswer ?? (revoked
             ? ["status": 403, "error": "device_revoked", "body": ["error": "device_revoked"]]
-            : ["status": 200, "body": ["ok": true]]
+            : ["status": 200, "body": ["ok": true]])
         let plain = try JSONSerialization.data(withJSONObject: answer)
         return try JSONEncoder().encode(Envelope.seal(route: "mac-1", sender: "mac-1", recipient: "phone-1",
             requestID: requestID, kind: "response",
-            expiresAtMilliseconds: UInt64(Date().timeIntervalSince1970 * 1000) + 60_000,
+            expiresAtMilliseconds: UInt64(Int64(Date().timeIntervalSince1970 * 1000) + clockAheadMilliseconds) + 60_000,
             plaintext: plain, senderKey: signer, recipientKey: deviceAgreement.publicKey))
     }
 }
@@ -742,9 +765,11 @@ extension RoutedSessionTests {
             http: DirectHTTP(transport: recorded), pause: { _ in })
         let routed = RoutedSession(iroh: f.iroh(clock: time, dialTakes: .seconds(expired ? 121 : 115)), direct: direct,
                                    router: f.router, requestClock: time.clock)
-        await routed.goLive()
         let request = try f.action("budget-action")
+        let startedAt = time.clock.now()
         let response = try await routed.perform(request)
+        #expect(time.clock.now() == startedAt.advanced(by: .seconds(expired ? 121 : 115)),
+                "one demand connection consumes the shared mutation budget")
         #expect(response == (expired ? .unknown : answered))
         let timeouts = await recorded.actionTimeouts
         #expect(timeouts == (expired ? [] : [5]), "the same 120-second budget must cover both carriers")
@@ -886,5 +911,70 @@ extension RoutedSessionTests {
         await port.impair(.localNetworkDenied)
         let routed = RoutedSession(direct: direct, router: router)
         await #expect(throws: DirectRouteError.localNetworkDenied) { try await routed.perform(f.read()) }
+    }
+}
+
+
+@Suite struct MacClockDriftTests {
+    @Test func aRequestTheMacCalledExpiredIsSealedAgainOnItsClockAndRunsOnce() async throws {
+        let f = try await Fixture()
+        await f.mac.runClock(aheadBy: 300_000)
+        #expect(try await f.session.perform(f.action("op-1")) == answered)
+        let bodies = await f.mac.requestBodies
+        #expect(bodies.count == 2)
+        #expect(bodies[0] != bodies[1], "the second seal expires on the Mac's clock")
+        let ids = try bodies.map { try JSONDecoder().decode(Envelope.self, from: $0).requestID }
+        #expect(ids == ["op-1", "op-1"])
+        #expect(await f.mac.executions(of: "op-1") == 1)
+    }
+
+    @Test func theClockTheMacReportedSealsEveryLaterRequestRight() async throws {
+        let f = try await Fixture()
+        await f.mac.runClock(aheadBy: 300_000)
+        _ = try await f.session.perform(f.action("op-1"))
+        let before = await f.mac.requestBodies.count
+        #expect(try await f.session.perform(f.action("op-2")) == answered)
+        #expect(await f.mac.requestBodies.count == before + 1, "no second round trip once the offset is known")
+    }
+
+    @Test func aReadIsSealedAgainTheSameWay() async throws {
+        let f = try await Fixture()
+        await f.mac.runClock(aheadBy: 300_000)
+        #expect(try await f.session.perform(f.read()) == answered)
+        #expect(await f.mac.requestBodies.count == 2)
+    }
+
+    @Test func aMacThatKeepsSayingLateIsSealedAgainOnlyOnceAndTheClockIsNamed() async throws {
+        let f = try await Fixture()
+        await f.mac.runClock(aheadBy: 3_600_000)
+        await f.mac.alwaysRefuseAsLate()
+        do {
+            _ = try await f.session.perform(f.action("op-1"))
+            Issue.record("a second late answer must throw")
+        } catch DirectSessionError.arrivedExpired(let skew) {
+            #expect(abs((skew ?? 0) - 3_600_000) < 1_000, "the Mac's clock hour ahead is named")
+        }
+        #expect(await f.mac.requestBodies.count == 2)
+        #expect(await f.mac.executed == 0)
+    }
+
+    @Test func aSmallDifferenceIsCorrectedWithoutBlamingTheClock() async throws {
+        let f = try await Fixture()
+        await f.mac.runClock(aheadBy: 2_000)
+        await f.mac.alwaysRefuseAsLate()
+        await #expect(throws: DirectSessionError.arrivedExpired(skewMilliseconds: nil)) {
+            try await f.session.perform(f.action("op-1"))
+        }
+    }
+
+    @Test func overIrohTheMacsLateAnswerIsHandledTheSame() async throws {
+        let f = try await Fixture()
+        await f.mac.runClock(aheadBy: 300_000)
+        let iroh = f.iroh()
+        #expect(try await iroh.session.perform(f.action("op-1")) == answered)
+        #expect(await f.mac.irohRequests == 2)
+        #expect(await f.mac.executions(of: "op-1") == 1)
+        await iroh.session.deactivate()
+        await iroh.carrier.shutdown()
     }
 }

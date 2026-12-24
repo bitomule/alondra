@@ -214,8 +214,8 @@ impl MessagesApi for Api {
         crate::sdk_handover::successor(runtime, agent)
     }
 
-    fn render(&self, state: &DomainState, message: &OutboxMessage) -> String {
-        crate::domain_transport::render(state, message)
+    fn render(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String {
+        crate::domain_transport::render(home, state, message)
     }
 
     fn from_user(&self, state: &DomainState, message: &OutboxMessage) -> bool {

@@ -32,7 +32,7 @@ make build        # bazelisk build //crates/... //apple:AlondraMac
 make test         # bazelisk test //crates/...
 ```
 
-Apple tests, web checks and the rest are in [`docs/running-tests.md`](docs/running-tests.md); how to
+Apple tests and the rest are in [`docs/running-tests.md`](docs/running-tests.md); how to
 build from a clean Mac is in [`docs/building-from-source.md`](docs/building-from-source.md).
 
 ## What a pull request needs
@@ -56,13 +56,15 @@ build from a clean Mac is in [`docs/building-from-source.md`](docs/building-from
 1. Fork, branch from `main`, keep the change small and focused. Name the branch and title the pull
    request by what changes (`Reselect disabled providers before first launch`); link the issue it
    closes as `Closes #N` in the description.
-2. Make `make build` and `make test` pass; run `musts validate` (the first Bazel command installs the pinned `musts`). It asks
-   only for the checks whose files your change touches, and a change to prose or images no test
-   loads asks for nothing. Adding a test or fixture? Run `make musts-scopes` to keep the check's
-   `paths` complete.
+2. Make `make build` and `make test` pass; run `alondra spec validate`. It lists every suite and
+   judgment your change leaves without a record for its files; record them as `docs/agents/closing.md` says
+   (`## Specs`) until it lists nothing.
 3. Open the pull request with the template filled in.
-4. A maintainer reviews it. Nothing under `.github/workflows` is ever added: releases run on the
-   maintainer's Mac, not on hosted runners.
+4. A maintainer reviews it. A change to `.github`, `deploy`, `tools/ci` or the files that choose
+   Bazel and its dependencies (`.bazelrc`, `.bazeliskrc`, `.bazelversion`, `MODULE.bazel`) waits
+   for its code owner, and a maintainer approves the first run of every new contributor's checks.
+   A workflow may not use secrets outside the `release` and `cache-warm` environments:
+   `//tools/ci:workflow_policy_test` checks it. Releases still run on the maintainer's Mac.
 
 ## Conduct
 

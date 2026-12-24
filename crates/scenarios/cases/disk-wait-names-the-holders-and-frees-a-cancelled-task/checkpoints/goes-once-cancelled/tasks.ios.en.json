@@ -67,6 +67,15 @@
                       "tone": "neutral"
                     }
                   ],
+                  "children": [
+                    {
+                      "depth": 0,
+                      "icon": "notice",
+                      "id": "activity",
+                      "struck": false,
+                      "title": "Running · working"
+                    }
+                  ],
                   "depth": 2,
                   "icon": "mission",
                   "id": "t1",
@@ -115,6 +124,15 @@
                       },
                       "text": "since 09:00",
                       "tone": "neutral"
+                    }
+                  ],
+                  "children": [
+                    {
+                      "depth": 0,
+                      "icon": "notice",
+                      "id": "activity",
+                      "struck": false,
+                      "title": "Running · working"
                     }
                   ],
                   "depth": 2,
@@ -167,6 +185,15 @@
                       "tone": "neutral"
                     }
                   ],
+                  "children": [
+                    {
+                      "depth": 0,
+                      "icon": "notice",
+                      "id": "activity",
+                      "struck": false,
+                      "title": "Running · working"
+                    }
+                  ],
                   "depth": 2,
                   "icon": "mission",
                   "id": "t4",
@@ -210,6 +237,13 @@
       "title": "Active"
     },
     {
+      "collapsed": true,
+      "count": 0,
+      "id": "finished",
+      "items": [],
+      "title": "Delivered"
+    },
+    {
       "actions": [
         {
           "attachments": false,
@@ -227,13 +261,13 @@
       ],
       "collapsed": true,
       "count": 1,
-      "id": "finished",
+      "id": "cancelled",
       "items": [],
       "more": {
-        "key": "tasks?section=finished&after=0",
+        "key": "tasks?section=cancelled&after=0",
         "remaining": 1
       },
-      "title": "Completed"
+      "title": "Cancelled"
     }
   ],
   "service": {
@@ -270,17 +304,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

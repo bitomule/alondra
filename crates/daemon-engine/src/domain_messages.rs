@@ -10,7 +10,7 @@ use alondra_engine_ports::Runtime;
 use crate::domain_runtime::DomainRuntime;
 pub use alondra_core::config::user_name;
 use alondra_core::delivery::State;
-use alondra_domain_model::{Actor, AgentId, AttachmentRef, Command, CommandEnvelope, DomainError, InteractionId, PrId, TaskId};
+use alondra_domain_model::{Actor, AgentId, AttachmentRef, Command, CommandEnvelope, DomainError, InteractionId, PrId, RunningReason, TaskId, TurnHold};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -201,8 +201,7 @@ fn tell_through_sdk(domain: &dyn Runtime, state: &alondra_domain_model::DomainSt
     }
     let launch = None;
     tell_node(domain, &task.id, &author, &text, &command_id, as_user, None, launch)?;
-    let lifecycle = domain.read().state().lifecycle_of(&task.id)?;
-    let reaches = reaches(&lifecycle);
+    let reaches = reaches(domain, &task.id)?;
     Ok(read_after(domain, user, &body, json!({"delivery_state": State::Dispatching, "reaches": reaches})))
 }
 
@@ -248,14 +247,32 @@ fn tell_scheduled(domain: &dyn Runtime, user: &Actor, body: &MessageBody, task: 
     })))
 }
 
-/// Where an input just told to an SDK task stands, by its lifecycle: `turn` when Claude reads it
-/// inside the turn that runs, `now` when it starts a turn on it, else what holds it: the user's
-/// pause (`pause`), a message in doubt the user settles first (`doubt`), no node yet until one
-/// starts the task (`start`), or a session that is not connected until its host is back
-/// (`session`).
-fn reaches(lifecycle: &alondra_domain::TaskLifecycle) -> &'static str {
+/// Where an input just told to an SDK task stands: `turn` when Claude reads it inside the turn
+/// that runs, `now` when it starts a turn on it, else what holds it: the user's pause (`pause`),
+/// a message in doubt the user settles first (`doubt`), no node yet until one starts the task
+/// (`start`), a session that is not connected until its host is back (`session`), or what the task
+/// waits for before its turn (`disk`, `memory`, `usage`, `provider_api`, `slot`).
+fn reaches(domain: &dyn Runtime, task: &TaskId) -> Result<&'static str, DomainError> {
+    domain.gate().record_turn_holds(alondra_core::now_millis());
+    let state = domain.state();
+    let lifecycle = state.lifecycle_of(task)?;
     let cards = lifecycle.cards();
-    if cards.iter().any(|(_, reason)| *reason == alondra_domain::WaitReason::Pause) {
+    let holding = state.tasks.get(task).filter(|_| lifecycle.held_by_pause() || lifecycle.waits_for_slot()).and_then(|task| match task.turn_held {
+        Some(TurnHold::Disk) => Some("disk"),
+        Some(TurnHold::Memory) => Some("memory"),
+        Some(TurnHold::Slot) => Some("slot"),
+        None => match state.running_reason(task) {
+            RunningReason::Disk => Some("disk"),
+            RunningReason::Memory => Some("memory"),
+            RunningReason::Usage => Some("usage"),
+            RunningReason::ProviderApi => Some("provider_api"),
+            RunningReason::Paused => Some("pause"),
+            _ => None,
+        },
+    });
+    Ok(if let Some(holding) = holding {
+        holding
+    } else if cards.iter().any(|(_, reason)| *reason == alondra_domain::WaitReason::Pause) {
         "pause"
     } else if cards.iter().any(|(_, reason)| *reason == alondra_domain::WaitReason::Doubt) {
         "doubt"
@@ -267,7 +284,7 @@ fn reaches(lifecycle: &alondra_domain::TaskLifecycle) -> &'static str {
         "turn"
     } else {
         "now"
-    }
+    })
 }
 
 /// Tells the node of the SDK task `task` `text`, stamped with who sent it and when. A retry with
@@ -372,8 +389,8 @@ fn keep_for_task(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str, ta
     let text = wording(&body, Some((&task.id, task.title.as_str())), name, home)?;
     let author = if body.from_claude { format!("Claude, for {name}") } else { name.to_owned() };
     tell_sdk_node(domain, &task.id, &author, &text, &format!("tell-{}", alondra_foundation::random_hex(16)), true)?;
-    let lifecycle = domain.read().state().lifecycle_of(&task.id)?;
-    Ok(read_after(domain, user, &body, json!({"delivery_state": State::Dispatching, "reaches": reaches(&lifecycle)})))
+    let reaches = reaches(domain, &task.id)?;
+    Ok(read_after(domain, user, &body, json!({"delivery_state": State::Dispatching, "reaches": reaches})))
 }
 
 fn read_after(domain: &dyn Runtime, user: &Actor, body: &MessageBody, mut answer: Value) -> Value {
@@ -434,6 +451,47 @@ mod tests {
 
     fn body(value: Value) -> MessageBody {
         serde_json::from_value(value).unwrap()
+    }
+
+    // spec: task-flow/held-input/send-names-the-disk [unit]
+    // spec: task-flow/held-input/send-names-memory [unit]
+    // spec: task-flow/held-input/send-names-usage [unit]
+    // spec: task-flow/held-input/send-asks-only-when-paused-by-user [unit]
+    #[test]
+    fn a_message_for_a_waiting_task_is_answered_with_the_wait_it_is_kept_for() {
+        use alondra_domain_model::*;
+        for (reason, pause, expected) in [
+            (RunningReason::Disk, Some(PauseReason::Disk), "disk"),
+            (RunningReason::Memory, Some(PauseReason::Memory), "memory"),
+            (RunningReason::Usage, Some(PauseReason::Usage), "usage"),
+            (RunningReason::Paused, Some(PauseReason::ByUser), "pause"),
+        ] {
+            let (_fixture, domain) = world();
+            let run = |actor: Actor, id: &str, command| {
+                domain.execute_fixture(&actor, CommandEnvelope {
+                    protocol_version: PROTOCOL_VERSION, data_epoch: domain.state().unwrap().data_epoch.clone(),
+                    command_id: id.into(), expected_revision: 0, command,
+                }).unwrap();
+            };
+            run(Actor::Orchestrator { generation: 0 }, "title", Command::TitleRequest { request_id: "r".into(), title: "Build".into() });
+            run(Actor::Orchestrator { generation: 0 }, "s", Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+                task_id: "s".into(), request_id: "r".into(), title: "Build it too".into(), agent_id: None, review_prs: false,
+                dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")) });
+            crate::domain_store::admit_through_sdk(&domain, &"s".into(), "agent-b");
+            let LifecycleRecord::Planned { input } = domain.state().unwrap().lifecycle_journal[&TaskId::from("s")][0].clone() else { panic!("planned first") };
+            run(Actor::System, "turn", Command::RecordRuntimeFacts { task_id: "s".into(), generation: 1, facts: vec![
+                RuntimeObservation::ResourceAvailable,
+                RuntimeObservation::TurnStarted { turn: "turn-1".into(), input },
+            ] });
+            if reason == RunningReason::Disk {
+                run(Actor::System, "disk", Command::RecordDiskRoom { short: true });
+            }
+            run(Actor::System, "pause", Command::MoveNode { agent_id: "agent-b".into(), event: NodeEvent::Paused {
+                pause: Pause { reason: pause.unwrap(), since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
+            run(Actor::System, "end", Command::RecordTurnBoundary { task_id: "s".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+            assert_eq!(domain.state().unwrap().tasks[&TaskId::from("s")].running_reason, Some(reason));
+            assert_eq!(super::reaches(&*domain, &"s".into()).unwrap(), expected);
+        }
     }
 
     #[test]
@@ -540,7 +598,7 @@ mod tests {
             for (number, pr_id) in [(7, "pr-a"), (8, "pr-b")] {
                 run(node.clone(), pr_id, Command::RegisterPr {
                     task_id: "weekly-task".into(), pr_id: pr_id.into(), host: "github.com".into(), repository: "acme/widgets".into(),
-                    number, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+                    number, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
                 });
             }
             run(node, "present", Command::PresentResult {
@@ -613,7 +671,7 @@ mod tests {
         run(Actor::Agent { agent_id: "agent-a".into() }, "pr", Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(), number: 7,
             head: "0123456789abcdef0123456789abcdef01234567".into(), base: "main".into(),
-            allowed_methods: vec![alondra_domain_model::MergeMethod::Squash] });
+            allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None });
         let node = Node::connect(domain.clone(), "agent-a");
         let answer = resolve_conflicts(&*domain, &fixture.0, &user(), "Ana", &"pr".into()).await.unwrap();
         assert_eq!(answer, json!({"delivery_state": "handed"}));

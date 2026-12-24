@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:pr-1",
   "client": "tui",
-  "version": "vdaa3db606e24216b",
+  "version": "v8e1dae8d92e30a02",
   "cursor": "cursor-1",
   "title": "What changes for you",
   "status": {
-    "version": "v01ecf70c671cfc74",
+    "version": "v373eae28b1bd0fe8",
     "summary": "2 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],
@@ -218,19 +213,6 @@
               "resolves_card": true
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "description",
-      "title": "Description",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "markdown",
-          "text": "Dark mode in the pantry and the settings.",
-          "truncated": false,
-          "commentable": false
         }
       ]
     },

@@ -108,7 +108,7 @@ impl Codex {
         Some(Self { accounts: domain.ports().port::<dyn Accounts>()?, hosts: domain.ports().port::<dyn AgentHost>()?, executable, environment: backend.native_environment.clone(), user_home, path, username: alondra_host::user::effective_username()? })
     }
 
-    pub(crate) fn command(&self, profile: Option<&Path>) -> std::process::Command {
+    pub(crate) fn command(&self, profile: Option<&Path>) -> alondra_foundation::outside::Command {
         alondra_core::codex_account::command(&self.executable, &self.environment, &self.user_home, &self.path, &self.username, profile)
     }
 
@@ -264,7 +264,11 @@ pub(crate) fn select_for_node_with_tools(domain: &dyn Runtime, home: &Path, inte
         && intent.paid_account_grant.as_ref() != Some(pinned)
         && state.accounts.iter().any(|account| account.provider == pinned.provider && account.id == pinned.account && account.billing == AccountBilling::PayPerUse)
     { return Err(DomainError::new("paid_authorization_required", "Select this pay-per-use account again in the task or schedule form to authorize billable usage; a legacy or model-selected pin does not grant permission")); }
-    let mut eligible = alondra_core::usage::eligible_account_keys(&state.account_order, &state.accounts, &state.account_usage, now);
+    let status = |key: &AccountKey| state.accounts.iter().find(|status| status.provider == key.provider && status.id == key.account);
+    if let Some(preferred) = preferred_account
+        && status(preferred).is_some_and(|status| status.state == AccountState::SignedOut)
+    { return Err(signed_out(preferred, status(preferred))); }
+    let mut eligible = alondra_core::usage::distribution_keys(&state.account_order, &state.accounts, &state.account_usage, now);
     if let Some(pinned) = &intent.account {
         let configured = config.accounts(pinned.provider).iter().any(|account| account.id == pinned.account && account.enabled);
         let explicit_paid = intent.paid_account_grant.as_ref() == Some(pinned) && state.accounts.iter().any(|account| account.provider == pinned.provider && account.id == pinned.account && account.state == AccountState::SignedIn && account.billing == AccountBilling::PayPerUse);
@@ -277,8 +281,27 @@ pub(crate) fn select_for_node_with_tools(domain: &dyn Runtime, home: &Path, inte
     if let Some(preferred) = preferred_account
         && let Some(at) = eligible.iter().position(|key| key == preferred) { let first = eligible.remove(at); eligible.insert(0, first); }
     if eligible.is_empty() { return Err(DomainError::new("account_unavailable", "No enabled compatible account is signed in with available quota; open Accounts to connect or refresh it")); }
-    alondra_core::model_selection::resolve_selection(intent, &state.model_profiles, &state.model_catalogs, &eligible)
-        .map_err(|reasons| DomainError::new("model_unavailable", reasons.join("; ")))
+    if let Some(first) = eligible.first()
+        && let Some(back) = status(first).filter(|status| status.state == AccountState::SignedIn && status.sign_ins > 0)
+        && !state.model_catalogs.iter().any(|catalog| catalog.account == *first)
+    {
+        domain.live().account_check.notify_one();
+        return Err(DomainError::new("account_check_in_progress",
+            format!("The account {} was signed in again and this work falls on it: it starts there once its models are read", back.name)));
+    }
+    let decision = alondra_core::model_selection::resolve_selection(intent, &state.model_profiles, &state.model_catalogs, &eligible)
+        .map_err(|reasons| DomainError::new("model_unavailable", reasons.join("; ")))?;
+    match status(&decision.account) {
+        Some(chosen) if chosen.state == AccountState::SignedOut => Err(signed_out(&decision.account, Some(chosen))),
+        _ => Ok(decision),
+    }
+}
+
+/// The refusal of a start whose account is signed out: it waits for that account's sign-in.
+fn signed_out(account: &AccountKey, status: Option<&AccountStatus>) -> alondra_domain_model::DomainError {
+    let name = status.map_or_else(|| account.wire_id(), |status| status.name.clone());
+    alondra_domain_model::DomainError::new("account_signed_out",
+        format!("The account {name} is signed out and this work falls on it: it starts there once the account is signed in again"))
 }
 
 /// Claude answered while no account had a session: the accounts are checked now, not at the next
@@ -781,8 +804,17 @@ pub fn change_for_provider_authorized(domain: &dyn Runtime, home: &Path, actor: 
     drop(state);
     let next = current.changed(provider, change).map_err(|why| ChangeRefused::Store(Refused::Invalid(why)))?;
     replace_configuration_authorized(domain, home, actor, &version(&current), &next, authorize)?;
-    check(domain, home);
+    if reads_a_sign_in(change) { check(domain, home); } else { domain.live().account_check.notify_one(); }
     Ok(())
+}
+
+/// Whether the answer to `change` waits for the accounts to be checked: only a change that brings
+/// an account in or back on needs what the checks read. Turning one off, moving, renaming or
+/// weighting an account is already recorded when the settings are, and the next check, which
+/// the daemon runs on its own at once, tells the rest: the probes can take half a minute, and the
+/// screen that asked would wait all that time for nothing.
+fn reads_a_sign_in(change: &AccountChange) -> bool {
+    matches!(change, AccountChange::Enable { .. } | AccountChange::Add { .. } | AccountChange::Connect)
 }
 
 /// Connects `provider` with the session the user signed in to on this Mac with the provider's own

@@ -9,9 +9,9 @@ public struct StallNoticeView: View {
     public init(store: StoreOf<ActionFeature>) { self.store = store }
 
     public var body: some View {
-        if let notice = store.stallNotice {
+        if let notice = store.stallNoticeResource {
             HStack(spacing: 8) {
-                Label(notice, systemImage: "arrow.triangle.2.circlepath")
+                Label { Text(notice) } icon: { Image(systemName: "arrow.triangle.2.circlepath") }
                     .font(.caption)
                     .foregroundStyle(.orange)
                 Spacer(minLength: 0)

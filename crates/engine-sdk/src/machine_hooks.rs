@@ -1,8 +1,6 @@
 //! What the model of the whole machine (`crates/machine-model`) runs of the hosts' owners and the
 //! moves between providers: their decisions, called as they are.
-use alondra_core::Millis;
-use alondra_domain_model::{AgentId, Command, DomainError, DomainState, TaskId};
-use std::collections::BTreeMap;
+use alondra_domain_model::{DomainError, DomainState, TaskId};
 
 pub mod provider_transition {
     use super::*;
@@ -21,9 +19,6 @@ pub mod sdk_owner {
 
     pub const HOST: &str = alondra_engine_ports::hosts::HOST;
 
-    pub fn due_unowned(taken: &mut BTreeMap<TaskId, (Millis, u64)>, working: Vec<(TaskId, u64)>, now: Millis) -> Vec<TaskId> {
-        crate::sdk_owner::due_unowned(taken, working, now)
-    }
     pub fn ended_node_tasks(state: &DomainState) -> Vec<TaskId> {
         crate::sdk_owner::ended_node_tasks(state)
     }
@@ -32,13 +27,5 @@ pub mod sdk_owner {
     }
     pub fn takeable(state: &DomainState, task: &TaskId) -> bool {
         crate::sdk_owner::takeable(state, task)
-    }
-
-    pub mod untaken {
-        use super::*;
-
-        pub fn wake_command(state: &DomainState, task: &TaskId, agent: &AgentId) -> Option<(String, Command)> {
-            alondra_engine_kernel_api::untaken::wake_command(state, task, agent)
-        }
     }
 }

@@ -1,3 +1,4 @@
+// implements: branch-update
 //! Bringing a task's branch up to date with its base when every file in conflict is derived: a
 //! record such as the spec ledger, which takes the base's version and is validated again where it
 //! no longer holds. Building the update changes no reference; publishing pushes it with a lease on
@@ -10,7 +11,7 @@ pub const DERIVED_ATTRIBUTE: &str = "alondra-derived";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RefreshRequest {
-    /// The task's own worktree, checked out at `head`.
+    /// The task's own worktree. Unless the branch is restacked it is checked out at `head`.
     pub worktree: PathBuf,
     /// The branch the pull request merges into, as named on the remote.
     pub base: String,
@@ -19,6 +20,9 @@ pub struct RefreshRequest {
     /// The full sha the pull request's branch is at.
     pub head: String,
     pub method: BranchUpdate,
+    /// The heads of the merged pull requests below this one. With any, only the commits they do not
+    /// hold are replayed onto `base`, and the worktree is neither read nor moved.
+    pub merged_below: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +40,8 @@ pub enum Planned {
     Ready(Refresh),
     /// Files in conflict that are not derived; nothing was changed.
     NotDerived { conflicted: Vec<String> },
+    /// The branch carries nothing of the merged pull requests below it.
+    NotStacked,
     /// Why nothing could be built; nothing was changed.
     Unavailable(String),
 }
@@ -79,4 +85,27 @@ pub trait DeliveredUpdates: Send + Sync {
     fn bring_up_to_date<'a>(&'a self, domain: &'a dyn crate::Runtime, pr: &'a alondra_domain_model::PullRequest, status: &'a crate::github::Status) -> Updating<'a>;
     /// The delivery of `pr_id` goes back to its node with only `what` to validate again.
     fn hand_back_expired(&self, domain: &dyn crate::Runtime, pr_id: &alondra_domain_model::PrId, head: &str, what: &str) -> anyhow::Result<()>;
+}
+
+/// A record of an update that one caller planned is another's to drop while it is being pushed,
+/// so each pull request is updated by whoever claimed it.
+#[derive(Default)]
+pub struct Claims(std::sync::Mutex<std::collections::BTreeSet<alondra_domain_model::PrId>>);
+
+impl Claims {
+    pub fn claim(&self, pr: &alondra_domain_model::PrId) -> Option<Claim<'_>> {
+        let free = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone());
+        free.then(|| Claim { claims: self, pr: pr.clone() })
+    }
+}
+
+pub struct Claim<'a> {
+    claims: &'a Claims,
+    pr: alondra_domain_model::PrId,
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        self.claims.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.pr);
+    }
 }

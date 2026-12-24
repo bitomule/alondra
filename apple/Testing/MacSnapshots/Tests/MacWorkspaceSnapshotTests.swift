@@ -1,7 +1,9 @@
+// implements: metrics-report
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
 import AlondraMacWorkspace
+import AlondraTransport
 import AppKit
 import ComposableArchitecture
 import SnapshotTesting
@@ -107,6 +109,59 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 320, height: 880)) { MacServiceSidebar(presentation: store) }
     }
 
+    private func sidebar(_ edit: (inout [[String: Any]]) throws -> Void) throws -> StoreOf<MacPresentationFeature> {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(document("sidebar-mac"))) as? [String: Any])
+        var sections = try XCTUnwrap(json["sections"] as? [[String: Any]])
+        try edit(&sections)
+        json["sections"] = sections
+        let edited = try ContractCodec.decode(ViewDocument.self, from: JSONSerialization.data(withJSONObject: json))
+        return try presentation { $0.sidebarDocument = edited }
+    }
+
+    /// At the sidebar's narrowest, what waits stays whole under the list, however long the list is,
+    /// and never over one of its rows.
+    func test_sidebar_atItsNarrowestKeepsALargeWaitingCountUnderTheList() throws {
+        let store = try sidebar { sections in
+            let index = try XCTUnwrap(sections.firstIndex { $0["id"] as? String == "waiting" })
+            let first = try XCTUnwrap((sections[index]["items"] as? [[String: Any]])?.first)
+            sections[index]["items"] = (0..<1284).map { number in
+                number == 0 ? first : first.merging(["id": "waiting-\(number)"]) { _, new in new }
+            }
+            sections[index]["count"] = 1284
+        }
+        assertWindow(size: CGSize(width: 260, height: 640)) { MacServiceSidebar(presentation: store) }
+    }
+
+    func test_sidebar_atItsNarrowestWrapsALongSpanishNotice() throws {
+        let store = try sidebar { sections in
+            sections.removeAll { $0["id"] as? String == "waiting" }
+            let index = try XCTUnwrap(sections.firstIndex { $0["id"] as? String == "summary" })
+            var notice = try XCTUnwrap((sections[index]["items"] as? [[String: Any]])?.first)
+            var action = try XCTUnwrap(notice["action"] as? [String: Any])
+            notice["text"] = "12.840 cosas pendientes de tu respuesta en este Mac"
+            action["label"] = "Empezar por la más antigua de todas"
+            notice["action"] = action
+            sections[index]["items"] = [notice]
+        }
+        assertWindow(size: CGSize(width: 260, height: 640), spanish: true) { MacServiceSidebar(presentation: store) }
+    }
+
+    func test_window_opensItsSidebarNoNarrowerThanItsMinimum() throws {
+        var state = MacAppFeature.State()
+        state.macPresentation.sidebarDocument = try document("sidebar-mac")
+        let store = Store(initialState: state) { EmptyReducer<MacAppFeature.State, MacAppFeature.Action>() }
+        let size = CGSize(width: 1300, height: 807)
+        let hosting = NSHostingView(rootView: MacServiceWorkspace(store: store, accountContent: EmptyView(), isActive: false))
+        let window = snapshotWindow(size: size, styleMask: [.titled, .resizable, .fullSizeContentView])
+        defer { window.close() }
+        window.contentView = hosting
+        window.orderFrontRegardless()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        func split(_ view: NSView) -> NSSplitView? { (view as? NSSplitView) ?? view.subviews.lazy.compactMap(split).first }
+        let sidebar = try XCTUnwrap(split(hosting)?.arrangedSubviews.first)
+        XCTAssertGreaterThanOrEqual(sidebar.frame.width, 260)
+    }
+
     /// A card arrived while another was open: the open one stays selected and the header says so.
     func test_sidebar_announcesACardThatArrivedWhileReading() throws {
         for spanish in [false, true] {
@@ -149,10 +204,12 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             state.notice = WorkspaceNotice(event: .failure(spanish ? "Tu respuesta a «\(title)» no ha llegado a tu Mac."
                 : Optimistic.notConfirmed(title)))
             let store = Store(initialState: state) { EmptyReducer<MacAppFeature.State, MacAppFeature.Action>() }
-            assertWindow(size: CGSize(width: 420, height: 880), spanish: spanish, variants: [.light]) {
-                MacServiceSidebar(presentation: store.scope(state: \.macPresentation, action: \.macPresentation))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .overlay(alignment: .bottom) { MacNoticeToast(store: store) }
+            assertWindow(size: CGSize(width: 420, height: 880), spanish: spanish, variants: Appearance.allCases) {
+                VStack(spacing: 0) {
+                    MacServiceSidebar(presentation: store.scope(state: \.macPresentation, action: \.macPresentation))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    MacNoticeToast(store: store)
+                }
             }
         }
     }
@@ -176,6 +233,19 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             state.offered = true
             let store = Store(initialState: state) { EmptyReducer<MetricsFeature.State, MetricsFeature.Action>() }
             assertWindow(size: CGSize(width: 640, height: 2000), spanish: spanish, variants: Appearance.allCases) {
+                NavigationStack { MetricsScreen(store: store) }
+            }
+        }
+    }
+
+    func test_settings_metricsModel() throws {
+        for spanish in [false, true] {
+            let document = try document(spanish ? "metrics-model-ios-es" : "metrics-model-ios", folder: "metrics")
+            var state = MetricsFeature.State(key: ViewKey(rawValue: document.key))
+            state.document = document
+            state.offered = true
+            let store = Store(initialState: state) { EmptyReducer<MetricsFeature.State, MetricsFeature.Action>() }
+            assertWindow(size: CGSize(width: 640, height: 1600), spanish: spanish, variants: Appearance.allCases) {
                 NavigationStack { MetricsScreen(store: store) }
             }
         }
@@ -446,6 +516,43 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         }
         if let failure { throw failure }
         return store
+    }
+
+    func test_unknownActionExplainsWhatToCheck() throws {
+        try unknownAction(reason: .unrecorded)
+    }
+
+    func test_interruptedActionExplainsWhatToCheck() throws {
+        try unknownAction(reason: .interrupted)
+    }
+
+    private func unknownAction(reason: APIError.OutcomeUnknownReason, testName: String = #function) throws {
+        let message = SendFailure(APIError.outcomeUnknown(reason: reason)).message
+        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for spanish in [false, true] {
+            let store = try pullRequest(spanish: spanish) { actions, card in
+                actions.action = card.reply
+                actions.error = spanish ? strings.localizedString(forKey: message, value: nil, table: nil) : message
+            }
+            assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish, testName: testName) {
+                MacViewActionSheet(presentation: store)
+            }
+        }
+    }
+
+    func test_runningActionKeepsItsReplyAndSaysTheMacIsStillDoingIt() throws {
+        for spanish in [false, true] {
+            let store = try pullRequest(spanish: spanish) { actions, card in
+                actions.action = card.reply
+                actions.text = spanish ? "Adelante con el cambio" : "Go ahead with the change"
+                actions.inFlight = true
+                actions.connection = .unreachable(.macNotAnswering)
+                actions.stamp = spanish ? "Enviado" : "Sent"
+            }
+            assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish) {
+                MacViewActionSheet(presentation: store)
+            }
+        }
     }
 
     func test_closingWithoutMergingAsksFirstInRed() async throws {
@@ -846,6 +953,51 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 900), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
+    func test_tasks_board_deliveredAndCancelled() throws {
+        try assertEndedGroups(detail: "delivered-review-tasks-mac", state: "Finished",
+                              titles: ["Fix the crash on first launch", "Rename the settings screen", "Export the logs"])
+    }
+
+    func test_tasks_board_deliveredAndCancelled_spanish() throws {
+        try assertEndedGroups(detail: "delivered-review-tasks-mac-es", state: "Terminada",
+                              titles: ["Arreglar el cierre en el primer inicio", "Renombrar la pantalla de ajustes", "Exportar los registros"],
+                              spanish: true)
+    }
+
+    private func assertEndedGroups(detail: String, state ended: String, titles: [String], spanish: Bool = false,
+                                   file: StaticString = #filePath, testName: String = #function, line: UInt = #line) throws {
+        let times = ["2026-09-30T09:20:00Z", "2026-09-28T10:00:00Z", "2026-09-12T10:00:00Z"]
+        let rows: [[String: Any]] = zip(titles, times).enumerated().map { index, row in
+            ["type": "row", "id": "r-ended-\(index)", "icon": "check", "title": row.0, "subtitle": ended, "depth": 0, "struck": false,
+             "trailing": ["kind": "time", "at": row.1, "format": "relative"]]
+        }
+        let items = try ContractCodec.decode([ViewItem].self, from: JSONSerialization.data(withJSONObject: rows))
+        let board = try withCancelledWork(try document(detail))
+        let store = try presentation(detail: detail, spanish: spanish) { state in
+            state.detailDocument = board
+            state.openSections = ["finished"]
+            state.sectionPages["finished"] = SectionPage(items: items, more: nil)
+        }
+        assertWindow(size: CGSize(width: 900, height: 900), spanish: spanish, file: file, testName: testName, line: line) {
+            MacServiceDetail(presentation: store)
+        }
+    }
+
+    /// The board with three cancelled requests and a delivered one, both groups folded with their counts.
+    private func withCancelledWork(_ document: ViewDocument) throws -> ViewDocument {
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: ContractCodec.encode(document)) as? [String: Any])
+        var sections = try XCTUnwrap(object["sections"] as? [[String: Any]])
+        for (id, count) in [("finished", 3), ("cancelled", 3)] {
+            let index = try XCTUnwrap(sections.firstIndex { $0["id"] as? String == id })
+            sections[index]["count"] = count
+            sections[index]["collapsed"] = true
+            sections[index]["items"] = [Any]()
+            sections[index]["more"] = ["key": "tasks?section=\(id)&after=0", "remaining": count]
+        }
+        object["sections"] = sections
+        return try ContractCodec.decode(ViewDocument.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
     func test_tasks_board_finishedOpen() throws {
         let finished = try document("tasks-mac-finished").sections.first { $0.id == "finished" }
         let store = try presentation(detail: "tasks-mac") { state in
@@ -914,6 +1066,52 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         let store = try presentation(detail: "tasks-mac") { $0.viewError = "Couldn’t load this from your Mac. Try again." }
         assertWindow(size: CGSize(width: 900, height: 520), variants: [.light]) {
             MacServiceDetail(presentation: store).environment(\.connectionState, .unreachable(.macNotAnswering))
+        }
+    }
+
+    /// The window as the Mac shows it while the connection is not live: the saved view stays, and the
+    /// subtitle is the one the window derives from the connection state.
+    private func savedWindow(_ connection: ConnectionState, spanish: Bool, summary: String, testName: String = #function) throws {
+        let store = try presentation(detail: "tasks-mac")
+        let subtitle = ConnectionIndicators(connection, hasSavedData: true).subtitle(summary: summary)
+        let spanishSubtitle = switch connection {
+        case .connecting: "Conectando…"
+        default: "datos guardados · tu Mac no responde"
+        }
+        assertWindow(size: CGSize(width: 900, height: 560), spanish: spanish, variants: Appearance.allCases, testName: testName) {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "Alondra").font(.headline)
+                    Text(verbatim: spanish ? spanishSubtitle : subtitle).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                MacServiceDetail(presentation: store).environment(\.connectionState, connection)
+            }
+        }
+    }
+
+    /// The Mac just stopped answering: the saved view stays, the window says it is connecting.
+    func test_detail_savedWhileConnectingToTheMac() throws {
+        for spanish in [false, true] { try savedWindow(.connecting, spanish: spanish, summary: "1 question · 2 tasks working") }
+    }
+
+    /// Thirty seconds without the Mac: the saved view stays and the window names the cause.
+    func test_detail_savedAfterThirtySecondsWithoutTheMac() throws {
+        for spanish in [false, true] { try savedWindow(.unreachable(.macNotAnswering), spanish: spanish, summary: "1 question · 2 tasks working") }
+    }
+
+    /// The Mac said the card is gone: the real reason, and no «try again» that could never work.
+    func test_aDefinitiveRefusalShowsItsRealReasonWithoutTryAgain() throws {
+        let message = SendFailure(APIError.server(status: 404, kind: nil, detail: nil, reasons: [])).message
+        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for spanish in [false, true] {
+            let store = try pullRequest(spanish: spanish) { actions, card in
+                actions.action = card.reply
+                actions.error = spanish ? strings.localizedString(forKey: message, value: nil, table: nil) : message
+            }
+            assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish) {
+                MacViewActionSheet(presentation: store)
+            }
         }
     }
 

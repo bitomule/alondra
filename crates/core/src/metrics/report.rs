@@ -1,8 +1,9 @@
 //! What the Metrics screen and `alondra metrics` show: the ended tasks of a period, the weeks
 //! older tasks were added into and what sessions without a task spent, summed and split by model,
 //! approach and project, beside another period.
-use super::fold::Outcome;
+use super::fold::{Outcome, ValidationCounts};
 use crate::Millis;
+use crate::model_label::{is_unversioned, model_family, model_name, version_key};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -18,6 +19,22 @@ pub struct Tokens {
     pub cache_write: i64,
 }
 
+impl Tokens {
+    pub fn total(&self) -> i64 {
+        self.input + self.output + self.cache_read + self.cache_write
+    }
+}
+
+/// The turns one session of a task took, and when its last turn ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionSteps {
+    pub ended_at: Millis,
+    pub steps: i64,
+}
+
+/// A session over this many turns is a long one.
+pub const LONG_SESSION_STEPS: i64 = 300;
+
 /// What a task's sessions spent, once any of them was measured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spend {
@@ -30,7 +47,11 @@ pub struct Spend {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskRow {
     pub project: Option<String>,
+    /// The name it was launched with.
     pub model: Option<String>,
+    /// The exact model that wrote most of its output; unknown when no session of it was measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     pub effort: Option<String>,
     pub approach: Option<String>,
     /// Of the attempt that ended it; unknown for tasks folded before it was kept.
@@ -60,6 +81,16 @@ pub struct TaskRow {
     pub pr_merged: bool,
     pub pr_lines: Option<i64>,
     pub spend: Option<Spend>,
+    /// Unknown for tasks folded before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validation: Option<ValidationCounts>,
+    /// The turns of its validators' sessions; unknown when no validator ran for it or its sessions
+    /// were not counted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validator_steps: Option<i64>,
+    /// Each of its sessions whose turns were counted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub session_steps: Vec<SessionSteps>,
 }
 
 /// The tasks of one week, project, model, effort and approach that ended over 90 days ago. Empty
@@ -140,6 +171,34 @@ pub struct Sums {
     pub merged_cost_micros: i64,
     pub lined_cost_micros: i64,
     pub tokens: Tokens,
+    /// Tasks whose validation is known: none of a week saved before it was kept.
+    #[serde(default)]
+    pub validation_known: i64,
+    /// Tasks that went through at least one round of validation.
+    #[serde(default)]
+    pub validated: i64,
+    /// Rounds of validation sent back.
+    #[serde(default)]
+    pub sent_back: i64,
+    #[serde(default)]
+    pub sent_back_failing_suite: i64,
+    #[serde(default)]
+    pub scenarios_failed_twice: i64,
+    /// Tasks done with a merged pull request whose spend was measured, and the tokens they spent.
+    #[serde(default)]
+    pub merged_measured: i64,
+    #[serde(default)]
+    pub merged_tokens: i64,
+    /// Turns of validators' sessions, and the rounds of validation of the tasks they are known for.
+    #[serde(default)]
+    pub validator_steps: i64,
+    #[serde(default)]
+    pub stepped_rounds: i64,
+    /// Sessions whose turns were counted, and those over `LONG_SESSION_STEPS`.
+    #[serde(default)]
+    pub stepped_sessions: i64,
+    #[serde(default)]
+    pub long_sessions: i64,
 }
 
 impl Sums {
@@ -147,6 +206,8 @@ impl Sums {
         let flag = i64::from;
         let cost = task.spend.and_then(|spend| spend.cost_micros);
         let known = cost.unwrap_or(0);
+        let validation = task.validation.unwrap_or_default();
+        let merged_measured = task.outcome == Outcome::Done && task.pr_merged && task.spend.is_some();
         Sums {
             tasks: 1,
             done: flag(task.outcome == Outcome::Done),
@@ -174,6 +235,17 @@ impl Sums {
             merged_cost_micros: if task.pr_merged { known } else { 0 },
             lined_cost_micros: if task.pr_lines.is_some() { known } else { 0 },
             tokens: task.spend.map(|spend| spend.tokens).unwrap_or_default(),
+            validation_known: flag(task.validation.is_some()),
+            validated: flag(validation.rounds > 0),
+            sent_back: validation.sent_back,
+            sent_back_failing_suite: validation.sent_back_failing_suite,
+            scenarios_failed_twice: validation.scenarios_failed_twice,
+            merged_measured: flag(merged_measured),
+            merged_tokens: if merged_measured { task.spend.map(|spend| spend.tokens.total()).unwrap_or(0) } else { 0 },
+            validator_steps: task.validator_steps.unwrap_or(0),
+            stepped_rounds: if task.validator_steps.is_some() { validation.rounds } else { 0 },
+            stepped_sessions: 0,
+            long_sessions: 0,
         }
     }
 
@@ -181,7 +253,8 @@ impl Sums {
         macro_rules! add { ($($field:ident),*) => { $(self.$field += other.$field;)* } }
         add!(tasks, done, clean, change_rounds, reviewer_rounds, interventions, reopened, relaunched, work_ms, waiting_user_ms,
             queued_ms, blocked_ms, measured, sessions, steps, subagent_steps, looks, polls, merged_prs, pr_lines, lined_prs,
-            cost_micros, costed, merged_cost_micros, lined_cost_micros);
+            cost_micros, costed, merged_cost_micros, lined_cost_micros, validation_known, validated, sent_back, sent_back_failing_suite,
+            scenarios_failed_twice, merged_measured, merged_tokens, validator_steps, stepped_rounds, stepped_sessions, long_sessions);
         self.tokens.input += other.tokens.input;
         self.tokens.output += other.tokens.output;
         self.tokens.cache_read += other.tokens.cache_read;
@@ -205,6 +278,9 @@ pub struct Medians {
     pub span_ms: Option<i64>,
     pub cost_micros: Option<i64>,
     pub steps: Option<i64>,
+    /// Of the sessions that ended in the window.
+    #[serde(default)]
+    pub session_steps: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -220,6 +296,8 @@ pub enum Unit {
     Count,
     /// Per task, with one decimal.
     Rate,
+    /// Per task, with one decimal, and a plain 0 when none happened.
+    SparseRate,
     Percent,
     Micros,
     Tokens,
@@ -252,10 +330,17 @@ metrics! {
     Tasks: Count, Neither;
     Clean: Percent, Higher;
     ChangeRounds: Rate, Lower;
+    ValidationSentBack: SparseRate, Lower;
+    SentBackFailingSuite: Percent, Lower;
+    ScenariosFailedTwice: Count, Lower;
     Interventions: Rate, Lower;
     Reopened: Count, Lower;
     Relaunched: Count, Lower;
     Cancelled: Count, Lower;
+    TokensPerMergedTask: Tokens, Lower;
+    TurnsPerValidationRound: Count, Lower;
+    TurnsPerSession: Count, Lower;
+    LongSessions: Count, Lower;
     CostTotal: Micros, Neither;
     CostPerTask: Micros, Lower;
     MedianCostPerTask: Micros, Lower;
@@ -290,10 +375,17 @@ impl Figures {
             Metric::Tasks => Some(s.tasks as f64),
             Metric::Clean => ratio(s.clean, s.done).map(|share| share * 100.0),
             Metric::ChangeRounds => per_task(s.change_rounds),
+            Metric::ValidationSentBack => ratio(s.sent_back, s.validated),
+            Metric::SentBackFailingSuite => ratio(s.sent_back_failing_suite, s.sent_back).map(|share| share * 100.0),
+            Metric::ScenariosFailedTwice => (s.validation_known > 0).then_some(s.scenarios_failed_twice as f64),
             Metric::Interventions => per_task(s.interventions),
             Metric::Reopened => Some(s.reopened as f64),
             Metric::Relaunched => Some(s.relaunched as f64),
             Metric::Cancelled => Some((s.tasks - s.done) as f64),
+            Metric::TokensPerMergedTask => ratio(s.merged_tokens, s.merged_measured),
+            Metric::TurnsPerValidationRound => ratio(s.validator_steps, s.stepped_rounds),
+            Metric::TurnsPerSession => m.session_steps.map(|steps| steps as f64),
+            Metric::LongSessions => (s.stepped_sessions > 0).then_some(s.long_sessions as f64),
             Metric::CostTotal => (s.costed + u.costed > 0).then(|| (s.cost_micros + u.cost_micros) as f64),
             Metric::CostPerTask => ratio(s.cost_micros, s.costed),
             Metric::MedianCostPerTask => m.cost_micros.map(|cost| cost as f64),
@@ -378,6 +470,8 @@ pub enum Compare {
     Release(String),
     /// From this day (UTC) until now, beside as long before it.
     Date(String),
+    /// Another version of a model over the same period.
+    Model(String),
     None,
 }
 
@@ -387,6 +481,7 @@ impl Compare {
             Compare::Previous => "previous".into(),
             Compare::Release(version) => format!("release:{version}"),
             Compare::Date(day) => format!("date:{day}"),
+            Compare::Model(model) => format!("model:{model}"),
             Compare::None => "none".into(),
         }
     }
@@ -397,6 +492,8 @@ impl Compare {
             "none" => Some(Compare::None),
             _ => if let Some(version) = text.strip_prefix("release:").filter(|v| !v.is_empty()) {
                 Some(Compare::Release(version.into()))
+            } else if let Some(model) = text.strip_prefix("model:").filter(|model| !model.is_empty()) {
+                Some(Compare::Model(model.into()))
             } else {
                 let day = text.strip_prefix("date:")?;
                 day_millis(day).map(|_| Compare::Date(day.into()))
@@ -465,14 +562,22 @@ impl Query {
         let split = match &self.compare {
             Compare::Release(version) => releases.iter().find(|r| &r.version == version).map(|r| r.first_seen_at),
             Compare::Date(day) => day_millis(day),
-            Compare::Previous | Compare::None => None,
+            Compare::Previous | Compare::Model(_) | Compare::None => None,
         };
         if let Some(split) = split.filter(|split| *split < now) {
             let length = now - split;
             return (Window { from: Some(split), until }, Some(Window { from: Some(split - length), until: split }));
         }
-        let Some(days) = self.period.days() else { return (Window { from: None, until }, None) };
+        let beside_model = matches!(self.compare, Compare::Model(_));
+        let Some(days) = self.period.days() else {
+            let all = Window { from: None, until };
+            return (all, beside_model.then_some(all));
+        };
         let from = now - days * DAY_MS;
+        if beside_model {
+            let same = Window { from: Some(from), until };
+            return (same, Some(same));
+        }
         let previous = (self.compare == Compare::Previous).then(|| Window { from: Some(from - days * DAY_MS), until: from });
         (Window { from: Some(from), until }, previous)
     }
@@ -548,10 +653,9 @@ pub fn provider_of(provider: Option<&str>, model: Option<&str>) -> Option<crate:
 }
 
 /// What a row is split by.
-#[derive(Clone, Copy)]
 struct Keys<'a> {
     project: Option<&'a str>,
-    model: Option<&'a str>,
+    model: Option<String>,
     effort: Option<&'a str>,
     approach: Option<&'a str>,
     provider: Option<&'static str>,
@@ -561,19 +665,19 @@ struct Keys<'a> {
 impl<'a> Keys<'a> {
     fn of_task(task: &'a TaskRow) -> Self {
         let model = task.model.as_deref();
-        Keys { project: task.project.as_deref(), model, effort: task.effort.as_deref(), approach: task.approach.as_deref(),
-            provider: provider_of(task.provider.as_deref(), model).map(|provider| provider.as_str()), kind: task.kind.as_deref() }
+        Keys { project: task.project.as_deref(), model: task.version.as_deref().or(model).map(version_key), effort: task.effort.as_deref(),
+            approach: task.approach.as_deref(), provider: provider_of(task.provider.as_deref(), model).map(|provider| provider.as_str()), kind: task.kind.as_deref() }
     }
 
     fn of_week(week: &'a WeekRow) -> Self {
         let model = known(&week.model);
-        Keys { project: known(&week.project), model, effort: known(&week.effort), approach: known(&week.approach),
+        Keys { project: known(&week.project), model: model.map(version_key), effort: known(&week.effort), approach: known(&week.approach),
             provider: provider_of(None, model).map(|provider| provider.as_str()), kind: None }
     }
 
-    fn name(&self, split: Split) -> Option<&'a str> {
+    fn name(&self, split: Split) -> Option<&str> {
         match split {
-            Split::Model => self.model,
+            Split::Model => self.model.as_deref(),
             Split::Approach => self.approach,
             Split::Project => self.project,
             Split::Provider => self.provider,
@@ -584,15 +688,32 @@ impl<'a> Keys<'a> {
     fn in_split(&self, split: Option<(Split, &str, Option<&str>)>) -> bool {
         match split {
             None => true,
-            Some((Split::Model, name, effort)) => self.model.unwrap_or("") == name && self.effort == effort,
+            Some((Split::Model, name, effort)) => self.model.as_deref().unwrap_or("") == name && self.effort == effort,
             Some((split, name, _)) => self.name(split).unwrap_or("") == name,
         }
     }
 
     fn matches(&self, query: &Query) -> bool {
-        matches(query, self.project, self.model, self.effort)
+        matches(query, self.project, self.model.as_deref(), self.effort)
     }
 }
+
+/// What a `--model` filter keeps: a version by its id or its name, a whole family by its own, and
+/// with `unrecorded:` only the tasks of a family whose version nobody measured.
+pub fn model_matches(filter: &str, key: &str) -> bool {
+    if let Some(family) = filter.strip_prefix(UNRECORDED) {
+        return key == family;
+    }
+    let wanted = version_key(filter);
+    let family = wanted.to_ascii_lowercase();
+    key == wanted
+        || model_name(key).eq_ignore_ascii_case(&wanted)
+        || key.split_once('/').is_some_and(|(_, bare)| bare == wanted)
+        || (is_unversioned(&family) && model_family(key) == family)
+}
+
+/// The prefix of a model filter that keeps a family's tasks with no recorded version.
+pub const UNRECORDED: &str = "unrecorded:";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Group {
@@ -638,6 +759,9 @@ pub struct MetricsReport {
     pub by_kind: Vec<Group>,
     /// The releases the period can be set beside, newest first.
     pub releases: Vec<Release>,
+    /// The model versions the period can be set beside.
+    #[serde(default)]
+    pub versions: Vec<String>,
 }
 
 impl MetricsReport {
@@ -648,7 +772,8 @@ impl MetricsReport {
 
 fn matches(query: &Query, project: Option<&str>, model: Option<&str>, effort: Option<&str>) -> bool {
     let wanted = |filter: &Option<String>, value: Option<&str>| filter.as_deref().is_none_or(|filter| value == Some(filter));
-    wanted(&query.project, project) && wanted(&query.model, model) && wanted(&query.effort, effort)
+    wanted(&query.project, project) && wanted(&query.effort, effort)
+        && query.model.as_deref().is_none_or(|filter| model.is_some_and(|model| model_matches(filter, model)))
 }
 
 fn known(text: &str) -> Option<&str> {
@@ -668,10 +793,16 @@ fn median(mut values: Vec<i64>) -> Option<i64> {
 /// The figures of a window: of the rows the query lets through and, for a group, of its rows.
 fn figures(inputs: &MetricsInputs, query: &Query, window: Window, split: Option<(Split, &str, Option<&str>)>) -> Figures {
     let mut figures = Figures::default();
-    let (mut spans, mut costs, mut steps) = (vec![], vec![], vec![]);
+    let (mut spans, mut costs, mut steps, mut session_steps) = (vec![], vec![], vec![], vec![]);
     for task in &inputs.tasks {
         let keys = Keys::of_task(task);
-        if !window.holds(task.finished_at) || !keys.matches(query) || !keys.in_split(split) { continue; }
+        if !keys.matches(query) || !keys.in_split(split) { continue; }
+        for session in task.session_steps.iter().filter(|session| window.holds(session.ended_at)) {
+            figures.sums.stepped_sessions += 1;
+            figures.sums.long_sessions += i64::from(session.steps > LONG_SESSION_STEPS);
+            session_steps.push(session.steps);
+        }
+        if !window.holds(task.finished_at) { continue; }
         figures.sums.add(&Sums::of(task));
         spans.extend(task.started_at.map(|started| (task.finished_at - started).max(0)));
         costs.extend(task.spend.and_then(|spend| spend.cost_micros));
@@ -683,7 +814,7 @@ fn figures(inputs: &MetricsInputs, query: &Query, window: Window, split: Option<
         figures.sums.add(&week.sums);
     }
     if split.is_none() && query.project.is_none() && query.effort.is_none() {
-        for day in inputs.days.iter().filter(|day| window.holds(day.day) && matches(query, None, Some(&day.model), None)) {
+        for day in inputs.days.iter().filter(|day| window.holds(day.day) && matches(query, None, Some(&version_key(&day.model)), None)) {
             let u = &mut figures.unattributed;
             u.cost_micros += day.cost_micros;
             u.costed += day.costed;
@@ -694,7 +825,7 @@ fn figures(inputs: &MetricsInputs, query: &Query, window: Window, split: Option<
             u.tokens.cache_write += day.tokens.cache_write;
         }
     }
-    figures.medians = Medians { span_ms: median(spans), cost_micros: median(costs), steps: median(steps) };
+    figures.medians = Medians { span_ms: median(spans), cost_micros: median(costs), steps: median(steps), session_steps: median(session_steps) };
     figures
 }
 
@@ -721,11 +852,25 @@ fn groups(inputs: &MetricsInputs, query: &Query, window: Window, split: Split) -
     groups
 }
 
+/// Every version that ended a task of the window, whatever model the query keeps to.
+fn versions(inputs: &MetricsInputs, query: &Query, window: Window) -> Vec<String> {
+    let every = Query { model: None, ..query.clone() };
+    let mut found: Vec<String> = groups(inputs, &every, window, Split::Model).into_iter().map(|group| group.name)
+        .filter(|name| !name.is_empty() && !is_unversioned(name)).collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
 /// The report `query` asks for.
 pub fn report(inputs: &MetricsInputs, query: &Query) -> MetricsReport {
     let (window, previous_window) = query.windows(inputs.now, &inputs.releases);
     let current = figures(inputs, query, window, None);
-    let previous = previous_window.map(|window| figures(inputs, query, window, None));
+    let beside = match &query.compare {
+        Compare::Model(model) => Query { model: Some(model.clone()), ..query.clone() },
+        _ => query.clone(),
+    };
+    let previous = previous_window.map(|window| figures(inputs, &beside, window, None));
     let values = Metric::ALL.iter().map(|&metric| {
         let value = current.value(metric);
         let before = previous.as_ref().and_then(|previous| previous.value(metric));
@@ -748,6 +893,7 @@ pub fn report(inputs: &MetricsInputs, query: &Query) -> MetricsReport {
         by_provider: groups(inputs, query, window, Split::Provider),
         by_kind: groups(inputs, query, window, Split::Kind),
         releases: inputs.releases.iter().rev().take(RELEASES_OFFERED).cloned().collect(),
+        versions: versions(inputs, query, window),
     }
 }
 

@@ -1,3 +1,4 @@
+// implements: task-screens
 use super::{
     Confirm, Fact, Facts, Icon, Item, Markdown, RenderContext, StepState, Style, Tone, Trailing,
     action_id::Verb, common, text::{t, tf},
@@ -86,6 +87,7 @@ fn context_label(percent: u32, lang: super::Lang) -> super::Label {
     }
 }
 
+#[cfg(test)]
 /// A live node says what runs now, alongside its own step; a stopped node quotes its last sentence.
 pub(super) fn doing(node: &super::LiveNode, working: bool, lang: super::Lang) -> Option<(String, Option<String>)> {
     if working {
@@ -111,8 +113,10 @@ pub(super) fn step(node: &super::LiveNode, lang: super::Lang) -> Option<String> 
     Some(tf!(lang, "Step {number} of {total} · {subject}", "Paso {number} de {total} · {subject}"))
 }
 
+#[cfg(test)]
 const SAID_LIMIT: usize = 60;
 
+#[cfg(test)]
 /// The first sentence of what a node said, when it is prose: not a tool, a path or code. Its Markdown
 /// headings are skipped and a list item or quote loses its mark.
 pub(super) fn said(message: &str) -> Option<String> {
@@ -134,6 +138,7 @@ pub(super) fn said(message: &str) -> Option<String> {
     Some(format!("{}…", cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head)))
 }
 
+#[cfg(test)]
 fn item_text(mut line: &str) -> &str {
     loop {
         let numbered = line.find(|c: char| !c.is_ascii_digit())
@@ -146,6 +151,7 @@ fn item_text(mut line: &str) -> &str {
     }
 }
 
+#[cfg(test)]
 const TOOLS: [&str; 12] = ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Read", "Grep", "Glob", "Agent", "Task", "WebSearch", "WebFetch"];
 
 fn ran_for(secs: u64) -> String {

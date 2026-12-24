@@ -1,3 +1,4 @@
+// implements: command-runs
 //! What the engine asks of the admission gate, which `engine-admission` provides, and the values
 //! both speak in: what waits at the gate, why it waits, and the pauses the gate keeps.
 use crate::Runtime;
@@ -198,8 +199,14 @@ pub trait AdmissionGate: Send + Sync {
     fn may_take_turn(&self, runtime: &dyn Runtime, task: &TaskId, now: Millis) -> bool;
     /// Whether what `task` goes on with still waits for a slot.
     fn waits_for_slot(&self, runtime: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool;
-    /// The owner of `task` ended: nothing of it holds a slot.
-    fn owner_ended(&self, runtime: &dyn Runtime, task: &TaskId);
+    /// Whether a command `task` handed Alondra may start now: its task holds a slot, or the gate
+    /// gives it one, counted at once. A task whose node the gate does not govern starts it at once.
+    fn may_run_commands(&self, runtime: &dyn Runtime, task: &TaskId, now: Millis) -> bool;
+    /// Records what holds each waiting turn now, ahead of the next pass.
+    fn record_turn_holds(&self, runtime: &dyn Runtime, now: Millis);
+    /// The owner of `task` ends: nothing of it holds a slot. `ends` marks it ended holding the gate,
+    /// so a slot given to the task after it is the next owner's.
+    fn owner_ended(&self, runtime: &dyn Runtime, task: &TaskId, ends: &dyn Fn());
     /// A node stopped for a reason of its own waits with it and comes back through the queue. False
     /// for a session with no open task.
     fn hold_back(&self, runtime: &dyn Runtime, session: &str, reason: Reason, now: Millis) -> bool;

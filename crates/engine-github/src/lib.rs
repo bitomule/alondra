@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The engine's GitHub: reading pull requests with `gh`, merging them, the images and viewed
 //! files of their descriptions, and the sweep that adopts open PRs left without a live owner. It
 //! sits on `engine-kernel` and names no other engine subsystem; the server asks for it through the
@@ -12,7 +13,7 @@ extern crate alondra_foundation;
 
 use alondra_daemon_engine_model::options;
 #[cfg(not(test))]
-use alondra_engine_kernel_api::{domain_runtime, domain_store};
+use alondra_engine_kernel_api::domain_store;
 #[cfg(test)]
 use alondra_engine_kernel::{domain_runtime, domain_store};
 
@@ -36,9 +37,13 @@ mod branch_refresh_flow_tests;
 pub mod domain_github;
 pub mod domain_merges;
 pub mod domain_verdicts;
+pub mod github_calls;
 pub mod github_world;
 pub mod open_pr_sweep;
 pub mod pr_identity;
+pub mod pr_snapshots;
+#[cfg(test)]
+mod github_reads_tests;
 pub use alondra_engine_ports::pr_images;
 #[cfg(test)]
 mod pr_images_tests;

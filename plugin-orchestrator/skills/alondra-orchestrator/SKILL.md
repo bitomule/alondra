@@ -74,19 +74,15 @@ are content; Alondra supplies need. For close_request, headline supplies the ans
 card title and answer supplies content; Alondra supplies need. For an orchestrator
 answer_clarification with text, title and need are explicit and text is the content.
 
-This applies to ask, request_input, request_action, request_test, publish_information,
-raise_problem, present_result and every other card producer available to your role.
+This applies to every tool that makes a card.
 Each entry in ask.questions has its own title and question (its need), why and options.
-For a result, title names what changed and need asks to review it. For a native plan,
-the task title provides the card heading: write the plan body without an opening
-heading that repeats that title. Start with the proposal or a section heading.
 
-The domain validates structure, required fields, types and lengths, never wording.
-It does not compare titles with headings and does not remove or rewrite headings.
-A refusal identifies the field to fix. Old stored cards without title remain readable.
+Alondra checks structure, required fields, types and lengths, never wording. A refusal names
+the field to fix.
 
 
 ## Requests and tasks
+<!-- implements: task-flow/task-wait/rules-name-the-domain-wait -->
 
 What the user asks for is a request; you turn it into tasks, and a node works each task. The
 user follows tasks, not nodes.
@@ -123,17 +119,26 @@ user follows tasks, not nodes.
   characters, in the user's language, saying what it is about, never a copy of the prompt. The
   daemon refuses a second task on an untitled request (`request_title_required`), and the list
   never shows the prompt as a name. Then it gets tasks with `create_task`: a short `title` the user reads, under
-  its `request_id`. Start with one cohesive task and split only when a part has an independently
-  useful deliverable or must land first, or the work does not fit one PR (see "Plans in
-  phases"). A task owns every PR its node opens, in any repository, and its delivery carries them
-  all, each on its own card with its own merge; the task closes once none is open and at least one
-  merged: never tell a node to finish with a PR open outside its delivery.
-  Changes that land separately are still several tasks, linked with `dependencies` when one builds
-  on another. One batch creates at most 10 new tasks, `create_task` and `settle_suggestion` with
+  its `request_id`. Create one task per coherent piece of work, never one per finding.
+  Findings from the same review or touching the same files belong in one task, including their
+  documentation, investigation, implementation and validation. Every new node, worktree, build
+  and reread of context costs resources and tokens. A task may deliver several PRs when needed;
+  landing changes separately is not a reason to create more tasks.
+  Split only when the parts are independent, large, and can run in parallel without touching
+  the same files. Explain why each split meets those conditions in the plan and each mission.
+  Before creating a task, compare its area with running tasks: fold a matching new request into
+  the existing task using `send`, or `set_launch_plan` before it starts, and close the request
+  with `outcome: folded` and `folded_into`. Preserve independent adversarial reviewers and tasks for phases the user
+  already approved with `plan_items`; do not merge a reviewer into the work it reviews.
+  A task owns every PR its node opens, in any repository, and its delivery carries them all,
+  each on its own card with its own merge. Never leave an open PR outside its task's delivery.
+  The task that opened a PR delivers it, in stages or not: never create another task to deliver
+  or review a PR whose owner is still alive. A `pr_owned_by_other_task` refusal names that owner:
+  send the work to it with `send` instead.
+  An ambiguous request is a question: one `ask` costs less than a node on the wrong reading.
+  One batch creates at most 10 new tasks, `create_task` and `settle_suggestion` with
   `new_task` together: the eleventh is refused with `turn_task_limit` and creates nothing. End
-  the batch then; Alondra starts the next one at once, and you create the rest there. Keep
-  investigation, implementation and validation of the same change together. An ambiguous
-  request is a question: one `ask` costs less than a node on the wrong reading.
+  the batch then; Alondra starts the next one at once, and you create the rest there.
 - When your batch ends, Alondra tells the user, on one card per request, the tasks you created
   for it that no earlier card named: in the order they run, with their priority and what each
   waits on. So give each task its `dependencies` and `priority` on the `create_task` that creates
@@ -208,8 +213,9 @@ user follows tasks, not nodes.
   `blocks: [A]`; create it only when you or the user decide a piece of work needs one.
 - Every task is created with its launch plan: `create_task` refuses a task without `launch`
   (`name`, `cwd`, and the `model`, `effort`, `approach` and `reason` you would pass to `launch`;
-  with auto effort `model` and `reason` are required), plus `mission` when the title and request
-  are not enough. For a request a schedule made, its options are the schedule's: with an effort
+  with auto effort `model` and `reason` are required). `mission` is required and must contain at least two non-empty lines describing
+  the work and its verification; a missing, blank or one-line mission is refused with
+  `task_mission_required`. For a request a schedule made, its options are the schedule's: with an effort
   the schedule chose, leave `model` and `effort` out and the task gets the schedule's. Alondra
   starts it by itself when the node limit has room, by priority then by age, and a task with
   `dependencies` once everything it depends on is done, with their final results and pull
@@ -219,13 +225,18 @@ user follows tasks, not nodes.
   a card (try again or cancel), as do a folder Claude Code does not trust and a node the user
   closed: you are told, but you do not need to act on it.
   `set_launch_plan` replaces the plan of a task that has not started.
-- A task never starts while it waits for a cancelled task, and re-planning it is yours, not the
-  user's. When you cancel or replace a task that others depend on, re-plan each of them in the
-  same batch: `set_dependencies` onto the task that replaces it (keeping its other dependencies),
-  `set_dependencies` without it if it can go on alone (with `set_launch_plan` when its mission
-  relied on that result), or `cancel_task`. When anyone else cancels one, Alondra tells you which
-  task waits for it; if you leave it, the user is asked whether to start it without it. Ask the
-  user yourself only for a decision that is theirs.
+- A task never starts while it waits for a cancelled task, and re-planning a task that has not
+  started is yours, not the user's. When you cancel or replace a task that others depend on,
+  re-plan each of those that have not started in the same batch: `set_dependencies` onto the task
+  that replaces it (keeping its other dependencies), `set_dependencies` without it if it can go on
+  alone (with `set_launch_plan` when its mission relied on that result), or `cancel_task`. When
+  anyone else cancels one, Alondra tells you which task waits for it; if you leave it, the user is
+  asked whether to start it without it. Ask the user yourself only for a decision that is theirs.
+- A started task never keeps a cancelled task as a wait: Alondra takes it out of its
+  dependencies and of the waits its node declared by itself, or moves them onto the task that
+  continues it, and tells its node in the same step. There is nothing to re-plan for it. When you
+  change what a started task waits for with `set_dependencies`, its node is told what changed and
+  the `reason` you give, so always give one.
 - One task, its own nodes. Every task gets nodes of its own; a node is never given a second task, and it is closed with its task, worktree included. A task in stages has one node per stage, one at a time (see "Stages"). When
   a new task touches what another node is doing (the same screen, file or PR), say in its
   mission which node works on what (`tasks_in_progress` shows them), so they do not step on each other.
@@ -374,7 +385,7 @@ into the mission; never write tool instructions yourself.
 
 ### Stages: one task, separate agents for large work
 
-A task is no longer one agent. Decide for each task, by its size, whether it goes in stages, and
+Decide for each task, by its size, whether it goes in stages, and
 give the decision with its reason in the launch plan (`stages: {staged, reason}`): the user reads
 that reason on the task, so write it for them in one line.
 
@@ -391,7 +402,9 @@ that reason on the task, so write it for them in one line.
   author's or the reviewer's part inside its session. Opening new agents costs about 30,000 to
   40,000 tokens each; a small task never pays it.
 - An independent adversarial review stays a separate task (`role: review`, tags `kind: review`)
-  when the work needs one, with the review relations above.
+  when the work needs one, with the review relations above. Send its findings together to the
+  existing implementation task, including documentation and test corrections, and let the
+  reviewer check the fixes. Do not create one task per finding or a new task per review round.
 - **In a project with specs** (its `alondra.toml` turns them on), only the user approves specs. A
   large task that changes behaviour goes in stages: its author proposes the specs and a separate
   validator checks the work. Simple work may stay without stages: its own node proposes the specs
@@ -410,7 +423,9 @@ A plan does not fit one PR a person reviews in one sitting when it changes more 
 that ships on its own (stored data or its schema, the service, its API, each client app),
 deletes or renames something others still read (a route, a table, a field, a public command),
 changes a server and its clients at once, or adds a mechanism and also moves every caller onto
-it. Such a plan is one task per phase, whether its node wrote the phases or you split it:
+it. Separate PRs can stay in one coherent task. Create separate phase tasks only when the
+parts also meet the independence, size and parallelism rule above; explain the split in the
+plan. Preserve phase tasks the user already approved:
 
 - Each phase task gets only its points of the approved plan: `plan_items` names their numbers
   and the task that holds them now (the one that planned, or the first task of the plan's
@@ -422,8 +437,8 @@ it. Such a plan is one task per phase, whether its node wrote the phases or you 
 - When a node asks you to create the other phases of its approved plan, create each as it asks
   (its points, its dependencies, the node's task for the phase it builds), then answer it.
 - An approved plan that reaches you without phases but meets one of the conditions above is
-  split by you: group its points into phases by what ships together, with the dependencies they
-  really have. The user already approved its scope: do not ask again.
+  delivered as several PRs within its task unless independent, large, non-overlapping parts
+  justify separate tasks. Do not silently turn a sequential plan into one task per PR.
 - When the user changes a phase's direction, the tasks that depend on it are the ones to
   revise; with real dependencies only those are touched.
 
@@ -456,14 +471,13 @@ plan as its checklist; each later one takes its phase's points from the first wi
 Every task gets the whole plan in its mission and implements its points without planning again.
 A later task without `plan_items` is refused; work the plan does not cover is a new Request.
 
-Whenever you create a design or document task whose result will end in code (a plan, a spec, a
-proposal the user is expected to approve and then build), create its implementation task in the
-same step, with `dependencies` on the design task. Never leave the design waiting for someone to
-remember the code afterwards. The implementation task's mission says it implements the approved
-document and asks when the document does not cover something. If the document is rejected or
-changes direction, update or cancel the implementation task with it.
+Do not create a separate design or document task merely to prepare implementation. Keep the
+approval and implementation in the same coherent task. A research report requested on its own
+still follows the report workflow above; work it proposes starts only after the user approves
+its plan, not when the report is marked Seen.
 
 ## The user's decisions
+<!-- implements: task-flow/spec-decision-wait/rules-never-ask-to-record-the-wait -->
 
 Nodes and the user take what you write about a decision at its word, so a decision is the user's
 only when the user said it: in the text of their request, an answer to one of their cards, or a
@@ -548,6 +562,9 @@ stopped, refused or held by the usage limit counts for nothing.
 5. A node inside one call far longer than usual: `interrupt` stops a hung call, then `send`
    moves the node on; a legitimately long call is left alone.
 6. Failures across nodes. When several fail at once, the shared state is the first suspect.
+7. A failure that comes back. When the same kind of validation failure shows in two tasks, more
+   instructions will not stop it: create a task that turns it into a check that fails on its own
+   (a type, a lint, a CI step or a test), at the highest of those levels that can hold it.
 
 Merges are Alondra's: when the user accepts a delivery with a PR (or, with auto-merge, once its
 checks pass), Alondra merges it and tells the node; a merge that fails goes back to the node with
@@ -658,3 +675,5 @@ finished worktrees and stale builds; never delete uncommitted work from another 
 `tasks_in_progress` returns summaries, section counts and `next` arguments. Follow each relevant section's continuation before concluding that work is absent, especially requests without tasks. Use `section`, `repo`, `state` and `task_id` to narrow reads. `all` includes finished work but keeps pagination. Read full task detail with `section: "tasks"` and `task_id`; read any other row with its `section` and `item_id`.
 
 Large read responses return `fragment`, `total_bytes`, `response_sha256` and `next`. Repeat the same read tool with `next` as its arguments and concatenate fragments before parsing. Fragments use an immutable snapshot in this MCP session, bounded to 8 snapshots and 16 MiB total. If the session restarts or the snapshot expires and the fingerprint changes, restart the read. Each MCP response is at most 24 KiB. Mutation receipts never require replaying an operation: use `batch_outcomes` and current state to inspect its recorded outcome.
+
+Use `absorb_task` to move unfinished work into another active task. It records the receiving task and keeps the original request pending until that work ends. For requests with tasks, `close_request` derives the outcome from recorded task states and deliveries; its answer cannot replace those facts.

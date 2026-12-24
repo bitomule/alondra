@@ -1,4 +1,4 @@
-use crate::delivery_captures::{AttachedFile, Description, MOST_CAPTURES, read};
+use crate::delivery_captures::{AttachedFile, Description, MOST_CAPTURES, evidence_patterns, read};
 
 const BYTES_10_MB: u64 = 10 * 1024 * 1024;
 
@@ -18,7 +18,7 @@ fn uploads(names: &[String]) -> String {
     names.iter().enumerate().map(|(index, name)| upload(name, index % 16)).collect()
 }
 
-// spec: delivery-captures.gate/uploads-attached
+// spec: delivery-captures/gate/uploads-attached [unit]
 #[test]
 fn every_uploaded_image_is_attached_and_the_card_keeps_the_descriptions_order() {
     let names: Vec<String> = (0..39).map(|n| format!("shot-{n:02}.png")).collect();
@@ -29,14 +29,14 @@ fn every_uploaded_image_is_attached_and_the_card_keeps_the_descriptions_order() 
     assert_eq!(reading.captures, names);
 }
 
-// spec: delivery-captures.gate/upload-not-attached
+// spec: delivery-captures/gate/upload-not-attached [unit]
 #[test]
 fn an_uploaded_image_the_delivery_does_not_attach_is_refused() {
     let reading = read(description(&upload("home-en-dark.png", 1)), &[png("other.png")], &[]);
     assert_eq!(reading.problems, ["The pull request shows home-en-dark.png but the delivery does not attach it: attach the same file to the final result."]);
 }
 
-// spec: delivery-captures.gate/upload-without-name
+// spec: delivery-captures/gate/upload-without-name [unit]
 #[test]
 fn an_uploaded_image_without_alt_text_is_refused_with_its_position() {
     let body = format!("{}{}{}", upload("a.png", 1), upload("b.png", 2), upload("", 3));
@@ -44,7 +44,7 @@ fn an_uploaded_image_without_alt_text_is_refused_with_its_position() {
     assert_eq!(reading.problems, ["Image 3 of the pull request has no file name: write the file's name as its alt text."]);
 }
 
-// spec: delivery-captures.gate/repository-file-refused
+// spec: delivery-captures/gate/repository-file-refused [unit]
 #[test]
 fn a_capture_linked_from_the_repository_is_refused_however_it_is_linked() {
     let sha = "8733a0a1a6c6abebd78c7097ea7598920ce2542d";
@@ -65,7 +65,7 @@ fn a_capture_linked_from_the_repository_is_refused_however_it_is_linked() {
     }
 }
 
-// spec: delivery-captures.gate/spec-evidence-allowed
+// spec: delivery-captures/gate/spec-evidence-allowed [unit]
 #[test]
 fn the_evidence_of_a_spec_may_stay_in_the_repository() {
     let evidence = ["specs/billing/captures/*.png".to_owned()];
@@ -73,14 +73,14 @@ fn the_evidence_of_a_spec_may_stay_in_the_repository() {
     assert_eq!(reading, Default::default());
 }
 
-// spec: delivery-captures.gate/other-images-ignored
+// spec: delivery-captures/gate/other-images-ignored [unit]
 #[test]
 fn an_image_from_elsewhere_is_not_a_capture() {
     let reading = read(description("![build](https://img.shields.io/badge/build-passing-green.svg)"), &[], &[]);
     assert_eq!(reading, Default::default());
 }
 
-// spec: delivery-captures.gate/not-an-image
+// spec: delivery-captures/gate/not-an-image [unit]
 #[test]
 fn an_attached_capture_that_is_not_an_image_is_refused() {
     let text = AttachedFile { name: "home.png".into(), bytes: 20, image: false };
@@ -88,7 +88,7 @@ fn an_attached_capture_that_is_not_an_image_is_refused() {
     assert_eq!(reading.problems, ["home.png is not a PNG or JPEG image."]);
 }
 
-// spec: delivery-captures.gate/too-large
+// spec: delivery-captures/gate/too-large [unit]
 #[test]
 fn a_capture_over_ten_megabytes_is_refused_and_ten_megabytes_is_not() {
     let big = AttachedFile { name: "home.png".into(), bytes: BYTES_10_MB + 1, image: true };
@@ -98,7 +98,7 @@ fn a_capture_over_ten_megabytes_is_refused_and_ten_megabytes_is_not() {
     assert!(read(description(&upload("home.png", 1)), &[exact], &[]).problems.is_empty());
 }
 
-// spec: delivery-captures.gate/at-most-100
+// spec: delivery-captures/gate/at-most-100 [unit]
 #[test]
 fn at_most_a_hundred_captures() {
     for (count, problems) in [(MOST_CAPTURES, vec![]), (MOST_CAPTURES + 1, vec!["The delivery has 101 captures; at most 100.".to_owned()])] {
@@ -110,7 +110,7 @@ fn at_most_a_hundred_captures() {
     }
 }
 
-// spec: delivery-captures.gate/provider-without-uploads
+// spec: delivery-captures/gate/provider-without-uploads [unit]
 #[test]
 fn a_description_that_names_captures_without_showing_them_takes_the_attached_order() {
     let body = "Captures, seen in Alondra: home-en-light.png, home-en-dark.png, home-es-light.png, home-es-dark.png";
@@ -124,7 +124,7 @@ fn stored(n: usize) -> crate::AttachmentRef {
     crate::AttachmentRef { id: format!("shot-{n:03}.png"), name: format!("shot-{n:03}.png"), content_digest: "0".repeat(64), content_reference: format!("files/shot-{n:03}.png"), bytes: BYTES_10_MB }
 }
 
-// spec: delivery-captures.gate/at-most-100
+// spec: delivery-captures/gate/at-most-100 [unit]
 #[test]
 fn a_final_delivery_may_carry_a_hundred_captures_of_ten_megabytes() {
     let hundred: Vec<_> = (0..MOST_CAPTURES).map(stored).collect();
@@ -133,8 +133,16 @@ fn a_final_delivery_may_carry_a_hundred_captures_of_ten_megabytes() {
 
 const BOUNDARY: &str = include_str!("../../../specs/delivery-captures/boundary.toml");
 
-// spec: delivery-captures.boundary/depends-on-no-component
+// spec: delivery-captures/boundary/depends-on-no-component [unit]
 #[test]
 fn the_captures_check_depends_on_no_component() {
-    assert!(BOUNDARY.contains("depends_on = []"), "{BOUNDARY}");
+    let named: Vec<&str> = BOUNDARY.lines().filter(|line| line.starts_with("depends") && !line.ends_with("= []")).collect();
+    assert_eq!(named, Vec::<&str>::new());
+}
+
+// spec: delivery-captures/gate/spec-evidence-allowed [unit]
+#[test]
+fn the_evidence_lines_of_a_feature_name_its_patterns_and_a_quoted_example_does_not() {
+    let feature = "@spec:billing.captures\nFeature: Refunds\n\n  @id:refund @look\n  Scenario: The sheet shows the refund\n    Evidence: specs/billing/captures/*.png\n    Criteria: it shows 20 EUR\n    Given this text:\n      \"\"\"\n      Evidence: docs/quoted/*.png\n      \"\"\"\n    When it is drawn\n    Then it shows 20 EUR\n";
+    assert_eq!(evidence_patterns(feature), ["specs/billing/captures/*.png"]);
 }

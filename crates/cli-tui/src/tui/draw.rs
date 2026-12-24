@@ -1,4 +1,6 @@
+// implements: github-reads
 use std::collections::HashMap;
+use std::time::Instant;
 
 use alondra_core::now_millis;
 use ratatui::Frame;
@@ -12,15 +14,13 @@ use ratatui::widgets::{
 
 use super::md::{self, str_width, truncate, wrap};
 use super::usage_sheet::{USAGE, draw_usage_sheet, usage_badge};
+use super::palette::{ACCENT, DIM, TEXT, section_label, selection_bar, title_text};
+use super::selection::{Region, Zone};
 use super::{App, FlashKind, Key, Pane, Screen, Target, View, unavailable};
 use crate::i18n::{self, Occupancy};
 use crate::runtime::RuntimeNode;
 use alondra_core::NodeState;
 
-pub(super) const ACCENT: Color = Color::LightYellow;
-pub(super) const DIM: Color = Color::DarkGray;
-pub(super) const SOFT: Color = Color::Gray;
-const SEL_BG: Color = Color::Indexed(236);
 const COMMENT: Color = Color::LightMagenta;
 
 pub fn draw(f: &mut Frame, app: &mut App) {
@@ -32,16 +32,19 @@ pub fn draw(f: &mut Frame, app: &mut App) {
 }
 
 fn draw_screen(f: &mut Frame, app: &mut App) {
+    app.mouse.regions.clear();
     let banner_text = app.view_status.as_ref().and_then(|status| {
         status.usage_exhausted.as_ref().map(|usage| super::usage_banner::banner_text(usage, now_millis()))
             .or_else(|| status.session_wait.as_ref().map(|notice| notice.text.clone()))
+            .or_else(|| status.github_limit.as_ref().map(|notice| notice.text.clone()))
     });
     let daemon_mark = app.here.as_ref().and_then(|here| super::identity::mark(here, app.daemon_identity.as_ref()));
-    let [identity, banner, head, body, foot] = Layout::vertical([
+    let [identity, banner, head, body, notice, foot] = Layout::vertical([
         Constraint::Length(u16::from(daemon_mark.is_some())),
         Constraint::Length(u16::from(banner_text.is_some())),
         Constraint::Length(1),
         Constraint::Min(3),
+        Constraint::Length(flash_height(app, f.area().width)),
         Constraint::Length(foot_height(app, f.area().width)),
     ])
     .areas(f.area());
@@ -112,7 +115,7 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
         draw_form_popup(f, form, body);
     }
     draw_foot(f, app, foot);
-    draw_flash(f, app, body);
+    draw_flash(f, app, notice);
     if let Some(modal) = &app.modal {
         draw_modal(f, modal, body);
     }
@@ -122,16 +125,45 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     if app.help {
         draw_help(f, app);
     }
+    let now = Instant::now();
+    app.note_pairing_shown(now);
+    let armed = app.pairing_drawn_armed(now);
     if let Some(device) = app.pairing_prompt().filter(|_| app.pairing_answers_keys()) {
-        draw_pairing(f, device, body);
+        draw_pairing(f, device, armed, body);
     }
+    if app.modal.is_some() || app.usage_sheet {
+        app.mouse.regions.clear();
+    } else if app.help {
+        app.mouse.regions.retain(|region| region.zone == Zone::Help);
+    }
+    app.mouse.paint(f.buffer_mut());
 }
 
 pub(super) fn panel(title: Line<'static>, focused: bool) -> Panel<'static> {
     Panel::bordered()
         .border_type(BorderType::Rounded)
         .border_style(Style::new().fg(if focused { ACCENT } else { DIM }))
-        .title(title)
+        .title(title.style(Style::new().fg(TEXT)))
+}
+
+/// A boxed pane of the main screens: the border is accent-coloured when it has the focus, and `notes`
+/// sit on the bottom edge. Returns the area inside the box.
+pub(super) fn pane_frame(f: &mut Frame, area: Rect, title: Line<'static>, focused: bool, notes: Option<Line<'static>>) -> Rect {
+    let mut block = panel(title, focused);
+    if let Some(notes) = notes {
+        block = block.title_bottom(notes.right_aligned());
+    }
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    inner
+}
+
+/// The columns a detail leaves free at each side for a terminal of `width` columns: more on a wide one, one on a narrow one.
+pub(super) fn detail_margin(width: u16) -> u16 {
+    match width {
+        120.. => 2,
+        _ => 1,
+    }
 }
 
 fn keycap(k: &str) -> Span<'static> {
@@ -161,20 +193,6 @@ fn fit(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
         }
     }
     Line::from(out)
-}
-
-fn highlight(f: &mut Frame, area: Rect, rows: std::ops::Range<usize>, scroll: usize) {
-    for row in rows {
-        if row >= scroll && row - scroll < area.height as usize {
-            let r = Rect {
-                x: area.x,
-                y: area.y + (row - scroll) as u16,
-                width: area.width,
-                height: 1,
-            };
-            f.buffer_mut().set_style(r, Style::new().bg(SEL_BG));
-        }
-    }
 }
 
 fn scrollbar(f: &mut Frame, area: Rect, total: usize, pos: usize) {
@@ -252,8 +270,8 @@ fn centered_lines(f: &mut Frame, area: Rect, lines: Vec<Line<'static>>) {
 pub(super) fn state_color(s: NodeState) -> Color {
     match s {
         NodeState::WaitingAnswer => Color::Yellow,
-        NodeState::YourTurn => Color::LightYellow,
-        NodeState::WaitingMerge => Color::LightGreen,
+        NodeState::YourTurn => ACCENT,
+        NodeState::WaitingMerge => Color::Green,
         NodeState::Idle => Color::DarkGray,
         NodeState::Delivered => Color::Cyan,
         NodeState::WaitingMachine => Color::LightRed,
@@ -269,7 +287,7 @@ pub(super) fn node_color(n: &RuntimeNode) -> Color {
     }
     match Occupancy::of(n) {
         Occupancy::Busy => Color::Green,
-        Occupancy::Free => SOFT,
+        Occupancy::Free => TEXT,
         Occupancy::WaitingMachine => Color::LightRed,
     }
 }
@@ -279,11 +297,37 @@ pub fn kind_glyph(kind: &str) -> (&'static str, &'static str, Color) {
     match kind {
         "information" => ("•", tr!("information", "información"), Color::LightBlue),
         "question" => ("?", tr!("question", "pregunta"), ACCENT),
-        "action_request" => ("▶", tr!("your turn", "te toca"), Color::LightYellow),
-        "delivery" => ("✓", tr!("delivery", "entrega"), Color::LightGreen),
-        "pull_request" => ("⇄", "PR", Color::LightGreen),
+        "action_request" => ("▶", tr!("your turn", "te toca"), ACCENT),
+        "delivery" => ("✓", tr!("delivery", "entrega"), Color::Green),
+        "pull_request" => ("⇄", "PR", Color::Green),
         "document_review" => ("▤", tr!("document", "documento"), Color::Cyan),
-        _ => ("·", tr!("item", "elemento"), SOFT),
+        _ => ("·", tr!("item", "elemento"), TEXT),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Tab {
+    Inbox,
+    Tasks,
+    Schedules,
+    Settings,
+    Metrics,
+}
+
+/// The header tab of the screen being drawn, decided in the order `draw` picks the screen.
+fn current_tab(app: &App) -> Tab {
+    if app.crash_report.is_none() && app.reader.is_none() && app.rules.is_none() {
+        if app.metrics.is_some() {
+            return Tab::Metrics;
+        }
+        if app.mcp_servers.is_some() {
+            return Tab::Settings;
+        }
+    }
+    match app.screen {
+        Screen::Inbox => Tab::Inbox,
+        Screen::Tasks if app.schedules_open => Tab::Schedules,
+        Screen::Tasks => Tab::Tasks,
     }
 }
 
@@ -292,13 +336,10 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
         if active {
             Span::styled(
                 format!(" {label} "),
-                Style::new()
-                    .fg(Color::Black)
-                    .bg(SOFT)
-                    .add_modifier(Modifier::BOLD),
+                Style::new().add_modifier(Modifier::BOLD | Modifier::REVERSED),
             )
         } else {
-            Span::styled(format!(" {label} "), Style::new().fg(SOFT))
+            Span::styled(format!(" {label} "), Style::new().fg(TEXT))
         }
     };
     let title = Style::new()
@@ -321,7 +362,7 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
                     if mac.active {
                         title
                     } else {
-                        Style::new().fg(SOFT)
+                        Style::new().fg(TEXT)
                     },
                 )
             })
@@ -334,27 +375,23 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
     };
     left.push(Span::raw(" "));
     let count = |id: &str, fallback: usize| {
-        app.view_status
-            .as_ref()
+        app.home_view.as_ref().map(|home| &home.status).or(app.view_status.as_ref())
             .and_then(|s| s.counts.iter().find(|c| c.id == id))
             .map_or(fallback, |c| c.value as usize)
     };
     let (inbox, tasks) = (app.attention(), count("tasks", 0));
-    left.push(tab(
-        trf!("Inbox {inbox}", "Bandeja {inbox}"),
-        app.screen == Screen::Inbox,
-    ));
-    left.push(tab(
-        trf!("Tasks {tasks}", "Tareas {tasks}"),
-        app.screen == Screen::Tasks && !app.schedules_open,
-    ));
-    if app.screen == Screen::Tasks {
-        left.push(tab(
-            tr!("Scheduled [s]", "Programadas [s]").into(),
-            app.schedules_open,
-        ));
+    let current = current_tab(app);
+    left.push(tab(trf!("Inbox {inbox}", "Bandeja {inbox}"), current == Tab::Inbox));
+    left.push(tab(trf!("Tasks {tasks}", "Tareas {tasks}"), current == Tab::Tasks));
+    if matches!(current, Tab::Tasks | Tab::Schedules) {
+        left.push(tab(tr!("Scheduled [s]", "Programadas [s]").into(), current == Tab::Schedules));
     }
-    if app.offline {
+    match current {
+        Tab::Settings => left.push(tab(tr!("Settings", "Ajustes").into(), true)),
+        Tab::Metrics => left.push(tab(tr!("Metrics", "Métricas").into(), true)),
+        Tab::Inbox | Tab::Tasks | Tab::Schedules => {}
+    }
+    if app.offline_shown() {
         left.push(Span::raw(" "));
         left.push(Span::styled(
             if app.view_status.is_some() {
@@ -373,7 +410,7 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
     }
     if let Some(update) = app.view_status.as_ref().and_then(|s| s.update.as_ref()) {
         left.push(Span::raw(" "));
-        left.push(Span::styled(update.text.clone(), Style::new().fg(ACCENT)));
+        left.push(Span::styled(update.text.clone(), title_text()));
     }
     let daemon = app.daemon.as_ref();
     let reading = |pick: for<'a> fn(&'a crate::runtime::Runtime) -> bool| {
@@ -405,13 +442,13 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
             .collect()
     };
     let working = tallies(&["working"]);
-    let tasks = tallies(&["working", "needs_you", "paused", "other_waiting"]);
+    let tasks = tallies(&["needs_you", "working", "queued"]);
     let fits = |spans: &[Span]| {
         lw + spans.iter().map(Span::width).sum::<usize>() + 2 <= area.width as usize
     };
     let notice: Vec<Span<'static>> = app.updated.notice.iter().map(|n| Span::styled(
         if n.restarting { format!("↻ {}", n.text) } else { n.text.clone() },
-        Style::new().fg(ACCENT),
+        title_text(),
     )).collect();
     let with_notice = |mut spans: Vec<Span<'static>>| {
         if !notice.is_empty() {
@@ -447,7 +484,7 @@ fn update_notice(update: &alondra_core::update::Status) -> Option<Span<'static>>
                 "{version} did not start · alondra doctor",
                 "{version} no arrancó · alondra doctor"
             ),
-            Style::new().fg(ACCENT),
+            title_text(),
         ));
     }
     let latest = update.latest.as_deref().filter(|_| update.available)?;
@@ -457,7 +494,6 @@ fn update_notice(update: &alondra_core::update::Status) -> Option<Span<'static>>
     ))
 }
 
-/// The header bars, named when there is room (`Claude week ▰▰▱▱ 53%`) and bare when not.
 fn bars(
     gauges: &[alondra_view_model::Gauge],
     tallies: &[(u32, String)],
@@ -478,7 +514,7 @@ fn bars(
         if named {
             out.push(Span::styled(
                 format!("{} ", gauge.label),
-                Style::new().fg(SOFT),
+                Style::new().fg(TEXT),
             ));
         }
         out.extend(gauge_bar(gauge));
@@ -518,7 +554,8 @@ fn draw_views_inbox(f: &mut Frame, app: &mut App, home: &alondra_view_model::Vie
     }
     let w = area.width;
     let lists = app.screen != Screen::Inbox && !app.schedules_open;
-    app.detail_view.shown = w >= if lists { 100 } else { 84 };
+    let nothing_to_show = super::view_render::sections(home).next().is_none();
+    app.detail_view.shown = !nothing_to_show && w >= if lists { 100 } else { 84 };
     if app.detail_view.shown {
         let lw = match app.screen {
             _ if !lists && w >= 170 => 50,
@@ -544,10 +581,8 @@ fn list_title(app: &App) -> &'static str {
 
 /// Before the first answer of alondrad: connecting, or not answering.
 fn draw_waiting(f: &mut Frame, app: &App, area: Rect) {
-    let block = panel(Line::from(list_title(app).bold()), true);
-    let inner = block.inner(area);
-    f.render_widget(block, area);
-    let message = if app.offline {
+    let inner = pane_frame(f, area, Line::from(list_title(app).bold()), true, None);
+    let message = if app.offline_shown() {
         tr!(
             "alondrad is not responding · retrying…",
             "alondrad no responde · reintentando…"
@@ -571,7 +606,7 @@ fn empty_list(app: &App) -> Vec<Line<'static>> {
         Screen::Inbox => vec![
             Line::from(
                 tr!("✓ All caught up", "✓ Todo al día")
-                    .fg(Color::LightGreen)
+                    .fg(Color::Green)
                     .bold(),
             ),
             Line::from(
@@ -605,6 +640,19 @@ fn empty_list(app: &App) -> Vec<Line<'static>> {
     }
 }
 
+/// What is typed in the search, and under three letters why nothing is searched yet.
+fn search_line(search: &super::Search, width: usize) -> Line<'static> {
+    let mut spans = vec![
+        Span::styled(" / ", Style::new().fg(ACCENT).bold()),
+        Span::raw(search.input.text()),
+        Span::styled("▏", Style::new().fg(ACCENT)),
+    ];
+    if let Some(hint) = search.waiting_for_letters() {
+        spans.push(Span::styled(format!(" {hint}"), Style::new().fg(DIM)));
+    }
+    fit(spans, width)
+}
+
 fn draw_views_inbox_list(
     f: &mut Frame,
     app: &mut App,
@@ -612,9 +660,12 @@ fn draw_views_inbox_list(
     area: Rect,
 ) {
     let focused = app.focus == Pane::List || !app.detail_view.shown;
-    let block = panel(Line::from(list_title(app).bold()), focused);
-    let inner = block.inner(area);
-    f.render_widget(block, area);
+    let mut inner = pane_frame(f, area, Line::from(list_title(app).bold()), focused, None);
+    if let Some(search) = app.search.as_ref().filter(|_| app.screen == Screen::Tasks) {
+        let [line, rest] = Layout::vertical([Constraint::Length(2), Constraint::Min(0)]).areas(inner);
+        f.render_widget(Paragraph::new(search_line(search, line.width as usize)), line);
+        inner = rest;
+    }
     let mut lines: Vec<Line> = Vec::new();
     let mut selected_range = None;
     for section in super::view_render::sections(home) {
@@ -624,12 +675,6 @@ fn draw_views_inbox_list(
         let folded = super::view_render::folded(home, section, &app.open_sections);
         if let Some(title) = &section.title {
             let count = section.count.unwrap_or_else(|| section.items.len() as u32);
-            let (text, color) = match section.id.as_str() {
-                "pull_requests" => (title.to_uppercase(), Color::Magenta),
-                "to_read" => (title.to_uppercase(), Color::Cyan),
-                id if id.starts_with("project:") => (title.clone(), Color::Reset),
-                _ => (title.to_uppercase(), ACCENT),
-            };
             let header = super::view_render::header_key(home, section);
             let selected = header
                 .as_ref()
@@ -637,17 +682,13 @@ fn draw_views_inbox_list(
             let mut spans = Vec::new();
             if header.is_some() {
                 spans.extend([
-                    Span::styled(if selected { "▌" } else { " " }, Style::new().fg(ACCENT)),
+                    selection_bar(selected),
                     Span::styled(if folded { "▸" } else { "▾" }, Style::new().fg(DIM)),
                 ]);
             }
-            spans.extend([
-                Span::styled(
-                    format!(" {text} "),
-                    Style::new().fg(color).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(count.to_string(), Style::new().fg(DIM)),
-            ]);
+            spans.push(Span::raw(" "));
+            // The heading of the search results already says how many there are.
+            spans.extend(section_label(title, (home.view != "search").then_some(count)));
             spans.extend(header_actions(section, &spans, inner.width as usize));
             if selected {
                 selected_range = Some((lines.len(), lines.len() + 1));
@@ -704,8 +745,13 @@ fn draw_views_inbox_list(
             }
         }
     }
+    app.note_list_empty(lines.is_empty());
     if lines.is_empty() {
-        centered_lines(f, inner, empty_list(app));
+        let message = match &home.empty {
+            Some(notice) if home.view == "search" => vec![Line::from(notice.text.clone().fg(DIM))],
+            _ => empty_list(app),
+        };
+        centered_lines(f, inner, message);
         return;
     }
     if let Some(range) = selected_range {
@@ -717,21 +763,17 @@ fn draw_views_inbox_list(
         );
     }
     let total = lines.len();
+    app.mouse.regions.push(Region {
+        zone: Zone::List,
+        rect: inner,
+        lines: lines.clone(),
+        top: app.list_scroll,
+        blocks: vec![],
+    });
     f.render_widget(
         Paragraph::new(lines).scroll((app.list_scroll as u16, 0)),
         inner,
     );
-    if let Some((start, end)) = selected_range {
-        highlight(
-            f,
-            Rect {
-                width: inner.width.saturating_sub(1),
-                ..inner
-            },
-            start..end,
-            app.list_scroll,
-        );
-    }
     scrollbar(f, inner, total, app.list_scroll);
 }
 
@@ -741,29 +783,16 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
         .card_view
         .as_ref()
         .filter(|view| selected.as_deref() == Some(view.key.as_str()));
-    let title = document
-        .and_then(super::view_render::document_kind)
-        .map_or_else(
-            || tr!(" Detail ", " Detalle ").to_owned(),
-            |kind| format!(" {kind} "),
-        );
-    let block = panel(Line::from(title.bold()), app.focus == Pane::Detail);
-    let inner = block.inner(area);
-    f.render_widget(block, area);
+    let framed = pane_frame(f, area, Line::from(tr!(" Detail ", " Detalle ").bold()), app.focus == Pane::Detail, None);
+    let margin = detail_margin(f.area().width);
+    let inner = Rect { x: framed.x + margin, width: framed.width.saturating_sub(margin * 2), ..framed };
     let Some(document) = document else {
         if let Some(menu) = &app.card_menu {
             f.render_widget(Paragraph::new(super::view_render::menu_lines(menu, inner.height as usize)), inner);
             return;
         }
         let message = if app.card_view_asked.is_some() {
-            if selected
-                .as_deref()
-                .is_some_and(|key| key.starts_with("search"))
-            {
-                tr!("Searching…", "Buscando…")
-            } else {
-                tr!("Loading…", "Cargando…")
-            }
+            tr!("Loading…", "Cargando…")
         } else {
             tr!("Select an item", "Elige un elemento")
         };
@@ -794,20 +823,25 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
             lines.extend(actions);
         }
     }
-    let keys_height = (keys.len() as u16).min(inner.height.saturating_sub(4));
-    let [body, keys_area] = Layout::vertical([
-        Constraint::Min(1),
-        Constraint::Length(if keys.is_empty() { 0 } else { keys_height + 1 }),
-    ])
-    .areas(inner);
     let (mut counted, mut rows) = (0, 0);
     for place in &mut places {
-        rows += lines[counted..place.line].iter().map(|line| wrapped_rows(line, body.width)).sum::<usize>();
+        rows += lines[counted..place.line].iter().map(|line| wrapped_rows(line, inner.width)).sum::<usize>();
         counted = place.line;
         place.line = rows;
     }
-    app.detail_view.total = rows + lines[counted..].len();
+    let content_rows = rows + lines[counted..].iter().map(|line| wrapped_rows(line, inner.width)).sum::<usize>();
+    let keys_height = (keys.len() as u16).min(inner.height.saturating_sub(4));
+    let keys_rows = if keys.is_empty() { 0 } else { keys_height + 1 };
+    let [body, keys_area] = Layout::vertical([Constraint::Min(1), Constraint::Length(keys_rows)]).areas(inner);
+    app.detail_view.total = content_rows;
     app.detail_view.h = body.height as usize;
+    app.mouse.regions.push(Region {
+        zone: Zone::Detail,
+        rect: body,
+        lines: lines.clone(),
+        top: app.detail_scroll,
+        blocks: vec![],
+    });
     f.render_widget(
         Paragraph::new(lines)
             .wrap(Wrap { trim: false })
@@ -876,7 +910,6 @@ fn draw_rules(f: &mut Frame, app: &mut App, area: Rect) {
     let total = lines.len();
     keep_visible(&mut rules.scroll, selected, inner.height as usize, total);
     f.render_widget(Paragraph::new(lines).scroll((rules.scroll as u16, 0)), inner);
-    highlight(f, Rect { width: inner.width.saturating_sub(1), ..inner }, selected.0..selected.1, rules.scroll);
     scrollbar(f, inner, total, rules.scroll);
 }
 
@@ -914,9 +947,6 @@ fn draw_crash_report(f: &mut Frame, app: &mut App, area: Rect) {
     }
     report.scroll = report.scroll.min(total.saturating_sub(inner.height as usize));
     f.render_widget(Paragraph::new(lines).scroll((report.scroll as u16, 0)), inner);
-    if let Some((start, end)) = selected {
-        highlight(f, Rect { width: inner.width.saturating_sub(1), ..inner }, start..end, report.scroll);
-    }
     scrollbar(f, inner, total, report.scroll);
 }
 
@@ -937,9 +967,6 @@ fn draw_metrics(f: &mut Frame, app: &mut App, area: Rect) {
     let total = rendered.lines.len();
     keep_visible(&mut screen.scroll, rendered.selected, inner.height as usize, total);
     f.render_widget(Paragraph::new(rendered.lines).scroll((screen.scroll as u16, 0)), inner);
-    if !rendered.tab {
-        highlight(f, Rect { width: inner.width.saturating_sub(1), ..inner }, rendered.selected.0..rendered.selected.1, screen.scroll);
-    }
     scrollbar(f, inner, total, screen.scroll);
 }
 
@@ -958,22 +985,25 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
     let mut lines: Vec<Line<'static>> = Vec::new();
     let mut selected = (0, 0);
     let mut index = 0;
-    for entry in screen.entries() {
+    let entries: Vec<_> = screen.entries();
+    for (at, entry) in entries.iter().enumerate() {
         match entry {
             super::mcp_servers::Entry::Group(title) => {
                 if !lines.is_empty() {
                     lines.push(Line::default());
                 }
-                lines.push(Line::from(title.to_uppercase().bold().fg(ACCENT)));
+                let rows = entries[at + 1..].iter().take_while(|next| !matches!(next, super::mcp_servers::Entry::Group(_)))
+                    .filter(|next| matches!(next, super::mcp_servers::Entry::Row(_))).count();
+                lines.push(Line::from(section_label(title, u32::try_from(rows).ok().filter(|rows| *rows > 0))));
             }
             super::mcp_servers::Entry::Heading(title) => {
                 if !lines.is_empty() {
                     lines.push(Line::default());
                 }
-                lines.push(Line::from(title.to_owned().bold().fg(DIM)));
+                lines.push(Line::from(section_label(title, None)));
             }
             super::mcp_servers::Entry::Note(text) => lines.extend(super::md::wrap(
-                vec![Span::styled(text.to_owned(), Style::new().fg(DIM))], width.saturating_sub(2), vec![Span::raw("  ")], vec![Span::raw("  ")])),
+                vec![Span::styled((*text).to_owned(), Style::new().fg(DIM))], width.saturating_sub(2), vec![Span::raw("  ")], vec![Span::raw("  ")])),
             super::mcp_servers::Entry::Row(row) => {
                 let start = lines.len();
                 lines.extend(super::mcp_servers::row_lines(&screen.shown(row), width, index == screen.sel));
@@ -1005,7 +1035,6 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
     let total = lines.len();
     keep_visible(&mut screen.scroll, selected, inner.height as usize, total);
     f.render_widget(Paragraph::new(lines).scroll((screen.scroll as u16, 0)), inner);
-    highlight(f, Rect { width: inner.width.saturating_sub(1), ..inner }, selected.0..selected.1, screen.scroll);
     scrollbar(f, inner, total, screen.scroll);
     if let Some((menu, area)) = menu {
         let mut text = vec![Line::default()];
@@ -1025,15 +1054,11 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     let Some(r) = app.reader.as_mut() else { return };
     let review = app.reviews.get(&r.key);
     let (glyph, color) = (r.glyph, r.color);
-    let who = if r.agent.is_empty() {
-        " · ".to_owned()
-    } else {
-        format!(" · {} · ", r.agent)
-    };
+    let who = if r.agent.is_empty() { String::new() } else { format!(" · {}", r.agent) };
     let mut title = vec![
         Span::raw(" "),
         Span::styled(format!("{glyph} {}", r.kind), Style::new().fg(color).bold()),
-        Span::styled(who, Style::new().fg(SOFT)),
+        Span::styled(who, Style::new().fg(TEXT)),
         Span::raw(" "),
     ];
     let n_comments = review.map(|rv| rv.count()).unwrap_or(0);
@@ -1055,32 +1080,15 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         };
         title.push(Span::styled(gone, Style::new().fg(Color::Black).bg(Color::LightRed)));
     }
-    let heading = md::one_line(&md::inline_text(&r.title));
-    let around: usize = title.iter().map(Span::width).sum();
-    if around + md::str_width(&heading) + 2 <= area.width as usize {
-        title.insert(3, Span::styled(heading, Style::new().bold()));
-    } else {
-        let who = title[2].content.trim_end_matches(" · ").to_owned();
-        title[2].content = who.into();
-    }
     let status = if n_comments == 0 {
         tr!(" no comments ", " sin comentarios ").to_string()
     } else {
         let c = i18n::comments(n_comments);
         trf!(" {c} unsent ", " {c} sin enviar ")
     };
-    let mut block = panel(Line::from(title), true).title_bottom(
-        Line::from(Span::styled(
-            status,
-            Style::new().fg(if n_comments > 0 { COMMENT } else { DIM }),
-        ))
-        .right_aligned(),
-    );
-    let inner = block.clone().inner(area);
-    let (doc, side) = if inner.width >= 110 {
-        let [d, s] = Layout::horizontal([Constraint::Min(60), Constraint::Length(42)]).areas(inner);
-        (d, Some(s))
-    } else if n_comments > 0 && inner.height >= 16 {
+    let status = Span::styled(status, Style::new().fg(if n_comments > 0 { COMMENT } else { DIM }));
+    let inner = Rect { x: area.x + 1, y: area.y + 1, width: area.width.saturating_sub(2), height: area.height.saturating_sub(2) };
+    let (doc, side) = if n_comments > 0 && inner.height >= 16 {
         let [d, s] = Layout::vertical([Constraint::Min(8), Constraint::Length(8)]).areas(inner);
         (d, Some(s))
     } else {
@@ -1141,10 +1149,11 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         keep_visible(&mut r.scroll, range, h, total);
     }
     r.ranges = rendered.ranges;
+    let mut notes = vec![status];
     if let Some(hint) = more_hint(r.scroll, h, total) {
-        block = block.title_bottom(hint.left_aligned());
+        notes.extend(hint.spans);
     }
-    f.render_widget(block, area);
+    pane_frame(f, area, Line::from(title), true, Some(Line::from(notes)));
     let numbers: HashMap<usize, usize> = review
         .map(|rv| {
             rv.comments
@@ -1162,7 +1171,7 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     }
     let visible: Vec<Line> = rendered
         .lines
-        .into_iter()
+        .iter()
         .enumerate()
         .skip(r.scroll)
         .take(h)
@@ -1179,28 +1188,23 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
                 _ => Span::raw("  "),
             };
             let mut spans = vec![Span::raw(" "), gutter];
-            spans.extend(line.spans);
+            spans.extend(line.spans.iter().cloned());
             Line::from(spans)
         })
         .collect();
     f.render_widget(Paragraph::new(visible), doc);
-    if let Some(&(s, e)) = r.ranges.get(r.cursor) {
-        highlight(
-            f,
-            Rect {
-                x: doc.x + 3,
-                width: doc.width.saturating_sub(4),
-                ..doc
-            },
-            s..e,
-            r.scroll,
-        );
-    }
+    app.mouse.regions.push(Region {
+        zone: Zone::Reader,
+        rect: Rect { x: doc.x + 3, width: doc.width.saturating_sub(4), ..doc },
+        lines: rendered.lines,
+        top: r.scroll,
+        blocks: r.ranges.clone(),
+    });
     md::hyperlinks(f.buffer_mut(), doc, &r.blocks, app.hyperlinks);
     app.pictures.draw(f, &places, r.scroll, Rect { x: doc.x + 3, width: width as u16, ..doc }.intersection(doc));
     if r.picking {
         if let Some(b) = r.blocks.get(r.cursor).filter(|b| b.targets.len() > 1) {
-            draw_targets(f, doc, &b.targets);
+            draw_targets(f, doc, &b.targets, r.copying);
         }
     }
     scrollbar(f, doc, total, r.scroll);
@@ -1211,7 +1215,7 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
 }
 
 /// What the selected block opens, numbered, over the bottom of the document.
-fn draw_targets(f: &mut Frame, doc: Rect, targets: &[md::Target]) {
+fn draw_targets(f: &mut Frame, doc: Rect, targets: &[md::Target], copying: bool) {
     let width = doc.width.saturating_sub(4) as usize;
     let lines: Vec<Line> = targets
         .iter()
@@ -1222,6 +1226,7 @@ fn draw_targets(f: &mut Frame, doc: Rect, targets: &[md::Target]) {
                 md::TargetKind::Link => "↗",
                 md::TargetKind::Image => "📷",
                 md::TargetKind::Stored => "📎",
+                md::TargetKind::Path => "📁",
             };
             let label = md::truncate(&format!("{glyph} {}", md::one_line(&t.label)), width / 2);
             let place = if t.stored().is_some() || t.label == t.url {
@@ -1244,17 +1249,17 @@ fn draw_targets(f: &mut Frame, doc: Rect, targets: &[md::Target]) {
     };
     f.render_widget(Clear, area);
     f.render_widget(
-        Paragraph::new(lines).block(panel(Line::from(tr!(" Open ", " Abrir ")), true)),
+        Paragraph::new(lines).block(panel(Line::from(if copying { tr!(" Copy ", " Copiar ") } else { tr!(" Open ", " Abrir ") }), true)),
         area,
     );
 }
 
-fn draw_comments(f: &mut Frame, app: &App, area: Rect, cursor: usize) {
+fn draw_comments(f: &mut Frame, app: &mut App, area: Rect, cursor: usize) {
     let Some(r) = app.reader.as_ref() else { return };
     let review = app.reviews.get(&r.key);
     let n = review.map(|rv| rv.count()).unwrap_or(0);
     let block = Panel::new()
-        .borders(ratatui::widgets::Borders::LEFT)
+        .borders(ratatui::widgets::Borders::TOP)
         .border_style(Style::new().fg(DIM))
         .title(Line::from(vec![
             Span::styled(tr!(" Comments ", " Comentarios "), Style::new().bold()),
@@ -1269,22 +1274,8 @@ fn draw_comments(f: &mut Frame, app: &App, area: Rect, cursor: usize) {
     };
     let width = text.width as usize;
     let mut lines: Vec<Line> = vec![];
-    let hints = bar_keys(&app.bindings());
-    let key_width = hints.iter().map(|(hint, _)| hint.chars().count()).max().unwrap_or(0);
-    let key = |k: &str, d: &str| {
-        Line::from(vec![
-            Span::styled(format!("{k:<key_width$} "), Style::new().fg(ACCENT).bold()),
-            Span::styled(d.to_string(), Style::new().fg(DIM)),
-        ])
-    };
     match review.filter(|review| !review.is_empty()) {
-        None => {
-            lines.push(Line::from(tr!("None yet.", "Todavía ninguno.").fg(DIM)));
-            lines.push(Line::default());
-            for (hint, label) in &hints {
-                lines.push(key(hint, label));
-            }
-        }
+        None => lines.push(Line::from(tr!("None yet.", "Todavía ninguno.").fg(DIM))),
         Some(rv) => {
             for (i, c) in rv.comments.iter().enumerate() {
                 let num_style = if c.block == cursor {
@@ -1324,6 +1315,7 @@ fn draw_comments(f: &mut Frame, app: &App, area: Rect, cursor: usize) {
             }
         }
     }
+    app.mouse.regions.push(Region { zone: Zone::Comments, rect: text, lines: lines.clone(), top: 0, blocks: vec![] });
     f.render_widget(Paragraph::new(lines), text);
 }
 
@@ -1336,10 +1328,12 @@ fn chips_height(chips: &[super::dropped::Chip]) -> u16 {
     u16::from(!chips.is_empty())
 }
 
+const MAX_LISTED_REQUESTS: usize = 5;
+
 fn form_height(form: Option<&super::work::OptionsForm>) -> u16 {
     form.map_or(0, |f| {
         if f.loaded {
-            f.rows_shown().len() as u16
+            (f.rows_shown().len() + f.requests.len().min(MAX_LISTED_REQUESTS)) as u16
         } else {
             1
         }
@@ -1362,13 +1356,10 @@ fn form_lines(form: &super::work::OptionsForm) -> Vec<Line<'static>> {
         .rows_shown()
         .into_iter()
         .map(|(label, value, focused)| {
-            let (marker, style) = if focused {
-                ("▸ ", Style::new().fg(Color::Black).bg(ACCENT))
-            } else {
-                ("  ", Style::new())
-            };
+            let style = if focused { Style::new().add_modifier(Modifier::BOLD) } else { Style::new() };
             Line::from(vec![
-                Span::styled(marker, Style::new().fg(ACCENT)),
+                selection_bar(focused),
+                Span::raw(" "),
                 Span::styled(format!("{label:<width$}  "), Style::new().fg(DIM)),
                 Span::styled(value, style),
             ])
@@ -1377,9 +1368,15 @@ fn form_lines(form: &super::work::OptionsForm) -> Vec<Line<'static>> {
     if let (Some(e), Some(first)) = (&form.error, lines.first_mut()) {
         first.spans.push(Span::styled(
             format!("   ⚠ {e}"),
-            Style::new().fg(Color::Red),
+            Style::new().fg(Color::LightRed),
         ));
     }
+    lines.extend(form.requests.iter().take(MAX_LISTED_REQUESTS).map(|request| {
+        Line::from(Span::styled(
+            format!("  {}", md::clip(request, 100)),
+            Style::new().fg(DIM),
+        ))
+    }));
     lines
 }
 
@@ -1390,12 +1387,11 @@ fn draw_form_popup(f: &mut Frame, form: &super::work::OptionsForm, area: Rect) {
         return;
     };
     let title = form.popup_title();
-    let selected = |on: bool| {
-        if on {
-            Style::new().fg(Color::Black).bg(ACCENT)
-        } else {
-            Style::new()
-        }
+    let choice = |text: String, on: bool, style: Style| {
+        Line::from(vec![
+            selection_bar(on),
+            Span::styled(text, if on { style.add_modifier(Modifier::BOLD) } else { style }),
+        ])
     };
     let (hint, lines): (&str, Vec<Line<'static>>) = match popup {
         Popup::Issues { picker: p, .. } => {
@@ -1411,7 +1407,7 @@ fn draw_form_popup(f: &mut Frame, form: &super::work::OptionsForm, area: Rect) {
             if let Some(e) = &p.error {
                 lines.push(Line::from(Span::styled(
                     format!("⚠ {e}"),
-                    Style::new().fg(Color::Red),
+                    Style::new().fg(Color::LightRed),
                 )));
             }
             let visible = p.visible();
@@ -1435,7 +1431,7 @@ fn draw_form_popup(f: &mut Frame, form: &super::work::OptionsForm, area: Rect) {
                     &format!("{}  {}{labels}", issue.reference(), issue.title),
                     area.width.saturating_sub(4) as usize,
                 );
-                lines.push(Line::from(Span::styled(text, selected(i == p.sel))));
+                lines.push(choice(text, i == p.sel, Style::new()));
             }
             (
                 tr!(
@@ -1459,11 +1455,9 @@ fn draw_form_popup(f: &mut Frame, form: &super::work::OptionsForm, area: Rect) {
                 .saturating_sub(lines.len() + 2)
                 .max(1);
             let start = sel.saturating_sub(room - 1);
-            for (i, choice) in choices.iter().enumerate().skip(start).take(room) {
-                lines.push(Line::from(Span::styled(
-                    form.choice_label(choice),
-                    if form.choice_reason(choice).is_some() { Style::new().fg(DIM) } else { selected(i == sel) },
-                )));
+            for (i, item) in choices.iter().enumerate().skip(start).take(room) {
+                let style = if form.choice_reason(item).is_some() { Style::new().fg(DIM) } else { Style::new() };
+                lines.push(choice(form.choice_label(item), i == sel, style));
             }
             (
                 tr!(
@@ -1479,12 +1473,8 @@ fn draw_form_popup(f: &mut Frame, form: &super::work::OptionsForm, area: Rect) {
                 .iter()
                 .enumerate()
                 .map(|(i, item)| {
-                    let style = if i == *sel {
-                        selected(true)
-                    } else {
-                        Style::new().bold()
-                    };
-                    Line::from(Span::styled(format!(" {} ", form.choice_label(item)), if form.choice_reason(item).is_some() { Style::new().fg(DIM) } else { style }))
+                    let style = if form.choice_reason(item).is_some() { Style::new().fg(DIM) } else { Style::new() };
+                    choice(form.choice_label(item), i == *sel, style)
                 })
                 .collect();
             (tr!(" ↑↓ · ⏎ picks · Esc ", " ↑↓ · ⏎ elige · Esc "), lines)
@@ -1506,7 +1496,7 @@ fn draw_form_popup(f: &mut Frame, form: &super::work::OptionsForm, area: Rect) {
     let block = panel(
         Line::from(Span::styled(
             format!(" {title} "),
-            Style::new().fg(ACCENT).bold(),
+            title_text(),
         )),
         true,
     )
@@ -1533,7 +1523,7 @@ fn chip_line(chips: &[super::dropped::Chip]) -> Line<'static> {
             ),
             super::dropped::Upload::Stored(_) => (
                 format!(" {icon} {} · {size} ", chip.name),
-                Style::new().fg(Color::Black).bg(SOFT),
+                Style::new().add_modifier(Modifier::REVERSED),
             ),
         };
         spans.push(Span::styled(label, style));
@@ -1623,7 +1613,7 @@ fn draw_composer(f: &mut Frame, app: &App, area: Rect, preview_h: u16) -> Option
     let block = panel(
         Line::from(Span::styled(
             format!(" {title} "),
-            Style::new().fg(ACCENT).bold(),
+            title_text(),
         )),
         true,
     )
@@ -1755,9 +1745,9 @@ pub(super) fn footer_keys(app: &App) -> Vec<(String, String)> {
         return vec![k("⏎", tr!("find", "buscar")), k("Esc", tr!("cancel", "cancela"))];
     }
     if app.screen == Screen::Tasks && app.reader.is_none() && !app.schedules_open
-        && app.search.as_ref().is_some_and(|search| search.editing)
+        && app.search.is_some()
     {
-        return vec![k("⏎/↑/↓", tr!("go to the results", "ir a los resultados")), k("Esc", tr!("cancel", "cancela"))];
+        return vec![k("↑/↓", tr!("walk the results", "recorre los resultados")), k("⏎", tr!("chooses", "elige")), k("Esc", tr!("leaves", "sale"))];
     }
     bar_keys(&app.bindings())
 }
@@ -1833,12 +1823,19 @@ fn composer_keys(c: &super::Composer) -> Vec<(String, String)> {
 }
 
 /// Action results float above the key bar, wrapped, so they never hide the keys or get cut.
-fn draw_pairing(f: &mut Frame, device: &super::PendingDevice, body: Rect) {
+fn draw_pairing(f: &mut Frame, device: &super::PendingDevice, armed: bool, body: Rect) {
     let (name, code) = (&device.name, &device.code);
-    let text = trf!(
-        "Allow “{name}” to use Alondra? Code {code} — [p] Allow · [d] Deny",
-        "¿Permitir que «{name}» use Alondra? Código {code} — [p] Permitir · [d] Denegar"
-    );
+    let text = if armed {
+        trf!(
+            "Allow “{name}” to use Alondra? Code {code} — [Y] Allow · [D] Deny",
+            "¿Permitir que «{name}» use Alondra? Código {code} — [Y] Permitir · [D] Denegar"
+        )
+    } else {
+        trf!(
+            "Allow “{name}” to use Alondra? Code {code} — [Y] Allow, in a moment · [D] Deny",
+            "¿Permitir que «{name}» use Alondra? Código {code} — [Y] Permitir, en un momento · [D] Denegar"
+        )
+    };
     let width = body.width.saturating_sub(4).clamp(10, 90);
     let inner_width = width.saturating_sub(4).max(1);
     let height = (text.chars().count() as u16).div_ceil(inner_width).clamp(1, 6) + 2;
@@ -1850,7 +1847,7 @@ fn draw_pairing(f: &mut Frame, device: &super::PendingDevice, body: Rect) {
     };
     f.render_widget(Clear, area);
     f.render_widget(
-        Paragraph::new(Text::styled(text, Style::new().fg(ACCENT).bold()))
+        Paragraph::new(Text::styled(text, title_text()))
             .wrap(Wrap { trim: true })
             .block(
                 Panel::bordered()
@@ -1861,37 +1858,26 @@ fn draw_pairing(f: &mut Frame, device: &super::PendingDevice, body: Rect) {
     );
 }
 
+fn flash_height(app: &App, width: u16) -> u16 {
+    app.flash.as_ref().map_or(0, |flash| {
+        format!("   {}", flash.text).lines().map(|line| {
+            md::wrap(vec![Span::raw(line.to_owned())], width.max(1) as usize, vec![], vec![]).len()
+        }).sum::<usize>().clamp(1, 10) as u16
+    })
+}
+
 fn draw_flash(f: &mut Frame, app: &App, body: Rect) {
     let Some(fl) = &app.flash else { return };
     let (mark, color) = match fl.kind {
         FlashKind::Error => ("✗ ", Color::LightRed),
-        FlashKind::Success => ("✓ ", Color::LightGreen),
+        FlashKind::Success => ("✓ ", Color::Green),
         FlashKind::Pending => ("… ", ACCENT),
     };
-    let width = body.width.saturating_sub(4).clamp(10, 100);
-    let inner_width = width.saturating_sub(4).max(1);
-    let text = format!("{mark}{}", fl.text);
-    let lines = text
-        .lines()
-        .map(|l| (l.chars().count() as u16).div_ceil(inner_width).max(1))
-        .sum::<u16>()
-        .clamp(1, 10);
-    let height = lines + 2;
-    let area = Rect {
-        x: body.x + (body.width.saturating_sub(width)) / 2,
-        y: body.bottom().saturating_sub(height),
-        width,
-        height,
-    };
-    f.render_widget(Clear, area);
-    let panel = Panel::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::new().fg(color));
+    let text = format!(" {mark}{}", fl.text);
     f.render_widget(
         Paragraph::new(Text::styled(text, Style::new().fg(color).bold()))
-            .wrap(Wrap { trim: true })
-            .block(panel),
-        area,
+            .wrap(Wrap { trim: true }),
+        body,
     );
 }
 
@@ -1916,7 +1902,7 @@ fn draw_modal(f: &mut Frame, modal: &super::Modal, body: Rect) {
         Line::raw(""),
     ];
     if !modal.body.is_empty() {
-        lines.push(Line::raw(modal.body.clone()));
+        lines.extend(modal.body.lines().map(|line| Line::raw(line.to_owned())));
         lines.push(Line::raw(""));
     }
     lines.push(Line::from(Span::styled(keys, Style::new().fg(color).bold())));
@@ -1973,7 +1959,7 @@ fn foot_height(app: &App, width: u16) -> u16 {
 
 /// The key bar, on up to three lines so no label is cut. When even three are not enough, the
 /// screen's own keys go from the end; the last three (tasks, new, quit) and help always stay.
-fn foot_lines(app: &App, width: usize) -> Vec<Line<'static>> {
+pub(super) fn foot_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     let mut pieces: Vec<Vec<Span<'static>>> = footer_keys(app)
         .into_iter()
         .map(|(key, desc)| {
@@ -2033,13 +2019,13 @@ pub(super) fn help_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     let section = |t: &str| {
         Line::from(Span::styled(
             format!(" {t}"),
-            Style::new().fg(ACCENT).bold(),
+            title_text(),
         ))
     };
     let row = |k: &str, d: &str| {
         Line::from(vec![
             Span::styled(format!("  {k:<16}"), Style::new().bold()),
-            Span::styled(d.to_string(), Style::new().fg(SOFT)),
+            Span::styled(d.to_string(), Style::new().fg(TEXT)),
         ])
     };
     let table = app.bindings();
@@ -2066,6 +2052,37 @@ pub(super) fn help_lines(app: &App, width: usize) -> Vec<Line<'static>> {
             ),
         ),
         Line::default(),
+        section(tr!("Selecting and copying", "Seleccionar y copiar")),
+        row(
+            tr!("drag", "arrastrar"),
+            tr!(
+                "selects text inside the panel where it starts and copies it when you let go",
+                "selecciona texto dentro del panel donde empieza y lo copia al soltar"
+            ),
+        ),
+        row(
+            tr!("double click", "doble clic"),
+            tr!("selects a word, path or link", "selecciona una palabra, ruta o enlace"),
+        ),
+        row(
+            tr!("triple click", "triple clic"),
+            tr!("selects the whole block", "selecciona el bloque entero"),
+        ),
+        row(
+            "Shift+drag",
+            tr!(
+                "the terminal's own selection, which also takes the panel next to it (Option in iTerm2, Fn in Terminal)",
+                "la selección del propio terminal, que también coge el panel de al lado (Option en iTerm2, Fn en Terminal)"
+            ),
+        ),
+        row(
+            "y",
+            tr!(
+                "copies the selection; with none, the block or card you are on",
+                "copia la selección; sin ella, el bloque o la tarjeta donde estás"
+            ),
+        ),
+        Line::default(),
     ]);
     if let Some(status) = &app.view_status {
         lines.extend(super::help_gauges::lines(&status.gauges, width));
@@ -2085,10 +2102,34 @@ pub(super) fn help_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
+/// A help line that does not fit goes on as many lines as it takes, each under the text it
+/// continues: under the description of a key row, under the words of an indented line.
+pub(super) fn wrap_hanging(line: Line<'static>, width: usize) -> Vec<Line<'static>> {
+    if line.width() <= width {
+        return vec![line];
+    }
+    let mut spans = line.spans.into_iter();
+    let Some(head) = spans.next() else { return vec![Line::default()] };
+    let rest: Vec<Span<'static>> = spans.collect();
+    let (prefix, body) = if rest.is_empty() {
+        let text = head.content.trim_start();
+        let lead = head.content.len() - text.len();
+        (Span::styled(" ".repeat(lead), head.style), vec![Span::styled(text.to_owned(), head.style)])
+    } else {
+        (head, rest)
+    };
+    let hang = vec![Span::raw(" ".repeat(prefix.width()))];
+    super::md::wrap(body, width, vec![prefix], hang)
+}
+
 fn draw_help(f: &mut Frame, app: &mut App) {
     let area = f.area();
     let w = HELP_WIDTH.min(area.width.saturating_sub(2));
-    let lines = help_lines(app, w.saturating_sub(2) as usize);
+    let inner = w.saturating_sub(2) as usize;
+    let lines: Vec<Line<'static>> = help_lines(app, inner)
+        .into_iter()
+        .flat_map(|line| wrap_hanging(line, inner))
+        .collect();
     let h = (lines.len() as u16 + 2).min(area.height.saturating_sub(2));
     let r = Rect {
         x: area.x + (area.width - w) / 2,
@@ -2112,6 +2153,13 @@ fn draw_help(f: &mut Frame, app: &mut App) {
         block = block.title_bottom(hint);
     }
     f.render_widget(Clear, r);
+    app.mouse.regions.push(Region {
+        zone: Zone::Help,
+        rect: block.inner(r),
+        lines: lines.clone(),
+        top: app.help_scroll,
+        blocks: vec![],
+    });
     f.render_widget(
         Paragraph::new(lines)
             .scroll((app.help_scroll as u16, 0))

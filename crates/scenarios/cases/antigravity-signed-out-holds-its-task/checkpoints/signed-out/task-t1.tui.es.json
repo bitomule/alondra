@@ -50,7 +50,7 @@
           "icon": "history",
           "id": "now",
           "link": {
-            "key": "card:host-lost-t1-14",
+            "key": "card:host-lost-t1-<revision>",
             "kind": "view"
           },
           "struck": false,
@@ -90,10 +90,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "host-lost-t1-14",
+          "id": "host-lost-t1-<revision>",
           "kind": "problem",
           "link": {
-            "key": "card:host-lost-t1-14",
+            "key": "card:host-lost-t1-<revision>",
             "kind": "view"
           },
           "meta": "Alondra",
@@ -316,17 +316,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

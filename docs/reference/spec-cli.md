@@ -11,3 +11,42 @@ spec engine. `alondra spec` and the binary `alondra-spec` both run it, so for th
 they print the same report and end with the same exit code: 0 when everything is valid, 1 when
 something is left to validate, 2 when the specs cannot be read. A continuous integration run builds
 `alondra-spec` with Bazel in a few minutes, without the rest of Alondra.
+
+## Remembered file digests
+<!-- section: spec-cli.digest-cache-overview explains: spec-cli.digest-cache, decision:file-digests-are-remembered-by-git-object -->
+
+The spec commands fingerprint every file of the repository with SHA-256. Most files are exactly a
+git object, so the commands remember the SHA-256 of each object they hashed in
+`<git common dir>/alondra/sha256-by-object`, which every worktree of the clone shares. A file git
+sees unchanged is then not read again; a changed file always
+is read. A digest is remembered only when the file did not change while it was compared and read. The
+fingerprints keep their value, so recorded ledger entries stay valid. None of the commands that
+record or validate runs Bazel.
+
+## Lint, and citing code
+<!-- section: spec-cli.lint-overview explains: spec-cli.lint, spec-engine.lint -->
+
+`alondra spec lint` warns where a validation rests on more than it is about. One finding is not a
+warning: `line_reference`, a spec or a document a validation reads that cites a file and a line
+number. It ends the command with 1 and fails the repository's own check. A line number is wrong as
+soon as the code above it changes, so documents cite the file and the symbol (a function, a type or a
+constant), which stays true when the code moves. For the same reason a document is not judged against
+the code: what it says is compared by a test, or generated.
+
+## Probata projects
+<!-- section: spec-cli.probata-overview explains: spec-cli.probata-projects, decision:probata-is-the-spec-engine -->
+
+A project can have its specs read by Probata: its `alondra.toml` says `engine = 'probata'` in
+`[specs]`. The specs are Gherkin `.feature` files, and `probata.toml` says which methods prove a
+scenario and what runs them. The spec commands then read, run and record through the Probata
+library Alondra is built with, and still end with 0, 1 or 2. `validate --json` adds the engine and
+its version to the report. The ledger is the git ref `refs/probata/ledger`: it never shows in a
+branch or a pull request, and `run` and `record` fetch it and push it to the remote by themselves,
+so `run --commit` has nothing to commit. `validate` also fetches the remote's copy of it before it
+lists, so a clone that never fetched the ledger does not list as missing what the remote holds; a
+remote that cannot be read costs one line on the error output and never the command, and
+`PROBATA_OFFLINE=1` makes no call. A continuous integration run that can only read sets
+`PROBATA_NO_SHARE=1`, and nothing is pushed. `record --kind adequate` answers with its verdict (1
+for `unmet`) and records nothing, and no report waits for it. `lint`, `replay`, `packet`,
+`merge-ledger` and `register-merge-driver` belong to Alondra's own engine and say so on a Probata
+project. Without the key nothing changes.

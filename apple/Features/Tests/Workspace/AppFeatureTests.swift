@@ -338,6 +338,8 @@ final class AppFeatureTests: XCTestCase {
         state.triage.screen.document = try Fixtures.home(queue: cards)
         state.triage.orderedIDs = cards
         let store = makeStore(state)
+        let connection = ConnectionStub()
+        store.dependencies.viewsClient.connection = { connection.stream() }
         store.dependencies.viewsClient.observe = { _ in AsyncThrowingStream { $0.finish() } }
         let prepared = LockIsolated<[ActionRequest]>([])
         store.dependencies.viewsClient.prepare = { request in
@@ -357,7 +359,7 @@ final class AppFeatureTests: XCTestCase {
         XCTAssertEqual(store.state.triage.orderedIDs, ["c-2"], "the card leaves Waiting for You at once")
         XCTAssertNil(store.state.notice, "nothing shows while it retries")
 
-        await clock.advance(by: Optimistic.confirmationTimeout)
+        connection.set(.unreachable(.macNotAnswering))
         await store.receive(\.triage.answerOverdue, "c-1")
         await store.receive(\.triage.delegate.answerNotConfirmed)
         XCTAssertEqual(store.state.triage.orderedIDs, cards, "it waits again")

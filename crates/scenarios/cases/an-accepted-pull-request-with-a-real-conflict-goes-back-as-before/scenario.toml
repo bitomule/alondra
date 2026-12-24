@@ -1,4 +1,4 @@
-# spec: branch-update.delivered-pr/real-conflict-goes-back-as-before
+# spec: branch-update/delivered-pr/real-conflict-goes-back-as-before [unit]
 name = "a task without stages delivered a pull request the user then accepted, and main moved on changing the ledger and the code the branch changed too: the pull request goes back to the node as a conflict as before and the branch is left where the node pushed it"
 max_virtual = "3h"
 
@@ -25,7 +25,7 @@ ledger = true
 
 [[step.base]]
 path = "alondra.toml"
-text = "format = 1\n\n[specs]\nenabled = true\n"
+text = "format = 2\n\n[specs]\nenabled = true\n"
 
 [[step.base]]
 path = "specs/billing/boundary.toml"
@@ -104,6 +104,11 @@ base = "main"
 do = "register_pr"
 task = "t1"
 number = 7
+
+[[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
 
 [[step]]
 do = "ready_for_validation"

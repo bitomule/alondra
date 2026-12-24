@@ -1,3 +1,4 @@
+// implements: delivery-card/captures
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -191,7 +192,6 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
 
     /// The card of a final delivery whose pull request is open, with its eight captures of light and
     /// dark screens in Spanish and English already downloaded: each drawn whole, with its file name.
-    // spec: delivery-card.captures/captures-in-every-client
     func test_deliveryCaptures() throws {
         let size = CGSize(width: 900, height: 1300)
         for spanish in [false, true] {

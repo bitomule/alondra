@@ -2,7 +2,7 @@
 //! its usage limit holds on.
 use super::*;
 use alondra_core::usage::{UsageReading, WindowKind, WindowReading};
-use alondra_domain_model::TaskId;
+use alondra_domain_model::{TaskId, WaitingTask, account_to_go_on, waiting_keeps_the_cache};
 use alondra_core::accounts::{AccountBilling, AccountState, AccountStatus};
 
 const MINUTE: Millis = 60_000;
@@ -91,8 +91,8 @@ fn sent(provider: Provider) -> Vec<(Provider, String)> {
     vec![(provider, "default".into())]
 }
 
-// spec: usage-hold.resume-on-margin/no-host-while-limit-stands
-// spec: usage-hold.resume-on-margin/no-host-while-limit-stands-on-another-provider
+// spec: usage-hold/resume-on-margin/no-host-while-limit-stands [unit]
+// spec: usage-hold/resume-on-margin/no-host-while-limit-stands-on-another-provider [unit]
 #[test]
 fn no_host_starts_while_the_limit_stands() {
     for provider in [Provider::Claude, Provider::Codex] {
@@ -111,9 +111,8 @@ fn no_host_starts_while_the_limit_stands() {
     }
 }
 
-// spec: usage-hold.resume-on-margin/reading-with-room-resumes
-// spec: usage-hold.resume-on-margin/codex-reading-with-room-resumes
-// spec: usage-hold.resume-on-margin/antigravity-reading-with-room-resumes
+// spec: usage-hold/resume-on-margin/reading-with-room-resumes [unit]
+// spec: usage-hold/resume-on-margin/codex-reading-with-room-resumes [unit]
 #[test]
 fn a_reading_with_room_after_the_refusal_sends_the_task_on_once() {
     for provider in [Provider::Claude, Provider::Codex, Provider::Antigravity] {
@@ -124,6 +123,23 @@ fn a_reading_with_room_after_the_refusal_sends_the_task_on_once() {
         assert_eq!(world.look(at(10, 40)), sent(provider), "{provider:?}");
         assert!(world.watch(at(10, 40), at(12, 0)).is_empty(), "{provider:?}: once");
     }
+}
+
+// spec: usage-hold/resume-on-margin/antigravity-reading-with-room-resumes [unit]
+#[test]
+fn an_antigravity_reading_with_one_group_of_models_with_room_sends_the_task_on_once() {
+    let mut world = World::new();
+    world.hold("t", Provider::Antigravity, "default", at(10, 0), None);
+    let pool = |group: &str, used: f64| WindowReading { kind: WindowKind::Other(format!("{}requests:{group}", alondra_core::antigravity_account::WINDOW_PREFIX)),
+        used: Share::of(used), resets_at: None, exhausted: used >= 1.0 };
+    let exhausted = UsageReading { plan: None, complete: true, windows: vec![pool("gemini", 1.0), pool("claude", 1.0)] };
+    world.state.account_usage.push(alondra_core::usage::record(None, Provider::Antigravity, &AccountId::default_account(), &exhausted, at(10, 20), "2026-11-30"));
+    assert!(world.watch(at(10, 0), at(10, 39)).is_empty(), "no group has room");
+    let one_group = UsageReading { plan: None, complete: true, windows: vec![pool("gemini", 0.2), pool("claude", 1.0)] };
+    let at_position = world.state.account_usage.iter().position(|usage| usage.provider == Provider::Antigravity).unwrap();
+    world.state.account_usage[at_position] = alondra_core::usage::record(Some(&world.state.account_usage[at_position]), Provider::Antigravity, &AccountId::default_account(), &one_group, at(10, 40), "2026-11-30");
+    assert_eq!(world.look(at(10, 40)), sent(Provider::Antigravity), "one group with room is enough");
+    assert!(world.watch(at(10, 40), at(12, 0)).is_empty(), "once");
 }
 
 #[test]
@@ -137,7 +153,7 @@ fn a_full_session_is_no_room_though_the_week_has_it_and_the_sessions_reset_passe
     assert!(world.look(at(10, 45)).is_empty());
 }
 
-// spec: usage-hold.resume-on-margin/older-reading-ignored
+// spec: usage-hold/resume-on-margin/older-reading-ignored [unit]
 #[test]
 fn a_reading_measured_before_the_refusal_is_ignored() {
     let mut world = World::new();
@@ -147,7 +163,7 @@ fn a_reading_measured_before_the_refusal_is_ignored() {
     assert_eq!(world.held.len(), 1);
 }
 
-// spec: usage-hold.resume-on-margin/refused-again-waits-for-newer-reading
+// spec: usage-hold/resume-on-margin/refused-again-waits-for-newer-reading [unit]
 #[test]
 fn a_task_refused_again_waits_for_a_reading_newer_than_that_refusal() {
     let mut world = World::new();
@@ -164,7 +180,7 @@ fn a_task_refused_again_waits_for_a_reading_newer_than_that_refusal() {
     assert_eq!(world.look(at(12, 45)), sent(Provider::Codex));
 }
 
-// spec: usage-hold.resume-on-margin/known-reset-resumes-once
+// spec: usage-hold/resume-on-margin/known-reset-resumes-once [unit]
 #[test]
 fn a_reset_the_provider_gave_sends_the_task_on_once() {
     let mut world = World::new();
@@ -181,8 +197,7 @@ fn a_reset_the_provider_gave_sends_the_task_on_once() {
     assert_eq!(world.look(at(18, 1)), sent(Provider::Claude));
 }
 
-// spec: usage-hold.resume-on-margin/other-account-room-keeps-hold
-// spec: usage-hold.resume-on-margin/other-provider-room-keeps-hold
+// spec: usage-hold/resume-on-margin/other-provider-room-keeps-hold [unit]
 #[test]
 fn room_on_another_account_leaves_the_held_task_waiting() {
     let mut world = World::new();
@@ -192,8 +207,8 @@ fn room_on_another_account_leaves_the_held_task_waiting() {
     assert!(world.look(at(10, 30)).is_empty());
 }
 
-// spec: usage-hold.resume-on-margin/oldest-goes-first
-// spec: usage-hold.resume-on-margin/oldest-refused-keeps-the-rest
+// spec: usage-hold/resume-on-margin/oldest-goes-first [unit]
+// spec: usage-hold/resume-on-margin/oldest-refused-keeps-the-rest [unit]
 #[test]
 fn one_account_sends_one_task_and_a_new_refusal_keeps_the_rest() {
     let mut world = World::new();
@@ -208,7 +223,7 @@ fn one_account_sends_one_task_and_a_new_refusal_keeps_the_rest() {
     assert!(world.watch(at(10, 41), at(14, 0)).is_empty(), "no host for t2 or t3");
 }
 
-// spec: usage-hold.resume-on-margin/same-reading-twice
+// spec: usage-hold/resume-on-margin/same-reading-twice [unit]
 #[test]
 fn the_same_room_reported_twice_sends_the_task_on_once() {
     let mut world = World::new();
@@ -249,7 +264,7 @@ fn record_reading(runtime: &crate::domain_runtime::DomainRuntime, id: &str, meas
         account: AccountId::default_account(), reading: UsageReading { plan: None, complete: false, windows: vec![window] }, at: measured, day: "2026-11-30".into() })).unwrap();
 }
 
-// spec: usage-hold.resume-on-margin/restart-keeps-waiting-for-a-reading
+// spec: usage-hold/resume-on-margin/restart-keeps-waiting-for-a-reading [unit]
 #[test]
 fn after_a_restart_the_stored_hold_goes_on_with_the_first_reading_with_room() {
     let (fixture, earlier) = held_task_of_an_earlier_daemon();
@@ -339,15 +354,15 @@ fn named(provider: Provider, id: &str, state: AccountState, billing: AccountBill
         email: None, plan: None, billing, sign_ins: 0, profile: None }
 }
 
-// spec: usage-hold.no-account-has-room/notice-no-usage-left
+// spec: usage-hold/no-account-has-room/notice-no-usage-left [unit]
 #[test]
 fn the_notice_of_a_signed_in_account_out_of_usage_says_what_lets_work_go_on() {
     assert_eq!(pause_notices(vec![status(Provider::Codex, AccountState::SignedIn, AccountBilling::default())], &[(Provider::Codex, "default")]),
         ["Sin margen de uso: sigue cuando una cuenta tenga margen", "No usage left: goes on when an account has room"]);
 }
 
-// spec: usage-hold.no-account-has-room/header-no-usage-left
-// spec: usage-hold.no-account-has-room/queued-task-no-usage-left
+// spec: usage-hold/no-account-has-room/header-no-usage-left [unit]
+// spec: usage-hold/no-account-has-room/queued-task-no-usage-left [unit]
 #[test]
 fn every_signed_in_claude_account_refused_for_its_limit_holds_new_work_for_the_lack_of_usage() {
     let signed_in = |id: &str| named(Provider::Claude, id, AccountState::SignedIn, AccountBilling::default());
@@ -360,7 +375,7 @@ fn every_signed_in_claude_account_refused_for_its_limit_holds_new_work_for_the_l
     }
 }
 
-// spec: usage-hold.no-account-has-room/no-signed-in-account-keeps-check-accounts
+// spec: usage-hold/no-account-has-room/no-signed-in-account-keeps-check-accounts [unit]
 #[test]
 fn with_no_signed_in_subscription_account_the_notice_says_to_check_accounts() {
     let accounts = vec![status(Provider::Claude, AccountState::SignedOut, AccountBilling::default()),
@@ -371,11 +386,114 @@ fn with_no_signed_in_subscription_account_the_notice_says_to_check_accounts() {
         "the header waits for an account too, and says nothing of usage");
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/usage-hold/boundary.toml");
+const HOUR: Millis = 60 * MINUTE;
+const DAY: Millis = 24 * HOUR;
 
-// spec: usage-hold.boundary/depends-on-no-component
+fn claude(account: &str) -> AccountKey {
+    AccountKey::new(Provider::Claude, AccountId::parse(account).unwrap())
+}
+
+/// A Mac with the Claude accounts `accounts`, each signed in and with the share of its week used.
+fn accounts(accounts: &[(&str, f64)]) -> World {
+    let mut world = World::new();
+    for (account, used) in accounts {
+        world.state.accounts.push(named(Provider::Claude, account, AccountState::SignedIn, AccountBilling::default()));
+        world.reading(Provider::Claude, account, at(10, 0), *used);
+    }
+    world
+}
+
+/// The task on "personal", refused at 10:00, whose last request was at `last` and whose limit
+/// resets at `resets`.
+fn waiting(last: Option<Millis>, resets: Option<Millis>) -> WaitingTask {
+    WaitingTask { account: claude("personal"), resets_at: resets, cache_expires_at: last.map(|last| last + HOUR), pinned_account: false, pinned_model: None, moving_on: true }
+}
+
+fn goes_on(world: &World, task: &WaitingTask, shares: bool) -> Option<String> {
+    account_to_go_on(&world.state, alondra_core::accounts::Policy::Margin, task, &|_| shares, at(10, 0), "2026-12-03").map(|account| account.to_string())
+}
+
+// spec: usage-hold/move-to-another-account/moves-when-the-cache-expires-before-the-reset [unit]
 #[test]
-fn the_usage_hold_depends_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
+fn a_cache_that_expires_before_a_reset_days_away_goes_on_on_the_account_with_room() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    assert_eq!(goes_on(&world, &waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY)), true).as_deref(), Some("work"));
+}
+
+// spec: usage-hold/move-to-another-account/waits-when-the-cache-outlives-the-wait [unit]
+#[test]
+fn a_cache_still_alive_at_the_reset_keeps_the_task_on_its_account() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    let task = waiting(Some(at(9, 59)), Some(at(10, 30)));
+    assert!(waiting_keeps_the_cache(&task));
+    assert_eq!(goes_on(&world, &task, true), None);
+}
+
+// spec: usage-hold/move-to-another-account/expired-cache-moves-even-before-a-near-reset [unit]
+// spec: usage-hold/move-to-another-account/unknown-reset-moves [unit]
+#[test]
+fn an_expired_cache_an_unknown_reset_or_an_unknown_last_request_lets_the_task_go_on() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    assert_eq!(goes_on(&world, &waiting(Some(at(8, 0)), Some(at(10, 30))), true).as_deref(), Some("work"));
+    assert_eq!(goes_on(&world, &waiting(Some(at(9, 59)), None), true).as_deref(), Some("work"));
+    assert_eq!(goes_on(&world, &waiting(None, Some(at(10, 30))), true).as_deref(), Some("work"));
+}
+
+// spec: usage-hold/move-to-another-account/room-later-moves-on-the-reading [unit]
+#[test]
+fn with_no_other_account_with_room_the_task_waits_until_a_reading_shows_one() {
+    let mut world = accounts(&[("personal", 1.0), ("work", 1.0)]);
+    let task = waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY));
+    assert_eq!(goes_on(&world, &task, true), None);
+    world.reading(Provider::Claude, "work", at(13, 0), 0.15);
+    assert_eq!(account_to_go_on(&world.state, alondra_core::accounts::Policy::Margin, &task, &|_| true, at(13, 0), "2026-12-03").map(|account| account.to_string()).as_deref(), Some("work"));
+}
+
+// spec: usage-hold/move-to-another-account/distribution-chooses-the-account [unit]
+#[test]
+fn the_distribution_between_accounts_chooses_among_those_with_room() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.7), ("spare", 0.2)]);
+    assert_eq!(goes_on(&world, &waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY)), true).as_deref(), Some("spare"));
+}
+
+// spec: usage-hold/move-to-another-account/pinned-account-waits [unit]
+#[test]
+fn a_task_pinned_to_its_account_waits_on_it() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    let task = WaitingTask { pinned_account: true, ..waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY)) };
+    assert_eq!(goes_on(&world, &task, true), None);
+}
+
+// spec: usage-hold/move-to-another-account/pinned-model-not-offered-waits [unit]
+#[test]
+fn a_pinned_model_the_other_account_does_not_offer_keeps_the_task_waiting() {
+    let mut world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    let catalog = |model: &str| serde_json::from_value::<alondra_core::model_selection::AccountModelCatalog>(serde_json::json!({
+        "account": {"provider": "claude", "account": "work"}, "revision": "r", "measured_at": 0,
+        "models": [{"model": model, "display_name": model}],
+    })).unwrap();
+    let pinned = WaitingTask { pinned_model: Some(alondra_core::model_selection::ModelKey { provider: Provider::Claude, model: "opus".into() }),
+        ..waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY)) };
+    world.state.model_catalogs = vec![catalog("sonnet")];
+    assert_eq!(goes_on(&world, &pinned, true), None);
+    world.state.model_catalogs = vec![catalog("opus")];
+    assert_eq!(goes_on(&world, &pinned, true).as_deref(), Some("work"));
+}
+
+// spec: usage-hold/move-to-another-account/moving-off-waits [unit]
+// spec: usage-hold/move-to-another-account/moving-off-resumed-waits [unit]
+#[test]
+fn with_moving_a_node_off_the_task_waits_on_its_account() {
+    let task = waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY));
+    let off = WaitingTask { moving_on: false, ..task.clone() };
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    assert_eq!(goes_on(&world, &off, true), None);
+    assert_eq!(goes_on(&world, &task, true).as_deref(), Some("work"));
+}
+
+// spec: usage-hold/move-to-another-account/separate-conversations-wait [unit]
+#[test]
+fn accounts_that_do_not_read_the_same_conversations_leave_the_task_waiting() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    assert_eq!(goes_on(&world, &waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY)), false), None);
 }

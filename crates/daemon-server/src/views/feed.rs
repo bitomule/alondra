@@ -1,3 +1,4 @@
+// implements: github-reads
 #[cfg(test)]
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_core::clock;
@@ -558,7 +559,7 @@ fn valid_key(key: &str) -> bool {
     !key.is_empty()
         && key.len() <= 512
         && key.bytes().all(|byte| byte.is_ascii_alphanumeric()
-            || matches!(byte, b'_' | b'-' | b'.' | b':' | b'/' | b'#' | b'?' | b'=' | b'&' | b'%'))
+            || matches!(byte, b'_' | b'-' | b'.' | b':' | b'/' | b'#' | b'?' | b'=' | b'&' | b'%' | b'+' | b'*'))
 }
 
 fn remove_waiter(client: &crate::client_routes::Client, device: &str, generation: u64) {
@@ -788,6 +789,55 @@ mod tests {
         assert!(parse("protocol=1&client=ios&lang=es&wait=1&views=card%3A%0A@v0123456789abcdef").is_err());
     }
 
+    fn search_subscription(client: &str, key: &str, version: &str) -> String {
+        url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("protocol", &VIEWS_PROTOCOL.to_string())
+            .append_pair("client", client)
+            .append_pair("lang", "en")
+            .append_pair("wait", "0")
+            .append_pair("views", &format!("{key}@{version}"))
+            .finish()
+    }
+
+    #[test]
+    fn feed_admits_canonical_search_keys_for_every_client() {
+        for search in ["release notes", "*", "C++", "café, tea @home & *"] {
+            let key = format!("search?{}", url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("q", search).finish());
+            assert!(super::super::routes::valid_open_key(&key), "{key}");
+            for client in ["tui", "ios", "mac"] {
+                let query = search_subscription(client, &key, "v0123456789abcdef");
+                assert!(approved_path(&format!("/changes?{query}")), "{client}: {key}");
+                let parsed = parse(&query).unwrap();
+                assert_eq!(parsed.4, vec![(key.clone(), "v0123456789abcdef".into())]);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn feed_keeps_polling_searches_with_spaces_and_asterisks() {
+        let fixture = FeedFixture::new();
+        for search in ["release notes", "*", "café, tea @home & *"] {
+            let key = format!("search?{}", url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("q", search).finish());
+            let state = Arc::new(alondra_domain_model::ReadSnapshot::build(fixture.client.domain.state()));
+            let live = super::super::live::gather(&fixture.client, &state, Lang::En, &[key.clone()], false, false).await;
+            let view = fixture.client.views.render(&key, state.as_ref(), &live, Client::Tui, Lang::En, Transport::Loopback).unwrap();
+            let query = search_subscription("tui", &view.key, &view.version);
+            let response = handle(&fixture.client, "searching-terminal", &query, Transport::Loopback).await;
+            assert_eq!(response.status(), axum::http::StatusCode::OK, "{key}");
+            let first = response_json(response).await;
+            assert_eq!(first["stale"], serde_json::json!([]), "{key}");
+            let cursor = url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("cursor", first["cursor"].as_str().unwrap()).finish();
+            let response = handle(&fixture.client, "searching-terminal", &format!("{query}&{cursor}"), Transport::Loopback).await;
+            assert_eq!(response.status(), axum::http::StatusCode::OK, "{key}");
+            let next = response_json(response).await;
+            assert_eq!(next["stale"], serde_json::json!([]), "{key}");
+            assert_eq!(next["cursor"], first["cursor"], "{key}");
+        }
+    }
+
     #[test]
     fn cached_feed_input_is_invalidated_by_domain_or_live_changes() {
         let feeds = Feeds::default();
@@ -799,7 +849,7 @@ mod tests {
                 version: "v0000000000000000".into(), summary: "Ready".into(), summary_parts: vec![], badge: 0,
                 counts: vec![], gauges: vec![], orchestrator: alondra_view_model::Label {
                     text: "Idle".into(), tone: alondra_view_model::Tone::Neutral, elapsed: None,
-                }, update: None, usage_exhausted: None, session_wait: None,
+                }, update: None, usage_exhausted: None, session_wait: None, github_limit: None,
             },
             stale: vec![], epoch: "epoch".into(), clock: ("epoch".into(), 4, "digest".into()),
             wake: 8, live_keys: vec!["home".into()],

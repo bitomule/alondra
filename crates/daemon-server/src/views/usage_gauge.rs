@@ -1,3 +1,4 @@
+// implements: account-usage
 //! The usage readout the clients draw: one gauge for every provider's room and one part per
 //! account (`specs/account-usage/`).
 
@@ -59,7 +60,7 @@ fn headline(providers: &[ProviderUsage]) -> Option<Headline<'_>> {
     if state != UsageState::WithRoom {
         return Some(Headline::Standing(worst, state));
     }
-    Some(match providers.iter().filter(|provider| measured(provider)).next_back() {
+    Some(match providers.iter().rfind(|provider| measured(provider)) {
         Some(provider) => Headline::Standing(provider, UsageState::WithRoom),
         None => Headline::Unmeasured(worst),
     })
@@ -161,6 +162,8 @@ fn stopped<'a>(provider: &'a ProviderUsage, first: &AccountLine, more: usize, la
     };
     let name = provider_name(provider.provider);
     let detail = match lang {
+        Lang::En if signed_out => format!("{account} is {why} · sign in: the work that falls on it waits"),
+        Lang::Es if signed_out => format!("{account} {why} · inicia sesión: el trabajo que le toca espera"),
         Lang::En => format!("{account} is {why} · new work goes on in {name}'s other accounts"),
         Lang::Es => format!("{account} {why} · el trabajo nuevo sigue en las demás cuentas de {name}"),
     };

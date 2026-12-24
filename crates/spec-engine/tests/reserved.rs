@@ -15,7 +15,7 @@ fn answers_in_time(pattern: String, path: String) -> bool {
     receiver.recv_timeout(Duration::from_secs(10)).expect("the pattern took more than ten seconds")
 }
 
-// spec: spec-engine.patterns/matching-time-stays-polynomial
+// spec: (reserved scenario removed)
 #[test]
 fn patterns_full_of_stars_answer_at_once() {
     let mut stars = vec!["**"; 30];
@@ -35,7 +35,7 @@ proptest! {
         ..ProptestConfig::default()
     })]
 
-    // spec: spec-engine.fingerprints/listing-order-does-not-matter
+    // spec: (reserved scenario removed)
     #[test]
     fn listing_the_files_in_another_order_changes_no_fingerprint(
         files in prop::collection::btree_map("[a-z]{1,8}", "[a-z ]{0,24}", 0..12),
@@ -61,7 +61,7 @@ proptest! {
         ..ProptestConfig::default()
     })]
 
-    // spec: spec-engine.validation/report-is-deterministic
+    // spec: (reserved scenario removed)
     #[test]
     fn the_report_does_not_depend_on_the_listing_order(
         files in prop::collection::btree_map("[a-z]{1,8}", "[a-z ]{0,24}", 0..12),

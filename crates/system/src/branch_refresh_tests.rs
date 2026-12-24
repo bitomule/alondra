@@ -3,11 +3,27 @@ use crate::test_support::Directory;
 use std::path::PathBuf;
 use std::process::Command;
 
-const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
+const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\n";
 const UNIT: &str = "specs/ledger/billing/suites/unit.toml";
 const PART: &str = "specs/ledger/billing/scenarios/billing.partial/part.toml";
 const REFERENCE: &str = "specs/ledger/reference/billing.toml";
+const RECORD: &str = ".checks/records/build";
+const LINT: &str = ".checks/records/lint";
 const LIB: &str = "crates/billing/src/lib.rs";
+
+fn fingerprint(value: &str) -> String {
+    format!("sha256:{}", value.repeat(64 / value.len()))
+}
+
+fn suite_entry(values: &[&str]) -> String {
+    let quoted: Vec<String> = values.iter().map(|value| format!("\"{}\"", fingerprint(value))).collect();
+    format!("inputs = [{}]\n", quoted.join(", "))
+}
+
+fn records(kind: &str, values: &[(&str, &str)]) -> String {
+    let each: Vec<String> = values.iter().map(|(value, verdict)| format!("[[{kind}]]\ninputs = \"{}\"\nverdict = \"{verdict}\"\n", fingerprint(value))).collect();
+    each.join("\n")
+}
 
 fn run(dir: &Path, args: &[&str]) -> String {
     let output = Command::new("git").current_dir(dir).args(args)
@@ -83,7 +99,7 @@ impl Fixture {
     }
 
     fn request(&self, method: BranchUpdate) -> RefreshRequest {
-        RefreshRequest { worktree: self.task.clone(), base: "main".into(), head_ref: "task".into(), head: self.remote_head("task"), method }
+        RefreshRequest { worktree: self.task.clone(), base: "main".into(), head_ref: "task".into(), head: self.remote_head("task"), method, merged_below: vec![] }
     }
 
     fn remote_head(&self, branch: &str) -> String {
@@ -127,12 +143,13 @@ fn ready(planned: &Planned) -> &Refresh {
     }
 }
 
-// spec: branch-update.derived-files/merge-takes-the-base-version
+// spec: branch-update/derived-files/merge-joins-the-ledger [unit]
+// spec: branch-update/delivered-pr/accepted-joined-entry-merges-without-the-node [unit]
 #[test]
-fn with_the_merge_setting_the_branch_gets_one_merge_commit_holding_the_bases_ledger_entries() {
-    let fixture = Fixture::new(&[(UNIT, Some("inputs = \"sha256:01\"\n")), (LIB, Some("fn refund() {}\n"))]);
-    let old = fixture.on_task("Refund part of an order", &[(UNIT, Some("inputs = \"sha256:task\"\n")), (LIB, Some("fn refund() { part() }\n"))]);
-    let main = fixture.on_main(&[(UNIT, Some("inputs = \"sha256:main\"\n"))]);
+fn with_the_merge_setting_the_branch_gets_one_merge_commit_holding_the_joined_ledger_entry() {
+    let fixture = Fixture::new(&[(UNIT, Some(&suite_entry(&["f1"]))), (LIB, Some("fn refund() {}\n"))]);
+    let old = fixture.on_task("Refund part of an order", &[(UNIT, Some(&suite_entry(&["a1", "f1"]))), (LIB, Some("fn refund() { part() }\n"))]);
+    let main = fixture.on_main(&[(UNIT, Some(&suite_entry(&["b2", "f1"])))]);
 
     let (_, planned) = fixture.refresh(BranchUpdate::Merge);
 
@@ -140,51 +157,142 @@ fn with_the_merge_setting_the_branch_gets_one_merge_commit_holding_the_bases_led
     assert_eq!(ready(&planned).new_head, new);
     assert_eq!(ready(&planned).taken, [UNIT]);
     assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%P", &new]), format!("{old} {main}"));
-    assert_eq!(fixture.text(&new, UNIT).as_deref(), Some("inputs = \"sha256:main\"\n"));
+    assert_eq!(fixture.text(&new, UNIT), Some(suite_entry(&["a1", "b2", "f1"])));
     assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part() }\n"));
     assert_eq!(fixture.worktree_head(), new);
     assert!(fixture.worktree_clean());
 }
 
-// spec: branch-update.derived-files/rebase-replays-the-task-commits
+// spec: branch-update/derived-files/format-1-takes-the-base-version [unit]
 #[test]
-fn with_the_rebase_setting_the_task_commits_are_replayed_on_the_base_with_the_bases_ledger_entries() {
-    let fixture = Fixture::new(&[(UNIT, Some("unit base\n")), (PART, Some("part base\n")), (LIB, Some("fn refund() {}\n"))]);
-    fixture.on_task("Refund part of an order", &[(UNIT, Some("unit task\n")), (LIB, Some("fn refund() { part() }\n"))]);
+fn in_a_project_of_format_1_a_ledger_entry_both_sides_changed_takes_the_bases_version() {
+    let single = |value: &str| format!("inputs = \"{}\"\n", fingerprint(value));
+    let fixture = Fixture::new(&[("alondra.toml", Some("format = 1\n\n[specs]\nenabled = true\n")), (UNIT, Some(&single("f1"))), (LIB, Some("fn refund() {}\n"))]);
+    let old = fixture.on_task("Refund part of an order", &[(UNIT, Some(&single("a1"))), (LIB, Some("fn refund() { part() }\n"))]);
+    let main = fixture.on_main(&[(UNIT, Some(&single("b2")))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).new_head, new);
+    assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%P", &new]), format!("{old} {main}"));
+    assert_eq!(fixture.text(&new, UNIT), Some(single("b2")));
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part() }\n"));
+    assert_eq!(fixture.worktree_head(), new);
+    assert!(fixture.worktree_clean());
+}
+
+// spec: branch-update/derived-files/merge-takes-the-base-version [unit]
+#[test]
+fn with_the_merge_setting_a_derived_file_outside_the_ledger_takes_the_bases_version() {
+    let fixture = Fixture::new(&[(".gitattributes", Some(".checks/records/** alondra-derived\n")), (RECORD, Some("base\n")), (LIB, Some("fn refund() {}\n"))]);
+    let old = fixture.on_task("Refund part of an order", &[(RECORD, Some("task\n")), (LIB, Some("fn refund() { part() }\n"))]);
+    let main = fixture.on_main(&[(RECORD, Some("main\n"))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).taken, [RECORD]);
+    assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%P", &new]), format!("{old} {main}"));
+    assert_eq!(fixture.text(&new, RECORD).as_deref(), Some("main\n"));
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part() }\n"));
+    assert!(fixture.worktree_clean());
+}
+
+// spec: branch-update/derived-files/rebase-replays-the-task-commits [unit]
+#[test]
+fn with_the_rebase_setting_the_task_commits_are_replayed_on_the_base_with_the_joined_ledger_entries() {
+    let fixture = Fixture::new(&[(UNIT, Some(&suite_entry(&["f1"]))), (PART, Some(&records("adequate", &[("f1", "met")]))), (LIB, Some("fn refund() {}\n"))]);
+    fixture.on_task("Refund part of an order", &[(UNIT, Some(&suite_entry(&["a1", "f1"]))), (LIB, Some("fn refund() { part() }\n"))]);
     run(&fixture.task, &["config", "user.name", "Someone Else"]);
-    fixture.on_task("Record the refund validation", &[(PART, Some("part task\n"))]);
-    let main = fixture.on_main(&[(UNIT, Some("unit main\n")), (PART, Some("part main\n"))]);
+    fixture.on_task("Record the refund validation", &[(PART, Some(&records("adequate", &[("a1", "met"), ("f1", "met")])))]);
+    let main = fixture.on_main(&[(UNIT, Some(&suite_entry(&["b2", "f1"]))), (PART, Some(&records("adequate", &[("b2", "met"), ("f1", "met")])))]);
 
     fixture.refresh(BranchUpdate::Rebase);
 
     let new = fixture.remote_head("task");
     let log = run(&fixture.remote, &["log", "--format=%s|%an", &format!("{main}..{new}")]);
-    assert_eq!(log, "Refund part of an order|Ana");
-    assert_eq!(run(&fixture.remote, &["rev-parse", &format!("{new}^")]), main);
-    assert_eq!(fixture.text(&new, UNIT).as_deref(), Some("unit main\n"));
-    assert_eq!(fixture.text(&new, PART).as_deref(), Some("part main\n"));
+    assert_eq!(log, "Record the refund validation|Someone Else\nRefund part of an order|Ana");
+    assert_eq!(fixture.text(&new, UNIT), Some(suite_entry(&["a1", "b2", "f1"])));
+    assert_eq!(fixture.text(&new, PART), Some(records("adequate", &[("a1", "met"), ("b2", "met"), ("f1", "met")])));
     assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part() }\n"));
     assert_eq!(fixture.worktree_head(), new);
     assert!(fixture.worktree_clean());
 }
 
-// spec: branch-update.derived-files/deletions-and-additions-end-as-the-base
+// spec: branch-update/derived-files/deletions-and-additions-end-as-the-base [unit]
 #[test]
-fn a_ledger_entry_deleted_or_added_on_either_side_ends_as_the_base_has_it() {
-    let fixture = Fixture::new(&[(UNIT, Some("unit base\n")), (PART, Some("part base\n"))]);
-    fixture.on_task("Record validations", &[(PART, Some("part task\n")), (UNIT, None), (REFERENCE, Some("reference task\n"))]);
-    fixture.on_main(&[(PART, None), (UNIT, Some("unit main\n")), (REFERENCE, Some("reference main\n"))]);
+fn a_ledger_entry_deleted_by_the_base_or_a_derived_file_outside_the_ledger_added_on_both_sides_ends_as_the_base_has_it() {
+    let fixture = Fixture::new(&[(".gitattributes", Some(".checks/records/** alondra-derived\n")), (PART, Some(&records("adequate", &[("f1", "met")])))]);
+    fixture.on_task("Record validations", &[(PART, Some(&records("adequate", &[("a1", "met"), ("f1", "met")]))), (LINT, Some("lint task\n"))]);
+    fixture.on_main(&[(PART, None), (LINT, Some("lint main\n"))]);
 
     let (_, planned) = fixture.refresh(BranchUpdate::Merge);
 
     let new = fixture.remote_head("task");
-    assert_eq!(ready(&planned).taken, [PART, UNIT, REFERENCE]);
+    assert_eq!(ready(&planned).taken, [LINT, PART]);
     assert_eq!(fixture.text(&new, PART), None);
-    assert_eq!(fixture.text(&new, UNIT).as_deref(), Some("unit main\n"));
-    assert_eq!(fixture.text(&new, REFERENCE).as_deref(), Some("reference main\n"));
+    assert_eq!(fixture.text(&new, LINT).as_deref(), Some("lint main\n"));
 }
 
-// spec: branch-update.derived-files/declared-in-gitattributes
+// spec: branch-update/derived-files/additions-on-both-sides-join [unit]
+#[test]
+fn a_ledger_entry_added_on_both_sides_is_joined() {
+    let fixture = Fixture::new(&[]);
+    fixture.on_task("Record the reference", &[(REFERENCE, Some(&records("reference", &[("a1", "met")])))]);
+    fixture.on_main(&[(REFERENCE, Some(&records("reference", &[("b2", "met")])))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    assert_eq!(ready(&planned).taken, [REFERENCE]);
+    assert_eq!(fixture.text(&fixture.remote_head("task"), REFERENCE), Some(records("reference", &[("a1", "met"), ("b2", "met")])));
+}
+
+// spec: branch-update/derived-files/unreadable-entry-takes-the-base-version [unit]
+#[test]
+fn a_ledger_entry_the_engine_cannot_read_on_one_side_takes_the_bases_version() {
+    let fixture = Fixture::new(&[(UNIT, Some(&suite_entry(&["f1"])))]);
+    let old = fixture.on_task("Record validations", &[(UNIT, Some("inputs = [\n"))]);
+    let main = fixture.on_main(&[(UNIT, Some(&suite_entry(&["b2"])))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%P", &new]), format!("{old} {main}"));
+    assert_eq!(fixture.text(&new, UNIT), Some(suite_entry(&["b2"])));
+    assert_eq!(ready(&planned).taken, [UNIT]);
+}
+
+// spec: branch-update/derived-files/task-deletions-stay-deleted [unit]
+#[test]
+fn with_the_merge_setting_a_ledger_entry_the_tasks_own_commits_deleted_stays_deleted() {
+    let fixture = Fixture::new(&[(UNIT, Some(&suite_entry(&["f1"]))), (PART, Some(&records("adequate", &[("f1", "met")])))]);
+    fixture.on_task("Drop the unit record", &[(UNIT, None), (PART, Some(&records("adequate", &[("a1", "met"), ("f1", "met")])))]);
+    fixture.on_main(&[(UNIT, Some(&suite_entry(&["b2", "f1"]))), (PART, Some(&records("adequate", &[("b2", "met"), ("f1", "met")])))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).taken, [PART, UNIT]);
+    assert_eq!(fixture.text(&new, UNIT), None);
+    assert_eq!(fixture.text(&new, PART), Some(records("adequate", &[("a1", "met"), ("b2", "met"), ("f1", "met")])));
+}
+
+// spec: branch-update/derived-files/task-deletions-stay-deleted-on-rebase [unit]
+#[test]
+fn with_the_rebase_setting_a_ledger_entry_a_replayed_commit_deleted_stays_deleted() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
+    fixture.on_task("Drop the unit record", &[(UNIT, None), (LIB, Some("fn refund() {}\n"))]);
+    fixture.on_main(&[(UNIT, Some("unit main\n"))]);
+
+    fixture.refresh(BranchUpdate::Rebase);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(fixture.text(&new, UNIT), None);
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() {}\n"));
+}
+
+// spec: branch-update/derived-files/declared-in-gitattributes [unit]
 #[test]
 fn a_path_the_base_marks_as_derived_in_its_gitattributes_is_taken_from_the_base_too() {
     let fixture = Fixture::new(&[(".gitattributes", Some(".checks/records/** alondra-derived\n")), (".checks/records/build", Some("base\n"))]);
@@ -196,7 +304,7 @@ fn a_path_the_base_marks_as_derived_in_its_gitattributes_is_taken_from_the_base_
     assert_eq!(fixture.text(&fixture.remote_head("task"), ".checks/records/build").as_deref(), Some("main\n"));
 }
 
-// spec: branch-update.derived-files/branch-cannot-declare-itself
+// spec: branch-update/derived-files/branch-cannot-declare-itself [unit]
 #[test]
 fn a_declaration_made_only_on_the_task_branch_does_not_count() {
     let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
@@ -209,7 +317,7 @@ fn a_declaration_made_only_on_the_task_branch_does_not_count() {
     fixture.untouched(&old);
 }
 
-// spec: branch-update.derived-files/real-conflict-changes-nothing
+// spec: branch-update/derived-files/real-conflict-changes-nothing [unit]
 #[test]
 fn a_conflict_outside_derived_files_leaves_the_branch_as_it_was() {
     let fixture = Fixture::new(&[(UNIT, Some("unit base\n")), (LIB, Some("fn refund() {}\n"))]);
@@ -226,7 +334,7 @@ fn a_conflict_outside_derived_files_leaves_the_branch_as_it_was() {
     }
 }
 
-// spec: branch-update.derived-files/dirty-worktree-changes-nothing
+// spec: branch-update/derived-files/dirty-worktree-changes-nothing [unit]
 #[test]
 fn a_worktree_with_uncommitted_changes_is_left_alone() {
     let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
@@ -241,7 +349,7 @@ fn a_worktree_with_uncommitted_changes_is_left_alone() {
     assert_eq!(std::fs::read_to_string(fixture.task.join("README.md")).unwrap(), "Billing, in progress\n");
 }
 
-// spec: branch-update.derived-files/worktree-elsewhere-changes-nothing
+// spec: branch-update/derived-files/worktree-elsewhere-changes-nothing [unit]
 #[test]
 fn a_worktree_at_another_commit_than_the_pull_requests_head_is_left_alone() {
     let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
@@ -259,7 +367,7 @@ fn a_worktree_at_another_commit_than_the_pull_requests_head_is_left_alone() {
     assert_eq!(fixture.worktree_head(), local);
 }
 
-// spec: branch-update.derived-files/moved-branch-is-never-overwritten
+// spec: branch-update/derived-files/moved-branch-is-never-overwritten [unit]
 #[test]
 fn a_remote_branch_that_moved_meanwhile_is_never_overwritten() {
     let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
@@ -298,11 +406,207 @@ fn what_the_spec_engine_lists_at_a_commit_is_what_expired_there() {
     assert_eq!(GitBranchRefresher.expired(&off.task, &head), Ok(vec![]));
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/branch-update/boundary.toml");
+const EVIDENCE: &str = "[[judged]]\ninputs = \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\nverdict = \"met\"\nevidence = [\"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"]\n";
 
-// spec: branch-update.boundary/depends-only-on-spec-engine
+// spec: branch-update/derived-files/entries-git-merged-are-joined [unit]
 #[test]
-fn the_only_component_bringing_a_branch_up_to_date_depends_on_is_the_spec_engine() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[\"spec-engine\"]"]);
+fn with_the_merge_setting_a_ledger_entry_git_would_join_line_by_line_is_joined_by_the_engine() {
+    const SPACED: &str = "# Billing\n\n\n\n\n# End\n";
+    let fixture = Fixture::new(&[(PART, Some(SPACED))]);
+    fixture.on_task("Record the judgement", &[(PART, Some(&format!("{SPACED}{EVIDENCE}")))]);
+    fixture.on_main(&[(PART, Some(&SPACED.replacen("\n", &format!("\n{}", records("adequate", &[("11", "met")])), 1)))]);
+    run(&fixture.task, &["fetch", "--quiet", "origin", "main"]);
+    run(&fixture.task, &["merge-tree", "--write-tree", "HEAD", "FETCH_HEAD"]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).taken, [PART]);
+    assert_eq!(fixture.text(&new, PART), Some(format!("{}\n{EVIDENCE}", records("adequate", &[("11", "met")]))));
+}
+
+// spec: branch-update/derived-files/rebase-replays-the-task-commits [unit]
+#[test]
+fn with_the_rebase_setting_a_ledger_entry_git_would_join_line_by_line_is_joined_by_the_engine() {
+    let fixture = Fixture::new(&[(PART, Some(&records("adequate", &[("f1", "met")]))), (LIB, Some("fn refund() {}\n"))]);
+    fixture.on_task("Refund part of an order", &[(PART, Some(&records("adequate", &[("a1", "met"), ("f1", "met")]))), (LIB, Some("fn refund() { part() }\n"))]);
+    fixture.on_main(&[(PART, Some(&format!("# Recorded on main\n{}", records("adequate", &[("b2", "met"), ("f1", "met")]))))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Rebase);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).taken, [PART]);
+    assert_eq!(fixture.text(&new, PART), Some(records("adequate", &[("a1", "met"), ("b2", "met"), ("f1", "met")])));
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part() }\n"));
+}
+
+/// The task merges `main` and settles the conflict in `path` by hand, as a node does.
+fn merge_main_resolving(fixture: &Fixture, path: &str, text: &str) {
+    run(&fixture.task, &["fetch", "--quiet", "origin", "main"]);
+    let merged = Command::new("git").current_dir(&fixture.task).args(["merge", "--no-edit", "origin/main"])
+        .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap();
+    assert!(!merged.status.success(), "the merge conflicts");
+    change(&fixture.task, &[(path, Some(text))]);
+    run(&fixture.task, &["add", "-A"]);
+    run(&fixture.task, &["commit", "--quiet", "--no-edit"]);
+    run(&fixture.task, &["push", "--quiet", "origin", "task"]);
+}
+
+// spec: branch-update/derived-files/rebase-after-merged-base-takes-a-merge-commit [unit]
+#[test]
+fn with_the_rebase_setting_a_branch_that_merged_the_base_by_hand_is_brought_up_to_date_when_only_ledgers_conflict() {
+    let fixture = Fixture::new(&[(UNIT, Some(&suite_entry(&["f1"]))), (LIB, Some("fn refund() {}\n"))]);
+    fixture.on_task("Refund part of an order", &[(LIB, Some("fn refund() { task() }\n"))]);
+    fixture.on_main(&[(LIB, Some("fn refund() { main() }\n"))]);
+    merge_main_resolving(&fixture, LIB, "fn refund() { main(); task() }\n");
+    fixture.on_task("Record the refund validation", &[(UNIT, Some(&suite_entry(&["a1", "f1"])))]);
+    let main = fixture.on_main(&[(UNIT, Some(&suite_entry(&["b2", "f1"])))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Rebase);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).new_head, new);
+    assert_eq!(ready(&planned).taken, [UNIT]);
+    assert_eq!(fixture.text(&new, UNIT), Some(suite_entry(&["a1", "b2", "f1"])));
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { main(); task() }\n"));
+    assert_eq!(run(&fixture.remote, &["merge-base", &main, &new]), main);
+}
+
+/// `task` holds a lower pull request and the one stacked on it, the lower one squash-merged into
+/// `main`: the head it was merged at, and the head of the stacked one.
+fn squashed_below(fixture: &Fixture) -> (String, String) {
+    let below = fixture.on_task("Refund part of an order", &[(LIB, Some("fn refund() { part() }\n"))]);
+    let above = fixture.on_task("Refund in two currencies", &[(LIB, Some("fn refund() { part(currency()) }\n"))]);
+    fixture.on_main(&[(LIB, Some("fn refund() { part() }\n"))]);
+    (below, above)
+}
+
+impl Fixture {
+    fn stacked_request(&self, below: &str) -> RefreshRequest {
+        RefreshRequest { merged_below: vec![below.to_owned()], ..self.request(BranchUpdate::Rebase) }
+    }
+}
+
+// spec: branch-update/stacked-pr/restacked-and-merged [unit]
+#[test]
+fn a_branch_above_a_squash_merged_one_is_replayed_with_only_its_own_commits_and_no_worktree_moves() {
+    let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
+    let (below, above) = squashed_below(&fixture);
+    let main = fixture.remote_head("main");
+    change(&fixture.task, &[("README.md", Some("Billing, in progress\n"))]);
+    let request = fixture.stacked_request(&below);
+
+    let planned = GitBranchRefresher.plan(&request);
+    GitBranchRefresher.publish(&request, ready(&planned)).expect("pushed with a lease");
+
+    let new = fixture.remote_head("task");
+    assert_eq!(run(&fixture.remote, &["rev-list", &format!("{main}..{new}")]), new, "one commit, its own");
+    assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%s", &new]), "Refund in two currencies");
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part(currency()) }\n"));
+    assert_eq!(fixture.worktree_head(), above);
+    assert_eq!(run(&fixture.task, &["rev-list", "--count", "HEAD", "--not", "--remotes"]), "0", "nothing reads as unpushed work");
+    assert_eq!(std::fs::read_to_string(fixture.task.join("README.md")).unwrap(), "Billing, in progress\n");
+}
+
+// spec: branch-update/stacked-pr/restacked-and-merged [unit]
+#[test]
+fn the_published_commits_are_kept_before_the_replay_is_pushed() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
+    let (below, above) = squashed_below(&fixture);
+    let hook = fixture.remote.join("hooks/pre-receive");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    let script = format!("#!/bin/sh\nunset GIT_DIR GIT_QUARANTINE_PATH\nexec git -C '{}' rev-parse --verify --quiet refs/remotes/alondra-replaced/{above}\n", fixture.task.display());
+    std::fs::write(&hook, script).unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let request = fixture.stacked_request(&below);
+
+    let planned = GitBranchRefresher.plan(&request);
+
+    GitBranchRefresher.publish(&request, ready(&planned)).expect("the remote finds the commits kept");
+}
+
+// spec: branch-update/stacked-pr/restacked-and-merged [unit]
+#[test]
+fn a_replayed_branch_is_not_replayed_again_when_the_default_branch_moves() {
+    let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
+    let (below, _) = squashed_below(&fixture);
+    let request = fixture.stacked_request(&below);
+    let planned = GitBranchRefresher.plan(&request);
+    GitBranchRefresher.publish(&request, ready(&planned)).expect("pushed");
+    fixture.on_main(&[("README.md", Some("Billing, moved on\n"))]);
+
+    assert_eq!(GitBranchRefresher.plan(&fixture.stacked_request(&below)), Planned::NotStacked);
+}
+
+// spec: branch-update/stacked-pr/real-conflict-goes-back [unit]
+#[test]
+fn a_replayed_commit_that_conflicts_outside_derived_files_changes_nothing() {
+    let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
+    let (below, above) = squashed_below(&fixture);
+    fixture.on_main(&[(LIB, Some("fn refund() { all() }\n"))]);
+
+    let planned = GitBranchRefresher.plan(&fixture.stacked_request(&below));
+
+    assert_eq!(planned, Planned::NotDerived { conflicted: vec![LIB.to_owned()] });
+    assert_eq!(fixture.remote_head("task"), above);
+}
+
+#[test]
+fn a_branch_that_merged_its_base_is_replayed_as_one_commit_with_the_same_change() {
+    let fixture = Fixture::new(&[(LIB, Some("fn refund() {}\n"))]);
+    let (below, _) = squashed_below(&fixture);
+    fixture.on_main(&[("README.md", Some("Billing, moved on\n"))]);
+    run(&fixture.task, &["fetch", "--quiet", "origin", "main"]);
+    run(&fixture.task, &["merge", "--quiet", "-s", "ort", "-X", "ours", "-m", "Merge main", "origin/main"]);
+    run(&fixture.task, &["push", "--quiet", "origin", "task"]);
+    fixture.on_main(&[("NOTES.md", Some("Later\n"))]);
+    let main = fixture.remote_head("main");
+    let request = fixture.stacked_request(&below);
+
+    let planned = GitBranchRefresher.plan(&request);
+    GitBranchRefresher.publish(&request, ready(&planned)).expect("pushed");
+
+    let new = fixture.remote_head("task");
+    assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%P", &new]), main);
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part(currency()) }\n"));
+}
+
+const PROBATA_SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\n";
+const PROBATA_METHODS: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n";
+const PROBATA_BILLING: &str = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
+const PROBATA_TEST: &str = concat!("// ", "spec: billing/refund-what-is-left [unit]\nfn refunds() {}\n");
+const PROBATA_CODE: &str = concat!("// ", "implements: billing\nfn refund() {}\n");
+const PROBATA_CHECK: &str = "billing/refund-what-is-left [unit]";
+/// A runner of the methods protocol whose one check reads `src/refund.rs` and passes.
+const PROBATA_RUNNER: &str = r#"#!/bin/sh
+read -r request
+case "$request" in
+  *'"request":"run"'*) echo '{"protocol":"probata.methods/1","results":[{"id":"billing/refund-what-is-left[unit]","passed":true,"detail":"passed"}]}' ;;
+  *) echo '{"protocol":"probata.methods/1","tasks":[{"id":"all","satisfies":["billing/refund-what-is-left[unit]"],"inputs":["src/refund.rs"],"payload":{}}]}' ;;
+esac
+"#;
+
+// spec: task-flow/probata-delivery/an-update-that-reopens-checks [unit]
+#[test]
+fn bringing_in_a_base_that_changed_what_a_probata_test_reads_gives_back_that_check() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new(&[
+        ("alondra.toml", Some(PROBATA_SETTINGS)), ("specs/probata.toml", Some(PROBATA_METHODS)), ("specs/billing/billing.feature", Some(PROBATA_BILLING)),
+        ("tests/refund_test.rs", Some(PROBATA_TEST)), ("src/refund.rs", Some(PROBATA_CODE)), ("state/rates.txt", Some("1.0\n")), ("tools/runner.sh", Some(PROBATA_RUNNER)),
+    ]);
+    std::fs::set_permissions(fixture.task.join("tools/runner.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let old = fixture.on_task("Refund what is left", &[("tests/refund_test.rs", Some(&format!("{PROBATA_TEST}fn more() {{}}\n")))]);
+    let workspace = probata::read(&probata::Source::Folder, &[fixture.task.join("specs")], &fixture.task).unwrap();
+    let validated = workspace.validate(&fixture.task, probata::Validation::Run { all: false, component: None, report: None }).unwrap();
+    assert!(validated.runs.iter().all(|run| run.passed), "{:?}", validated.runs.iter().map(|run| &run.detail).collect::<Vec<_>>());
+    probata::ledger::store::close(&fixture.task);
+    assert_eq!(GitBranchRefresher.expired(&fixture.task, &old), Ok(vec![]), "the branch's own test passed");
+    fixture.on_main(&[("src/refund.rs", Some(&format!("{PROBATA_CODE}fn rates() {{}}\n")))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    let new = ready(&planned).new_head.clone();
+    assert_eq!(fixture.worktree_head(), new);
+    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), Ok(vec![PROBATA_CHECK.to_owned()]));
 }

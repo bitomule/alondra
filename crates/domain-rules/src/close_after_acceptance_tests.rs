@@ -22,7 +22,7 @@ fn accepted_in_an_open_turn() -> DomainState {
     let _ = exec(&mut s, node(NODE), Command::StartTask { task_id: TASK.into() });
     must(&mut s, node(NODE), Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(&mut s, node(NODE), Command::PresentResult {
         checklist: Vec::new(), attachments: vec![], task_id: TASK.into(), interaction_id: "final".into(), body: "Done".into(),
@@ -41,7 +41,7 @@ fn permission(s: &mut DomainState, epoch: u64) -> CommandOutcome {
         task_id: TASK.into(), generation: 1, epoch, hold: Hold::Permission, tool: Some("Bash".into()),
         input: serde_json::json!({"command": "rm -rf /Users/ana/.cache/probe"}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: "Delete the probe".into(), options: Hold::Permission.options(),
-            card: CardSpec::new(CardKind::Authorize, "Delete the probe") },
+            card: CardSpec::new(CardKind::Authorize, "Delete the probe").into() },
     })
 }
 
@@ -49,7 +49,7 @@ fn plan(s: &mut DomainState, epoch: u64) -> CommandOutcome {
     must(s, Actor::System, Command::RecordDecisionRequest {
         task_id: TASK.into(), generation: 1, epoch, hold: Hold::Plan, tool: Some("ExitPlanMode".into()), input: serde_json::json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: "- [ ] Fix it".into(), options: Hold::Plan.options(),
-            card: CardSpec::new(CardKind::Review, "Fix it").content(ContentKind::Plan, "- [ ] Fix it") },
+            card: CardSpec::new(CardKind::Review, "Fix it").content(ContentKind::Plan, "- [ ] Fix it").into() },
     })
 }
 
@@ -122,8 +122,7 @@ fn a_confirmed_close_never_offers_an_impossible_retry_after_repeated_host_loss()
     let journal = s.lifecycle_journal.clone();
     for _ in 0..67 {
         let outcome = must(&mut s, Actor::System, Command::RecordHostLost {
-            task_id: TASK.into(), reason: "Synthetic owner mismatch".into(), quiet: false, signed_out: false, node: None,
-        });
+            task_id: TASK.into(), reason: "Synthetic owner mismatch".into(), quiet: false, signed_out: false, node: None, cause: None });
         assert!(!notifies_user(&outcome));
         assert_eq!(s.lifecycle_journal, journal, "closing does not queue another resume");
         assert!(ReadIndex::build(&s).waiting().is_empty());
@@ -136,7 +135,7 @@ fn a_confirmed_close_never_offers_an_impossible_retry_after_repeated_host_loss()
 fn confirming_cleanup_retires_only_the_obsolete_recovery_decision() {
     {
         let mut s = accepted_in_an_open_turn();
-        must(&mut s, Actor::System, Command::RecordHostLost { task_id: TASK.into(), reason: "The host stopped".into(), quiet: false, signed_out: false, node: None });
+        must(&mut s, Actor::System, Command::RecordHostLost { task_id: TASK.into(), reason: "The host stopped".into(), quiet: false, signed_out: false, node: None, cause: None });
         let card = s.lifecycle_of(&TASK.into()).unwrap().cards()[0].0.clone();
         let before = s.lifecycle_of(&TASK.into()).unwrap();
         let pending = before.pending_inputs().iter().map(|input| input.as_str().to_owned()).collect::<Vec<_>>();
@@ -177,7 +176,7 @@ fn consuming_a_reply_to_a_merged_pr_does_not_replace_the_answer_it_is_owed() {
     sdk_turn(&mut s, TASK, NODE);
     must(&mut s, node(NODE), Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(&mut s, node(NODE), Command::PresentResult {
         checklist: Vec::new(), attachments: vec![], task_id: TASK.into(), interaction_id: "final".into(), body: "Done".into(),
@@ -230,8 +229,7 @@ fn confirming_cleanup_retires_a_host_loss_that_reused_an_unheard_card() {
     assert!(!retakes(&s.interactions[&card]));
 
     must(&mut s, Actor::System, Command::RecordHostLost {
-        task_id: task_id.clone(), reason: "The replacement host could not start".into(), quiet: false, signed_out: false, node: None,
-    });
+        task_id: task_id.clone(), reason: "The replacement host could not start".into(), quiet: false, signed_out: false, node: None, cause: None });
     let before = s.lifecycle_of(&task_id).unwrap();
     assert_eq!(before.cards(), [(&card, alondra_domain::WaitReason::Unheard)],
         "host loss reuses the actual obligation instead of creating a pause");
@@ -270,7 +268,7 @@ fn a_message_after_the_merge_holds_the_cleanup_until_a_final_result_answers_it()
     sdk_turn(&mut s, TASK, NODE);
     let pr = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
     must(&mut s, node(NODE), Command::RegisterPr { task_id: TASK.into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 26, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+        number: 26, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     must(&mut s, node(NODE), Command::DeclarePostMergeWork { task_id: TASK.into(), reason: Some("release.sh publishes 0.3.0".into()), waits_for: vec![] });
     must(&mut s, node(NODE), Command::PresentResult { checklist: vec![], attachments: vec![], task_id: TASK.into(), interaction_id: "pr-result".into(),
         body: "Release 0.3.0".into(), targets: pr.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review release.txt", &[], true) });

@@ -17,7 +17,7 @@ async function probe(): Promise<void> {
 
 async function main(): Promise<void> {
   const config = loadBootstrap(__filename);
-  const host = new PersistentHost(config);
+  const host = new PersistentHost(config, { endsWithSession: true });
   try { await host.listen(); } catch (error) { await host.stop(); throw error; }
   let stopping = false;
   const stop = (interruptTurn: boolean) => { if (!stopping) { stopping = true; void host.stop(interruptTurn).catch(() => { process.exitCode = 1; }); } };

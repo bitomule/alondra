@@ -1,3 +1,4 @@
+# implements: spec-cli
 load("//tools/layers:crates.bzl", "foundation_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
@@ -5,10 +6,20 @@ load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
 load("//:version.bzl", "VERSION")
 
+# The extensions `alondra spec migrate` installs in a project it migrates.
+EXTENSIONS = [
+    "//extensions/all-tests:extension.json",
+    "//extensions/all-tests:probata-all-tests",
+    "//extensions/bazel:README.md",
+    "//extensions/bazel:extension.json",
+    "//extensions/bazel:probata-bazel",
+]
+
 # The `alondra spec` commands, which the terminal runs and which `alondra-spec` runs alone.
 foundation_crate(
     name = "spec_cli",
     srcs = production_sources(exclude = ["src/bin/**"]),
+    compile_data = EXTENSIONS,
     crate_name = "alondra_spec_cli",
     version = VERSION,
     deps = all_crate_deps(normal = True) + ["//crates/spec-engine:spec_engine"],
@@ -19,6 +30,7 @@ low_opt_rust_test(
     size = "small",
     timeout = "moderate",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
+    compile_data = EXTENSIONS,
     crate_name = "alondra_spec_cli",
     crate_root = "src/lib.rs",
     edition = "2024",
@@ -46,12 +58,5 @@ filegroup(
 )
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
-
-# What the component spec-cli owns, for the test that validates the repository's specs.
-filegroup(
-    name = "spec_cli_files",
-    srcs = glob(["**"], exclude = ["**/.DS_Store"]),
-    visibility = ["//:__pkg__"],
-)
 
 repo_tree()

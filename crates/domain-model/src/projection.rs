@@ -729,27 +729,27 @@ impl DomainState {
             _ => vec![],
         }
     }
-    pub(super) fn select_inbox<'a, T>(&'a self, mut project: impl FnMut(&'a Interaction) -> T) -> Vec<T> {
-        let mut items = vec![];
-        for i in self.interactions.values() {
-            if i.recipient != Recipient::User {
-                continue;
-            }
-            let task = match &i.scope {
-                Scope::Task { task_id } => self.tasks.get(task_id),
-                _ => None,
-            };
-            if task.is_some_and(|t| t.archived) {
-                continue;
-            }
-            if matches!(i.payload, InteractionPayload::Delivery { .. })
-                && task.is_none_or(|t| t.final_presentation.as_ref() != Some(&i.id))
-            {
-                continue;
-            }
-            items.push(project(i));
+    pub(super) fn select_inbox<'a, T>(&'a self, project: impl FnMut(&'a Interaction) -> T) -> Vec<T> {
+        self.interactions.values().filter(|i| self.in_inbox(i)).map(project).collect()
+    }
+    /// Whether `i` is listed in the inbox: a card for the user of a task not archived, a
+    /// delivery only while it is its task's final one.
+    pub(super) fn in_inbox(&self, i: &Interaction) -> bool {
+        if i.recipient != Recipient::User {
+            return false;
         }
-        items
+        let task = match &i.scope {
+            Scope::Task { task_id } => self.tasks.get(task_id),
+            _ => None,
+        };
+        !task.is_some_and(|t| t.archived)
+            && !(matches!(i.payload, InteractionPayload::Delivery { .. }) && task.is_none_or(|t| t.final_presentation.as_ref() != Some(&i.id)))
+    }
+    /// Whether `i` counts as an unread notice of the inbox.
+    pub(super) fn unread_notice(&self, i: &Interaction) -> bool {
+        i.recipient == Recipient::User
+            && matches!(&i.payload, InteractionPayload::Information { read_by } if read_by.is_empty())
+            && !matches!(&i.scope, Scope::Task { task_id } if self.tasks.get(task_id).is_some_and(|t| t.archived))
     }
     pub fn inbox_orders(&self) -> Vec<(String, Revision)> {
         let entries = self.select_inbox(|i| (format!("interaction:{}", i.id), i, self.inbox_blockers(i)));

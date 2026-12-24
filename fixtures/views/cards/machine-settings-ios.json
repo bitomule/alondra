@@ -4,12 +4,12 @@
   "view": "machine",
   "key": "machine",
   "client": "ios",
-  "version": "vef3c35c6344a8470",
+  "version": "vae7b3d5d20ee9b58",
   "cursor": "cursor-1",
   "title": "Machine",
   "status": {
-    "version": "v7395d72e2bf4de4d",
-    "summary": "2 questions · 3 to read · 0 tasks working",
+    "version": "v0fc19f081a9ec39a",
+    "summary": "2 questions · 3 to read · 1 task working",
     "summary_parts": [
       {
         "id": "questions",
@@ -25,7 +25,7 @@
       },
       {
         "id": "working",
-        "count": 0,
+        "count": 1,
         "one": "{count} task working",
         "other": "{count} tasks working"
       }
@@ -45,22 +45,17 @@
       {
         "id": "working",
         "label": "working",
-        "value": 0
-      },
-      {
-        "id": "needs_you",
-        "label": "waiting for you",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
+        "id": "needs_you",
+        "label": "in inbox",
+        "value": 1
       },
       {
-        "id": "other_waiting",
-        "label": "waiting",
-        "value": 6
+        "id": "queued",
+        "label": "queued",
+        "value": 5
       }
     ],
     "gauges": [

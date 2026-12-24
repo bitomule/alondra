@@ -8,7 +8,7 @@ Feature: A table of screenshots is drawn as a grid
   images side by side, each fitted to its column's width. A row is as tall as its tallest image,
   never more than 20 rows.
 
-  @id:screenshots-table-is-a-grid
+  @id:screenshots-table-is-a-grid @unit
   Scenario: Light and dark by language is drawn as a grid
     Given a terminal with the Kitty protocol
     And a card whose body holds this table, each image a stored PNG of 1170×2532 pixels
@@ -21,7 +21,7 @@ Feature: A table of screenshots is drawn as a grid
     And the images "en-claro.png" and "en-oscuro.png" are drawn side by side in the row below it, which starts with "en"
     And every image is drawn whole, no wider than its column and no taller than 20 rows
 
-  @id:empty-cell
+  @id:empty-cell @unit
   Scenario: A missing screenshot leaves its cell empty
     Given a terminal with the Kitty protocol
     And a screenshots table whose row "en" has an image under "Claro" and nothing under "Oscuro"
@@ -29,7 +29,7 @@ Feature: A table of screenshots is drawn as a grid
     Then the row "en" draws its image under "Claro"
     And the cell under "Oscuro" is blank
 
-  @id:text-table-stays-a-table
+  @id:text-table-stays-a-table @unit
   Scenario: A table that also holds text stays a table
     Given a terminal with the Kitty protocol
     And a card whose body holds a table whose second column holds the text "ok" in one row and an image in another
@@ -37,7 +37,7 @@ Feature: A table of screenshots is drawn as a grid
     Then the table is drawn as a table of text, as it was before this change
     And no image of that table is sent as Kitty graphics
 
-  @id:grid-in-the-reader
+  @id:grid-in-the-reader @unit
   Scenario: The reader draws the same grid
     Given a terminal with the Kitty protocol
     And the card with the screenshots table of the scenario "Light and dark by language is drawn as a grid"

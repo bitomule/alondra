@@ -29,6 +29,10 @@ pub(super) enum Turn {
     /// The node delivers its pull request if it has one, its result otherwise.
     DeliverPr,
     Empty,
+    /// The node hands Alondra a command to run with run_command and ends its turn.
+    RunCommands,
+    /// The node declares it waits for the next task and ends its turn.
+    WaitForTasks,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -55,9 +59,13 @@ pub(super) enum Action {
     TurnEnds(usize),
     /// Work the session left running ends; `notifies`: the session opens a turn to take it up.
     WorkEnds { task: usize, notifies: bool },
+    /// The oldest command Alondra runs for the task ends.
+    CommandEnds(usize),
     /// The session leaves the next input it is offered untaken.
     IgnoresNextInput(usize),
     HostDies(usize),
+    /// The host of a node with nothing to do is closed, as `idle_release` does.
+    Rests(usize),
     /// The host is stopped on purpose: no new one takes its place on its own.
     StopsHost(usize),
     /// The task's node says its cleanup is done (`cleanup_done`), whatever its session is doing.
@@ -80,6 +88,8 @@ pub(super) enum Action {
 pub(super) enum Fact {
     Runtime(RuntimeObservation),
     TurnEnded(String),
+    /// The provider says it is idle.
+    Idle,
 }
 
 #[derive(Clone, Debug)]
@@ -144,6 +154,8 @@ pub(super) struct World {
     pub now: Millis,
     pub script: Vec<Turn>,
     pub turns_ended: BTreeMap<TaskId, usize>,
+    /// The calls of run_command whose command Alondra runs, by task, oldest first.
+    pub commands: BTreeMap<TaskId, VecDeque<String>>,
     seq: u64,
 }
 
@@ -151,7 +163,7 @@ impl World {
     pub fn new(script: Vec<Turn>, slots: usize) -> Self {
         Self {
             hosts: BTreeMap::new(), closing: BTreeMap::new(), retired: Vec::new(), slots, memory_tight: false, disk_full: false, usage_until: None,
-            orchestrator_answers: true, now: 1_800_000_000_000, script, turns_ended: BTreeMap::new(), seq: 0,
+            orchestrator_answers: true, now: 1_800_000_000_000, script, turns_ended: BTreeMap::new(), commands: BTreeMap::new(), seq: 0,
         }
     }
 
@@ -202,6 +214,7 @@ pub(super) fn action() -> impl Strategy<Value = Action> {
         2 => (task(), any::<bool>()).prop_map(|(task, notifies)| Action::WorkEnds { task, notifies }),
         1 => task().prop_map(Action::IgnoresNextInput),
         2 => task().prop_map(Action::HostDies),
+        3 => task().prop_map(Action::Rests),
         2 => task().prop_map(Action::StopsHost),
         1 => task().prop_map(Action::FactsLate),
         1 => task().prop_map(Action::FactsAgain),
@@ -213,6 +226,21 @@ pub(super) fn action() -> impl Strategy<Value = Action> {
         1 => any::<bool>().prop_map(Action::OrchestratorAnswers),
         3 => (1..=25 as Millis).prop_map(|minutes| Action::Clock(minutes * MINUTE)),
     ]
+}
+
+/// Histories whose nodes also hand Alondra commands to run and declare that they wait for other
+/// tasks, and whose commands end.
+pub(super) fn history_with_commands_and_waits() -> impl Strategy<Value = History> {
+    let turn = prop_oneof![
+        3 => Just(Turn::RunCommands),
+        3 => Just(Turn::WaitForTasks),
+        1 => Just(Turn::Deliver),
+        1 => Just(Turn::Background),
+        1 => Just(Turn::Empty),
+    ];
+    let script = prop::collection::vec(turn, 1..6);
+    let action = prop_oneof![5 => action(), 2 => task().prop_map(Action::CommandEnds)];
+    (script, 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, actions })
 }
 
 pub(super) fn script() -> impl Strategy<Value = Vec<Turn>> {

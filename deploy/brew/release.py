@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci/release-from-ci
 """Validate public payloads and publish without replacing an existing asset."""
 import argparse
 import base64
@@ -9,11 +10,15 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 from urllib.parse import urlencode
 
 REPO = 'bitomule/homebrew-tap'
+FORMULA = f'repos/{REPO}/contents/Formula/alondra.rb'
+# What a release GitHub Actions uploaded holds beside the archives: their checksums and source commit.
+MANIFEST = 'manifest.json'
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TARGETS = ('aarch64-apple-darwin',)
 # The Agent SDK host: Node, the SDK and the host in one signed executable, and what it was built from.
@@ -25,11 +30,16 @@ ANTIGRAVITY_HOST = 'antigravity/alondra-antigravity-host'
 ANTIGRAVITY_MANIFEST = 'antigravity/alondra-antigravity-host.json'
 HOST_MANIFESTS = {HOST_MANIFEST, CODEX_MANIFEST, ANTIGRAVITY_MANIFEST}
 BINARIES = {'alondra', 'alondrad', 'alondrad-launcher', 'alondra-spec', HOST, CODEX_HOST, ANTIGRAVITY_HOST}
+# What `claude plugin validate --strict` asks of a plugin beyond its manifest (README and icon).
+PLUGIN_PRESENTATION_FILES = (
+    'plugin/README.md', 'plugin/.claude-plugin/icon.png',
+    'plugin-orchestrator/README.md', 'plugin-orchestrator/.claude-plugin/icon.png',
+)
 PUBLIC_FILES = {
     'alondra', 'alondrad', 'alondrad-launcher', 'alondra-spec', HOST, HOST_MANIFEST, CODEX_HOST, CODEX_MANIFEST,
     ANTIGRAVITY_HOST, ANTIGRAVITY_MANIFEST, '.claude-plugin/marketplace.json',
-    'plugin/bin/alondra', 'plugin/.mcp.json', 'plugin/hooks/hooks.json',
-    'plugin/hooks/register.ts', 'plugin/tests/register.test.ts', 'plugin/tests/holds.test.ts',
+    'plugin/bin/alondra', 'plugin/.mcp.json',
+    *PLUGIN_PRESENTATION_FILES,
     'plugin/.claude-plugin/plugin.json', 'plugin/skills/alondra/SKILL.md', 'plugin/skills/spec-design/SKILL.md', 'plugin/skills/spec-validation/SKILL.md',
     'plugin-orchestrator/.mcp.json', 'plugin-orchestrator/.claude-plugin/plugin.json',
     'plugin-orchestrator/skills/alondra-orchestrator/SKILL.md',
@@ -45,13 +55,19 @@ ASSET_SOURCES = {
     'antigravity/NODE_LICENSE': 'deploy/brew/node/LICENSE',
 }
 SPEC_FILES = {'alondra-spec', 'plugin/skills/spec-design/SKILL.md', 'plugin/skills/spec-validation/SKILL.md'}
-PRE_SPEC_FILES = PUBLIC_FILES - SPEC_FILES
+PRE_PRESENTATION_FILES = PUBLIC_FILES - set(PLUGIN_PRESENTATION_FILES)
+PRE_SPEC_FILES = PRE_PRESENTATION_FILES - SPEC_FILES
 PRE_ANTIGRAVITY_FILES = PRE_SPEC_FILES - {ANTIGRAVITY_HOST, ANTIGRAVITY_MANIFEST, 'antigravity/NODE_LICENSE'}
 PRE_LICENSE_FILES = PRE_ANTIGRAVITY_FILES - LICENSE_FILES
 PRE_CODEX_FILES = PRE_LICENSE_FILES - {CODEX_HOST, CODEX_MANIFEST}
 PRE_SDK_FILES = PRE_CODEX_FILES - {HOST, HOST_MANIFEST}
 PRE_LAUNCHER_FILES = PRE_SDK_FILES - {'alondrad-launcher'}
-PUBLISHED_FILES = (PUBLIC_FILES, PRE_SPEC_FILES, PRE_ANTIGRAVITY_FILES, PRE_LICENSE_FILES, PRE_CODEX_FILES, PRE_SDK_FILES, PRE_LAUNCHER_FILES)
+# Every release published before the node veto moved into the host (0.3.89 and older) shipped the
+# plugin's hook, and those before the node mod was removed (0.3.87 and older) shipped the mod too.
+HOOK_FILES = {'plugin/hooks/hooks.json'}
+MOD_FILES = {'plugin/hooks/register.ts', 'plugin/tests/register.test.ts', 'plugin/tests/holds.test.ts'}
+PUBLISHED_FILES = (PUBLIC_FILES, PRE_PRESENTATION_FILES, PRE_PRESENTATION_FILES | HOOK_FILES) + tuple(files | HOOK_FILES | MOD_FILES for files in (
+    PRE_PRESENTATION_FILES, PRE_SPEC_FILES, PRE_ANTIGRAVITY_FILES, PRE_LICENSE_FILES, PRE_CODEX_FILES, PRE_SDK_FILES, PRE_LAUNCHER_FILES))
 
 
 def version(value):
@@ -133,21 +149,22 @@ def render(ver, directory):
     return formula
 
 
-def gh(*args, payload=None):
+def gh(*args, payload=None, token=None):
+    """`token` replaces the one `gh` would use; it goes in the environment, never in the arguments."""
     result = subprocess.run(['gh', *args], input=json.dumps(payload) if payload is not None else None,
-                            text=True, capture_output=True)
+                            text=True, capture_output=True, env={**os.environ, 'GH_TOKEN': token} if token else None)
     if result.returncode:
         raise RuntimeError(result.stderr.strip())
     return result.stdout
 
 
-def api(endpoint, payload=None, method=None):
+def api(endpoint, payload=None, method=None, token=None):
     args = ['api', '--hostname', 'github.com', endpoint]
     if payload is not None:
         args += ['--method', method or 'PUT', '--input', '-']
     elif method:
         args += ['--method', method]
-    return json.loads(gh(*args, payload=payload))
+    return json.loads(gh(*args, payload=payload, token=token))
 
 
 def optional_api(endpoint):
@@ -235,41 +252,20 @@ def download_asset(asset_id, destination):
         raise RuntimeError(result.stderr.decode(errors='replace').strip())
 
 
-def publish(ver, directory):
-    if os.environ.get('GITHUB_ACTIONS') == 'true':
-        raise RuntimeError('Releases must run locally, never inside GitHub Actions')
-    formula = render(ver, directory)  # fail closed before any external mutation
-    tag = f'alondra-v{ver}'
-    formula_endpoint = f'repos/{REPO}/contents/Formula/alondra.rb'
-    release = lookup_release(tag)  # successful authenticated listing proves absence
-    current = optional_api(formula_endpoint)
-    if current:
-        old = base64.b64decode(current['content']).decode()
-        match = re.search(r'^  version "([0-9.]+)"$', old, re.M)
-        if not match:
-            raise ValueError('Cannot determine existing formula version')
-        if tuple(map(int, match[1].split('.'))) > tuple(map(int, ver.split('.'))):
-            raise ValueError('Refusing to downgrade the public formula')
-        if match[1] == ver and old != formula:
-            raise ValueError('Same version already has different formula; issue a new version')
-    if release is None:
-        release = api(f'repos/{REPO}/releases', {
-            'tag_name': tag, 'draft': True, 'name': f'Alondra {ver}',
-            'body': 'Signed macOS CLI, TUI, daemon and Claude integration. Install: brew install bitomule/tap/alondra',
-        }, method='POST')
-        if release.get('tag_name') != tag or release.get('draft') is not True:
-            raise RuntimeError('Release creation did not return the expected draft')
-    release_id = identifier(release.get('id'))
-    assets = release_assets(release_id)
-    names = set(assets)
-    archives = [directory / f'alondra-{ver}-{target}.tar.gz' for target in TARGETS]
-    expected = {p.name for p in archives}
-    if names - expected:
-        raise ValueError('Unexpected existing release assets; inspect manually')
-    if not release['draft'] and names != expected:
-        raise ValueError('Published release is incomplete; do not mutate it')
+def create_draft(tag, ver):
+    release = api(f'repos/{REPO}/releases', {
+        'tag_name': tag, 'draft': True, 'name': f'Alondra {ver}',
+        'body': 'Signed macOS CLI, TUI, daemon and Claude integration. Install: brew install bitomule/tap/alondra',
+    }, method='POST')
+    if release.get('tag_name') != tag or release.get('draft') is not True:
+        raise RuntimeError('Release creation did not return the expected draft')
+    return release
+
+
+def sync_assets(release_id, assets, paths):
+    """Uploads what the release lacks and proves every asset holds exactly the bytes of its file."""
     with tempfile.TemporaryDirectory() as temp:
-        for path in archives:
+        for path in paths:
             existing = path.name in assets
             asset = assets[path.name] if existing else upload_asset(release_id, path)
             if asset.get('state') != 'uploaded':
@@ -279,33 +275,94 @@ def publish(ver, directory):
             if sha(downloaded) != sha(path):
                 raise ValueError(f'Immutable asset differs: {path.name}. Reuse the original signed archives.')
             assets[path.name] = asset
+
+
+def upload_draft(ver, directory):
+    """Leaves the archives and their manifest in a draft release: never public, never tagged, no formula."""
+    tag = f'alondra-v{ver}'
+    archives = [directory / f'alondra-{ver}-{target}.tar.gz' for target in TARGETS]
+    for path in archives:
+        validate_archive(path)
+    release = lookup_release(tag)
+    if release is not None and not release['draft']:
+        raise ValueError('Published release is immutable; release a new version')
+    if release is None:
+        release = create_draft(tag, ver)
+    release_id = identifier(release.get('id'))
+    assets = release_assets(release_id)
+    files = [*archives, directory / MANIFEST]
+    if set(assets) - {path.name for path in files}:
+        raise ValueError('Unexpected existing release assets; inspect manually')
+    sync_assets(release_id, assets, files)
+
+
+def refuse_in_actions():
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        raise RuntimeError('Inside GitHub Actions only deploy/brew/ci-release.py releases')
+
+
+def published_formula():
+    """The public formula's text and blob, or None for both when the tap has none."""
+    current = optional_api(FORMULA)
+    return (base64.b64decode(current['content']).decode(), current['sha']) if current else (None, None)
+
+
+def publish(ver, directory):
+    formula = render(ver, directory)  # fail closed before any external mutation
+    tag = f'alondra-v{ver}'
+    release = lookup_release(tag)  # successful authenticated listing proves absence
+    old, blob = published_formula()
+    if old is not None:
+        match = re.search(r'^  version "([0-9.]+)"$', old, re.M)
+        if not match:
+            raise ValueError('Cannot determine existing formula version')
+        if tuple(map(int, match[1].split('.'))) > tuple(map(int, ver.split('.'))):
+            raise ValueError('Refusing to downgrade the public formula')
+        if match[1] == ver and old != formula:
+            raise ValueError('Same version already has different formula; issue a new version')
+    if release is None:
+        release = create_draft(tag, ver)
+    release_id = identifier(release.get('id'))
+    assets = release_assets(release_id)
+    names = set(assets)
+    archives = [directory / f'alondra-{ver}-{target}.tar.gz' for target in TARGETS]
+    expected = {p.name for p in archives}
+    if names - expected - {MANIFEST}:
+        raise ValueError('Unexpected existing release assets; inspect manually')
+    if not release['draft'] and names - {MANIFEST} != expected:
+        raise ValueError('Published release is incomplete; do not mutate it')
+    sync_assets(release_id, assets, archives)
     # Catch unexpected concurrent uploads before making the release public.
     latest = release_assets(release_id)
-    if set(latest) != expected or any(latest[name]['id'] != assets[name]['id'] for name in expected):
+    if set(latest) - {MANIFEST} != expected or any(latest[name]['id'] != assets[name]['id'] for name in expected):
         raise ValueError('Release assets changed during verification')
     if release['draft']:
         published = api(f'repos/{REPO}/releases/{release_id}',
             {'draft': False, 'make_latest': 'false'}, method='PATCH')
         if published.get('draft') is not False:
             raise RuntimeError('Release remains a draft; formula was not updated')
-    if current and old == formula:
+    if old == formula:
         return
     # GitHub Contents API compares the original blob SHA, preventing lost updates.
     payload = {'message': f'alondra {ver}', 'content': base64.b64encode(formula.encode()).decode()}
-    if current:
-        payload['sha'] = current['sha']
-    api(formula_endpoint, payload)
+    if blob:
+        payload['sha'] = blob
+    api(FORMULA, payload)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('validate', 'render', 'publish', 'stage-assets', *STAGE_HOST_MODES))
     parser.add_argument('version')
-    parser.add_argument('path', type=pathlib.Path)
+    parser.add_argument('path', type=pathlib.Path, nargs='?')
     parser.add_argument('--host', type=pathlib.Path)
     parser.add_argument('--host-manifest', type=pathlib.Path)
     args = parser.parse_args()
     version(args.version)
+    if args.mode == 'publish':
+        refuse_in_actions()
+    if args.path is None:
+        parser.error('the following arguments are required: path')
     if args.mode == 'stage-assets':
         stage_assets(ROOT, args.path)
     elif args.mode in STAGE_HOST_MODES:
@@ -319,4 +376,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (RuntimeError, ValueError) as error:
+        print(f'Release publisher stopped: {error}', file=sys.stderr)
+        sys.exit(1)

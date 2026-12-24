@@ -1,3 +1,4 @@
+// implements: delivery-card
 //! One card per interaction: what the user must do (`need`), why, one line of content, at most
 //! three buttons and a reply. The detail adds the whole content, its context and its history.
 
@@ -143,7 +144,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     if let Some((title, points)) = plan_points(item, context) {
         sections.push(super::common::section("plan", Some(title), points));
     }
-    if let Some(specs) = super::specs::plan_section(found, context).or_else(|| super::specs::change_section(found, context)) {
+    if let Some(specs) = super::specs::plan_section(found, context) {
         sections.push(specs);
     }
     if let Some(destination) = &found.card.secret_destination {
@@ -422,7 +423,7 @@ fn state_label(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
     let lang = context.lang;
     let interaction = interaction?;
     if let Some(pr) = card_pr(item, interaction, context.domain) {
-        return Some(super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context)), lang));
+        return Some(super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context), context.domain.merge_verdicts.get(&pr.id)), lang));
     }
     if matches!(interaction.payload, InteractionPayload::Delivery { .. }) {
         return None;
@@ -702,7 +703,7 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     if !included {
         return Ok(card);
     }
-    card.attachments = attachment_refs(interaction);
+    card.attachments = attachment_refs(interaction, &context.live.image_digests);
     if interaction.is_some_and(|i| !i.withdrawn && matches!(i.payload, InteractionPayload::Question { answer: None, .. })) {
         card.form = spec.form.clone();
         if let Some(interaction) = interaction.filter(|i| i.system_card == Some(SystemCard::DiscardWorktrees))
@@ -782,8 +783,12 @@ fn painted(mut action: Action, authorization: bool) -> Action {
     action
 }
 
-/// An image by the extension of its stored file or of its name, so the apps preview it.
-fn attachment_kind(name: &str, reference: &str) -> AttachmentKind {
+/// An image by what its content is (`image_digests`) or by the extension of its stored file or of
+/// its name, so the apps preview it whatever the name says.
+fn attachment_kind(name: &str, reference: &str, holds_image: bool) -> AttachmentKind {
+    if holds_image {
+        return AttachmentKind::Image;
+    }
     for source in [reference, name] {
         let Some((_, extension)) = source.rsplit_once('.') else { continue };
         let extension = extension.to_ascii_lowercase();
@@ -800,7 +805,7 @@ fn attachment_kind(name: &str, reference: &str) -> AttachmentKind {
     AttachmentKind::Binary
 }
 
-fn attachment_refs(interaction: Option<&Interaction>) -> Vec<Attachment> {
+fn attachment_refs(interaction: Option<&Interaction>, image_digests: &[String]) -> Vec<Attachment> {
     interaction
         .map(|interaction| {
             interaction
@@ -809,7 +814,7 @@ fn attachment_refs(interaction: Option<&Interaction>) -> Vec<Attachment> {
                 .map(|a| Attachment {
                     id: a.id.clone(),
                     name: a.name.clone(),
-                    kind: attachment_kind(&a.name, &a.content_reference),
+                    kind: attachment_kind(&a.name, &a.content_reference, image_digests.contains(&a.content_digest)),
                     size: a.bytes,
                     digest: Some(a.content_digest.clone()),
                     fetch: format!("/interactions/{}/attachments/{}/content",
@@ -848,7 +853,8 @@ fn content_row(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
     let shown = front_content(interaction);
     let (kind, summary_text, others) = match shown.as_deref() {
         Some(content) => {
-            let agent = content.summary.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(|text| clip(text, 60));
+            let worded = spec_change_card(interaction, domain, lang).and_then(|card| card.content).and_then(|own| own.summary).or_else(|| content.summary.clone());
+            let agent = worded.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(|text| clip(text, 60));
             let derived = match content.kind {
                 DomainContent::Diff if pr.is_some() => return None,
                 DomainContent::Document if reviewed_revision(interaction).is_some() => {
@@ -1102,7 +1108,9 @@ fn mcp_way(interaction: &Interaction, domain: &DomainState) -> Option<(alondra_d
     let way = match reported {
         Some(reported) if reported.status == alondra_domain_model::McpStatus::Disabled => McpWay::Off,
         Some(reported) if reported.source.as_deref() == Some("claudeai") || reported.transport.as_deref() == Some("claudeai-proxy") => McpWay::ClaudeAi,
-        _ => McpWay::SignIn,
+        Some(_) => McpWay::SignIn,
+        None if alondra_domain_model::McpServerKey::connect_of_card(interaction) == alondra_foundation::McpConnect::Connector => McpWay::ClaudeAi,
+        None => McpWay::SignIn,
     };
     Some((server, way))
 }
@@ -1374,7 +1382,67 @@ fn recovery_content(interaction: &Interaction, lang: Lang) -> Option<String> {
             "Alondra volverá a intentarlo automáticamente. Tus peticiones siguen guardadas.").into())
 }
 
+/// The cards of a task Alondra cannot give a host by trying again: the cause, in the viewer's
+/// language, and the way out each offers.
+fn unretryable_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
+    if interaction.author != Author::System {
+        return None;
+    }
+    let Scope::Task { task_id } = &interaction.scope else { return None };
+    let title = domain.tasks.get(task_id)?.title.as_str();
+    match &interaction.system_card {
+        Some(SystemCard::SessionNeverStarts { account }) => {
+            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: Claude does not start even in a new session", "«{title}» se paró: Claude no arranca ni en una sesión nueva"));
+            let mut why = tf!(lang, "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “{account}”.",
+                "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «{account}».");
+            let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));
+            if !can_move {
+                why.push(' ');
+                why.push_str(t!(lang, "Sign in to another Claude account to be able to move it to it.", "Inicia sesión en otra cuenta de Claude para poder pasarla a ella."));
+            }
+            Some((need, why))
+        }
+        Some(SystemCard::NewSessionCancelled) => {
+            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: a new session could not be started", "«{title}» se paró: no se pudo empezar una sesión nueva"));
+            let mut why = t!(lang, "Alondra asked for a new session with all its context because the earlier one cannot open, and it was cancelled before it started; the details say why.",
+                "Alondra pidió una sesión nueva con todo su contexto porque la anterior no se puede abrir, y se canceló antes de empezar; el detalle dice por qué.").to_owned();
+            let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));
+            if !can_move {
+                why.push(' ');
+                why.push_str(t!(lang, "Sign in to another Claude account to be able to move it to it.", "Inicia sesión en otra cuenta de Claude para poder pasarla a ella."));
+            }
+            Some((need, why))
+        }
+        Some(SystemCard::LaunchRefusedAnew { cause }) => {
+            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: its host does not start even in a new session", "«{title}» se paró: su host no arranca ni en una sesión nueva"));
+            let mut why = match cause {
+                alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge => t!(lang,
+                    "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
+                    "Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló."),
+                alondra_domain_model::RefusedLaunchCause::StartupDataEmpty => t!(lang,
+                    "Alondra did not start its host because its startup data is empty, and a new session did not fix it either.",
+                    "Alondra no arrancó su host porque sus datos de arranque están vacíos, y una sesión nueva tampoco lo arregló."),
+            }.to_owned();
+            let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));
+            if !can_move {
+                let provider = crate::accounts::provider_name(domain.tasks.get(task_id)?.provider);
+                why.push(' ');
+                why.push_str(&tf!(lang, "Sign in to another {provider} account to be able to move it to it.", "Inicia sesión en otra cuenta de {provider} para poder pasarla a ella."));
+            }
+            Some((need, why))
+        }
+        Some(SystemCard::WorktreeUnrecoverable) => {
+            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: its work folder was deleted and could not be recreated", "«{title}» se paró: su carpeta de trabajo se borró y no se pudo recrear"));
+            Some((need, t!(lang, "Git could not make the task's work folder again; the details say what it said.", "Git no pudo volver a crear la carpeta de trabajo de la tarea; el detalle dice lo que respondió.").into()))
+        }
+        _ => None,
+    }
+}
+
 fn host_lost_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
+    if let Some(text) = unretryable_text(interaction, domain, lang) {
+        return Some(text);
+    }
     let retake = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id == alondra_domain_model::RETAKE));
     if interaction.author != Author::System || !retake {
         return None;
@@ -1520,6 +1588,11 @@ fn pace_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Opt
     {
         return Some(card.text(lang));
     }
+    if matches!(interaction.system_card, Some(SystemCard::MergedUnproven))
+        && let Some(card) = alondra_domain_model::close_problem::MergedUnproven::from_body(&interaction.body)
+    {
+        return Some(card.text(lang));
+    }
     if matches!(interaction.system_card, Some(SystemCard::DiscardWorktrees))
         && let Some(card) = alondra_domain_model::discard_worktrees::DiscardWorktrees::from_body(&interaction.body)
     {
@@ -1598,12 +1671,23 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
         return (tf!(lang, "Go on without {name}", "Seguir sin {name}"),
             Some(t!(lang, "Every task that waits for it goes on without it", "Las tareas que lo esperan siguen sin él").into()));
     }
+    if let Some(wanted) = option.id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) {
+        let name = option.label.strip_prefix("Move to “").and_then(|name| name.strip_suffix('”')).unwrap_or(wanted);
+        return (tf!(lang, "Move to “{name}”", "Pasar a «{name}»"),
+            Some(t!(lang, "The task goes on in a new session on that account, with all its context", "La tarea sigue en una sesión nueva en esa cuenta, con todo su contexto").into()));
+    }
     if let Some((label, description)) = alondra_domain_model::close_problem::option_text(&option.id, &option.label, lang) {
         return (label.into(), Some(description.into()));
     }
     if interaction.author == Author::System
         && matches!(interaction.system_card, Some(SystemCard::DiscardWorktrees))
         && let Some((label, description)) = alondra_domain_model::discard_worktrees::option_text(&option.id, &option.label, lang)
+    {
+        return (label.into(), Some(description.into()));
+    }
+    if interaction.author == Author::System
+        && matches!(interaction.system_card, Some(SystemCard::MergedUnproven))
+        && let Some((label, description)) = alondra_domain_model::close_problem::merged_option_text(&option.id, lang)
     {
         return (label.into(), Some(description.into()));
     }
@@ -1894,7 +1978,7 @@ fn other_prs_section(interaction: &Interaction, shown: &PullRequest, context: &R
     let task = context.domain.tasks.get(task_id)?;
     let delivered: Vec<&PrId> = pr_targets(interaction, context.domain).into_iter().map(|(pr, _)| &pr.id).collect();
     let items: Vec<Fact> = context.domain.task_prs(task).filter(|pr| pr.id != shown.id).map(|pr| {
-        let status = super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context)), context.lang);
+        let status = super::pr_status::label(super::pr_status::status(pr, live_pr(pr, context), context.domain.merge_verdicts.get(&pr.id)), context.lang);
         let key = if pr.state == PrState::Open && delivered.contains(&&pr.id) { format!("card:{}", pr.id) } else { format!("pull_request:{}", pr.id) };
         Fact { kind: None, label: pr_name(pr), value: status.text, tone: Some(status.tone), link: Some(Link::View { key }) }
     }).collect();
@@ -2191,17 +2275,19 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         return out;
     }
     if let Some(content) = spec_change_card(interaction, domain, lang).and_then(|card| card.content) {
-        match super::specs::change_card(interaction) {
-            Some(alondra_domain_model::spec_card::SpecCard::Amendment { task, id }) => out.extend(domain.tasks.get(&alondra_domain_model::TaskId(task)).and_then(|task| task.specs.amendment(&id))
-                .map(|amendment| markdown(tf!(lang, "**Why the implementer asks for it:** {reason}", "**Por qué lo pide el implementador:** {reason}", reason = amendment.reason.trim())))),
-            Some(alondra_domain_model::spec_card::SpecCard::Decision { .. }) => {}
-            _ => out.push(markdown(content.body)),
-        }
+        out.push(markdown(content.body));
         return out;
     }
     if interaction.author == Author::System
         && matches!(interaction.system_card, Some(SystemCard::CloseProblem))
         && let Some(card) = alondra_domain_model::close_problem::CloseProblem::from_body(&interaction.body)
+    {
+        out.push(markdown(card.detail(lang)));
+        return out;
+    }
+    if interaction.author == Author::System
+        && matches!(interaction.system_card, Some(SystemCard::MergedUnproven))
+        && let Some(card) = alondra_domain_model::close_problem::MergedUnproven::from_body(&interaction.body)
     {
         out.push(markdown(card.detail(lang)));
         return out;
@@ -2224,6 +2310,11 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         out.push(markdown(content.body));
         return out;
     }
+    if interaction.author == Author::System && matches!(interaction.system_card, Some(SystemCard::LaunchRefusedAnew { .. })) {
+        let heading = t!(lang, "Technical detail", "Detalle técnico");
+        out.push(markdown(format!("## {heading}\n\n{}", interaction.body.trim())));
+        return out;
+    }
     if interaction.author == Author::System
         && matches!(interaction.system_card, Some(SystemCard::StuckProblem))
         && let Some(card) = alondra_domain_model::orchestrator_cards::StuckProblem::from_body(&interaction.body)
@@ -2241,9 +2332,10 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         out.extend(card.full_summary().map(|summary| markdown(summary.into())));
         out.push(Item::Facts(Facts { items: card.tasks.iter().map(|task| {
             let (label, value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
-            Fact { kind: None, label, value, tone: (!task.cancelled).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{}", task.id) }) }
+            let target = task.absorbed_into.as_ref().map_or(task.id.as_str(), |task| task.id.as_str());
+            Fact { kind: None, label, value, tone: (!task.cancelled && !task.pending).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{target}") }) }
         }).collect() }));
-        out.extend(card.tasks.iter().filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
+        out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
         return out;
     }
     if interaction.author == Author::System
@@ -2460,10 +2552,6 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     let live = live_pr(pr, context);
     let body = live.and_then(|detail| detail.body.as_deref()).unwrap_or_default();
     let images = live.map(|detail| detail.images.as_slice()).unwrap_or_default();
-    let description = Some(body.trim())
-        .filter(|text| !text.is_empty())
-        .filter(|text| report.as_deref().is_none_or(|report| !report.contains(*text) && !text.contains(report)))
-        .map(|text| super::pr_images::show_in(text, body, images, lang));
     let report = report.map(|report| super::pr_images::show_in(&report, body, images, lang));
     let mut sections: Vec<super::Section> = other_prs_section(interaction, pr, context).into_iter().collect();
     if let Some(failing) = checks.filter(|checks| checks.items.iter().any(|check| check.state != CheckState::Pass)) {
@@ -2473,8 +2561,7 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     if !stack.is_empty() {
         sections.push(super::common::section("stack", None, vec![Item::Facts(Facts { items: stack })]));
     }
-    let text = [report, description].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
-    if !text.is_empty() {
+    if let Some(text) = report {
         sections.push(super::common::section(
             "description",
             Some(t!(lang, "Description", "Descripción").into()),

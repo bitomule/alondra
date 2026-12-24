@@ -1,9 +1,11 @@
+// implements: session-recovery/refused-launch
+// implements: task-close/session-change
 //! The hosts of a test's agents, with no process behind them: each folder holds, in memory, the
 //! host that runs there, and a test says what a host does on its connections. They speak no
 //! provider's protocol and pass the contract the real hosts pass (`contract::agent_host`).
 use alondra_engine_ports::Registry;
 use alondra_engine_ports::agent_host::{
-    AdoptedEndpoint, AgentHost, DiagnosticCode, EndedHost, HostFolder, HostLaunch, HostStop, LaunchIdentity, LaunchedHost, ProbeOutput, ProbeRun, Retained, StopHandle,
+    AdoptedEndpoint, AgentHost, DiagnosticCode, EndedHost, HostFolder, HostLaunch, HostStop, LaunchIdentity, LaunchRefusal, LaunchedHost, ProbeOutput, ProbeRun, Retained, StopHandle,
 };
 use alondra_process_group::Member;
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,7 +16,7 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -80,6 +82,8 @@ struct Descendant {
     parent: u32,
     /// The host's group, unless it or a process above it moved to a session of its own.
     group: u32,
+    /// What it runs, as its command line.
+    command: String,
     exit: Option<ExitStatus>,
 }
 
@@ -115,6 +119,13 @@ impl Descendants {
             }
             found.extend(children);
         }
+    }
+    /// The command lines of the live descendants of `host` that lead a group of their own.
+    fn commands(&self, host: u32) -> Vec<String> {
+        let processes = self.processes();
+        Self::under(&processes, BTreeSet::from([host])).into_iter()
+            .filter_map(|process| processes.get(&process).filter(|descendant| descendant.group == process).map(|descendant| descendant.command.clone()))
+            .collect()
     }
     fn tree(&self, host: u32) -> Vec<Member> {
         Self::under(&self.processes(), BTreeSet::from([host])).into_iter().filter(|process| *process != host).map(descendant).collect()
@@ -168,6 +179,8 @@ struct Host {
 #[derive(Default)]
 struct Life {
     exit: Option<ExitStatus>,
+    /// What the host wrote on its error output.
+    errors: Vec<u8>,
     claimed: bool,
     footprint: u64,
     held: Vec<UnixStream>,
@@ -249,6 +262,10 @@ impl Served {
     pub fn alive(&self) -> bool {
         self.0.alive()
     }
+    /// The host writes `text` on its error output.
+    pub fn write_errors(&self, text: &[u8]) {
+        self.0.life().errors.extend_from_slice(text);
+    }
     /// The host ends by itself with `status`, and its connections close.
     pub fn end(&self, status: ExitStatus) {
         self.0.end(status);
@@ -270,13 +287,17 @@ impl Served {
     /// with, or in a session of its own when `own_session`, which outlives the host unless it is
     /// ended.
     pub fn start_descendant(&self, parent: Option<&Member>, own_session: bool) -> Member {
+        self.start_command(parent, own_session, "")
+    }
+    /// Starts a descendant as `start_descendant` does, running `command`.
+    pub fn start_command(&self, parent: Option<&Member>, own_session: bool, command: &str) -> Member {
         let process = NEXT_PROCESS.fetch_add(1, Ordering::Relaxed);
         let mut processes = self.0.descendants.processes();
         let (parent, group) = parent
             .and_then(|parent| Descendants::live(&processes, parent))
             .and_then(|parent| processes.get(&parent).map(|started| (parent, started.group)))
             .unwrap_or((self.0.process, self.0.process));
-        processes.insert(process, Descendant { parent, group: if own_session { process } else { group }, exit: None });
+        processes.insert(process, Descendant { parent, group: if own_session { process } else { group }, command: command.to_owned(), exit: None });
         descendant(process)
     }
     /// Waits until `process`, a descendant of a host, ends, and returns how; none for a process no
@@ -308,7 +329,15 @@ struct Shared {
     probe: Mutex<Option<Arc<Probe>>>,
     probed: Mutex<Vec<Probed>>,
     descendants: Arc<Descendants>,
+    launches_blocked: AtomicBool,
+    /// How many launches were refused because the doubled launches are blocked.
+    blocked_launches: AtomicUsize,
+    startup_data: Mutex<Option<(LaunchRefusal, Arc<Refuses>)>>,
 }
+
+/// Which startup data a test makes a launch refuse, as the real launch refuses data that is empty
+/// or over its limit.
+type Refuses = dyn Fn(&[u8]) -> bool + Send + Sync;
 impl Shared {
     fn folders(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Folder>> {
         self.folders.lock().unwrap_or_else(PoisonError::into_inner)
@@ -371,7 +400,7 @@ pub struct InProcessHosts(Arc<Shared>);
 
 impl Default for InProcessHosts {
     fn default() -> Self {
-        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default() }))
+        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false), blocked_launches: AtomicUsize::new(0), startup_data: Mutex::default() }))
     }
 }
 
@@ -399,6 +428,19 @@ impl InProcessHosts {
         *self.0.serve.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(serve);
     }
 
+    /// Whether every launch fails before its host starts, until it is allowed again, for a cause
+    /// that can pass: nothing in the error says it would fail the same way again.
+    pub fn block_launches(&self, blocked: bool) {
+        self.0.launches_blocked.store(blocked, Ordering::SeqCst);
+    }
+
+    /// From now on, a launch whose startup data `which` picks is refused with `refusal` once that
+    /// data is built, before any host starts, as the real launch refuses data that is empty or
+    /// over 64 KiB. `None` lets every launch start again.
+    pub fn refuse_startup_data(&self, refused: Option<(LaunchRefusal, Box<dyn Fn(&[u8]) -> bool + Send + Sync>)>) {
+        *self.0.startup_data.lock().unwrap_or_else(PoisonError::into_inner) = refused.map(|(refusal, which)| (refusal, Arc::from(which)));
+    }
+
     /// What a provider's command line answers from now on. It is never run.
     pub fn set_probe(&self, probe: impl Fn(&ProbeRun) -> io::Result<ProbeOutput> + Send + Sync + 'static) {
         *self.0.probe.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(probe));
@@ -424,6 +466,11 @@ impl InProcessHosts {
     }
     pub fn live(&self) -> Vec<PathBuf> {
         self.0.folders().iter().filter(|(_, folder)| folder.host.as_ref().is_some_and(|host| host.alive())).map(|(path, _)| path.clone()).collect()
+    }
+
+    /// How many launches were refused, in any folder, while the doubled launches were blocked.
+    pub fn blocked_launches(&self) -> usize {
+        self.0.blocked_launches.load(Ordering::SeqCst)
     }
 
     /// How many hosts were launched in `state_dir`.
@@ -463,6 +510,10 @@ impl InProcessHosts {
 impl AgentHost for InProcessHosts {
     fn launch(&self, launch: HostLaunch<'_>, build: &mut dyn FnMut(&LaunchIdentity) -> io::Result<Vec<u8>>) -> io::Result<Box<dyn LaunchedHost>> {
         private_directory(launch.state_dir)?;
+        if self.0.launches_blocked.load(Ordering::SeqCst) {
+            self.0.blocked_launches.fetch_add(1, Ordering::SeqCst);
+            return Err(refused("the doubled launches are blocked"));
+        }
         let retained = self.0.host(launch.state_dir);
         {
             let mut folders = self.0.folders();
@@ -477,7 +528,11 @@ impl AgentHost for InProcessHosts {
             folder.launching = true;
         }
         let identity = LaunchIdentity::new(HostFolder::at(launch.state_dir.to_path_buf()), launch.artifact);
-        let built = build(&identity).and_then(|bootstrap| retain(identity.folder(), bootstrap));
+        let refuses = self.0.startup_data.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let built = build(&identity).and_then(|bootstrap| match refuses {
+            Some((refusal, which)) if which(bootstrap.as_slice()) => Err(refusal.error()),
+            _ => retain(identity.folder(), bootstrap),
+        });
         let mut folders = self.0.folders();
         let folder = folders.entry(launch.state_dir.to_path_buf()).or_default();
         folder.launching = false;
@@ -525,6 +580,7 @@ impl AgentHost for InProcessHosts {
         self.0.ask(&host, Stop::Request);
         host.wait();
         match self.claim(state_dir)? {
+            Retained::Held if host.life().claimed => Err(alondra_engine_ports::agent_host::HeldByAlondra(state_dir.to_path_buf()).error()),
             Retained::Held => Err(io::Error::other(format!("the host lock of {} is still held after its holder ended", state_dir.display()))),
             claimed => Ok(claimed),
         }
@@ -547,8 +603,11 @@ impl AgentHost for InProcessHosts {
 /// Writes the bootstrap where a host keeps it, so the folder holds what the real one's holds when
 /// it is read or retired.
 fn retain(folder: &HostFolder, bootstrap: Vec<u8>) -> io::Result<Vec<u8>> {
-    if bootstrap.is_empty() || bootstrap.len() > BOOTSTRAP_LIMIT {
-        return Err(refused("private bootstrap capacity"));
+    if bootstrap.is_empty() {
+        return Err(LaunchRefusal::StartupDataEmpty.error());
+    }
+    if bootstrap.len() > BOOTSTRAP_LIMIT {
+        return Err(LaunchRefusal::StartupDataTooLarge.error());
     }
     let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(folder.ownership_path())?;
     io::Write::write_all(&mut file, &bootstrap)?;
@@ -586,6 +645,9 @@ impl LaunchedHost for Launched {
     }
     fn diagnostic_tail(&self) -> Vec<DiagnosticCode> {
         Vec::new()
+    }
+    fn error_tail(&self) -> Vec<u8> {
+        self.host.life().errors.clone()
     }
     fn wait(&mut self) -> io::Result<ExitStatus> {
         Ok(self.host.wait())
@@ -703,6 +765,9 @@ impl StopHandle for Stopper {
     fn end_tree(&self, tree: &[Member], _: Duration) -> io::Result<()> {
         self.shared.descendants.end_tree(tree);
         Ok(())
+    }
+    fn commands(&self) -> io::Result<Vec<String>> {
+        Ok(self.running().map_or_else(Vec::new, |host| self.shared.descendants.commands(host.process)))
     }
     fn native(&self) -> io::Result<Option<Member>> {
         Ok(self.running().filter(|host| host.native_runs()).map(|host| host.native()))
@@ -822,7 +887,7 @@ mod tests {
         let state = private(&fixture.0);
         let hosts = InProcessHosts::default();
         let mut host = launch(&hosts, &fixture, &state);
-        assert_eq!(hosts.live(), [state.clone()]);
+        assert_eq!(hosts.live(), std::slice::from_ref(&state));
         assert_eq!(hosts.served(&state).unwrap().bootstrap(), b"bootstrap");
         let mut stream = host.wait_for_socket(Instant::now() + Duration::from_secs(10)).unwrap();
         stream.set_nonblocking(true).unwrap();
@@ -941,7 +1006,7 @@ mod tests {
     fn a_providers_command_line_is_answered_by_the_test_and_never_run() {
         let hosts = InProcessHosts::default();
         let run = || {
-            let mut command = std::process::Command::new("/usr/bin/false");
+            let mut command = alondra_foundation::outside::Command::new("/usr/bin/false");
             command.arg("--version");
             ProbeRun { command, input: b"in".to_vec(), timeout: None }
         };

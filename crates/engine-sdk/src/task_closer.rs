@@ -1,3 +1,4 @@
+// implements: task-close
 //! Closing the node of a task that is finished or cancelled: Alondra asks the node to clean up,
 //! waits for it to say so (or, while it is idle, for the configured wait to run out), closes its
 //! session with `claude rm` and records what became of it, which is what makes a closing task done.
@@ -8,6 +9,7 @@
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::blocking_work::blocking;
 use crate::sdk_owner::SdkOwners as _;
+use crate::sdk_owner::UnownedEnd;
 use crate::engine::EngineOf as _;
 use alondra_core::clock;
 use alondra_domain_model::SystemCard;
@@ -17,14 +19,13 @@ use alondra_engine_ports::Runtime;
 use crate::domain_store::TaskClosing;
 use alondra_engine_ports::node_close::{CloseOutcome, Sessions};
 use alondra_engine_ports::worktrees::Unreachable;
-use alondra_engine_ports::worktrees::TaskWorktree;
 use alondra_domain_model::close_problem::{CLOSE_PROBLEM_PREFIX, CloseProblem, CloseStop};
 use alondra_view_model::Lang;
 use alondra_domain_model::{
     Actor, AgentId, Command, CommandEnvelope, PROTOCOL_VERSION, DomainState, InteractionId, InteractionPayload, NodeEnd, Scope, Task, TaskId,
 };
 use anyhow::Result;
-use std::path::Path;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -55,6 +56,21 @@ impl Timing {
     }
 }
 
+/// On a thread the clock waits for: what runs after it never races the folders going.
+async fn release_waiting(domain: &Arc<dyn Runtime>, mut seen: HashSet<TaskId>, at_start: bool) -> HashSet<TaskId> {
+    let (domain, runtime) = (Arc::clone(domain), tokio::runtime::Handle::current());
+    let (seen, released) = clock::spawn_blocking(move || {
+        let released = runtime.block_on(domain.engine().release_waiting_worktrees(&mut seen, at_start));
+        (seen, released)
+    }).await.unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()));
+    match released {
+        (0, _) => {}
+        (tasks, bytes) => log!("released the worktrees of {tasks} waiting {}: {} freed", if tasks == 1 { "task" } else { "tasks" },
+            alondra_core::machine_incident::bytes_text(bytes, alondra_view_model::Lang::En)),
+    }
+    seen
+}
+
 pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: Timing) {
     let mut changed = domain.subscribe();
     let mut backoff = FIRST_BACKOFF;
@@ -73,9 +89,11 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
             Err(error) => log!("could not delete the folders of ended hosts: {error}"),
         }
     }
-    if let Err(error) = domain.engine().sweep_cancelled_worktrees().await {
-        log!("could not settle the worktrees of cancelled tasks: {error:#}");
+    domain.engine().lock_open_worktrees().await;
+    if let Err(error) = domain.engine().sweep_ended_worktrees().await {
+        log!("could not release the worktrees of ended tasks: {error:#}");
     }
+    let mut waiting = release_waiting(&domain, HashSet::new(), true).await;
     if let Err(error) = domain.engine().sweep_worktree_shells().await {
         log!("could not delete what ended tasks left of their worktrees: {error:#}");
     }
@@ -87,7 +105,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
         let pause = match clock::real_time(pass(&*domain, sessions.as_ref(), &timing, alondra_core::now_millis())).await {
             Ok(()) => {
                 backoff = FIRST_BACKOFF;
-                timing.tick
+                if owes_nothing(&*domain) { timing.tick.max(TICK) } else { timing.tick }
             }
             Err(error) => {
                 log!("closing the nodes of finished tasks failed, trying again in {} s: {error:#}", backoff.as_secs());
@@ -96,6 +114,7 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
                 pause
             }
         };
+        waiting = release_waiting(&domain, waiting, false).await;
         let woke = tokio::select! {
             change = changed.changed() => change.is_ok(),
             () = clock::sleep(pause) => true,
@@ -104,6 +123,15 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
             return;
         }
     }
+}
+
+/// Whether no task is due to be closed and no closing is still under way. A task that becomes due
+/// commits a revision, which wakes the loop, so a daemon with nothing to close looks again only at
+/// the slow tick, whatever the faster one a sandbox sets for the closings it is waiting on.
+fn owes_nothing(domain: &dyn Runtime) -> bool {
+    let state = domain.state();
+    state.tasks.values().all(|task| due(&state, task).is_none())
+        && domain.store().lock_or_exit("the domain store").task_closings().is_ok_and(|rows| rows.is_empty())
 }
 
 enum Due {
@@ -117,7 +145,8 @@ enum Due {
 fn due(state: &DomainState, task: &Task) -> Option<Due> {
     if state.in_cleanup(task) && state.wraps_up(task) {
         Some(Due::Cleanup)
-    } else if task.cancelled() && task.wrap_up.close_cancelled && task.wrap_up.node.is_none() {
+    } else if (task.cancelled() && task.wrap_up.close_cancelled && task.wrap_up.node.is_none())
+        || (!task.wrap_up.work_merged.is_empty() && task.ending() && state.wraps_up(task)) {
         Some(Due::Cancelled)
     } else if task.ending() && !state.wraps_up(task) {
         Some(Due::Unattended)
@@ -160,31 +189,9 @@ pub(crate) fn settle_unattended(domain: &dyn Runtime, state: &DomainState) {
 /// Nothing of a task that ends without a node stays behind: not its worktree, not its launch.
 /// The receipt makes the task done or cancelled.
 async fn finish_unattended(domain: &dyn Runtime, task: &Task) -> Result<()> {
-    if task.cancelled() {
-        domain.engine().release_cancelled_worktrees(task).await?;
-        if !task.worktrees.is_empty() && !domain.state().tasks.get(&task.id).is_some_and(Task::ending) {
-            return Ok(());
-        }
-        return record_unattended(domain, task);
-    }
-    let left = domain.engine().release_worktrees(task).await?;
-    if !left.is_empty() {
-        let list: Vec<String> = left.iter().map(|(path, what)| format!("{path}: {what}")).collect();
-        anyhow::bail!("the worktrees of {} hold work that is not saved: {}", task.id, list.join("; "));
-    }
+    domain.engine().release_worktrees(task).await?;
     if !task.worktrees.is_empty() && !domain.state().tasks.get(&task.id).is_some_and(Task::ending) {
         return Ok(());
-    }
-    let dir = domain.task_worktree(&task.id)?.filter(|dir| !task.worktrees.contains_key(dir));
-    if let Some(dir) = &dir { domain.engine().worktree_ready(dir).await?; }
-    if let Some(dir) = dir.filter(|dir| domain.engine().may_handle_worktree(dir).is_ok() && domain.engine().worktree_heir(task, dir).is_ok_and(|heir| heir.is_none())) {
-        match domain.ports().worktrees().release_finished_worktree(Path::new(&dir), Some(&alondra_engine_ports::worktrees::slug(&task.id.0)), false, domain.state().merged_pr(task).is_some()).await {
-            Ok(TaskWorktree::Unsaved(left)) => anyhow::bail!("the worktree of {} has work that is not saved: {left}", task.id),
-            Ok(TaskWorktree::Removed { freed }) => log!("deleting the worktree {dir} freed {}", alondra_core::machine_incident::bytes_text(freed, alondra_view_model::Lang::En)),
-            Ok(TaskWorktree::Unavailable(why)) => return Err(Unreachable(why).into()),
-            Ok(_) => {}
-            Err(why) => anyhow::bail!("the worktree of {} could not be released: {why}", task.id),
-        }
     }
     record_unattended(domain, task)
 }
@@ -204,7 +211,7 @@ fn millis(duration: Duration) -> i64 {
 }
 
 pub async fn pass(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timing, now: i64) -> Result<()> {
-    if let Err(error) = domain.engine().apply_cancelled_worktree_answers().await {
+    if let Err(error) = domain.engine().settle_worktrees().await {
         log!("could not delete the worktrees the user chose to delete: {error:#}");
     }
     let state = domain.state();
@@ -319,7 +326,7 @@ async fn close_one(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timin
             // The user's answer stays the answer. It is recorded at once; a receipt that failed after
             // the card counted its failures is tried again on the wait.
             Card::Leave if row.failures > MAX_FAILURES && now < row.next_attempt => return Ok(()),
-            Card::Leave => return finish(domain, &row, task.agent_id.as_ref(), NodeEnd::KeptByUser),
+            Card::Leave => return leave(domain, &row, task, NodeEnd::KeptByUser).await,
             Card::Retry | Card::Withdrawn => {
                 if let Some(agent) = &task.agent_id {
                     domain.engine().set_close_interrupted(&agent.0, None);
@@ -350,7 +357,7 @@ async fn close_one(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timin
     }
     let orchestrator = domain.engine().node(&agent.0).is_some_and(|node| node.is_orchestrator);
     if orchestrator || !domain.engine().launched_by_alondra(&agent)? {
-        return finish(domain, &row, Some(&agent), NodeEnd::UsersOwn);
+        return leave(domain, &row, task, NodeEnd::UsersOwn).await;
     }
     let session_over = state.node_session_closed(task);
     let mut close_now = session_over;
@@ -371,7 +378,7 @@ async fn close_one(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timin
     if !ready || (now < row.next_attempt && !confirmed) {
         return Ok(());
     }
-    let left = if task.cancelled() { vec![] } else { domain.engine().worktree_leftovers(task).await };
+    let left = if gives_nothing_back(task) { vec![] } else { domain.engine().worktree_leftovers(task).await };
     if !left.is_empty() {
         return hold_for_worktrees(domain, timing, now, task, &agent, row, &left, matches!(kind, Due::Cleanup));
     }
@@ -452,12 +459,19 @@ async fn close_one(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timin
 /// nothing running: background work keeps it open, with no clock that cuts it. Its end is recorded
 /// once the host and everything in its process group have exited. A host no owner of this daemon
 /// holds is taken over only while its node still has something to do; one whose task owes nothing
-/// more is ended where it is, and its Claude session is never resumed.
+/// more is ended where it is, and its Claude session is never resumed. While the task changes
+/// session nothing of it is touched: the close goes on with the host the task has once the change
+/// is done or aborted, whose commit wakes the closer, and never counts that wait as a failure.
 #[allow(clippy::too_many_arguments)]
 async fn close_sdk_node(
     domain: &dyn Runtime, timing: &Timing, now: i64, state: &DomainState, task: &Task, agent: &AgentId, kind: Due,
     row: TaskClosing, owned: bool,
 ) -> Result<()> {
+    if crate::provider_transition::changes_session(domain, &task.id) {
+        // Alondra itself holds the folder of the host the change ended, as the proof of that end:
+        // taking that host over could only fail on its lock.
+        return Ok(());
+    }
     let cleanup = matches!(kind, Due::Cleanup);
     let user_closed = state.post_merge_closed_by_user(&task.id);
     let folder_gone = crate::sdk_owner::closing_without_folder(domain, state, &task.id);
@@ -499,7 +513,7 @@ async fn close_sdk_node(
     if now < row.next_attempt && !confirmed {
         return Ok(());
     }
-    let left = if task.cancelled() { vec![] } else { domain.engine().worktree_leftovers(task).await };
+    let left = if gives_nothing_back(task) { vec![] } else { domain.engine().worktree_leftovers(task).await };
     if !left.is_empty() {
         if !owned && let Err(why) = take_over(domain, task) {
             log!("no host could resume the session of {} to settle its worktrees: {why}", task.id);
@@ -511,14 +525,15 @@ async fn close_sdk_node(
         return Ok(());
     }
     if !owned {
-        return match end_unowned_host(domain, task) {
-            Ok(()) => finish_with_worktree(domain, timing, now, task, agent, row, cleanup, NodeEnd::Gone).await,
+        match end_unowned_host(domain, task) {
+            Ok(UnownedEnd::Ended) => return finish_with_worktree(domain, timing, now, task, agent, row, cleanup, NodeEnd::Gone).await,
+            Ok(UnownedEnd::TakenOver) => log!("{} was taken over while it closed: the host its owner holds is closed", task.id),
             Err(why) => {
                 let why = format!("its host could not be ended: {why}");
                 let row = retry_later(timing, now, task, row, &why);
-                count_failure(domain, task, row, CloseStop::Error, &why, cleanup)
+                return count_failure(domain, task, row, CloseStop::Error, &why, cleanup);
             }
-        };
+        }
     }
     match blocking(|| domain.close_sdk_host(agent)) {
         Ok(()) => finish_with_worktree(domain, timing, now, task, agent, row, cleanup, NodeEnd::Closed).await,
@@ -531,13 +546,13 @@ async fn close_sdk_node(
 
 /// Ends the host no owner of this daemon holds, without resuming its session, once it was ever
 /// started: one that never was has nothing to end.
-fn end_unowned_host(domain: &dyn Runtime, task: &Task) -> Result<(), String> {
-    let Some((backend, runtime)) = domain.sdk() else { return Ok(()) };
+fn end_unowned_host(domain: &dyn Runtime, task: &Task) -> Result<UnownedEnd, String> {
+    let Some((backend, runtime)) = domain.sdk() else { return Ok(UnownedEnd::Ended) };
     if !crate::sdk_owner::host_started(backend, domain, &task.id) {
-        return Ok(());
+        return Ok(UnownedEnd::Ended);
     }
     let backend = backend.clone();
-    blocking(|| crate::sdk_owner::end_unowned_host(runtime, &backend, task.id.clone())).map_err(|crate::sdk_owner::Failed { why, .. }| why)
+    blocking(|| crate::sdk_owner::end_unless_taken_over(runtime, &backend, task.id.clone())).map_err(|crate::sdk_owner::Failed { why, .. }| why)
 }
 
 /// No owner of this daemon holds the host of a closing SDK task: it takes the execution as a daemon
@@ -563,45 +578,35 @@ fn sdk_working(state: &DomainState, task: &Task) -> bool {
             ActivityView::Starting | ActivityView::Working | ActivityView::OwnWork | ActivityView::Continuation))
 }
 
-/// The session is gone; the worktree Alondra made for the task goes too, which `claude rm` leaves
-/// because Claude Code did not make it. The task finishes only once it is gone, so a worktree with
-/// work not saved is a failed close and is tried again, never forgotten. Nothing is deleted while
-/// the domain would refuse the end of the node: a task that stays open keeps its folder.
+/// Leaving a session open keeps the session, never the worktrees: they are released before the
+/// end of the node is recorded.
+async fn leave(domain: &dyn Runtime, row: &TaskClosing, task: &Task, end: NodeEnd) -> Result<()> {
+    domain.engine().release_worktrees(task).await?;
+    finish(domain, row, task.agent_id.as_ref(), end)
+}
+
+/// A task that ended without its node's cleanup never asks the node to settle its worktrees.
+fn gives_nothing_back(task: &Task) -> bool {
+    task.cancelled() || !task.wrap_up.work_merged.is_empty()
+}
+
+/// The session is gone; every worktree of the task goes too, which `claude rm` leaves because
+/// Claude Code did not make them. Nothing is deleted while the domain would refuse the end of the
+/// node: a task that stays open keeps its folder.
 #[allow(clippy::too_many_arguments)]
 async fn finish_with_worktree(
     domain: &dyn Runtime, timing: &Timing, now: i64, task: &Task, agent: &AgentId, row: TaskClosing, cleanup: bool, end: NodeEnd,
 ) -> Result<()> {
-    if task.cancelled() {
-        domain.engine().release_cancelled_worktrees(task).await?;
-        return finish(domain, &row, Some(agent), end);
-    }
-    if let Some(reason) = refused_end(domain, task, agent, end) {
+    if !gives_nothing_back(task) && let Some(reason) = refused_end(domain, task, agent, end) {
         return failure(domain, timing, now, task, agent, row, &reason, (CloseStop::Error, &reason), cleanup);
     }
-    let left = domain.engine().release_worktrees(task).await?;
-    if !left.is_empty() {
-        let detail: Vec<String> = left.iter().map(|(path, what)| format!("{path}: {what}")).collect();
-        let reason = format!("its session is closed, but worktrees of the task hold work that is not saved: {}", detail.join("; "));
-        return failure(domain, timing, now, task, agent, row, &reason, (CloseStop::Unsaved, &detail.join("\n")), cleanup);
-    }
-    let dir = domain.task_worktree(&task.id)?.filter(|dir| !task.worktrees.contains_key(dir));
-    if let Some(dir) = &dir { domain.engine().worktree_ready(dir).await?; }
-    let Some(dir) = dir.filter(|dir| domain.engine().may_handle_worktree(dir).is_ok() && domain.engine().worktree_heir(task, dir).is_ok_and(|heir| heir.is_none())) else {
-        return finish(domain, &row, Some(agent), end);
-    };
-    match domain.ports().worktrees().release_finished_worktree(Path::new(&dir), Some(&alondra_engine_ports::worktrees::slug(&task.id.0)), false, domain.state().merged_pr(task).is_some()).await {
-        Ok(TaskWorktree::Unsaved(left)) => {
-            let reason = format!("its session is closed, but its worktree has work that is not saved: {left}");
-            failure(domain, timing, now, task, agent, row, &reason, (CloseStop::Unsaved, &left), cleanup)
+    match domain.engine().release_worktrees(task).await {
+        Ok(()) => finish(domain, &row, Some(agent), end),
+        Err(error) if error.downcast_ref::<Unreachable>().is_some() => Err(error),
+        Err(error) => {
+            let why = format!("{error:#}");
+            failure(domain, timing, now, task, agent, row, &why, (CloseStop::Error, &why), cleanup)
         }
-        Ok(TaskWorktree::Unavailable(why)) => Err(Unreachable(why).into()),
-        Ok(released) => {
-            if let TaskWorktree::Removed { freed } = released {
-                log!("deleting the worktree {dir} freed {}", alondra_core::machine_incident::bytes_text(freed, alondra_view_model::Lang::En));
-            }
-            finish(domain, &row, Some(agent), end)
-        }
-        Err(why) => failure(domain, timing, now, task, agent, row, &why, (CloseStop::Error, &why), cleanup),
     }
 }
 
@@ -666,6 +671,7 @@ fn already_told(row: &TaskClosing, task: &Task, reason: &str) -> bool {
 }
 
 fn retry_later(timing: &Timing, now: i64, task: &Task, mut row: TaskClosing, reason: &str) -> TaskClosing {
+    log!("closing {} failed, trying again in {} s: {}", task.id, timing.retry.as_secs(), reason.trim());
     row.failures += 1;
     row.last_error = Some(reason.to_owned());
     row.next_attempt = now + millis(timing.retry);

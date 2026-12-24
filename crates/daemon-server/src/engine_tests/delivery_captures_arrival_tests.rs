@@ -143,7 +143,7 @@ impl World {
             (node(), "start", Command::StartTask { task_id: "task".into() }),
             (node(), "pr", Command::RegisterPr {
                 task_id: "task".into(), pr_id: "pr-1".into(), host: "github.com".into(), repository: "ana/app".into(), number: 1,
-                head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] }),
+                head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None }),
         ] {
             let state = self.daemon.domain().state();
             self.daemon.domain().execute(&actor, &CommandEnvelope {
@@ -219,7 +219,7 @@ fn uploads(names: &[String]) -> String {
     names.iter().enumerate().map(|(n, name)| upload(name, n)).collect()
 }
 
-// spec: delivery-captures.gate/uploads-attached
+// spec: delivery-captures/gate/uploads-attached [unit]
 #[tokio::test]
 async fn a_delivery_attaching_the_39_uploaded_images_is_stored_with_them_in_the_descriptions_order() {
     let shots = names(39);
@@ -231,7 +231,7 @@ async fn a_delivery_attaching_the_39_uploaded_images_is_stored_with_them_in_the_
     assert_eq!(world.stored_attachments("delivery"), shots);
 }
 
-// spec: delivery-captures.gate/upload-not-attached
+// spec: delivery-captures/gate/upload-not-attached [unit]
 #[tokio::test]
 async fn an_uploaded_image_the_delivery_does_not_attach_refuses_it_and_stores_no_card() {
     let world = World::new(Some(&upload("home-en-dark.png", 1)));
@@ -241,7 +241,7 @@ async fn an_uploaded_image_the_delivery_does_not_attach_refuses_it_and_stores_no
     assert_eq!(world.cards(), before);
 }
 
-// spec: delivery-captures.gate/upload-without-name
+// spec: delivery-captures/gate/upload-without-name [unit]
 #[tokio::test]
 async fn an_upload_with_an_empty_alt_text_is_refused_on_arrival_with_its_position() {
     let body = format!("{}{}{}", upload("a.png", 1), upload("b.png", 2), upload("", 3));
@@ -253,7 +253,7 @@ async fn an_upload_with_an_empty_alt_text_is_refused_on_arrival_with_its_positio
     assert_eq!(world.cards(), before);
 }
 
-// spec: delivery-captures.gate/repository-file-refused
+// spec: delivery-captures/gate/repository-file-refused [unit]
 #[tokio::test]
 async fn a_capture_linked_from_the_repository_is_refused_on_arrival_whichever_the_link() {
     for link in [
@@ -271,7 +271,7 @@ async fn a_capture_linked_from_the_repository_is_refused_on_arrival_whichever_th
     }
 }
 
-// spec: delivery-captures.gate/spec-evidence-allowed
+// spec: delivery-captures/gate/spec-evidence-allowed [unit]
 #[tokio::test]
 async fn the_evidence_a_spec_of_the_task_keeps_may_stay_in_the_repository() {
     let feature = "@spec:billing.captures\nFeature: Refunds\n\n  @id:refund @judged:capture @evidence:specs/billing/captures/*.png\n  Scenario: The sheet shows the refund\n    Then it shows 20 EUR\n";
@@ -287,7 +287,21 @@ async fn the_evidence_a_spec_of_the_task_keeps_may_stay_in_the_repository() {
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
 }
 
-// spec: delivery-captures.gate/other-images-ignored
+// spec: delivery-captures/gate/spec-evidence-allowed [unit]
+#[tokio::test]
+async fn the_evidence_a_spec_probata_reads_keeps_may_stay_in_the_repository() {
+    let settings = "format = 1\n\n[specs]\nengine = \"probata\"\nenabled = true\n";
+    let feature = "@spec:billing.captures\nFeature: Refunds\n\n  @id:refund @look\n  Scenario: The sheet shows the refund\n    Evidence: specs/billing/captures/*.png\n    Criteria: it shows 20 EUR\n    Given a refund\n    When the sheet is drawn\n    Then it shows 20 EUR\n";
+    let world = World::new(Some("![refund](specs/billing/captures/refund-en.png)"));
+    let tree = Tree(BTreeMap::from([
+        ("alondra.toml".to_owned(), settings.as_bytes().to_vec()),
+        ("specs/billing/refund.feature".to_owned(), feature.as_bytes().to_vec()),
+    ]));
+    world.daemon.domain().ports().provide::<dyn SpecWorktrees>(Arc::new(Worktree(tree)));
+    assert_eq!(crate::delivery_captures::evidence(&*world.daemon.domain(), &world.daemon.domain().state(), &"task".into()), ["specs/billing/captures/*.png"]);
+}
+
+// spec: delivery-captures/gate/other-images-ignored [unit]
 #[tokio::test]
 async fn a_badge_is_accepted_on_arrival_and_the_card_holds_no_capture() {
     let world = World::new(Some("![build](https://img.shields.io/badge/build-passing-green.svg)"));
@@ -296,7 +310,7 @@ async fn a_badge_is_accepted_on_arrival_and_the_card_holds_no_capture() {
     assert!(world.stored_attachments("delivery").is_empty());
 }
 
-// spec: delivery-captures.gate/not-an-image
+// spec: delivery-captures/gate/not-an-image [unit]
 #[tokio::test]
 async fn an_attached_capture_whose_content_is_text_is_refused_on_arrival() {
     let world = World::new(Some(&upload("home.png", 1)));
@@ -306,7 +320,7 @@ async fn an_attached_capture_whose_content_is_text_is_refused_on_arrival() {
     assert_eq!(world.cards(), before);
 }
 
-// spec: delivery-captures.gate/too-large
+// spec: delivery-captures/gate/too-large [unit]
 #[tokio::test]
 async fn a_capture_of_ten_megabytes_and_a_byte_is_refused_on_arrival_by_the_captures_gate() {
     let world = World::new(Some(&upload("home.png", 1)));
@@ -317,7 +331,7 @@ async fn a_capture_of_ten_megabytes_and_a_byte_is_refused_on_arrival_by_the_capt
     assert_eq!(world.cards(), before);
 }
 
-// spec: delivery-captures.gate/at-most-100
+// spec: delivery-captures/gate/at-most-100 [unit]
 #[tokio::test]
 async fn a_hundred_captures_arrive_and_a_hundred_and_one_are_refused() {
     let accepted = World::new(Some(&uploads(&names(100))));
@@ -332,7 +346,7 @@ async fn a_hundred_captures_arrive_and_a_hundred_and_one_are_refused() {
     assert_eq!(refused.cards(), before);
 }
 
-// spec: delivery-captures.gate/provider-without-uploads
+// spec: delivery-captures/gate/provider-without-uploads [unit]
 #[tokio::test]
 async fn names_without_images_make_the_card_hold_the_files_in_the_attached_order() {
     let world = World::new(Some("Seen in Alondra: home-en-light.png, home-es-dark.png"));
@@ -342,7 +356,7 @@ async fn names_without_images_make_the_card_hold_the_files_in_the_attached_order
     assert_eq!(world.stored_attachments("delivery"), ["home-es-dark.png", "home-en-light.png"]);
 }
 
-// spec: delivery-captures.gate/description-unreadable
+// spec: delivery-captures/gate/description-unreadable [unit]
 #[tokio::test]
 async fn a_provider_that_does_not_answer_refuses_the_delivery_on_arrival_and_stores_no_card() {
     let world = World::new(None);
@@ -351,7 +365,7 @@ async fn a_provider_that_does_not_answer_refuses_the_delivery_on_arrival_and_sto
     assert_eq!(world.cards(), before);
 }
 
-// spec: delivery-captures.gate/reads-once
+// spec: delivery-captures/gate/reads-once [unit]
 #[tokio::test]
 async fn the_description_is_read_once_and_drawing_the_card_asks_the_provider_for_nothing() {
     use alondra_views::{Client, RenderContext, Transport, build, live::LiveSnapshot, text::Lang};

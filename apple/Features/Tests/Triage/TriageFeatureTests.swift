@@ -468,17 +468,17 @@ final class TriageFeatureTests: XCTestCase {
     }
 
     @MainActor
-    func testAQueueThatNeverArrivesBecomesAnErrorWithRetry() async throws {
+    func testAQueueThatHasNotArrivedKeepsLoadingWithoutAScreenClock() async throws {
         let clock = TestClock()
         let store = store(FeedStub(), clock: clock)
         store.dependencies.viewsClient.observe = { _ in AsyncThrowingStream { _ in } }
 
         await store.send(.task)
         XCTAssertNil(store.state.loadError)
-        await clock.advance(by: TriageFeature.loadDeadline)
+        await clock.advance(by: .seconds(120))
         await store.skipReceivedActions()
 
-        XCTAssertNotNil(store.state.loadError)
+        XCTAssertNil(store.state.loadError)
         await store.send(.disappeared)
     }
 
@@ -816,8 +816,10 @@ final class TriageFeatureTests: XCTestCase {
     @MainActor
     func testAnAnswerTheMacNeverConfirmsLeavesAtOnceAndOnlyComesBackWithAToastAfterTheTimeout() async throws {
         let clock = TestClock<Duration>()
+        let connection = ConnectionStub()
         let gate = Gate()
         let store = gated(try fullFeed(), clock: clock, gate: gate)
+        store.dependencies.viewsClient.connection = { connection.stream() }
         await store.send(.task)
         await store.skipReceivedActions()
 
@@ -831,11 +833,11 @@ final class TriageFeatureTests: XCTestCase {
         await store.send(.screen(.loaded(try Fixtures.home(queue: queue, version: "vq-later"))))
         XCTAssertFalse(store.state.orderedIDs.contains(ids.question), "not even a newer queue brings it back while it travels")
 
-        await clock.advance(by: Optimistic.confirmationTimeout - TriageFeature.stampDuration - .milliseconds(1))
+        connection.set(.connecting)
         await store.skipReceivedActions(strict: false)
         XCTAssertFalse(store.state.orderedIDs.contains(ids.question), "nothing until the timeout")
 
-        await clock.advance(by: .milliseconds(1))
+        connection.set(.unreachable(.macNotAnswering))
         await store.receive(\.answerOverdue, ids.question)
         await store.receive(\.delegate.answerNotConfirmed)
         XCTAssertEqual(store.state.currentID, ids.question, "the unconfirmed card waits again, in front")
@@ -876,6 +878,7 @@ final class TriageFeatureTests: XCTestCase {
     @MainActor
     func testAnAnswerThatNeverLeavesThePhoneStillLeavesAtOnceAndComesBackAfterTheTimeout() async throws {
         let clock = TestClock<Duration>()
+        let connection = ConnectionStub()
         let gate = Gate()
         let feed = try fullFeed()
         let store = gated(feed, clock: clock, gate: gate)
@@ -883,6 +886,7 @@ final class TriageFeatureTests: XCTestCase {
             await gate.wait()
             return request
         }
+        store.dependencies.viewsClient.connection = { connection.stream() }
         await store.send(.task)
         await store.skipReceivedActions()
 
@@ -893,7 +897,7 @@ final class TriageFeatureTests: XCTestCase {
         await store.skipReceivedActions()
         XCTAssertFalse(store.state.orderedIDs.contains(ids.question), "it leaves before it is even prepared")
 
-        await clock.advance(by: Optimistic.confirmationTimeout)
+        connection.set(.unreachable(.macNotAnswering))
         await store.receive(\.delegate.answerNotConfirmed)
         XCTAssertEqual(store.state.currentID, ids.question)
         XCTAssertTrue(feed.requests.isEmpty, "nothing reached the Mac")
@@ -902,17 +906,19 @@ final class TriageFeatureTests: XCTestCase {
     @MainActor
     func testAnAnswerFromItsOwnScreenTheMacNeverConfirmsComesBackWithAToastAfterTheTimeout() async throws {
         let clock = TestClock<Duration>()
+        let connection = ConnectionStub()
         let store = store(try fullFeed(), clock: clock)
+        store.dependencies.viewsClient.connection = { connection.stream() }
         await store.send(.task)
         await store.skipReceivedActions()
         let request = ActionRequest(commandId: "c-1", dataEpoch: try XCTUnwrap(store.state.screen.document).dataEpoch, client: .ios, lang: "en", actionId: "accept:x@1")
 
         await store.send(.handedOff(request, cardID: ids.delivery))
         XCTAssertFalse(store.state.orderedIDs.contains(ids.delivery), "it leaves at once")
-        await clock.advance(by: Optimistic.confirmationTimeout - .milliseconds(1))
+        connection.set(.connecting)
         XCTAssertFalse(store.state.orderedIDs.contains(ids.delivery))
 
-        await clock.advance(by: .milliseconds(1))
+        connection.set(.unreachable(.macNotAnswering))
         await store.receive(\.answerOverdue, ids.delivery)
         await store.receive(\.delegate.answerNotConfirmed)
         XCTAssertEqual(store.state.currentID, ids.delivery)
@@ -947,6 +953,7 @@ final class TriageFeatureTests: XCTestCase {
     func testCardsWhoseAnswerIsStillOnItsWayStayOutAfterARelaunch() async throws {
         let undelivered = AsyncStream<Set<String>>.makeStream()
         let clock = TestClock<Duration>()
+        let connection = ConnectionStub()
         let store = TestStore(initialState: TriageFeature.State()) { TriageFeature() } withDependencies: {
             $0.continuousClock = clock
             $0.viewsClient.observe = try! fullFeed().observe
@@ -954,12 +961,13 @@ final class TriageFeatureTests: XCTestCase {
         }
         store.exhaustivity = .off
         undelivered.continuation.yield([ids.question])
+        store.dependencies.viewsClient.connection = { connection.stream() }
         await store.send(.task)
         await store.receive(\.undeliveredChanged)
         await store.skipReceivedActions()
         XCTAssertEqual(store.state.orderedIDs, [ids.information, ids.delivery, ids.pullRequest])
 
-        await clock.advance(by: Optimistic.confirmationTimeout)
+        connection.set(.unreachable(.macNotAnswering))
         await store.receive(\.answerOverdue, ids.question)
         await store.receive(\.delegate.answerNotConfirmed)
         XCTAssertEqual(store.state.currentID, ids.question, "still not delivered after the timeout: it waits again")

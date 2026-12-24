@@ -1,6 +1,8 @@
+// implements: branch-update
 //! Brings a task's branch up to date with its base with git's own merge machinery when every file
 //! in conflict is derived. The update is built in git's objects with a private index; no reference
 //! moves and no file of the worktree changes until it is pushed with a lease on the head read.
+use alondra_domain_model::specs::engine::Format;
 use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
 use alondra_domain_model::BranchUpdate;
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
@@ -10,7 +12,8 @@ use alondra_engine_ports::branch_refresh::{
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
+use alondra_foundation::outside::Command;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -30,7 +33,15 @@ impl BranchRefresher for GitBranchRefresher {
 
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String> {
         let root = request.worktree.as_path();
-        at_head(root, &request.head)?;
+        let restacked = !request.merged_below.is_empty();
+        if restacked {
+            // The worktree stays where it was: its commits were published, so they do not count as
+            // work no remote has. Kept before the push, so that a stop in between loses nothing.
+            let kept = format!("refs/remotes/alondra-replaced/{}", request.head);
+            git(root, &["update-ref", &kept, &request.head])?;
+        } else {
+            at_head(root, &request.head)?;
+        }
         let lease = format!("--force-with-lease=refs/heads/{}:{}", request.head_ref, request.head);
         let target = format!("{}:refs/heads/{}", refresh.new_head, request.head_ref);
         let pushed = run_git(root, &["push", "--quiet", "--no-verify", &lease, REMOTE, &target], &[], NETWORK_LIMIT)?;
@@ -39,6 +50,9 @@ impl BranchRefresher for GitBranchRefresher {
                 Ok(Some(now)) if now != request.head => BRANCH_MOVED.to_owned(),
                 _ => failure("push", &pushed),
             });
+        }
+        if restacked {
+            return Ok(());
         }
         git(root, &["reset", "--quiet", "--keep", &refresh.new_head]).map(|_| ())
     }
@@ -49,6 +63,13 @@ impl BranchRefresher for GitBranchRefresher {
             Ok((SpecMode::Off, _)) => return Ok(vec![]),
             Ok(_) => {}
             Err(problem) => return Err(problem.located()),
+        }
+        if specs::read_by_probata(&*files) {
+            let read = crate::spec_worktree::GitSpecWorktrees.probata(worktree, commit, None).map_err(|unread| unread.to_string())?;
+            if !read.problems.is_empty() {
+                return Err(read.problems_text());
+            }
+            return Ok(read.owed().into_iter().map(|item| item.subject).collect());
         }
         let project = specs::engine::load(&*files).map_err(|problems| {
             problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect::<Vec<_>>().join("; ")
@@ -63,49 +84,134 @@ impl BranchRefresher for GitBranchRefresher {
 
 fn plan(request: &RefreshRequest) -> Result<Planned, String> {
     let root = request.worktree.as_path();
+    if !request.merged_below.is_empty() {
+        return restack(root, request);
+    }
     if let Err(reason) = at_head(root, &request.head) {
         return Ok(Planned::Unavailable(reason));
     }
-    let tracking = format!("refs/remotes/{REMOTE}/{}", request.base);
-    let fetched = run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, &format!("+refs/heads/{}:{tracking}", request.base)], &[], NETWORK_LIMIT)?;
-    if !fetched.success {
-        return Err(failure("fetch", &fetched));
-    }
-    let base_tip = sha(root, &tracking)?;
+    let base_tip = fetch_tip(root, &request.base)?;
     if ancestor(root, &base_tip, &request.head)? {
         return Ok(Planned::Unavailable(format!("the branch already holds {}", request.base)));
     }
     let derived = Derived::at(root, &base_tip)?;
     let mut taken = BTreeSet::new();
-    let new_head = match request.method {
-        BranchUpdate::Merge => {
-            let merged = merge(root, None, &request.head, &base_tip)?;
-            let tree = match resolve(root, &merged, &base_tip, &derived, &mut taken)? {
-                Ok(tree) => tree,
-                Err(conflicted) => return Ok(Planned::NotDerived { conflicted }),
-            };
-            let message = format!("Merge {} into {}", request.base, request.head_ref);
-            line(&git(root, &["commit-tree", &tree, "-p", &request.head, "-p", &base_tip, "-m", &message])?)
-        }
-        BranchUpdate::Rebase => {
-            let mut onto = base_tip.clone();
-            let commits = git(root, &["rev-list", "--reverse", "--topo-order", "--no-merges", &format!("{base_tip}..{}", request.head)])?;
-            for commit in String::from_utf8_lossy(&commits).lines().filter(|line| !line.is_empty()) {
-                let parent = format!("{commit}^");
-                let merged = merge(root, Some(&parent), &onto, commit)?;
-                let tree = match resolve(root, &merged, &onto, &derived, &mut taken)? {
-                    Ok(tree) => tree,
-                    Err(conflicted) => return Ok(Planned::NotDerived { conflicted }),
-                };
-                if tree == line(&git(root, &["rev-parse", &format!("{onto}^{{tree}}")])?) {
-                    continue;
-                }
-                onto = replay(root, commit, &tree, &onto)?;
-            }
-            onto
-        }
+    let merges = !git(root, &["rev-list", "--merges", "--max-count=1", &format!("{base_tip}..{}", request.head)])?.is_empty();
+    let replayable = request.method == BranchUpdate::Rebase && !merges;
+    let outcome = if replayable { rebase(root, request, &base_tip, &derived, &mut taken)? } else { merge_in(root, request, &base_tip, &derived, &mut taken)? };
+    let new_head = match outcome {
+        Ok(new_head) => new_head,
+        Err(conflicted) => return Ok(Planned::NotDerived { conflicted }),
     };
     Ok(Planned::Ready(Refresh { new_head, base_tip, taken: taken.into_iter().collect() }))
+}
+
+/// The branch again from the tip of the base with only the commits that no merged pull request below
+/// holds. A branch with merge commits of its own becomes one commit of the same change, so that no
+/// resolution made in them is lost.
+fn restack(root: &Path, request: &RefreshRequest) -> Result<Planned, String> {
+    let base_tip = fetch_tip(root, &request.base)?;
+    fetch_tip(root, &request.head_ref)?;
+    let head = sha(root, &request.head)?;
+    if ancestor(root, &base_tip, &head)? {
+        return Ok(Planned::NotStacked);
+    }
+    let mut below = vec![];
+    let mut fork: Option<String> = None;
+    for merged in &request.merged_below {
+        if sha(root, merged).is_err() {
+            run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, merged], &[], NETWORK_LIMIT)?;
+        }
+        if sha(root, merged).is_err() {
+            continue;
+        }
+        let shared = run_git(root, &["merge-base", &head, merged], &[], LOCAL_LIMIT)?;
+        let shared = line(&shared.stdout);
+        if shared.is_empty() || ancestor(root, &shared, &base_tip)? {
+            continue;
+        }
+        below.push(format!("^{merged}"));
+        if match &fork {
+            Some(fork) => ancestor(root, fork, &shared)?,
+            None => true,
+        } {
+            fork = Some(shared);
+        }
+    }
+    let Some(fork) = fork else { return Ok(Planned::NotStacked) };
+    let not_base = format!("^{base_tip}");
+    let own = |filter: &str| {
+        let mut args = vec!["rev-list", "--reverse", "--topo-order", filter, head.as_str(), not_base.as_str()];
+        args.extend(below.iter().map(String::as_str));
+        git(root, &args).map(|listed| String::from_utf8_lossy(&listed).lines().map(str::to_owned).collect::<Vec<_>>())
+    };
+    let derived = Derived::at(root, &base_tip)?;
+    let mut taken = BTreeSet::new();
+    let outcome = if own("--merges")?.is_empty() {
+        replay_all(root, &own("--no-merges")?, &base_tip, &derived, &mut taken)?
+    } else {
+        let merged = merge(root, Some(&fork), &base_tip, &head)?.with(derived.ledger_apart(root, &fork, &base_tip, &head)?);
+        let task = TaskChange { from: &fork, to: &head };
+        match resolve(root, &merged, &base_tip, &task, &derived, &mut taken)? {
+            Ok(tree) => Ok(replay(root, &head, &tree, &base_tip)?),
+            Err(conflicted) => Err(conflicted),
+        }
+    };
+    Ok(match outcome {
+        Ok(new_head) if new_head == base_tip => Planned::Unavailable("the branch holds no commit of its own".into()),
+        Ok(new_head) => Planned::Ready(Refresh { new_head, base_tip, taken: taken.into_iter().collect() }),
+        Err(conflicted) => Planned::NotDerived { conflicted },
+    })
+}
+
+/// The tip of `branch` on the remote, fetched.
+fn fetch_tip(root: &Path, branch: &str) -> Result<String, String> {
+    let tracking = format!("refs/remotes/{REMOTE}/{branch}");
+    let fetched = run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, &format!("+refs/heads/{branch}:{tracking}")], &[], NETWORK_LIMIT)?;
+    if !fetched.success {
+        return Err(failure("fetch", &fetched));
+    }
+    sha(root, &tracking)
+}
+
+/// A merge commit holds the hand-made resolutions of earlier conflicts with the base, which
+/// replaying the other commits one by one would lose and conflict on again, so a branch that merged
+/// its base is brought up to date with a merge whatever the setting.
+fn merge_in(root: &Path, request: &RefreshRequest, base_tip: &str, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
+    let fork = line(&git(root, &["merge-base", &request.head, base_tip])?);
+    let merged = merge(root, None, &request.head, base_tip)?.with(derived.ledger_apart(root, &fork, &request.head, base_tip)?);
+    let task = TaskChange { from: &fork, to: &request.head };
+    let tree = match resolve(root, &merged, base_tip, &task, derived, taken)? {
+        Ok(tree) => tree,
+        Err(conflicted) => return Ok(Err(conflicted)),
+    };
+    let message = format!("Merge {} into {}", request.base, request.head_ref);
+    Ok(Ok(line(&git(root, &["commit-tree", &tree, "-p", &request.head, "-p", base_tip, "-m", &message])?)))
+}
+
+fn rebase(root: &Path, request: &RefreshRequest, base_tip: &str, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
+    let commits = git(root, &["rev-list", "--reverse", "--topo-order", &format!("{base_tip}..{}", request.head)])?;
+    let commits: Vec<String> = String::from_utf8_lossy(&commits).lines().map(str::to_owned).collect();
+    replay_all(root, &commits, base_tip, derived, taken)
+}
+
+/// Each of `commits` again, one on top of the other, from `base_tip`.
+fn replay_all(root: &Path, commits: &[String], base_tip: &str, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
+    let mut onto = base_tip.to_owned();
+    for commit in commits {
+        let parent = format!("{commit}^");
+        let merged = merge(root, Some(&parent), &onto, commit)?.with(derived.ledger_apart(root, &parent, &onto, commit)?);
+        let task = TaskChange { from: &parent, to: commit };
+        let tree = match resolve(root, &merged, &onto, &task, derived, taken)? {
+            Ok(tree) => tree,
+            Err(conflicted) => return Ok(Err(conflicted)),
+        };
+        if tree == line(&git(root, &["rev-parse", &format!("{onto}^{{tree}}")])?) {
+            continue;
+        }
+        onto = replay(root, commit, &tree, &onto)?;
+    }
+    Ok(Ok(onto))
 }
 
 /// The worktree is clean and checked out at `head`.
@@ -127,6 +233,13 @@ struct Merged {
     conflicted: Vec<String>,
 }
 
+impl Merged {
+    fn with(self, more: BTreeSet<String>) -> Self {
+        let conflicted: BTreeSet<String> = self.conflicted.into_iter().chain(more).collect();
+        Self { tree: self.tree, conflicted: conflicted.into_iter().collect() }
+    }
+}
+
 fn merge(root: &Path, base: Option<&str>, ours: &str, theirs: &str) -> Result<Merged, String> {
     let merge_base = base.map(|base| format!("--merge-base={base}"));
     let mut args = vec!["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages"];
@@ -142,9 +255,23 @@ fn merge(root: &Path, base: Option<&str>, ours: &str, theirs: &str) -> Result<Me
     Ok(Merged { tree, conflicted: conflicted.into_iter().collect() })
 }
 
-/// The merged tree with every conflicted path as `side` has it, or the paths in conflict that are
-/// not derived.
-fn resolve(root: &Path, merged: &Merged, side: &str, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
+/// What the task itself changed: the commits from `from` to `to`.
+struct TaskChange<'a> {
+    from: &'a str,
+    to: &'a str,
+}
+
+impl TaskChange<'_> {
+    fn deleted(&self, root: &Path, path: &str) -> Result<bool, String> {
+        let existed = !git(root, &["ls-tree", "-z", self.from, "--", path])?.is_empty();
+        let exists = !git(root, &["ls-tree", "-z", self.to, "--", path])?.is_empty();
+        Ok(existed && !exists)
+    }
+}
+
+/// The merged tree with every conflicted path as `side` has it, except what the task deleted, which
+/// stays deleted, or the paths in conflict that are not derived.
+fn resolve(root: &Path, merged: &Merged, side: &str, task: &TaskChange, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
     if merged.conflicted.is_empty() {
         return Ok(Ok(merged.tree.clone()));
     }
@@ -155,21 +282,32 @@ fn resolve(root: &Path, merged: &Merged, side: &str, derived: &Derived, taken: &
     }
     let index = line(&git(root, &["rev-parse", "--path-format=absolute", "--git-path", "alondra-refresh-index"])?);
     let _ = std::fs::remove_file(&index);
-    let result = rewrite(root, &index, merged, side);
+    let result = rewrite(root, &index, merged, side, task, derived);
     let _ = std::fs::remove_file(&index);
     taken.extend(merged.conflicted.iter().cloned());
     result.map(Ok)
 }
 
-fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str) -> Result<String, String> {
+/// Every conflicted path as `side` has it, except what the task deleted, which stays deleted, and
+/// the ledger entries of a project that joins them, when the engine can read both versions, which
+/// become their join.
+fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str, task: &TaskChange, derived: &Derived) -> Result<String, String> {
     let env = [("GIT_INDEX_FILE", index)];
     with_env(root, &["read-tree", &merged.tree], &env)?;
     for path in &merged.conflicted {
+        if task.deleted(root, path)? {
+            with_env(root, &["update-index", "--force-remove", "--", path], &env)?;
+            continue;
+        }
         let entry = git(root, &["ls-tree", "-z", side, "--", path])?;
         let entry = String::from_utf8_lossy(&entry);
         match entry.split_once('\t').map(|(meta, _)| meta.split(' ').collect::<Vec<_>>()) {
             Some(meta) if meta.len() == 3 => {
-                let info = format!("{},{},{path}", meta[0], meta[2]);
+                let object = match derived.joins && derived.ledger(path) {
+                    true => joined_blob(root, index, path, task.to, side)?.unwrap_or_else(|| meta[2].to_owned()),
+                    false => meta[2].to_owned(),
+                };
+                let info = format!("{},{object},{path}", meta[0]);
                 with_env(root, &["update-index", "--add", "--cacheinfo", &info], &env)?;
             }
             _ => {
@@ -178,6 +316,22 @@ fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str) -> Result<Stri
         }
     }
     Ok(line(&with_env(root, &["write-tree"], &env)?))
+}
+
+/// The object of the ledger entry at `path` that the engine joins out of the task's version (first)
+/// and the base's, or `None` when either is missing or the engine cannot read it.
+fn joined_blob(root: &Path, index: &str, path: &str, task: &str, base: &str) -> Result<Option<String>, String> {
+    let version = |revision: &str| -> Result<Option<Vec<u8>>, String> {
+        let run = run_git(root, &["cat-file", "blob", &format!("{revision}:{path}")], &[], LOCAL_LIMIT)?;
+        Ok(run.success.then_some(run.stdout))
+    };
+    let (Some(ours), Some(theirs)) = (version(task)?, version(base)?) else { return Ok(None) };
+    let Ok(joined) = specs::engine::join_entries(path, Format::Two, &ours, &theirs) else { return Ok(None) };
+    let staged = format!("{index}.joined");
+    std::fs::write(&staged, joined).map_err(|error| format!("the joined entry could not be written: {error}"))?;
+    let written = with_env(root, &["hash-object", "-w", "--no-filters", "--", &staged], &[]);
+    let _ = std::fs::remove_file(&staged);
+    written.map(|object| Some(line(&object)))
 }
 
 /// `commit` again with `tree` on top of `parent`, with its author, date and message.
@@ -192,25 +346,42 @@ fn replay(root: &Path, commit: &str, tree: &str, parent: &str) -> Result<String,
 }
 
 /// Which paths are derived, as the base commit says: the spec ledger of its project, and what its
-/// `.gitattributes` marks with the attribute. Only the base's files count.
+/// `.gitattributes` marks with the attribute. Only the base's files count. Only an entry of format 2
+/// holds the fingerprints of two versions, so only such a project joins them.
 struct Derived {
     base: String,
     ledger: Option<String>,
+    joins: bool,
 }
 
 impl Derived {
     fn at(root: &Path, base: &str) -> Result<Self, String> {
         let settings = run_git(root, &["show", &format!("{base}:{SETTINGS_PATH}")], &[], LOCAL_LIMIT)?;
         let files = Settings(settings.success.then_some(settings.stdout));
+        let joins = specs::engine::read_settings(files.0.as_deref()).is_ok_and(|settings| settings.format == Format::Two);
         let ledger = match specs::mode(&files) {
             Ok((SpecMode::Off, _)) | Err(_) => None,
+            Ok(_) if specs::read_by_probata(&files) => None,
             Ok((_, dirs)) => Some(format!("{}/ledger/", dirs.specs.trim_end_matches('/'))),
         };
-        Ok(Self { base: base.to_owned(), ledger })
+        Ok(Self { base: base.to_owned(), ledger, joins })
     }
 
     fn ledger(&self, path: &str) -> bool {
         self.ledger.as_deref().is_some_and(|ledger| path.starts_with(ledger))
+    }
+
+    /// The ledger entries `ours` and `theirs` both changed from `fork`, each its own way. Git joins
+    /// two versions of an entry line by line and can leave a fingerprint twice in it, or more than
+    /// the engine keeps, so they count as in conflict even when git merged them.
+    fn ledger_apart(&self, root: &Path, fork: &str, ours: &str, theirs: &str) -> Result<BTreeSet<String>, String> {
+        let Some(ledger) = self.ledger.as_deref() else { return Ok(BTreeSet::new()) };
+        let changed = |from: &str, to: &str| -> Result<BTreeSet<String>, String> {
+            let listed = git(root, &["diff", "--no-renames", "--name-only", "-z", from, to, "--", ledger])?;
+            Ok(listed.split(|byte| *byte == 0).filter(|field| !field.is_empty()).map(|field| String::from_utf8_lossy(field).into_owned()).collect())
+        };
+        let (by_ours, by_theirs, apart) = (changed(fork, ours)?, changed(fork, theirs)?, changed(ours, theirs)?);
+        Ok(by_ours.intersection(&by_theirs).filter(|path| apart.contains(*path)).cloned().collect())
     }
 
     fn attributed(&self, root: &Path, paths: &[String]) -> Result<BTreeSet<String>, String> {
@@ -272,17 +443,17 @@ fn git_within(root: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, St
 }
 
 /// How a git command ended: whether it succeeded, its exit code, and what it printed.
-struct GitRun {
-    success: bool,
-    code: Option<i32>,
-    stdout: Vec<u8>,
-    stderr: Vec<u8>,
+pub(crate) struct GitRun {
+    pub(crate) success: bool,
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: Vec<u8>,
+    pub(crate) stderr: Vec<u8>,
 }
 
 /// Runs git at `dir` with `envs` added and replacement objects, grafts and the cached commit graph
 /// ignored, killed when it has not finished within `limit`; a command that ran and failed is a
 /// `GitRun`, not an error.
-fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) -> Result<GitRun, String> {
+pub(crate) fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) -> Result<GitRun, String> {
     let mut child = Command::new("git").arg("-C").arg(dir).args(["-c", "core.commitGraph=false"]).args(args)
         .env("GIT_NO_REPLACE_OBJECTS", "1").env("GIT_GRAFT_FILE", "/dev/null").envs(envs.iter().copied())
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
@@ -312,7 +483,7 @@ fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) ->
     Ok(GitRun { success: status.success(), code: status.code(), stdout: stdout.join().unwrap_or_default(), stderr: stderr.join().unwrap_or_default() })
 }
 
-fn failure(command: &str, run: &GitRun) -> String {
+pub(crate) fn failure(command: &str, run: &GitRun) -> String {
     format!("git {command} failed: {}", String::from_utf8_lossy(&run.stderr).trim())
 }
 

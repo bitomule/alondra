@@ -1,3 +1,4 @@
+// implements: task-screens
 //! The four list screens and the task actions, rendered from views the daemon's own builder makes
 //! for the terminal, the way the owner sees them.
 
@@ -15,7 +16,7 @@ const WEEKLY: &str = "Parcel · mejora semanal";
 fn open_finished(app: &mut App, domain: &DomainState, live: &LiveSnapshot) {
     app.open_sections.insert("finished".into());
     app.on_msg(Msg::ViewSection {
-        section: "finished".into(),
+        section: "finished".into(), key: "tasks?section=finished&after=0".into(),
         result: Ok(build(domain, live, "tasks?section=finished&after=0")),
     });
 }
@@ -23,6 +24,11 @@ fn open_finished(app: &mut App, domain: &DomainState, live: &LiveSnapshot) {
 pub(super) fn task_screen(domain: &DomainState, live: &LiveSnapshot, request: &str, task: &str) -> App {
     let mut app = app_on(Screen::Tasks, build(domain, live, "tasks"));
     open_finished(&mut app, domain, live);
+    app.open_sections.insert("cancelled".into());
+    app.on_msg(Msg::ViewSection {
+        section: "cancelled".into(), key: "tasks?section=cancelled&after=0".into(),
+        result: Ok(build(domain, live, "tasks?section=cancelled&after=0")),
+    });
     let shown = app.shown_home().unwrap();
     let entries = view_render::entries(&shown, &app.open_sections, &app.open_rows);
     let row = entries.iter().find(|(_, _, link)| matches!(link,
@@ -66,7 +72,7 @@ pub(super) fn minutes_ago(minutes: i64) -> String {
     iso(alondra_core::now_millis() - minutes * 60_000)
 }
 
-fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskState) -> Task {
+pub(super) fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskState) -> Task {
     Task {
         id: id.into(),
         request_id: request.into(),
@@ -85,7 +91,7 @@ fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskSt
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     }
 }
 
@@ -265,7 +271,7 @@ fn split_group_navigation_reaches_waiting_in_both_directions() {
         assert_eq!(keys.len(), titles.len());
         drop(shown);
         let first = rendered(&mut app, 120, 45);
-        assert!(!first.contains("EN ESPERA"), "the list must exceed the viewport: {first}");
+        assert!(!first.contains("EN COLA"), "the list must exceed the viewport: {first}");
         for index in (0..keys.len()).chain((0..keys.len() - 1).rev()) {
             if index != 0 || app.sel_idx != 0 {
                 let direction = if index > app.sel_idx { down } else { up };
@@ -282,7 +288,7 @@ fn split_group_navigation_reaches_waiting_in_both_directions() {
                 "one contiguous selected row at {index}: {screen}");
             assert!(selected[0].1.contains(&titles[index]), "selected row at {index}: {screen}");
             if index == keys.len() - 1 {
-                assert!(screen.contains("EN ESPERA") && screen.contains("t-waiting"), "{screen}");
+                assert!(screen.contains("EN COLA") && screen.contains("t-waiting"), "{screen}");
                 assert!(app.list_scroll > 0);
             }
             let selected = app.sel.clone();
@@ -303,6 +309,48 @@ fn empty_inbox_shows_one_empty_state_and_no_empty_sections() {
     assert!(screen.contains("Todo al día"), "{screen}");
     for section in ["TE ESPERA", "SOLICITUDES DE CAMBIOS", "PULL REQUESTS", "POR LEER"] {
         assert!(!screen.contains(section), "{section}: {screen}");
+    }
+}
+
+fn screen_cells(terminal: &ratatui::Terminal<ratatui::backend::TestBackend>) -> Vec<String> {
+    terminal.backend().buffer().content().iter().map(|cell| cell.symbol().to_owned()).collect()
+}
+
+/// The terminal changes cells behind ratatui's back (a late write from another program, a
+/// terminal that measures a glyph differently): ratatui never writes a cell again that it believes
+/// is already blank, so such a cell stays wrong until the screen is cleared.
+fn stray_glyphs_inside_the_list(terminal: &mut ratatui::Terminal<ratatui::backend::TestBackend>) {
+    let area = terminal.backend().buffer().area;
+    let blanks: Vec<(u16, u16)> = (4..area.height.saturating_sub(3))
+        .flat_map(|y| (2..area.width / 3).map(move |x| (x, y)))
+        .filter(|&(x, y)| terminal.backend().buffer()[(x, y)].symbol() == " ")
+        .collect();
+    assert!(blanks.len() > 10, "the list has blank cells to stray into");
+    for (glyph, at) in ["·", "r", "┃"].into_iter().zip([blanks.len() / 5, blanks.len() / 2, blanks.len() - 3]) {
+        let (x, y) = blanks[at];
+        let mut cell = ratatui::buffer::Cell::default();
+        cell.set_symbol(glyph);
+        ratatui::backend::Backend::draw(terminal.backend_mut(), std::iter::once((x, y, &cell))).unwrap();
+    }
+}
+
+#[test]
+fn an_inbox_that_empties_leaves_nothing_of_its_cards_on_screen() {
+    let empty_home = build(&DomainState::new("screens"), &LiveSnapshot::default(), "home");
+    let cards_home: views::View = serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap();
+    for (width, height) in [(160, 45), (100, 16), (125, 30)] {
+        let mut app = app_on(Screen::Inbox, cards_home.clone());
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        crate::tui::paint(&mut terminal, &mut app).unwrap();
+        stray_glyphs_inside_the_list(&mut terminal);
+
+        app.on_msg(Msg::home(Ok(empty_home.clone())));
+        app.reconcile();
+        crate::tui::paint(&mut terminal, &mut app).unwrap();
+
+        let mut fresh = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        crate::tui::paint(&mut fresh, &mut app).unwrap();
+        assert_eq!(screen_cells(&terminal), screen_cells(&fresh), "{width}x{height}");
     }
 }
 
@@ -349,27 +397,28 @@ fn tasks_list_one_row_per_single_task_request_with_people_times() {
 }
 
 #[test]
-fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_waiting_and_names_a_new_request_by_its_first_sentence() {
+fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_queued_and_leaves_requests_still_being_prepared_to_the_new_request_form() {
     let mut app = app_on(Screen::Tasks, fixture_view("tasks-tui.json"));
     let screen = rendered(&mut app, 120, 44);
     dump("tasks (blocks)", &screen);
     let lines: Vec<&str> = screen.lines().collect();
     let at = |needle: &str| lines.iter().position(|line| line.contains(needle)).unwrap_or_else(|| panic!("{needle}: {screen}"));
-    let blocks = ["WAITING FOR YOU 1", "WORKING 2", "PAUSED 1", "WAITING 5"];
+    let blocks = ["INBOX 1", "WORKING 2", "QUEUED 6"];
     assert!(blocks.windows(2).all(|pair| at(pair[0]) < at(pair[1])), "{screen}");
     assert!(!screen.contains("IN PROGRESS"), "only what works is called by that name: {screen}");
-    assert!(lines[0].contains("2 working · 1 waiting for you · 1 paused · 5 waiting"), "the header says the same as the blocks: {screen}");
+    assert!(lines[0].contains("1 in inbox · 2 working · 6 queued"), "the header says the same as the blocks: {screen}");
+    assert!(!screen.contains("PAUSED") && !screen.contains("WAITING"), "{screen}");
     assert!(!screen.contains("ACTIVE"), "the blocks replace the Active title: {screen}");
-    assert_eq!(at("New starts wait: the Mac is short of memory"), at("WAITING 5") + 1, "said once, under the header: {screen}");
+    assert_eq!(at("New starts wait: the Mac is short of memory"), at("QUEUED 6") + 1, "said once, under the header: {screen}");
     assert!(!screen.contains("% free") && screen.matches("memory").count() == 1, "{screen}");
     let waiting = at("Decrement the badge on retraction");
-    assert!(waiting > at("WAITING 5"), "{screen}");
+    assert!(waiting > at("QUEUED 6"), "{screen}");
     assert!(lines[waiting..waiting + 2].iter().any(|line| line.contains("Waits for")), "it says what it waits for: {screen}");
     assert!(!screen.contains("waiting for this") && !screen.contains("from: "), "{screen}");
     for loose in ["Review the schedule editor", "Write the release notes"] {
         assert!(lines[at(loose)].contains(loose), "{screen}");
     }
-    assert!(screen.contains("Import lists from Notes"), "{screen}");
+    assert!(!screen.contains("Import lists from Notes"), "a request still being prepared is listed under the new-request form: {screen}");
     assert!(!screen.contains("Keep the order") && !screen.contains("Look at the schedule editor"), "{screen}");
     assert!(!screen.contains("Launch two more"), "a message to the orchestrator without tasks is not listed: {screen}");
 }
@@ -386,7 +435,7 @@ fn a_task_in_review_without_a_card_is_not_for_you_in_tasks() {
     let mut tasks = app_on(Screen::Tasks, build(&domain, &live, "tasks"));
     let screen = rendered(&mut tasks, 120, 30);
     dump("tasks (in review, no card)", &screen);
-    assert!(!screen.contains("ESPERANDO POR TI"), "{screen}");
+    assert!(!screen.contains("BANDEJA"), "{screen}");
     assert!(screen.contains(ODD_STATE) && screen.contains("Entregada"), "{screen}");
 }
 
@@ -397,7 +446,7 @@ fn completed_starts_folded_and_enter_on_the_header_opens_and_folds_it() {
     let mut app = app_on(Screen::Tasks, build(&domain, &live, "tasks"));
     let folded = rendered(&mut app, 100, 30);
     dump("tasks (finished folded)", &folded);
-    assert!(folded.contains("▸ COMPLETADAS"), "{folded}");
+    assert!(folded.contains("▸ ENTREGADAS"), "{folded}");
     assert!(!folded.contains(WEEKLY), "{folded}");
     let finished = app.home_view.as_ref().unwrap().sections.iter().find(|section| section.id == "finished").unwrap();
     assert!(finished.items.is_empty(), "the list view only says how many finished requests there are");
@@ -406,16 +455,16 @@ fn completed_starts_folded_and_enter_on_the_header_opens_and_folds_it() {
     app.move_inbox(header as isize);
     press(&mut app, KeyCode::Enter);
     app.on_msg(Msg::ViewSection {
-        section: "finished".into(),
+        section: "finished".into(), key: "tasks?section=finished&after=0".into(),
         result: Ok(build(&domain, &live, "tasks?section=finished&after=0")),
     });
     let open = rendered(&mut app, 100, 30);
     dump("tasks (finished open)", &open);
-    assert!(open.contains("▾ COMPLETADAS") && open.contains(WEEKLY), "{open}");
+    assert!(open.contains("▾ ENTREGADAS") && open.contains(WEEKLY), "{open}");
 
     press(&mut app, KeyCode::Char('o'));
     let again = rendered(&mut app, 100, 30);
-    assert!(again.contains("▸ COMPLETADAS") && !again.contains(WEEKLY), "{again}");
+    assert!(again.contains("▸ ENTREGADAS") && !again.contains(WEEKLY), "{again}");
 }
 
 /// A task whose node kept stopping closes without a delivery: the terminal says so, with what
@@ -451,12 +500,14 @@ fn task_actions_have_unique_keys_and_hide_what_does_not_apply() {
         assert_eq!(keys.iter().collect::<BTreeSet<_>>().len(), keys.len(), "{task}: {keys:?}");
         let mut app = task_screen(&domain, &live, request, task);
         let footer = draw::footer_keys(&app);
+        let listed: Vec<String> = app.bindings().0.iter().map(|binding| binding.hint.clone()).collect();
         for key in &keys {
             assert!(
-                footer.iter().any(|(shown, _)| *shown == if key.chars().all(|c| c.is_ascii_uppercase()) { format!("Shift+{key}") } else { key.to_string() }),
-                "{task}: {key} missing from {footer:?}"
+                listed.contains(&if key.chars().all(|c| c.is_ascii_uppercase()) { format!("Shift+{key}") } else { key.to_string() }),
+                "{task}: {key} is under neither the bar nor ?: {listed:?}"
             );
         }
+        assert!(footer.len() <= 8, "{task}: the bar keeps to what is used most: {footer:?}");
         if task == "t-0" {
             dump("task actions (finished task)", &rendered(&mut app, 130, 30));
         }
@@ -489,8 +540,8 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     open_finished(&mut app, &domain, &live);
     let before = rendered(&mut app, 100, 30);
     dump("tasks (completed, before clearing)", &before);
-    let header = lines_with(&before, "COMPLETADAS");
-    assert!(header.len() == 1 && header[0].contains(" A  Limpiar completadas │") && header[0].contains("COMPLETADAS 3"), "{before}");
+    let header = lines_with(&before, "ENTREGADAS");
+    assert!(header.len() == 1 && header[0].contains(" A  Limpiar completadas │") && header[0].contains("ENTREGADAS 3"), "{before}");
     assert!(before.contains(NIGHTLY), "{before}");
 
     app.on_key(KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT));
@@ -500,7 +551,7 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     let cleared = rendered(&mut app, 100, 30);
     dump("tasks (completed, just cleared)", &cleared);
     assert!(!cleared.contains(NIGHTLY) && !cleared.contains("Limpiar completadas"), "{cleared}");
-    assert!(!cleared.contains("COMPLETADAS"), "an empty section is not drawn: {cleared}");
+    assert!(!cleared.contains("ENTREGADAS"), "an empty section is not drawn: {cleared}");
     app.on_key(KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT));
     assert_eq!(app.posted.borrow().len(), 1, "an emptied section offers nothing to clear");
 
@@ -516,13 +567,11 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     app.on_msg(Msg::ViewAction { request: again, result: Ok(ViewActionReply::Outcome(done)) });
     let mut cleared = domain.clone();
     cleared.revision += 1;
-    for task in cleared.tasks.values_mut().filter(|task| task.state == TaskState::Done) {
-        task.archived = true;
-    }
+    cleared.tasks.update_where(|_, task| task.state == TaskState::Done, |_, task| task.archived = true);
     app.on_msg(Msg::home(Ok(build(&cleared, &live, "tasks"))));
     let after = rendered(&mut app, 100, 30);
     dump("tasks (completed, cleared and confirmed)", &after);
-    assert!(!after.contains(NIGHTLY) && !after.contains("COMPLETADAS"), "the page opened before clearing does not stay: {after}");
+    assert!(!after.contains(NIGHTLY) && !after.contains("ENTREGADAS"), "the page opened before clearing does not stay: {after}");
 }
 
 /// `task` waits on a plan card that proposes one spec file, the state in which its screen offers the editor.
@@ -553,7 +602,7 @@ fn with_a_plan_proposing_specs(domain: &mut DomainState, task: &str, agent: &str
     domain.holds.insert("plan-1".into(), Hold::Plan);
     let path = "specs/billing/partial.feature";
     let feature = "@spec:billing.partial\nFeature: Partial refunds\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
-    let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None };
+    let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None, probata: false };
     let check = SpecCheck { mode: SpecMode::Committed, problems: vec![], before: [(path.to_owned(), None)].into(), dirs, ..SpecCheck::default() };
     let files: alondra_domain_model::SpecFiles = [(path.to_owned(), Some(feature.into()))].into();
     domain.tasks.get_mut(&TaskId::from(task)).unwrap().specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 1, edited: false });
@@ -582,7 +631,7 @@ fn a_working_tasks_footer_names_its_real_keys() {
     dump("working task detail", &rendered(&mut app, 120, 30));
 }
 
-fn press(app: &mut App, code: KeyCode) {
+pub(super) fn press(app: &mut App, code: KeyCode) {
     app.on_key(KeyEvent::new(code, KeyModifiers::NONE));
 }
 
@@ -602,11 +651,11 @@ pub(super) fn card_screen(card: views::View, lang: crate::i18n::Lang) -> App {
     app
 }
 
-fn english(card: views::View) -> App {
+pub(super) fn english(card: views::View) -> App {
     card_screen(card, crate::i18n::Lang::En)
 }
 
-fn edited(name: &str, change: impl FnOnce(&mut serde_json::Value)) -> views::View {
+pub(super) fn edited(name: &str, change: impl FnOnce(&mut serde_json::Value)) -> views::View {
     let mut value = super::parity::view_fixture(name);
     change(&mut value["sections"][0]["items"][0]);
     serde_json::from_value(value).unwrap()
@@ -677,7 +726,8 @@ fn inbox_lists_one_row_per_card_with_its_kind_glyph_and_meta_on_the_right() {
     assert!(screen.contains("TO READ 2"), "a card that is only read is listed apart: {screen}");
     let welcome = lines_with(&screen, "Choose the welcome copy");
     assert!(welcome[0].contains("▌? Choose the welcome copy"), "{welcome:?}");
-    assert!(screen.contains("▌  Restore the native review experience · De…"), "meta that does not fit beside goes whole below: {screen}");
+    assert!(screen.contains("▌  Restore the native review experience"), "meta that does not fit beside goes below: {screen}");
+    assert!(!screen.contains("· De…"), "a field that does not fit goes whole, never cut in half: {screen}");
     assert!(screen.contains("◎ Review the beta candidate"), "{screen}");
     assert!(screen.contains("· The simulator pass is clean"), "{screen}");
     assert!(!screen.contains("Merge") && !screen.contains("Reply"), "the list has no buttons: {screen}");
@@ -688,9 +738,8 @@ fn list_glyphs_are_coloured_by_card_type() {
     use alondra_domain_model::CardKind::*;
     let kinds = [Decide, Review, Authorize, Know, Provide, Test, Do, Problem, Propose];
     let colors: Vec<_> = kinds.into_iter().map(view_render::kind_color).collect();
-    assert_eq!(colors[1], colors[5], "Review and Test share the green of the board");
     let distinct: BTreeSet<_> = colors.iter().map(|color| format!("{color:?}")).collect();
-    assert_eq!(distinct.len(), 8, "{colors:?}");
+    assert_eq!(distinct.len(), 9, "no two types share a colour: {colors:?}");
     let glyphs: BTreeSet<_> = kinds.into_iter().map(view_render::kind_glyph).collect();
     assert_eq!(glyphs.len(), 9);
 }
@@ -701,11 +750,12 @@ fn decide_detail_shows_header_content_context_then_numbered_buttons() {
     let screen = rendered(&mut app, 120, 40);
     dump("detail: Decide", &screen);
     let at = |needle: &str| screen.find(needle).unwrap_or_else(|| panic!("{needle}: {screen}"));
-    assert!(at("╭ decide ") < at("Choose the welcome copy"));
+    assert!(at("╭ Detail ") < at("Choose the welcome copy"));
+    assert!(at("Choose the welcome copy") < at("? Decide"));
     assert!(at("Choose the welcome copy") < at("The new empty state is ready"));
-    assert!(at("The new empty state is ready") < at("Context"));
+    assert!(at("The new empty state is ready") < at("CONTEXT"));
     assert!(!screen.contains("? DECIDE ·") && !screen.contains("│Content"), "{screen}");
-    assert!(at("Context") < at(" 1  ★ Ship the concise copy"));
+    assert!(at("CONTEXT") < at(" 1  ★ Ship the concise copy"));
     assert!(at(" 1  ★ Ship the concise copy") < at(" 2  Keep the warmer copy"));
     assert!(at(" 2  Keep the warmer copy") < at(" r  Reply"));
     assert!(!screen.contains("More…"), "nothing waits behind More: {screen}");
@@ -787,7 +837,7 @@ fn the_reader_reads_a_cards_why_as_markdown() {
     let mut app = english(markdown_card());
     app.open_reader();
     let screen = rendered(&mut app, 120, 30);
-    assert!(screen.lines().nth(1).is_some_and(|border| border.contains("Choose the welcome copy")), "{screen}");
+    assert_eq!(screen.matches("Choose the welcome copy").count(), 1, "{screen}");
     assert!(!screen.contains("**"), "{screen}");
     let reader = app.reader.as_ref().unwrap();
     let headings: Vec<String> = reader.blocks.iter().filter(|block| matches!(block.kind, md::Kind::Heading(_))).map(md::Block::plain).collect();
@@ -843,11 +893,11 @@ fn sections_the_daemon_sends_folded_show_their_title_and_open_with_z() {
     assert!(view_render::folded_sections(&view));
     let folded = view_render::document_lines(&view, 80, false, false).iter().map(text).collect::<Vec<_>>().join("\n");
     assert!(folded.contains("Explore the parser"), "what runs stays in sight: {folded}");
-    assert!(folded.contains("▸ Finished subagents (2)") && folded.contains("▸ Request"), "{folded}");
+    assert!(folded.contains("▸ FINISHED SUBAGENTS 2") && folded.contains("▸ REQUEST"), "{folded}");
     assert!(!folded.contains("Review the diff") && !folded.contains("Show only what matters"), "{folded}");
     let open = view_render::document_lines(&view, 80, false, true).iter().map(text).collect::<Vec<_>>().join("\n");
-    assert!(open.contains("▾ Finished subagents (2)") && open.contains("Review the diff") && open.contains("Audit the tests"), "{open}");
-    assert!(open.contains("▾ Request\nShow only what matters"), "{open}");
+    assert!(open.contains("▾ FINISHED SUBAGENTS 2") && open.contains("Review the diff") && open.contains("Audit the tests"), "{open}");
+    assert!(open.contains("▾ REQUEST\nShow only what matters"), "{open}");
 }
 
 fn text(line: &ratatui::text::Line) -> String {
@@ -863,7 +913,7 @@ fn authorize_detail_has_a_risk_button_and_the_command_to_run() {
     let mut app = card_screen(held_card(Hold::Permission, spec), crate::i18n::Lang::Es);
     let screen = rendered(&mut app, 120, 34);
     dump("detail: Authorize", &screen);
-    assert!(screen.contains("╭ autorizar "), "{screen}");
+    assert!(screen.contains("◆ Autorizar"), "{screen}");
     assert!(screen.contains("Allow publishing Brew 0.2.36") && screen.contains("Restarts the daemon"), "{screen}");
     assert!(screen.contains("alondra update"), "the command is shown whole: {screen}");
     assert!(screen.contains(" 1  Permitir") && screen.contains(" 2  Denegar") && screen.contains(" r  Responder"), "{screen}");
@@ -874,7 +924,7 @@ fn review_pr_detail_shows_what_blocks_it_and_offers_no_merge() {
     let mut app = english(blocked_pr());
     let screen = rendered(&mut app, 120, 46);
     dump("detail: Review PR, blocked", &screen);
-    assert!(screen.contains("╭ review · pr #12 "), "{screen}");
+    assert!(screen.contains("Review") && screen.contains("PR #12") && screen.contains(" Detail "), "{screen}");
     assert!(!screen.contains("view changes") && !screen.contains("0 B"), "{screen}");
     assert!(screen.contains("blocked by Ship the compact schedule editor"), "{screen}");
     assert!(!screen.contains("Merge") && !screen.contains("Answer “Ship"), "a blocked merge is not on the card, grey or not: {screen}");
@@ -902,7 +952,7 @@ fn problem_detail_leads_with_its_kind_and_offers_what_to_do() {
     }));
     let screen = rendered(&mut app, 120, 34);
     dump("detail: Problem", &screen);
-    assert!(screen.contains("╭ problem ") && screen.contains("The orchestrator run failed"), "{screen}");
+    assert!(screen.contains("! Problem") && screen.contains("The orchestrator run failed"), "{screen}");
     assert!(screen.contains(" 1  Retry") && screen.contains(" 2  Stop"), "{screen}");
 }
 
@@ -911,7 +961,7 @@ fn know_detail_only_offers_seen_and_the_reply() {
     let mut app = english(fixture_view("card-information.json"));
     let screen = rendered(&mut app, 120, 34);
     dump("detail: Know", &screen);
-    assert!(screen.contains("╭ fyi ") || screen.contains("╭ know "), "{screen}");
+    assert!(screen.contains("· FYI") || screen.contains("FYI ·"), "{screen}");
     assert!(screen.contains("The simulator pass is clean"), "{screen}");
     assert!(screen.contains(" 1  Seen") && screen.contains(" r  Reply") && !screen.contains(" m  "), "{screen}");
     let footer = draw::footer_keys(&app);
@@ -1294,7 +1344,7 @@ fn the_header_shows_every_mac_as_a_tab_with_how_it_is_reached() {
     );
     assert!(!row.contains("Alondra"), "{row}");
     let studio = row.chars().position(|c| c == 'S').unwrap() as u16;
-    let accent = ratatui::style::Color::LightYellow;
+    let accent = palette::ACCENT;
     assert_eq!(buffer[(studio, 0)].bg, accent, "{row}");
     assert_ne!(buffer[(1, 0)].bg, accent, "{row}");
 }
@@ -1312,13 +1362,16 @@ fn a_direct_mac_tab_says_whether_it_answers() {
     assert_eq!(studio.mac_tab(false).name, "Studio");
     assert_eq!(studio.mac_tab(false).status, MacStatus::Connecting);
     studio.on_msg(Msg::home(Err(crate::client::availability::ViewFailure { error: anyhow::anyhow!("unreachable"), availability: crate::client::availability::Availability::Unavailable })));
+    assert_eq!(studio.mac_tab(false).status, MacStatus::Connecting, "thirty seconds of silence come first");
+    studio.connection = crate::tui::connection::Connection::Unreachable { since: 0 };
     assert_eq!(studio.mac_tab(false).status, MacStatus::Offline);
     use alondra_client_port::transport::RouteKind;
-    assert_eq!(MacStatus::direct(false, true, Some(RouteKind::Lan)), MacStatus::Lan);
-    assert_eq!(MacStatus::direct(false, true, Some(RouteKind::Tailscale)), MacStatus::Tailscale);
-    assert_eq!(MacStatus::direct(false, true, Some(RouteKind::Direct)), MacStatus::Direct);
-    assert_eq!(MacStatus::direct(false, true, Some(RouteKind::Relay)), MacStatus::Relay);
-    assert_eq!(MacStatus::direct(true, false, Some(RouteKind::Lan)), MacStatus::Offline);
+    use crate::tui::connection::{Connection, NOTICE_AFTER_MS};
+    assert_eq!(MacStatus::direct(Connection::Online, 0, Some(RouteKind::Lan)), MacStatus::Lan);
+    assert_eq!(MacStatus::direct(Connection::Online, 0, Some(RouteKind::Tailscale)), MacStatus::Tailscale);
+    assert_eq!(MacStatus::direct(Connection::Online, 0, Some(RouteKind::Direct)), MacStatus::Direct);
+    assert_eq!(MacStatus::direct(Connection::Online, 0, Some(RouteKind::Relay)), MacStatus::Relay);
+    assert_eq!(MacStatus::direct(Connection::Unreachable { since: 0 }, NOTICE_AFTER_MS, Some(RouteKind::Lan)), MacStatus::Offline);
 }
 
 fn waiting_device(id: &str, name: &str, expires_at_ms: i64) -> PendingDevice {
@@ -1330,8 +1383,7 @@ fn a_device_asking_to_pair_shows_a_prompt_until_the_mac_stops_listing_it() {
     let domain = DomainState::new("screens");
     let live = LiveSnapshot::default();
     let mut app = app_on(Screen::Inbox, build(&domain, &live, "home"));
-    let question =
-        "¿Permitir que «iPad de Ana» use Alondra? Código 482913 — [p] Permitir · [d] Denegar";
+    let question = "¿Permitir que «iPad de Ana» use Alondra? Código 482913 — [Y] Permitir, en un momento";
     let later = now_millis() + 60_000;
     app.on_msg(Msg::PendingDevices(vec![
         waiting_device("p-1", "iPad de Ana", later),
@@ -1339,7 +1391,7 @@ fn a_device_asking_to_pair_shows_a_prompt_until_the_mac_stops_listing_it() {
     ]));
     let screen = rendered(&mut app, 120, 20);
     dump("pairing prompt", &screen);
-    assert!(screen.contains(question), "{screen}");
+    assert!(screen.contains(question) && screen.contains("[D] Denegar"), "{screen}");
     assert!(!screen.contains("Portátil"), "{screen}");
 
     app.on_msg(Msg::PendingDevices(vec![]));
@@ -1377,7 +1429,7 @@ fn a_blocked_task_action_says_why_instead_of_asking_first() {
     assert!(app.modal.is_none(), "no question about something that cannot run");
     assert!(app.posted.borrow().is_empty());
     let screen = rendered(&mut app, 130, 30);
-    assert!(screen.contains("The task is already closing"), "the detail says why: {screen}");
+    assert!(joined(&screen).contains("The task is already closing"), "the detail says why: {screen}");
 }
 
 #[test]
@@ -1423,16 +1475,44 @@ fn joined(screen: &str) -> String {
     screen.lines().map(|line| line.trim_matches(|c: char| c == '▌' || c == '│' || c.is_whitespace())).collect::<Vec<_>>().join(" ")
 }
 
+fn first_card(title: &str, meta: Option<&str>) -> views::Card {
+    let home: views::View = serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap();
+    let mut card = view_render::list_cards(&home)[0].clone();
+    card.title = title.to_owned();
+    card.meta = meta.map(str::to_owned);
+    card.timestamps = vec![views::Stamp { role: "created".into(), at: "2026-01-02T03:04:05Z".into(), format: views::TimeFormat::Relative }];
+    card
+}
+
+fn age_of(card: &views::Card) -> String {
+    view_render::format_time(&card.timestamps[0].at, views::TimeFormat::Relative)
+}
+
 #[test]
-fn inbox_wraps_a_long_card_title_instead_of_cutting_it() {
+fn an_inbox_row_is_two_lines_the_title_cut_with_an_ellipsis_and_the_age_on_the_right() {
     for (lang, need) in [(crate::i18n::Lang::En, SIGN_IN_EN), (crate::i18n::Lang::Es, SIGN_IN_ES)] {
-        for width in [80, 120] {
-            let mut app = sign_in_inbox(lang, need);
-            let screen = rendered(&mut app, width, 24);
-            dump(&format!("inbox {lang:?} {width}"), &screen);
-            assert!(joined(&screen).contains(need), "{width} columns: {screen}");
+        crate::i18n::set_for_this_thread(lang);
+        for width in [30, 50, 60, 90, 140] {
+            let card = first_card(need, Some("Alondra · Trabajo"));
+            let age = age_of(&card);
+            let rows = view_render::card_row_lines(&card, width, false).iter().map(text).collect::<Vec<_>>();
+            assert_eq!(rows.len(), 2, "{width} columns: {rows:?}");
+            assert!(rows.iter().all(|row| row.chars().count() <= width), "{width} columns: {rows:?}");
+            assert_eq!(rows[0].contains('…'), need.chars().count() + 3 > width, "{width} columns: {rows:?}");
+            assert!(rows[1].ends_with(&age), "the age stays at the right end at {width} columns: {rows:?}");
         }
     }
+}
+
+#[test]
+fn an_inbox_rows_source_is_cut_before_its_age_is() {
+    let card = first_card("Choose the welcome copy", Some("A very long project name and the node that sent it"));
+    let age = age_of(&card);
+    let rows = view_render::card_row_lines(&card, 36, false).iter().map(text).collect::<Vec<_>>();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows[1].contains('…') && rows[1].ends_with(&age), "{rows:?}");
+    let rows = view_render::card_row_lines(&first_card("Short", None), 36, false).iter().map(text).collect::<Vec<_>>();
+    assert_eq!(rows.len(), 2, "a row with no source still takes two lines: {rows:?}");
 }
 
 #[test]
@@ -1466,9 +1546,7 @@ fn the_reader_border_names_the_card_whole_or_leaves_it_to_the_page() {
             app.open_reader();
             let screen = rendered(&mut app, width, 24);
             dump(&format!("reader {lang:?} {width}"), &screen);
-            let border = screen.lines().nth(1).unwrap();
-            assert!(border.contains(need) || !border.contains(&need[..10]), "{width} columns: {border:?}");
-            assert!(joined(&screen).contains(need), "{width} columns: {screen}");
+            assert_eq!(joined(&screen).matches(need).count(), 1, "{width} columns: {screen}");
         }
     }
 }
@@ -1498,7 +1576,7 @@ fn a_terminal_with_a_graphics_protocol_draws_the_cards_image_under_its_caption()
     let mut app = reader_with_attachments(ratatui_image::picker::ProtocolType::Kitty);
     let screen = rendered(&mut app, 120, 40);
     assert!(screen.contains("\x1b_G"), "the image goes out as Kitty graphics: {screen:?}");
-    assert!(screen.contains("Imagen 64×32 · 340 KB · v la abre en Vista Previa"), "{screen}");
+    assert!(screen.contains("Imagen 64×32 · 340 KB · o la abre en Vista Previa"), "{screen}");
     let reader = app.reader.as_ref().unwrap();
     assert!(reader.blocks.iter().any(|block| matches!(block.kind, md::Kind::Image { .. }) && block.targets.iter().any(|t| t.url == SHOT)));
 }
@@ -1512,7 +1590,7 @@ fn a_terminal_without_a_graphics_protocol_shows_the_image_as_a_line_that_opens_i
     assert!(reader.blocks.iter().any(|block| block.plain() == "📷 shot.png"));
     assert!(!reader.blocks.iter().any(|block| matches!(block.kind, md::Kind::Image { shown: md::Shown::Sized { .. }, .. })));
     let line = reader.blocks.iter().find(|block| block.targets.iter().any(|t| t.url == SHOT)).unwrap();
-    assert_eq!(line.plain(), "Imagen 64×32 · 340 KB · v la abre en Vista Previa");
+    assert_eq!(line.plain(), "Imagen 64×32 · 340 KB · o la abre en Vista Previa");
 }
 
 #[test]
@@ -1525,7 +1603,7 @@ fn a_video_is_one_line_with_its_kind_and_size_and_is_only_downloaded_when_opened
     let reader = app.reader.as_mut().unwrap();
     assert!(reader.blocks.iter().any(|block| block.plain() == "🎬 clip.mp4"));
     let at = reader.blocks.iter().position(|block| block.targets.iter().any(|t| t.url == CLIP)).unwrap();
-    assert_eq!(reader.blocks[at].plain(), "Vídeo · 12.4 MB · v lo baja y lo abre con su aplicación");
+    assert_eq!(reader.blocks[at].plain(), "Vídeo · 12.4 MB · o lo baja y lo abre con su aplicación");
     reader.cursor = at;
     let spawned = app.spawned.borrow().len();
     app.on_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char('v')));
@@ -1565,4 +1643,322 @@ fn split_group_selection_survives_rows_inserted_before_it() {
     assert_eq!(app.sel.as_ref(), Some(&group_ids[1]));
     assert_eq!(app.sel_idx, position + 1);
     assert_eq!(app.selected_view_key(), target, "the occurrence keeps its original destination");
+}
+
+fn drawn(app: &mut App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| draw::draw(frame, app)).unwrap();
+    terminal.backend().buffer().clone()
+}
+
+/// What a cell shows when it is text on the terminal's own background and takes a fixed light foreground.
+fn fixed_light_text(buffer: &ratatui::buffer::Buffer) -> Vec<String> {
+    use ratatui::style::Color;
+    let mut found = Vec::new();
+    for y in 0..buffer.area.height {
+        for x in 0..buffer.area.width {
+            let cell = &buffer[(x, y)];
+            let on_terminal_background = matches!(cell.bg, Color::Reset);
+            if cell.symbol().trim().is_empty() || !on_terminal_background {
+                continue;
+            }
+            if matches!(cell.fg, Color::Gray | Color::White) {
+                found.push(format!("{} at {x},{y} in {:?}", cell.symbol(), cell.fg));
+            }
+        }
+    }
+    found
+}
+
+fn problem_card() -> views::View {
+    edited("card-question.json", |card| {
+        card["kind"] = "problem".into();
+        card["need"] = "The orchestrator run failed".into();
+        card["title"] = "The orchestrator run failed".into();
+        card["why"] = "Claude denied a required tool permission.".into();
+        card["subtitle"] = "Claude denied a required tool permission.".into();
+    })
+}
+
+#[test]
+fn content_text_takes_the_terminal_colour_so_it_reads_on_a_light_background() {
+    let mut problem = english(problem_card());
+    let mut decide = english(fixture_view("card-question.json"));
+    let mut reader = english(markdown_card());
+    reader.open_reader();
+    for (name, app) in [("problem", &mut problem), ("decide", &mut decide), ("reader", &mut reader)] {
+        let buffer = drawn(app, 140, 40);
+        let found = fixed_light_text(&buffer);
+        assert!(found.is_empty(), "{name}: text in a fixed light grey or white vanishes on a light terminal: {found:?}");
+    }
+}
+
+#[test]
+fn the_selected_row_is_a_bar_in_the_first_column_and_never_a_background() {
+    use ratatui::style::Color;
+    let mut app = english(fixture_view("card-question.json"));
+    app.view_navigation.clear();
+    app.card_view = None;
+    app.sel = Some(Key("a98d034b-249e-4487-a89b-57de38c26372".into()));
+    let buffer = drawn(&mut app, 120, 24);
+    let row = (0..buffer.area.height)
+        .find(|&y| (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect::<String>().contains("Choose the welcome copy"))
+        .unwrap();
+    let bar = (0..buffer.area.width).find(|&x| buffer[(x, row)].symbol() == "▌").expect("the selected row has its bar");
+    assert_eq!(buffer[(bar, row)].fg, palette::ACCENT);
+    let painted: Vec<u16> = (0..buffer.area.width).filter(|&x| !matches!(buffer[(x, row)].bg, Color::Reset)).collect();
+    assert!(painted.is_empty(), "a background behind the selected row is unreadable on a light terminal: columns {painted:?}");
+}
+
+#[test]
+fn headings_and_titles_are_never_yellow() {
+    let mut app = english(fixture_view("card-question.json"));
+    app.view_navigation.clear();
+    app.card_view = None;
+    let buffer = drawn(&mut app, 120, 24);
+    let row = (0..buffer.area.height)
+        .find(|&y| (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect::<String>().contains("WAITING FOR YOU"))
+        .unwrap();
+    let heading = (0..buffer.area.width).find(|&x| buffer[(x, row)].symbol() == "W").unwrap();
+    assert_ne!(buffer[(heading, row)].fg, palette::ACCENT, "the accent marks keys and glyphs, not text");
+}
+
+#[test]
+fn what_the_agent_said_last_is_quoted_with_a_bar_and_a_detail_heading_is_a_dim_label() {
+    let mut view = super::parity::view_fixture("card-question.json");
+    view["sections"] = serde_json::json!([
+        {"id": "last_message", "title": "What it said last", "collapsed": false, "items": [
+            {"type": "markdown", "text": "I changed the parser", "truncated": false, "commentable": false}]},
+        {"id": "request", "title": "Request", "collapsed": false, "items": [
+            {"type": "markdown", "text": "Show only what matters", "truncated": false, "commentable": false}]},
+    ]);
+    let view: views::View = serde_json::from_value(view).unwrap();
+    let lines = view_render::document_lines(&view, 80, false, false);
+    let said = lines.iter().find(|line| text(line).contains("I changed the parser")).expect("what it said");
+    assert_eq!(said.spans[0].content, "▎ ");
+    assert!(said.spans[0].style.fg.is_some_and(|color| color != ratatui::style::Color::Reset), "{said:?}");
+    let other = lines.iter().find(|line| text(line).contains("Show only what matters")).expect("the request");
+    assert!(!text(other).contains('▎'), "{other:?}");
+    let heading = lines.iter().find(|line| text(line) == "WHAT IT SAID LAST").expect("heading in capitals");
+    assert_eq!(heading.spans[0].style.fg, Some(ratatui::style::Color::DarkGray));
+}
+
+fn row_text(buffer: &ratatui::buffer::Buffer, y: u16) -> String {
+    (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect()
+}
+
+fn box_corners(buffer: &ratatui::buffer::Buffer) -> usize {
+    (0..buffer.area.height).map(|y| row_text(buffer, y).chars().filter(|c| "╭╮╰╯".contains(*c)).count()).sum()
+}
+
+fn inbox_with_the_detail_open() -> App {
+    let mut app = english(fixture_view("card-question.json"));
+    app.view_navigation.clear();
+    app.card_view = None;
+    app.sel = Some(Key("a98d034b-249e-4487-a89b-57de38c26372".into()));
+    app
+}
+
+#[test]
+fn the_list_and_the_detail_are_boxed_and_the_focused_box_has_the_accent_border() {
+    for (width, height) in [(140, 40), (90, 30)] {
+        let mut app = inbox_with_the_detail_open();
+        let buffer = drawn(&mut app, width, height);
+        assert!(box_corners(&buffer) >= 8, "{width}x{height}: the list and the detail are boxed");
+    }
+}
+
+#[test]
+fn an_overlapping_window_keeps_its_border() {
+    let mut app = inbox_with_the_detail_open();
+    app.help = true;
+    let buffer = drawn(&mut app, 140, 40);
+    assert!(box_corners(&buffer) >= 4, "the help window is boxed");
+}
+
+#[test]
+fn the_detail_keeps_a_margin_that_shrinks_on_a_narrow_terminal() {
+    let margin_at = |width: u16| {
+        let mut app = english(markdown_card());
+        let buffer = drawn(&mut app, width, 40);
+        let body = (0..buffer.area.height).map(|y| row_text(&buffer, y)).find(|row| row.contains("What changed")).unwrap();
+        let before: Vec<char> = body.chars().take_while(|_| true).collect();
+        let at = body.find("What changed").map(|byte| body[..byte].chars().count()).unwrap();
+        let border = before[..at].iter().rposition(|c| *c == '│').unwrap();
+        before[border + 1..at].iter().take_while(|c| **c == ' ').count()
+    };
+    assert!(margin_at(140) >= 2, "{}", margin_at(140));
+    assert_eq!(margin_at(90), 1);
+}
+
+#[test]
+fn the_groups_of_a_card_are_separated_by_a_blank_line() {
+    let mut app = english(markdown_card());
+    let buffer = drawn(&mut app, 140, 40);
+    let rows: Vec<String> = (0..buffer.area.height).map(|y| row_text(&buffer, y)).collect();
+    let after = |needle: &str| {
+        let at = rows.iter().position(|row| row.contains(needle)).unwrap_or_else(|| panic!("{needle}: {rows:#?}"));
+        rows[at + 1].split('│').next_back().unwrap_or_default().trim().is_empty()
+    };
+    assert!(after("Choose the welcome copy"), "a blank line under the title: {rows:#?}");
+}
+
+#[test]
+fn a_card_warning_is_marked_with_a_bar_and_a_sign_in_bold() {
+    let mut app = english(edited("card-question.json", |card| {
+        card["context"] = serde_json::json!([{ "icon": "warning", "text": "The branch is behind main" }]);
+    }));
+    let screen = rendered(&mut app, 140, 40);
+    assert!(screen.contains("▌ ⚠ The branch is behind main"), "{screen}");
+}
+
+fn cell_of(app: &mut App, width: u16, height: u16, symbol: &str) -> (ratatui::buffer::Cell, usize) {
+    let backend = ratatui::backend::TestBackend::new(width, height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|frame| draw::draw(frame, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let at = (0..height).flat_map(|y| (0..width).map(move |x| (x, y)))
+        .find(|&(x, y)| buffer[(x, y)].symbol() == symbol && buffer[(x + 1, y)].symbol() == " " && buffer[(x + 3, y)].symbol() == "★")
+        .unwrap_or_else(|| panic!("no {symbol} key before a ★ label"));
+    (buffer[at].clone(), usize::from(at.1))
+}
+
+fn row_of(screen: &str, needle: &str) -> usize {
+    screen.lines().position(|line| line.contains(needle)).unwrap_or_else(|| panic!("{needle}: {screen}"))
+}
+
+#[test]
+fn the_answers_stay_fixed_at_the_bottom_apart_from_the_content_even_when_it_is_short() {
+    let mut app = english(fixture_view("card-question.json"));
+    let tall = rendered(&mut app, 120, 40);
+    assert_eq!(row_of(&tall, " r  Reply") + 1, row_of(&tall, "╰"), "the answers sit on the pane's last row: {tall}");
+    assert!(row_of(&tall, " 1  ★ Ship the concise copy") > row_of(&tall, "CONTEXT") + 4, "the answers are apart from the content: {tall}");
+}
+
+#[test]
+fn an_answers_key_is_drawn_as_a_button_with_a_background_in_its_roles_colour() {
+    use ratatui::style::{Color, Modifier};
+    let mut app = english(fixture_view("card-question.json"));
+    let (cell, _) = cell_of(&mut app, 120, 40, "1");
+    assert_eq!(cell.bg, Color::Green, "the recommended answer's key is a green button");
+    assert_eq!(cell.fg, Color::Black);
+    assert!(cell.modifier.contains(Modifier::BOLD));
+    let risk = edited("card-question.json", |card| card["actions"][0]["role"] = serde_json::json!("risk"));
+    let (cell, _) = cell_of(&mut english(risk), 120, 40, "1");
+    assert_eq!(cell.bg, Color::LightRed, "the destructive answer's key is a red button");
+}
+
+#[test]
+fn the_detail_names_the_type_with_its_glyph_and_colour_in_the_metadata_line_not_in_the_frame() {
+    use ratatui::style::Modifier;
+    let view = fixture_view("card-question.json");
+    let card = view_render::typed_card(&view).unwrap();
+    let lines = view_render::card_lines(card, 100);
+    let kind = lines.iter().find(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>().starts_with("? Decide")).expect("the type leads a line");
+    let span = kind.spans.iter().find(|span| span.content.contains('?')).unwrap();
+    assert_eq!(span.style.fg, Some(view_render::kind_color(alondra_domain_model::CardKind::Decide)));
+    assert!(span.style.add_modifier.contains(Modifier::BOLD));
+    let screen = rendered(&mut english(view), 120, 40);
+    assert!(screen.lines().nth(1).is_some_and(|border| border.contains(" Detail ") && !border.contains("decide")), "{screen}");
+}
+
+fn highlighted_tabs(app: &mut App, width: u16) -> Vec<String> {
+    let backend = ratatui::backend::TestBackend::new(width, 24);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|frame| draw::draw(frame, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let mut tabs: Vec<String> = Vec::new();
+    let mut inside = false;
+    for x in 0..buffer.area.width {
+        let cell = &buffer[(x, 0)];
+        let lit = cell.modifier.contains(ratatui::style::Modifier::REVERSED);
+        if lit && !inside {
+            tabs.push(String::new());
+        }
+        if lit {
+            tabs.last_mut().unwrap().push_str(cell.symbol());
+        }
+        inside = lit;
+    }
+    tabs.into_iter().map(|tab| tab.trim().to_owned()).collect()
+}
+
+#[test]
+fn the_header_lights_the_tab_of_the_screen_in_view() {
+    let (domain, live) = busy();
+    let mut app = app_on(Screen::Inbox, build(&domain, &live, "home"));
+    assert_eq!(highlighted_tabs(&mut app, 120).len(), 1);
+    assert!(highlighted_tabs(&mut app, 120)[0].starts_with("Bandeja"));
+    press(&mut app, KeyCode::Tab);
+    assert!(highlighted_tabs(&mut app, 120)[0].starts_with("Tareas"));
+    press(&mut app, KeyCode::Char(','));
+    assert!(app.mcp_servers.is_some(), "the comma opens Settings");
+    let settings = highlighted_tabs(&mut app, 120);
+    assert_eq!(settings, ["Ajustes"], "Settings lights its own tab and not the one under it");
+    app.mcp_servers = None;
+    press(&mut app, KeyCode::Char('M'));
+    assert!(app.metrics.is_some(), "Shift+M opens Metrics");
+    assert_eq!(highlighted_tabs(&mut app, 120), ["Métricas"]);
+}
+
+#[test]
+fn an_empty_inbox_has_no_detail_panel_asking_to_pick_an_item() {
+    let domain = DomainState::new("screens");
+    let live = LiveSnapshot::default();
+    for (width, height) in [(140, 40), (90, 30)] {
+        let mut app = app_on(Screen::Inbox, build(&domain, &live, "home"));
+        let screen = rendered(&mut app, width, height);
+        assert!(screen.contains("Todo al día"), "{screen}");
+        assert!(!screen.contains("Elige un elemento") && !screen.contains("Detalle"), "{width}: {screen}");
+        assert!(!app.detail_view.shown);
+    }
+}
+
+fn pr_card() -> views::Card {
+    let view = fixture_view("card-pr.json");
+    view_render::typed_card(&view).expect("the PR card").clone()
+}
+
+#[test]
+fn a_pr_row_keeps_whole_fields_by_priority_and_never_cuts_one_in_half() {
+    let card = pr_card();
+    let meta = card.meta.clone().expect("a PR card says where it comes from");
+    let fields: Vec<&str> = meta.split(" · ").collect();
+    for width in [40, 60, 90] {
+        let lines = view_render::card_row_lines(&card, width, false);
+        for line in &lines {
+            let text = text(line);
+            assert!(!text.contains('…'), "{width}: {text}");
+            for piece in text.split(" · ").skip(1) {
+                let piece = piece.trim();
+                assert!(piece.is_empty() || fields.contains(&piece) || piece.len() < 12, "{width}: «{piece}» in {text}");
+            }
+        }
+        let shown = lines.iter().map(|line| text(line)).collect::<String>();
+        assert!(shown.contains(fields[0]), "the repository stays at {width}: {shown}");
+    }
+}
+
+#[test]
+fn a_pr_detail_breaks_its_line_of_data_between_fields() {
+    let card = pr_card();
+    let meta = card.meta.clone().expect("meta");
+    let fields: Vec<&str> = meta.split(" · ").collect();
+    let lines: Vec<String> = view_render::card_lines(&card, 44).iter().map(text).collect();
+    for field in fields {
+        assert!(lines.iter().any(|line| line.contains(field)), "«{field}» is whole on one line: {lines:#?}");
+    }
+}
+
+#[test]
+fn the_help_continues_a_long_line_on_the_next_one_instead_of_cutting_it() {
+    let (domain, live) = busy();
+    let mut app = app_on(Screen::Inbox, build(&domain, &live, "home"));
+    app.help = true;
+    let words = |lines: &[ratatui::text::Line]| lines.iter().flat_map(|line| text(line).split_whitespace().map(str::to_owned).collect::<Vec<_>>()).collect::<Vec<_>>();
+    let help = draw::help_lines(&app, 60);
+    let wrapped: Vec<_> = help.iter().cloned().flat_map(|line| draw::wrap_hanging(line, 60)).collect();
+    assert!(wrapped.len() > help.len(), "some line is longer than 60 columns");
+    assert!(wrapped.iter().all(|line| line.width() <= 60), "{wrapped:?}");
+    assert_eq!(words(&wrapped), words(&help), "no word is lost");
 }

@@ -80,7 +80,7 @@ async fn a_node_the_disk_paused_whose_journal_repeats_a_cursor_resumes_its_sessi
     assert!(restarted.admission().paused(&*restarted, &agent.0).is_none(), "the disk has room: the pause ended");
     assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "no card asks the user to try again: {:?}", open_card(&restarted, HOST_LOST_PREFIX).and_then(|card| card.card.content));
     assert!(restarted.owns_sdk_host(&agent), "a host took the execution over");
-    resumes(&slice, &restarted, &session, "Alondra held your next turn while the disk was nearly full. There is room again").await;
+    resumes(&slice, &restarted, &session, alondra_domain_model::DISK_ROOM_AGAIN).await;
 }
 
 #[cfg(not(feature = "real-hosts"))]

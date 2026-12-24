@@ -1,8 +1,9 @@
+// implements: stage-handover
 //! What a new execution of a task in stages starts from: a short packet for its role that names
 //! the files holding the approved plan, the task's record and, for a project that keeps its specs
 //! out of the repository, the approved specs. The packet is worked out from the domain's state and
 //! the task's folder its caller gives; the caller writes the files it names.
-use alondra_domain_model::{DomainState, ExecutionRole, SpecMode, Task};
+use alondra_domain_model::{DomainState, ExecutionRole, HandoverCause, SpecMode, Task};
 use alondra_domain_model::specs::SpecContent;
 
 /// The file of the task's folder that holds the approved plan.
@@ -62,7 +63,7 @@ pub fn stage_packet(state: &DomainState, task: &Task, role: ExecutionRole, workt
     let instructions = match role {
         ExecutionRole::Author => "You are the author of this task: plan it through plan mode, ask the user every decision first, and end your turn once the user approves the plan. Do not build it.",
         ExecutionRole::Implementer => "You are the implementer of this task. The user approved the plan named below, which another agent wrote: implement exactly that plan and its tests, validate them as the repository says, and deliver the result with present_result, marking every point of the plan done with its evidence. Do not plan again. When the plan does not cover something, ask the user with `ask` instead of deciding it.",
-        ExecutionRole::Validator => "You are the validator of this task: another agent implemented it, and you check it against its specs. Load the spec-validation skill first (read_skill spec-validation where the provider has no Skill tool) and follow it: run and judge every validation listed below, record each with record_validation, then either commit only the ledger, push and deliver with present_result, or send the work back with end_validation. Never change its code, tests, specs or plan.",
+        ExecutionRole::Validator => "You are the validator of this task: another agent implemented it, and you check it against its specs. Load the spec-validation skill first (read_skill spec-validation where the provider has no Skill tool) and follow it: run and judge every validation listed below, record the results of each spec or suite together in one call of record_validation with `results`, then either commit only the ledger, push and deliver with present_result, or send the work back with end_validation. Never change its code, tests, specs or plan.",
     };
     let mut lines = vec![
         format!("# Alondra task {}: {}", task.id, task.title),
@@ -89,7 +90,11 @@ pub fn stage_packet(state: &DomainState, task: &Task, role: ExecutionRole, workt
     if !specs.is_empty() {
         lines.extend([String::new(), specs]);
     }
-    let validation = validation_packet(state, task, role);
+    let validation = match (role, task.stages.handover.as_ref().map(|handover| &handover.cause)) {
+        (ExecutionRole::Implementer, Some(HandoverCause::WorkReturned)) => returned_packet(state, task),
+        (ExecutionRole::Validator, Some(HandoverCause::HeadMoved { round })) => format!("{}\n\n{}", moved_packet(task, *round), validation_packet(state, task, role)),
+        _ => validation_packet(state, task, role),
+    };
     if !validation.is_empty() {
         lines.extend([String::new(), validation]);
     }
@@ -141,7 +146,52 @@ pub fn spec_packet(task: &Task, role: ExecutionRole, folder: &str) -> String {
             _ => {}
         }
     }
+    let settled: Vec<String> = task.specs.amendments.iter().filter_map(|amendment| amendment_state(amendment, &approved.unwritten, role)).collect();
+    if !settled.is_empty() {
+        out.extend([String::new(), "## Where each change of the specs stands".to_owned(), String::new()]);
+        out.extend(settled);
+    }
     out.join("\n")
+}
+
+/// One line of where `amendment` stands, unless the sections above already say it for `role`.
+fn amendment_state(amendment: &alondra_domain_model::SpecAmendment, unwritten: &std::collections::BTreeSet<String>, role: ExecutionRole) -> Option<String> {
+    use alondra_domain_model::AmendmentState;
+    let said = amendment.words.as_deref().map(|words| format!(" The user wrote: «{words}».")).unwrap_or_default();
+    let paths = || amendment.files.keys().cloned().collect::<Vec<_>>().join(", ");
+    let state = match amendment.state {
+        AmendmentState::Requested if role == ExecutionRole::Author => return None,
+        AmendmentState::Proposed if role == ExecutionRole::Implementer => return None,
+        AmendmentState::Requested => "asked for, waiting for its draft; Alondra tells you what the user decides.".to_owned(),
+        AmendmentState::Proposed => "waits for the user; Alondra tells you what the user decides.".to_owned(),
+        AmendmentState::Approved if amendment.files.keys().any(|path| unwritten.contains(path)) =>
+            format!("approved by the user.{said} Alondra writes its files into the worktree ({}) and tells you to commit them.", paths()),
+        AmendmentState::Approved if amendment.files.is_empty() => format!("approved by the user.{said}"),
+        AmendmentState::Approved => format!("approved by the user.{said} Its files are in the worktree: {}.", paths()),
+        AmendmentState::Rejected => format!("rejected.{said} The approved specs stay as they are."),
+    };
+    Some(format!("- {} («{}»): {state}", amendment.id, amendment.reason))
+}
+
+/// What an implementer whose work came back does when a scenario asks for what a rule forbids,
+/// or fails in two rounds.
+const RULE_CLASH: &str = "When a scenario asks for something a rule of the repository forbids (a test that may not start a program, a layer a test may not reach), \
+    do not try another way: ask for a change of specs with request_spec_change, or ask the user with ask. \
+    A scenario a validator finds unmet in two rounds is the same case: ready_for_validation is then refused with repeated_failure \
+    until, after the later of those rounds, you ask for a change of specs the user decides or ask the user a question the user answers.";
+
+/// What an implementer does before it asks for validation again.
+const SUITES_FIRST: &str = "Before ready_for_validation, run `alondra spec run` without a component \
+    on the final commit you hand over, and commit the ledger entries it writes: ready_for_validation is refused while a suite holds no pass on that commit, \
+    and a suite that fails writes no entry.";
+
+/// The same when Probata reads the specs: its results live outside every branch.
+const TESTS_FIRST: &str = "Before ready_for_validation, run `alondra spec run` on the final commit you hand over: it runs every test without a pass and shares the results, \
+    so there is nothing to commit. ready_for_validation is refused while a test holds no pass on that commit.";
+
+/// Whether Probata reads the specs of `task`, as its approved specs or its validation say.
+fn by_probata(task: &Task) -> bool {
+    task.specs.approved.as_ref().is_some_and(|approved| approved.dirs.probata) || task.validation.by_probata()
 }
 
 /// What a new execution of a staged task is told of its validation: the validator, what its round
@@ -151,10 +201,16 @@ pub fn validation_packet(state: &DomainState, task: &Task, role: ExecutionRole) 
     use alondra_domain_model::{InteractionPayload, RoundState, ValidationState};
     use alondra_core::text::Lang;
     let Some(round) = task.validation.current() else { return String::new() };
+    let probata = by_probata(task);
+    let first = if probata { TESTS_FIRST } else { SUITES_FIRST };
     match role {
         ExecutionRole::Validator if round.state.open() => {
             let mut out = vec![format!("## Round {} of validation", round.number), String::new(),
-                format!("Validate commit {}: between it and the commit you deliver only the ledger may change. Alondra records the fingerprint of each validation from that commit itself.", round.head),
+                if probata {
+                    format!("Validate commit {} and deliver that same commit: Probata keeps the results outside every branch, so nothing is committed after validating. Keep your worktree at it with nothing left to commit: Alondra reads it there and records the fingerprint of each validation itself. Ask the user with ask and judges for each check of kind person.", round.head)
+                } else {
+                    format!("Validate commit {}: between it and the commit you deliver only the ledger may change. Alondra records the fingerprint of each validation from that commit itself.", round.head)
+                },
                 String::new(), "What the spec engine listed as not validated on it, and where each stands:".to_owned()];
             out.extend(round.items.iter().map(|item| format!("- {} · {} · {}{}", item.subject, item.kind.as_str(), item.state.as_str(),
                 item.reason.as_deref().map(|reason| format!(" ({reason})")).unwrap_or_default())));
@@ -165,17 +221,27 @@ pub fn validation_packet(state: &DomainState, task: &Task, role: ExecutionRole) 
         }
         ExecutionRole::Implementer if round.state == RoundState::Failed => {
             let failing = alondra_domain_model::spec_card::failing(&task.validation, round.number, Lang::En);
-            format!("## The validator sent your work back (round {})\n\nFix what it found, commit, and call ready_for_validation again; a new validator checks it. Never change a spec to make a check pass.\n\n{failing}", round.number)
+            let mut out = format!("## The validator sent your work back (round {})\n\nFix what it found, commit, and call ready_for_validation again; a new validator checks it. Never change a spec to make a check pass.\n\n{failing}", round.number);
+            for failure in state.repeated_failures(&task.id) {
+                out.push_str(&format!("\n\n## {subject} failed in rounds {rounds}\n\n\
+                    A validator found {subject} unmet in rounds {rounds}. ready_for_validation is refused until you ask for a change of specs with request_spec_change, \
+                    or ask the user with ask and get the answer: a third way of trying it would waste another round.", subject = failure.subject, rounds = failure.rounds_text()));
+            }
+            out.push_str(&format!("\n\n{RULE_CLASH}\n\n{first}"));
+            out
         }
         ExecutionRole::Implementer if round.state == RoundState::Blocked => {
             let findings = round.findings.as_deref().unwrap_or_default();
+            let not_met = alondra_domain_model::spec_card::failing(&task.validation, round.number, Lang::En);
+            let recorded = if round.returned { format!("What round {} validated", round.number) } else { format!("Every validation of round {} is met and", round.number) };
+            let not_run = if round.returned { format!("Two validators could not run all of round {n}; what they left unrun stays owed:\n\n{not_met}\n\n", n = round.number) } else { String::new() };
             format!("## The validator could not deliver validated work (round {n})\n\n\
-                Every validation of round {n} is met and stays recorded at its fingerprint. Its validator said this keeps the work from being delivered:\n\n{findings}\n\n\
+                {recorded} stays recorded at its fingerprint. Its validator said this keeps the work from being delivered:\n\n{findings}\n\n{not_run}\
                 Resolve what blocks the delivery, commit and push, then run alondra spec validate. When it lists something, call ready_for_validation: a new validator checks only that. \
-                When it lists nothing, deliver with present_result yourself.", n = round.number)
+                When it lists nothing, deliver with present_result yourself.\n\n{first}", n = round.number)
         }
         ExecutionRole::Implementer => {
-            let feedback = task.final_presentation.as_ref().or(state.interactions.values().filter(|i| i.scope == alondra_domain_model::Scope::Task { task_id: task.id.clone() }).filter(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })).map(|i| &i.id).last());
+            let feedback = task.final_presentation.as_ref().or(state.interactions.values().filter(|i| i.scope == alondra_domain_model::Scope::Task { task_id: task.id.clone() }).filter(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })).map(|i| &i.id).next_back());
             let said = feedback.and_then(|id| state.interactions.get(id)).and_then(|i| match &i.payload {
                 InteractionPayload::Delivery { feedback, .. } => feedback.last().map(|f| f.body.trim().to_owned()),
                 _ => None,
@@ -189,6 +255,53 @@ pub fn validation_packet(state: &DomainState, task: &Task, role: ExecutionRole) 
         }
         _ => String::new(),
     }
+}
+
+/// What an implementer started because delivered work came back is told: what came back, in the
+/// words of whoever sent it back, and how the work goes out again.
+pub fn returned_packet(state: &DomainState, task: &Task) -> String {
+    use alondra_domain_model::{Instruction, InteractionPayload, RoundState, Scope};
+    let delivery = task.final_presentation.as_ref().and_then(|id| state.interactions.get(id)).or_else(|| state.interactions.values()
+        .filter(|i| i.scope == Scope::Task { task_id: task.id.clone() } && matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. }))
+        .max_by_key(|i| i.revision));
+    let feedback = delivery.and_then(|i| match &i.payload {
+        InteractionPayload::Delivery { feedback, .. } => feedback.last(),
+        _ => None,
+    });
+    let what = match feedback {
+        Some(feedback) => {
+            let came = match (&feedback.merge_failure, feedback.instruction) {
+                (Some(failure), _) => format!("Alondra could not merge pull request #{}: {}.", failure.number, failure.reason),
+                (None, Instruction::Conflicts) => "Alondra found conflicts between the delivered pull request and its base branch.".to_owned(),
+                (None, _) => "The user asked for changes on the delivered work.".to_owned(),
+            };
+            let said = feedback.body.trim();
+            if said.is_empty() { came } else { format!("{came} What it said: «{said}»") }
+        }
+        None => "Delivered work came back.".to_owned(),
+    };
+    let validated = task.validation.current().is_some_and(|round| round.state == RoundState::Delivered);
+    let next = if validated {
+        "Do that work, commit, and call ready_for_validation again so a validator checks it before it reaches the user."
+    } else {
+        "Do that work, commit and push, and deliver it again with present_result, for a pull request with its new head. When the spec engine lists something on your new commit, call ready_for_validation instead."
+    };
+    format!("## Delivered work came back\n\nYou start a new session for this round; the conversation of the round before is not carried over. {what}\n\n{next}")
+}
+
+/// What a validator started because the pull request of the delivery validated in `round` moved is
+/// told: that delivery was withdrawn, and what of the new commit it validates.
+fn moved_packet(task: &Task, round: u32) -> String {
+    let head = task.validation.current().map(|current| current.head.as_str()).unwrap_or_default();
+    let (validated, but) = if by_probata(task) {
+        ("validate again only what it lists", "If that commit changed files by someone else's hand")
+    } else {
+        ("validate again only what it lists, commit only the ledger, push", "If that commit changed anything but the ledger")
+    };
+    format!("## The validated pull request moved\n\n\
+        The pull request delivered after round {round} received commit {head}, so that delivery was withdrawn and you validate that commit in a new session. \
+        Bring it into your worktree and run alondra spec validate: {validated}, and deliver again with present_result. \
+        {but}, end the round with end_validation instead, naming those files: the implementer takes them.")
 }
 
 /// The plan the user approved for the task, whoever wrote it.

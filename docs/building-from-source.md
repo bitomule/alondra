@@ -42,15 +42,14 @@ brew install bazelisk tmux gh jq
 ```
 
 Nothing else is installed by hand to build and test. Bazel downloads, checks against a pinned hash
-and keeps in its output base the two programs the tests need besides the toolchains, and the first
-Bazel command of a checkout puts them on `PATH` as launchers in `~/.local/bin` (keep it on `PATH`;
+and keeps in its output base the program the tests need besides the toolchains, and the first
+Bazel command of a checkout puts it on `PATH` as launchers in `~/.local/bin` (keep it on `PATH`;
 [`bazel/env/README.md`](../bazel/env/README.md)):
 
 - `simpool`, which leases the iOS simulators the snapshot tests run on. The runner finds the pinned
   one through `SIMPOOL_BIN`, which the build sets, with no `simpool` of your own installed.
-- `musts`, which validates the checks of `MUSTS.yml`: `musts validate`, `musts run`, `musts evidence`.
 
-Their versions are in `bazel/env/tools.bzl`, the only place to change them.
+Its version is in `bazel/env/tools.bzl`, the only place to change it.
 
 **Check**
 
@@ -348,6 +347,7 @@ command that fixes it. It exits with 1 when any check is ✗.
 | `hooks` | the port is not 47800, so the plugin's hooks miss the daemon | remove `port` from `config.toml` and `ALONDRA_PORT` |
 | `launchd` | ✗ service not loaded; ! loaded but stopped (usually a crash at start), disabled in launchd (also while the daemon runs: it would not start after restarting the Mac), the daemon was started by hand, the daemon runs another version than the installed `alondrad`, or a daemon holds the HOME without answering and launchd has no job for it | `alondra doctor --fix`; read `~/.alondra/alondrad.log` |
 | `login-item` | ! macOS has Alondra turned off in System Settings > General > Login Items & Extensions (read from ServiceManagement's status of the LaunchAgent plist, which asks for no authorization; nothing is said unless it reports the item needs approval) | turn it on under Allow in the Background; `--fix` cannot |
+| `ledger-driver` | ! the clone you run it in registers a specs ledger merge driver whose program does not exist, so merging `specs/ledger/` stops on a conflict (nothing is said in a clone with no driver or a working one) | `make ledger-merge-driver` |
 | `claude` | Claude Code is not on `PATH` | install Claude Code |
 | `plugin` | ✗ the marketplace is not registered, so alondrad cannot load the plugin into its nodes; ! the plugin is enabled for every Claude session | ✗ → run from the repo: `claude plugin marketplace add "$PWD"`; ! → `alondra doctor --fix` (or the `claude plugin disable … --scope …` doctor prints) |
 | `tmux` | tmux missing: stopped nodes cannot be woken | `brew install tmux` |
@@ -426,4 +426,4 @@ Other problems:
   from the Mac must answer; allow incoming connections to `alondrad` if the macOS firewall
   asks; the iPhone must allow Local Network access for Alondra (Settings → Privacy).
 - **Logs:** `~/.alondra/alondrad.log`, and `alondrad.log.1` with the lines before it reached
-  10 MB. The daemon rotates it itself; `tail -F` keeps following it across a rotation.
+  48 MB. The daemon rotates it itself; `tail -F` keeps following it across a rotation.

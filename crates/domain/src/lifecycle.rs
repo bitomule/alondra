@@ -1,7 +1,10 @@
+// implements: task-close
 mod commands;
+mod contradiction;
 mod obligation;
 mod observations;
 
+pub use contradiction::{Contradiction, Evidence, HostState, Native, RECOVERIES, Recovery};
 pub use obligation::{Obligation, Owed, Party};
 
 use alondra_foundation::{AgentId, InteractionId, MAX_REVISION, Revision, TaskId};
@@ -292,6 +295,8 @@ pub enum Await {
     Machine,
     /// The tasks its task depends on are done.
     Tasks(Several<TaskId>),
+    /// The commands it handed Alondra with `run_command` end.
+    Commands,
 }
 
 /// What a live task is doing, and who it waits on when it waits. Every live task is in exactly
@@ -303,6 +308,8 @@ pub enum LiveState {
     WaitingUser(Several<InteractionId>),
     WaitingCapacity(Capacity),
     WaitingTask(Several<TaskId>),
+    /// Alondra runs commands its node handed it, and tells the node once they end.
+    RunningCommands,
 }
 
 /// How far stopping the root turn went. Only a turn that stays open after Claude accepted its
@@ -515,6 +522,15 @@ fn valid_model(model: &str) -> Result<(), Refusal> {
     }
 }
 
+/// When the commands a node left running were ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoppedAt {
+    /// The node presented its final result and declared no work for after the merge.
+    FinalResult,
+    /// The session of the node closed.
+    Close,
+}
+
 /// Requests and observations are validated by the aggregate, not assigned as state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -560,6 +576,12 @@ pub enum Event {
     HostReleased,
     /// A host that resumes the released session takes over.
     HostRetaken,
+    /// The commands the node's host ran in process groups of their own were ended `at` the time
+    /// named: nothing of the task changes but the record of them.
+    CommandsStopped {
+        at: StoppedAt,
+        commands: Vec<String>,
+    },
     BlockDelivery {
         delivery: InteractionId,
         dependencies: Vec<TaskId>,
@@ -617,6 +639,12 @@ pub enum Event {
         intent: FinishIntent,
         cleanup: OperationId,
         post_merge: Option<OperationId>,
+    },
+    /// Every pull request of the task is merged or closed, one at least merged, and no turn of
+    /// its execution runs: the task ends as delivered, presented or not.
+    WorkMerged {
+        cleanup: OperationId,
+        pull_requests: Vec<String>,
     },
     DrainObserved {
         obligation: DrainObligation,
@@ -704,10 +732,11 @@ pub enum Event {
     /// A delivery whose node rests still owes a step the node never took after it (the answer to
     /// its own card, its work after the merge): it wakes the node with `wake` or, once
     /// `EMPTY_TURN_WAKES` wakes in a row happened with nothing new since, waits on `unheard_card`,
-    /// the orchestrator's.
+    /// the orchestrator's when `stalled`.
     Unfinished {
         unheard_card: InteractionId,
         wake: Option<InputId>,
+        stalled: bool,
     },
     /// The intent to run `kind` on the current execution, recorded before anything reaches it.
     RequestControl {
@@ -718,6 +747,17 @@ pub enum Event {
     /// the cards it waits on stay.
     Compact {
         input: InputId,
+    },
+    /// The provider reported `evidence` that the lifecycle could not apply: nothing changes but
+    /// the record of it.
+    EvidenceUnapplied {
+        evidence: Evidence,
+    },
+    /// The lifecycle disagrees with its host or provider and takes `recovery`, which must be the
+    /// one `recovery()` gives. A recovery that ends the turn is followed by that turn's end.
+    Contradicted {
+        contradiction: Contradiction,
+        recovery: Recovery,
     },
 }
 
@@ -757,6 +797,7 @@ impl Event {
             | Self::PlanApproved
             | Self::HostReleased
             | Self::HostRetaken
+            | Self::CommandsStopped { .. }
             | Self::BlockDelivery { .. }
             | Self::DeliveryUnblocked { .. }
             | Self::Present { .. }
@@ -768,9 +809,12 @@ impl Event {
             | Self::EndPause { .. }
             | Self::RecoveryEnded { .. }
             | Self::Finish { .. }
+            | Self::WorkMerged { .. }
             | Self::DrainObserved { .. }
             | Self::PostMergeDeclared { .. }
             | Self::PostMergeEnded { .. }
+            | Self::EvidenceUnapplied { .. }
+            | Self::Contradicted { .. }
             | Self::HoldForPlanReview { .. }
             | Self::PlanReviewSettled { .. }
             | Self::Discard { .. }
@@ -871,6 +915,8 @@ pub enum RuntimeFact {
     HostEnded {
         unheard_card: InteractionId,
         resume: Option<InputId>,
+        /// Alondra ended the host (a restart of the daemon, an error of its own), not the session.
+        by_alondra: bool,
     },
     /// The execution had no host of its own and Alondra took it over with a new one. Until that
     /// host shows a fact, another takeover is refused: it would change nothing.
@@ -1047,6 +1093,7 @@ impl Execution {
             Activity::Awaiting(Await::User(card)) => Several::new([card.clone()]).map(LiveState::WaitingUser),
             Activity::Awaiting(Await::Machine) => Some(LiveState::WaitingCapacity(Capacity::Machine)),
             Activity::Awaiting(Await::Tasks(tasks)) => Some(LiveState::WaitingTask(tasks.clone())),
+            Activity::Awaiting(Await::Commands) => Some(LiveState::RunningCommands),
             _ => self.worker().map(LiveState::Working),
         }
     }
@@ -1143,6 +1190,9 @@ struct Delivered {
     gate: DeliveryGate,
     decisions: BTreeMap<InteractionId, Card>,
     session: Session,
+    /// A turn started since the final result was presented: the node works on what it was told
+    /// after delivering, and what it runs is for that.
+    worked_since: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Finishing {
@@ -1256,8 +1306,37 @@ pub struct TaskLifecycle {
     /// input of the last wake: once `EMPTY_TURN_WAKES` did, the next empty turn waits on a case.
     empty_turns: u8,
     woken: Option<InputId>,
+    /// How many contradictions came in a row with no progress between them, and whether the last
+    /// one ends the open turn, whose end comes next.
+    recoveries: u8,
+    ending: bool,
+    /// The last recovery asked for a host that resumes the session; the host's end settles it.
+    replacing: bool,
     /// The revision since which the task owes its current `obligation()`.
     owed_since: Revision,
+}
+
+/// Where a done or cancelled task's lifecycle ended, as a summary of its journal keeps it: every
+/// field the lifecycle holds once it ended. Only an ended lifecycle gives one, and only an ended
+/// lifecycle is built from one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EndedLifecycle {
+    pub task: TaskId,
+    pub revision: Revision,
+    pub cancelled: bool,
+    pub generation: u64,
+    pub cancelled_through_generation: u64,
+    pub plan_revision: u64,
+    pub plan_reviews: BTreeMap<InteractionId, u64>,
+    pub post_merge: Option<OperationId>,
+    pub doubts: BTreeMap<InteractionId, InputId>,
+    pub settled: BTreeSet<InputId>,
+    pub empty_turns: u8,
+    pub woken: Option<InputId>,
+    pub recoveries: u8,
+    pub ending: bool,
+    pub replacing: bool,
+    pub owed_since: Revision,
 }
 
 impl TaskLifecycle {
@@ -1276,11 +1355,69 @@ impl TaskLifecycle {
             settled: BTreeSet::new(),
             empty_turns: 0,
             woken: None,
+            recoveries: 0,
+            ending: false,
+            replacing: false,
             owed_since: 0,
         })
     }
     pub fn task(&self) -> &TaskId {
         &self.task
+    }
+    /// The summary of this lifecycle once it ended; none while the task may still move.
+    pub fn ended(&self) -> Option<EndedLifecycle> {
+        let cancelled = match self.state {
+            State::Completed => false,
+            State::Cancelled => true,
+            _ => return None,
+        };
+        Some(EndedLifecycle {
+            task: self.task.clone(),
+            revision: self.revision,
+            cancelled,
+            generation: self.generation,
+            cancelled_through_generation: self.cancelled_through_generation,
+            plan_revision: self.plan_revision,
+            plan_reviews: self.plan_reviews.clone(),
+            post_merge: self.post_merge.clone(),
+            doubts: self.doubts.clone(),
+            settled: self.settled.clone(),
+            empty_turns: self.empty_turns,
+            woken: self.woken.clone(),
+            recoveries: self.recoveries,
+            ending: self.ending,
+            replacing: self.replacing,
+            owed_since: self.owed_since,
+        })
+    }
+    /// The ended lifecycle `ended` summarizes, as the replay of the journal it summarizes left it.
+    pub fn from_ended(ended: EndedLifecycle) -> Result<Self, Refusal> {
+        valid_id(&ended.task.0)?;
+        if ended.revision == 0 || ended.revision > MAX_REVISION || ended.owed_since > ended.revision
+            || ended.cancelled_through_generation > ended.generation
+            || ended.plan_reviews.keys().any(|review| review.0.trim().is_empty())
+            || ended.doubts.keys().any(|card| card.0.trim().is_empty())
+        {
+            return Err(Refusal::InvalidState);
+        }
+        Ok(Self {
+            task: ended.task,
+            revision: ended.revision,
+            generation: ended.generation,
+            cancelled_through_generation: ended.cancelled_through_generation,
+            state: if ended.cancelled { State::Cancelled } else { State::Completed },
+            plan_revision: ended.plan_revision,
+            plan_reviews: ended.plan_reviews,
+            post_merge: ended.post_merge,
+            doubts: ended.doubts,
+            settled: ended.settled,
+            empty_turns: ended.empty_turns,
+            woken: ended.woken,
+            recoveries: ended.recoveries,
+            ending: ended.ending,
+            replacing: ended.replacing,
+            owed_since: ended.owed_since,
+        })
     }
     /// How many turns in a row ended empty and woke the node, with no new fact since.
     pub fn empty_turns(&self) -> u8 {
@@ -1465,7 +1602,7 @@ impl TaskLifecycle {
         let waits = if self.held_by_pause() {
             matches!(execution.activity, Activity::InputPending(_)) || execution.activity.rests()
         } else {
-            execution.activity.rests() && !self.has_pending()
+            (execution.activity.rests() || self.leaves_work_running_after_delivery(execution)) && !self.has_pending()
         };
         matches!(self.state, State::InProgress(_) | State::Delivered(_))
             && execution.resource == ResourceEvidence::Available
@@ -1475,6 +1612,18 @@ impl TaskLifecycle {
             && execution.callbacks.is_empty()
             && execution.effects.is_empty()
             && (self.post_merge().is_none() || self.in_review())
+    }
+    /// Whether the node of the task delivered its final result and still has work running, or ended
+    /// unheard, with no work declared for after the merge.
+    pub fn leaves_work_running(&self) -> bool {
+        self.session().is_some_and(|execution| self.leaves_work_running_after_delivery(execution))
+    }
+    /// Whether the node's own work still runs, or ended unheard, after the task's final result,
+    /// with no work declared for after the merge: nothing the node left running has a use any more.
+    fn leaves_work_running_after_delivery(&self, execution: &Execution) -> bool {
+        matches!(self.state, State::Delivered(Delivered { worked_since: false, .. }))
+            && self.post_merge().is_none()
+            && matches!(execution.activity, Activity::OwnWork { .. } | Activity::Continuation(_))
     }
     /// Whether no host runs the execution and its session waits to be resumed.
     pub fn host_released(&self) -> bool {
@@ -1769,12 +1918,22 @@ impl TaskLifecycle {
             settled: self.settled.clone(),
             empty_turns: self.empty_turns,
             woken: self.woken.clone(),
+            recoveries: self.recoveries,
+            ending: false,
+            replacing: self.replacing && !matches!(&event, Event::Admit { .. } | Event::Runtime { fact: RuntimeFact::HostEnded { .. } | RuntimeFact::HostStopped { .. }, .. }),
             owed_since: self.owed_since,
         };
         let keeps_wake = keeps_wake(&event, self.woken.as_ref());
+        let keeps_recoveries = contradiction::keeps_recoveries(&event, self.ending);
+        if let Event::Contradicted { recovery, .. } = &event {
+            candidate.ending = recovery.followed();
+        }
         candidate.transition(event)?;
         if !keeps_wake {
             candidate.rest_wakes();
+        }
+        if !keeps_recoveries {
+            candidate.recoveries = 0;
         }
         candidate.revision += 1;
         if candidate.owes() != self.owes() {
@@ -1789,7 +1948,8 @@ impl TaskLifecycle {
 /// Any card, delivery, work of the node's own, input or new execution starts the count again.
 fn keeps_wake(event: &Event, woken: Option<&InputId>) -> bool {
     let Event::Runtime { fact, .. } = event else {
-        return matches!(event, Event::RequestControl { .. } | Event::DrainObserved { .. } | Event::AwaitEnded { .. } | Event::Unfinished { .. } | Event::HostReleased | Event::HostRetaken);
+        return matches!(event, Event::RequestControl { .. } | Event::DrainObserved { .. } | Event::AwaitEnded { .. } | Event::Unfinished { .. } | Event::HostReleased | Event::HostRetaken | Event::CommandsStopped { .. }
+            | Event::Contradicted { .. } | Event::EvidenceUnapplied { .. });
     };
     match fact {
         RuntimeFact::TurnStarted { trigger: Trigger::Input(input), .. } | RuntimeFact::InputConsumed { input } => Some(input) == woken,

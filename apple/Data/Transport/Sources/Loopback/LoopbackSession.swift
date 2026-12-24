@@ -112,6 +112,12 @@ public actor LoopbackSession: OperationAPI {
             path: ["operation-results", request.operationID], query: [("digest", digest), ("data_epoch", epoch)]),
             operationID: UUID().uuidString)
         let answer = try await perform(read)
+        if case let .completed(status, body) = answer {
+            switch APIError.from(status: status, body: body) {
+            case .inProgress, .outcomeUnknown: return .completed(status: status, body: body)
+            default: break
+            }
+        }
         if case .completed(404, _) = answer { return .absent }
         guard case let .completed(status, bytes) = answer, status == 200 else { return .unknown }
         guard let result = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
@@ -185,7 +191,7 @@ public actor LoopbackSession: OperationAPI {
                 return .unknown
             }
             guard active else { throw CancellationError() }
-            if status == 401, !repaired {
+            if status == 401, !repaired, case .unauthorized = APIError.from(status: status, body: data) {
                 try MutationScope.check()
                 repaired = true
                 await forget(device: device)

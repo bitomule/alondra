@@ -1,3 +1,4 @@
+// implements: view-protocol
 use crate::{Action, Item, Label, Lang, Link, LocalLink, Row, Tone, View};
 use crate::text::t;
 

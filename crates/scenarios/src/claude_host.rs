@@ -1,3 +1,4 @@
+// implements: outside-world
 //! The Claude of a scenario: every host the daemon starts for a task, and every run of Claude's
 //! command line or of the host's probes, goes through this one edge. The Claude host model of
 //! `provider-claude` plays each host; the edge gives each one a process, which listens on the
@@ -22,7 +23,7 @@ use std::sync::{Arc, Mutex};
 
 /// The edge itself, shared by the daemon (as its launcher) and the runner.
 #[derive(Clone)]
-pub struct ClaudeEdge(ClaudeModel, Arc<Mutex<Slowness>>, Arc<Cores>);
+pub struct ClaudeEdge(ClaudeModel, Arc<Mutex<Slowness>>, Arc<Cores>, crate::claude_peer::Hosts);
 
 /// The hosts the edge started, each played by a relay process of its own, and how it reads how many
 /// threads of a process run or wait for a core.
@@ -67,7 +68,13 @@ impl std::ops::Deref for ClaudeEdge {
 
 impl ClaudeEdge {
     pub fn new(home: &Path, leaks: Arc<Mutex<Vec<String>>>) -> Self {
-        Self(ClaudeModel::new(home, leaks), Arc::default(), Arc::default())
+        Self(ClaudeModel::new(home, leaks), Arc::default(), Arc::default(), crate::claude_peer::Hosts::default())
+    }
+
+    /// Writes the processes of every host this edge starts into `hosts`, which ends them.
+    pub fn ending_with(mut self, hosts: crate::claude_peer::Hosts) -> Self {
+        self.3 = hosts;
+        self
     }
 
     /// Reads how many threads of a process run or wait for a core with `runnable` instead of asking
@@ -155,6 +162,16 @@ impl ClaudeEdge {
 struct Bootstrap {
     socket_path: PathBuf,
     execution: alondra_agent_protocol::Execution,
+    #[serde(default)]
+    native: Native,
+}
+
+/// The native session a host runs, as far as the edge reads it.
+#[derive(Deserialize, Default)]
+struct Native {
+    /// `true` for a host that resumes its session; a host that starts a new one has none or `false`.
+    #[serde(default)]
+    resume: Option<serde_json::Value>,
 }
 
 /// The relay process of a host: it ends with its whole group, and its socket stops listening.
@@ -250,8 +267,14 @@ impl HostLauncher for ClaudeEdge {
         let alondra_agent_protocol::Execution::Task(execution) = &bootstrap.execution else {
             return Err(invalid("the scenario runs no orchestrator host".into()));
         };
-        if self.unstartable(&execution.task_id.to_string()) {
+        let task = execution.task_id.to_string();
+        if self.unstartable(&task) || (bootstrap.native.resume != Some(serde_json::Value::Bool(true)) && self.new_session_unstartable(&task)) {
             return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "the host's executable cannot start"));
+        }
+        if self.launch_refused(&task) {
+            // The refusal a launch meets when its startup data is over the host's limit, which the
+            // owned host makes before it starts anything, with the type the daemon decides on.
+            return Err(alondra_engine_ports::agent_host::LaunchRefusal::StartupDataTooLarge.error());
         }
         let back = bootstrap.socket_path.with_file_name("b");
         let listener = UnixListener::bind(&back)?;
@@ -280,6 +303,7 @@ impl HostLauncher for ClaudeEdge {
             .stderr(Stdio::piped())
             .process_group(0)
             .spawn()?;
+        self.3.started(&mut child)?;
         let host = match self.start_host(text.as_bytes(), child.id(), back) {
             Ok(host) => host,
             Err(error) => {

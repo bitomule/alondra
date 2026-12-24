@@ -2,7 +2,6 @@
 //! task, «Done» when its tasks are over. Nobody else's requests get a card, and the orchestrator
 //! cannot send a second one.
 use alondra_domain_model::*;
-use alondra_views as views;
 use alondra_domain_model::request_outcome::DoneCard;
 use std::collections::BTreeSet;
 use alondra_domain_rules::Apply as _;
@@ -57,8 +56,7 @@ fn ok(s: &mut DomainState, a: Actor, c: Command) -> CommandOutcome {
 }
 
 fn state() -> DomainState {
-    let mut s = DomainState::new("epoch");
-    s
+    DomainState::new("epoch")
 }
 
 fn asked(s: &mut DomainState, actor: Actor, id: &str, maintenance: bool) {
@@ -100,7 +98,7 @@ fn merged(s: &mut DomainState, task_id: &str, number: u64) {
     s.pull_requests.insert(id.clone(), PullRequest {
         id: id.clone(), task_id: task_id.into(), host: "github.com".into(), repository: "owner/repo".into(), number,
         head: "head1".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head1".into()),
-        allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+        allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
     });
     s.tasks.get_mut(&task_id.into()).unwrap().pr_id = Some(id);
 }

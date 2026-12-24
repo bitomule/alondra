@@ -1,30 +1,13 @@
 //! Owner transactions of SDK hosts on the real domain database, with the whole engine.
 use alondra_store_sqlite::AsSqlite as _;
-use crate::sdk_owner::SdkOwners as _;
 use crate::domain_store::*;
 use alondra_domain_model::*;
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use serde_json::{Value, json};
-use std::{path::Path, sync::Arc};
-use alondra_agent_application::{InputMetadata, ObservationNormalizer, ObservedFact};
-use alondra_domain::{RuntimeFact, TaskLifecycle, Trigger};
-use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
-use alondra_provider_contract::{McpServerReport, McpSignInReport, OrderedObservation, PreparedCommand, ProviderBinding, TurnOutcome};
-use alondra_store::{
-    AdapterState, AuthorityScope, CommandEvidence, Committed, CommittedCommand, CommittedControl, ControlAttempt,
-    ControlPermit, DispatchAttempt, DispatchPermit, DispatchReceipt, LifecycleTransaction,
-    ObservationAcceptance, OwnerGrant, UnresolvedCommand, UnresolvedControl,
-};
-use alondra_engine_ports::journal::owner::ObservationRefusal;
+use std::sync::Arc;
+use alondra_provider_contract::{OrderedObservation, TurnOutcome};
+use alondra_store::ObservationAcceptance;
 use crate::domain_runtime::DomainRuntime;
-use alondra_store_sqlite::testing::{Fixture, seeded};
-use alondra_agent_application::{Normalization, ObservationMetadata};
-use alondra_foundation::{ContinuationId, ExecutionStamp, InputId, TurnId, WorkId};
-use alondra_store::InputPayload;
-use alondra_provider_contract::{AdapterError, Capability, Observation, Placement};
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use alondra_foundation::{TurnId, WorkId};
+use alondra_provider_contract::Observation;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::os::unix::fs::OpenOptionsExt;
 use std::sync::mpsc;
@@ -113,6 +96,7 @@ fn publication_follows_the_commit_and_the_acknowledgement_follows_publication() 
         .read(true)
         .write(true)
         .create(true)
+        .truncate(false)
         .mode(0o600)
         .open(fixture.0.join("domain-approval.lock"))
         .unwrap();
@@ -267,6 +251,31 @@ fn an_observation_the_adapter_refuses_is_discarded_with_why_and_the_next_one_set
     assert_eq!(discarded(&fixture).len(), 1, "and nothing else is discarded");
 }
 
+/// An observation discarded whole that held the end of the running turn is not lost with it: the
+/// lifecycle records the end it could not apply and ends its open turn.
+// spec: task-flow/contradiction/discarded-observation-ends-the-turn [unit]
+#[test]
+fn a_discarded_observation_that_ended_the_running_turn_still_ends_it() {
+    super::wired();
+    let (fixture, mut store, execution) = running();
+    let input = pending_input(&mut store);
+    let runtime = runtime(&fixture, store);
+    let turn = TurnId::new("turn-1").unwrap();
+    commit(&runtime, &batch(&execution, 1), &Normalizer::Facts(vec![Observation::Available, Observation::TurnStarted { input, turn: turn.clone() }])).unwrap();
+    assert_eq!(runtime.read().state().lifecycle_of(&task()).unwrap().activity(), alondra_domain::ActivityView::Working);
+    crate::domain_store::refuse_next(crate::domain_store::Refuse::Observation);
+    let end = Normalizer::Facts(vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
+    assert_eq!(commit(&runtime, &batch(&execution, 2), &end).unwrap(), ObservationAcceptance::Accepted);
+    assert_eq!(discarded(&fixture).len(), 1);
+    let state = Arc::clone(runtime.read().state());
+    assert!(state.lifecycle_journal[&task()].iter().any(|record| matches!(record, LifecycleRecord::Contradicted {
+        contradiction: ContradictionRecord::TurnEndUnapplied, recovery: RecoveryRecord::CloseTurn,
+    })));
+    let lifecycle = state.lifecycle_of(&task()).unwrap();
+    assert_ne!(lifecycle.activity(), alondra_domain::ActivityView::Working, "the turn ended");
+    assert!(matches!(state.lifecycle_journal[&task()].last(), Some(LifecycleRecord::TurnEnded { .. })), "the end follows the contradiction");
+}
+
 /// Production, 2026-11-09 (t-asc-analytics-hang): a host kept reporting work of a task already
 /// delivered, and the domain refused it each time. Its provider runs that work all the same: it is
 /// recorded once, the delivery stays the user's, and nothing is discarded.
@@ -335,4 +344,25 @@ fn every_observation_ends_settled_or_discarded_and_none_settleable_is_lost() {
 fn commit(runtime: &DomainRuntime, batch: &OrderedObservation, normalizer: &Normalizer) -> std::result::Result<ObservationAcceptance, StoreError> {
     let state = Arc::clone(runtime.read().state());
     crate::sdk_owner::commit_observation(runtime, &scope_of(&state), &binding(), 1, batch, normalizer, no_home(), None).map(|(acceptance, _)| acceptance)
+}
+
+#[test]
+fn a_worktree_reported_while_git_cannot_be_launched_is_recorded_once_git_runs() {
+    super::wired();
+    let (fixture, store, execution) = running();
+    let runtime = runtime(&fixture, store);
+    let root = crate::test_support::Directory::new();
+    let dir = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "t");
+    let path = dir.to_str().unwrap().to_owned();
+    let outage = root.join(alondra_engine_doubles::worktrees::GIT_CANNOT_RUN);
+    std::fs::write(&outage, "").unwrap();
+    let reported = Normalizer::Facts(vec![Observation::WorktreeMade { path: path.clone(), branch: None, subagent: false }]);
+    commit(&runtime, &batch(&execution, 1), &reported).unwrap();
+    let task_of = || runtime.read().state().tasks[&task()].clone();
+    assert!(!task_of().worktrees.contains_key(&path));
+
+    assert!(crate::task_worktrees::recover_noted(&runtime, &task_of()).is_err(), "git still does not run");
+    std::fs::remove_file(&outage).unwrap();
+    let recovered = crate::task_worktrees::recover_noted(&runtime, &task_of()).unwrap();
+    assert_eq!(recovered.worktrees[&path].origin, WorktreeOrigin::Entered);
 }

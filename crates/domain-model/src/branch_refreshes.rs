@@ -1,8 +1,9 @@
+// implements: branch-update
 //! A pull request brought up to date with its base by Alondra itself (machine M-GH-14). The update
 //! is recorded before it is pushed so that the first reading of the provider that reports the new
 //! head recognizes it and carries the delivery and the authorization to merge to it.
 use crate::{DomainState, InteractionPayload, PrId, Scope, TaskId};
-use crate::{DeliveryTarget, PullRequest};
+use crate::{DeliveryTarget, PrState, PullRequest};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +52,23 @@ impl DomainState {
         self.branch_refreshes.get(pr).filter(|refresh| refresh.state.live())
     }
 
+    /// The heads of the pull requests below `pr` that merged into `default`: the merged head of each,
+    /// and the one it had before Alondra moved it, which is the one a branch above was built on.
+    pub fn merged_below(&self, pr: &PullRequest, default: &str) -> Vec<String> {
+        let stack = self.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref());
+        let upstream = stack.map(|stack| (self.surviving_pr(&stack.pr_id), &stack.head));
+        self.pull_requests.values()
+            .filter(|below| below.id != pr.id && below.is_tracked() && below.same_repository_as(pr) && below.state == PrState::Merged && below.base == default)
+            .filter(|below| match upstream {
+                Some((id, head)) if *id == below.id => below.merged_head.as_ref() == Some(head),
+                _ => below.task_id == pr.task_id,
+            })
+            .flat_map(|below| {
+                below.merged_head.clone().into_iter().chain(self.branch_refreshes.get(&below.id).map(|refresh| refresh.from_head.clone()))
+            })
+            .collect()
+    }
+
     /// The reading of the provider that sees `pr` at `head` is the push of a planned update.
     pub fn announces(&self, pr: &PullRequest, head: &str) -> bool {
         self.branch_refreshes.get(&pr.id)
@@ -59,20 +77,36 @@ impl DomainState {
 
     /// Carries what was given at `from` on pull request `pr` of `task` to `to`.
     pub fn move_to_head(&mut self, task: &TaskId, pr: &PrId, from: &str, to: &str) {
-        for interaction in self.interactions.values_mut().filter(|interaction| interaction.scope == (Scope::Task { task_id: task.clone() })) {
-            if let InteractionPayload::Delivery { targets, .. } = &mut interaction.payload {
-                for target in targets {
-                    if let DeliveryTarget::PullRequest { pr_id, head } = target
-                        && pr_id == pr && head == from
-                    {
-                        *head = to.to_owned();
+        let carries_given_head = |targets: &[DeliveryTarget]| targets.iter().any(|target| matches!(target, DeliveryTarget::PullRequest { pr_id, head } if pr_id == pr && head == from));
+        self.interactions.update_where(
+            |_, interaction| {
+                matches!(&interaction.scope, Scope::Task { task_id } if task_id == task)
+                    && matches!(&interaction.payload, InteractionPayload::Delivery { targets, .. } if carries_given_head(targets))
+            },
+            |_, interaction| {
+                if let InteractionPayload::Delivery { targets, .. } = &mut interaction.payload {
+                    for target in targets {
+                        if let DeliveryTarget::PullRequest { pr_id, head } = target
+                            && pr_id == pr && head == from
+                        {
+                            *head = to.to_owned();
+                        }
                     }
                 }
-            }
+            },
+        );
+        for readiness in self.stack_readiness.values_mut().filter(|ready| &ready.pr_id == pr && ready.head == from) {
+            readiness.head = to.to_owned();
         }
-        for authorization in self.merge_authorizations.values_mut().filter(|a| &a.pr_id == pr && a.head == from) {
-            authorization.head = to.to_owned();
-        }
+        self.tasks.update_where(
+            |_, task| task.stack.as_ref().is_some_and(|stack| &stack.pr_id == pr && stack.head == from),
+            |_, task| {
+                if let Some(stack) = &mut task.stack {
+                    stack.head = to.to_owned();
+                }
+            },
+        );
+        self.merge_authorizations.update_where(|_, a| &a.pr_id == pr && a.head == from, |_, authorization| authorization.head = to.to_owned());
         if let Some(review) = self.pull_requests.get_mut(pr).and_then(|pr| pr.review.as_mut()) {
             for decision in review.decisions.iter_mut().filter(|decision| decision.head == from) {
                 decision.head = to.to_owned();
@@ -83,11 +117,16 @@ impl DomainState {
 
 /// What a node is told when Alondra brought its pull request up to date with `base` at `head` and
 /// `what` no longer holds there: no conflict is left, only what to validate again.
-pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str, what: &str) -> String {
+pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str, what: &str, shared_ledger: bool) -> String {
+    let validate = if shared_ledger {
+        "Run `alondra spec run` there and validate only that again with ready_for_validation: there is nothing to commit. Then"
+    } else {
+        "Validate only that again with ready_for_validation, commit the ledger, and"
+    };
     format!(
-        "Alondra brought pull request #{number} ({url}) up to date with {base} itself, taking {base}'s version of the derived files: its branch and \
-         your worktree are now at {head}, and there is nothing to resolve. {what} Validate only that again with ready_for_validation, commit the \
-         ledger, and present the result again with present_result and head {head}."
+        "Alondra brought pull request #{number} ({url}) up to date with {base} itself, taking {base}'s version of the derived files: its branch \
+         is now at {head}, and there is nothing to resolve. If your worktree is not there, run `git fetch origin` and check that commit out. {what} {validate} \
+         present the result again with present_result and head {head}."
     )
 }
 

@@ -1,3 +1,4 @@
+// implements: antigravity/host-opening/alondra-mcp-server-given
 //! What each provider's native agent is launched with: its environment, Alondra's plugin and the
 //! settings and instructions it loads. This is launch configuration, written per provider until
 //! each adapter declares its own; no decision about a running session is taken here.
@@ -35,10 +36,9 @@ pub(crate) fn configuration(domain: &dyn Runtime, backend: &SdkBackend, binding:
             native_environment.extend(node_environment::granted(alondra_home, std::path::Path::new(user_home), std::path::Path::new(directory), provider, &daemon));
         }
     }
-    if binding.driver() == "codex-app-server" {
-        if let Some(plugin) = worker.as_ref().and_then(|profile| profile.plugins.first()) {
-            native_environment.insert("ALONDRA_NODE_PLUGIN".into(), plugin.display().to_string());
-        }
+    if binding.driver() == "codex-app-server"
+        && let Some(plugin) = worker.as_ref().and_then(|profile| profile.plugins.first()) {
+        native_environment.insert("ALONDRA_NODE_PLUGIN".into(), plugin.display().to_string());
     }
     let mut worker = worker;
     if Provider::from_driver(binding.driver()) == Some(Provider::Antigravity) && let Some(profile) = worker.as_mut() {
@@ -51,6 +51,7 @@ pub(crate) fn configuration(domain: &dyn Runtime, backend: &SdkBackend, binding:
         host_environment: backend.host_environment.clone(),
         native_executable: backend.native.clone(),
         native_directory: directory.into(),
+        earlier_directories: vec![],
         native_environment,
         profile_id: "alondra".into(),
         account_id: binding.credential().into(),
@@ -140,10 +141,9 @@ fn antigravity_account(home: &std::path::Path, account: &alondra_core::accounts:
 /// rule cannot spell literally gets no rule, and edits there ask as before.
 pub(crate) fn own_worktree_edits(worktree: &std::path::Path) -> Vec<String> {
     let mut paths = vec![worktree.to_path_buf()];
-    if let Ok(real) = worktree.canonicalize() {
-        if real != worktree {
-            paths.push(real);
-        }
+    if let Ok(real) = worktree.canonicalize()
+        && real != worktree {
+        paths.push(real);
     }
     paths
         .iter()
@@ -169,7 +169,6 @@ pub(crate) fn node_environment(home: &std::path::Path, agent: &AgentId, capabili
         ("ALONDRA_SESSION_ID".to_owned(), agent.0.clone()),
         ("ALONDRA_DOMAIN_CAPABILITY".to_owned(), capability.to_owned()),
         ("ALONDRA_DOMAIN_PROTOCOL".to_owned(), "2".to_owned()),
-        ("ALONDRA_SDK_HOST".to_owned(), "1".to_owned()),
         ("CLAUDE_CODE_ENABLE_TODO_TOOLS".to_owned(), "1".to_owned()),
         ("CLAUDE_CODE_PROMPT_CACHE_TTL".to_owned(), "1h".to_owned()),
         ("CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL".to_owned(), "5m".to_owned()),

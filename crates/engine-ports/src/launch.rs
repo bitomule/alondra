@@ -32,11 +32,21 @@ pub struct Failed {
     pub no_space: bool,
     /// The domain's refusal, when the domain refused it.
     pub refusal: Option<alondra_domain_model::DomainError>,
+    /// Why trying the same again would fail the same way, when Alondra knows: the task's card says
+    /// so and offers something else.
+    pub cause: Option<alondra_domain_model::HostLostCause>,
+    /// A change of the task's session took the execution over: nothing failed and no card is due.
+    pub stepped_aside: bool,
 }
 
 impl Failed {
     pub fn new(why: String) -> Self {
-        Self { why, no_space: false, refusal: None }
+        Self { why, no_space: false, refusal: None, cause: None, stepped_aside: false }
+    }
+
+    /// A change of the task's session took the execution over, so no host is launched for it.
+    pub fn stepped_aside(why: String) -> Self {
+        Self { stepped_aside: true, ..Self::new(why) }
     }
 }
 

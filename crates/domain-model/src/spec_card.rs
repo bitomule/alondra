@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! Alondra's cards about a task's specs: a change to the approved specs, and a lasting decision
 //! proposed on its own. Their body names what they are about, so every client words them in its
 //! own language from the task's record.
@@ -58,7 +59,7 @@ impl SpecCard {
                 option(APPROVE, t!(lang, "Approve the change", "Aprobar el cambio"),
                     t!(lang, "The approved specs take this change, Alondra writes it into the task's worktree and the implementer commits it",
                         "Las specs aprobadas incorporan este cambio, Alondra lo escribe en el worktree de la tarea y el implementador lo comitea")),
-                option(REJECT, t!(lang, "Keep the approved specs", "Mantener las specs aprobadas"),
+                option(REJECT, t!(lang, "Keep the approved specs", "Mantener las specs"),
                     t!(lang, "Nothing changes in the specs; the implementer is told, with what you write here",
                         "Las specs no cambian; el implementador se entera, con lo que escribas aquí")),
             ],
@@ -98,38 +99,55 @@ impl SpecCard {
         match self {
             Self::Amendment { id, .. } => {
                 let amendment = specs.amendment(id);
-                let reason = amendment.map(|a| a.reason.as_str()).unwrap_or_default();
-                let dirs = specs.approved.as_ref().map(|a| a.dirs.clone()).unwrap_or_default();
-                let mut body = tf!(lang, "**Why the implementer asks for it:** {reason}", "**Por qué lo pide el implementador:** {reason}", reason = reason.trim());
-                if let Some(amendment) = amendment {
-                    body.push_str("\n\n");
-                    body.push_str(&changes(&amendment.files, &amendment.before, &dirs, lang));
+                let need = clip(&tf!(lang, "Approve or answer the change to the specs of “{title}”", "Aprueba o responde el cambio de las specs de «{title}»"), CardSpec::TITLED_NEED_MAX);
+                let why = why(t!(lang, "Its implementer found something the approved specs do not cover. Until you decide, it carries on with what does not depend on it.",
+                    "Su implementador encontró algo que las specs aprobadas no cubren. Mientras decides, sigue con lo que no depende de ello.").to_owned());
+                match amendment.and_then(|amendment| amendment.summary.as_ref()) {
+                    Some(summary) => summarized(CardSpec::new(CardKind::Decide, clip(summary.headline.trim(), CardSpec::TITLE_MAX))
+                        .needing(need).why(why).content(ContentKind::Document, summary.markdown(lang)), t!(lang, "What changes and why", "Qué cambia y por qué")),
+                    None => {
+                        let dirs = amendment.and_then(|a| a.check.as_deref().map(|check| check.dirs.clone())).or_else(|| specs.approved.as_ref().map(|a| a.dirs.clone())).unwrap_or_default();
+                        let reason = amendment.map(|a| a.reason.as_str()).unwrap_or_default();
+                        let mut body = format!("**{}**\n\n{}", t!(lang, "Why", "Por qué"), reason.trim());
+                        if let Some(amendment) = amendment && let Some(touched) = touched_specs(&amendment.files, &dirs, lang) {
+                            body.push_str("\n\n");
+                            body.push_str(&touched);
+                        }
+                        CardSpec::new(CardKind::Decide, tf!(lang, "Change to the specs of “{title}”", "Cambio en las specs de «{title}»"))
+                            .needing(need).why(why).content(ContentKind::Document, body)
+                    }
                 }
-                CardSpec::new(CardKind::Decide, need(tf!(lang, "Change the specs of “{title}”?", "¿Cambiar las specs de «{title}»?")))
-                    .why(why(t!(lang, "Its implementer found something the approved specs do not cover. Until you decide, it carries on with what does not depend on it.",
-                        "Su implementador encontró algo que las specs aprobadas no cubren. Mientras decides, sigue con lo que no depende de ello.").to_owned()))
-                    .content(ContentKind::Document, body)
             }
             Self::Decision { id, .. } => {
                 let proposed = specs.proposed_decisions.iter().find(|d| d.id == *id);
                 let decision_title = proposed.map(|d| d.title.as_str()).unwrap_or(id);
-                let body = proposed.map(|d| changes(&d.files, &d.before, &d.dirs, lang)).unwrap_or_default();
-                CardSpec::new(CardKind::Decide, need(tf!(lang, "Accept the decision “{decision_title}”?", "¿Aceptar la decisión «{decision_title}»?")))
-                    .why(why(tf!(lang, "The author of “{title}” proposes it as a lasting decision of the project: specs may rest on it once you accept it.",
-                        "El autor de «{title}» la propone como decisión duradera del proyecto: las specs pueden apoyarse en ella cuando la aceptes.")))
-                    .content(ContentKind::Document, body)
+                let need = clip(t!(lang, "Accept or reject this lasting decision", "Acepta o rechaza esta decisión duradera"), CardSpec::TITLED_NEED_MAX);
+                let why = why(tf!(lang, "The author of “{title}” proposes it as a lasting decision of the project: specs may rest on it once you accept it.",
+                    "El autor de «{title}» la propone como decisión duradera del proyecto: las specs pueden apoyarse en ella cuando la aceptes."));
+                match proposed.and_then(|decision| decision.summary.as_ref()) {
+                    Some(summary) => summarized(CardSpec::new(CardKind::Decide, clip(summary.headline.trim(), CardSpec::TITLE_MAX))
+                        .needing(need).why(why).content(ContentKind::Document, summary.markdown(lang)), t!(lang, "What it decides and why", "Qué decide y por qué")),
+                    None => {
+                        let decision = proposed.and_then(|d| d.files.iter().find_map(|(path, content)| match (d.dirs.kind(path), content) {
+                            (Some(SpecFileKind::Decision), Some(SpecContent::Text(text))) => Some(specs::decision_fields(text).decision),
+                            _ => None,
+                        })).unwrap_or_default();
+                        CardSpec::new(CardKind::Decide, clip(&tf!(lang, "Accept the decision “{decision_title}”?", "¿Aceptar la decisión «{decision_title}»?"), CardSpec::TITLE_MAX)).why(why)
+                            .content(ContentKind::Document, decision.trim().to_owned())
+                    }
+                }
             }
             Self::ValidationExhausted { round, .. } => {
                 CardSpec::new(CardKind::Decide, need(tf!(lang, "The validator sent back “{title}” three times: how does it go on?", "El validador devolvió «{title}» tres veces: ¿cómo sigue?")))
                     .why(why(t!(lang, "A validator that did not write the work checked it against its specs, and these scenarios still fail. Alondra does not send it back a fourth time by itself.",
                         "Un validador que no escribió el trabajo lo comprobó contra sus specs, y estos escenarios siguen fallando. Alondra no lo devuelve una cuarta vez por su cuenta.").to_owned()))
-                    .content(ContentKind::Report, failing(&task.validation, *round, lang))
+                    .content(ContentKind::Report, failing_named(task, *round, lang))
             }
             Self::ValidationStuck { round, .. } => {
                 CardSpec::new(CardKind::Decide, need(tf!(lang, "“{title}” cannot be validated: how does it go on?", "«{title}» no se puede validar: ¿cómo sigue?")))
                     .why(why(t!(lang, "Two validators in a row could not run what its specs still need. Nothing counts as passed or failed until it runs.",
                         "Dos validadores seguidos no pudieron ejecutar lo que sus specs aún necesitan. Nada cuenta como aprobado ni fallido hasta que se ejecute.").to_owned()))
-                    .content(ContentKind::Diagnosis, failing(&task.validation, *round, lang))
+                    .content(ContentKind::Diagnosis, failing_named(task, *round, lang))
             }
         }
     }
@@ -165,120 +183,72 @@ pub fn kind_name(kind: crate::validation::ValidationKind, lang: Lang) -> &'stati
         ValidationKind::Adequate => t!(lang, "its test checks it · judgment", "su test lo comprueba · juicio"),
         ValidationKind::Judged => t!(lang, "judgment on its evidence", "juicio sobre su evidencia"),
         ValidationKind::Reference => t!(lang, "reference still true · judgment", "referencia vigente · juicio"),
+        ValidationKind::Check => t!(lang, "test", "test"),
+        ValidationKind::Composition => t!(lang, "its rules add up to it · judgment", "sus reglas la completan · juicio"),
+        ValidationKind::Person => t!(lang, "your judgment", "tu juicio"),
     }
 }
 
-/// Each change of `files` in plain words, with what it held before: a spec as its title,
-/// explanation and scenarios, never its raw syntax.
-pub fn changes(files: &SpecFiles, before: &SpecFiles, dirs: &SpecDirs, lang: Lang) -> String {
-    let mut out = vec![];
-    for (path, after) in files {
-        let old = before.get(path).cloned().flatten();
-        let what = match (&old, after) {
-            (None, Some(_)) => t!(lang, "new", "nuevo"),
-            (Some(_), None) => t!(lang, "removed", "eliminado"),
-            _ => t!(lang, "changed", "cambiado"),
-        };
-        out.push(format!("### `{path}` ({what})"));
-        let shown = |content: &SpecContent| match content {
-            SpecContent::Text(text) => describe(path, text, dirs, lang),
-            SpecContent::Mockup(image) => tf!(lang, "Mockup {width}×{height}, {bytes} bytes", "Mockup {width}×{height}, {bytes} bytes", width = image.width, height = image.height, bytes = image.bytes),
-        };
-        let same_words = matches!((&old, after), (Some(old), Some(after)) if shown(old) == shown(after));
-        let show = |content: &SpecContent| match content.text() {
-            Some(text) if same_words => fenced(text),
-            _ => shown(content),
-        };
-        if let Some(old) = &old {
-            out.push(format!("**{}**\n\n{}", t!(lang, "Before", "Antes"), show(old)));
-        }
-        if let Some(after) = after {
-            out.push(format!("**{}**\n\n{}", t!(lang, "After", "Después"), show(after)));
-        }
+/// The line that names the specs `files` change by their titles, when any of them is a spec.
+fn summarized(mut card: CardSpec, label: &str) -> CardSpec {
+    if let Some(content) = card.content.as_mut() {
+        content.summary = Some(label.to_owned());
     }
-    out.join("\n\n")
+    card
 }
 
-/// A spec file in plain words: its title and explanation, then each scenario with its steps; any
-/// other file as it is written.
-pub fn describe(path: &str, text: &str, dirs: &SpecDirs, lang: Lang) -> String {
-    match dirs.kind(path) {
-        Some(SpecFileKind::Spec) => match engine::read_spec(path, text.as_bytes()) {
-            Ok(spec) => spec_card(&spec, lang),
-            Err(_) => fenced(text),
-        },
-        Some(SpecFileKind::Decision) => {
-            let fields = specs::decision_fields(text);
-            let status = specs::frontmatter(text, "status").unwrap_or_default();
-            let mut out = format!("**{}** (`{}`, {status})\n\n{}\n\n**{}:** {}\n\n**{}:** {}\n\n**{}:** {}",
-                fields.title, fields.id, fields.decision,
-                t!(lang, "Context", "Contexto"), fields.context, t!(lang, "Consequences", "Consecuencias"), fields.consequences,
-                t!(lang, "How it is checked", "Cómo se comprueba"), fields.confirmation);
-            if !fields.supersedes.is_empty() {
-                out.push_str(&tf!(lang, "\n\n**Replaces:** {ids}", "\n\n**Sustituye a:** {ids}", ids = fields.supersedes.join(", ")));
-            }
-            if let Some(by) = specs::frontmatter(text, "superseded_by").filter(|by| !by.is_empty()) {
-                out.push_str(&tf!(lang, "\n\n**Replaced by:** {by}", "\n\n**Sustituida por:** {by}"));
-            }
-            out
-        }
-        _ => fenced(text),
-    }
-}
-
-/// A spec as a card shows it: its title and explanation first, what it rests on, then its
-/// scenarios.
-pub fn spec_card(spec: &engine::Spec, lang: Lang) -> String {
-    let mut out = vec![format!("**{}** · `{}`", spec.title, spec.id)];
-    if !spec.description.is_empty() {
-        out.push(spec.description.join(" "));
-    }
-    if !spec.decisions.is_empty() {
-        out.push(tf!(lang, "Rests on the decisions {ids}", "Se apoya en las decisiones {ids}", ids = spec.decisions.iter().map(|id| format!("`{id}`")).collect::<Vec<_>>().join(", ")));
-    }
-    if !spec.background.is_empty() {
-        out.push(format!("**{}**\\\n{}", t!(lang, "Always first", "Siempre antes"), steps_text(&spec.background)));
-    }
-    for scenario in &spec.scenarios {
-        out.push(scenario_text(&spec.id, scenario, lang));
-    }
-    out.join("\n\n")
-}
-
-/// One scenario: its title and identifier, whether it is judged and on what, its steps with their
-/// tables and texts, and its examples.
-pub fn scenario_text(spec: &str, scenario: &engine::Scenario, lang: Lang) -> String {
-    let judged = match &scenario.judgment {
-        Some(judgment) => match (&judgment.pattern, judgment.evidence) {
-            (Some(pattern), _) => tf!(lang, " · judged on `{pattern}`", " · de juicio sobre `{pattern}`"),
-            (None, engine::EvidenceKind::Capture) => t!(lang, " · judged on captures", " · de juicio sobre capturas").to_owned(),
-            (None, engine::EvidenceKind::Video) => t!(lang, " · judged on a video", " · de juicio sobre un vídeo").to_owned(),
-            (None, engine::EvidenceKind::None) => t!(lang, " · judged", " · de juicio").to_owned(),
-        },
-        None => String::new(),
+fn touched_specs(files: &SpecFiles, dirs: &SpecDirs, lang: Lang) -> Option<String> {
+    let titles: Vec<String> = files.iter()
+        .filter(|(path, _)| dirs.kind(path) == Some(SpecFileKind::Spec))
+        .filter_map(|(path, content)| engine::read_spec(path, content.as_ref()?.text()?.as_bytes()).ok())
+        .map(|spec| tf!(lang, "“{title}”", "«{title}»", title = spec.title))
+        .collect();
+    let (last, rest) = titles.split_last()?;
+    let list = match rest {
+        [] => last.clone(),
+        _ => tf!(lang, "{rest} and {last}", "{rest} y {last}", rest = rest.join(", "), last = last),
     };
-    let mut lines = vec![format!("▸ **{}** · `{spec}/{}`{judged}", scenario.title, scenario.id), steps_text(&scenario.steps)];
-    if !scenario.examples.is_empty() {
-        lines.push(format!("· {}", t!(lang, "Examples:", "Ejemplos:")));
-        lines.extend(scenario.examples.iter().map(|row| format!("  `{}`", row.join(" | "))));
-    }
-    lines.join("\\\n")
+    Some(match titles.len() {
+        1 => tf!(lang, "Changes the spec {list}", "Cambia la spec {list}"),
+        _ => tf!(lang, "Changes the specs {list}", "Cambia las specs {list}"),
+    })
 }
 
-/// Steps one per line, with their tables and texts under them, in one paragraph: a comment on it
-/// is a comment on the whole of them.
-pub fn steps_text(steps: &[engine::Step]) -> String {
-    let mut lines = vec![];
-    for step in steps {
-        lines.push(format!("· {} {}", step.keyword.as_str(), step.text));
-        lines.extend(step.table.iter().map(|row| format!("  `{}`", row.join(" | "))));
-        if let Some(doc) = &step.doc {
-            lines.extend(doc.lines().map(|line| format!("  `{line}`")));
-        }
+/// What a round left failing or not run as the user reads it: each scenario by its title and the
+/// title of its spec, never by its identifier.
+pub fn failing_named(task: &Task, number: u32, lang: Lang) -> String {
+    let titles = scenario_titles(&task.specs);
+    let validation = &task.validation;
+    let Some(round) = validation.rounds.iter().find(|round| round.number == number) else { return String::new() };
+    let mut out = vec![];
+    for item in round.items.iter().filter(|item| matches!(item.state, ValidationState::Unmet | ValidationState::Incomplete | ValidationState::Running)) {
+        let what = match item.state {
+            ValidationState::Unmet => t!(lang, "fails", "falla"),
+            _ => t!(lang, "could not be run", "no se pudo ejecutar"),
+        };
+        let said = validation.record(&item.subject, item.kind, &item.inputs)
+            .and_then(|record| record.reasoning.as_deref().or(record.output.as_deref()))
+            .or(item.reason.as_deref())
+            .map(|said| format!(": {}", said.trim()))
+            .unwrap_or_default();
+        let name = match titles.get(&item.subject) {
+            Some((scenario, spec)) => tf!(lang, "“{scenario}”, in “{spec}”", "«{scenario}», en «{spec}»"),
+            None => tf!(lang, "{what} ({kind})", "{what} ({kind})", what = item.subject, kind = kind_name(item.kind, lang)),
+        };
+        out.push(format!("- {name}: {what}{said}"));
     }
-    lines.join("\\\n")
+    if let Some(findings) = round.findings.as_deref().filter(|findings| !findings.trim().is_empty()) {
+        out.push(format!("\n**{}**\n\n{}", t!(lang, "The validator's findings", "Hallazgos del validador"), findings.trim()));
+    }
+    out.join("\n")
 }
 
-fn fenced(text: &str) -> String {
-    format!("```\n{}\n```", text.trim_end())
+/// The title of each scenario of the approved specs and of its spec, by `<spec>/<scenario>`.
+fn scenario_titles(specs: &TaskSpecs) -> std::collections::BTreeMap<String, (String, String)> {
+    let Some(approved) = &specs.approved else { return Default::default() };
+    approved.files.iter()
+        .filter(|(path, _)| approved.dirs.kind(path) == Some(SpecFileKind::Spec))
+        .filter_map(|(path, content)| engine::read_spec(path, content.as_ref()?.text()?.as_bytes()).ok())
+        .flat_map(|spec| spec.scenarios.iter().map(|scenario| (format!("{}/{}", spec.id, scenario.id), (scenario.title.clone(), spec.title.clone()))).collect::<Vec<_>>())
+        .collect()
 }

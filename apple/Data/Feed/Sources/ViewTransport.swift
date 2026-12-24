@@ -1,3 +1,4 @@
+// implements: task-lists
 import AlondraTransport
 import AlondraContract
 import CryptoKit
@@ -354,7 +355,7 @@ struct ViewRoute {
             guard values.count == 1, let focus = values["focus"], APIRequest.validViewID(focus) else { return nil }
             return ViewRoute(path: path, query: [("focus", focus)])
         case "tasks":
-            guard values.count == 2, let section = values["section"], ["active", "finished"].contains(section),
+            guard values.count == 2, let section = values["section"], ["active", "finished", "cancelled"].contains(section),
                   let after = values["after"], UInt(after) != nil else { return nil }
             return ViewRoute(path: path, query: [("section", section), ("after", after)])
         case "new_request", "schedule:new":
@@ -686,6 +687,7 @@ public actor ViewActionSender {
     private func recoverOrResend(_ current: inout Pending) async throws -> ActionResponse {
         var held: Recorded<ActionResponse> = .unknown
         do { held = try await transport.lookupAction(current.request, body: current.body) }
+        catch APIError.inProgress { throw APIError.inProgress }
         catch where ActionDeliveryDisposition(error) == .retry {}
         if case let .answered(response) = held {
             try await applied(current, response: response)

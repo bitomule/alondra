@@ -1,6 +1,5 @@
-use alondra_engine_admission::AdmissionOf as _;
 use super::*;
-use std::{future::Future, sync::{Mutex, atomic::{AtomicBool, Ordering}}, task::{Context as TaskContext, Waker}};
+use std::{future::Future, sync::{atomic::{AtomicBool, Ordering}}, task::{Context as TaskContext, Waker}};
 use tokio::sync::oneshot;
 
 #[tokio::test]
@@ -37,15 +36,15 @@ async fn the_listener_is_supervised_while_release_maintenance_waits_for_the_writ
     let maintenance = domain.clone();
     let caller = std::thread::current().id();
     let pending = || tokio::spawn(std::future::pending::<Result<()>>());
-    let workers = [pending(), pending(), pending(), pending()];
+    let workers = [pending(), pending(), pending()];
     let abort: Vec<_> = workers.iter().map(|worker| worker.abort_handle()).collect();
-    let [outbox, scheduler, transport, github] = workers;
+    let [outbox, scheduler, github] = workers;
     let mut supervised = std::pin::pin!(supervise_with_maintenance(serving, move || {
         let off_runtime = std::thread::current().id() != caller;
         entered.send(off_runtime).unwrap();
         if off_runtime { maintenance.record_release("test", 0).unwrap(); }
         finished.send(off_runtime).unwrap();
-    }, outbox, scheduler, transport, github, None, None, std::future::pending()));
+    }, outbox, scheduler, github, None, None, std::future::pending()));
     let served_while_locked = {
         let _writer = domain.store.lock().unwrap();
         assert!(supervised.as_mut().poll(&mut TaskContext::from_waker(Waker::noop())).is_pending());
@@ -202,6 +201,8 @@ fn the_daemons_wiring_alone_implements_every_port() {
     assert_eq!(registry.missing(), Vec::<&str>::new(), "a port the daemon's wiring leaves to nothing");
 }
 
+// Shared with other test crates, each of which uses a subset.
+#[allow(dead_code)]
 #[path = "../../engine-sdk/src/engine_assembly.rs"]
 mod engine_assembly;
 
@@ -255,4 +256,18 @@ fn a_node_started_right_after_the_peaks_are_measured_again_reserves_its_projects
 /// The seams' GitHub of a test: one that nothing reaches.
 fn offline_github() -> assemble::GithubSeams {
     assemble::GithubSeams::of(Arc::new(alondra_engine_doubles::github::Offline))
+}
+
+// spec: node-veto/refusals/hosts-before-the-veto [unit]
+#[test]
+fn a_host_of_a_release_before_the_node_veto_is_not_adopted() {
+    use alondra_provider_host::{HostSpec, NativeProvider};
+    let decides = |HostSpec { sdk, .. }: HostSpec, last_without: &str, first_with: &str| {
+        let refused = sdk.refuses_adoption(last_without, sdk.version).unwrap_or_else(|| panic!("the {} host of {last_without} has no veto", sdk.name));
+        assert!(refused.contains(&format!("from {first_with} on")), "{refused}");
+        assert_eq!(sdk.refuses_adoption(first_with, sdk.version), None, "{}", sdk.name);
+    };
+    decides(alondra_provider_claude::Claude::HOST, "0.3.89", "0.3.90");
+    decides(alondra_provider_codex::Codex::HOST, "0.3.90", "0.3.91");
+    decides(alondra_provider_antigravity::Antigravity::HOST, "0.3.104", "0.3.105");
 }

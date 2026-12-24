@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_test")
 load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
@@ -56,6 +57,7 @@ swift_test(
         "//apple:AlondraMacWorkspace",
         "//apple/Contract:AlondraContract",
         "//apple/Data/Feed:AlondraFeed",
+        "//apple/Data/Transport:AlondraTransport",
         "//apple/Design:AlondraDesign",
         "//apple/Features:AlondraFeatures",
         "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
@@ -64,19 +66,5 @@ swift_test(
     ],
 )
 
-# What the component delivery-card owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "delivery_card_files",
-    srcs = ["Tests/MacSpecSheetSnapshotTests.swift"] + glob(["Tests/__Snapshots__/MacSpecSheetSnapshotTests/**"]),
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()
 
-# The captures a judged scenario of the component account-usage looks at, for the test that
-# validates the repository's specs.
-filegroup(
-    name = "account_usage_captures",
-    srcs = glob(["Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows*.png"]),
-    visibility = ["//:__pkg__"],
-)

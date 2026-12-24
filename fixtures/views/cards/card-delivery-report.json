@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:result-2",
   "client": "ios",
-  "version": "vc680648c60c0915c",
+  "version": "v2f38ec4deab49a5f",
   "cursor": "cursor-1",
   "title": "Read why Redraft does not need a widget",
   "status": {
-    "version": "vf1c96c998084e482",
+    "version": "v68ed4a56515843e6",
     "summary": "1 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

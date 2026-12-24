@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! What one of Alondra's own cards is. The command that creates the card says it, and every
 //! effect of the card and every screen that draws it decide on it, never on the card's id: a node
 //! names its cards, and an id it chose must never pause a node or resume a pause of the user.
@@ -40,6 +41,14 @@ pub enum SystemCard {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         signed_out: bool,
     },
+    /// Claude does not start even in a new session of the task, on the account named `account`.
+    SessionNeverStarts { account: String },
+    /// Git could not make the task's work folder again.
+    WorktreeUnrecoverable,
+    /// The new session asked for because the task's session cannot open was cancelled before any host started.
+    NewSessionCancelled,
+    /// Alondra refused to launch the host of the task's new session too, for `cause`.
+    LaunchRefusedAnew { cause: crate::RefusedLaunchCause },
     TurnEnded,
     Stalled,
     SessionEnded,
@@ -52,6 +61,8 @@ pub enum SystemCard {
     StartProblem,
     PostMergeProblem,
     CloseProblem,
+    /// A task whose work merged with points of its approved plan unproven: close it or resume it.
+    MergedUnproven,
     /// Cancelled tasks whose worktrees hold changes no commit has, and the user decides on them.
     DiscardWorktrees,
     /// The open pull request of a task closed without delivering it, which Alondra delivers.
@@ -99,7 +110,7 @@ pub enum InboxCard {
 }
 
 /// The ids Alondra's own cards were named with: a node or the orchestrator may not name a card so.
-pub const RESERVED_PREFIXES: [&str; 41] = [
+pub const RESERVED_PREFIXES: [&str; 42] = [
     crate::spec_card::AMENDMENT_PREFIX,
     crate::spec_card::DECISION_PREFIX,
     super::NODE_PAUSE_PREFIX,
@@ -124,6 +135,7 @@ pub const RESERVED_PREFIXES: [&str; 41] = [
     super::START_PROBLEM_PREFIX,
     super::POST_MERGE_PROBLEM_PREFIX,
     crate::close_problem::CLOSE_PROBLEM_PREFIX,
+    crate::close_problem::MERGED_UNPROVEN_PREFIX,
     super::LAUNCH_PROBLEM_PREFIX,
     crate::orchestrator_batch::BATCH_PROBLEM_PREFIX,
     crate::orchestrator_cards::STUCK_PROBLEM_PREFIX,
@@ -185,7 +197,7 @@ impl SystemCard {
             return Some(Self::ClaudeUsage { resets_at: rest.split('-').next()?.parse().ok() });
         }
         type Read = fn(&str) -> Option<SystemCard>;
-        let cards: [(&str, Read); 26] = [
+        let cards: [(&str, Read); 27] = [
             (alondra_core::usage::OVER_PACE_PREFIX, |day| Some(Self::OverPace { day: day.to_owned() })),
             (alondra_core::usage::PACE_RESUME_PREFIX, |day| Some(Self::PaceResume { day: day.to_owned() })),
             (alondra_core::machine_incident::MACHINE_PREFIX, |_| Some(Self::Machine)),
@@ -206,6 +218,7 @@ impl SystemCard {
             (super::START_PROBLEM_PREFIX, |_| Some(Self::StartProblem)),
             (super::POST_MERGE_PROBLEM_PREFIX, |_| Some(Self::PostMergeProblem)),
             (crate::close_problem::CLOSE_PROBLEM_PREFIX, |_| Some(Self::CloseProblem)),
+            (crate::close_problem::MERGED_UNPROVEN_PREFIX, |_| Some(Self::MergedUnproven)),
             (crate::open_pr_delivery::OPEN_PR_DELIVERY_PREFIX, |_| Some(Self::OpenPrDelivery)),
             (super::LAUNCH_PROBLEM_PREFIX, |run| Some(Self::LaunchProblem { run: run.to_owned() })),
             (crate::orchestrator_cards::STUCK_PROBLEM_PREFIX, |_| Some(Self::StuckProblem)),

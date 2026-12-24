@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The SDK owners as their tests here and in the crates above drive them: a slice of the daemon with
 //! one task on a real host, and what they read of it.
 //! The vertical slice through the real owner: the daemon's store, commands and `own`, the pinned
@@ -371,8 +372,16 @@ impl Hosts for ProcessHosts {
         alondra_process_group::alive(process).unwrap()
     }
 
+    /// Opening a FIFO for writing blocks until a reader opens it, so a command that is gone would
+    /// leave the test blocked for good, outside any wait that could give up. Without a reader the
+    /// open fails at once.
     fn release_background_command(&self) {
-        std::fs::write(format!("{}.release", self.capture.display()), "done\n").unwrap();
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let release = format!("{}.release", self.capture.display());
+        let mut fifo = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(&release)
+            .unwrap_or_else(|error| panic!("the background command no longer waits for its release at {release}: {error}"));
+        fifo.write_all(b"done\n").unwrap();
     }
 
     fn end_background(&self, processes: &[alondra_process_group::Member]) {
@@ -485,7 +494,7 @@ impl Slice {
 
     pub fn lifecycle(domain: &dyn alondra_engine_ports::Runtime) -> alondra_domain::TaskLifecycle {
         let read = domain.read();
-        replay(&TASK.into(), &read.state().lifecycle_journal[&TaskId::from(TASK)]).unwrap()
+        replay(&TASK.into(), &read.state().lifecycle_journal.read(&TaskId::from(TASK)).unwrap()).unwrap()
     }
 
     /// Every card an ended turn of the task rested on, in the read the clients get, with whether
@@ -667,6 +676,13 @@ impl<H: Hosts> Slice<H> {
         while driver.pending_permits() > 0 || driver.waits_for_host() {
             advance(driver);
         }
+    }
+
+    /// The tasks at a pause give their slot back, as the gate has them do when more work than its limit.
+    pub fn give_slots_back(&self, tasks: &[&str]) {
+        self.run(&Actor::System, "give-slots-back", Command::ReturnSlots { task_ids: tasks.iter().map(|task| TaskId::from(*task)).collect() });
+        let state = self.domain.state().unwrap();
+        assert!(tasks.iter().all(|task| !state.tasks[&TaskId::from(*task)].owns_slot()), "each was at a pause");
     }
 
     /// The prompts Claude got, besides the wake Alondra sends after a turn that ended empty.
@@ -870,7 +886,7 @@ impl<H: Hosts> Slice<H> {
 
 pub fn lifecycle(domain: &dyn alondra_engine_ports::Runtime) -> alondra_domain::TaskLifecycle {
     let read = domain.read();
-    replay(&TASK.into(), &read.state().lifecycle_journal[&TaskId::from(TASK)]).unwrap()
+    replay(&TASK.into(), &read.state().lifecycle_journal.read(&TaskId::from(TASK)).unwrap()).unwrap()
 }
 
 /// The open card of the task whose id starts with `prefix`.

@@ -58,6 +58,8 @@ pub(crate) struct RelayConnector {
     /// A holder that panics leaves it whole, so it is recovered: bindings for one epoch, set one by
     /// one and reset with the next.
     devices_bound: std::sync::Mutex<DevicesBound>,
+    /// Whether the relay's last bootstrap said it reads a device's `proof`.
+    iroh_node_proof: AtomicBool,
     wake: tokio::sync::Notify,
     /// The epoch the relay last gave, kept across failures, so that the first bootstrap after
     /// one is already signed and brings what the account removed meanwhile.
@@ -67,7 +69,7 @@ pub(crate) struct RelayConnector {
 #[derive(Default)]
 struct DevicesBound {
     epoch: Option<[u8; 16]>,
-    nodes: std::collections::BTreeMap<String, String>,
+    nodes: std::collections::BTreeMap<String, crate::iroh_terminals::Hello>,
     failed: Option<alondra_core::clock::Instant>,
 }
 
@@ -76,14 +78,13 @@ struct Bootstrap {
     epoch: String,
     #[serde(default)]
     iroh_relay: Option<String>,
+    #[serde(default)]
+    iroh_node_proof: bool,
     /// Only in the answer to a bootstrap this Mac signed, from a relay that holds removals.
     #[serde(default)]
     removals: Option<AccountRemovals>,
 }
 
-/// The iroh relay admits this Mac's endpoint only once the Alondra relay holds the binding,
-/// proven by the endpoint key over this domain and the Mac ID.
-const IROH_NODE_PROOF_DOMAIN: &[u8] = b"alondra-iroh-node-v1\0";
 /// A refused or failed binding is tried again after this long within the same relay epoch.
 const IROH_BIND_RETRY: Duration = Duration::from_secs(300);
 
@@ -107,7 +108,8 @@ impl RelayConnector {
     pub(super) fn new(url: Url, owner_sub: String) -> Self {
         Self {
             url, owner_sub, resync: AtomicBool::new(false), iroh_bound: std::sync::Mutex::new(None),
-            devices_bound: std::sync::Mutex::default(), wake: tokio::sync::Notify::new(),
+            devices_bound: std::sync::Mutex::default(), iroh_node_proof: AtomicBool::new(false),
+            wake: tokio::sync::Notify::new(),
             known_epoch: std::sync::Mutex::default(),
         }
     }
@@ -168,6 +170,7 @@ impl Service {
         };
         let boot: Bootstrap = request.send().await?.error_for_status()?.json().await?;
         self.announce_iroh_relay(boot.iroh_relay);
+        relay.iroh_node_proof.store(boot.iroh_node_proof, Ordering::SeqCst);
         let epoch: [u8; 16] = decoded(&boot.epoch)?
             .try_into()
             .map_err(|_| anyhow!("invalid relay epoch"))?;
@@ -304,7 +307,7 @@ impl Service {
 
     async fn bind_iroh_endpoint(&self, epoch: &[u8; 16]) -> Result<()> {
         let key = self.iroh_key();
-        let proof = key.sign(&[IROH_NODE_PROOF_DOMAIN, self.mac_id.as_bytes()].concat());
+        let proof = key.sign(&[crate::iroh_endpoint::IROH_NODE_PROOF_DOMAIN, self.mac_id.as_bytes()].concat());
         let body = serde_json::to_vec(&json!({
             "iroh_node_id": key.public().to_string(),
             "proof": URL_SAFE_NO_PAD.encode(proof.to_bytes()),
@@ -315,13 +318,15 @@ impl Service {
 
     /// Binds, at the relay, the iroh endpoint each device last said hello from, once per relay
     /// epoch and whenever one changes. A device with no account (a terminal paired directly)
-    /// reaches the iroh relay only this way. Needs this Mac's own endpoint bound first.
+    /// reaches the iroh relay only this way. The device's own `proof` goes along only to a relay
+    /// that announced it reads it. Needs this Mac's own endpoint bound first.
     pub(super) async fn keep_device_iroh_nodes_bound(&self, epoch: &[u8; 16]) {
         let Ok(relay) = self.relay() else { return };
         let mac_bound = matches!(*relay.iroh_bound.lock_or_recover("the iroh binding"), Some((bound, None)) if bound == *epoch);
         if !self.iroh_config().enabled || !mac_bound {
             return;
         }
+        let proof_read = relay.iroh_node_proof.load(Ordering::SeqCst);
         let pending: Vec<_> = {
             let mut bound = relay.devices_bound.lock_or_recover("the device bindings");
             if bound.epoch != Some(*epoch) {
@@ -332,14 +337,18 @@ impl Service {
             }
             self.iroh_hellos()
                 .into_iter()
-                .filter(|(id, hello)| bound.nodes.get(id) != Some(&hello.node))
+                .map(|(id, hello)| (id, crate::iroh_terminals::Hello { node_proof: hello.node_proof.filter(|_| proof_read), ..hello }))
+                .filter(|(id, hello)| bound.nodes.get(id) != Some(hello))
                 .collect()
         };
         for (id, hello) in pending {
             let result = async {
-                let body = serde_json::to_vec(&json!({"iroh_node_id": hello.node, "hello_signature": hello.signature}))?;
+                let mut body = json!({"iroh_node_id": hello.node, "hello_signature": hello.signature});
+                if let Some(proof) = &hello.node_proof {
+                    body["proof"] = proof.as_str().into();
+                }
                 let path = format!("/v1/devices/{id}/iroh-node");
-                self.signed(Method::PUT, &path, body, epoch).await?.error_for_status()?;
+                self.signed(Method::PUT, &path, serde_json::to_vec(&body)?, epoch).await?.error_for_status()?;
                 anyhow::Ok(())
             }
             .await;
@@ -347,7 +356,7 @@ impl Service {
             match result {
                 Ok(()) => {
                     log!("iroh endpoint of {id} bound at the relay");
-                    bound.nodes.insert(id, hello.node);
+                    bound.nodes.insert(id, hello);
                 }
                 Err(error) => {
                     log!("iroh endpoint of {id} not bound at the relay: {error:#}");

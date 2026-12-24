@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:request-done-r-accounts",
   "client": "tui",
-  "version": "vb646782b958a6725",
+  "version": "ve69dc888df5b21d8",
   "cursor": "cursor-1",
   "title": "Hecho en parte: se canceló 1 de 3 tareas",
   "status": {
-    "version": "v28b5dc42fe0d4082",
+    "version": "v59f08d1ccce35912",
     "summary": "3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 3
       }
     ],
@@ -74,7 +69,7 @@
           "kind": "know",
           "need": "Lee esta novedad",
           "title_is_separate": true,
-          "why": "Ya puedes guardar dos cuentas de Claude y cambiar entre ellas en Ajustes. La documentación se dejó para más adelante.",
+          "why": "Solo se terminó parte del trabajo; el resto se canceló.",
           "meta": "Dos cuentas de Claude",
           "reply": {
             "id": "reply:request-done-r-accounts@19",
@@ -104,7 +99,7 @@
             "tone": "neutral"
           },
           "title": "Hecho en parte: se canceló 1 de 3 tareas",
-          "subtitle": "Ya puedes guardar dos cuentas de Claude y cambiar entre ellas en Ajustes. La documentación se dejó para más adelante.",
+          "subtitle": "Solo se terminó parte del trabajo; el resto se canceló.",
           "state": {
             "text": "No bloquea",
             "tone": "neutral"
@@ -139,7 +134,7 @@
           "items": [
             {
               "label": "Hecha",
-              "value": "Guardar varias cuentas de Claude · PR #1290",
+              "value": "Guardar varias cuentas de Claude · github.com/owner/alondra#1290",
               "tone": "success",
               "link": {
                 "kind": "view",
@@ -148,7 +143,7 @@
             },
             {
               "label": "Hecha",
-              "value": "Cambiar de cuenta en Ajustes · PR #1291",
+              "value": "Cambiar de cuenta en Ajustes · github.com/owner/alondra#1291",
               "tone": "success",
               "link": {
                 "kind": "view",

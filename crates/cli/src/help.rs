@@ -21,7 +21,7 @@ pub fn localized(cmd: Command) -> Command {
 /// The groups of the top-level help, in order; the rest is under `alondra help more`.
 fn groups() -> [(&'static str, &'static [&'static str]); 3] {
     [
-        (tr!("Set up", "Instalar"), &["doctor", "update", "config"]),
+        (tr!("Set up", "Instalar"), &["doctor", "update", "rollback", "config"]),
         (tr!("Daily", "Día a día"), &["status", "answer", "send", "cancel", "move"]),
         (tr!("Devices and Macs", "Dispositivos y Macs"), &["device", "mac", "account", "accounts", "relay"]),
     ]

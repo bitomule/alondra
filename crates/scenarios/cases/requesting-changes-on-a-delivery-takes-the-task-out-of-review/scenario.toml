@@ -1,5 +1,5 @@
-# spec: task-flow.changes-requested/works-behind-its-own-command
-# spec: task-flow.changes-requested/leaves-review
+# spec: task-flow/changes-requested/works-behind-its-own-command [unit]
+# spec: task-flow/changes-requested/leaves-review [unit]
 name = "requesting changes on a delivered pull request takes the task out of review, and it keeps working while its node runs a command it left in the background"
 max_virtual = "3h"
 
@@ -50,6 +50,11 @@ check = "task_state"
 task = "t1"
 state = "for_your_review"
 
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "For review"
+
 [[step]]
 do = "press"
 presentation = "pr7"
@@ -97,3 +102,14 @@ check = "view_shows"
 screen = "task:t1"
 text = "For review"
 present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "For review"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "Working"

@@ -246,6 +246,8 @@ pub enum Action {
     McpClearAuth {
         server: String,
     },
+    /// The host reports its session's state as a `host_state` event before its receipt.
+    Report,
 }
 
 impl Action {
@@ -265,6 +267,7 @@ impl Action {
             Self::McpReconnect { .. } => Some("mcp_reconnect"),
             Self::McpAuthenticate { .. } => Some("mcp_sign_in"),
             Self::McpClearAuth { .. } => Some("mcp_clear_auth"),
+            Self::Report => Some(HOST_STATE),
         }
     }
 }
@@ -392,6 +395,36 @@ pub enum Observation {
         #[serde(deserialize_with = "required_nullable")]
         signal: Option<String>,
     },
+    /// The host's own account of its session: whether a turn runs, how far the native process
+    /// got, the inputs it holds, the last inputs it was handed, the decisions it waits on, and
+    /// whether the provider said it is idle.
+    HostState {
+        turn_open: bool,
+        native: NativeState,
+        outstanding_inputs: Vec<String>,
+        offered_inputs: Vec<String>,
+        open_decisions: Vec<String>,
+        idle: bool,
+    },
+}
+
+/// The capability of a host that reports its state, and takes `report`.
+pub const HOST_STATE: &str = "host_state";
+/// How many inputs a host names in its state, and how many decisions.
+pub const MAX_STATE_INPUTS: usize = 64;
+pub const MAX_STATE_DECISIONS: usize = 32;
+
+/// How far the host's native process got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NativeState {
+    Unstarted,
+    Running,
+    /// The provider's stream ended; the process may still be running.
+    StreamEnded,
+    Exited,
+    /// The process never started.
+    SpawnFailed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -951,6 +984,7 @@ impl Command {
             }
             Action::Interrupt
             | Action::ForceStop
+            | Action::Report
             | Action::Close
             | Action::SetPermissionMode { .. }
             | Action::McpStatus => {}
@@ -1032,6 +1066,14 @@ impl Event {
             Observation::ProcessExited { signal, .. } => {
                 if let Some(signal) = signal {
                     text(signal, 64)?;
+                }
+            }
+            Observation::HostState { outstanding_inputs, offered_inputs, open_decisions, .. } => {
+                if outstanding_inputs.len() > MAX_STATE_INPUTS || offered_inputs.len() > MAX_STATE_INPUTS || open_decisions.len() > MAX_STATE_DECISIONS {
+                    return Err(Error::Invalid("host state"));
+                }
+                for id in outstanding_inputs.iter().chain(offered_inputs).chain(open_decisions) {
+                    text(id, 256)?;
                 }
             }
         }

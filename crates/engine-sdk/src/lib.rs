@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! The Agent SDK nodes and the launching of tasks: the owners of the SDK hosts (`sdk_owner`), the
 //! moves of a task to another provider or account (`provider_transition`, `account_move`) and of
 //! `claude --bg` nodes to the SDK (`bg_handover`), the automatic launch, its retries and the
@@ -35,7 +36,7 @@ use alondra_daemon_engine::{
 use alondra_engine_live::{contexts, node_reports, sdk_live};
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
-use alondra_engine_worktrees::{cancelled_worktrees, task_worktrees};
+use alondra_engine_worktrees::{ended_worktrees, task_worktrees};
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 use alondra_engine_admission::{admission, machine_state, machine_watch};
@@ -50,6 +51,7 @@ pub mod auto_launch;
 pub mod bg_handover;
 pub mod domain_schedule_api;
 pub mod domain_schedule_runner;
+pub mod snooze_clock;
 pub mod engine;
 pub mod ended_hosts;
 #[cfg(test)]
@@ -87,3 +89,4 @@ pub mod start_retries;
 pub mod task_closer;
 pub mod sdk_api;
 pub mod wiring;
+pub mod worktree_moves;

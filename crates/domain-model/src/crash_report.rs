@@ -1,3 +1,4 @@
+// implements: session-recovery/refused-launch
 //! The failures a crash report explains, read from a task's lifecycle journal: its node's session
 //! ended on its own, a message never reached it, or its execution did not come back when the daemon
 //! started again. The “Send crash report” button of the task offers a report of the last one.
@@ -11,6 +12,10 @@ pub enum ReportedFailure {
 }
 
 impl ReportedFailure {
+    /// The failure `word` names.
+    pub fn named(word: &str) -> Option<Self> {
+        [Self::SessionEnded, Self::MessageNotDelivered, Self::NotResumed].into_iter().find(|failure| failure.word() == word)
+    }
     /// The kind of failure as `alondra report send --kind` names it.
     pub fn word(self) -> &'static str {
         match self {
@@ -20,11 +25,11 @@ impl ReportedFailure {
         }
     }
 
-    fn of(record: &LifecycleRecord, cards: &std::collections::BTreeMap<InteractionId, Interaction>) -> Option<ReportedFailure> {
+    fn of(record: &LifecycleRecord, cards: &crate::PersistentMap<InteractionId, Interaction>) -> Option<ReportedFailure> {
         match record {
             LifecycleRecord::HostEnded { .. } => Some(ReportedFailure::SessionEnded),
             LifecycleRecord::InputDropped { .. } | LifecycleRecord::HandoffDoubted { .. } => Some(ReportedFailure::MessageNotDelivered),
-            LifecycleRecord::Paused { card, .. } if cards.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::HostLost { .. }))) => Some(ReportedFailure::NotResumed),
+            LifecycleRecord::Paused { card, .. } if cards.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::HostLost { .. } | SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable | SystemCard::NewSessionCancelled | SystemCard::LaunchRefusedAnew { .. }))) => Some(ReportedFailure::NotResumed),
             _ => None,
         }
     }
@@ -36,8 +41,20 @@ impl DomainState {
     pub fn task_failure(&self, task: &TaskId) -> Option<ReportedFailure> {
         let mut paused = false;
         let mut failure = None;
-        for record in self.lifecycle_journal.get(task)? {
+        let read;
+        let journal = match self.lifecycle_journal.get(task) {
+            Some(resident) => resident,
+            None => {
+                read = self.lifecycle_journal.read(task).ok()?;
+                &read
+            }
+        };
+        for record in journal {
             match record {
+                LifecycleRecord::Summarized { failure: summarized, .. } => {
+                    failure = summarized.as_deref().and_then(ReportedFailure::named);
+                    continue;
+                }
                 LifecycleRecord::Paused { card, .. } if self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::NodePause { pause: NodePauseKind::User, .. }))) => paused = true,
                 LifecycleRecord::Resumed { .. } | LifecycleRecord::PauseEnded { .. } => paused = false,
                 LifecycleRecord::HostEnded { .. } if paused => continue,

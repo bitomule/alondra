@@ -3,7 +3,8 @@
 //! itself is the same for every provider.
 use crate::records::SessionRecord;
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
-use alondra_agent_protocol::{Decision as WireDecision, Fence, Observation as WireObservation, SdkRelease};
+use alondra_agent_protocol::{Decision as WireDecision, Fence, NativeState, Observation as WireObservation, SdkRelease};
+use alondra_provider_contract::NativeProcess;
 use alondra_engine_ports::agent_workers::Provider;
 use alondra_provider_contract::{AdapterError, OrderedObservation};
 use alondra_store::{Decision, DecisionKind};
@@ -47,6 +48,12 @@ pub trait NativeProvider: Sized + 'static {
 
     /// Moves the checkpoint past `batch` with no fact and nothing of its evidence read.
     fn skip(scope: &HostScope, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError>;
+
+    /// Moves the checkpoint past a host's report that its native session runs no turn and holds no
+    /// input: a turn the checkpoint still holds open ended unseen, and the next event starts anew.
+    fn no_turn(scope: &HostScope, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
+        Self::skip(scope, batch, metadata)
+    }
 
     /// The answer the native session gets for `decision`, built from the request as it asked it
     /// (`asked`, as the host persisted it). Nothing else widens what the native session may do.
@@ -96,8 +103,36 @@ impl<P> HostNormalizer<P> {
 }
 
 impl<P: NativeProvider> ObservationNormalizer for HostNormalizer<P> {
+    /// A host's report of its own state moves no provider's checkpoint: it is the same fact for
+    /// every provider. The last events of a host that ended report nothing: its end does.
     fn normalize(&self, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
-        P::normalize(&self.scope, batch, metadata)
+        match crate::adapter::host_event(batch).map(|event| event.observation) {
+            Some(WireObservation::HostState { turn_open, native, outstanding_inputs, offered_inputs, open_decisions, idle }) => {
+                let skipped = if native == NativeState::Running && !turn_open && outstanding_inputs.is_empty() {
+                    P::no_turn(&self.scope, batch, metadata)?
+                } else {
+                    P::skip(&self.scope, batch, metadata)?
+                };
+                if self.scope.host_ended {
+                    return Ok(skipped);
+                }
+                skipped.with_fact(alondra_provider_contract::Observation::HostState(alondra_provider_contract::HostReport {
+                    turn_open,
+                    native: match native {
+                        NativeState::Unstarted => NativeProcess::Unstarted,
+                        NativeState::Running => NativeProcess::Running,
+                        NativeState::StreamEnded => NativeProcess::StreamEnded,
+                        NativeState::Exited => NativeProcess::Exited,
+                        NativeState::SpawnFailed => NativeProcess::SpawnFailed,
+                    },
+                    outstanding_inputs: alondra_inputs(metadata, outstanding_inputs)?,
+                    offered_inputs: alondra_inputs(metadata, offered_inputs)?,
+                    open_decisions: open_decisions.into_iter().collect(),
+                    idle,
+                }))
+            }
+            _ => P::normalize(&self.scope, batch, metadata),
+        }
     }
     fn skip(&self, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
         P::skip(&self.scope, batch, metadata)
@@ -105,6 +140,19 @@ impl<P: NativeProvider> ObservationNormalizer for HostNormalizer<P> {
     fn codex_message(&self, batch: &OrderedObservation) -> Option<Value> {
         P::codex_message(batch)
     }
+}
+
+/// The inputs Alondra handed among the native ids a host names; one it never handed (a message
+/// the provider made by itself) is not Alondra's to account for.
+fn alondra_inputs(metadata: &ObservationMetadata<'_, '_>, ids: Vec<String>) -> Result<std::collections::BTreeSet<String>, AdapterError> {
+    let mut inputs = std::collections::BTreeSet::new();
+    for id in ids {
+        let Ok(message_id) = alondra_foundation::MessageUuid::new(&id) else { continue };
+        let key = serde_json::to_vec(&crate::records::InputRecord { message_id }).map_err(|_| AdapterError::InvalidObservation)?;
+        let found = metadata.find_inputs(&[key]).map_err(|error| AdapterError::Storage(format!("{error:?}")))?;
+        inputs.extend(found.into_iter().flatten().map(|binding| binding.input().as_str().to_owned()));
+    }
+    Ok(inputs)
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@ Sin comando, abre la app de terminal; la primera vez, configura este Mac.
 Instalar
   doctor       Lo comprueba todo; --fix arregla o termina la instalación
   update       Instala la última versión
+  rollback     Vuelve a la versión instalada anterior
   config       Enseña o cambia los ajustes  (list · get · set · unset)
 
 Día a día

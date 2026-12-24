@@ -1,4 +1,5 @@
-name = "in a project with specs, a task without stages that wrote a spec is refused at delivery with specs_differ, proposes the spec with its plan, the user approves it there, and the same agent validates the work itself; when it must fix the build after its round is all met and writes the ledger outside a round, it ends that round as blocked, a new round lists the ledger entries no validator recorded, and it delivers marked as validated by the agent that did it"
+# implements: task-flow
+name = "in a project with specs, a task without stages that wrote a spec is refused at delivery with specs_differ, proposes the spec with its plan, the user approves it there, and the same agent validates the work itself; when it must fix the build after its round is all met and writes the ledger outside a round, it ends that round as blocked, asking for validation again answers that nothing is left because every check holds a valid result, and it delivers marked as validated by the agent that did it"
 max_virtual = "3h"
 
 [[step]]
@@ -116,6 +117,11 @@ running = 1
 sessions = 1
 
 [[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
 do = "ready_for_validation"
 task = "t1"
 
@@ -125,25 +131,13 @@ task = "t1"
 message = "Record the validation"
 
 [[step]]
-do = "record_validation"
+do = "record_validations"
 task = "t1"
-subject = "billing/unit"
-check = "suite"
-verdict = "met"
-
-[[step]]
-do = "record_validation"
-task = "t1"
-subject = "billing.partial/part"
-check = "adequate"
-verdict = "met"
-
-[[step]]
-do = "record_validation"
-task = "t1"
-subject = "billing.partial/alone"
-check = "adequate"
-verdict = "met"
+results = [
+  { subject = "billing/unit", check = "suite", verdict = "met" },
+  { subject = "billing.partial/part", check = "adequate", verdict = "met" },
+  { subject = "billing.partial/alone", check = "adequate", verdict = "met" },
+]
 
 [[step]]
 do = "commit"
@@ -160,15 +154,6 @@ task = "t1"
 message = "Record the suite the fix made stale"
 
 [[step]]
-do = "present"
-task = "t1"
-id = "result-unrecorded"
-text = "What is left to refund"
-body = "The order says what is left to refund."
-refused = "ledger_unrecorded"
-scenarios = ["billing.partial/part"]
-
-[[step]]
 do = "ready_for_validation"
 task = "t1"
 refused = "validation_open"
@@ -179,29 +164,14 @@ task = "t1"
 findings = "Every check of the round is met, but its commit did not build: the base branch removed what the build named, and the fix changed crates/billing/src/lib.rs"
 
 [[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
 do = "ready_for_validation"
 task = "t1"
-
-[[step]]
-do = "record_validation"
-task = "t1"
-subject = "billing/unit"
-check = "suite"
-verdict = "met"
-
-[[step]]
-do = "record_validation"
-task = "t1"
-subject = "billing.partial/part"
-check = "adequate"
-verdict = "met"
-
-[[step]]
-do = "record_validation"
-task = "t1"
-subject = "billing.partial/alone"
-check = "adequate"
-verdict = "met"
+refused = "nothing_to_validate"
 
 [[step]]
 do = "present"

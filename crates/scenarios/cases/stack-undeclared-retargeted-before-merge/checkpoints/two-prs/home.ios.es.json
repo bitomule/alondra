@@ -19,7 +19,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "merge:github.com/demo/app#7@<revision>~00000000-d1",
+                  "id": "merge:github.com/demo/app#7@<revision>~755f7e2c-d1",
                   "input": {
                     "kind": "none"
                   },
@@ -110,7 +110,7 @@
                   "kind": "diff_lines"
                 },
                 "enabled": true,
-                "id": "changes:github.com/demo/app#7@<revision>~00000000",
+                "id": "changes:github.com/demo/app#7@<revision>~755f7e2c",
                 "input": {
                   "kind": "text",
                   "multiline": true,
@@ -220,17 +220,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -317,7 +312,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "merge:github.com/demo/app#8@<revision>~00000000-d1",
+                  "id": "merge:github.com/demo/app#8@<revision>~9f91cabf-d1",
                   "input": {
                     "kind": "none"
                   },
@@ -408,7 +403,7 @@
                   "kind": "diff_lines"
                 },
                 "enabled": true,
-                "id": "changes:github.com/demo/app#8@<revision>~00000000",
+                "id": "changes:github.com/demo/app#8@<revision>~9f91cabf",
                 "input": {
                   "kind": "text",
                   "multiline": true,
@@ -518,17 +513,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -653,17 +643,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

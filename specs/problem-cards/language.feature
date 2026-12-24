@@ -5,7 +5,7 @@ Feature: Problem cards read in the language of whoever reads them
   Spanish device and in English on an English one: its title, its reason, its detail, its
   buttons, the task's line in lists and the notification that announces it.
 
-  @id:stopped-session-card
+  @id:stopped-session-card @unit
   Scenario: A task whose session could not be resumed reads in the reader's language
     Given a task titled "Publicar la versión" whose session could not be resumed
     When its card is read in Spanish
@@ -13,14 +13,14 @@ Feature: Problem cards read in the language of whoever reads them
     And its need is "Resuelve el problema"
     And in English its title is "“Publicar la versión” stopped: Alondra could not resume its session" and its need is "Resolve the problem"
 
-  @id:validator-does-not-start-card
+  @id:validator-does-not-start-card @unit
   Scenario: A validator that does not start reads in the reader's language
     Given a task titled "Publicar la versión" whose validator did not start
     When its card is read in Spanish
     Then its title is "El validador de «Publicar la versión» no arranca"
     And in English its title is "The validator of “Publicar la versión” does not start"
 
-  @id:no-surface-keeps-english
+  @id:no-surface-keeps-english @unit
   Scenario Outline: Every place that shows the card uses the reader's language
     Given the card of a task whose validator did not start
     When it is read in Spanish as <surface>

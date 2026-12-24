@@ -1,3 +1,4 @@
+// implements: command-runs
 //! The admission gate every start, resume and turn passes through (`admission`), the pauses it
 //! holds nodes in (`pauses`) and the watch over the Mac's memory and disk it decides on
 //! (`machine_watch`). It knows the rest of the engine only through the ports of engine-ports: the
@@ -24,14 +25,16 @@ mod engine;
 pub mod machine_hooks;
 pub mod machine_state;
 pub mod machine_watch;
+pub mod load_log;
 pub mod pauses;
+pub mod runaway;
 pub mod swap_disk;
 
 use admission::{Admission, Hold, Key, Waiting};
 use alondra_core::Millis;
 use alondra_domain_model::{DomainState, TaskId};
 use alondra_engine_ports::admission::AdmissionGate;
-use alondra_engine_ports::{AsRuntime as _, Registry, Runtime};
+use alondra_engine_ports::{Registry, Runtime};
 use machine_watch::MachineWatch;
 use pauses::{Paused, Pauses, Reason};
 use std::path::Path;
@@ -142,8 +145,16 @@ impl AdmissionGate for Gate {
         runtime.admission().waits_for_slot(runtime, state, task)
     }
 
-    fn owner_ended(&self, runtime: &dyn Runtime, task: &TaskId) {
-        runtime.admission().owner_ended(task);
+    fn may_run_commands(&self, runtime: &dyn Runtime, task: &TaskId, now: Millis) -> bool {
+        runtime.admission().may_run_commands(runtime, task, now)
+    }
+
+    fn record_turn_holds(&self, runtime: &dyn Runtime, now: Millis) {
+        runtime.admission().record_turn_holds(runtime, now);
+    }
+
+    fn owner_ended(&self, runtime: &dyn Runtime, task: &TaskId, ends: &dyn Fn()) {
+        runtime.admission().owner_ended(task, ends);
     }
 
     fn hold_back(&self, runtime: &dyn Runtime, session: &str, reason: Reason, now: Millis) -> bool {
@@ -216,7 +227,7 @@ mod wiring {
         if let Some(disks) = disks {
             domain.ports().provide::<dyn alondra_engine_ports::disk::Disk>(disks);
         }
-        domain.ports().provide::<dyn alondra_engine_ports::hosts::SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts));
+        domain.ports().provide::<dyn alondra_engine_ports::hosts::SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts::default()));
         Engine::wire(domain.ports());
         crate::for_tests(&domain);
         Ok(domain)

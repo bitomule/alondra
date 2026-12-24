@@ -1,0 +1,131 @@
+// implements: task-close/session-change
+//! A change of role whose new execution was admitted keeps going when its host fails to start: the
+//! next look takes the host over again instead of aborting the change and leaving the execution
+//! without a host.
+use crate::domain_runtime::DomainRuntime;
+use crate::domain_store::provider_transition::Phase;
+use crate::provider_transition::TransitionsOf as _;
+use alondra_engine_admission::AdmissionOf as _;
+use alondra_core::model_selection::{ModelKey, ModelProfile, TaskSelection};
+use super::*;
+
+fn runtime(domain: &Arc<DomainRuntime>) -> Arc<dyn alondra_engine_ports::Runtime> {
+    domain.clone()
+}
+
+fn gate(domain: &DomainRuntime, slots: u32) {
+    domain.admission().tune(crate::admission::Tuning { spacing: 0, limit: Some(crate::admission::Limit::Fixed(slots)) });
+}
+
+fn stage_steps(slice: &Slice) -> Vec<String> {
+    let observer = rusqlite::Connection::open(&slice.database).unwrap();
+    let mut statement = observer.prepare("SELECT phase FROM provider_transition_steps WHERE task_id=?1 ORDER BY sequence").unwrap();
+    statement.query_map([TASK], |row| row.get(0)).unwrap().map(Result::unwrap).collect()
+}
+
+fn admissions(domain: &DomainRuntime) -> usize {
+    domain.state().unwrap().lifecycle_journal[&TaskId::from(TASK)].iter().filter(|record| matches!(record, LifecycleRecord::Admitted { .. })).count()
+}
+
+/// An approved author whose change of role started and whose turn rested, on Claude's fixture model.
+async fn author_resting(slice: &Slice) {
+    let mut accounts = alondra_core::accounts::AccountsConfig::fresh();
+    accounts.connect(Provider::Claude);
+    std::fs::write(alondra_core::options::path_in(&slice._home), accounts.to_toml()).unwrap();
+    claude_ready(slice);
+    slice.domain.enable_sdk(slice.backend.clone());
+    slice.domain.admission().ignore_mac();
+    gate(&slice.domain, 6);
+    let mut chosen = TaskSelection::automatic(ModelProfile::General);
+    chosen.request_model(Some(ModelKey { provider: Provider::Claude, model: "claude-fixture".into() }));
+    chosen.account = Some(AccountKey::native(Provider::Claude));
+    slice.run(&system(), "stages", Command::RecordTaskStages {
+        task_id: TASK.into(), staged: true, reason: "It changes the release flow".into(), selections: TaskStages::role_selections(&chosen),
+    });
+    let (driver, card) = slice.asked("decide:plan");
+    slice.answer(&card, Hold::APPROVE, None).unwrap();
+    assert!(crate::provider_transition::request_stage(&runtime(&slice.domain), &TASK.into()).unwrap());
+    let mut changed = slice.domain.subscribe();
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    let rests = || {
+        let lifecycle = Slice::lifecycle(&*slice.domain);
+        lifecycle.turn().is_none() && lifecycle.cards().is_empty()
+    };
+    let waiting = async { while !rests() { changed.changed().await.unwrap() } };
+    tokio::time::timeout(std::time::Duration::from_secs(60), waiting).await.expect("the author's rest");
+}
+
+/// Looks at the change of role until it stops at `stop`.
+async fn stopped_at(slice: &Slice, stop: Phase) {
+    let mut changed = slice.domain.subscribe();
+    let stopped = async {
+        loop {
+            match crate::provider_transition::advance(&runtime(&slice.domain), &TASK.into()).await {
+                Ok(phase) if phase == stop => return,
+                Ok(Phase::Draining) => changed.changed().await.unwrap(),
+                other => panic!("the change of role did not stop at {stop:?}: {other:?} after {:?}", stage_steps(slice)),
+            }
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(60), stopped).await.expect("the change of role reaches its stop");
+}
+
+// 15 December: an implementer's host could not launch for lack of room for its bootstrap once the
+// change of role had admitted its execution. The change was aborted with the execution admitted and
+// no host, and the task stayed not started with nothing to start it.
+#[tokio::test]
+async fn an_implementer_whose_host_cannot_launch_is_taken_over_once_room_returns() {
+    let slice = Slice::new();
+    let task = TaskId::from(TASK);
+    author_resting(&slice).await;
+    gate(&slice.domain, 0);
+    stopped_at(&slice, Phase::ContextReady).await;
+    slice.hosts.hosts.block_launches(true);
+    gate(&slice.domain, 6);
+    let home = slice.domain.home().to_path_buf();
+    for _ in 0..2 {
+        crate::admission::pass(&*slice.domain, &home).await.unwrap();
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    }
+    assert_eq!(admissions(&slice.domain), 2, "the implementer's execution was admitted: {:?}", stage_steps(&slice));
+    assert_ne!(stage_steps(&slice).last().map(String::as_str), Some("aborted"), "{:?}", stage_steps(&slice));
+    slice.hosts.hosts.block_launches(false);
+    let mut changed = slice.domain.subscribe();
+    let handed = async {
+        while !stage_steps(&slice).iter().any(|step| step == "done") {
+            let _ = crate::provider_transition::advance(&runtime(&slice.domain), &task).await;
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(200), changed.changed()).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(60), handed).await.unwrap_or_else(|_| panic!("the change of role never ended: {:?}", stage_steps(&slice)));
+    let state = slice.domain.state().unwrap();
+    let agent = state.tasks[&task].agent_id.clone().unwrap();
+    assert!(slice.domain.owns_sdk_host(&agent), "the implementer's host runs");
+    slice.domain.stop_sdk_owners();
+}
+
+// 23 December: a change of session whose new execution was admitted could not start its host. Each
+// failed takeover recorded its failure, which wakes the next look at the changes, and a look that
+// found the takeover finished asked for a host again at once: under the scenarios' clock the
+// daemon launched hosts back to back, with no pause, for as long as the launch failed.
+#[tokio::test]
+async fn an_admitted_change_whose_host_cannot_launch_asks_again_only_after_a_pause() {
+    let slice = Slice::new();
+    author_resting(&slice).await;
+    gate(&slice.domain, 0);
+    stopped_at(&slice, Phase::ContextReady).await;
+    slice.hosts.hosts.block_launches(true);
+    gate(&slice.domain, 6);
+    let home = slice.domain.home().to_path_buf();
+    crate::admission::pass(&*slice.domain, &home).await.unwrap();
+    for _ in 0..4 {
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+        let taking = std::mem::take(&mut *slice.domain.sdk_owners().retakes.lock().unwrap());
+        for (_, retake) in taking {
+            retake.join().expect("the takeover ends");
+        }
+    }
+    assert_eq!(admissions(&slice.domain), 2, "the implementer's execution was admitted: {:?}", stage_steps(&slice));
+    assert_eq!(slice.hosts.hosts.blocked_launches(), 2, "the change's start and one takeover try a host, and the looks within the pause try none");
+    slice.domain.stop_sdk_owners();
+}

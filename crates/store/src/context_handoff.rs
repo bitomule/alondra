@@ -54,11 +54,10 @@ pub fn prepare_context_handoff(canonical: &str, new_input: &str, entries: &[Cont
     if entries.windows(2).any(|pair| pair[0].reference.task != pair[1].reference.task || pair[0].reference.sequence >= pair[1].reference.sequence) {
         return Err(HandoffError::IncompleteHistory("Context items are not one ordered task history".into()));
     }
-    if let Some(after) = after {
-        if !entries.iter().any(|entry| &entry.reference == after) {
+    if let Some(after) = after
+        && !entries.iter().any(|entry| &entry.reference == after) {
             return Err(HandoffError::IncompleteHistory("The continuation cursor is not an exact retained context reference".into()));
         }
-    }
     let input_tokens = estimated_tokens(new_input);
     let window = match budget.destination_context_tokens {
         Some(_) => handoff_capacity(budget).and_then(|tokens| tokens.checked_sub(input_tokens)).ok_or(HandoffError::NewInputTooLarge)?,
@@ -110,7 +109,12 @@ pub struct RefreshParts {
     pub plan_file: Option<String>,
     pub last_assistant_message: Option<String>,
     pub records_file: String,
-    pub conversation_file: String,
+    /// The conversation of the session before, absent when Claude no longer has it or when the
+    /// session starts a new round.
+    pub conversation_file: Option<String>,
+    /// Delivered work came back: the session starts a new round, and the message that follows
+    /// says what came back.
+    pub returned: bool,
 }
 
 /// What an approved plan may take inside the handoff before it goes to its file.
@@ -139,10 +143,16 @@ fn refresh_context(parts: &RefreshParts, plan_inline: bool, last_message: Option
     if let Some(message) = last_message {
         text.push_str(&format!("\n## Your last message before this session\n{message}\n"));
     }
-    text.push_str(&format!("\n## Where the rest is\nThe whole conversation of the session before this one is in {conversation}. \
-Do not read it whole: it is reference material. Each of its turns starts with a line `## Turn N`: find the one you need with `grep -n '## Turn' {conversation}` and read only that turn.\n\
-The task's complete records (cards, reports, decisions, every input) are in {records}: search it with grep and read only the part you need, never the whole file.\n\
-Go on with the message that follows.\n", conversation = parts.conversation_file, records = parts.records_file));
+    text.push_str("\n## Where the rest is\n");
+    match &parts.conversation_file {
+        Some(conversation) => text.push_str(&format!("The whole conversation of the session before this one is in {conversation}. \
+Do not read it whole: it is reference material. Each of its turns starts with a line `## Turn N`: find the one you need with `grep -n '## Turn' {conversation}` and read only that turn.\n")),
+        None if parts.returned => text.push_str("Work you delivered came back, so this round starts in a new session: the conversation of the session that delivered it is not carried over. \
+The message that follows says what came back; go on from it, what is here, the worktree and the task's records.\n"),
+        None => text.push_str("Claude no longer has the conversation of the session before this one: go on from what is here, the worktree and the task's records.\n"),
+    }
+    text.push_str(&format!("The task's complete records (cards, reports, decisions, every input) are in {records}: search it with grep and read only the part you need, never the whole file.\n\
+Go on with the message that follows.\n", records = parts.records_file));
     text
 }
 
@@ -249,7 +259,7 @@ mod tests {
         "r".repeat((tokens * 3 - header) as usize)
     }
 
-    // spec: stage-handover.budget/unknown-window-holds-100000
+    // spec: stage-handover/budget/unknown-window-holds-100000 [unit]
     #[test]
     fn a_model_with_no_known_window_takes_a_context_of_up_to_100000_tokens() {
         let records = records_of(99_000);
@@ -260,7 +270,7 @@ mod tests {
         assert!(!prepared.destination_window_known);
     }
 
-    // spec: stage-handover.budget/unknown-window-refuses-beyond
+    // spec: stage-handover/budget/unknown-window-refuses-beyond [unit]
     #[test]
     fn a_context_beyond_100000_tokens_does_not_fit_a_model_with_no_known_window() {
         let records = records_of(100_001);
@@ -269,8 +279,21 @@ mod tests {
             Err(HandoffError::CriticalContextTooLarge { needed: 100_001, available: 100_000 }));
     }
 
+    // spec: stage-handover/budget/known-window-budget [unit]
+    #[test]
+    fn a_model_with_a_known_window_takes_its_window_less_the_answer_reserve_and_the_continuing_message() {
+        let known = HandoffBudget { destination_context_tokens: Some(10_000), reserved_tokens: HANDOFF_RESERVED_TOKENS };
+        let fits = records_of(5_901);
+        let prepared = prepare_context_handoff(&fits, "Continue", &[], &HistoryCoverage::default(), None, known).unwrap();
+        assert_eq!(prepared.estimated_context_tokens, 5_901);
+        assert!(prepared.context.contains(&fits), "the context goes whole");
+        assert!(prepared.destination_window_known);
+        assert_eq!(prepare_context_handoff(&records_of(5_902), "Continue", &[], &HistoryCoverage::default(), None, known),
+            Err(HandoffError::CriticalContextTooLarge { needed: 5_902, available: 5_901 }));
+    }
+
     fn parts(plan: &str, message: &str) -> RefreshParts {
-        RefreshParts { worktree: "/work/tree".into(), branch: Some("feature".into()), pull_requests: vec!["https://github.com/o/r/pull/1".into()], plan: Some(plan.into()), plan_file: Some("/files/plan.md".into()), last_assistant_message: Some(message.into()), records_file: "/files/records.md".into(), conversation_file: "/files/conversation.md".into() }
+        RefreshParts { worktree: "/work/tree".into(), branch: Some("feature".into()), pull_requests: vec!["https://github.com/o/r/pull/1".into()], plan: Some(plan.into()), plan_file: Some("/files/plan.md".into()), last_assistant_message: Some(message.into()), records_file: "/files/records.md".into(), conversation_file: Some("/files/conversation.md".into()), returned: false }
     }
     fn unknown() -> HandoffBudget { HandoffBudget { destination_context_tokens: None, reserved_tokens: 4_096 } }
 
@@ -281,6 +304,26 @@ mod tests {
             assert!(prepared.context.contains(wanted), "{wanted}");
         }
         assert!(prepared.estimated_context_tokens < 1_000);
+    }
+
+    #[test]
+    fn a_refresh_without_the_conversation_before_names_only_the_records() {
+        let parts = RefreshParts { conversation_file: None, ..parts("Approved plan", "Last words") };
+        let prepared = prepare_refresh_handoff(&parts, "Go on", None, unknown()).unwrap();
+        for wanted in ["/work/tree", "feature", "pull/1", "Approved plan", "Last words", "/files/records.md", "no longer has the conversation"] {
+            assert!(prepared.context.contains(wanted), "{wanted}");
+        }
+        assert!(!prepared.context.contains("## Turn"), "{}", prepared.context);
+    }
+
+    #[test]
+    fn a_new_round_after_work_came_back_says_why_its_session_is_new() {
+        let parts = RefreshParts { conversation_file: None, returned: true, ..parts("Approved plan", "Last words") };
+        let prepared = prepare_refresh_handoff(&parts, "Go on", None, unknown()).unwrap();
+        for wanted in ["Work you delivered came back, so this round starts in a new session", "The message that follows says what came back", "/files/records.md"] {
+            assert!(prepared.context.contains(wanted), "{wanted}: {}", prepared.context);
+        }
+        assert!(!prepared.context.contains("no longer has the conversation"), "{}", prepared.context);
     }
 
     #[test]

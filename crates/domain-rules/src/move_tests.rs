@@ -100,7 +100,7 @@ fn a_question_open_when_the_task_moves_stays_open_and_its_answer_reaches_the_nex
     let mut s = on_codex();
     let options = vec![QuestionOption { id: "o0".into(), label: "Keep the parser".into(), description: None }, QuestionOption { id: "o1".into(), label: "Rewrite it".into(), description: None }];
     must(&mut s, Actor::System, Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 1, hold: Hold::Question, tool: Some("AskUserQuestion".into()),
-        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: "Which parser?".into(), options, card: CardSpec::new(CardKind::Decide, "Which parser?") } });
+        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: "Which parser?".into(), options, card: CardSpec::new(CardKind::Decide, "Which parser?").into() } });
     let card = decision_card_id(&"t".into(), 1, 1);
     move_to(&mut s, claude()).unwrap();
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: false, ended_work: vec![] });
@@ -122,7 +122,7 @@ fn a_question_open_when_its_host_dies_outlives_it_when_the_provider_answers_it_b
     let mut s = on_codex();
     let options = vec![QuestionOption { id: "o0".into(), label: "Keep the parser".into(), description: None }, QuestionOption { id: "o1".into(), label: "Rewrite it".into(), description: None }];
     must(&mut s, Actor::System, Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 1, hold: Hold::Question, tool: Some("AskUserQuestion".into()),
-        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: "Which parser?".into(), options, card: CardSpec::new(CardKind::Decide, "Which parser?") } });
+        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: "Which parser?".into(), options, card: CardSpec::new(CardKind::Decide, "Which parser?").into() } });
     let card = decision_card_id(&"t".into(), 1, 1);
     let mut lost = s.clone();
     must(&mut lost, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, by_alondra: false, ended_work: vec![] });
@@ -291,7 +291,7 @@ fn a_task_owing_work_after_its_merge_starts_on_the_account_it_moved_to_off_a_usa
     let targets = || vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
     must(&mut s, Actor::Agent { agent_id: "a".into() }, Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(&mut s, Actor::Agent { agent_id: "a".into() }, Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish the release".into()), waits_for: vec![] });
     must(&mut s, Actor::Agent { agent_id: "a".into() }, Command::PresentResult {
@@ -382,6 +382,7 @@ fn a_task_whose_account_used_up_its_session_is_out_of_quota_while_its_turn_still
 }
 
 /// Antigravity accounts run nodes: a task moves to one whose catalog offers a model.
+// spec: antigravity/nodes/task-moves-to-antigravity [unit]
 #[test]
 fn a_task_moves_to_an_antigravity_account() {
     let mut s = on_codex();
@@ -399,6 +400,7 @@ fn a_task_moves_to_an_antigravity_account() {
 
 /// The key of a named Antigravity account changes while other commits land: its record is judged
 /// on the domain as it stands, so it never fails as stale after the key was already written.
+// spec: antigravity/nodes/key-change-recorded-against-the-current-state [unit]
 #[test]
 fn a_credential_change_is_recorded_whatever_committed_since_it_was_read() {
     let mut s = on_codex();

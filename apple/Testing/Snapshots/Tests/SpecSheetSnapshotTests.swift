@@ -1,3 +1,4 @@
+// implements: delivery-card/captures
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -139,7 +140,6 @@ final class SpecSheetSnapshotTests: XCTestCase {
 
     /// The card of a final delivery whose pull request is open, with its eight captures of light and
     /// dark screens in Spanish and English already downloaded: each drawn whole, with its file name.
-    // spec: delivery-card.captures/captures-in-every-client
     func test_deliveryCaptures() throws {
         ScreenStores.pinTime()
         for (language, name) in [(SnapshotLanguage.english, "card-pr-captures"), (.spanish, "card-pr-captures-es")] {

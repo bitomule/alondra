@@ -1,0 +1,62 @@
+name = "a task that waits for a claude.ai connector across a restart of the daemon, its host closed while it rests: Connect on its card opens claude.ai's page of connectors at once, without waking the node, and Reconnect has the node take its host back and say how its servers are, so the task goes on once the connector is connected"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Check the signup funnel"
+task = "t1"
+title = "Check the signup funnel"
+
+[[step]]
+do = "claude_node"
+task = "t1"
+transcripts = ["connector-across-restart.ndjson"]
+
+[[step]]
+do = "wait_for_mcp"
+task = "t1"
+server = "claude.ai Gmail"
+
+[[step]]
+do = "rest"
+max = "1m"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "rest"
+max = "1m"
+
+[[step]]
+do = "checkpoint"
+name = "waiting-after-restart"
+screens = ["home"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "claude.ai Gmail is a claude.ai connector"
+
+[[step]]
+do = "mcp_connect"
+card = "mcp-sign-in-t1"
+opens = "https://claude.ai/customize/connectors"
+
+[[step]]
+do = "mcp_reconnect"
+card = "mcp-sign-in-t1"
+
+[[step]]
+do = "rest"
+max = "1m"
+
+[[step]]
+do = "checkpoint"
+name = "connected"
+
+[[step.expect]]
+check = "transcripts_played"
+
+[[step.expect]]
+check = "no_user_card"

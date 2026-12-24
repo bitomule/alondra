@@ -11,6 +11,7 @@ alondrad = { path = "../alondrad" }
 alondra-agent-protocol.workspace = true
 alondra-agent-runtime.workspace = true
 alondra-core.workspace = true
+alondra-foundation.workspace = true
 alondra-daemon-engine.workspace = true
 alondra-daemon-server.workspace = true
 alondra-daemon-support.workspace = true
@@ -30,6 +31,7 @@ alondra-scenarios-transcript.workspace = true
 anyhow.workspace = true
 base64 = "0.23.1"
 libc.workspace = true
+alondra-process-group.workspace = true
 p256 = { version = "0.14.0", features = ["ecdsa", "pem", "pkcs8"] }
 serde.workspace = true
 serde_json.workspace = true

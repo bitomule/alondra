@@ -438,6 +438,9 @@ impl DomainState {
 
     pub fn reopen_guard(&self, actor: &Actor, task_id: &TaskId) -> Result<()> {
         self.manager(actor)?;
+        if self.task_absorptions.contains_key(task_id) {
+            return refuse("task_absorbed", "task_id", "Its work continues in another task; reopen that task instead");
+        }
         let task = self.task(task_id)?;
         if !task.state.terminal() {
             return fail("task_not_active", "Only terminal Tasks can be reopened");

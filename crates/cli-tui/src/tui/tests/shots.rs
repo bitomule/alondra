@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Pictures of the PR card flow and the usage indicator for review. Each state is drawn by the real terminal code into a
 //! buffer and saved as an HTML page; `make tui-shots` turns the pages into PNGs.
 
@@ -102,6 +103,22 @@ fn usage(lang: crate::i18n::Lang, sheet: bool) -> App {
     app
 }
 
+/// The home screen with its queue while GitHub limits reads: the header carries the line the views write.
+fn github_limited(lang: crate::i18n::Lang) -> App {
+    crate::i18n::set_for_this_thread(lang);
+    let (tx, _rx) = std::sync::mpsc::sync_channel(8);
+    let mut app = App::new(tx);
+    app.on_msg(Msg::home(Ok(serde_json::from_value(view_fixture("home-tui.json")).unwrap())));
+    app.reconcile();
+    let mut status = serde_json::to_value(super::parity::status_with(serde_json::json!([]))).unwrap();
+    status["github_limit"] = serde_json::json!({
+        "text": if lang == crate::i18n::Lang::Es { "GitHub limita las lecturas hasta las 16:20" } else { "GitHub limits reads until 16:20" },
+        "tone": "warning",
+    });
+    app.view_status = Some(serde_json::from_value(status).unwrap());
+    app
+}
+
 /// A crash report the final check refused, offering to build the rest without the file that failed.
 fn crash_report_refused(lang: crate::i18n::Lang) -> App {
     let mut app = tasks(lang);
@@ -129,6 +146,56 @@ fn crash_report_refused(lang: crate::i18n::Lang) -> App {
     });
     app.on_msg(Msg::Report(super::crash_report::Answer::Built(Ok(built))));
     app
+}
+
+/// A message to Alondra the Mac refused: the whole error and the text kept, then the
+/// draft back in the composer.
+fn message_not_sent(lang: crate::i18n::Lang, reopened: bool) -> App {
+    let mut app = tasks(lang);
+    let es = lang == crate::i18n::Lang::Es;
+    let target = Target::Message {
+        key: None,
+        message: ops::Message::to(None, ops::MessageKind::Message, String::new()),
+        name: "Alondra".into(),
+        title: String::new(),
+    };
+    app.compose(target, if es { "Publica la beta esta noche" } else { "Ship the beta tonight" });
+    app.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let error = if es {
+        "El Mac rechazó la petición: el reloj de este ordenador va 312 s por detrás del suyo y la petición llegó caducada dos veces."
+    } else {
+        "The Mac refused the request: this computer's clock is 312 s behind its own and the request arrived expired twice."
+    };
+    app.on_msg(Msg::MessageSent { id: 1, result: Err((Delivery::Answered(Some(error.into())), error.into())) });
+    if reopened {
+        app.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    }
+    app
+}
+
+/// The terminal closed with a message the Mac had refused and opened again: the message is
+/// back as a draft, with the whole error.
+fn message_after_restart(lang: crate::i18n::Lang) -> App {
+    let root = crate::test_support::Directory::new();
+    root.create_subdirectory("home");
+    let home = root.join("home");
+    let mut before = tasks(lang);
+    before.open_outbox(&home);
+    let es = lang == crate::i18n::Lang::Es;
+    let target = Target::Message {
+        key: None,
+        message: ops::Message::to(None, ops::MessageKind::Message, String::new()),
+        name: "Alondra".into(),
+        title: String::new(),
+    };
+    before.compose(target, if es { "Publica la beta esta noche" } else { "Ship the beta tonight" });
+    before.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let error = if es { "No se pudo contactar con el Mac: sin conexión." } else { "Could not reach the Mac: no connection." };
+    before.on_msg(Msg::MessageSent { id: 1, result: Err((Delivery::Answered(Some(error.into())), error.into())) });
+    drop(before);
+    let mut after = tasks(lang);
+    after.open_outbox(&home);
+    after
 }
 
 #[test]
@@ -174,12 +241,34 @@ fn tui_shots() {
         let mut card = view_fixture(if es { "card-pr-uncheckable-es-tui.json" } else { "card-pr-uncheckable-tui.json" });
         card["key"] = format!("card:{CARD}").into();
         uncheckable.on_msg(Msg::ViewCard { key: format!("card:{CARD}"), result: Ok(serde_json::from_value(card).unwrap()) });
+        for (shot, fixture) in [("22-session-never-starts", "card-session-never-starts"), ("23-folder-unrecoverable", "card-folder-unrecoverable")] {
+            let mut app = app_with_the_pr_card(lang);
+            let mut card = view_fixture(&if es { format!("{fixture}-es-tui.json") } else { format!("{fixture}-tui.json") });
+            card["key"] = format!("card:{CARD}").into();
+            app.on_msg(Msg::ViewCard { key: format!("card:{CARD}"), result: Ok(serde_json::from_value(card).unwrap()) });
+            std::fs::write(out.join(format!("{shot}-{name}.html")), page(&mut app)).unwrap();
+            std::fs::write(out.join(format!("{shot}-light-{name}.html")), light_page(&mut app)).unwrap();
+        }
         let mut joined = answered(lang, Outcome::refused(&Refusal::PrSuperseded, view_lang));
         let mut not_checked = answered(lang, Outcome::refused(&Refusal::PrNotCheckedYet, view_lang));
         for (shot, app) in [("13-pr-uncheckable", &mut uncheckable), ("14-joined-copy-refused", &mut joined), ("15-not-checked-yet-refused", &mut not_checked)] {
             std::fs::write(out.join(format!("{shot}-{name}.html")), page(app)).unwrap();
             std::fs::write(out.join(format!("{shot}-light-{name}.html")), light_page(app)).unwrap();
         }
+        for (shot, reopened) in [("17-message-not-sent", false), ("18-message-draft-reopened", true)] {
+            let mut app = message_not_sent(lang, reopened);
+            std::fs::write(out.join(format!("{shot}-{name}.html")), page(&mut app)).unwrap();
+            std::fs::write(out.join(format!("{shot}-light-{name}.html")), light_page(&mut app)).unwrap();
+        }
+        let mut restarted = message_after_restart(lang);
+        std::fs::write(out.join(format!("19-message-after-restart-{name}.html")), page(&mut restarted)).unwrap();
+        std::fs::write(out.join(format!("19-message-after-restart-light-{name}.html")), light_page(&mut restarted)).unwrap();
+        let mut accounts = settings_accounts(lang);
+        std::fs::write(out.join(format!("21-settings-accounts-{name}.html")), themed_page(&mut accounts, DARK, TALL)).unwrap();
+        std::fs::write(out.join(format!("21-settings-accounts-light-{name}.html")), themed_page(&mut accounts, LIGHT, TALL)).unwrap();
+        let mut limited = github_limited(lang);
+        std::fs::write(out.join(format!("20-github-limit-{name}.html")), page(&mut limited)).unwrap();
+        std::fs::write(out.join(format!("20-github-limit-light-{name}.html")), light_page(&mut limited)).unwrap();
         let html = page(&mut crash_report_refused(lang));
         std::fs::write(out.join(format!("12-crash-report-refused-{name}.html")), html).unwrap();
         let review = alondra_domain_model::Refusal::MergeBlocked { number: 12, blockers: vec![alondra_domain_model::MergeBlocker::ReviewRequired] };
@@ -195,6 +284,18 @@ fn tui_shots() {
         let html = page(&mut answered(lang, unknown));
         std::fs::write(out.join(format!("8-outcome-unknown-{name}.html")), html).unwrap();
     }
+}
+
+/// Settings with its accounts, down to the switch that lets a task held by its account's limit go on with another account.
+fn settings_accounts(lang: crate::i18n::Lang) -> App {
+    crate::i18n::set_for_this_thread(lang);
+    let (tx, _rx) = std::sync::mpsc::sync_channel(8);
+    let mut app = App::new(tx);
+    app.screen = Screen::Inbox;
+    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
+    let fixture = if lang == crate::i18n::Lang::Es { "accounts-ios-es.json" } else { "accounts-ios.json" };
+    app.on_msg(Msg::ViewCard { key: "accounts".into(), result: Ok(serde_json::from_value(view_fixture(fixture)).unwrap()) });
+    app
 }
 
 /// The card of a final delivery as the daemon renders it: its summary first, then «Specs» with twenty-six scenarios folded.

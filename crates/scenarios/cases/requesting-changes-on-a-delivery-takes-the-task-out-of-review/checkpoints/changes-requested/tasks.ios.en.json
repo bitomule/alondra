@@ -65,6 +65,15 @@
                   "tone": "neutral"
                 }
               ],
+              "children": [
+                {
+                  "depth": 0,
+                  "icon": "notice",
+                  "id": "activity",
+                  "struck": false,
+                  "title": "Running · working"
+                }
+              ],
               "depth": 1,
               "icon": "mission",
               "id": "t1",
@@ -100,7 +109,14 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completed"
+      "title": "Delivered"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Cancelled"
     }
   ],
   "service": {
@@ -137,17 +153,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

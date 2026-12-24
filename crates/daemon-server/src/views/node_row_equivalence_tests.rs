@@ -84,7 +84,7 @@ fn indexed_node_rows_preserve_history_context_project_and_closed_visibility() {
     fixture.agent("node", "Name fallback/Worker");
     for id in ["a-archived", "b-closing", "c-current", "d-finished"] { fixture.task(id); }
     let mut state = (*fixture.client.domain.read().state()).as_ref().clone();
-    for task in state.tasks.values_mut() { task.agent_id = Some("node".into()); }
+    state.tasks.update_all(|_, task| { task.agent_id = Some("node".into()); });
     state.tasks.get_mut(&"a-archived".into()).unwrap().archived = true;
     state.tasks.get_mut(&"a-archived".into()).unwrap().state = TaskState::Done;
     state.tasks.get_mut(&"b-closing".into()).unwrap().state = TaskState::Closing;

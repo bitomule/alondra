@@ -17,7 +17,12 @@ pub struct DoneTask {
     pub cancelled: bool,
     #[serde(default)]
     pub pr: Option<u64>,
-    /// The final delivery, including publication versions, build numbers and destinations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub absorbed_into: Option<After>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pending: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prs: Vec<crate::OpenedPr>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
 }
@@ -25,7 +30,9 @@ pub struct DoneTask {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DoneCard {
     pub request_id: String,
-    /// What came of it, as the orchestrator wrote it when it closed the request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub withdrawn: bool,
+    /// What its finished tasks delivered, never the orchestrator's closing text.
     #[serde(default)]
     pub summary: Option<String>,
     pub tasks: Vec<DoneTask>,
@@ -49,8 +56,26 @@ impl DoneCard {
     }
 
     pub fn text(&self, lang: Lang) -> (String, String) {
+        if self.withdrawn {
+            return (t!(lang, "Request withdrawn", "Petición retirada").into(),
+                t!(lang, "The request was withdrawn. Its recorded task states are shown below.", "Se retiró la petición. Debajo figura el estado registrado de sus tareas.").into());
+        }
         let total = self.tasks.len();
         let cancelled = self.cancelled();
+        if self.tasks.iter().any(|task| task.pending) {
+            let all_transferred = self.tasks.iter().filter(|task| task.pending).all(|task| task.absorbed_into.is_some());
+            let mut named = std::collections::BTreeSet::new();
+            let names: Vec<String> = self.tasks.iter().filter(|task| task.pending)
+                .map(|task| task.absorbed_into.as_ref().map_or(task.title.as_str(), |task| task.title.as_str()))
+                .filter(|title| named.insert(*title))
+                .map(|title| match lang { Lang::En => format!("“{title}”"), Lang::Es => format!("«{title}»") })
+                .collect();
+            return (
+                if all_transferred { t!(lang, "The work continues in another task", "El trabajo continúa en otra tarea") }
+                else { t!(lang, "The work is still pending", "El trabajo sigue pendiente") }.into(),
+                clip(&tf!(lang, "Still pending: {tasks}.", "Sigue pendiente en {tasks}.", tasks = list(lang, &names)), CardSpec::WHY_MAX),
+            );
+        }
         let need = match (cancelled, total) {
             (0, _) => t!(lang, "Done", "Hecho").to_owned(),
             (1, 1) => t!(lang, "Not done: its task was cancelled", "No se hizo: se canceló su tarea").to_owned(),
@@ -58,32 +83,38 @@ impl DoneCard {
             (1, n) => tf!(lang, "Done in part: 1 of {n} tasks was cancelled", "Hecho en parte: se canceló 1 de {n} tareas", n = n),
             (c, n) => tf!(lang, "Done in part: {c} of {n} tasks were cancelled", "Hecho en parte: se cancelaron {c} de {n} tareas", c = c, n = n),
         };
-        let why = match self.summary.as_deref().map(str::trim).filter(|summary| !summary.is_empty()) {
+        let why = match self.summary.as_deref().filter(|_| cancelled == 0).map(str::trim).filter(|summary| !summary.is_empty()) {
             Some(summary) => clip(summary, CardSpec::WHY_MAX),
             None if cancelled == total => t!(lang, "Nothing of it was finished.", "No se terminó nada de ella.").into(),
-            None => {
-                let results = self.tasks.iter().filter_map(|task| task.result.as_deref()).collect::<Vec<_>>().join("\n\n");
-                if results.is_empty() {
-                    t!(lang, "All its work is finished.", "Todo su trabajo está terminado.").into()
-                } else {
-                    clip(&results, CardSpec::WHY_MAX)
-                }
-            }
+            None if cancelled > 0 => t!(lang, "Only part of its work was finished; the rest was cancelled.", "Solo se terminó parte del trabajo; el resto se canceló.").into(),
+            None => t!(lang, "All its work is finished.", "Todo su trabajo está terminado.").into(),
         };
         (need, why)
     }
 
     /// The whole summary when the card's line had to cut it.
     pub fn full_summary(&self) -> Option<&str> {
-        self.summary.as_deref().map(str::trim).filter(|summary| summary.chars().count() > CardSpec::WHY_MAX)
+        self.summary.as_deref().filter(|_| !self.withdrawn && self.cancelled() == 0 && !self.tasks.iter().any(|t| t.pending))
+            .map(str::trim).filter(|summary| summary.chars().count() > CardSpec::WHY_MAX)
     }
 
     pub fn task_line(task: &DoneTask, lang: Lang) -> (String, String) {
-        let label = if task.cancelled { t!(lang, "Cancelled", "Cancelada") } else { t!(lang, "Done", "Hecha") };
-        let value = match task.pr {
+        let label = if task.absorbed_into.is_some() { t!(lang, "Absorbed", "Absorbida") }
+            else if task.pending { t!(lang, "Pending", "Pendiente") }
+            else if task.cancelled { t!(lang, "Cancelled", "Cancelada") } else { t!(lang, "Done", "Hecha") };
+        let mut value = match task.pr.filter(|_| task.prs.is_empty()) {
             Some(number) => format!("{} · PR #{number}", task.title),
             None => task.title.clone(),
         };
+        if let Some(into) = &task.absorbed_into {
+            value.push_str(&tf!(lang, " · in “{title}”", " · en «{title}»", title = into.title));
+            if task.cancelled {
+                value.push_str(t!(lang, " · cancelled", " · cancelada"));
+            }
+        }
+        for pr in &task.prs {
+            value.push_str(&format!(" · {}/{}#{}", pr.host, pr.repository, pr.number));
+        }
         (label.into(), value)
     }
 }

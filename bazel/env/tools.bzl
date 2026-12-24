@@ -1,23 +1,12 @@
 """The programs Alondra's checks and snapshot tests need besides a toolchain, fetched by Bazel.
 
 Someone who clones the repository installs none of them by hand: Bazel downloads each from its
-release page, checks the hash below and keeps it in the output base, and `//bazel/env:bazel_env`
-puts the commands on PATH (README.md). This file is the one place that names their versions. Bump a
-tool by changing its url and sha256. Nothing here is downloaded until something needs it.
-`//tools:ci_test` fails when the pull request workflow, which installs `musts` without Bazel, pins
-another version or hash.
+release page, checks its hash and keeps it in the output base. The tools a person runs are pinned in
+pins.json, the one place that names their versions, and `make tools` copies each into the Mac's
+cache of pinned tools (README.md). Nothing here is downloaded until something needs it.
 """
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
-
-# musts validates and records the checks of `MUSTS.yml`. The pull request workflow runs it on a Linux
-# runner without Bazel, so it keeps its own copy of the version and the Linux hash, which the test
-# above compares with these.
-MUSTS_VERSION = "0.12.0"
-MUSTS_SHA256 = {
-    "aarch64-apple-darwin": "ea8595e9b63a0ffcdf9ddb0256b58454613ca6c64b450e8e8f22856c3c252b0a",
-    "x86_64-unknown-linux-gnu": "f546bd6b06c6794db70e26076170f059f69cb448d187c1a5519a60424878c4c5",
-}
 
 def _simpool_env_impl(rctx):
     # A test action has no PATH and its working directory is a runfiles tree: the runner needs the
@@ -32,13 +21,15 @@ _simpool_env = repository_rule(
 )
 
 def _developer_tools_impl(module_ctx):
+    pins = json.decode(module_ctx.read(module_ctx.path(Label("//bazel/env:pins.json"))))
+
     # simpool leases the iOS simulators the snapshot tests run on.
     http_file(
         name = "simpool_bin",
         downloaded_file_path = "simpool",
         executable = True,
-        sha256 = "c55fbeda49955cf9c1911be4477848c66156496a9e4abc74edd2da30af5f0d8a",
-        urls = ["https://github.com/bitomule/simpool/releases/download/v0.35.0/simpool-darwin-arm64"],
+        sha256 = pins["simpool"]["sha256"],
+        urls = [pins["simpool"]["url"]],
     )
 
     # simpool's test runner (`simpool_ios_test_runner`), from the same release as simpool_bin; bump
@@ -51,14 +42,6 @@ def _developer_tools_impl(module_ctx):
         urls = ["https://github.com/bitomule/simpool/archive/993ec8233acdd514eb72662e05e67dd9eb8b2468.tar.gz"],  # v0.35.0
     )
     _simpool_env(name = "simpool_env", binary = "@simpool_bin//file:simpool")
-
-    http_archive(
-        name = "musts",
-        build_file_content = 'exports_files(["musts"])',
-        sha256 = MUSTS_SHA256["aarch64-apple-darwin"],
-        strip_prefix = "musts-aarch64-apple-darwin",
-        urls = ["https://github.com/bitomule/musts/releases/download/musts-v{}/musts-aarch64-apple-darwin.tar.xz".format(MUSTS_VERSION)],
-    )
 
     return module_ctx.extension_metadata(reproducible = True)
 

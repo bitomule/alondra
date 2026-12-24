@@ -82,8 +82,8 @@ after its leader is reaped. A member still alive after a clean client exit is a
 cleanup failure naming its PID and start time. A grandchild that calls `setsid`
 leaves the group and is out of reach of this guard.
 
-`//tests/native/claude:client_lifecycle_test` runs in every `bazel test //...` and in
-MUSTS. Real owned Python stand-ins cover KeyboardInterrupt, SIGTERM, a reported stop
+`//tests/native/claude:client_lifecycle_test` runs in every `bazel test //...`. Real
+owned Python stand-ins cover KeyboardInterrupt, SIGTERM, a reported stop
 error/repeated signal, normal client exit without native proof, failed spawn, and
 a client that dies before its `finally` (or exits cleanly) after its Claude
 (`agent-host/descendant-fake-claude.py`) left a live descendant in the group: that

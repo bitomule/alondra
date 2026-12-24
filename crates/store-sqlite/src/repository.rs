@@ -1,3 +1,4 @@
+// implements: task-flow
 use alondra_domain_model::*;
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params, types::Value as SqlValue};
@@ -87,14 +88,24 @@ fn put(c: &Connection, table: &str, keys: &[&str], v: Value) -> Result<()> {
     )
 }
 fn rows(c: &Connection, table: &str, bools: &[&str], jsons: &[&str]) -> Result<Vec<Value>> {
-    SCANS.with(|scans| scans.set(scans.get() + 1));
-    let mut q = c.prepare(&format!("SELECT * FROM {table} ORDER BY rowid"))?;
+    rows_where(c, table, bools, jsons, None, None)
+}
+const OF_TASK: &str = "interaction_id IN (SELECT id FROM interactions WHERE scope_kind='task' AND task_id=?1)";
+fn rows_where(c: &Connection, table: &str, bools: &[&str], jsons: &[&str], condition: Option<&str>, parameter: Option<&str>) -> Result<Vec<Value>> {
+    if condition.is_none() {
+        SCANS.with(|scans| scans.set(scans.get() + 1));
+    }
+    let filter = condition.map(|condition| format!(" WHERE {condition}")).unwrap_or_default();
+    let mut q = c.prepare(&format!("SELECT * FROM {table}{filter} ORDER BY rowid"))?;
     let names = q
         .column_names()
         .into_iter()
         .map(str::to_owned)
         .collect::<Vec<_>>();
-    let mut query = q.query([])?;
+    let mut query = match parameter {
+        Some(parameter) => q.query([parameter])?,
+        None => q.query([])?,
+    };
     let mut result = vec![];
     while let Some(row) = query.next()? {
         let mut obj = Map::new();
@@ -295,20 +306,71 @@ fn save_attachments(
     }
     Ok(())
 }
+/// A map of the domain, as the persistence of a command reads it.
+trait Mapping<K, V> {
+    fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_>;
+    fn find(&self, key: &K) -> Option<&V>;
+    /// The entries that may differ from `before`'s: all of them unless the map knows better.
+    fn candidates<'a>(&'a self, _before: &'a Self) -> Box<dyn Iterator<Item = (&'a K, &'a V)> + 'a>
+    where
+        K: 'a,
+        V: 'a,
+    {
+        self.pairs()
+    }
+    /// The keys `before` held that may be gone: all of them unless the map knows better.
+    fn maybe_removed<'a>(&'a self, before: &'a Self) -> Box<dyn Iterator<Item = &'a K> + 'a>
+    where
+        K: 'a,
+        V: 'a,
+    {
+        Box::new(before.pairs().map(|(key, _)| key))
+    }
+}
+impl<K: Ord, V> Mapping<K, V> for BTreeMap<K, V> {
+    fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_> {
+        Box::new(self.iter())
+    }
+    fn find(&self, key: &K) -> Option<&V> {
+        self.get(key)
+    }
+}
+impl<K: Ord, V: PartialEq> Mapping<K, V> for alondra_domain_model::PersistentMap<K, V> {
+    fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_> {
+        Box::new(self.iter())
+    }
+    fn find(&self, key: &K) -> Option<&V> {
+        self.get(key)
+    }
+    fn candidates<'a>(&'a self, before: &'a Self) -> Box<dyn Iterator<Item = (&'a K, &'a V)> + 'a>
+    where
+        K: 'a,
+        V: 'a,
+    {
+        Box::new(self.changes_from(before).changed.into_iter().map(|key| (key, &self[key])))
+    }
+    fn maybe_removed<'a>(&'a self, before: &'a Self) -> Box<dyn Iterator<Item = &'a K> + 'a>
+    where
+        K: 'a,
+        V: 'a,
+    {
+        Box::new(self.changes_from(before).removed.into_iter())
+    }
+}
 /// Entries of `after` that are new or differ from `before`, with their prior value.
-fn changed<'a, K: Ord, V: PartialEq>(
-    before: &'a BTreeMap<K, V>,
-    after: &'a BTreeMap<K, V>,
+fn changed<'a, K: 'a, V: PartialEq + 'a, M: Mapping<K, V>>(
+    before: &'a M,
+    after: &'a M,
 ) -> impl Iterator<Item = (&'a V, Option<&'a V>)> {
-    after.iter().filter_map(move |(key, value)| {
-        let prior = before.get(key);
-        (prior != Some(value)).then_some((value, prior))
+    after.candidates(before).filter_map(move |(key, value)| {
+        let prior = before.find(key);
+        (!prior.is_some_and(|prior| alondra_domain_model::same_entry(prior, value))).then_some((value, prior))
     })
 }
 fn task_row(t: &Task) -> Result<Map<String, Value>> {
     let mut row = object(t)?;
     row.remove("pending_user_inputs");
-    strip(&mut row, &["waiting_for_tasks", "ended_task_waits", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "allowed", "project", "continues", "created_revision"]);
+    strip(&mut row, &["waiting_for_tasks", "ended_task_waits", "command_runs", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "cancelled_new_session", "allowed", "project", "continues", "created_revision"]);
     // The column's check predates the two states that split `in_review`; the state is derived
     // from the facts when the store is read, so either of them is kept as the old value.
     if matches!(t.state, TaskState::AwaitingBlocker | TaskState::ForYourReview) {
@@ -361,6 +423,10 @@ fn save_wrap_up(c: &Connection, t: &Task) -> Result<()> {
          close_cancelled=excluded.close_cancelled,node_end=excluded.node_end",
         params![t.id.0, w.asked_at.map(|r| r as i64), w.cleaned_at.map(|r| r as i64), w.close_cancelled as i64, node_end],
     )?;
+    exec(c, "DELETE FROM task_merged_ends WHERE task_id=?1", [&t.id.0])?;
+    if !w.work_merged.is_empty() {
+        exec(c, "INSERT INTO task_merged_ends(task_id,pull_requests) VALUES(?1,?2)", params![t.id.0, serde_json::to_string(&w.work_merged)?])?;
+    }
     exec(c, "DELETE FROM task_cleanup_turns WHERE task_id=?1", [&t.id.0])?;
     if let Some(turn) = w.cleanup_turn {
         let turn = serde_json::to_value(turn)?.as_str().context("cleanup turn is a string")?.to_owned();
@@ -397,9 +463,12 @@ fn save_grants(c: &Connection, t: &Task) -> Result<()> {
     Ok(())
 }
 /// A recorded folder that is there but holds no git checkout, as a projects root recorded before
-/// worktrees were checked: read as no worktree of the task, and its row and its files stay.
-fn never_a_worktree(path: &Path) -> bool {
-    path.is_dir() && std::fs::symlink_metadata(path.join(".git")).is_err()
+/// worktrees were checked: read as no worktree of the task, and its row and its files stay. The folder
+/// Alondra named after an open task is its worktree even when its `.git` is lost: its next launch
+/// makes it whole.
+fn never_a_worktree(path: &Path, task: &Task) -> bool {
+    let own = !task.state.terminal() && path.file_name().is_some_and(|name| name == alondra_engine_ports::worktrees::slug(&task.id.0).as_str());
+    !own && path.is_dir() && std::fs::symlink_metadata(path.join(".git")).is_err()
 }
 fn save_worktrees(c: &Connection, t: &Task) -> Result<()> {
     for (path, w) in &t.worktrees {
@@ -713,12 +782,12 @@ fn save_schedule_changes(c: &Connection, before: &ScheduleState, after: &Schedul
     }
     Ok(())
 }
-fn kept<K: Ord + std::fmt::Debug, V>(
+fn kept<K: std::fmt::Debug, V, M: Mapping<K, V>>(
     what: &str,
-    before: &BTreeMap<K, V>,
-    after: &BTreeMap<K, V>,
+    before: &M,
+    after: &M,
 ) -> Result<()> {
-    if let Some(lost) = before.keys().find(|k| !after.contains_key(k)) {
+    if let Some(lost) = after.maybe_removed(before).find(|key| after.find(key).is_none()) {
         anyhow::bail!("domain persistence cannot remove {what} {lost:?}");
     }
     Ok(())
@@ -730,6 +799,7 @@ fn ensure_nothing_removed(before: &DomainState, after: &DomainState) -> Result<(
     kept("request", &before.requests, &after.requests)?;
     kept("agent", &before.agents, &after.agents)?;
     kept("task", &before.tasks, &after.tasks)?;
+    kept("task absorption", &before.task_absorptions, &after.task_absorptions)?;
     kept("document", &before.documents, &after.documents)?;
     kept("document revision", &before.document_revisions, &after.document_revisions)?;
     kept("pull request", &before.pull_requests, &after.pull_requests)?;
@@ -760,10 +830,11 @@ fn ensure_nothing_removed(before: &DomainState, after: &DomainState) -> Result<(
     }
     kept("schedule", &before.schedule.schedules, &after.schedule.schedules)?;
     kept("schedule run", &before.schedule.runs, &after.schedule.runs)?;
-    for (id, task) in &before.tasks {
-        kept("task document link", &task.documents, &after.tasks[id].documents)?;
+    for id in after.tasks.changes_from(&before.tasks).changed.into_iter().filter(|id| before.tasks.contains_key(*id)) {
+        kept("task document link", &before.tasks[id].documents, &after.tasks[id].documents)?;
     }
-    for (id, pr) in &before.pull_requests {
+    for id in after.pull_requests.changes_from(&before.pull_requests).changed.into_iter().filter(|id| before.pull_requests.contains_key(*id)) {
+        let pr = &before.pull_requests[id];
         let (Some(review), Some(next)) = (&pr.review, &after.pull_requests[id].review) else {
             ensure!(
                 pr.review.is_none(),
@@ -888,6 +959,10 @@ pub(super) fn save_changes(
                 ON CONFLICT(task_id) DO UPDATE SET targets=excluded.targets,ended=excluded.ended",
                 params![x.id.0, serde_json::to_string(&x.waiting_for_tasks)?, serde_json::to_string(&x.ended_task_waits)?])?;
         }
+        if prior.map_or(!x.command_runs.is_empty(), |p| p.command_runs != x.command_runs) {
+            exec(c, "INSERT INTO task_command_runs(task_id,runs) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET runs=excluded.runs",
+                params![x.id.0, serde_json::to_string(&x.command_runs)?])?;
+        }
         if prior.map_or(
             !x.delivered_dependencies.is_empty() || !x.blocks.is_empty() || x.verdict.is_some() || x.review_rounds != 0
                 || !x.later_prs.is_empty() || !x.opened_prs.is_empty(),
@@ -972,6 +1047,12 @@ pub(super) fn save_changes(
                     params![x.id.0, serde_json::to_string(&x.specs)?],
                 )?;
             }
+        }
+    }
+    for (source, destination) in &after.task_absorptions {
+        if before.task_absorptions.get(source) != Some(destination) {
+            exec(c, "INSERT INTO task_absorptions(task_id,into_task) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET into_task=excluded.into_task",
+                params![source.0, destination.0])?;
         }
     }
     for (x, _) in changed(&before.documents, &after.documents) {
@@ -1189,8 +1270,7 @@ pub(super) fn load(c: &Connection) -> Result<DomainState> {
     let mut journals = Vec::with_capacity(journal.len());
     for (task, stored) in journal {
         ensure!(state.tasks.contains_key(&task), "the lifecycle journal of task {task} has no task");
-        let mut records = Vec::with_capacity(stored.entries.len() + 1);
-        records.push(LifecycleRecord::Planned { input: stored.initial.as_str().into() });
+        let mut records = alondra_domain_model::journal_summary::first_records(&task, &stored.initial, stored.summary.as_ref().map(|summary| summary.kept.as_str()))?;
         records.extend(stored.entries);
         journals.push((task, records, stored.lifecycle));
     }
@@ -1198,10 +1278,163 @@ pub(super) fn load(c: &Connection) -> Result<DomainState> {
     state.derive_loaded_states();
     state.validate()?;
     state.validate_loaded(&lifecycles)?;
+    if let Some(source) = crate::stored_journals::StoredJournals::of(c, &state.data_epoch) {
+        state.lifecycle_journal.read_from(source);
+        state.release_ended_journals();
+    }
+    if let Some(source) = crate::stored_details::StoredDetails::of(c) {
+        state.ended_details.read_from(source);
+        state.release_ended_details(None);
+    }
     Ok(state)
 }
 /// The domain's rows as its tables keep them, without the journal: what a migration reads to
 /// write the journal of tasks that have none.
+/// The cards the store keeps: all of them, or those of one task.
+pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<PersistentMap<InteractionId, Interaction>> {
+    let mut cards = PersistentMap::new();
+    for mut row in rows_where(
+        c,
+        "interactions",
+        &["blocking", "is_final", "acceptance_valid", "withdrawn", "shortened"],
+        &["options", "answer", "card", "clarification", "system_card"],
+        task.map(|_| "scope_kind='task' AND task_id=?1"),
+        task,
+    )? {
+        let kind = take(&mut row, "scope_kind");
+        let task = take(&mut row, "task_id");
+        let request = take(&mut row, "request_id");
+        row["scope"] = if kind == "task" {
+            json!({"kind":"task","task_id":task})
+        } else {
+            json!({"kind":"orchestrator","request_id":request})
+        };
+        let kind = take(&mut row, "author_kind");
+        let agent = take(&mut row, "author_agent_id");
+        let generation = take(&mut row, "author_generation");
+        row["author"] = match kind.as_str() {
+            Some("agent") => json!({"kind":"agent","agent_id":agent}),
+            Some("orchestrator") => json!({"kind":"orchestrator","generation":generation}),
+            _ => json!({"kind":"system"}),
+        };
+        let kind = take(&mut row, "recipient_kind");
+        let agent = take(&mut row, "recipient_agent_id");
+        row["recipient"] = if kind == "agent" {
+            json!({"kind":"agent","agent_id":agent})
+        } else {
+            json!({"kind":kind})
+        };
+        let kind = take(&mut row, "kind");
+        let options = take(&mut row, "options");
+        let answer = take(&mut row, "answer");
+        let is_final = take(&mut row, "is_final");
+        let user = take(&mut row, "acceptance_user");
+        let at = take(&mut row, "acceptance_revision");
+        let valid = take(&mut row, "acceptance_valid");
+        row["payload"] = match kind.as_str() {
+            Some("information") => json!({"kind":"information","read_by":[]}),
+            Some("question") | Some("action_request") => {
+                json!({"kind":kind,"options":options,"answer":answer})
+            }
+            Some("delivery") => {
+                json!({"kind":"delivery","targets":[],"is_final":is_final,"acceptance":if user.is_null(){Value::Null}else{json!({"user_id":user,"at_revision":at,"valid":valid})},"feedback":[]})
+            }
+            _ => anyhow::bail!("unknown interaction kind"),
+        };
+        let ordering = take(&mut row, "ordering");
+        row["order"] = ordering;
+        row["subject"] = Value::Null;
+        let x: Interaction = decode(row)?;
+        cards.insert(x.id.clone(), x);
+    }
+    for row in rows_where(c, "interaction_reads", &[], &[], task.map(|_| OF_TASK), task)? {
+        let i = cards
+            .get_mut(&InteractionId::from(s(&row["interaction_id"])?))
+            .context("read interaction missing")?;
+        if let InteractionPayload::Information { read_by } = &mut i.payload {
+            read_by.insert(s(&row["user_id"])?.into());
+        } else {
+            anyhow::bail!("read on non-information");
+        }
+    }
+    for row in rows_where(c, "interaction_subjects", &[], &[], task.map(|_| OF_TASK), task)? {
+        let subject = if !row["pr_id"].is_null() {
+            json!({"kind":"pull_request","pr_id":row["pr_id"]})
+        } else {
+            json!({"kind":"document_review","document_id":row["document_id"],"revision_id":row["revision_id"]})
+        };
+        cards
+            .get_mut(&InteractionId::from(s(&row["interaction_id"])?))
+            .context("subject interaction missing")?
+            .subject = Some(decode(subject)?);
+    }
+    for mut row in rows_where(c, "delivery_targets", &[], &[], task.map(|_| OF_TASK), task)? {
+        let id = take(&mut row, "interaction_id");
+        let target: DeliveryTarget = decode(row)?;
+        let i = cards
+            .get_mut(&InteractionId::from(s(&id)?))
+            .context("target interaction missing")?;
+        if let InteractionPayload::Delivery { targets, .. } = &mut i.payload {
+            targets.push(target);
+        } else {
+            anyhow::bail!("target on non-delivery");
+        }
+    }
+    for mut row in rows_where(c, "delivery_feedback", &[], &["merge_failure", "target"], task.map(|_| OF_TASK), task)? {
+        let id = take(&mut row, "interaction_id");
+        if row.get("target").is_some_and(Value::is_null) {
+            row.as_object_mut().context("feedback must be an object")?.remove("target");
+        }
+        let f: Feedback = decode(row)?;
+        let i = cards
+            .get_mut(&InteractionId::from(s(&id)?))
+            .context("feedback interaction missing")?;
+        if let InteractionPayload::Delivery { feedback, .. } = &mut i.payload {
+            feedback.push(f);
+        } else {
+            anyhow::bail!("feedback on non-delivery");
+        }
+    }
+    for row in rows_where(c, "interaction_attachments", &[], &[], task.map(|_| OF_TASK), task)? {
+        let id = InteractionId::from(s(&row["interaction_id"])?);
+        let attachment: AttachmentRef = decode(serde_json::json!({
+            "id": row["id"], "name": row["name"], "content_digest": row["content_digest"],
+            "content_reference": row["content_reference"], "bytes": row["bytes"]
+        }))?;
+        let i = cards
+            .get_mut(&id)
+            .context("attachment interaction missing")?;
+        match s(&row["kind"])? {
+            "interaction" => i.attachments.push(attachment),
+            "answer" => match &mut i.payload {
+                InteractionPayload::Question {
+                    answer: Some(a), ..
+                }
+                | InteractionPayload::ActionRequest {
+                    answer: Some(a), ..
+                } => a.attachments.push(attachment),
+                _ => anyhow::bail!("answer attachment lacks answer"),
+            },
+            "feedback" => match &mut i.payload {
+                InteractionPayload::Delivery { feedback, .. } => {
+                    let n: usize = row["feedback_ordinal"]
+                        .as_u64()
+                        .context("feedback ordinal missing")?
+                        .try_into()?;
+                    feedback
+                        .get_mut(n)
+                        .context("feedback attachment lacks feedback")?
+                        .attachments
+                        .push(attachment);
+                }
+                _ => anyhow::bail!("feedback attachment lacks delivery"),
+            },
+            _ => anyhow::bail!("unknown attachment kind"),
+        }
+    }
+    Ok(cards)
+}
+
 pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     let (epoch, revision, generation): (String, i64, i64) = c.query_row(
         "SELECT data_epoch,revision,orchestrator_generation FROM domain_meta WHERE singleton=1",
@@ -1325,148 +1558,7 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
             .context("review PR missing")?
             .review = Some(PullRequestReview { decisions: vec![] });
     }
-    for mut row in rows(
-        c,
-        "interactions",
-        &["blocking", "is_final", "acceptance_valid", "withdrawn", "shortened"],
-        &["options", "answer", "card", "clarification", "system_card"],
-    )? {
-        let kind = take(&mut row, "scope_kind");
-        let task = take(&mut row, "task_id");
-        let request = take(&mut row, "request_id");
-        row["scope"] = if kind == "task" {
-            json!({"kind":"task","task_id":task})
-        } else {
-            json!({"kind":"orchestrator","request_id":request})
-        };
-        let kind = take(&mut row, "author_kind");
-        let agent = take(&mut row, "author_agent_id");
-        let generation = take(&mut row, "author_generation");
-        row["author"] = match kind.as_str() {
-            Some("agent") => json!({"kind":"agent","agent_id":agent}),
-            Some("orchestrator") => json!({"kind":"orchestrator","generation":generation}),
-            _ => json!({"kind":"system"}),
-        };
-        let kind = take(&mut row, "recipient_kind");
-        let agent = take(&mut row, "recipient_agent_id");
-        row["recipient"] = if kind == "agent" {
-            json!({"kind":"agent","agent_id":agent})
-        } else {
-            json!({"kind":kind})
-        };
-        let kind = take(&mut row, "kind");
-        let options = take(&mut row, "options");
-        let answer = take(&mut row, "answer");
-        let is_final = take(&mut row, "is_final");
-        let user = take(&mut row, "acceptance_user");
-        let at = take(&mut row, "acceptance_revision");
-        let valid = take(&mut row, "acceptance_valid");
-        row["payload"] = match kind.as_str() {
-            Some("information") => json!({"kind":"information","read_by":[]}),
-            Some("question") | Some("action_request") => {
-                json!({"kind":kind,"options":options,"answer":answer})
-            }
-            Some("delivery") => {
-                json!({"kind":"delivery","targets":[],"is_final":is_final,"acceptance":if user.is_null(){Value::Null}else{json!({"user_id":user,"at_revision":at,"valid":valid})},"feedback":[]})
-            }
-            _ => anyhow::bail!("unknown interaction kind"),
-        };
-        let ordering = take(&mut row, "ordering");
-        row["order"] = ordering;
-        row["subject"] = Value::Null;
-        let x: Interaction = decode(row)?;
-        state.interactions.insert(x.id.clone(), x);
-    }
-    for row in rows(c, "interaction_reads", &[], &[])? {
-        let i = state
-            .interactions
-            .get_mut(&InteractionId::from(s(&row["interaction_id"])?))
-            .context("read interaction missing")?;
-        if let InteractionPayload::Information { read_by } = &mut i.payload {
-            read_by.insert(s(&row["user_id"])?.into());
-        } else {
-            anyhow::bail!("read on non-information");
-        }
-    }
-    for row in rows(c, "interaction_subjects", &[], &[])? {
-        let subject = if !row["pr_id"].is_null() {
-            json!({"kind":"pull_request","pr_id":row["pr_id"]})
-        } else {
-            json!({"kind":"document_review","document_id":row["document_id"],"revision_id":row["revision_id"]})
-        };
-        state
-            .interactions
-            .get_mut(&InteractionId::from(s(&row["interaction_id"])?))
-            .context("subject interaction missing")?
-            .subject = Some(decode(subject)?);
-    }
-    for mut row in rows(c, "delivery_targets", &[], &[])? {
-        let id = take(&mut row, "interaction_id");
-        let target: DeliveryTarget = decode(row)?;
-        let i = state
-            .interactions
-            .get_mut(&InteractionId::from(s(&id)?))
-            .context("target interaction missing")?;
-        if let InteractionPayload::Delivery { targets, .. } = &mut i.payload {
-            targets.push(target);
-        } else {
-            anyhow::bail!("target on non-delivery");
-        }
-    }
-    for mut row in rows(c, "delivery_feedback", &[], &["merge_failure", "target"])? {
-        let id = take(&mut row, "interaction_id");
-        if row.get("target").is_some_and(Value::is_null) {
-            row.as_object_mut().context("feedback must be an object")?.remove("target");
-        }
-        let f: Feedback = decode(row)?;
-        let i = state
-            .interactions
-            .get_mut(&InteractionId::from(s(&id)?))
-            .context("feedback interaction missing")?;
-        if let InteractionPayload::Delivery { feedback, .. } = &mut i.payload {
-            feedback.push(f);
-        } else {
-            anyhow::bail!("feedback on non-delivery");
-        }
-    }
-    for row in rows(c, "interaction_attachments", &[], &[])? {
-        let id = InteractionId::from(s(&row["interaction_id"])?);
-        let attachment: AttachmentRef = decode(serde_json::json!({
-            "id": row["id"], "name": row["name"], "content_digest": row["content_digest"],
-            "content_reference": row["content_reference"], "bytes": row["bytes"]
-        }))?;
-        let i = state
-            .interactions
-            .get_mut(&id)
-            .context("attachment interaction missing")?;
-        match s(&row["kind"])? {
-            "interaction" => i.attachments.push(attachment),
-            "answer" => match &mut i.payload {
-                InteractionPayload::Question {
-                    answer: Some(a), ..
-                }
-                | InteractionPayload::ActionRequest {
-                    answer: Some(a), ..
-                } => a.attachments.push(attachment),
-                _ => anyhow::bail!("answer attachment lacks answer"),
-            },
-            "feedback" => match &mut i.payload {
-                InteractionPayload::Delivery { feedback, .. } => {
-                    let n: usize = row["feedback_ordinal"]
-                        .as_u64()
-                        .context("feedback ordinal missing")?
-                        .try_into()?;
-                    feedback
-                        .get_mut(n)
-                        .context("feedback attachment lacks feedback")?
-                        .attachments
-                        .push(attachment);
-                }
-                _ => anyhow::bail!("feedback attachment lacks delivery"),
-            },
-            _ => anyhow::bail!("unknown attachment kind"),
-        }
-    }
+    state.interactions = load_cards(c, None)?;
     for row in rows(c, "document_reviews", &[], &[])? {
         state.document_reviews.push(DocumentReview {
             task_id: decode(row["task_id"].clone())?,
@@ -1548,6 +1640,12 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
         state.tasks.get_mut(&TaskId::from(id)).context("continuing task missing")?.continues = Some(TaskId::from(row.get::<_, String>(1)?));
     }
     drop(stored);
+    let mut absorptions = c.prepare("SELECT task_id, into_task FROM task_absorptions")?;
+    let mut stored = absorptions.query([])?;
+    while let Some(row) = stored.next()? {
+        state.task_absorptions.insert(TaskId::from(row.get::<_, String>(0)?), TaskId::from(row.get::<_, String>(1)?));
+    }
+    drop(stored);
     let mut accounts = c.prepare("SELECT task_id, account FROM task_accounts")?;
     let mut stored = accounts.query([])?;
     while let Some(row) = stored.next()? {
@@ -1568,8 +1666,17 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
             node: node.map(|n| decode(Value::String(n))).transpose()?,
             post_merge_work: None,
             cleanup_turn: None,
+            work_merged: vec![],
         };
         state.tasks.get_mut(&TaskId::from(id)).context("wrap-up task missing")?.wrap_up = wrap_up;
+    }
+    drop(stored);
+    let mut merged_ends = c.prepare("SELECT task_id, pull_requests FROM task_merged_ends")?;
+    let mut stored = merged_ends.query([])?;
+    while let Some(row) = stored.next()? {
+        let id: String = row.get(0)?;
+        let pull_requests = serde_json::from_str(&row.get::<_, String>(1)?)?;
+        state.tasks.get_mut(&TaskId::from(id)).context("merged end task missing")?.wrap_up.work_merged = pull_requests;
     }
     drop(stored);
     let mut cleanup_turns = c.prepare("SELECT task_id, turn FROM task_cleanup_turns")?;
@@ -1585,17 +1692,21 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     while let Some(row) = stored.next()? {
         let id: String = row.get(0)?;
         let end: Option<String> = row.get(5)?;
-        let worktree = TaskWorktree {
+        let mut worktree = TaskWorktree {
             origin: decode(Value::String(row.get(2)?))?,
             branch: row.get(3)?,
             discard: row.get::<_, i64>(4)? != 0,
             end: end.map(|end| decode(Value::String(end))).transpose()?,
         };
         let path: String = row.get(1)?;
-        if worktree.end.is_none() && never_a_worktree(Path::new(&path)) {
+        let task = state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?;
+        if worktree.end.is_none() && never_a_worktree(Path::new(&path), task) {
             continue;
         }
-        state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?.worktrees.insert(path, worktree);
+        if worktree.end.is_none() && task.state.terminal() && !Path::new(&path).exists() {
+            worktree.end = Some(WorktreeEnd::Removed);
+        }
+        task.worktrees.insert(path, worktree);
     }
     drop(stored);
     let mut grants = c.prepare("SELECT task_id, card, allows, uses FROM task_permission_grants")?;
@@ -1690,6 +1801,14 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
         task.ended_task_waits = serde_json::from_str(&row.get::<_, String>(2)?)?;
     }
     drop(stored);
+    let mut runs = c.prepare("SELECT task_id,runs FROM task_command_runs")?;
+    let mut stored = runs.query([])?;
+    while let Some(row) = stored.next()? {
+        let id: String = row.get(0)?;
+        let task = state.tasks.get_mut(&TaskId::from(id)).context("task of its commands missing")?;
+        task.command_runs = serde_json::from_str(&row.get::<_, String>(1)?)?;
+    }
+    drop(stored);
     let mut relations = c.prepare("SELECT task_id, delivered_dependencies, blocks, verdict, review_rounds, later_prs, opened_prs FROM task_relations")?;
     let mut stored = relations.query([])?;
     while let Some(row) = stored.next()? {
@@ -1777,10 +1896,11 @@ fn policy_name(policy: alondra_core::accounts::Policy) -> &'static str {
 
 /// Adds `interactions.shortened` and, that once, marks the final results an earlier compaction
 /// cut: their body is the excerpt it wrote, `RESULT_LIMIT` characters and its closing marker.
-/// Worktree records made before a worktree could end handed over to another task take that end.
-pub(super) fn allow_handed_over_worktrees(tx: &rusqlite::Transaction<'_>, schema: &str) -> rusqlite::Result<()> {
+/// Worktree records made before a worktree could end handed over to another task, or released
+/// while its task waited with no node, take those ends.
+pub(super) fn allow_every_worktree_end(tx: &rusqlite::Transaction<'_>, schema: &str) -> rusqlite::Result<()> {
     let sql: String = tx.query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='task_worktree_records'", [], |row| row.get(0))?;
-    if sql.contains("'handed_over'") {
+    if sql.contains("'released_while_idle'") {
         return Ok(());
     }
     tx.execute_batch("ALTER TABLE task_worktree_records RENAME TO task_worktree_records_old;")?;
@@ -1845,6 +1965,49 @@ pub(super) fn add_shortened_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::
     )?;
     Ok(())
 }
+/// Why each running task reads as running, and what the gate holds a waiting turn for. Rows written
+/// before it keep neither until they change, so a trigger asks for the reason on every new write
+/// rather than a check the old rows would fail.
+pub(super) fn add_running_reason_columns(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('tasks') WHERE name='running_reason'", [], |row| row.get::<_, i64>(0))? == 1;
+    if present {
+        return Ok(());
+    }
+    tx.execute_batch("ALTER TABLE tasks ADD COLUMN running_reason TEXT CHECK(running_reason IN('working','commands','disk','memory','turn','usage','provider_api','tasks','alondra_step','paused'));
+        ALTER TABLE tasks ADD COLUMN turn_held TEXT CHECK(turn_held IN('slot','memory','disk'));
+        CREATE TRIGGER running_task_reason_insert BEFORE INSERT ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;
+        CREATE TRIGGER running_task_reason_update BEFORE UPDATE OF state,running_reason ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;")
+}
+#[cfg(test)]
+mod running_reason_column_tests {
+    #[test]
+    fn rows_stored_before_the_reason_stay_and_a_new_running_row_needs_one() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE tasks(id TEXT PRIMARY KEY, state TEXT NOT NULL); INSERT INTO tasks VALUES('old','running');").unwrap();
+        for _again in 0..2 {
+            let tx = conn.transaction().unwrap();
+            super::add_running_reason_columns(&tx).unwrap();
+            tx.commit().unwrap();
+        }
+        let insert = |id: &str, state: &str, reason: Option<&str>| conn.execute("INSERT INTO tasks(id,state,running_reason) VALUES(?1,?2,?3)", rusqlite::params![id, state, reason]);
+        assert!(insert("new", "running", None).is_err());
+        assert!(insert("odd", "running", Some("sleeping")).is_err());
+        assert!(insert("new", "running", Some("disk")).is_ok());
+        assert!(insert("waiting", "not_started", None).is_ok());
+        assert!(conn.execute("UPDATE tasks SET running_reason=NULL WHERE id='new'", []).is_err());
+    }
+}
+
+/// The revision each task got its working slot at. A task stored before the column owns none until
+/// its next step settles it.
+pub(super) fn add_slot_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('tasks') WHERE name='slot_since'", [], |row| row.get::<_, i64>(0))? == 1;
+    if !present {
+        tx.execute_batch("ALTER TABLE tasks ADD COLUMN slot_since INTEGER CHECK(slot_since IS NULL OR slot_since BETWEEN 0 AND 9007199254740991)")?;
+    }
+    Ok(())
+}
+
 /// Merges authorized before the user could merge over an unanswered message of theirs overrode none.
 pub(super) fn add_merge_override_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
     let present = tx.query_row("SELECT count(*) FROM pragma_table_info('merge_authorizations') WHERE name='despite_pending_message'", [], |row| row.get::<_, i64>(0))? == 1;

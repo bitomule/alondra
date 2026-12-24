@@ -1,3 +1,4 @@
+// implements: branch-update
 //! Bringing a branch up to date in a test: each plan answers the next scripted outcome, and every
 //! request and publication is kept for the test to read. No git runs.
 use alondra_engine_ports::branch_refresh::{BranchRefresher, Planned, Refresh, RefreshRequest};

@@ -1,7 +1,6 @@
 //! The approved checklist stays owed through PR review, merge and session recovery; only a
 //! final delivery with evidence for every point can complete the task.
 use alondra_domain_model::*;
-use alondra_views as views;
 use std::collections::{BTreeMap, BTreeSet};
 use alondra_domain_rules::Apply as _;
 
@@ -113,7 +112,7 @@ fn release_task() -> DomainState {
     ok(&mut s, agent(), Command::StartTask { task_id: "t".into() });
     ok(&mut s, agent(), Command::RegisterPr {
         task_id: "t".into(), pr_id: "release-pr".into(), host: "github.com".into(), repository: "acme/build-tool".into(), number: 49,
-        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     s
 }

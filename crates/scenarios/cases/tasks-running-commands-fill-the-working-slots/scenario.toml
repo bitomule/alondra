@@ -1,0 +1,275 @@
+# spec: command-runs/slot/more-commands-than-slots [unit]
+# spec: command-runs/slot/more-commands-than-slots-2 [unit]
+# spec: command-runs/slot/command-after-the-merge-waits [unit]
+name = "with a limit of 2, two tasks whose nodes handed Alondra a command hold both slots: a third task waits for its turn until the first one's command ends and the turn that reads it ends on a question to the user; with the limit lowered to 1 one of them delivers and gives its slot back, and once its pull request merges the command its node hands over in the cleanup waits for a free slot, runs, and the task closes"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Speed up the core build"
+task = "t-a"
+title = "Speed up the core build"
+
+[[step]]
+do = "task"
+id = "t-b"
+title = "Fix the flaky login test"
+
+[[step]]
+do = "task"
+id = "t-c"
+title = "Update the release notes"
+
+[[step]]
+do = "node_limit"
+count = 3
+
+[[step]]
+do = "node"
+task = "t-a"
+
+[[step]]
+do = "worktree"
+task = "t-a"
+
+[[step]]
+do = "node"
+task = "t-b"
+
+[[step]]
+do = "worktree"
+task = "t-b"
+
+[[step]]
+do = "node"
+task = "t-c"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "run_command"
+task = "t-a"
+call = "a-build"
+
+[[step]]
+do = "turn_end"
+task = "t-a"
+
+[[step]]
+do = "run_command"
+task = "t-b"
+call = "b-tests"
+
+[[step]]
+do = "turn_end"
+task = "t-b"
+
+[[step]]
+do = "node_limit"
+count = 2
+
+[[step]]
+do = "turn_end"
+task = "t-c"
+
+[[step]]
+do = "tell"
+task = "t-c"
+text = "Also mention the new build cache"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "commands-hold-both-slots"
+screens = ["home", "tasks", "task:t-c"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "Queued · waits for its turn"
+
+[[step]]
+do = "command_ends"
+task = "t-a"
+call = "a-build"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "outcome-turn-keeps-the-slot"
+screens = ["home", "tasks", "task:t-a"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "Queued · waits for its turn"
+
+[[step]]
+do = "ask"
+task = "t-a"
+id = "profile"
+title = "Pick the build profile"
+body = "Which profile should the core build use?"
+
+[[step]]
+do = "turn_end"
+task = "t-a"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "third-task-takes-the-slot"
+screens = ["home", "tasks", "task:t-c"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t-c"
+text = "waits for its turn"
+present = false
+
+[[step]]
+do = "command_ends"
+task = "t-b"
+call = "b-tests"
+
+[[step]]
+do = "reply"
+card = "profile"
+text = "The release profile"
+
+[[step]]
+do = "node_limit"
+count = 1
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "login-test"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t-b"
+number = 7
+
+[[step]]
+do = "present"
+task = "t-b"
+id = "d1"
+prs = [7]
+body = "The login test no longer depends on the clock"
+
+[[step]]
+do = "turn_end"
+task = "t-b"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "run_command"
+task = "t-b"
+call = "b-cleanup"
+
+[[step]]
+do = "turn_end"
+task = "t-b"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "command-after-the-merge-waits"
+screens = ["tasks", "task:t-b"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "2 tasks working"
+
+[[step]]
+do = "ask"
+task = "t-c"
+id = "tone"
+title = "Pick the tone of the notes"
+body = "Should the notes name every fix?"
+
+[[step]]
+do = "turn_end"
+task = "t-c"
+
+[[step]]
+do = "ask"
+task = "t-a"
+id = "signing"
+title = "Pick the signing key"
+body = "Which key should sign the release build?"
+
+[[step]]
+do = "turn_end"
+task = "t-a"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "command-after-the-merge-starts"
+screens = ["tasks", "task:t-b"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "1 task working"
+
+[[step]]
+do = "command_ends"
+task = "t-b"
+call = "b-cleanup"
+
+[[step]]
+do = "turn_end"
+task = "t-b"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "merged-task-closes"
+screens = ["tasks"]
+
+[[step.expect]]
+check = "task_state"
+task = "t-b"
+state = "done"

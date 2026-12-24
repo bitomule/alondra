@@ -89,21 +89,26 @@ public actor FeedSession {
     private var active = true
     private(set) var generation: UInt64 = 0
     private var feedTask: Task<Void, Never>?
+    private var opening = 0
     private var subscribers: [UUID: AsyncStream<FeedSnapshot>.Continuation] = [:]
     private var eventSubscribers: [UUID: AsyncStream<FeedEvent>.Continuation] = [:]
     private var reconnectionSubscribers: [UUID: AsyncStream<Void>.Continuation] = [:]
     private let retryDelay: @Sendable (Int) async throws -> Void
+    private let restartCoalescing: Duration
     private let reconcileActions: (@Sendable (String, @escaping @Sendable () async -> Bool) async -> Void)?
     private var recoveryTask: Task<Void, Never>?
     private var recoveryID: UUID?
     private var recoveryWanted: (generation: UInt64, epoch: String)?
+    private var recoveryGeneration: UInt64 = 0
     private var recoveredGeneration: UInt64?
     private var recoveredEpoch: String?
 
     public init(transport: any ViewTransport, client: ViewClient, lang: String,
                 retryDelay: @escaping @Sendable (Int) async throws -> Void = FeedSession.backoff,
+                restartCoalescing: Duration = .milliseconds(150),
                 reconcileActions: (@Sendable (String, @escaping @Sendable () async -> Bool) async -> Void)? = nil) {
         self.transport = transport; self.client = client; self.lang = lang; self.retryDelay = retryDelay
+        self.restartCoalescing = restartCoalescing
         self.reconcileActions = reconcileActions
     }
 
@@ -493,23 +498,35 @@ public actor FeedSession {
         let wasOpen = openKeys.contains(key)
         leases[lease.id] = key
         if let cached = documents[key] {
-            if !wasOpen { restartFeed() }
+            if !wasOpen { restartFeedWhenOpensSettle() }
             return (lease, cached)
         }
+        opening += 1
+        var settled = false
+        func settle() { if !settled { settled = true; opening -= 1 } }
         do {
             let result = try await load(key)
+            settle()
             guard active, leases[lease.id] != nil else { throw CancellationError() }
             guard case let .document(document) = result else { throw FeedError.unexpectedUnchanged }
-            if !wasOpen || feedTask == nil { restartFeed() }
+            if !wasOpen || feedTask == nil { restartFeedWhenOpensSettle() }
             return (lease, document)
         } catch FeedError.missingView {
+            settle()
             guard active, leases[lease.id] != nil else { throw CancellationError() }
-            if !wasOpen || feedTask == nil { restartFeed() }
+            if !wasOpen || feedTask == nil { restartFeedWhenOpensSettle() }
             return (lease, nil)
         } catch {
+            settle()
             close(lease)
             throw error
         }
+    }
+
+    /// Views opening one after another send one poll for all of them: only the last one to finish
+    /// loading restarts it, instead of each cutting the poll the one before it started.
+    private func restartFeedWhenOpensSettle() {
+        if opening == 0 { restartFeed() }
     }
 
     private func keepEmbedded(_ cards: [ViewDocument], from key: String) {
@@ -532,7 +549,7 @@ public actor FeedSession {
         versions.removeValue(forKey: lease.key); documents.removeValue(forKey: lease.key)
         keepEmbedded([], from: lease.key)
         publish(reset: false)
-        restartFeed()
+        if openKeys.isEmpty { restartFeed() }
     }
 
     public func stop() {
@@ -604,11 +621,18 @@ public actor FeedSession {
 
     private func restartFeed() {
         generation &+= 1; feedTask?.cancel(); feedTask = nil
-        recoveryWanted = nil; recoveryTask?.cancel()
         scheduleRecovery()
         guard active, !openKeys.isEmpty, (!subscribers.isEmpty || !eventSubscribers.isEmpty) else { return }
         let currentGeneration = generation
-        feedTask = Task { [weak self] in await self?.runFeed(generation: currentGeneration) }
+        let coalescing = restartCoalescing
+        feedTask = Task { [weak self] in
+            // Views opening one after another each restart the poll: only the last one's is sent.
+            if coalescing > .zero {
+                try? await Task.sleep(for: coalescing)
+                guard !Task.isCancelled else { return }
+            }
+            await self?.runFeed(generation: currentGeneration)
+        }
     }
 
     private func runFeed(generation current: UInt64) async {
@@ -669,16 +693,21 @@ public actor FeedSession {
         }
     }
 
+    private func restartRecovery() {
+        recoveryGeneration &+= 1
+        recoveryWanted = nil; recoveryTask?.cancel()
+    }
+
     private func scheduleRecovery() {
         guard active, let epoch = dataEpoch, let reconcileActions else { return }
-        guard recoveredGeneration != generation || recoveredEpoch != epoch else { return }
+        guard recoveredGeneration != recoveryGeneration || recoveredEpoch != epoch else { return }
         if recoveryTask != nil {
-            recoveryWanted = (generation, epoch)
+            recoveryWanted = (recoveryGeneration, epoch)
             recoveryTask?.cancel()
             return
         }
         let id = UUID()
-        let current = generation
+        let current = recoveryGeneration
         recoveredGeneration = current; recoveredEpoch = epoch
         recoveryID = id
         recoveryTask = Task { @concurrent [weak self] in
@@ -691,7 +720,7 @@ public actor FeedSession {
     }
 
     private func recoveryIsCurrent(_ id: UUID, generation current: UInt64, epoch: String) -> Bool {
-        active && !Task.isCancelled && recoveryID == id && generation == current && dataEpoch == epoch
+        active && !Task.isCancelled && recoveryID == id && recoveryGeneration == current && dataEpoch == epoch
     }
 
     private func finishedRecovery(_ id: UUID) {
@@ -699,7 +728,7 @@ public actor FeedSession {
         recoveryTask = nil; recoveryID = nil
         guard let wanted = recoveryWanted else { return }
         recoveryWanted = nil
-        guard active, wanted.generation == generation, wanted.epoch == dataEpoch else { return }
+        guard active, wanted.generation == recoveryGeneration, wanted.epoch == dataEpoch else { return }
         scheduleRecovery()
     }
 
@@ -713,7 +742,8 @@ public actor FeedSession {
         switch error {
         case let error as APIError:
             switch error {
-            case .conflict, .unavailable: return true
+            case .conflict, .unavailable, .inProgress: return true
+            case let .outcomeUnknown(reason): return reason == nil
             case let .server(status, _, _, _), let .unexpected(status): return retryable(status)
             case .unauthorized, .forbidden: return false
             }
@@ -785,6 +815,7 @@ public actor FeedSession {
         guard next != capabilities else { return false }
         capabilities = next
         epochGeneration &+= 1
+        restartRecovery()
         cursor = nil; feedOwnsCursor = false
         versions.removeAll(); documents.removeAll(); embedded.removeAll()
         resetLoads()
@@ -796,7 +827,7 @@ public actor FeedSession {
 
     /// Opening a new view after an ended/failed feed starts a fresh poll for the current union.
     public func reconnect() {
-        if !setCapabilities([]) { restartFeed() }
+        if !setCapabilities([]) { restartRecovery(); resetLoads(); restartFeed() }
         guard active else { return }
         for continuation in reconnectionSubscribers.values { continuation.yield() }
     }

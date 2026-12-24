@@ -1,4 +1,5 @@
 # Card types and their contracts
+<!-- implements: session-recovery/refused-launch -->
 
 Every card Alondra puts in front of the user, the orchestrator or a node has a type, and every
 type has a contract. The domain checks a new card against its contract before the card exists
@@ -169,6 +170,10 @@ or forces, read from the command's words.
 | `system:claude_outage` | alondra | user | problem | decides | — | task | its author | answered, resolved, task_ended |
 | `system:claude_usage` | alondra | user | problem | decides | — | task | its author | answered, resolved, task_ended |
 | `system:host_lost` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
+| `system:session_never_starts` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
+| `system:worktree_unrecoverable` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
+| `system:new_session_cancelled` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
+| `system:launch_refused_anew` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:turn_ended` | alondra | user | decide, problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:stalled` | alondra | orchestrator | decide | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:session_ended` | alondra | user | decide, problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
@@ -180,6 +185,7 @@ or forces, read from the command's words.
 | `system:start_problem` | alondra | user, orchestrator | problem | decides | — | task | its author | answered, withdrawn, replaced, resolved, task_ended |
 | `system:post_merge_problem` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, resolved, task_ended |
 | `system:close_problem` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, resolved, task_ended |
+| `system:merged_unproven` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, resolved, task_ended |
 | `system:discard_worktrees` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, resolved, task_ended |
 | `system:open_pr_delivery` | alondra | user | review, know | decides | — | pull_requests | its author | accepted, handed_back, replaced, task_ended, pr_merged, pr_closed |
 | `system:launch_problem` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, resolved, task_ended |

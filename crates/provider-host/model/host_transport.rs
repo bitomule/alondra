@@ -36,6 +36,8 @@ pub trait Process: Send + Sync {
     fn alive(&self) -> bool;
     /// The process ends: by itself once its work is closed, or killed with whatever it started.
     fn end(&self, closed: bool);
+    /// The process writes `text` on its error output.
+    fn write_errors(&self, _: &[u8]) {}
 }
 
 /// What the daemon launched a host with.
@@ -425,6 +427,11 @@ impl<P> Host<P> {
         state.wire.ended || !self.process.alive() || state.wire.committed()
     }
 
+    /// The host's process writes `text` on its error output.
+    pub fn write_errors(&self, text: &str) {
+        self.process.write_errors(text.as_bytes());
+    }
+
     /// The host's process ends, its connections with it: by itself once it closed, or killed.
     pub fn end(&self, closed: bool) {
         self.finish(Some(closed));
@@ -633,6 +640,9 @@ impl Process for Doubled {
     }
     fn end(&self, closed: bool) {
         self.0.end(ExitStatus::from_raw(if closed { 0 } else { KILLED }));
+    }
+    fn write_errors(&self, text: &[u8]) {
+        self.0.write_errors(text);
     }
 }
 

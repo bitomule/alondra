@@ -1,0 +1,833 @@
+//! The sdk suite of the component `session-recovery`: what a launch checks before a host resumes a
+//! session, what it does when the folder or the transcript is gone, and how a session that never
+//! starts is replaced.
+use super::*;
+use alondra_domain_model::{FreshSessionCause, HOST_LOST_PREFIX, RefusedLaunchCause, SystemCard};
+use std::path::{Path, PathBuf};
+
+const TOLD: &str = "Now the changelog.";
+
+/// Starts the first host of the task in `directory`, as the gate lets it go.
+fn first_host_in(slice: &mut Slice, directory: &Path) -> Driver {
+    first_host_told(slice, directory, "large-context")
+}
+
+fn first_host_told(slice: &mut Slice, directory: &Path, prompt: &str) -> Driver {
+    enable(slice);
+    claude_ready(slice);
+    start_bound(slice.domain.clone(), &slice.backend, Launch {
+        task: TASK.into(), name: "Release notes".into(), directory: directory.to_str().unwrap().into(), prompt: prompt.into(), plugin: slice.plugin.clone(),
+        options: LaunchOptions { provider: Provider::Claude, model: Some("claude-fixture".into()), effort: Some("high".into()), selection: Some(claude_selection()), ..LaunchOptions::default() },
+        model: None, account: AccountId::default_account(),
+    }, capabilities(), None, None).unwrap()
+}
+
+/// Starts the node of the task in `directory`, lets its host rest and close, and returns the session
+/// it held.
+async fn resting_in(slice: &mut Slice, directory: &Path) -> String {
+    let mut driver = first_host_in(slice, directory);
+    slice.settle(&mut driver);
+    let session = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    close_resting_hosts(&slice.domain, &[TASK]).await;
+    session
+}
+
+/// Advances the change of session the task has open in `domain` until it ends.
+async fn finish_the_change(domain: &std::sync::Arc<DomainRuntime>) {
+    let task = TaskId::from(TASK);
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = domain.clone();
+    let mut changed = domain.subscribe();
+    while domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_some() {
+        match crate::provider_transition::advance(&runtime, &task).await {
+            Ok(_) => {}
+            Err(error) if error.code == "selection_transition" => {}
+            Err(error) => panic!("advancing the transition: {error:?}"),
+        }
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+}
+
+/// A worktree of the task, as Alondra makes it, in a repository under the slice's home.
+fn task_worktree(slice: &Slice) -> PathBuf {
+    alondra_engine_doubles::worktrees::testing::task_worktree(&slice._home.join("repository"), &alondra_engine_ports::worktrees::slug(TASK))
+}
+
+/// Tells the task `TOLD` and waits until Claude read it or the task stopped on a card, which it
+/// returns.
+async fn told(slice: &Slice) -> Option<Interaction> {
+    tell(slice, TASK, TOLD).await;
+    settled(slice).await
+}
+
+/// Waits until Claude read what the task was told or the task stopped on a card, which it returns.
+async fn settled(slice: &Slice) -> Option<Interaction> {
+    let task = TaskId::from(TASK);
+    let mut changed = slice.domain.subscribe();
+    loop {
+        let open = slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_some();
+        if !open && slice.prompts().last().is_some_and(|prompt| prompt.ends_with(TOLD)) {
+            return None;
+        }
+        if let Some(card) = open_card(&slice.domain, HOST_LOST_PREFIX) {
+            return Some(card);
+        }
+        if open {
+            match crate::provider_transition::advance(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &task).await {
+                Ok(_) => {}
+                Err(error) if error.code == "selection_transition" => {}
+                Err(error) => panic!("advancing the transition: {error:?}"),
+            }
+        }
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+}
+
+/// The prompt a new session opened with: the handover of the task first, then what the user told it.
+fn opens_with_the_handover(prompt: &str, told: &str) {
+    let (handover, input) = prompt.split_once("Current input:\n").expect("the handover comes before the input");
+    assert!(handover.contains("Alondra task context") && handover.contains("task-records.md"), "the handover of the task: {handover}");
+    assert!(input.ends_with(told), "what the user told it: {input}");
+}
+
+/// The folder of the host the task's execution ran in: the one a change of session takes the task from.
+fn host_directory(slice: &Slice) -> PathBuf {
+    let instance = lifecycle(&*slice.domain).execution().expect("the task's execution").instance().as_str().to_owned();
+    slice.backend.state_root.join(instance)
+}
+
+/// Asks, as a launch that found the session unable to open does, for the new session that takes the
+/// task over, and returns the id of that change.
+fn ask_for_a_new_session(slice: &Slice, cause: FreshSessionCause) -> String {
+    let task = TaskId::from(TASK);
+    let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    let host_state = host_directory(slice);
+    let (id, _) = runtime.own(scope, |owner| crate::provider_transition::request_refresh(owner, runtime.home(), &task, host_state.clone(), crate::provider_transition::Anew::Fresh(cause.clone()))).unwrap();
+    id
+}
+
+fn lose_the_transcript(slice: &Slice, directory: &Path, session: &str) {
+    let transcript = alondra_engine_ports::claude_history::transcript(&slice.backend.native_environment, session, directory).expect("the session's transcript");
+    std::fs::remove_file(transcript).unwrap();
+    slice.hosts.forget(session);
+}
+
+fn fresh_session(slice: &Slice) -> Option<FreshSessionCause> {
+    slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].fresh_session.clone()
+}
+
+fn options_of(card: &Interaction) -> Vec<String> {
+    let InteractionPayload::Question { options, .. } = &card.payload else { panic!("a question") };
+    options.iter().map(|option| option.id.clone()).collect()
+}
+
+fn started_a_new_session(slice: &Slice, before: &str) {
+    let starts = slice.starts();
+    let last = starts.last().unwrap();
+    assert!(last["resume"].is_null() && last["session"].as_str() != Some(before), "a new session, not the old one resumed: {starts:?}");
+}
+
+// spec: session-recovery/launch-check/both-present-resumes [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_whose_folder_and_transcript_are_there_is_resumed() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    assert!(told(&slice).await.is_none());
+    slice.domain.stop_sdk_owners();
+    let starts = slice.starts();
+    assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session.as_str()), "{starts:?}");
+    assert_eq!(fresh_session(&slice), None);
+}
+
+// spec: session-recovery/launch-check/folder-missing-recreated-from-branch [unit]
+// spec: session-recovery/launch-check/folder-missing-transcript-missing [unit]
+// spec: session-recovery/launch-check/every-launch-checks [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_deleted_while_the_node_rests_is_made_again_and_the_task_goes_on_in_a_new_session_without_a_card() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert!(told(&slice).await.is_none(), "no card stops the task");
+    slice.domain.stop_sdk_owners();
+    assert!(directory.join(".git").is_file(), "the folder is back");
+    started_a_new_session(&slice, &session);
+    assert_eq!(slice.starts().len(), 2, "one new session, none of them resuming the lost one: {:?}", slice.starts());
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::WorktreeRecreatedFromBranch));
+    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+    assert!(open_card(&slice.domain, alondra_domain_model::SESSION_ENDED_PREFIX).is_none());
+}
+
+// spec: session-recovery/launch-check/folder-missing-transcript-missing [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_and_a_transcript_deleted_together_start_one_new_session_that_names_the_folder() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    let transcript = alondra_engine_ports::claude_history::transcript(&slice.backend.native_environment, &session, &directory).expect("the session's transcript");
+    std::fs::remove_file(transcript).unwrap();
+    slice.hosts.forget(&session);
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert!(told(&slice).await.is_none());
+    slice.domain.stop_sdk_owners();
+    assert_eq!(slice.starts().len(), 2, "{:?}", slice.starts());
+    started_a_new_session(&slice, &session);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::WorktreeRecreatedFromBranch), "the folder is the cause the task keeps");
+    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+}
+
+// spec: session-recovery/launch-check/transcript-missing-new-session [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_whose_folder_is_there_and_whose_transcript_is_gone_starts_a_new_session_with_the_handover() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    lose_the_transcript(&slice, &directory, &session);
+    assert!(told(&slice).await.is_none(), "the user has no new card");
+    slice.domain.stop_sdk_owners();
+    started_a_new_session(&slice, &session);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::TranscriptDeleted));
+    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+}
+
+// spec: session-recovery/launch-check/transcript-missing-new-session [unit]
+// spec: session-recovery/launch-check/transcript-of-another-folder [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_transcript_written_from_another_folder_is_not_the_tasks_transcript() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    let transcript = alondra_engine_ports::claude_history::transcript(&slice.backend.native_environment, &session, &directory).expect("the session's transcript");
+    let elsewhere = std::fs::read_to_string(&transcript).unwrap().replace(directory.to_str().unwrap(), "/elsewhere/other");
+    std::fs::write(&transcript, elsewhere).unwrap();
+    assert!(told(&slice).await.is_none());
+    slice.domain.stop_sdk_owners();
+    started_a_new_session(&slice, &session);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::TranscriptDeleted));
+    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+}
+
+// spec: session-recovery/never-starts/folder-cannot-be-recreated-card [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_git_cannot_make_again_stops_the_task_on_a_card_that_only_cancels() {
+    let mut slice = Slice::new();
+    let directory = slice.worktree.clone();
+    resting_in(&mut slice, &directory).await;
+    std::fs::remove_dir_all(&directory).unwrap();
+    let card = told(&slice).await.expect("the task stops on a card");
+    slice.domain.stop_sdk_owners();
+    assert_eq!(card.system_card, Some(SystemCard::WorktreeUnrecoverable));
+    assert_eq!(options_of(&card), [alondra_domain_model::CANCEL_TASK]);
+    assert_eq!(slice.starts().len(), 1, "no host launched after the first one that rested: {:?}", slice.starts());
+}
+
+// spec: session-recovery/never-starts/resumed-never-starts-goes-anew [unit]
+// spec: session-recovery/never-starts/delivered-resting-task [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_resumed_session_claude_never_starts_in_is_replaced_by_a_new_one_without_a_card() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.hosts.forget(&session);
+    assert!(told(&slice).await.is_none(), "no card stops the task");
+    slice.domain.stop_sdk_owners();
+    started_a_new_session(&slice, &session);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::ResumedSessionNeverStarted));
+    assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumes the session again once the new one started: {:?}", slice.starts());
+    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+}
+
+// spec: session-recovery/never-starts/new-session-never-starts-card [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_session_claude_never_starts_in_either_stops_the_task_on_a_card_with_that_cause() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.hosts.forget(&session);
+    slice.hosts.model().set_claude_broken(TASK, true);
+    // The change of session is still open when the owner of the new session reads as ended and gives
+    // the task up: a pass over the changes that lands there must start no host for a task that is
+    // being given up.
+    let (runtime, handle): (std::sync::Arc<dyn alondra_engine_ports::Runtime>, _) = (slice.domain.clone(), tokio::runtime::Handle::current());
+    slice.domain.before_owner_gives_up(move || {
+        handle.block_on(crate::provider_transition::advance(&runtime, &TaskId::from(TASK))).expect("the pass over the open change");
+    });
+    let card = told(&slice).await.expect("the task stops on a card");
+    slice.domain.stop_sdk_owners();
+    assert!(matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. })), "{:?}", card.system_card);
+    assert!(!options_of(&card).iter().any(|option| option == alondra_domain_model::RETAKE), "{:?}", options_of(&card));
+    assert!(options_of(&card).iter().any(|option| option == alondra_domain_model::CANCEL_TASK));
+    assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].state, alondra_domain_model::TaskState::NeedsYou);
+    let hosts = slice.hosts.model().hosts_of(TASK);
+    let hosts_per_session = alondra_domain_model::SILENT_HOSTS_IN_A_ROW;
+    assert_eq!(hosts.len(), 1 + 2 * hosts_per_session, "the card comes after {hosts_per_session} hosts of the resumed session and {hosts_per_session} of the new one");
+}
+
+// spec: session-recovery/launch-check/two-launches-one-recovery [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_try_again_and_the_owners_replacement_at_once_recreate_the_folder_and_start_one_new_session() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.domain.stop_sdk_owners();
+    std::fs::remove_dir_all(&directory).unwrap();
+    let starts_before = slice.starts().len();
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    let task = TaskId::from(TASK);
+    let taken_over = |launch: &(dyn Fn() -> Result<Driver, Failed> + Sync)| {
+        let _turn = TakeoverTurn::wait(&*runtime, &task);
+        if owned_now(&*runtime, &task) {
+            return;
+        }
+        if let Ok(driver) = launch() {
+            slice.domain.add_sdk_owner(Owner::spawn(driver));
+        }
+    };
+    std::thread::scope(|threads| {
+        threads.spawn(|| taken_over(&|| adopt(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin))));
+        threads.spawn(|| taken_over(&|| take_host(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin), true, true, true).and_then(|driver| driver.ok_or_else(|| Failed::new("the ended host was not replaced".into())))));
+    });
+    assert!(directory.join(".git").is_file(), "the folder is made again");
+    finish_the_change(&slice.domain).await;
+    let running = slice.hosts.model().hosts_of(TASK).into_iter().filter(|host| host.alive()).count();
+    slice.domain.stop_sdk_owners();
+    let starts = slice.starts();
+    assert_eq!(starts.len(), starts_before + 1, "exactly one new session started: {starts:?}");
+    started_a_new_session(&slice, &session);
+    assert_eq!(running, 1, "exactly one host runs for the task");
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the user has no card");
+}
+
+// spec: session-recovery/launch-check/restart-mid-recovery [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_recovery_outlives_a_restart() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.domain.stop_sdk_owners();
+    std::fs::remove_dir_all(&directory).unwrap();
+    let task = TaskId::from(TASK);
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
+    let conversation = crate::sdk_owner::session_refresh::Conversation { native_environment: slice.backend.native_environment.clone(), directory: directory.to_str().unwrap().to_owned() };
+    let asked = crate::sdk_owner::session_recovery::before_launch(&runtime, &task, &host_directory(&slice), &conversation, true, &scope, &mut || None);
+    assert!(asked.is_err(), "the launch asks for the new session instead of resuming one");
+    let asked = slice.domain.store.lock_or_exit("the domain store").latest_provider_transition(&task).unwrap().expect("the new session's transition").plan.id;
+    assert!(directory.join(".git").is_file());
+    let restarted = slice.restart();
+    let again = restarted.store.lock_or_exit("the domain store").latest_provider_transition(&task).unwrap().expect("the transition outlives the restart").plan.id;
+    assert_eq!(again, asked, "a restart in the middle asks for no other new session");
+    let starts_before = slice.starts().len();
+    restarted.enable_sdk(slice.backend.clone());
+    finish_the_change(&restarted).await;
+    restarted.stop_sdk_owners();
+    let starts = slice.starts();
+    assert_eq!(starts.len(), starts_before + 1, "exactly one new session starts after the restart: {starts:?}");
+    started_a_new_session(&slice, &session);
+    assert!(directory.join(".git").is_file(), "the folder made before the restart is the one the session starts in");
+}
+
+// spec: session-recovery/launch-check/every-launch-checks [unit]
+// spec: session-recovery/old-cards/waiting-task-with-deleted-folder-starts [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_host_whose_folder_was_deleted_while_the_task_waited_starts_in_a_folder_made_again() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    std::fs::remove_dir_all(&directory).unwrap();
+    let mut driver = first_host_in(&mut slice, &directory);
+    slice.settle(&mut driver);
+    assert!(directory.join(".git").is_file(), "the folder is back before the host starts");
+    let starts = slice.starts();
+    assert_eq!(starts.len(), 1, "one host starts: {starts:?}");
+    assert!(starts[0]["resume"].is_null(), "{starts:?}");
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::WorktreeRecreatedFromBranch));
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the user has no card");
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    slice.domain.stop_sdk_owners();
+}
+
+// spec: session-recovery/launch-check/every-launch-checks [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_takeover_after_a_restart_makes_a_deleted_folder_again_before_any_host_starts_in_a_new_session() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.domain.stop_sdk_owners();
+    std::fs::remove_dir_all(&directory).unwrap();
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    let taken = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin));
+    assert!(taken.err().is_some_and(|failed| failed.stepped_aside), "the takeover asks for a new session instead of resuming one");
+    assert!(directory.join(".git").is_file(), "the folder is back before any host starts");
+    assert_eq!(slice.starts().len(), 1, "no host started yet: {:?}", slice.starts());
+    finish_the_change(&restarted).await;
+    restarted.stop_sdk_owners();
+    assert_eq!(slice.starts().len(), 2, "{:?}", slice.starts());
+    started_a_new_session(&slice, &session);
+}
+
+// spec: session-recovery/launch-check/every-launch-checks [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_that_carries_the_session_to_another_account_makes_a_deleted_folder_again_before_the_host_starts() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.domain.stop_sdk_owners();
+    std::fs::remove_dir_all(&directory).unwrap();
+    let launch = Launch {
+        task: TASK.into(), name: "Release notes".into(), directory: directory.to_str().unwrap().into(), prompt: "go on".into(), plugin: slice.plugin.clone(),
+        options: LaunchOptions { provider: Provider::Claude, model: Some("claude-fixture".into()), effort: Some("high".into()), selection: Some(claude_selection()), ..LaunchOptions::default() },
+        model: None, account: AccountId::default_account(),
+    };
+    let carried = continue_session(slice.domain.clone(), &slice.backend, launch, Continuation::Native { session });
+    assert!(directory.join(".git").is_file(), "the folder is back before the host starts");
+    drop(carried);
+}
+
+// spec: session-recovery/launch-check/folder-missing-branch-only-on-remote [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_whose_branch_only_the_remote_has_is_made_again_from_the_remote_branch() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    alondra_engine_doubles::worktrees::testing::only_on_the_remote(&directory, &alondra_engine_ports::worktrees::slug(TASK));
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert!(told(&slice).await.is_none(), "the user has no new card");
+    slice.domain.stop_sdk_owners();
+    assert!(directory.join(".git").is_file(), "the folder is back");
+    started_a_new_session(&slice, &session);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::WorktreeRecreatedFromBranch), "from the remote's copy of the branch, not from the base");
+}
+
+// spec: session-recovery/never-starts/full-disk-waits [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_cannot_be_made_again_for_want_of_disk_waits_for_room_without_a_card() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    std::fs::remove_dir_all(&directory).unwrap();
+    alondra_engine_doubles::worktrees::testing::recreating_fails(&directory, Some("fatal: No space left on device"));
+    tell(&slice, TASK, TOLD).await;
+    let task = TaskId::from(TASK);
+    while !slice.domain.sdk_owners().waiting_for_space.lock().unwrap().contains(&task) {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "a full disk is no card");
+    assert_eq!(slice.starts().len(), 1, "no host started in the meantime");
+    alondra_engine_doubles::worktrees::testing::recreating_fails(&directory, None);
+    retake_waiting_for_space(&*slice.domain);
+    assert!(settled(&slice).await.is_none());
+    slice.domain.stop_sdk_owners();
+    assert!(directory.join(".git").is_file(), "the folder is made once there is room");
+    started_a_new_session(&slice, &session);
+}
+
+// spec: session-recovery/launch-check/never-resumes-blind [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_that_never_finished_a_turn_starts_a_new_session_from_its_records_instead_of_resuming_one_that_cannot_open() {
+    let mission = "Write the notes of the next release";
+    let mut slice = Slice::with_request_body(crate::engine_tests::SliceHosts::default(), "domain.sqlite", mission);
+    let directory = task_worktree(&slice);
+    let mut driver = first_host_told(&mut slice, &directory, "consume-and-hold");
+    slice.until_working(&mut driver);
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    slice.kill_host_and_daemon(driver);
+    if alondra_engine_ports::claude_history::transcript(&slice.backend.native_environment, &session, &directory).is_some() {
+        lose_the_transcript(&slice, &directory, &session);
+    } else {
+        slice.hosts.forget(&session);
+    }
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    let taken = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin));
+    assert!(taken.err().is_some_and(|failed| failed.stepped_aside), "the takeover asks for a new session instead of resuming one");
+    finish_the_change(&restarted).await;
+    restarted.stop_sdk_owners();
+    let starts = slice.starts();
+    let last = starts.last().unwrap();
+    assert!(last["resume"].is_null() && last["session"].as_str() != Some(session.as_str()), "a new session, not the one that cannot open: {starts:?}");
+    assert!(starts.iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumes it: {starts:?}");
+    let prompts = slice.prompts();
+    let (handover, _) = prompts.last().unwrap().split_once("Current input:\n").expect("the handover comes before the input");
+    let records = slice._home.join("files/tasks").join(TASK).join("task-records.md");
+    assert!(handover.contains("Alondra task context") && handover.contains(&records.display().to_string()), "the new session starts from the handover: {prompts:?}");
+    assert!(std::fs::read_to_string(&records).unwrap().contains(mission), "the records file holds the mission");
+}
+
+// spec: session-recovery/launch-check/never-resumes-blind [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn while_a_change_of_session_is_under_way_no_host_resumes_the_session_that_cannot_open() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    lose_the_transcript(&slice, &directory, &session);
+    ask_for_a_new_session(&slice, FreshSessionCause::TranscriptDeleted);
+    let before = slice.starts().len();
+    tell(&slice, TASK, TOLD).await;
+    assert_eq!(slice.starts().len(), before, "no host launches while the change is under way: {:?}", slice.starts());
+    assert!(settled(&slice).await.is_none());
+    slice.domain.stop_sdk_owners();
+    assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it: {:?}", slice.starts());
+    started_a_new_session(&slice, &session);
+}
+
+// spec: session-recovery/launch-check/never-resumes-blind [unit]
+// spec: session-recovery/never-starts/new-session-cancelled-later-launch [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn after_an_aborted_new_session_the_next_launch_starts_another_with_the_handover() {
+    for cause in [FreshSessionCause::TranscriptDeleted, FreshSessionCause::WorktreeRecreatedFromBranch, FreshSessionCause::ResumedSessionNeverStarted] {
+        let mut slice = Slice::new();
+        let directory = task_worktree(&slice);
+        let session = resting_in(&mut slice, &directory).await;
+        if cause == FreshSessionCause::TranscriptDeleted {
+            lose_the_transcript(&slice, &directory, &session);
+        }
+        ask_for_a_new_session(&slice, cause.clone());
+        crate::provider_transition::abort(&*slice.domain, &TaskId::from(TASK), "the earlier new session was aborted", false, false).unwrap();
+        assert!(told(&slice).await.is_none(), "the user has no new card ({cause:?})");
+        assert_eq!(fresh_session(&slice), Some(cause.clone()), "the later launch took the task over with the cause that was cancelled");
+        assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].cancelled_new_session, None, "and nothing of the cancelled one is left to ask again ({cause:?})");
+        slice.domain.stop_sdk_owners();
+        assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it ({cause:?}): {:?}", slice.starts());
+        started_a_new_session(&slice, &session);
+        opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+    }
+}
+
+// spec: session-recovery/never-starts/new-session-cancelled-card [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_session_cancelled_before_any_host_starts_leaves_one_card_and_nothing_asks_for_it_again() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    lose_the_transcript(&slice, &directory, &session);
+    tell(&slice, TASK, TOLD).await;
+    let task = TaskId::from(TASK);
+    let mut changed = slice.domain.subscribe();
+    while slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_none() {
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+    let before = slice.starts().len();
+    crate::provider_transition::abort(&*slice.domain, &task, "could not prepare the handover", false, false).unwrap();
+    let card = open_card(&slice.domain, HOST_LOST_PREFIX).expect("the task stops on a card");
+    assert_eq!(card.system_card, Some(SystemCard::NewSessionCancelled));
+    assert_eq!(options_of(&card), [alondra_domain_model::CANCEL_TASK], "no other account, and never to try again");
+    assert!(card.body.contains("could not prepare the handover"), "the card holds the cause: {}", card.body);
+    assert_eq!(slice.domain.read().state().interactions.keys().filter(|id| id.0.starts_with(HOST_LOST_PREFIX)).count(), 1, "exactly one card");
+    assert_eq!(fresh_session(&slice), None, "the task does not say a new session took over when none did");
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    crate::provider_transition::pass(&runtime).await;
+    assert!(slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_none(), "nothing asks for the new session again on its own");
+    slice.domain.stop_sdk_owners();
+    assert_eq!(slice.starts().len(), before, "no host started: {:?}", slice.starts());
+}
+
+// spec: session-recovery/never-starts/new-session-cancelled-later-launch [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn choosing_the_other_account_on_the_card_of_a_cancelled_new_session_starts_a_new_session_there() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    std::fs::write(alondra_core::options::path_in(&slice._home), "[[accounts.claude]]\nid = \"work\"\nname = \"Work\"\n").unwrap();
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(slice._home.join("accounts/work")).unwrap();
+    slice.accounts_seen("accounts-with-a-second-one", alondra_core::accounts::AccountState::SignedIn);
+    slice.run(&system(), "work-account-catalog", Command::RecordModelCatalog { catalog: alondra_core::model_selection::AccountModelCatalog {
+        account: alondra_core::accounts::AccountKey::parse_wire("claude/work").unwrap(), revision: "work-catalog".into(), measured_at: 1, native_default: Some("claude-fixture".into()),
+        models: vec![alondra_core::model_selection::CatalogModel { model: "claude-fixture".into(), display_name: "Claude fixture".into(), reasoning_efforts: vec!["high".into()], default_reasoning_effort: Some("high".into()), context_window: Some(200_000), input_modalities: vec!["text".into()], is_default: true, hidden: false }],
+    } });
+    lose_the_transcript(&slice, &directory, &session);
+    tell(&slice, TASK, TOLD).await;
+    let task = TaskId::from(TASK);
+    let mut changed = slice.domain.subscribe();
+    while slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_none() {
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+    crate::provider_transition::abort(&*slice.domain, &task, "could not prepare the handover", false, false).unwrap();
+    let card = open_card(&slice.domain, HOST_LOST_PREFIX).expect("the task stops on a card");
+    assert_eq!(card.system_card, Some(SystemCard::NewSessionCancelled));
+    let move_to_the_other = format!("{}claude/work", alondra_domain_model::MOVE_TO_PREFIX);
+    assert!(options_of(&card).contains(&move_to_the_other), "{:?}", options_of(&card));
+    let before = slice.starts().len();
+    answer(&slice.domain, &card.id, &move_to_the_other);
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut advanced = None;
+    while slice.starts().len() == before {
+        assert!(std::time::Instant::now() < deadline, "no host started after the answer; the last advance: {advanced:?}; the task: {:?}, its change: {:?}", slice.domain.state().unwrap().tasks[&task].pending_selection, slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().map(|change| change.phase));
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+        advanced = Some(crate::provider_transition::advance(&runtime, &task).await);
+    }
+    slice.domain.stop_sdk_owners();
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the card closed");
+    assert_eq!(slice.domain.state().unwrap().tasks[&task].account_key().account.to_string(), "work", "the task is on the other account");
+    started_a_new_session(&slice, &session);
+    assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it: {:?}", slice.starts());
+    let first_input = slice.prompts().last().unwrap().clone();
+    let (handover, input) = first_input.split_once("Current input:\n").expect("the handover comes before the input");
+    assert!(handover.starts_with("Alondra task context") && input.ends_with(TOLD), "the handover comes first: {first_input}");
+}
+
+// spec: session-recovery/never-starts/resumed-never-starts-goes-anew [unit]
+// spec: session-recovery/never-starts/delivered-resting-task [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_owner_gives_up_on_the_session_at_the_fourth_silent_host_in_a_row() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    driver.native_session = None;
+    assert_eq!(alondra_domain_model::SILENT_HOSTS_IN_A_ROW, 4, "the card says four tries");
+    for earlier in 0..alondra_domain_model::SILENT_HOSTS_IN_A_ROW {
+        driver.silent_hosts = earlier;
+        let this_host_is_the = earlier + 1;
+        assert_eq!(driver.gave_up_starting(), this_host_is_the >= alondra_domain_model::SILENT_HOSTS_IN_A_ROW, "{earlier} silent hosts came before this one");
+    }
+}
+
+// spec: session-recovery/never-starts/silent-hosts-reset [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_in_which_claude_speaks_resets_the_count_of_silent_hosts() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    driver.silent_hosts = SILENT_HOSTS;
+    driver.native_session = Some("s1".into());
+    assert_eq!(driver.silent_hosts_after(), 0, "Claude spoke in this host");
+    assert!(!driver.gave_up_starting(), "no new session while Claude speaks");
+    driver.native_session = None;
+    assert_eq!(driver.silent_hosts_after(), SILENT_HOSTS + 1, "a silent host adds to the count");
+}
+
+/// From now on every launch whose startup data resumes `session`, or every launch with none named,
+/// is refused for `refusal` before its host starts, as Alondra refuses startup data that is empty or
+/// over 64 KiB.
+#[cfg(not(feature = "real-hosts"))]
+fn refuse_launches(slice: &Slice, refusal: alondra_engine_ports::agent_host::LaunchRefusal, session: Option<&str>) {
+    let session = session.map(str::to_owned);
+    slice.hosts.hosts.refuse_startup_data(Some((refusal, Box::new(move |bootstrap: &[u8]| {
+        let bootstrap: serde_json::Value = serde_json::from_slice(bootstrap).unwrap_or_default();
+        session.as_deref().is_none_or(|session| bootstrap["native"]["session_id"].as_str() == Some(session))
+    }))));
+}
+
+/// The Claude account "Work", signed in beside the task's own, with a model the task can run there.
+#[cfg(not(feature = "real-hosts"))]
+fn work_account_too(slice: &Slice) {
+    std::fs::write(alondra_core::options::path_in(&slice._home), "[[accounts.claude]]\nid = \"work\"\nname = \"Work\"\n").unwrap();
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(slice._home.join("accounts/work")).unwrap();
+    slice.accounts_seen("accounts-with-a-second-one", alondra_core::accounts::AccountState::SignedIn);
+    slice.run(&system(), "work-account-catalog", Command::RecordModelCatalog { catalog: alondra_core::model_selection::AccountModelCatalog {
+        account: alondra_core::accounts::AccountKey::parse_wire("claude/work").unwrap(), revision: "work-catalog".into(), measured_at: 1, native_default: Some("claude-fixture".into()),
+        models: vec![alondra_core::model_selection::CatalogModel { model: "claude-fixture".into(), display_name: "Claude fixture".into(), reasoning_efforts: vec!["high".into()], default_reasoning_effort: Some("high".into()), context_window: Some(200_000), input_modalities: vec!["text".into()], is_default: true, hidden: false }],
+    } });
+}
+
+#[cfg(not(feature = "real-hosts"))]
+fn no_host_resumed(slice: &Slice, session: &str) {
+    assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session)), "no host resumed {session}: {:?}", slice.starts());
+}
+
+// spec: session-recovery/refused-launch/refused-launch-goes-anew [unit]
+// spec: session-recovery/refused-launch/empty-startup-data-is-refused-too [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_refused_for_its_startup_data_goes_on_in_a_new_session_without_a_card() {
+    use alondra_engine_ports::agent_host::LaunchRefusal;
+    for (refusal, cause) in [(LaunchRefusal::StartupDataTooLarge, RefusedLaunchCause::StartupDataTooLarge), (LaunchRefusal::StartupDataEmpty, RefusedLaunchCause::StartupDataEmpty)] {
+        let mut slice = Slice::new();
+        let directory = task_worktree(&slice);
+        let session = resting_in(&mut slice, &directory).await;
+        refuse_launches(&slice, refusal, Some(&session));
+        let before = slice.starts().len();
+        assert!(told(&slice).await.is_none(), "no card stops the task ({cause:?})");
+        slice.domain.stop_sdk_owners();
+        assert_eq!(fresh_session(&slice), Some(FreshSessionCause::HostLaunchRefused { cause }), "the refused launch is recorded with its cause");
+        assert_eq!(slice.starts().len(), before + 1, "no host started with the refused startup data, and one started in the new session: {:?}", slice.starts());
+        started_a_new_session(&slice, &session);
+        no_host_resumed(&slice, &session);
+        opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
+        assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the user has no new card ({cause:?})");
+    }
+}
+
+// spec: session-recovery/refused-launch/refused-new-session-card [unit]
+// spec: session-recovery/refused-launch/refused-card-move-option-moves [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_session_whose_launch_is_refused_too_stops_on_one_card_and_its_other_account_starts_it_anew_there() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    work_account_too(&slice);
+    refuse_launches(&slice, alondra_engine_ports::agent_host::LaunchRefusal::StartupDataTooLarge, None);
+    let before = slice.starts().len();
+    let card = told(&slice).await.expect("the task stops on a card");
+    assert_eq!(card.system_card, Some(SystemCard::LaunchRefusedAnew { cause: RefusedLaunchCause::StartupDataTooLarge }));
+    let move_to_the_other = format!("{}claude/work", alondra_domain_model::MOVE_TO_PREFIX);
+    assert_eq!(options_of(&card), [move_to_the_other.clone(), alondra_domain_model::CANCEL_TASK.to_owned()], "never to try again");
+    assert_eq!(slice.domain.read().state().interactions.values().filter(|card| card.id.0.starts_with(HOST_LOST_PREFIX) && !card.withdrawn).count(), 1, "exactly one card");
+    assert_eq!(slice.starts().len(), before, "no host started with startup data over the limit: {:?}", slice.starts());
+    slice.hosts.hosts.refuse_startup_data(None);
+    answer(&slice.domain, &card.id, &move_to_the_other);
+    let task = TaskId::from(TASK);
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    let mut changed = slice.domain.subscribe();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut advanced = None;
+    while slice.starts().len() == before {
+        assert!(std::time::Instant::now() < deadline, "no host started after the answer; the last advance: {advanced:?}");
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+        advanced = Some(crate::provider_transition::advance(&runtime, &task).await);
+    }
+    slice.domain.stop_sdk_owners();
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the card closed");
+    assert_eq!(slice.domain.state().unwrap().tasks[&task].account_key().account.to_string(), "work", "the task is on the other account");
+    started_a_new_session(&slice, &session);
+    no_host_resumed(&slice, &session);
+    let first_input = slice.prompts().last().unwrap().clone();
+    let (handover, input) = first_input.split_once("Current input:\n").expect("the handover comes before the input");
+    assert!(handover.starts_with("Alondra task context") && input.ends_with(TOLD), "the handover comes first: {first_input}");
+}
+
+// spec: session-recovery/refused-launch/two-launches-one-new-session [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_try_again_and_the_owners_replacement_refused_at_once_start_one_new_session() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.domain.stop_sdk_owners();
+    refuse_launches(&slice, alondra_engine_ports::agent_host::LaunchRefusal::StartupDataTooLarge, Some(&session));
+    let starts_before = slice.starts().len();
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    let task = TaskId::from(TASK);
+    let taken_over = |launch: &(dyn Fn() -> Result<Driver, Failed> + Sync)| {
+        let _turn = TakeoverTurn::wait(&*runtime, &task);
+        if owned_now(&*runtime, &task) {
+            return;
+        }
+        if let Ok(driver) = launch() {
+            slice.domain.add_sdk_owner(Owner::spawn(driver));
+        }
+    };
+    std::thread::scope(|threads| {
+        threads.spawn(|| taken_over(&|| adopt(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin))));
+        threads.spawn(|| taken_over(&|| take_host(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin), true, true, true).and_then(|driver| driver.ok_or_else(|| Failed::new("the ended host was not replaced".into())))));
+    });
+    assert_eq!(slice.domain.store.lock_or_exit("the domain store").provider_transitions().unwrap().len(), 1, "one change of session is asked for");
+    finish_the_change(&slice.domain).await;
+    let running = slice.hosts.model().hosts_of(TASK).into_iter().filter(|host| host.alive()).count();
+    slice.domain.stop_sdk_owners();
+    assert_eq!(slice.starts().len(), starts_before + 1, "exactly one new session started: {:?}", slice.starts());
+    started_a_new_session(&slice, &session);
+    assert_eq!(running, 1, "exactly one host runs for the task");
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::HostLaunchRefused { cause: RefusedLaunchCause::StartupDataTooLarge }));
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the user has no card");
+}
+
+// spec: session-recovery/refused-launch/restart-after-refused-launch [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_between_the_refused_launch_and_its_new_session_starts_one_new_session() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.domain.stop_sdk_owners();
+    refuse_launches(&slice, alondra_engine_ports::agent_host::LaunchRefusal::StartupDataTooLarge, Some(&session));
+    let task = TaskId::from(TASK);
+    let taken = adopt(slice.domain.clone(), &slice.backend, task.clone(), Some(&slice.plugin));
+    assert!(taken.err().is_some_and(|failed| failed.stepped_aside), "the refused launch asks for a new session and puts no card");
+    let asked = slice.domain.store.lock_or_exit("the domain store").latest_provider_transition(&task).unwrap().expect("the new session's change").plan.id;
+    let starts_before = slice.starts().len();
+    let restarted = slice.restart();
+    let again = restarted.store.lock_or_exit("the domain store").latest_provider_transition(&task).unwrap().expect("the change outlives the restart").plan.id;
+    assert_eq!(again, asked, "a restart in the middle asks for no other new session");
+    restarted.enable_sdk(slice.backend.clone());
+    finish_the_change(&restarted).await;
+    restarted.stop_sdk_owners();
+    assert_eq!(slice.starts().len(), starts_before + 1, "exactly one new session starts after the restart: {:?}", slice.starts());
+    started_a_new_session(&slice, &session);
+    no_host_resumed(&slice, &session);
+}
+
+// spec: session-recovery/refused-launch/old-try-again-card-goes-anew [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn try_again_on_the_card_the_previous_version_left_for_a_refused_launch_starts_a_new_session() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let mut driver = first_host_in(&mut slice, &directory);
+    slice.settle(&mut driver);
+    let session = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
+    crate::sdk_owner::step_fixtures::instruct(&*slice.domain, "Add the tests first");
+    driver.stop().unwrap();
+    let task = TaskId::from(TASK);
+    lost(&*slice.domain, &task, "its new host could not start (the host could not be reached: launching the host: private bootstrap capacity)");
+    drop(driver);
+    let card = open_card(&slice.domain, HOST_LOST_PREFIX).expect("the card the previous version left");
+    assert!(options_of(&card).iter().any(|option| option == alondra_domain_model::RETAKE), "{:?}", options_of(&card));
+    refuse_launches(&slice, alondra_engine_ports::agent_host::LaunchRefusal::StartupDataTooLarge, Some(&session));
+    let before = slice.starts().len();
+    answer(&slice.domain, &card.id, alondra_domain_model::RETAKE);
+    let mut changed = slice.domain.subscribe();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while slice.domain.store.lock_or_exit("the domain store").latest_provider_transition(&task).unwrap().is_none() {
+        assert!(std::time::Instant::now() < deadline, "Try again asked for no new session; cards: {:?}", open_card(&slice.domain, HOST_LOST_PREFIX));
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+    finish_the_change(&slice.domain).await;
+    slice.domain.stop_sdk_owners();
+    assert_eq!(slice.starts().len(), before + 1, "a host started in a new session: {:?}", slice.starts());
+    started_a_new_session(&slice, &session);
+    no_host_resumed(&slice, &session);
+    let prompts = slice.prompts();
+    assert!(prompts.get(1).is_some_and(|first_input| first_input.starts_with("Alondra task context")), "the new session starts with the handover: {prompts:?}");
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the card closed and the user has no new card");
+}
+
+// spec: session-recovery/refused-launch/unreachable-host-keeps-try-again [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_that_fails_for_a_cause_that_can_pass_keeps_try_again_and_records_no_refused_launch() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    resting_in(&mut slice, &directory).await;
+    slice.hosts.hosts.block_launches(true);
+    let card = told(&slice).await.expect("the task stops on a card");
+    slice.hosts.hosts.block_launches(false);
+    slice.domain.stop_sdk_owners();
+    assert_eq!(options_of(&card), [alondra_domain_model::RETAKE, alondra_domain_model::CANCEL_TASK]);
+    assert_eq!(card.system_card, Some(SystemCard::HostLost { signed_out: false }));
+    assert_eq!(fresh_session(&slice), None, "no refused launch is recorded");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+#[path = "broken_worktree_tests.rs"]
+mod broken_worktree_tests;
+
+#[cfg(not(feature = "real-hosts"))]
+#[path = "moved_worktree_tests.rs"]
+mod moved_worktree_tests;

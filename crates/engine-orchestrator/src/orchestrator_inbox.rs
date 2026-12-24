@@ -435,7 +435,8 @@ pub const UNSETTLED_DISCARD: &str = "The orchestrator did not settle this sugges
 fn stalled(state: &DomainState, case: &Interaction, task: &Task, read: &dyn Fn(&str) -> bool) -> Step {
     let reminders = reminded(state, STALL_NOTICE_PREFIX, InboxCard::StallNotice, &case.id.0, read);
     if reminders.read > 0 {
-        let delivered = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered);
+        let delivered = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered)
+            && !state.delivery_sent_back(&task.id);
         let goes_on = task.stalls <= STALL_ATTEMPTS && !delivered;
         let outcome = if goes_on { StallOutcome::Instruct { text: UNSETTLED_INSTRUCT.into() } } else { StallOutcome::Unsettled };
         return Step::SettleStall { case: case.id.clone(), task: task.id.clone(), outcome };
@@ -496,9 +497,10 @@ fn unreviewed(state: &DomainState, id: &InteractionId, held: Vec<TaskId>, read: 
     held.into_iter().map(|task| Step::ReleaseUnreviewed { review: id.clone(), task, note: note.clone() }).collect()
 }
 
-/// A task that waits for a cancelled task is the orchestrator's to decide: cancel it, re-point it
-/// or let it start without the dependency. Once it no longer waits for that task, a card from
-/// before still asking the user about it is withdrawn.
+/// A task that has not started and waits for a cancelled task is the orchestrator's to decide:
+/// cancel it, re-point it or let it start without the dependency. A started task never is: Alondra
+/// takes the cancelled task out of its waits and tells its node. Once it no longer waits for that
+/// task, a card from before still asking the user about it is withdrawn.
 fn dependency_cancelled(state: &DomainState, problems: &StartProblems<'_>, task: &Task, rest: u64) -> Option<Step> {
     if let Some(card) = problems.open(&task.id)
         && let Some(StartProblem::DependencyCancelled { dependency }) = alondra_domain_model::start_problem::from_body(&card.body)
@@ -506,7 +508,7 @@ fn dependency_cancelled(state: &DomainState, problems: &StartProblems<'_>, task:
     {
         return Some(Step::Withdraw { question: card.id.clone() });
     }
-    let dependency = problems.replanned_for(task)?;
+    let dependency = problems.replanned_for(task).filter(|_| !task.started)?;
     let subject = format!("{}--{dependency}", task.id);
     let (id, card) = inbox_card(DEPENDENCY_CANCELLED_NOTICE_PREFIX, InboxCard::DependencyCancelledNotice, &subject, rest as u32);
     let told = numbered(state, InboxCard::DependencyCancelledNotice, &subject).len();
@@ -818,7 +820,7 @@ mod tests {
         let reads = alondra_domain_model::measure::cards_read() - before;
         assert!(reads <= state.interactions.len() as u64,
             "replanning read {reads} cards for {} tasks and {} historical cards", state.tasks.len(), state.interactions.len());
-        for task in state.tasks.values_mut() { task.archived = true; }
+        state.tasks.update_all(|_, task| { task.archived = true; });
         let before = alondra_domain_model::measure::cards_read();
         assert!(replans(&state, 0).is_empty());
         assert_eq!(alondra_domain_model::measure::cards_read() - before, 0,

@@ -1,3 +1,4 @@
+// implements: task-screens
 //! What a node's Agent SDK host observes, read as the live state a node mod reports for a
 //! `claude --bg` session: the call it runs, what it said last, what it cost, what it runs in the
 //! background, its subagents, workflows and task list. The SDK's messages say all of it (the
@@ -145,6 +146,9 @@ pub fn observe(session: &mut Reported, message: &Value, now: Millis) -> Option<S
         }
         (Some("user"), _) => answered(session, &mut readings, message, parent, now),
         (Some("result"), _) => {
+            if parent.is_none() && message["subtype"] == "success" && message["is_error"] == false {
+                session.successful_turns = session.successful_turns.saturating_add(1);
+            }
             let answer = message["result"].as_str().filter(|answer| !answer.trim().is_empty()).map(str::to_owned)
                 .or_else(|| readings.said.take())
                 .unwrap_or_default();
@@ -381,10 +385,22 @@ fn progress(name: &str, input: &Value, result: &Value) -> Option<Report> {
     }
 }
 
+/// The model the session's own thread runs on, when a message says it.
+fn main_thread_model(message: &Value) -> Option<&str> {
+    match (message["type"].as_str()?, message["subtype"].as_str()) {
+        ("system", Some("init")) => message["model"].as_str(),
+        ("assistant", _) if message.get("parent_tool_use_id").and_then(Value::as_str).is_none() => message["message"]["model"].as_str(),
+        _ => None,
+    }
+}
+
 /// What one Agent SDK message of a node's host says, kept with what its node mod would have
 /// reported.
 pub fn feed(domain: &dyn alondra_engine_ports::Runtime, reports: &crate::node_reports::Reports, agent: &alondra_domain_model::AgentId, message: &Value) {
     let now = alondra_core::now_millis();
+    if let Some(model) = main_thread_model(message) {
+        crate::metrics_capture::node_model(domain, agent, model);
+    }
     if let Some(steps) = reports.apply_sdk(&agent.0, message, now) {
         crate::metrics_capture::node_turn(domain, agent, message, steps, now);
     }
@@ -480,6 +496,21 @@ mod tests {
     }
 
     const MINUTE: Millis = 60_000;
+
+    #[test]
+    fn only_successful_root_results_reset_network_recovery() {
+        let reports = Reports::default();
+        for message in [
+            json!({"type":"result", "subtype":"success", "is_error":false, "parent_tool_use_id":"child"}),
+            json!({"type":"result", "subtype":"error_during_execution", "is_error":true}),
+            json!({"type":"system", "subtype":"api_retry", "error_status":null}),
+        ] {
+            reports.apply_sdk("sdk-a", &message, 1);
+            assert_eq!(reports.session("sdk-a").unwrap().successful_turns, 0);
+        }
+        reports.apply_sdk("sdk-a", &json!({"type":"result", "subtype":"success", "is_error":false}), 1);
+        assert_eq!(reports.session("sdk-a").unwrap().successful_turns, 1);
+    }
 
     fn reports(messages: &[(Value, Millis)]) -> Reports {
         let reports = Reports::default();

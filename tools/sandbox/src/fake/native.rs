@@ -858,7 +858,7 @@ impl Native<'_> {
                 (Ok(work::done("said")), Leave::Stay)
             }
             Step::OwnTurn { said } => (self.own_turn(said), Leave::Stay),
-            Step::LeavePlanMode { points } => (self.leave_plan_mode(*points), Leave::Stay),
+            Step::LeavePlanMode { points, plan } => (self.leave_plan_mode(*points, plan.as_deref()), Leave::Stay),
             Step::EndOwnTurn => (self.end_own_turn(), Leave::Stay),
             Step::BackgroundEndsUnheard => (self.background_ends_unheard(), Leave::Stay),
             Step::RateLimit { info } => (self.rate_limit(info.clone()).map(|()| work::done("reported")), Leave::Stay),
@@ -979,11 +979,14 @@ impl Native<'_> {
 
     /// Asks the host to leave plan mode with a plan of `points` points, as Claude Code does with
     /// the plan file Claude wrote, and waits: what Claude was told.
-    fn leave_plan_mode(&mut self, points: usize) -> Result<mcp::Reply> {
+    fn leave_plan_mode(&mut self, points: usize, written: Option<&str>) -> Result<mcp::Reply> {
         if self.own.is_none() {
             bail!("no turn of its own is open");
         }
-        let plan = format!("# Sandbox plan\n\n{}", (1..=points).map(|point| format!("- [ ] Point {point}")).collect::<Vec<_>>().join("\n"));
+        let plan = written.map_or_else(
+            || format!("# Sandbox plan\n\n{}", (1..=points).map(|point| format!("- [ ] Point {point}")).collect::<Vec<_>>().join("\n")),
+            str::to_owned,
+        );
         let file = self.dir.join("plan.md");
         fs::write(&file, &plan)?;
         let tool_use = format!("toolu_{}", hex(&random::<6>()?));

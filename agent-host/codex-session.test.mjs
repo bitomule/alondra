@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -9,6 +9,9 @@ import { once } from 'node:events';
 import { CodexSession, codexPolicy, alondraMcpEnvironment } from './codex-session.js';
 import { InputNotOffered } from './host-session.js';
 import { failedAdoptedHost } from './codex-host-failure.mjs';
+import { codexVetoCases } from './codex-veto-cases.mjs';
+import { NODE_VETO_HOOK_ARGUMENT } from './codex-veto.js';
+import { WALK_REFUSAL } from './node-veto.js';
 
 function fixture(t, options = {}) {
   const home = mkdtempSync(join(tmpdir(), 'alondra-codex-'));
@@ -189,6 +192,7 @@ test('raw native final item is authoritative and input acceptance precedes early
   assert.equal(mapping.threadId, '00000000-0000-4000-8000-000000000001');
 });
 
+// spec: task-flow/lost-signal/hosts-name-decisions-by-epoch [unit]
 test('same native request is shown once and only exact epoch/item/request can answer it', async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_MODE: 'question' } });
   f.session.offer('00000000-0000-4000-8000-000000000003', 'Ask');
@@ -199,7 +203,10 @@ test('same native request is shown once and only exact epoch/item/request can an
   assert.equal(f.session.respond({ ...request, epoch: epoch + 1 }, answer), false);
   assert.equal(f.session.respond({ ...request, request_id: 'string:77' }, answer), false);
   assert.equal(f.session.respond(request, answer), true);
+  assert.deepEqual(f.session.state().open_decisions, [String(epoch)], 'an answer still on its way to Codex keeps its decision open');
   assert.equal(f.session.respond(request, answer), false);
+  await f.next((event) => event.type === 'decision_settled' && event.epoch === epoch);
+  assert.deepEqual(f.session.state().open_decisions, [], 'a settled decision is no longer open');
   await f.next(method('turn/completed'));
   assert.equal(f.events.filter((event) => event.type === 'decision_requested').length, 1);
   const response = f.messages().find((message) => message.id === 77 && message.result);
@@ -244,10 +251,12 @@ test('a native plan approves into the next default turn only after its exact car
   const plan = await f.next((event) => event.type === 'decision_requested' && event.kind === 'plan');
   assert.equal(f.messages().filter((message) => message.method === 'turn/start').length, 1);
   const request = { request_id: plan.request_id, epoch: f.events.indexOf(plan) + 1, kind: 'plan', tool_use_id: plan.tool_use_id, asked: plan.payload };
+  assert.deepEqual(f.session.state().open_decisions, [String(request.epoch)], 'the host names an open decision by the epoch Alondra gave it');
   assert.equal(f.session.respond({ ...request, epoch: request.epoch + 1 }, { behavior: 'allow', updated_input: {} }), false);
   assert.equal(f.session.respond(request, { behavior: 'allow', updated_input: {} }), true);
   assert.equal(f.session.respond(request, { behavior: 'allow', updated_input: {} }), false);
   const continued = await f.next(method('alondra/planContinuationAccepted'));
+  assert.deepEqual(f.session.state().open_decisions, [], 'a plan its continuation took up is no longer open');
   assert.equal(continued.payload.params.epoch, request.epoch);
   const turns = f.messages().filter((message) => message.method === 'turn/start');
   assert.equal(turns.length, 2);
@@ -398,6 +407,18 @@ test('optional workspace missing-known-missing transitions never upgrade origina
 test('each native submission records its causal start before acceptance and public user echo',async(t)=>{
   const f=fixture(t);f.session.offer('00000000-0000-4000-8000-000000000090','Causally scoped input');await f.next(method('turn/completed'));
   const starting=f.events.findIndex(method('alondra/inputStarting'));const accepted=f.events.findIndex(method('alondra/inputAccepted'));assert(starting>=0 && starting<accepted);assert.equal(f.events[starting].payload.params.inputId,'00000000-0000-4000-8000-000000000090');assert(!('prompt' in f.events[starting].payload.params));
+});
+
+// spec: task-flow/host-state/codex-host-reports-its-state [unit]
+test('a Codex host reports its state as an input opens a turn, the turn completes and the process exits',async(t)=>{
+  const f=fixture(t);const input='00000000-0000-4000-8000-000000000091';
+  f.session.offer(input,'Reported input');await f.next(method('turn/completed'));
+  const states=()=>f.events.filter((event)=>event.type==='host_state');
+  assert(states().some((state)=>state.native==='running'&&state.turn_open&&state.offered_inputs.includes(input)),'an offered input is a turn the host reports open');
+  const completed=f.events.findIndex(method('turn/completed'));
+  assert.deepEqual(f.events.slice(completed).find((event)=>event.type==='host_state'),{type:'host_state',turn_open:false,native:'running',outstanding_inputs:[],offered_inputs:[input],open_decisions:[],idle:true},'a completed turn leaves the host idle');
+  f.session.close();await f.session.finished;
+  assert.equal(f.session.state().native,'exited','an exit is said by process_exited, and by the next state asked for');
 });
 
 const nativeThread = '00000000-0000-4000-8000-000000000001';
@@ -569,4 +590,37 @@ test('an input offered during a turn is confirmed as queued, and the one offered
   const queued = await f.next(method('alondra/inputQueued'));
   assert.equal(queued.payload.params.inputId, '00000000-0000-4000-8000-000000000004');
   assert.equal(queued.payload.params.threadId, f.session.thread);
+});
+
+// The Node binary itself: process.execPath is rules_js's launcher, which needs the test's environment.
+const nodeVeto = [realpathSync(process.env.JS_BINARY__NODE_BINARY ?? process.execPath), realpathSync(resolve('agent-host/codex.cjs')), NODE_VETO_HOOK_ARGUMENT];
+const vetoMcp = { alondra: { command: '/safe/alondra', args: ['mcp-node'] } };
+
+test('a Codex worker receives the veto\'s denial before its tool runs', async (t) => {
+  const cases = codexVetoCases();
+  const results = join(mkdtempSync(join(tmpdir(), 'codex-veto-')), 'hook-results.json');
+  t.after(() => rmSync(resolve(results, '..'), { recursive: true, force: true }));
+  const account = { turnMode: 'tool_calls', toolCalls: cases.map(({ tool_name, tool_input }) => ({ tool_name, tool_input })), hookResults: results };
+  const f = fixture(t, { account, config: { worker: { model: 'fixture-model', plugins: [], settings: { codex: { mcp_servers: vetoMcp, config: { 'features.hooks': false } } } }, nodeVeto } });
+  f.session.offer('00000000-0000-4000-8000-000000000003', 'Run the shared cases');
+  await f.next(method('turn/completed'));
+  const answered = JSON.parse(readFileSync(results, 'utf8'));
+  assert.equal(answered.length, cases.length);
+  answered.forEach((result, at) => assert.equal(result.blocked, cases[at].refusal, JSON.stringify(result)));
+  const denied = f.events.filter(method('hook/completed')).map((event) => event.payload.params.run);
+  assert(denied.some((run) => run.status === 'blocked' && run.entries[0].text === WALK_REFUSAL), 'the session reads the refusal of `find ~ -name x`');
+  assert.equal(f.messages().find((message) => message.method === 'thread/start').params.config['features.hooks'], true, 'the veto runs even when the profile turns hooks off');
+});
+
+test('the orchestrator and a worker without a veto command start without the hook', async (t) => {
+  for (const config of [
+    { orchestrator: { model: 'fixture-model', tools: [], disallowed_tools: [], plugins: [], mcp_servers: {}, settings: { codex: { mcp_servers: vetoMcp } } }, nodeVeto },
+    { worker: { model: 'fixture-model', plugins: [], settings: { codex: { mcp_servers: vetoMcp } } } },
+  ]) {
+    const f = fixture(t, { config });
+    await f.session.ready;
+    assert(!JSON.parse(readFileSync(join(f.home, 'argv'), 'utf8')).some((argument) => argument.startsWith('hooks.')));
+    assert(!f.messages().some((message) => message.method === 'hooks/list'));
+    assert.equal(f.messages().find((message) => message.method === 'thread/start').params.config.hooks, undefined);
+  }
 });

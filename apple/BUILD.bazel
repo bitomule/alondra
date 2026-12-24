@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@build_bazel_rules_apple//apple:ios.bzl", "ios_application", "ios_extension")
@@ -385,9 +386,3 @@ ios_extension(
 
 repo_tree()
 
-# What the component account-usage owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "account_usage_files",
-    srcs = ["macOS/Workspace/MacGaugeParts.swift"],
-    visibility = ["//:__pkg__"],
-)

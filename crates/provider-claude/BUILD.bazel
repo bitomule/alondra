@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//tools/layers:crates.bzl", "adapter_out_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load(":build_inputs_test.bzl", "rust_inputs_test")
@@ -169,9 +170,3 @@ filegroup(
 
 repo_tree()
 
-# What the component task-flow reads here, for the test that validates the repository's specs.
-filegroup(
-    name = "task_flow_files",
-    srcs = ["model/fake_claude_host.rs"],
-    visibility = ["//:__pkg__"],
-)

@@ -1,0 +1,79 @@
+# spec: task-close.idle-worktree-release/released-folder-of-a-closing-task-comes-back
+name = "an accepted task that rested with its folder released resumes its session when it is told what it owes, with no card"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Export the report as JSON"
+task = "t1"
+title = "Add the JSON export"
+
+[[step]]
+do = "worktree"
+task = "t1"
+origin = true
+
+[[step.base]]
+path = "report.json.md"
+text = "the json export\n"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+in_worktree = true
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+text = "The JSON export is ready"
+body = "The JSON export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "You said work remains after the merge: do it now."
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "goes-on-in-its-folder"
+screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "worktree_file"
+task = "t1"
+path = "report.json.md"
+text = "the json export\n"
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 1
+sessions = 1

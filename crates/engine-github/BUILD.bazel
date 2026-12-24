@@ -1,3 +1,4 @@
+# implements: github-reads
 load("//tools/layers:crates.bzl", "application_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_test.bzl", "incremental_rust_test")
@@ -81,13 +82,3 @@ compiles_incrementally_test(
     target_under_test = ":engine_github_test",
 )
 
-filegroup(
-    name = "branch_update_files",
-    srcs = [
-        "src/branch_refresh_flow.rs",
-        "src/branch_refresh_flow_tests.rs",
-        "src/domain_merges.rs",
-        "src/github_world.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A plan that cites a Markdown file reaches the user with the file inside, against its own sandbox.
 
-A node without a model posts two plans through the same `alondra node hold` its mod runs: one that
+A node without a model asks to leave plan mode twice, as Claude Code does in the Agent SDK host: one plan that
 only points at a file its worktree does not have, which goes back to the node at once, and one that
 cites `docs/relay-plan.md` from its worktree, which the daemon holds with the file's
 content at its end. Then each client shows that card: `--client tui` in the real TUI inside tmux,
@@ -59,14 +59,11 @@ NAME = f"Plan card {os.getpid()}"
 POINTER = "# Paso 1\n\nEl plan completo está en docs/missing-plan.md.\n\n- [ ] Hacerlo\n"
 
 
-def hold(node, card_id, plan):
-    card = {"session_id": node.session, "cwd": node.workdir, "id": card_id, "kind": "plan", "input": {"plan": plan}}
-    process = subprocess.Popen([node.alondra, "node", "hold"], env=node.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                               stderr=subprocess.PIPE, text=True)
-    process.stdin.write(json.dumps(card))
-    process.stdin.close()
-    node.holds.append(process)
-    return process
+def hold(node, plan, first=False):
+    """The node leaves plan mode with `plan` and waits for the answer, as Claude Code does; the
+    first plan also opens the turn of its own that asks for it."""
+    opening = [{"do": "own_turn", "said": "Plan"}] if first else []
+    return node.step(*opening, {"do": "leave_plan_mode", "points": 1, "plan": plan})
 
 
 def plan_card(phone, client):
@@ -169,11 +166,11 @@ def main():
         os.makedirs(os.path.join(node.workdir, "docs"))
         with open(os.path.join(node.workdir, "docs/relay-plan.md"), "w") as file:
             file.write(FILE)
-        pointer = hold(node, "toolu-pointer", POINTER)
-        reply = json.loads(pointer.communicate(timeout=e2e_cards.TIMEOUT)[0])
-        assert reply.get("approved") is False and "cannot open docs/missing-plan.md" in reply.get("feedback", ""), reply
-        print(f"ok: a plan that only points at a file goes back to its node: {reply['feedback']}", file=sys.stderr, flush=True)
-        hold(node, "toolu-plan", PLAN)
+        pointer = hold(node, POINTER, first=True)
+        out = pointer.communicate(timeout=e2e_cards.TIMEOUT)[0]
+        assert "cannot open docs/missing-plan.md" in out, out
+        print(f"ok: a plan that only points at a file goes back to its node: {out.strip()}", file=sys.stderr, flush=True)
+        node.holds.append(hold(node, PLAN))
         phone = e2e_cards.Phone(sandbox)
         card, view = plan_card(phone, "mac" if args.client == "mac" else "ios")
         print(f"ok: the plan reached the queue with the file inside ({card})", file=sys.stderr, flush=True)

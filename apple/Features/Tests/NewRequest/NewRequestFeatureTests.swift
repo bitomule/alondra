@@ -183,15 +183,16 @@ final class NewRequestFeatureTests: XCTestCase {
 
     @MainActor
     func testARequestTheDaemonDoesNotConfirmInTimeSaysSoAndKeepsGoing() async throws {
-        let clock = TestClock()
+        let connection = ConnectionStub()
         let gate = Gate()
-        let store = try await composer(clock: clock) { _ in await gate.wait(); return try Responses.applied() }
+        let store = try await composer { _ in await gate.wait(); return try Responses.applied() }
+        store.dependencies.viewsClient.connection = { connection.stream() }
         await store.send(.textChanged("Polish the beta"))
         await store.send(.send)
 
-        await clock.advance(by: .seconds(29))
+        connection.set(.connecting)
         XCTAssertEqual(store.state.unshown.first?.phase, .sending)
-        await clock.advance(by: .seconds(1))
+        connection.set(.unreachable(.macNotAnswering))
         await store.receive(\.expired)
         XCTAssertEqual(store.state.unshown.first?.phase, .unconfirmed)
 

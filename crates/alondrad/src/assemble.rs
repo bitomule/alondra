@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The daemon is put together here from its edges: everything outside the process (GitHub, the
 //! push relay, the Mac, the SDK host's process, the network) comes in through [`Seams`], and
 //! everything inside is the production code. The daemon in production assembles with
@@ -24,6 +25,8 @@ pub struct GithubSeams {
     pub view: Arc<dyn PrView>,
     pub images: Arc<dyn GitHubImages>,
     pub reads: Arc<dyn alondra_engine_ports::github::Gh>,
+    /// How GitHub says a repository's pull requests changed, when it can.
+    pub changes: Option<Arc<dyn alondra_engine_ports::github_reads::ReadChanges>>,
 }
 
 impl GithubSeams {
@@ -33,7 +36,15 @@ impl GithubSeams {
         W: PrMerger + PrObserver + alondra_engine_ports::github::Gh + GitHubImages,
     {
         let github = GitHub::of(world.clone());
-        Self { merger: github.merger, observer: github.observer, view: Arc::new(client_routes::ViaGh(world)), images: github.images, reads: github.reads }
+        Self { merger: github.merger, observer: github.observer, view: Arc::new(client_routes::ViaGh(world)), images: github.images, reads: github.reads, changes: None }
+    }
+
+    /// [`GithubSeams::of`] for a GitHub that also says when a repository's pull requests changed.
+    pub fn following<W>(world: Arc<W>) -> Self
+    where
+        W: PrMerger + PrObserver + alondra_engine_ports::github::Gh + GitHubImages + alondra_engine_ports::github_reads::ReadChanges,
+    {
+        Self { changes: Some(world.clone()), ..Self::of(world) }
     }
 
     /// GitHub as the engine's port sees it.
@@ -132,7 +143,6 @@ pub struct Assembled {
     pub(crate) server: Serving,
     pub(crate) outbox: tokio::task::JoinHandle<Result<()>>,
     pub(crate) scheduler: tokio::task::JoinHandle<Result<()>>,
-    pub(crate) transport: tokio::task::JoinHandle<Result<()>>,
     pub(crate) github: tokio::task::JoinHandle<Result<()>>,
     pub(crate) orchestrator: Option<tokio::task::JoinHandle<Result<()>>>,
     pub(crate) connector: Option<tokio::task::JoinHandle<()>>,
@@ -224,6 +234,19 @@ pub async fn assemble(config: &Config, state: Arc<domain_bootstrap::DomainDaemon
         log!("the previous daemon stopped in the middle of {actions} local action(s); they are marked interrupted");
     }
     let domain = domain_runtime::DomainRuntime::shared(state.domain());
+    // The user folders the daemon was put together with: what a task's worktree can never be, and
+    // where its projects are listed. A sandbox never lists the user's own projects, whose
+    // worktrees an ending task of its invented world could otherwise delete.
+    let default_root = if config.sandbox { config.home.join("Projects") } else { seams.user_home.join("Projects") };
+    let projects_root = alondra_engine_ports::options::options_at(&config.home).ok()
+        .filter(|options| options.projects_root.is_some())
+        .map_or(default_root, |options| options.projects_root(&seams.user_home));
+    {
+        use alondra_daemon_server::locks::Poisonable as _;
+        let mut store = domain.store.lock_or_exit("the domain store");
+        let rules = store.protected().protecting(alondra_engine_ports::worktrees::Protected { home: seams.user_home.clone(), projects_root });
+        store.protect(rules);
+    }
     if real {
         // Before any SDK execution is taken over: a host that replaces one that ended loads this plugin.
         match alondra_system::plugins::node_source(&watcher::claude_home()).zip(alondra_host::brew::own_cli()) {
@@ -296,9 +319,6 @@ pub(crate) async fn assemble_with(
         }
         None => tokio::net::TcpListener::bind(addr).await.with_context(|| format!("cannot listen on {addr}"))?,
     };
-    // The producer transport owns the per-home hook socket before any outbox
-    // message can be claimed for a session.
-    let hooks = alondra_system::hook_socket::bind(&config.home).await?;
     let real = seams.world == World::Real;
     if let Some(service) = service.clone().filter(|service| real && service.direct_config().enabled) {
         let direct = Arc::new(direct::Direct::new(
@@ -340,6 +360,7 @@ pub(crate) async fn assemble_with(
     tasks.spawn(accounts::run(domain.clone(), config.home.clone()));
     tasks.spawn(usage_probe::run(domain.clone(), config.home.clone()));
     tasks.spawn(mcp_waits::run(domain.clone()));
+    tasks.spawn(alondra_command_runs::run(domain.clone()));
     tasks.spawn(alondra_daemon_server::validation_checks::keep_missing_evidence(domain.clone()));
     let machine_watch = tasks.spawn(machine_watch::run(
         domain.clone(),
@@ -362,6 +383,7 @@ pub(crate) async fn assemble_with(
         config.home.clone(),
         config.wake,
     ));
+    tasks.spawn(snooze_clock::run(domain.clone()));
     if config.wake {
         tasks.spawn(auto_launch::run(domain.clone(), config.home.clone()));
     }
@@ -369,7 +391,7 @@ pub(crate) async fn assemble_with(
     alondra_core::clock::spawn_blocking_unwatched(move || domain_orchestrator::read_handed_notices_in_background(&*handed));
     tasks.spawn(retention::run(domain.clone()));
     let gate = tasks.spawn(admission::run(domain.clone(), config.home.clone()));
-    let transport = tasks.spawn(domain_transport::run(hooks, domain.clone()));
+    alondra_daemon_engine::domain_holds::release_orphans(&*domain)?;
     if real && accounts::config(&config.home).is_ok_and(|accounts| accounts.connected_providers().contains(&alondra_core::accounts::Provider::Claude)) {
         tasks.spawn(claude_check::run(alondra_system::plugins::node()));
     }
@@ -380,24 +402,37 @@ pub(crate) async fn assemble_with(
     tasks.spawn(alondra_daemon_engine::report_held_card::run(domain.clone(), config.home.clone(), seams.own_cli.clone(), config.fast_timing));
     let release = if config.fast_timing { &idle_release::Timing::SANDBOX } else { &idle_release::Timing::LIVE };
     tasks.spawn(idle_release::run(state_domain.clone(), release));
+    tasks.spawn(worktree_moves::run(state_domain.clone()));
     let closer = if config.fast_timing { task_closer::Timing::sandbox(config.close_free_nodes_after) } else { task_closer::Timing::new(config.close_free_nodes_after) };
     tasks.spawn(task_closer::run(state_domain.clone(), client.sessions(), closer));
     let merges_domain = domain.clone();
     let (merger, pr_poll) = if config.fast_timing {
         (domain_merges::Merger::with(std::time::Duration::from_secs(2), std::time::Duration::from_secs(15 * 60)), std::time::Duration::from_secs(2))
     } else {
-        (domain_merges::Merger::default(), std::time::Duration::from_secs(60))
+        (domain_merges::Merger::default(), alondra_engine_ports::github::PR_POLL)
     };
     tasks.spawn(alondra_engine_github::domain_verdicts::run(merges_domain.clone(), Arc::new(seams.github.merger.clone()), pr_poll));
     tasks.spawn(domain_merges::run(merges_domain, Arc::new(seams.github.merger.clone()), merger));
     tasks.spawn(alondra_engine_github::open_pr_sweep::run(domain.clone(), config.home.clone(), seams.user_home.clone()));
+    tasks.spawn(alondra_engine_github::github_calls::run(domain.clone(), alondra_engine_ports::github_limit::daemon_calls()));
+    if let Some(changes) = seams.github.changes.clone() {
+        tasks.spawn(alondra_engine_github::pr_snapshots::run(domain.clone(), changes, seams.github.observer.clone()));
+    }
     let github = tasks.spawn(domain_github::run(
         domain,
         Arc::new(seams.github.observer.clone()),
         pr_poll,
     ));
     let machine_gauges = gauges.clone();
-    tasks.spawn(machine::run(gauges, state_domain.clone(), seams.machine_published.clone()));
+    let sampled = state_domain.clone();
+    let seam = seams.machine_published.clone();
+    let published: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+        sampled.machine_watch().sample_published();
+        if let Some(seam) = &seam {
+            seam();
+        }
+    });
+    tasks.spawn(machine::run(gauges, state_domain.clone(), Some(published)));
     let owners = state_domain.clone();
     client.use_pr_view(seams.github.view.clone());
     client.use_pr_images(seams.github.images.clone());
@@ -429,7 +464,6 @@ pub(crate) async fn assemble_with(
         server: Box::pin(server),
         outbox,
         scheduler,
-        transport,
         github,
         orchestrator,
         connector,

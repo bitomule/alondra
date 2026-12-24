@@ -1,6 +1,7 @@
-# spec: usage-hold.resume-on-margin/no-host-while-limit-stands
-# spec: usage-hold.resume-on-margin/reading-with-room-resumes
-name = "large conversations the usage limit held past their prompt cache go on in new sessions, which write little to the cache, though the request that hit the limit answered with no tokens; a result that waits hours for the user is never compacted while it waits, and once accepted it still closes, and its cleanup goes on in another new session that does not read the whole conversation again; once that task closed and its texts were let go, a task the limit holds afterwards goes on hours later in a new session too"
+# spec: usage-hold/resume-on-margin/no-host-while-limit-stands [unit]
+# spec: usage-hold/resume-on-margin/reading-with-room-resumes [unit]
+# spec: task-close/session-change/close-waits-for-the-change [unit]
+name = "large conversations the usage limit held past their prompt cache go on in new sessions, which write little to the cache, though the request that hit the limit answered with no tokens; a result that waits hours for the user is never compacted while it waits, and once accepted it still closes, and its cleanup goes on in another new session, which the close waits for with no failed attempt while it is being made, that does not read the whole conversation again; once that task closed and its texts were let go, a task the limit holds afterwards goes on hours later in a new session too"
 max_virtual = "14h"
 
 [[step]]
@@ -183,10 +184,40 @@ sessions = 2
 do = "advance"
 by = "3750s"
 
+# The new session the cleanup goes on in stays half made for 20 minutes: the host of the earlier
+# session has ended and Alondra holds its folder. The close waits for it, and never fails on that
+# folder's lock, which would retry every 5 minutes and raise a card on the third failure. The
+# daemon never rests meanwhile: it asks for the new session's host again every 10 seconds.
+[[step]]
+do = "new_session_unstartable"
+task = "t1"
+
 [[step]]
 do = "press"
 presentation = "notes"
 action = "accept"
+
+[[step]]
+do = "advance"
+by = "20m"
+
+[[step]]
+do = "checkpoint"
+name = "closing-while-its-new-session-is-made"
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "closing"
+
+[[step.expect]]
+check = "no_card_opened"
+prefix = "problem-close-"
+
+[[step]]
+do = "new_session_unstartable"
+task = "t1"
+unstartable = false
 
 [[step]]
 do = "rest"

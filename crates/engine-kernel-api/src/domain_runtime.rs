@@ -1,6 +1,7 @@
 //! What the engine's pieces ask of any runtime beyond `Runtime`: the journal's records, the
 //! observers of its commits and the seals of what it committed.
 use crate::locks::Poisonable as _;
+use alondra_engine_ports::worktrees::Unregistrable;
 use alondra_domain_model::*;
 use alondra_engine_ports::journal::StoreError;
 use anyhow::Result;
@@ -30,7 +31,7 @@ pub trait RuntimeRecords {
     fn record_spend(&self, spent: &crate::domain_store::metrics_fold::Spent<'_>) -> Result<()>;
     fn prs_without_size(&self, now: alondra_core::Millis, limit: usize) -> Result<Vec<(String, String)>>;
     fn record_pr_lines(&self, task_id: &str, lines: i64) -> Result<()>;
-    fn registrable_worktree(&self, path: &Path) -> std::result::Result<(), String>;
+    fn registrable_worktree(&self, path: &Path) -> std::result::Result<(), Unregistrable>;
     fn task_worktree(&self, task: &TaskId) -> Result<Option<String>>;
     fn schedule_request_tools(&self, request_id: &RequestId) -> Result<Option<Vec<String>>>;
     fn inherited_worktree(&self, agent: &str) -> Result<Option<String>>;
@@ -83,7 +84,7 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> RuntimeRecords for R {
         self.store().lock_or_exit("the domain store").record_pr_lines(task_id, lines)
     }
 
-    fn registrable_worktree(&self, path: &Path) -> std::result::Result<(), String> {
+    fn registrable_worktree(&self, path: &Path) -> std::result::Result<(), Unregistrable> {
         let rules = self.store().lock_or_exit("the domain store").protected().clone();
         rules.registrable(path)
     }

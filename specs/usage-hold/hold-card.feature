@@ -1,13 +1,13 @@
 @spec:usage-hold.hold-card
-@decision:a-usage-hold-waits-for-a-reading
-@decision:a-screen-treats-every-provider-alike
+@decision:a-usage-hold-moves-when-waiting-loses-the-cache
+@decision:account-usage/a-screen-treats-every-provider-alike
 Feature: The card of a provider hold has one wording for every provider
   Tasks that wait because their provider's session ended, its service fails or its usage limit is
   reached have a card that says it in the same words for every provider, with only the provider's
   name changing. With one account of the provider the card names no account; with several it names the
   one the tasks wait for. The card counts the tasks that wait on the same hold.
 
-  @id:sign-in-card
+  @id:sign-in-card @unit
   Scenario Outline: A card for a signed-out provider names the provider
     Given 1 task waits because the <provider> sign-in expired
     When the card is read in Spanish
@@ -20,7 +20,7 @@ Feature: The card of a provider hold has one wording for every provider
       | Codex       |
       | Antigravity |
 
-  @id:sign-in-card-of-an-account
+  @id:sign-in-card-of-an-account @unit
   Scenario Outline: With several accounts the card names the one signed out
     Given 1 task waits because the sign-in of the <provider> account "Trabajo" expired
     And the Mac has two <provider> accounts
@@ -33,7 +33,7 @@ Feature: The card of a provider hold has one wording for every provider
       | Claude   |
       | Codex    |
 
-  @id:outage-card
+  @id:outage-card @unit
   Scenario Outline: A card for a failing service counts the tasks that wait
     Given <tasks> tasks wait because the <provider> service keeps failing
     When the card is read in Spanish
@@ -47,7 +47,7 @@ Feature: The card of a provider hold has one wording for every provider
       | Codex    | 1     | La API de Codex falla: una tarea espera   | Codex's API is failing: a task waits      |
       | Codex    | 3     | La API de Codex falla: esperan 3 tareas   | Codex's API is failing: 3 tasks wait      |
 
-  @id:outage-cannot-reach
+  @id:outage-cannot-reach @unit
   Scenario Outline: A card for a provider this Mac cannot reach says so
     Given 1 task waits because this Mac cannot reach <provider>'s API
     When the card is read in Spanish
@@ -60,7 +60,7 @@ Feature: The card of a provider hold has one wording for every provider
       | Claude   |
       | Codex    |
 
-  @id:outage-quotes-the-provider
+  @id:outage-quotes-the-provider @unit
   Scenario Outline: A failing service's card quotes what the provider said
     Given 1 task waits because <provider> answered "overloaded" and failed again when retried
     When the card is read in English
@@ -71,7 +71,7 @@ Feature: The card of a provider hold has one wording for every provider
       | Claude   |
       | Codex    |
 
-  @id:usage-card
+  @id:usage-card @unit
   Scenario Outline: A card for a usage limit names the provider and, with several accounts, the account
     Given <tasks> tasks wait because the <provider> usage limit is reached<account>
     When the card is read in Spanish

@@ -129,7 +129,6 @@ public struct CardDetailFeature: Sendable {
         case compositionCancelled
         case opened(ViewKey)
         case submit
-        case loadTimedOut
         case delegate(Delegate)
 
         @CasePathable
@@ -144,7 +143,6 @@ public struct CardDetailFeature: Sendable {
     @Dependency(\.viewsClient) var viewsClient
     @Dependency(\.dismiss) var dismiss
     @Dependency(\.continuousClock) var clock
-    private enum CancelID: Hashable { case loadDeadline }
 
     public var body: some ReducerOf<Self> {
         Scope(state: \.screen, action: \.screen) { ScreenFeature() }
@@ -153,19 +151,11 @@ public struct CardDetailFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .task:
-                return .merge(.send(.screen(.task)), loadDeadline(state))
-            case .screen(.retry):
-                return loadDeadline(state)
-            case .screen(.stop), .screen(.failed), .screen(.missing):
-                return .cancel(id: CancelID.loadDeadline)
-            case .loadTimedOut:
-                guard state.screen.document == nil, state.screen.phase == .loading else { return .none }
-                state.screen.phase = .failed(TriageFeature.loadFailure)
-                return .none
+                return .send(.screen(.task))
             case .screen(.loaded(let document)):
                 guard document.key == state.screen.key.rawValue else { return .none }
                 if let why = document.settledNotice {
-                    return .merge(.cancel(id: CancelID.loadDeadline), .send(.delegate(.settled(why))), .run { [dismiss] _ in await dismiss() })
+                    return .merge(.send(.delegate(.settled(why))), .run { [dismiss] _ in await dismiss() })
                 }
                 state.actions.dataEpoch = document.dataEpoch
                 if let form = state.subject?.card?.form, form != state.form {
@@ -176,9 +166,9 @@ public struct CardDetailFeature: Sendable {
                     state.content = inline
                     state.contentDigest = nil
                     state.contentFailed = false
-                    return .cancel(id: CancelID.loadDeadline)
+                    return .none
                 }
-                return .merge(.cancel(id: CancelID.loadDeadline), fetchContent(of: document, state: &state))
+                return fetchContent(of: document, state: &state)
             case .screen, .delegate:
                 return .none
             case .opened(let key):
@@ -293,17 +283,6 @@ public struct CardDetailFeature: Sendable {
         document.sections.lazy.flatMap(\.items).compactMap { item -> String? in
             if case .markdown(let markdown) = item, markdown.commentable { markdown.text } else { nil }
         }.first
-    }
-
-    /// The screen never stays on its placeholder: past the same limit as a card in the queue it
-    /// says it could not load and offers to try again.
-    private func loadDeadline(_ state: State) -> Effect<Action> {
-        guard state.screen.document == nil else { return .none }
-        return .run { [clock] send in
-            try await clock.sleep(for: TriageFeature.loadDeadline)
-            await send(.loadTimedOut)
-        }
-        .cancellable(id: CancelID.loadDeadline, cancelInFlight: true)
     }
 
     private func fetchContent(of document: ViewDocument, state: inout State) -> Effect<Action> {

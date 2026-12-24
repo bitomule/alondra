@@ -26,7 +26,7 @@ fn contract() -> Run {
     }
 }
 
-// spec: spec-engine.run-plan/plans-every-suite
+// spec: spec-engine/run-plan/plans-every-suite [unit]
 #[test]
 fn plans_every_suite_in_the_order_of_the_boundary_file() {
     let plan = project(&two_suites()).plan("billing", None).unwrap();
@@ -34,7 +34,7 @@ fn plans_every_suite_in_the_order_of_the_boundary_file() {
     assert_eq!(plan, [unit(), contract()]);
 }
 
-// spec: spec-engine.run-plan/plans-one-suite
+// spec: spec-engine/run-plan/plans-one-suite [unit]
 #[test]
 fn plans_only_the_suite_asked_for() {
     let plan = project(&two_suites()).plan("billing", Some("contract")).unwrap();
@@ -42,7 +42,7 @@ fn plans_only_the_suite_asked_for() {
     assert_eq!(plan, [contract()]);
 }
 
-// spec: spec-engine.run-plan/default-time-limit
+// spec: spec-engine/run-plan/default-time-limit [unit]
 #[test]
 fn a_suite_without_a_time_limit_gets_thirty_minutes() {
     let plan = project(&billing()).plan("billing", Some("unit")).unwrap();
@@ -51,7 +51,7 @@ fn a_suite_without_a_time_limit_gets_thirty_minutes() {
     assert_eq!(plan[0].timeout_minutes, 30);
 }
 
-// spec: spec-engine.run-plan/unknown-component-or-suite
+// spec: spec-engine/run-plan/unknown-component-or-suite [unit]
 #[test]
 fn planning_what_does_not_exist_is_refused() {
     let loaded = project(&billing());
@@ -64,7 +64,7 @@ fn planning_what_does_not_exist_is_refused() {
     assert_eq!(suite.code.as_str(), "unknown_suite");
 }
 
-// spec: spec-engine.run-plan/passed-suite-is-recorded
+// spec: spec-engine/run-plan/passed-suite-is-recorded [unit]
 #[test]
 fn a_suite_recorded_as_passed_reports_valid() {
     let mut tree = billing();
@@ -76,7 +76,7 @@ fn a_suite_recorded_as_passed_reports_valid() {
     assert_eq!(state(&project(&tree).report(None), "billing/unit", Kind::Suite), State::Valid);
 }
 
-// spec: spec-engine.run-plan/recording-never-touches-other-entries
+// spec: spec-engine/run-plan/recording-never-touches-other-entries [unit]
 #[test]
 fn recording_one_suite_hands_back_only_its_entry() {
     let mut tree = two_suites();

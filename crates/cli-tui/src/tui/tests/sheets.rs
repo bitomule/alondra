@@ -183,8 +183,8 @@ fn the_specs_screen_shows_a_menu_folded_under_its_own_key() {
     assert_eq!(app.card_menu.as_ref().map(|menu| menu.entries.len()), Some(2));
 }
 
-// spec: delivery-card.scenario-state/every-scenario-folded
-// spec: delivery-card.scenario-state/state-words
+// spec: delivery-card/scenario-state/every-scenario-folded [unit]
+// spec: delivery-card/scenario-state/state-words [unit]
 #[test]
 fn a_delivered_scenario_reads_folded_as_its_title_and_its_state_with_no_step_in_sight() {
     crate::i18n::set_for_this_thread(crate::i18n::Lang::Es);
@@ -210,7 +210,7 @@ fn a_delivered_scenario_reads_folded_as_its_title_and_its_state_with_no_step_in_
     }
 }
 
-// spec: delivery-card.scenario-state/state-words
+// spec: delivery-card/scenario-state/state-words [unit]
 #[test]
 fn each_state_of_a_folded_scenario_is_drawn_in_the_colour_of_its_tone() {
     use ratatui::style::Color;
@@ -228,5 +228,19 @@ fn each_state_of_a_folded_scenario_is_drawn_in_the_colour_of_its_tone() {
     for (text, _, color) in states {
         let span = drawn.lines.iter().flat_map(|line| &line.spans).find(|span| span.content.contains(text)).unwrap_or_else(|| panic!("«{text}» is not drawn"));
         assert_eq!(span.style.fg, Some(color), "{text}");
+    }
+}
+
+// spec: delivery-card/whole-card/spec-row-counts-only [unit]
+#[test]
+fn the_specs_of_a_delivery_are_listed_to_pick_and_open_one_each() {
+    let delivery: views::View = serde_json::from_str(include_str!("../../../../../fixtures/views/cards/card-delivery-specs-tui.json")).unwrap();
+
+    let menu = view_render::documents_menu(&delivery).expect("the specs of the delivery to pick from");
+
+    assert!(!menu.entries.is_empty());
+    for (action, _) in &menu.entries {
+        assert!(matches!(&action.link, Some(views::Link::View { key }) if key.starts_with("delivery_spec:i-3:")), "{action:?}");
+        assert!(action.id.is_empty(), "picking one opens it, never acts on the card");
     }
 }

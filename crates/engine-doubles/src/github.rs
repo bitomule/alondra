@@ -1,3 +1,4 @@
+// implements: delivery-captures/gate
 //! PR reads in memory, every request scoped to a URL and head changes explicit, and a GitHub no
 //! test reaches.
 use alondra_domain_model::{MergeMethod, MergeVerdict, ProviderLocator, ProviderPrKey, PullRequest};

@@ -9,10 +9,9 @@ final class ConnectionMachineTests: XCTestCase {
         let slowReload = machine.begin()
         _ = machine.begin()
         machine.handle(.answered(.irohRelay))
-        for _ in 0 ..< ConnectionMachine.passingFailuresShown {
-            machine.handle(.failed(.macNotAnswering, ticket: slowReload))
-        }
+        machine.handle(.failed(.macNotAnswering, ticket: slowReload))
         machine.handle(.failed(.unexpected, ticket: slowReload))
+        machine.handle(.noticeDue)
 
         XCTAssertEqual(machine.state, .connected(.irohRelay))
     }
@@ -33,16 +32,59 @@ final class ConnectionMachineTests: XCTestCase {
         XCTAssertEqual(machine.state, .unreachable(.noInternet))
     }
 
-    func testAMacThatStopsAnsweringIsUnreachableOnlyOnceItKeepsFailing() {
+    func testAMacThatStopsAnsweringIsUnreachableOnlyOnceTheNoticeIsDue() {
         var machine = ConnectionMachine()
         machine.handle(.answered(.localNetwork))
-        for attempt in 1 ... ConnectionMachine.passingFailuresShown {
-            let ticket = machine.begin()
-            machine.handle(.failed(.macNotAnswering, ticket: ticket))
-            let expected: ConnectionState = attempt < ConnectionMachine.passingFailuresShown
-                ? .connected(.localNetwork) : .unreachable(.macNotAnswering)
-            XCTAssertEqual(machine.state, expected, "after \(attempt) failures")
-        }
+        machine.handle(.failed(.macNotAnswering, ticket: machine.begin()))
+        machine.handle(.failed(.macNotAnswering, ticket: machine.begin()))
+        XCTAssertEqual(machine.state, .connected(.localNetwork))
+        XCTAssertTrue(machine.awaitingNotice)
+
+        machine.handle(.noticeDue)
+        XCTAssertEqual(machine.state, .unreachable(.macNotAnswering))
+        XCTAssertFalse(machine.awaitingNotice)
+    }
+
+    func testAnAnswerBeforeTheNoticeIsDueCancelsIt() {
+        var machine = ConnectionMachine()
+        machine.handle(.failed(.macNotAnswering, ticket: machine.begin()))
+        machine.handle(.answered(.irohRelay))
+        XCTAssertFalse(machine.awaitingNotice)
+        machine.handle(.noticeDue)
+        XCTAssertEqual(machine.state, .connected(.irohRelay))
+    }
+
+    /// The daemon restarting: the live connection drops and comes back seconds later. The person
+    /// sees «Connecting…» at most, never the cause.
+    func testADaemonRestartThatRecoversInTimeNeverShowsAProblem() {
+        var machine = ConnectionMachine()
+        machine.handle(.answered(.irohRelay))
+        machine.handle(.transportLost)
+        XCTAssertEqual(machine.state, .connecting)
+        XCTAssertTrue(machine.awaitingNotice)
+        machine.handle(.transportRecovered(.direct))
+        XCTAssertEqual(machine.state, .connected(.direct))
+        XCTAssertFalse(machine.awaitingNotice)
+    }
+
+    func testAConnectionThatStaysLostBecomesUnreachableWhenTheNoticeIsDue() {
+        var machine = ConnectionMachine()
+        machine.handle(.answered(.irohRelay))
+        machine.handle(.transportLost)
+        machine.handle(.noticeDue)
+        XCTAssertEqual(machine.state, .unreachable(.macNotAnswering))
+    }
+
+    /// Wi-Fi to 5G: the device says the network went and came back; nothing waits 30 s for it.
+    func testANetworkChangeShowsNoInternetAtOnceAndConnectingWhenItIsBack() {
+        var machine = ConnectionMachine()
+        machine.handle(.answered(.direct))
+        machine.handle(.networkLost)
+        XCTAssertEqual(machine.state, .unreachable(.noInternet))
+        machine.handle(.networkBack)
+        XCTAssertEqual(machine.state, .connecting)
+        machine.handle(.answered(.irohRelay))
+        XCTAssertEqual(machine.state, .connected(.irohRelay))
     }
 
     func testAProblemOnlyThePersonCanFixShowsAtOnce() {
@@ -83,9 +125,8 @@ final class ConnectionMachineTests: XCTestCase {
 
     func testRetryingAMacThatWasNotAnsweringSaysSoAgainAfterOneFailure() {
         var machine = ConnectionMachine()
-        for _ in 0 ..< ConnectionMachine.passingFailuresShown {
-            machine.handle(.failed(.macNotAnswering, ticket: machine.begin()))
-        }
+        machine.handle(.failed(.macNotAnswering, ticket: machine.begin()))
+        machine.handle(.noticeDue)
         machine.handle(.retrying)
         XCTAssertEqual(machine.state, .connecting)
         machine.handle(.failed(.macNotAnswering, ticket: machine.begin()))
@@ -112,7 +153,7 @@ final class ConnectionMachineTests: XCTestCase {
             var open: [UInt64] = []
             var answeredAfter: Set<UInt64> = []
             for _ in 0 ..< Int.random(in: 1 ... 40, using: &random) {
-                switch Int.random(in: 0 ..< 6, using: &random) {
+                switch Int.random(in: 0 ..< 7, using: &random) {
                 case 0, 1:
                     open.append(machine.begin())
                 case 2:
@@ -129,6 +170,8 @@ final class ConnectionMachineTests: XCTestCase {
                     machine.handle(.networkLost)
                     answeredAfter.formUnion(open)
                     XCTAssertEqual(machine.state, .unreachable(.noInternet))
+                case 5:
+                    machine.handle(.noticeDue)
                 default:
                     let before = machine.state
                     machine.handle(Bool.random(using: &random) ? .networkBack : .retrying)

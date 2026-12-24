@@ -1,6 +1,8 @@
+// implements: tui-task-lists
 mod agents;
 mod bindings;
 mod commands;
+mod clipboard;
 mod crash_report;
 mod draw;
 mod dropped;
@@ -16,24 +18,36 @@ mod mcp_sign_in;
 pub(crate) mod md;
 mod pictures;
 mod optimistic;
+mod palette;
 mod restore;
 mod rules;
+mod failed_views;
+mod search;
+mod section_pages;
 mod sheet;
+mod selection;
 mod mcp_servers;
 mod metrics;
 mod tasks;
+mod terminal_query;
 mod title;
 mod updated;
 mod usage_banner;
 mod usage_sheet;
+mod outbox;
+mod unsent;
 mod version_watch;
 mod view_feed;
+pub mod connection;
 mod view_render;
 mod work;
 
 #[cfg(test)]
 #[path = "tui/tests/help_gauges.rs"]
 mod help_gauges_tests;
+#[cfg(test)]
+#[path = "tui/tests/copy.rs"]
+mod copy_tests;
 #[cfg(test)]
 #[path = "tui/tests/keyhints.rs"]
 mod keyhints;
@@ -70,6 +84,15 @@ mod images_tests;
 #[cfg(test)]
 #[path = "tui/tests/commands.rs"]
 mod commands_tests;
+#[cfg(test)]
+#[path = "tui/tests/unsent.rs"]
+mod unsent_tests;
+#[cfg(test)]
+#[path = "tui/tests/card_audit.rs"]
+mod card_audit;
+#[cfg(test)]
+#[path = "tui/tests/task_lists.rs"]
+mod task_lists_tests;
 #[cfg(test)]
 mod views_tests;
 
@@ -126,6 +149,7 @@ fn view_action_result(value: serde_json::Value) -> std::result::Result<ViewActio
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::stdout;
+use std::path::Path;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::{Duration, Instant};
 
@@ -153,11 +177,15 @@ use crate::ops;
 use crate::runtime::{Activity, Runtime, TaskHistory};
 use dropped::{Chip, Upload};
 use input::TextInput;
+use failed_views::FailedViews;
+use section_pages::Loaded;
+pub use search::Search;
 use keys::{Cmd, Keymap};
 use md::Block;
 
 const SETTLE_MS: i64 = 700;
 const FLASH_MS: i64 = 4500;
+const ENDED_GROUPS: [&str; 2] = ["finished", "cancelled"];
 /// How long a notice that an answer did not arrive stays on screen.
 const NOTICE_MS: i64 = 12_000;
 const CLOCK_MS: i64 = 20_000;
@@ -167,6 +195,7 @@ const ACTIVITY_EVERY: Duration = Duration::from_secs(30);
 const THREADS_EVERY_MS: i64 = 10_000;
 const PREVIEW_PIXELS: u32 = 480;
 const PAIRING_POLL: Duration = Duration::from_secs(2);
+const PAIRING_ARMING: Duration = Duration::from_millis(1500);
 
 /// An inbox item by the id the daemon gave it.
 #[derive(Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
@@ -235,6 +264,8 @@ enum ModalThen {
         label: String,
     },
     Quit,
+    /// Opens the message that was not sent in the composer, as the user wrote it.
+    EditDraft(u64),
 }
 
 /// A device asking to use Alondra on this Mac, as `/devices/pending` lists it.
@@ -284,14 +315,16 @@ impl MacStatus {
         }
     }
 
-    fn direct(offline: bool, connected: bool, route: Option<alondra_client_port::transport::RouteKind>) -> Self {
+    fn direct(connection: connection::Connection, now: i64, route: Option<alondra_client_port::transport::RouteKind>) -> Self {
         use alondra_client_port::transport::RouteKind;
-        match (offline, connected, route) {
-            (true, _, _) => MacStatus::Offline,
-            (false, true, Some(RouteKind::Lan)) => MacStatus::Lan,
-            (false, true, Some(RouteKind::Tailscale)) => MacStatus::Tailscale,
-            (false, true, Some(RouteKind::Direct)) => MacStatus::Direct,
-            (false, true, Some(RouteKind::Relay)) => MacStatus::Relay,
+        if connection.notice_due(now) {
+            return MacStatus::Offline;
+        }
+        match (connection.is_online(), route) {
+            (true, Some(RouteKind::Lan)) => MacStatus::Lan,
+            (true, Some(RouteKind::Tailscale)) => MacStatus::Tailscale,
+            (true, Some(RouteKind::Direct)) => MacStatus::Direct,
+            (true, Some(RouteKind::Relay)) => MacStatus::Relay,
             _ => MacStatus::Connecting,
         }
     }
@@ -387,6 +420,8 @@ pub struct Reader {
     pub find: Option<Find>,
     /// The numbered list of what the selected block opens, when it opens more than one thing.
     pub picking: bool,
+    /// What the numbered list is for: copying the target instead of opening it.
+    pub copying: bool,
     /// The block the next frame scrolls to the top.
     pub show_from: Option<usize>,
     /// What the reader folded or unfolded in the sheets, from how the daemon sent them.
@@ -584,36 +619,11 @@ impl Target {
     }
 }
 
-/// What the daemon found for a search nothing local matched.
-pub enum Remote {
-    Idle,
-    Pending,
-    Done {
-        query: String,
-        via: String,
-        sessions: Vec<String>,
-    },
-    Failed(String),
-}
-
-pub struct Search {
-    pub input: TextInput,
-    pub editing: bool,
-    pub typed_at: i64,
-    pub remote: Remote,
-}
-
 #[cfg(test)]
 impl Msg {
     /// The screen's view as the answer to the newest request.
     fn home(result: Result<ViewDocument, crate::client::availability::ViewFailure>) -> Msg {
         Msg::ViewHome(u64::MAX, result)
-    }
-}
-
-impl Search {
-    pub fn query(&self) -> String {
-        self.input.text().trim().to_lowercase()
     }
 }
 
@@ -624,6 +634,7 @@ enum Msg {
     /// The rows of a folded section, asked for when the user opened it.
     ViewSection {
         section: String,
+        key: String,
         result: Result<ViewDocument, String>,
     },
     ViewCard {
@@ -664,6 +675,11 @@ enum Msg {
     Posted {
         key: Option<Key>,
         result: Result<String, String>,
+    },
+    /// The answer to a message kept in `unsent` until its Mac confirms it.
+    MessageSent {
+        id: u64,
+        result: Result<String, (Delivery, String)>,
     },
     File {
         route: String,
@@ -718,9 +734,9 @@ pub struct App {
     pub elicitation: Option<elicitation_form::ElicitationForm>,
     pub view_status: Option<ViewStatus>,
     pub view_data_epoch: Option<String>,
-    pub connected: bool,
+    pub connection: connection::Connection,
+    offline_drawn: bool,
     pub loaded: bool,
-    pub offline: bool,
     pub screen: Screen,
     pub schedules_open: bool,
     /// This Mac's permissions allowed always, open over the Tasks.
@@ -737,6 +753,8 @@ pub struct App {
     pub sel: Option<Key>,
     sel_idx: usize,
     pub list_scroll: usize,
+    list_was_empty: Option<bool>,
+    list_emptiness_changed: bool,
     pub detail_scroll: usize,
     settle_until: i64,
     /// What the user did that no view shows yet: one rule for every action this terminal sends.
@@ -774,11 +792,16 @@ pub struct App {
     #[cfg(test)]
     spawned: std::cell::RefCell<Vec<Option<String>>>,
     target: MacTarget,
+    unsent: unsent::Unsent,
+    /// The clock difference with the direct Mac the user was last told about.
+    skew_told: Option<i64>,
     /// Every Mac this terminal is connected to, when there is more than one.
     pub macs: Vec<MacTab>,
     /// Devices waiting for this Mac to let them in; only the instance for this Mac asks.
     pub pairing: Vec<PendingDevice>,
     pairing_answered: HashSet<String>,
+    pairing_shown: Option<(String, Instant)>,
+    pairing_drawn_armed: bool,
     pub search: Option<Search>,
     pub composer: Option<Composer>,
     pub reader: Option<Reader>,
@@ -806,6 +829,8 @@ pub struct App {
     history_asked: HashSet<(TaskId, Revision)>,
     activity_told: Option<Instant>,
     pub flash: Option<Flash>,
+    /// The text the mouse selects, in the panels the last frame drew.
+    pub mouse: selection::Mouse,
     pub help: bool,
     pub help_scroll: usize,
     pub help_view: View,
@@ -829,7 +854,13 @@ pub struct App {
     /// Views whose folded sections the user opened.
     pub open_folds: BTreeSet<String>,
     /// The rows of each opened section, fetched apart: the list view only says how many there are.
-    pub section_pages: BTreeMap<String, alondra_view_model::Section>,
+    pub(crate) section_pages: BTreeMap<String, Loaded>,
+    loading_pages: BTreeMap<String, section_pages::Load>,
+    refused: FailedViews,
+    /// The detail a search left on screen for a task the list does not show, until the cursor moves.
+    kept_detail: Option<String>,
+    #[cfg(test)]
+    asked_views: std::cell::RefCell<Vec<String>>,
     /// The selected task's controls as the daemon computed them, by the revision they were read at.
     pub task_actions: HashMap<TaskId, (Revision, Vec<AvailableAction>)>,
     task_actions_asked: HashSet<(TaskId, Revision)>,
@@ -857,8 +888,13 @@ pub fn run() -> Result<()> {
     crate::pty::reset_terminal_modes();
     let mut terminal = ratatui::init();
     let _ = execute!(stdout(), EnableBracketedPaste);
-    let picker = ratatui_image::picker::Picker::from_query_stdio()
-        .unwrap_or_else(|_| ratatui_image::picker::Picker::halfblocks());
+    selection::capture(true);
+    let previous_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        selection::capture(false);
+        previous_hook(info);
+    }));
+    let picker = terminal_query::picker();
     let (direct, unreadable) = match alondra_client_port::transport::transport().direct_macs() {
         Ok(macs) => (macs, None),
         Err(e) => (Vec::new(), Some(e)),
@@ -870,6 +906,7 @@ pub fn run() -> Result<()> {
             let mut app = App::with_target(tx, target);
             app.pictures = pictures::Pictures::new(Some(picker.clone()));
             app.hyperlinks = std::env::var("TERM").map_or(true, |term| term != "dumb");
+            app.open_outbox(&crate::client::config().home);
             app.start_view_feed();
             (app, rx)
         })
@@ -889,6 +926,7 @@ pub fn run() -> Result<()> {
     }
     let res = main_loop(&mut terminal, macs);
     title::clear(&mut stdout());
+    selection::capture(false);
     let _ = execute!(stdout(), DisableBracketedPaste);
     ratatui::restore();
     crate::pty::reset_terminal_modes();
@@ -905,10 +943,31 @@ fn background_sync_error(error: &anyhow::Error, prefix: &str) -> Msg {
 
 fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
     execute!(stdout(), BeginSynchronizedUpdate)?;
-    let res = terminal.draw(|f| draw::draw(f, app));
+    let res = paint(terminal, app);
     execute!(stdout(), EndSynchronizedUpdate)?;
-    res?;
+    res
+}
+
+/// Ratatui only writes the cells that differ from its last frame, so a cell the terminal changed
+/// behind its back stays wrong while nothing redraws it, and an empty list redraws almost nothing.
+/// Whenever the list turns into its empty state or back, the screen is cleared and drawn whole.
+fn paint<B: ratatui::backend::Backend>(terminal: &mut ratatui::Terminal<B>, app: &mut App) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
+    terminal.draw(|f| draw::draw(f, app))?;
+    if std::mem::take(&mut app.list_emptiness_changed) {
+        terminal.clear()?;
+        terminal.draw(|f| draw::draw(f, app))?;
+    }
     Ok(())
+}
+
+impl App {
+    pub(super) fn note_list_empty(&mut self, empty: bool) {
+        self.list_emptiness_changed |= self.list_was_empty.is_some_and(|was| was != empty);
+        self.list_was_empty = Some(empty);
+    }
 }
 
 /// Back from an agent's session: its last frame is still on screen and ratatui does not know,
@@ -950,7 +1009,7 @@ fn main_loop(terminal: &mut DefaultTerminal, mut macs: Vec<(App, Receiver<Msg>)>
             app.reconcile();
             draw(terminal, app)?;
             let attention: Vec<Option<usize>> =
-                macs.iter().map(|(app, _)| (!app.offline).then(|| app.attention())).collect();
+                macs.iter().map(|(app, _)| (!app.offline_shown()).then(|| app.attention())).collect();
             tab_title.show(&mut stdout(), title::text(&attention))?;
             dirty = false;
         }
@@ -974,6 +1033,8 @@ fn main_loop(terminal: &mut DefaultTerminal, mut macs: Vec<(App, Receiver<Msg>)>
                         Flow::Go => {}
                     },
                     Event::Paste(s) => app.on_paste(&s),
+                    Event::Mouse(mouse) => app.on_mouse(mouse),
+                    Event::Resize(..) => app.mouse.clear(),
                     _ => {}
                 }
                 dirty = true;
@@ -998,7 +1059,7 @@ fn main_loop(terminal: &mut DefaultTerminal, mut macs: Vec<(App, Receiver<Msg>)>
             dirty = true;
         }
         let local = &macs[0].0;
-        if !chosen && macs.len() > 1 && local.offline && !local.loaded {
+        if !chosen && macs.len() > 1 && local.connection.is_unreachable() && !local.loaded {
             active = 1;
             chosen = true;
             dirty = true;
@@ -1082,6 +1143,7 @@ fn restart(terminal: &mut DefaultTerminal, macs: &mut [(App, Receiver<Msg>)]) ->
     let _ = std::fs::remove_file(&file);
     *terminal = ratatui::init();
     let _ = execute!(stdout(), EnableBracketedPaste);
+    selection::capture(true);
     app.exec_failed(state, &error);
     repaint(terminal, app)
 }
@@ -1195,10 +1257,39 @@ fn open_with_mac(target: &str) {
         .spawn();
 }
 
+enum PathProblem {
+    Missing,
+    Runs,
+}
+
+/// Extensions of what the Mac runs or installs when it is opened.
+const RUNNABLE: &[&str] = &[
+    "app", "command", "tool", "sh", "zsh", "bash", "terminal", "workflow", "action", "scpt", "scptd",
+    "pkg", "mpkg", "dmg", "jar", "exe", "bat", "webloc", "inetloc", "fileloc", "prefpane", "saver",
+];
+
+/// A path written in a document, when it is something to look at and not something to run.
+fn local_path(path: &str) -> Result<std::path::PathBuf, PathProblem> {
+    use std::os::unix::fs::PermissionsExt;
+    let resolved = match path.strip_prefix("~/") {
+        Some(rest) => std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(rest),
+        None => std::path::PathBuf::from(path),
+    };
+    let meta = std::fs::metadata(&resolved).map_err(|_| PathProblem::Missing)?;
+    let runnable = resolved
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| RUNNABLE.contains(&e.to_ascii_lowercase().as_str()));
+    if runnable || (meta.is_file() && meta.permissions().mode() & 0o111 != 0) {
+        return Err(PathProblem::Runs);
+    }
+    Ok(resolved)
+}
+
 /// A stored file handed to the Mac's app for it: always a private local copy, never a path of
 /// the daemon's, so a remote destination and the local Mac read the same bytes.
 #[expect(clippy::disallowed_methods, reason = "User-opened attachments must outlive the CLI process.")]
-fn open_stored(target: &MacTarget, name: &str, route: &str) -> Result<()> {
+fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Result<()> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let bytes = Client::for_target(target, Duration::from_secs(120)).content(route)?;
     let suffix: String = crate::client::random::<16>()?
@@ -1218,8 +1309,34 @@ fn open_stored(target: &MacTarget, name: &str, route: &str) -> Result<()> {
         .mode(0o600)
         .open(&local)?;
     std::io::Write::write_all(&mut file, &bytes)?;
-    open_with_mac(&local.to_string_lossy());
+    match how {
+        Opening::App => open_with_mac(&local.to_string_lossy()),
+        Opening::QuickLook => quick_look(&local.to_string_lossy()),
+    }
     Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opening {
+    App,
+    QuickLook,
+}
+
+/// Shows a file in Quick Look until the user closes it. Tests and the sandbox record it like `open`.
+fn quick_look(path: &str) {
+    #[cfg(test)]
+    OPENED.with(|opened| opened.borrow_mut().push(format!("quicklook:{path}")));
+    if cfg!(test) {
+        return;
+    }
+    if std::env::var("ALONDRA_SANDBOX").as_deref() == Ok("1") {
+        return open_with_mac(&format!("quicklook:{path}"));
+    }
+    let _ = std::process::Command::new("/usr/bin/qlmanage")
+        .args(["-p", path])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
 }
 
 impl App {
@@ -1235,9 +1352,9 @@ impl App {
             elicitation: None,
             view_status: None,
             view_data_epoch: None,
-            connected: false,
+            connection: connection::Connection::default(),
+            offline_drawn: false,
             loaded: false,
-            offline: false,
             screen: Screen::Inbox,
             schedules_open: false,
             rules: None,
@@ -1249,6 +1366,8 @@ impl App {
             sel: None,
             sel_idx: 0,
             list_scroll: 0,
+            list_was_empty: None,
+            list_emptiness_changed: false,
             detail_scroll: 0,
             settle_until: 0,
             optimistic: Default::default(),
@@ -1273,9 +1392,13 @@ impl App {
             #[cfg(test)]
             spawned: Default::default(),
             target,
+            unsent: Default::default(),
+            skew_told: None,
             macs: Vec::new(),
             pairing: Vec::new(),
             pairing_answered: HashSet::new(),
+            pairing_shown: None,
+            pairing_drawn_armed: false,
             search: None,
             composer: None,
             reader: None,
@@ -1295,6 +1418,7 @@ impl App {
             history_asked: HashSet::new(),
             activity_told: None,
             flash: None,
+            mouse: selection::Mouse::default(),
             help: false,
             help_scroll: 0,
             help_view: View::default(),
@@ -1314,6 +1438,11 @@ impl App {
             open_checks: BTreeSet::new(),
             open_folds: BTreeSet::new(),
             section_pages: BTreeMap::new(),
+            loading_pages: BTreeMap::new(),
+            refused: FailedViews::default(),
+            kept_detail: None,
+            #[cfg(test)]
+            asked_views: Default::default(),
             task_actions: HashMap::new(),
             task_actions_asked: HashSet::new(),
             interactions: HashMap::new(),
@@ -1404,7 +1533,7 @@ impl App {
             MacTarget::Local => (
                 alondra_client_port::transport::transport().relay_target()
                     .map_or_else(|| tr!("This Mac", "Este Mac").to_owned(), str::to_owned),
-                if self.offline {
+                if self.offline_shown() {
                     MacStatus::Offline
                 } else {
                     MacStatus::Here
@@ -1413,8 +1542,8 @@ impl App {
             MacTarget::Direct(connection) => (
                 connection.name().to_owned(),
                 MacStatus::direct(
-                    self.offline,
-                    self.connected,
+                    self.connection,
+                    now_millis(),
                     connection.route_kind(),
                 ),
             ),
@@ -1457,6 +1586,28 @@ impl App {
         self.modal.is_none() && !self.typing()
     }
 
+    /// Allow counts from the moment the prompt is on screen: one that is hidden, or a new device
+    /// that takes its place, starts the wait again.
+    pub fn note_pairing_shown(&mut self, now: Instant) {
+        let shown = self.pairing_prompt().filter(|_| self.pairing_answers_keys()).map(|d| d.id.clone());
+        match shown {
+            Some(id) if self.pairing_shown.as_ref().is_some_and(|(seen, _)| *seen == id) => {}
+            Some(id) => self.pairing_shown = Some((id, now)),
+            None => self.pairing_shown = None,
+        }
+    }
+
+    /// Whether the prompt is drawn as armed; the timers redraw it once it turns so.
+    pub fn pairing_drawn_armed(&mut self, now: Instant) -> bool {
+        self.pairing_drawn_armed = self.pairing_armed_at(now);
+        self.pairing_drawn_armed
+    }
+
+    pub fn pairing_armed_at(&self, now: Instant) -> bool {
+        let Some((id, since)) = &self.pairing_shown else { return false };
+        self.pairing_prompt().is_some_and(|d| d.id == *id) && now.saturating_duration_since(*since) >= PAIRING_ARMING
+    }
+
 
     fn typing(&self) -> bool {
         self.composer.is_some()
@@ -1467,7 +1618,7 @@ impl App {
                 .is_some_and(|r| r.find.as_ref().is_some_and(|f| f.editing))
             || (self.screen == Screen::Tasks
                 && self.reader.is_none()
-                && self.search.as_ref().is_some_and(|s| s.editing))
+                && self.search.is_some())
     }
 
     fn load_selected_view(&mut self) {
@@ -1477,16 +1628,11 @@ impl App {
         if self.home_view.as_ref().is_some_and(|view| view.key == key)
             || self.card_view.as_ref().is_some_and(|view| view.key == key)
             || self.card_view_asked.as_deref() == Some(&key)
+            || self.refused.refused(&key)
         {
             return;
         }
-        self.card_view_asked = Some(key.clone());
-        self.spawn(move |tx, target| {
-            let result = Client::for_target(target, Duration::from_secs(25))
-                .views(&key, None)
-                .map_err(|e| format!("{e:#}"));
-            let _ = tx.send(Msg::ViewCard { key, result });
-        });
+        self.request_view(key);
     }
 
     /// The card the detail shows, when it is the selected one.
@@ -1497,7 +1643,7 @@ impl App {
     }
 
     fn selected_view_key(&self) -> Option<String> {
-        if let Some(key) = self.view_navigation.last() {
+        if let Some(key) = self.view_navigation.last().or(self.kept_detail.as_ref().filter(|_| self.screen == Screen::Tasks)) {
             return Some(key.clone());
         }
         if let (Some(selected), Some(view)) = (self.sel.as_ref(), self.shown_home()) {
@@ -1547,23 +1693,20 @@ impl App {
         });
     }
 
-    /// Asks for the rows of a folded section of the list on screen.
-    pub(super) fn load_section(&mut self, id: &str) {
-        let Some(key) = self.home_view.as_ref()
-            .and_then(|home| home.sections.iter().find(|section| section.id == id))
-            .filter(|section| section.collapsed && section.items.is_empty())
-            .and_then(|section| section.more.as_ref())
-            .map(|more| more.key.clone())
-        else {
-            self.section_pages.remove(id);
-            return;
-        };
-        let section = id.to_owned();
+    /// Notes a view this terminal asks the daemon for.
+    fn asked(&self, _key: &str) {
+        #[cfg(test)]
+        self.asked_views.borrow_mut().push(_key.to_owned());
+    }
+
+    fn request_view(&mut self, key: String) {
+        self.card_view_asked = Some(key.clone());
+        self.asked(&key);
         self.spawn(move |tx, target| {
             let result = Client::for_target(target, Duration::from_secs(25))
                 .views(&key, None)
                 .map_err(|e| format!("{e:#}"));
-            let _ = tx.send(Msg::ViewSection { section, result });
+            let _ = tx.send(Msg::ViewCard { key, result });
         });
     }
 
@@ -1704,6 +1847,7 @@ impl App {
                 self.run_view_action_confirmed(&action, option, &selected, epoch);
             }
             ModalThen::Quit => self.pending_flow = Some(Flow::QuitNow),
+            ModalThen::EditDraft(id) => self.edit_draft(id),
             ModalThen::Changed {
                 request,
                 action_id,
@@ -1856,12 +2000,114 @@ impl App {
 
     /// Sends a message to an agent or the orchestrator. Only a reply that reads the item takes it
     /// out of the inbox; anything else it is about stays until its agent acts.
-    fn message(&mut self, key: Option<Key>, message: ops::Message, ok: String) {
-        let (path, body) = (message.path(), message.body());
-        if let Some(k) = key.clone().filter(|_| message.mark_read) {
+    /// The message is kept until its Mac confirms it, so a failure never loses what was written.
+    fn message(&mut self, draft: unsent::Draft) {
+        if let Some(k) = draft.key.clone().filter(|_| draft.message.mark_read) {
             self.hide(k);
         }
-        self.op(key, path, body, ok);
+        let id = self.unsent.keep(draft);
+        self.action_sent();
+        self.send_draft(id);
+    }
+
+    fn send_draft(&mut self, id: u64) {
+        let Some(draft) = self.unsent.get(id) else { return };
+        let (path, body, ok) = (draft.message.path(), draft.message.body(), draft.ok.clone());
+        #[cfg(test)]
+        self.posted.borrow_mut().push((path.clone(), body.clone()));
+        let mac = self.remote_mac();
+        self.spawn(move |tx, target| {
+            let result = Client::for_target(target, Duration::from_secs(15))
+                .post(&path, &body)
+                .map(|v| crate::delivery::response_notice(&v, mac.as_deref()).unwrap_or(ok))
+                .map_err(|e| (crate::client::delivery(&e), format!("{e:#}")));
+            let _ = tx.send(Msg::MessageSent { id, result });
+        });
+    }
+
+    fn message_sent(&mut self, id: u64, result: Result<String, (Delivery, String)>) {
+        match result {
+            Ok(text) => {
+                let key = self.unsent.take(id).and_then(|draft| draft.key);
+                self.posted_ok(key, text);
+            }
+            Err((Delivery::Unsent, _)) if self.unsent.not_sent(id, now_millis()) => {}
+            Err((delivery, error)) => self.not_sent(id, delivery, error),
+        }
+    }
+
+    /// The message comes back as a draft, with the whole error, before anything else the user
+    /// is shown.
+    fn not_sent(&mut self, id: u64, delivery: Delivery, error: String) {
+        self.unsent.fail(id, unsent::Failure { unanswered: delivery == Delivery::Unanswered, error: error.clone() });
+        let Some(draft) = self.unsent.get(id) else { return };
+        let name = draft.name.clone();
+        if draft.message.mark_read {
+            self.show_again(draft.key.clone());
+        }
+        let title = if delivery == Delivery::Unanswered {
+            trf!("Your message to {name} may not have arrived", "Puede que tu mensaje a {name} no haya llegado")
+        } else {
+            trf!("Your message to {name} was not sent", "Tu mensaje a {name} no se ha enviado")
+        };
+        let kept = if delivery == Delivery::Unanswered {
+            tr!(
+                "Your text is kept. Check whether it arrived before sending it again.",
+                "Tu texto se ha guardado. Comprueba si llegó antes de enviarlo de nuevo."
+            )
+        } else {
+            tr!("Your text is kept: open it to send it again.", "Tu texto se ha guardado: ábrelo para enviarlo de nuevo.")
+        };
+        let modal = Modal {
+            title,
+            body: format!("{error}\n\n{kept}"),
+            button: tr!("Edit and send again", "Editar y reenviar").to_owned(),
+            cancel: Some(tr!("discard the message", "descartar el mensaje").to_owned()),
+            destructive: false,
+            then: ModalThen::EditDraft(id),
+        };
+        self.flash = None;
+        if self.typing() || self.modal.is_some() {
+            self.deferred_modal = Some(modal);
+        } else {
+            self.ask(modal);
+        }
+    }
+
+    /// Takes up what an earlier run left for this Mac: what never left goes out again on the next
+    /// tick, and a message that came back as a draft is shown again.
+    fn open_outbox(&mut self, home: &Path) {
+        self.unsent.open(home, self.mac_id(), now_millis());
+        self.show_unseen_draft();
+    }
+
+    fn show_unseen_draft(&mut self) {
+        let Some(id) = self.unsent.unseen() else { return };
+        let Some(failure) = self.unsent.get(id).and_then(|draft| draft.failed.clone()) else { return };
+        let delivery = if failure.unanswered { Delivery::Unanswered } else { Delivery::Answered(None) };
+        self.not_sent(id, delivery, failure.error);
+    }
+
+    fn edit_draft(&mut self, id: u64) {
+        let Some(draft) = self.unsent.take(id) else { return };
+        let mut message = draft.message;
+        let text = std::mem::take(&mut message.text);
+        message.attachments.clear();
+        self.composer = Some(Composer {
+            target: Target::Message { key: draft.key, message, name: draft.name, title: draft.title },
+            input: TextInput::with(&text),
+            chips: draft.chips,
+            form: None,
+        });
+        self.show_unseen_draft();
+    }
+
+    /// Esc on a modal: a message brought back as a draft is discarded with it.
+    pub(super) fn cancel_modal(&mut self) {
+        if let Some(Modal { then: ModalThen::EditDraft(id), .. }) = self.modal.take() {
+            self.unsent.take(id);
+            self.show_unseen_draft();
+        }
     }
 
     /// Loads a stored file once, by its content route.
@@ -1989,6 +2235,7 @@ impl App {
             self.card_view_asked = None;
         }
         self.load_selected_view();
+        self.ask_search();
         self.sync_open_views();
     }
 
@@ -1998,7 +2245,7 @@ impl App {
         {
             view_render::placeholders(view);
         }
-        if matches!(m, Msg::Posted { .. }) {
+        if matches!(m, Msg::Posted { .. } | Msg::MessageSent { .. }) {
             self.action_answered();
         }
         match m {
@@ -2019,29 +2266,19 @@ impl App {
                     }
                 }
                 self.loaded = true;
-                if self.offline {
+                if self.connection.is_unreachable() {
                     self.reread_failed_settings(|_| false);
                 }
-                self.connected = true;
-                self.offline = false;
+                self.mac_answered();
                 self.reconcile();
             }
-            Msg::ViewSection { section, result } => match result {
-                Ok(page) => {
-                    if let Some(rows) = page.sections.into_iter().find(|part| part.id == section) {
-                        self.section_pages.insert(section, rows);
-                        self.reconcile();
-                    }
-                }
-                Err(error) => self.fail(error),
-            },
+            Msg::ViewSection { section, key, result } => self.page_arrived(section, key, result),
             Msg::ViewHome(ticket, Err(error)) => {
                 if ticket < self.home_ticket {
                     return;
                 }
                 self.home_ticket = ticket;
-                self.connected = error.availability == crate::client::availability::Availability::Responding;
-                self.offline = !self.connected;
+                self.mac_failed(&error);
                 self.screen_view_asked = None;
                 if self.home_view.is_none() {
                     self.fail(format!("{:#}", error.error));
@@ -2066,25 +2303,13 @@ impl App {
                 if metrics::reads(&key) {
                     self.metrics_loaded(&key, Ok(&view));
                 }
-                if view.view == alondra_view_model::SETTLED_VIEW {
+                if key.starts_with("search?") {
+                    self.search_answered(&key, Ok(view));
+                } else if view.view == alondra_view_model::SETTLED_VIEW {
                     if self.selected_view_key().as_deref() == Some(&key) {
                         self.close_settled_card(&key, view);
                     }
                 } else if self.selected_view_key().as_deref() == Some(&key) {
-                    if key.starts_with("search") {
-                        if let Some(search) = self.search.as_mut() {
-                            let query = search.query();
-                            let sessions = view_render::rows(&view)
-                                .into_iter()
-                                .map(|(row, _)| row.id.clone())
-                                .collect();
-                            search.remote = Remote::Done {
-                                query,
-                                via: "Views".into(),
-                                sessions,
-                            };
-                        }
-                    }
                     self.card_view_asked = None;
                     self.view_data_epoch = Some(view.data_epoch.clone());
                     self.card_view = Some(view);
@@ -2104,20 +2329,18 @@ impl App {
                     self.metrics_loaded(&key, Err(&error));
                 }
                 self.settings_read_failed(&key, &error);
-                if self.card_view_asked.as_deref() == Some(&key) {
-                    if key.starts_with("search") {
-                        if let Some(search) = self.search.as_mut() {
-                            search.remote = Remote::Failed(error.clone());
-                        }
-                    }
+                if key.starts_with("search?") {
+                    self.search_answered(&key, Err(error));
+                } else if self.card_view_asked.as_deref() == Some(&key) {
                     self.card_view_asked = None;
+                    self.refused.remember(&key);
                     self.fail(error);
                 }
             }
             Msg::ViewFeed(Ok(feed)) => {
                 let pushed = feed.reset || !feed.stale.is_empty()
                     || self.view_status.as_ref().is_some_and(|status| status.version != feed.status.version);
-                if pushed || self.offline {
+                if pushed || self.connection.is_unreachable() {
                     self.reread_failed_settings(|key| feed.reset || feed.stale.iter().any(|stale| stale == key));
                 }
                 self.view_data_epoch = Some(feed.data_epoch);
@@ -2129,13 +2352,14 @@ impl App {
                     self.screen_view_asked = None;
                     self.load_screen_view();
                 }
-                self.connected = true;
-                self.offline = false;
+                if self.connection.is_unreachable() {
+                    self.refused.ask_all_again();
+                }
+                self.mac_answered();
                 if self.home_view.is_none() { self.load_screen_view(); }
             }
             Msg::ViewFeed(Err(error)) => {
-                self.connected = error.availability == crate::client::availability::Availability::Responding;
-                self.offline = !self.connected;
+                self.mac_failed(&error);
                 if self.view_status.is_none() {
                     self.fail(format!("{:#}", error.error));
                 }
@@ -2149,8 +2373,7 @@ impl App {
             Msg::SyncError(error) => self.fail(error),
             Msg::Opened(text) => self.flash(text),
             Msg::Offline => {
-                self.connected = false;
-                self.offline = true;
+                self.connection.lost(now_millis());
             }
             Msg::TaskActions {
                 task,
@@ -2200,16 +2423,9 @@ impl App {
                     }
                 }
             }
+            Msg::MessageSent { id, result } => self.message_sent(id, result),
             Msg::Posted { key, result } => match result {
-                Ok(text) => {
-                    if let Some(k) = key {
-                        self.reviews.remove(&k);
-                        if self.reader.as_ref().is_some_and(|reader| reader.key == k) {
-                            self.reader = None;
-                        }
-                    }
-                    self.flash(text);
-                }
+                Ok(text) => self.posted_ok(key, text),
                 Err(e) => {
                     self.fail(trf!(
                         "Not confirmed: {e}. Check before repeating.",
@@ -2299,11 +2515,11 @@ impl App {
         let outcome = match result {
             Ok(ViewActionReply::Outcome(outcome)) => outcome,
             Err(Delivery::Unsent | Delivery::Unanswered) => {
-                self.optimistic.failed(command, now_millis());
+                self.optimistic.failed(command);
                 return;
             }
             Err(Delivery::Running) => {
-                self.optimistic.running(command, now_millis());
+                self.optimistic.running(command);
                 return;
             }
             Err(Delivery::Unknown(reason)) => alondra_view_model::unknown_outcome(reason, crate::i18n::lang()),
@@ -2385,8 +2601,42 @@ impl App {
         }
     }
 
+    fn posted_ok(&mut self, key: Option<Key>, text: String) {
+        if let Some(k) = key {
+            self.reviews.remove(&k);
+            if self.reader.as_ref().is_some_and(|reader| reader.key == k) {
+                self.reader = None;
+            }
+        }
+        self.flash(text);
+    }
+
+    /// The Mac answered: whatever waited for it goes out again at once.
+    fn mac_answered(&mut self) {
+        self.connection.reached();
+        let now = now_millis();
+        self.unsent.wake(now);
+        self.optimistic.wake(now);
+    }
+
+    fn mac_failed(&mut self, failure: &crate::client::availability::ViewFailure) {
+        if failure.availability == crate::client::availability::Availability::Responding {
+            self.mac_answered();
+        } else {
+            self.connection.lost(now_millis());
+        }
+    }
+
+    /// Whether the user is told the Mac does not answer, which takes thirty seconds of silence.
+    pub fn offline_shown(&self) -> bool {
+        self.connection.notice_due(now_millis())
+    }
+
     /// Sends again what is due and brings back the cards whose answer is overdue.
     fn tick_answers(&mut self, now: i64) -> bool {
+        for id in self.unsent.due(now) {
+            self.send_draft(id);
+        }
         for request in self.optimistic.due(now) {
             self.post_action(request);
         }
@@ -2487,6 +2737,9 @@ impl App {
 
     /// The home view as the user sees it: cards whose action is in flight are not there.
     pub(super) fn shown_home(&self) -> Option<std::borrow::Cow<'_, ViewDocument>> {
+        if let Some(results) = self.search_list() {
+            return Some(std::borrow::Cow::Owned(results));
+        }
         let home = self.home_view.as_ref()?;
         let paged = |section: &alondra_view_model::Section| section.collapsed && section.items.is_empty()
             && self.open_sections.contains(&section.id) && self.section_pages.contains_key(&section.id);
@@ -2496,12 +2749,16 @@ impl App {
         }
         let mut shown = home.clone();
         view_render::lift_blocks(&mut shown.sections);
+        // Clearing ended work empties both of its groups, whichever header it was pressed from.
+        let cleared = ENDED_GROUPS.iter().any(|id| self.optimistic.hides(&Key(view_render::section_key(id))));
         for section in &mut shown.sections {
-            if paged(section) && let Some(page) = self.section_pages.get(&section.id) {
+            if paged(section) && let Some(Loaded { section: page, .. }) = self.section_pages.get(&section.id) {
                 section.items = page.items.clone();
                 section.more = page.more.clone();
             }
-            if self.optimistic.hides(&Key(view_render::section_key(&section.id))) {
+            if self.optimistic.hides(&Key(view_render::section_key(&section.id)))
+                || cleared && ENDED_GROUPS.contains(&section.id.as_str())
+            {
                 section.items.clear();
                 section.more = None;
                 section.actions.clear();
@@ -2521,6 +2778,21 @@ impl App {
         Some(std::borrow::Cow::Owned(shown))
     }
 
+    /// Once a direct Mac's late answer showed this computer's clock is off, the user is told how
+    /// far and how to fix it; the requests already go out sealed on the Mac's clock.
+    fn tell_clock_skew(&mut self) -> bool {
+        let MacTarget::Direct(connection) = &self.target else { return false };
+        let Some(skew) = connection.clock_skew() else { return false };
+        let notable = alondra_client_port::transport::NOTABLE_SKEW_MS;
+        if self.skew_told.is_some_and(|told| (told - skew).abs() < notable) {
+            return false;
+        }
+        let text = alondra_client_port::transport::skew_text(connection.name(), skew);
+        self.skew_told = Some(skew);
+        self.notice(text);
+        true
+    }
+
     fn on_timers(&mut self) -> bool {
         let now = now_millis();
         let mut dirty = false;
@@ -2533,12 +2805,16 @@ impl App {
             dirty = true;
         }
         dirty |= self.tick_answers(now);
+        let offline = self.offline_shown();
+        dirty |= std::mem::replace(&mut self.offline_drawn, offline) != offline;
+        dirty |= self.tell_clock_skew();
         if matches!(self.target, MacTarget::Local)
             && let Some(notice) = alondra_client_port::transport::transport().local_notice()
         {
             self.flash = Some(Flash { text: notice, kind: FlashKind::Success, at: now, ttl: NOTICE_MS });
             dirty = true;
         }
+        dirty |= self.pairing_shown.is_some() && self.pairing_armed_at(Instant::now()) != self.pairing_drawn_armed;
         let waiting = self.pairing.len();
         self.pairing.retain(|d| d.expires_at_ms > now);
         dirty |= self.pairing.len() != waiting;
@@ -2568,36 +2844,8 @@ impl App {
             }
         } else if let Some(c) = self.composer.as_mut() {
             c.input.insert_str(s);
-        } else if let Some(search) = self.search.as_mut().filter(|s| s.editing) {
-            search.input.insert_str(&md::one_line(s));
-            search.typed_at = now_millis();
-            search.remote = Remote::Pending;
-            self.update_search_view();
-        }
-    }
-
-    fn update_search_view(&mut self) {
-        let Some(query) = self.search.as_ref().map(Search::query) else {
-            return;
-        };
-        self.agent_idx = 0;
-        self.agent_sel = None;
-        let key = if query.is_empty() {
-            "search".to_owned()
         } else {
-            format!(
-                "search?{}",
-                url::form_urlencoded::Serializer::new(String::new())
-                    .append_pair("q", &query)
-                    .finish()
-            )
-        };
-        if let Some(current) = self.view_navigation.last_mut() {
-            *current = key;
-            self.card_view = None;
-            self.card_view_asked = None;
-            self.load_selected_view();
-            self.sync_open_views();
+            self.type_in_search(|input| input.insert_str(&md::one_line(s)));
         }
     }
 
@@ -2616,6 +2864,17 @@ impl App {
 
     fn on_key_pressed(&mut self, k: KeyEvent) -> Flow {
         self.pressed = k.code;
+        if let Some(text) = self.mouse.selected_text() {
+            self.mouse.clear();
+            match k.code {
+                KeyCode::Char('y') if k.modifiers.is_empty() => {
+                    self.copy_text(&text);
+                    return Flow::Go;
+                }
+                KeyCode::Esc => return Flow::Go,
+                _ => {}
+            }
+        }
         if k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c') {
             return Flow::Quit;
         }
@@ -2657,7 +2916,7 @@ impl App {
         if self.screen == Screen::Tasks
             && self.reader.is_none()
             && !self.schedules_open
-            && self.search.as_ref().is_some_and(|s| s.editing)
+            && self.search.is_some()
         {
             self.search_key(k);
             return Flow::Go;
@@ -2679,6 +2938,8 @@ impl App {
 
     fn show(&mut self, screen: Screen) {
         self.screen = screen;
+        self.search = None;
+        self.kept_detail = None;
         self.card_menu = None;
         self.elicitation = None;
         self.view_navigation.clear();
@@ -2941,7 +3202,7 @@ impl App {
                 key,
                 mut message,
                 name,
-                ..
+                title,
             } => {
                 message.text = text;
                 message.attachments = attachments;
@@ -2953,7 +3214,8 @@ impl App {
                 } else {
                     trf!("Sent to {name}", "Enviado a {name}")
                 };
-                self.message(key, message, ok);
+                let draft = unsent::Draft::new(key, message, name, title, c.chips.clone(), ok, now_millis());
+                self.message(draft);
             }
             Target::Form { .. } => {}
             Target::McpReturn { card, server, .. } => self.mcp_give_back(&card, &server, text),
@@ -3004,7 +3266,7 @@ impl App {
             &submit.data_epoch,
             &submit.action_id,
             None,
-            json!({"fields": fields}),
+            form.input(&text, &ids),
         );
         if let Err(error) = checked {
             self.composer = Some(c);
@@ -3025,7 +3287,8 @@ impl App {
             .filter(|view| self.selected_view_key().as_deref() == Some(view.key.as_str()))
             .cloned()
         {
-            let title = view.title.clone().unwrap_or_else(|| view.key.clone());
+            let title = view_render::typed_card(&view).map(|card| card.title.clone())
+                .or_else(|| view.title.clone()).unwrap_or_else(|| view.key.clone());
             let mut text = format!("# {title}");
             let mut parts = Vec::new();
             let mut read = Vec::new();
@@ -3034,7 +3297,7 @@ impl App {
                     match item {
                         alondra_view_model::Item::Markdown(markdown) => {
                             if !markdown.text.is_empty() {
-                                text.push_str(&format!("\n\n{}", markdown.text));
+                                text.push_str(&format!("\n\n{}", view_render::report_body(&markdown.text, &title)));
                             }
                         }
                         alondra_view_model::Item::ContentRef(content)
@@ -3048,15 +3311,19 @@ impl App {
                             });
                         }
                         alondra_view_model::Item::Card(card) => {
-                            text.push_str(&format!("\n\n## {}", card.title));
+                            if md::inline_text(&card.title) != md::inline_text(&title) {
+                                text.push_str(&format!("\n\n## {}", card.title));
+                            }
                             if let Some(why) = card.why.as_ref().filter(|why| !why.is_empty()) {
                                 text.push_str(&format!("\n\n{why}"));
                             }
                             for context in &card.context {
-                                text.push_str(&format!("\n\n{}", context.text));
+                                if context.text != card.title {
+                                    text.push_str(&format!("\n\n{}", context.text));
+                                }
                             }
                             if let Some(body) = &card.body {
-                                text.push_str(&format!("\n\n{}", body.text));
+                                text.push_str(&format!("\n\n{}", view_render::report_body(&body.text, &card.title)));
                             }
                             parts.extend(card.attachments.iter().map(Part::attachment));
                         }
@@ -3064,6 +3331,28 @@ impl App {
                         item @ (alondra_view_model::Item::SpecSheet(_) | alondra_view_model::Item::DecisionSheet(_)) => {
                             read.push(Part::Text(std::mem::take(&mut text)));
                             read.push(Part::Sheet(Box::new(item.clone())));
+                        }
+                        alondra_view_model::Item::Facts(facts) => {
+                            for fact in &facts.items {
+                                let separator = if fact.label.ends_with('.') { " " } else { ": " };
+                                text.push_str(&format!("\n\n{}{separator}{}", fact.label, fact.value));
+                            }
+                        }
+                        alondra_view_model::Item::Checks(checks) => {
+                            if let Some(summary) = &checks.summary {
+                                text.push_str(&format!("\n\n{}", summary.text));
+                            }
+                            for check in &checks.items {
+                                text.push_str(&format!("\n\n{} {}", view_render::check_state(check.state), check.name));
+                            }
+                        }
+                        alondra_view_model::Item::Timeline(timeline) => {
+                            for entry in &timeline.entries {
+                                text.push_str(&format!("\n\n{} — {}", view_render::format_time(&entry.at, alondra_view_model::TimeFormat::Absolute), entry.title));
+                                if let Some(body) = &entry.text {
+                                    text.push_str(&format!("\n\n{body}"));
+                                }
+                            }
                         }
                         _ => {}
                     }
@@ -3121,6 +3410,7 @@ impl App {
                 total: 0,
                 find: None,
                 picking: false,
+                copying: false,
                 show_from: None,
                 folds: BTreeSet::new(),
             });
@@ -3180,6 +3470,7 @@ impl App {
                 total: 0,
                 find: None,
                 picking: false,
+                copying: false,
                 show_from: None,
                 folds: BTreeSet::new(),
             });
@@ -3228,6 +3519,7 @@ impl App {
                 }
             }
         }
+        md::add_path_targets(&mut blocks);
         r.blocks = blocks;
         r.settle_cursor();
     }
@@ -3335,6 +3627,14 @@ impl App {
     }
 
     fn open_block(&mut self) {
+        self.pick_target_or(false);
+    }
+
+    fn copy_link(&mut self) {
+        self.pick_target_or(true);
+    }
+
+    fn pick_target_or(&mut self, copying: bool) {
         let Some(r) = self.reader.as_mut() else {
             return;
         };
@@ -3345,10 +3645,11 @@ impl App {
             [] => {}
             [target] => {
                 let target = target.clone();
-                self.open_target(&target);
+                self.use_target(&target, copying);
             }
             _ => {
                 r.picking = true;
+                r.copying = copying;
                 self.flash = None;
             }
         }
@@ -3359,6 +3660,7 @@ impl App {
             return;
         };
         r.picking = false;
+        let copying = r.copying;
         let KeyCode::Char(c @ '1'..='9') = key.code else {
             return;
         };
@@ -3368,11 +3670,142 @@ impl App {
             .and_then(|b| b.targets.get(c as usize - '1' as usize))
             .cloned();
         if let Some(target) = target {
-            self.open_target(&target);
+            self.use_target(&target, copying);
         }
     }
 
+    fn use_target(&mut self, target: &md::Target, copying: bool) {
+        if !copying {
+            self.open_target(target);
+            return;
+        }
+        let text = if target.stored().is_some() { target.label.clone() } else { target.url.clone() };
+        self.copy_text(&text);
+    }
+
+    /// The mouse: a drag selects text inside the panel where it began and copies it when it ends,
+    /// and the wheel scrolls the panel under the pointer.
+    fn on_mouse(&mut self, event: crossterm::event::MouseEvent) {
+        use crossterm::event::{MouseButton, MouseEventKind};
+        self.note_activity();
+        let (x, y) = (event.column, event.row);
+        match event.kind {
+            MouseEventKind::Down(MouseButton::Left) => self.mouse.down(x, y, now_millis()),
+            MouseEventKind::Drag(MouseButton::Left) => {
+                if let Some((zone, edge)) = self.mouse.drag(x, y) {
+                    self.scroll_zone(zone, if edge == selection::Edge::Above { -1 } else { 1 });
+                }
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                if let Some(text) = self.mouse.up() {
+                    self.copy_text(&text);
+                }
+            }
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                let delta = if event.kind == MouseEventKind::ScrollUp { -3 } else { 3 };
+                if let Some(zone) = self.mouse.region_at(x, y).map(|region| region.zone) {
+                    self.scroll_zone(zone, delta);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Scrolls the panel of a zone by lines; the list moves its selection instead.
+    fn scroll_zone(&mut self, zone: selection::Zone, lines: isize) {
+        match zone {
+            selection::Zone::Reader => {
+                if let Some(r) = self.reader.as_mut() {
+                    r.scroll_by(lines);
+                }
+            }
+            selection::Zone::Detail => {
+                let max = self.detail_view.total.saturating_sub(self.detail_view.h);
+                self.detail_scroll = self.detail_scroll.saturating_add_signed(lines).min(max);
+            }
+            selection::Zone::List => {
+                let motion = if lines < 0 { keys::Motion::Up } else { keys::Motion::Down };
+                self.inbox_cmd(Cmd::Move(motion));
+            }
+            selection::Zone::Help => {
+                let max = self.help_view.total.saturating_sub(self.help_view.h);
+                self.help_scroll = self.help_scroll.saturating_add_signed(lines).min(max);
+            }
+            selection::Zone::Comments => {}
+        }
+    }
+
+    fn copy_block(&mut self) {
+        let text = self.reader.as_ref().and_then(|r| r.blocks.get(r.cursor)).map(Block::source);
+        if let Some(text) = text {
+            self.copy_text(&text);
+        }
+    }
+
+    fn copy_reader(&mut self) {
+        let Some(r) = self.reader.as_ref() else { return };
+        let mut text = String::new();
+        let mut before: Option<&Block> = None;
+        for block in &r.blocks {
+            let source = block.source();
+            if source.is_empty() {
+                continue;
+            }
+            if before.is_some() {
+                text.push_str("\n\n");
+            }
+            text.push_str(&source);
+            before = Some(block);
+        }
+        self.copy_text(&text);
+    }
+
+    fn copy_card(&mut self) {
+        let text = self.current_view().and_then(view_render::detail_card).map(view_render::card_source);
+        if let Some(text) = text {
+            self.copy_text(&text);
+        }
+    }
+
+    fn copy_card_link(&mut self) {
+        let link = self.current_view().and_then(view_render::detail_card).and_then(view_render::card_link);
+        if let Some(link) = link {
+            self.copy_text(&link);
+        }
+    }
+
+    fn copy_text(&mut self, text: &str) {
+        if text.trim().is_empty() {
+            return;
+        }
+        if !clipboard::copy(text) {
+            self.fail(tr!(
+                "Could not copy: this terminal gives no access to the clipboard",
+                "No he podido copiar: este terminal no da acceso al portapapeles"
+            ));
+            return;
+        }
+        let what = md::truncate(&md::one_line(text), 40);
+        self.flash(trf!("Copied: {what}", "Copiado: {what}"));
+    }
+
     fn open_target(&mut self, target: &md::Target) {
+        self.use_stored_or_link(target, Opening::App);
+    }
+
+    fn preview_block(&mut self) {
+        let target = self
+            .reader
+            .as_ref()
+            .and_then(|r| r.blocks.get(r.cursor))
+            .and_then(|b| b.targets.iter().find(|t| t.stored().is_some()))
+            .cloned();
+        if let Some(target) = target {
+            self.use_stored_or_link(&target, Opening::QuickLook);
+        }
+    }
+
+    fn use_stored_or_link(&mut self, target: &md::Target, how: Opening) {
         let label = md::one_line(&target.label);
         if let Some(route) = target.stored() {
             let name = match crate::doc_images::stored_image(route) {
@@ -3382,7 +3815,7 @@ impl App {
             let route = route.to_owned();
             self.pending(trf!("Downloading “{label}”…", "Bajando «{label}»…"));
             self.spawn(move |tx, mac| {
-                let _ = tx.send(match open_stored(mac, &name, &route) {
+                let _ = tx.send(match open_stored(mac, &name, &route, how) {
                     Ok(()) => Msg::Opened(trf!("Opened “{label}”", "Abierto «{label}»")),
                     Err(e) => Msg::SyncError(trf!(
                         "Could not open {name}: {e}",
@@ -3390,6 +3823,8 @@ impl App {
                     )),
                 });
             });
+        } else if target.kind == md::TargetKind::Path {
+            self.open_path(&target.url);
         } else if target.openable() {
             open_with_mac(&target.url);
             self.flash(trf!("Opened “{label}”", "Abierto «{label}»"));
@@ -3404,6 +3839,31 @@ impl App {
                 "Only web and mail links open from a document: {url}",
                 "Desde un documento solo se abren enlaces web y de correo: {url}"
             ));
+        }
+    }
+
+    fn open_path(&mut self, path: &str) {
+        let label = md::one_line(path);
+        if !self.target.is_local() {
+            self.fail(trf!(
+                "{label} is on the Mac that runs Alondra, not on this one: copy it with Shift+L",
+                "{label} está en el Mac donde corre Alondra, no en este: cópiala con Shift+L"
+            ));
+            return;
+        }
+        match local_path(path) {
+            Ok(path) => {
+                open_with_mac(&path.to_string_lossy());
+                self.flash(trf!("Opened “{label}”", "Abierto «{label}»"));
+            }
+            Err(PathProblem::Missing) => self.fail(trf!(
+                "{label} does not exist on this Mac",
+                "{label} no existe en este Mac"
+            )),
+            Err(PathProblem::Runs) => self.fail(trf!(
+                "{label} is a program: it is not opened from a document",
+                "{label} es un programa: no se abre desde un documento"
+            )),
         }
     }
 
@@ -3567,43 +4027,6 @@ impl App {
                 .and_then(|reply| comments_delivered(&reply, ok));
             let _ = tx.send(Msg::Posted { key: Some(key), result });
         });
-    }
-
-    pub fn search_key(&mut self, k: KeyEvent) {
-        let Some(s) = self.search.as_mut() else {
-            return;
-        };
-        match k.code {
-            KeyCode::Esc => {
-                self.search = None;
-                if self
-                    .view_navigation
-                    .last()
-                    .is_some_and(|key| key.starts_with("search"))
-                {
-                    self.view_navigation.pop();
-                    self.card_view = None;
-                    self.card_view_asked = None;
-                    self.load_selected_view();
-                    self.sync_open_views();
-                }
-            }
-            KeyCode::Enter | KeyCode::Down | KeyCode::Up | KeyCode::Tab => {
-                s.editing = false;
-                if s.query().is_empty() {
-                    self.search = None;
-                }
-            }
-            _ => {
-                let before = s.query();
-                s.input.handle(k);
-                if s.query() != before {
-                    s.typed_at = now_millis();
-                    s.remote = Remote::Pending;
-                    self.update_search_view();
-                }
-            }
-        }
     }
 
 }

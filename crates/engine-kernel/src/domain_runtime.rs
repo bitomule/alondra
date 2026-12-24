@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Serialization boundary for the SQL domain and its authenticated producers.
 use crate::domain_store::IntoDomainError as _;
 use crate::locks::{Poisonable as _, PoisonableRw as _};
@@ -408,11 +409,13 @@ impl DomainRuntime {
         Ok(runtime)
     }
     /// Ends every wait the store keeps whose waits are over, such as one whose dependency a newer
-    /// release counts as landed: the task goes on, saved, and its node is told or it starts.
+    /// release counts as landed: the task goes on, saved, and its node is told or it starts. A task
+    /// whose work is merged ends too.
     fn review_waits(&self) -> Result<()> {
         let state = self.state()?;
         let ended = state.ended_waits();
-        if ended.is_empty() {
+        let merged = state.merged_work_candidates();
+        if ended.is_empty() && merged.is_empty() {
             return Ok(());
         }
         let envelope = CommandEnvelope {
@@ -422,14 +425,16 @@ impl DomainRuntime {
             expected_revision: 0,
             command: Command::ReviewWaits,
         };
-        let names = ended.iter().map(|task| task.0.as_str()).collect::<Vec<_>>().join(", ");
+        let names = ended.iter().chain(&merged).map(|task| task.0.as_str()).collect::<Vec<_>>().join(", ");
         match self.execute_as_system(envelope) {
             Ok(_) => {
-                log!("what {names} waited for is done: each goes on");
+                log!("reviewed the waits and the merged work of {names}");
                 Ok(())
             }
+            // Every task with merged work was already asked about or keeps waiting.
+            Err(StoreError::Domain(error)) if ended.is_empty() && error.code == "no_effect" => Ok(()),
             Err(StoreError::Domain(error)) => {
-                log!("could not end the waits of {names}: {}", error.message);
+                log!("could not review the waits of {names}: {}", error.message);
                 Ok(())
             }
             Err(error) => Err(error.into()),
@@ -482,6 +487,7 @@ impl DomainRuntime {
     /// between passes, then gives the disk the space.
     pub fn retain(&self, now: i64) -> Result<Retained, StoreError> {
         const PASS: usize = 256;
+        const SUMMARY_PASS: usize = 2_000;
         let mut retained = Retained::default();
         loop {
             let pass = self.store.lock_or_exit("the domain store").retain_evidence(PASS)?;
@@ -501,6 +507,14 @@ impl DomainRuntime {
             }
         }
         self.record_ended_tasks()?;
+        loop {
+            let pass = self.store.lock_or_exit("the domain store").summarize_ended_journals(now, SUMMARY_PASS)?;
+            retained.summarized.0 += pass.0;
+            retained.summarized.1 += pass.1;
+            if pass.0 == 0 {
+                break;
+            }
+        }
         let policies = self.store.lock_or_exit("the domain store").retention_policies();
         for policy in policies {
             let mut changed = 0;
@@ -513,40 +527,9 @@ impl DomainRuntime {
             }
             retained.tables.push((policy, changed));
         }
-        retained.compacted = self.compact_ended_tasks()?;
-        self.store.lock_or_exit("the domain store").reclaim_space(4096)?;
+        self.store.lock_or_exit("the domain store").ended_tasks_compacted().map_err(anyhow::Error::from)?;
+        while self.store.lock_or_exit("the domain store").reclaim_space(4096)? {}
         Ok(retained)
-    }
-    /// Compacts the cards of done and cancelled tasks, a batch per command, until none is left. A
-    /// refusal, such as a task reopened meanwhile, ends this pass: the next one tries again.
-    fn compact_ended_tasks(&self) -> Result<usize, StoreError> {
-        const BATCH: usize = 32;
-        let mut compacted = 0;
-        loop {
-            let state = self.state().map_err(StoreError::Storage)?;
-            let task_ids = state.compactable_tasks(BATCH);
-            if task_ids.is_empty() {
-                self.store.lock_or_exit("the domain store").ended_tasks_compacted().map_err(anyhow::Error::from)?;
-                return Ok(compacted);
-            }
-            let count = task_ids.len();
-            let envelope = CommandEnvelope {
-                protocol_version: PROTOCOL_VERSION,
-                data_epoch: state.data_epoch.clone(),
-                command_id: format!("compact-ended-tasks-{}", alondra_foundation::random_hex(8)).into(),
-                expected_revision: 0,
-                command: Command::CompactEndedTasks { task_ids },
-            };
-            match self.execute_as_system(envelope) {
-                Ok(outcome) if outcome.changed => compacted += count,
-                Ok(_) => return Ok(compacted),
-                Err(StoreError::Domain(error)) => {
-                    log!("could not compact the cards of ended tasks: {}", error.message);
-                    return Ok(compacted);
-                }
-                Err(error) => return Err(error),
-            }
-        }
     }
     /// Provider evidence, its normalization and the domain's decision commit in one transaction.
     /// Still under the writer lock, readers get the committed state and the change is notified;
@@ -1198,6 +1181,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::PresentResult { task_id, .. }
         | Command::PublishStackReadiness { task_id, .. }
         | Command::CompleteTask { task_id, .. }
+        | Command::AbsorbTask { task_id, .. }
         | Command::CancelTask { task_id, .. }
         | Command::AdoptOpenPr { task_id, .. }
         | Command::ClosePrOfCancelledTask { task_id, .. }
@@ -1210,6 +1194,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordOpenedPr { task_id, .. }
         | Command::AskToRegisterPr { task_id }
         | Command::ReleaseTaskWorktree { task_id, .. }
+        | Command::MoveTaskWorktree { task_id, .. }
         | Command::DeclarePostMergeWork { task_id, .. }
         | Command::RecordNodeEnd { task_id, .. }
         | Command::RecordTaskCleanup { task_id }
@@ -1219,7 +1204,16 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordClaudeHold { task_id, .. }
         | Command::RecordHostEnded { task_id, .. }
         | Command::RecordHostReleased { task_id, .. }
+        | Command::RecordCommandsStopped { task_id, .. }
+        | Command::RunCommands { task_id, .. }
+        | Command::RecordCommandStarted { task_id, .. }
+        | Command::RecordCommandEnded { task_id, .. }
         | Command::RecordHostRetaken { task_id, .. }
+        | Command::RecordUnappliedEvidence { task_id, .. }
+        | Command::RecordHostState { task_id, .. }
+        | Command::RecordOwnerEnded { task_id, .. }
+        | Command::RecordForceUnapplied { task_id, .. }
+        | Command::RecordProviderIdle { task_id, .. }
         | Command::RecordInterruptAccepted { task_id, .. }
         | Command::RecordDoubtfulHandoff { task_id, .. }
         | Command::ReconcileRecoveryCards { task_id }
@@ -1249,8 +1243,11 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RaiseStartProblem { task_id, .. }
         | Command::RecordTaskSelection { task_id, .. }
         | Command::DeferTaskMove { task_id, .. }
+        | Command::RecordFreshSession { task_id, .. }
+        | Command::RecordCancelledNewSession { task_id, .. }
         | Command::AbortTaskSelection { task_id, .. }
         | Command::RecordTaskStages { task_id, .. }
+        | Command::RecordRunModel { task_id, .. }
         | Command::BeginStageHandover { task_id, .. }
         | Command::StageHandoverFailed { task_id, .. }
         | Command::ProposeSpecs { task_id, .. }
@@ -1262,6 +1259,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::ProposeDecision { task_id, .. }
         | Command::ReadyForValidation { task_id, .. }
         | Command::RecordValidation { task_id, .. }
+        | Command::RecordValidations { task_id, .. }
         | Command::EndValidation { task_id, .. }
         | Command::RecordDeliveredValidation { task_id, .. }
         | Command::RecordCommitReading { task_id, .. }
@@ -1272,6 +1270,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         Command::PublishInformation { scope, .. }
         | Command::AskQuestion { scope, .. }
         | Command::AskQuestions { scope, .. }
+        | Command::AskJudgment { scope, .. }
         | Command::RequestAction { scope, .. }
         | Command::RaiseProblem { scope, .. } => match scope {
             Scope::Task { task_id } => Some(task_id.clone()),
@@ -1335,6 +1334,8 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::MoveNode { .. }
         | Command::RecordLastWords { .. }
         | Command::RecordDiskRoom { .. }
+        | Command::RecordTurnHolds { .. }
+        | Command::ReturnSlots { .. }
         | Command::AdvanceOrchestratorGeneration { .. }
         | Command::BindOrchestratorSession { .. }
         | Command::HoldHook { .. }

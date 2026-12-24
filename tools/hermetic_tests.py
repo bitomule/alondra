@@ -12,7 +12,7 @@ from pathlib import Path
 
 ALLOWLIST = "tools/uncacheable_tests.tsv"
 UNCACHEABLE_TAGS = {"external", "local", "no-cache", "no-remote", "no-remote-cache", "no-remote-exec"}
-SKIPPED_DIRS = {".git", ".claude", ".scratch", ".musts", "node_modules", "target", "dist", ".build"}
+SKIPPED_DIRS = {".git", ".claude", ".scratch", "node_modules", "target", "dist", ".build"}
 RULE = re.compile(r"^\[?\s*(\w+)\(\n(.*?)^\)", re.M | re.S)
 NAME = re.compile(r'^\s*name = "([^"]+)"', re.M)
 TAGS = re.compile(r"^\s*tags = \[(.*?)\]", re.M | re.S)

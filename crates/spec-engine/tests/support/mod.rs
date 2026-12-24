@@ -309,6 +309,12 @@ pub fn without_lines(mut spec: Spec) -> Spec {
     spec
 }
 
+/// `tree` with its `alondra.toml` declaring the ledger format `format`.
+pub fn in_format(mut tree: Tree, format: u8) -> Tree {
+    tree.edit("alondra.toml", "format = 1\n", &format!("format = {format}\n"));
+    tree
+}
+
 pub fn settings(decisions: bool, reference: bool) -> String {
     format!("format = 1\n\n[specs]\nenabled = true\n\n[decisions]\nenabled = {decisions}\n\n[reference]\nenabled = {reference}\n")
 }

@@ -29,7 +29,7 @@ public struct NoticeToast: View {
                 .id(notice.id)
             }
         }
-        .padding(.bottom, 92)
+        .padding(.bottom, store.notice == nil ? 0 : 8)
         .animation(.spring(duration: 0.45, bounce: 0.3), value: store.notice)
         .sensoryFeedback(.error, trigger: store.notice) { _, new in new?.failure == true }
     }
