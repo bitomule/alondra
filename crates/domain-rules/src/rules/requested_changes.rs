@@ -149,8 +149,13 @@ pub(crate) fn plan_requested_changes_refusal(domain: &DomainState, task_id: &Tas
 pub(crate) fn mark_orphans_of_the_proposal(domain: &mut DomainState, task_id: &TaskId) {
     let Some(task) = domain.tasks.get_mut(task_id) else { return };
     let Some(draft) = &task.specs.draft else { return };
-    let elements = specs::draft_elements(draft);
-    task.specs.requested.mark_orphans(|element| elements.contains(element));
+    match draft.check.probata.as_deref() {
+        Some(map) => task.specs.requested.mark_orphans(|element| map.holds(element)),
+        None => {
+            let elements = specs::draft_elements(draft);
+            task.specs.requested.mark_orphans(|element| elements.contains(element));
+        }
+    }
 }
 
 pub(crate) fn drop_requested_changes_of_ended_tasks(domain: &mut DomainState) {

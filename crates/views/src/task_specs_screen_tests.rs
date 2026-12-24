@@ -4,10 +4,11 @@ use super::*;
 use alondra_domain_model::specs::SpecDirs;
 use alondra_domain_model::{AmendmentState, Hold, InteractionId, SpecAmendment, SpecCheck, SpecDraft, SpecFiles, SpecLevel, SpecMode, TaskState};
 
-const OWNED: [(&str, &str); 6] = [
+const OWNED: [(&str, &str); 7] = [
     ("crates/views/src/specs.rs", include_str!("specs.rs")),
     ("crates/views/src/spec_map.rs", include_str!("spec_map.rs")),
     ("crates/views/src/spec_requests.rs", include_str!("spec_requests.rs")),
+    ("crates/views/src/probata_map.rs", include_str!("probata_map.rs")),
     ("crates/view-model/src/spec_map.rs", include_str!("../../view-model/src/spec_map.rs")),
     ("crates/cli-tui/src/tui/spec_map.rs", include_str!("../../cli-tui/src/tui/spec_map.rs")),
     ("crates/cli-tui/src/tui/spec_editor.rs", include_str!("../../cli-tui/src/tui/spec_editor.rs")),

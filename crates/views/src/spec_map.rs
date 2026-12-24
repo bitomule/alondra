@@ -191,6 +191,18 @@ fn flowchart(edges: &[(String, String)], boxes: &BTreeSet<String>) -> String {
     lines.join("\n")
 }
 
+pub(super) fn level_options(current: Option<SpecLevel>, lang: Lang) -> Vec<ActionOption> {
+    SpecLevel::ALL.into_iter().map(|level| ActionOption {
+        id: level.as_str().into(),
+        label: level_name(level, lang).into(),
+        description: Some(if Some(level) == current { format!("{} · {}", t!(lang, "Current", "Actual"), level_detail(level, lang)) } else { level_detail(level, lang).into() }),
+        style: Style::Plain,
+        input: super::Input::None,
+        key: None,
+        link: None,
+    }).collect()
+}
+
 fn level_name(level: SpecLevel, lang: Lang) -> &'static str {
     match level {
         SpecLevel::None => t!(lang, "None", "Ninguno"),
@@ -571,6 +583,7 @@ impl Builder<'_, '_> {
             kind: lane.kind,
             label: lane.label.clone(),
             steps: lane.steps.iter().map(|step| MapStep { text: step.text.clone(), mark: step.mark.as_ref().map(symbol_mark), table: step.table.clone() }).collect(),
+            before: None,
         }).collect() });
         if let Some(examples) = &scenario.examples {
             let mut rows = examples.rows.iter().map(|row| format!("| {} |", row.join(" | ")));
@@ -659,15 +672,7 @@ impl Builder<'_, '_> {
         let lang = self.lang;
         let Some(mut action) = self.action(edit, "level", t!(lang, "Change the level", "Cambiar el nivel"), "N", Style::Secondary) else { return vec![] };
         action.presentation = Presentation::Menu;
-        action.options = SpecLevel::ALL.into_iter().map(|level| ActionOption {
-            id: level.as_str().into(),
-            label: level_name(level, lang).into(),
-            description: Some(if Some(level) == self.origin.level { format!("{} · {}", t!(lang, "Current", "Actual"), level_detail(level, lang)) } else { level_detail(level, lang).into() }),
-            style: Style::Plain,
-            input: super::Input::None,
-            key: None,
-            link: None,
-        }).collect();
+        action.options = level_options(self.origin.level, lang);
         vec![action]
     }
 

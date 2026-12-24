@@ -4,11 +4,13 @@
 //! user's approval. Both read what the branch committed, from git's objects, never a file put on
 //! the disk. The rules are the domain's; this only hands it the files.
 use alondra_engine_ports::Runtime;
-use alondra_domain_model::specs::{self, KeptImages, Overlay, SpecCheck, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
+use alondra_domain_model::specs::{self, KeptImages, Overlay, SpecCheck, SpecContent, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
 use alondra_engine_ports::spec_reading::{commits_of_prs, of_own_repository, ApprovedFiles};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use alondra_domain_model::spec_summary::{SpecSummary, SummaryBlock};
+use alondra_engine_ports::probata_reading::{ProbataMapAsk, ProbataOver};
+use alondra_domain_model::{ProbataAsset, ProbataFile, ProbataMap};
 use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DeliveredTree, DeliveryTarget, DomainState, PrState, PullRequest, Task, TaskId};
 
 fn unreadable(error: impl std::fmt::Display) -> DomainError {
@@ -44,6 +46,84 @@ pub(crate) fn read_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state
         }
     }
     Ok(check)
+}
+
+/// What the map of a proposal marks its items against.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Compared {
+    /// The commit where the task's branch left its base: a plan.
+    WithTheBase,
+    /// The specs the user had approved for the task: a change to them.
+    WithTheApproved,
+}
+
+/// `check` with what Probata reads of the components `changes` touch, in a project it reads.
+// implements: task-flow
+pub(crate) fn with_probata_map(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task: &TaskId, changes: &SpecFiles, compared: Compared, mut check: SpecCheck) -> Result<SpecCheck, DomainError> {
+    if !check.dirs.probata || check.mode == SpecMode::Off || !check.problems.is_empty() {
+        return Ok(check);
+    }
+    let Some(root) = port.own(state, task) else { return Ok(check) };
+    let head = port.head_commit(&root).map_err(unreadable)?;
+    let base = port.base_commit(&root, &head).map_err(unreadable)?;
+    let approved = match state.tasks.get(task).and_then(|task| Some((task, task.specs.approved.as_ref()?))) {
+        Some((approving, approved)) => {
+            let files = port.head(&root).map_err(unreadable)?;
+            approved.over(&*files, &commits_of_prs(port, state, approving, &root, |pr| pr == PrState::Merged), images)
+        }
+        None => SpecFiles::new(),
+    };
+    let mut proposed = approved.clone();
+    proposed.extend(changes.iter().map(|(path, content)| (path.clone(), content.clone())));
+    let against_base = ProbataMapAsk { head: head.clone(), proposed: texts_of(&proposed), base: base.clone(), base_over: vec![], states: false };
+    let joined = read_map(port, images, &root, &against_base, &proposed, changes)?;
+    if compared == Compared::WithTheApproved {
+        let against_approved = ProbataMapAsk { base: head, base_over: texts_of(&approved), ..against_base };
+        check.probata = Some(Box::new(read_map(port, images, &root, &against_approved, &proposed, changes)?));
+        check.probata_joined = Some(Box::new(joined));
+    } else {
+        check.probata = Some(Box::new(joined));
+    }
+    Ok(check)
+}
+
+fn texts_of(files: &SpecFiles) -> ProbataOver {
+    files.iter().filter_map(|(path, content)| match content {
+        Some(SpecContent::Text(text)) => Some((path.clone(), Some(text.clone()))),
+        Some(SpecContent::Mockup(_)) => None,
+        None => Some((path.clone(), None)),
+    }).collect()
+}
+
+/// Reads the map `ask` names and keeps its diagrams and mockups: the ones `proposed` adds are
+/// already kept, and `changed` are the files of the change itself.
+pub(crate) fn read_map(port: &dyn SpecWorktrees, images: &dyn KeptImages, root: &std::path::Path, ask: &ProbataMapAsk, proposed: &SpecFiles, changed: &SpecFiles) -> Result<ProbataMap, DomainError> {
+    let read = port.probata_map(root, ask).map_err(unreadable)?;
+    let mut assets: std::collections::BTreeMap<String, SpecContent> = read.assets.into_iter().filter_map(|(path, bytes)| {
+        let bytes = bytes?;
+        let content = match path.ends_with(".mmd") {
+            true => SpecContent::Text(String::from_utf8(bytes).ok()?),
+            false => SpecContent::Mockup(images.keep(&bytes)?),
+        };
+        Some((path, content))
+    }).collect();
+    let mut files = read.files;
+    for (path, content) in proposed {
+        if let Some(mockup @ SpecContent::Mockup(_)) = content {
+            assets.insert(path.clone(), mockup.clone());
+            if changed.contains_key(path) && !files.iter().any(|file| &file.path == path) {
+                files.push(ProbataFile { path: path.clone(), text: None, before: None });
+            }
+        }
+    }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(ProbataMap {
+        views: read.views,
+        graph: read.graph,
+        assets: assets.into_iter().map(|(path, content)| ProbataAsset { path, content }).collect(),
+        files,
+        commit: ask.states.then(|| ask.head.clone()),
+    })
 }
 
 /// Keeps the mockup of each file of a change: from the worktree file its `source` names for an
@@ -117,16 +197,21 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
         Command::ReviseSpecs { task_id, files, .. } => keep_mockups(domain, &state, task_id, files, false)?,
         _ => {}
     }
+    let mapped = |task_id: &TaskId, changes: &SpecFiles, compared| -> Result<SpecCheck, DomainError> {
+        let check = read(domain, &state, task_id, changes)?;
+        let Some(port) = domain.ports().spec_worktrees() else { return Ok(check) };
+        with_probata_map(&*port, &HomeImages::new(domain.home()), &state, task_id, changes, compared, check)
+    };
     match command {
         Command::ProposeSpecs { task_id, level, files, check } | Command::ReviseSpecs { task_id, level, files, check, .. } => {
             *check = match specs::proposal(*level, files) {
-                Ok(changes) => read(domain, &state, task_id, &changes)?,
+                Ok(changes) => mapped(task_id, &changes, Compared::WithTheBase)?,
                 Err(_) => SpecCheck::default(),
             };
         }
         Command::ProposeAmendment { task_id, files, check, .. } => {
             *check = match specs::proposal(SpecLevel::Light, files) {
-                Ok(changes) => read(domain, &state, task_id, &changes)?,
+                Ok(changes) => mapped(task_id, &changes, Compared::WithTheApproved)?,
                 Err(_) => SpecCheck::default(),
             };
         }

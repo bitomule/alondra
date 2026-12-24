@@ -273,7 +273,7 @@ fn delivered_specs_fixture(state: &mut DomainState) {
         source: None, base: None, parts: BTreeMap::new(), base_parts: BTreeMap::new(), decisions: BTreeMap::new(),
     };
     state.tasks.get_mut(&task_id).expect("the delivery's task").validation.delivered.push(DeliveredValidation {
-        delivery, head: "0123456789abcdef0123456789abcdef01234567".into(), specs: vec![spec], suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+        delivery, head: "0123456789abcdef0123456789abcdef01234567".into(), specs: vec![spec], suites: vec![], outside: vec![], ignored: 0, sections: vec![], probata: None,
     });
 }
 

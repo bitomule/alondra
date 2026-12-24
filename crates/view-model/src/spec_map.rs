@@ -53,6 +53,8 @@ pub enum MapKind {
     Scenario,
     Decision,
     Reference,
+    /// A changed spec file read whole.
+    File,
     #[serde(other)]
     Other,
 }
@@ -121,6 +123,17 @@ pub struct MapLane {
     pub kind: SheetLaneKind,
     pub label: String,
     pub steps: Vec<MapStep>,
+    /// What the lane held before, when the change altered it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<MapBefore>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MapBefore {
+    /// «Before» and «Now», which head the old steps and the ones of the lane.
+    pub label: String,
+    pub now: String,
+    pub steps: Vec<MapStep>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -135,6 +148,8 @@ pub enum MapBlock {
     Mockup { part: SheetPart },
     Lines { #[serde(default, skip_serializing_if = "Option::is_none")] label: Option<String>, lines: Vec<MapLine> },
     Steps { lanes: Vec<MapLane> },
+    /// A table, its first row the columns.
+    Table { label: String, rows: Vec<Vec<String>> },
     Result { result: SheetResult },
     /// A change the user asked of the agent on this node, waiting to be sent.
     Requested { label: String, text: String, #[serde(default, skip_serializing_if = "std::ops::Not::not")] orphaned: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] actions: Vec<Action> },
