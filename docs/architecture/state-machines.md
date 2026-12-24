@@ -5466,7 +5466,7 @@ machine = "M-SERVER-D7"
 [[file]]
 name = "launch-options.json"
 writer = "crates/daemon-engine-model/src/launch.rs"
-readers = ["crates/cli-report/src/report/collect.rs"]
+readers = ["crates/cli-report/src/report/collect.rs", "crates/engine-sdk/src/ended_hosts.rs"]
 machine = "M-ENGINE-7"
 [[file]]
 name = "live-activity.json"
