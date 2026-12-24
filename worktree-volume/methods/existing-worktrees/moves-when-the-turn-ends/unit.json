@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9b65071bbe42ade54b35b877b0976572",
+      "fingerprint": "b285f0baffabf7c065ad57a021fe4442",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/cli/src/doctor/checks.rs",
-          "digest": "d8a8ea067a6f6608c0e4d186b4ac9959"
+          "digest": "2854e9d629046531df607a3581ab049a"
         },
         {
           "role": "implementation",
@@ -24,22 +24,22 @@
         {
           "role": "implementation",
           "id": "crates/cli/src/doctor/wizard.rs",
-          "digest": "c13abb77ef1044c40149ecfc934e20bf"
+          "digest": "91b62cc45a6943b554060944b46e0c41"
         },
         {
           "role": "implementation",
           "id": "crates/cli/src/doctor/worktrees.rs",
-          "digest": "fcff90b13a49e7e46271cff216f09001"
+          "digest": "733ec265886cc29724cdeba51754a1d7"
         },
         {
           "role": "implementation",
           "id": "crates/client-port/src/report.rs",
-          "digest": "d1a4a94450b6ef3d43d9563cfe7607ca"
+          "digest": "61b3996073c1108be0f9b9de55575274"
         },
         {
           "role": "implementation",
           "id": "crates/core/src/lib.rs",
-          "digest": "3becd5afa99feef90fdf519134e53e19"
+          "digest": "8d3d47104036c8244bb8aaeb85e9b577"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/worktrees.rs",
-          "digest": "37e52d2dd0090f82916803b332731fbe"
+          "digest": "4ea0a80f09115b77b8210db75b621a2f"
         },
         {
           "role": "implementation",
@@ -197,6 +197,11 @@
           "digest": "9b1e7acf5459193ac94c595abb6d0a58"
         }
       ]
+    },
+    {
+      "fingerprint": "9b65071bbe42ade54b35b877b0976572",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8ac094db4b7b65cab958ab2c212ad43b",
