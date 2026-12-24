@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "899ddb2d6ee45891ef93b13f05089b04",
+      "fingerprint": "37182d69817ef200076255421019b98b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -20,6 +20,11 @@
           "role": "implementation",
           "id": "tools/state_inventory.py",
           "digest": "8320f46e842c4eabb2349f2f6e232708"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/state_inventory_exempt.tsv",
+          "digest": "37f8883d0250a3b0892abb10a7d653d3"
         },
         {
           "role": "meaning",
@@ -42,6 +47,11 @@
           "digest": "74a30586f8b3d11b666aa93bf5aa059b"
         }
       ]
+    },
+    {
+      "fingerprint": "899ddb2d6ee45891ef93b13f05089b04",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c99d7607f95cf024492eff187476995e",
@@ -350,11 +360,6 @@
     },
     {
       "fingerprint": "26761203a24f19189c3effb2a5040ff2",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "78137dcb89fa50b18678ebf30ea652b3",
       "verdict": "met",
       "evidence": []
     }
