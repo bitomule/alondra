@@ -1094,13 +1094,47 @@ impl DomainState {
         }
         Ok(())
     }
-    /// A delivery of a PR carries every open PR of its task.
+    /// A delivery of a PR carries every open PR of its task. One that names each of its PRs by its
+    /// commit leaves out the open ones stacked above them.
     pub fn with_open_prs(&self, task: &TaskId, targets: &[DeliveryTarget]) -> Vec<DeliveryTarget> {
+        let names_each = targets.iter().all(|target| !matches!(target, DeliveryTarget::PullRequest { head, .. } if head.is_empty()));
+        let left_out = if names_each { self.stacked_above(task, &self.with_current_heads(targets)) } else { BTreeSet::new() };
+        self.carrying_open_prs(task, targets, &left_out)
+    }
+    /// The delivery Alondra makes for the node: every open PR of the task, whatever `targets` names.
+    pub fn with_every_open_pr(&self, task: &TaskId, targets: &[DeliveryTarget]) -> Vec<DeliveryTarget> {
+        self.carrying_open_prs(task, targets, &BTreeSet::new())
+    }
+    /// The open PRs of `task` stacked above the ones `targets` carries, each through the branch it
+    /// targets, that none of these needs below it.
+    pub fn stacked_above(&self, task: &TaskId, targets: &[DeliveryTarget]) -> BTreeSet<PrId> {
+        let Some(t) = self.tasks.get(task) else { return BTreeSet::new() };
+        let prs: Vec<&PullRequest> = self.task_prs(t).collect();
+        let on = |above: &PullRequest, below: &PullRequest| above.id != below.id && below.branch.as_deref() == Some(above.base.as_str())
+            && above.host == below.host && normalize_pr_repository(&above.repository) == normalize_pr_repository(&below.repository);
+        let carried: BTreeSet<PrId> = targets.iter().filter_map(|t| match t { DeliveryTarget::PullRequest { pr_id, .. } => Some(pr_id.clone()), _ => None }).collect();
+        let reached = |next: &dyn Fn(&PullRequest, &PullRequest) -> bool| {
+            let mut reached = carried.clone();
+            while let Some(pr) = prs.iter().find(|pr| !reached.contains(&pr.id) && prs.iter().any(|from| reached.contains(&from.id) && next(pr, from))) {
+                reached.insert(pr.id.clone());
+            }
+            reached
+        };
+        let (above, below) = (reached(&|pr, from| on(pr, from)), reached(&|pr, from| on(from, pr)));
+        prs.iter().filter(|pr| pr.state == PrState::Open && above.contains(&pr.id) && !below.contains(&pr.id)).map(|pr| pr.id.clone()).collect()
+    }
+    /// The open PRs of `task` a delivery of `targets` leaves for a later one. A delivery without a
+    /// PR leaves none.
+    pub fn left_out_prs(&self, task: &TaskId, targets: &[DeliveryTarget]) -> BTreeSet<PrId> {
+        let all = self.with_open_prs(task, targets);
+        self.stacked_above(task, &all)
+    }
+    fn carrying_open_prs(&self, task: &TaskId, targets: &[DeliveryTarget], left_out: &BTreeSet<PrId>) -> Vec<DeliveryTarget> {
         let mut all = self.with_current_heads(targets);
         let carried = |all: &[DeliveryTarget], pr: &PullRequest| all.iter().any(|t| matches!(t, DeliveryTarget::PullRequest { pr_id, .. } if *pr_id == pr.id));
         if let (true, Some(t)) = (all.iter().any(|t| matches!(t, DeliveryTarget::PullRequest { .. })), self.tasks.get(task)) {
             for pr in self.open_prs(t) {
-                if !carried(&all, pr) {
+                if !carried(&all, pr) && !left_out.contains(&pr.id) {
                     all.push(DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: pr.head.clone() });
                 }
             }

@@ -97,17 +97,9 @@ pub(crate) fn opened_pr_unread(pr: &OpenedPr) -> String {
 pub(crate) fn opened_pr_after_delivery(repository: &str, number: u64) -> String {
     format!("{repository}#{number} is now part of this task. Your last delivery does not carry it: present the final result again with targets [{{\"kind\":\"pull_request\"}}], which takes every open PR of the task.")
 }
-/// The PRs of the Task's final delivery still open: neither merged nor closed.
-pub(crate) fn unmerged_targets(domain: &DomainState, task: &TaskId) -> usize {
-    let Some(InteractionPayload::Delivery { targets, .. }) = domain.tasks.get(task)
-        .and_then(|t| t.final_presentation.as_ref())
-        .and_then(|p| domain.interactions.get(p))
-        .map(|p| &p.payload)
-    else {
-        return 0;
-    };
-    targets.iter().filter(|t| matches!(t, DeliveryTarget::PullRequest { pr_id, .. }
-        if domain.pull_requests.get(pr_id).is_some_and(|pr| pr.is_tracked() && pr.state == PrState::Open))).count()
+/// The PRs of the Task still open, whether a delivery carried them or not.
+pub(crate) fn prs_left_to_merge(domain: &DomainState, task: &TaskId) -> usize {
+    domain.tasks.get(task).map_or(0, |t| domain.open_prs(t).count())
 }
 pub(crate) fn no_cancelled_dependency(domain: &DomainState, dependencies: &BTreeSet<TaskId>) -> Result<()> {
     match dependencies.iter().find(|d| domain.tasks.get(*d).is_some_and(Task::cancelled)) {
@@ -219,9 +211,10 @@ pub(crate) fn checklist_marks_cover_the_plan(domain: &DomainState, task_id: &Tas
         DeliveryTarget::PullRequest { pr_id, .. } => domain.pull_requests.get(pr_id).is_some_and(|pr| pr.task_id == *task_id && pr.state == PrState::Open),
         _ => false,
     });
-    if !missing.is_empty() && !after_merge {
+    let later_prs = !domain.left_out_prs(task_id, targets).is_empty();
+    if !missing.is_empty() && !after_merge && !later_prs {
         return refuse("checklist_incomplete", "checklist", &format!(
-            "the approved plan has {} points and these are not marked done: {}. Finish them and add each to checklist with its evidence ({kinds}). For work that follows an open PR's merge, declare post_merge_work with reason first, then present that PR with only the completed points in checklist; omitted points remain pending. After the merge, present every point with evidence before ending post_merge_work or calling cleanup_done. If a point no longer applies, send a revised plan with ExitPlanMode; once the user approves it, it replaces this checklist",
+            "the approved plan has {} points and these are not marked done: {}. Finish them and add each to checklist with its evidence ({kinds}). For work that follows an open PR's merge, declare post_merge_work with reason first, then present that PR with only the completed points in checklist; omitted points remain pending. To deliver only the lower pull requests of a stack, name them by their commit in targets: the points left to the ones above remain pending too. After the merge, present every point with evidence before ending post_merge_work or calling cleanup_done. If a point no longer applies, send a revised plan with ExitPlanMode; once the user approves it, it replaces this checklist",
             plan.items.len(), missing.join(", ")));
     }
     Ok(())
@@ -3431,9 +3424,9 @@ pub(crate) fn apply(
             id(&pr_id.0)?;
             if let Some(task) = domain.tasks.get(task_id).filter(|task| task.gated()) {
                 let expected = domain.expected_bases(task);
-                if !expected.is_empty() && !expected.contains(base) {
+                if !expected.is_empty() && !expected.contains(base) && !domain.on_own_stack(task, &normalize_pr_host(host), repository, base) {
                     return refuse("pr_base_unexpected", "base", &format!(
-                        "A task in stages delivers to {}: open the pull request against it", expected.join(" or ")));
+                        "A task in stages delivers to {}: open the pull request against one of them", bases_text(&expected)));
                 }
             }
             if !alondra_core::id::valid(&pr_id.0) {
@@ -3692,8 +3685,9 @@ pub(crate) fn apply(
                     .map(|i| i.id.0.clone()).collect::<Vec<_>>().join(", ");
                 return refuse("blocking_open", "is_final", &format!("Card {open} still waits on the user: wait for its answer or withdraw it before the final delivery"));
             }
+            let left_out = domain.left_out_prs(task_id, targets);
             let missing: Vec<&PullRequest> = domain.open_prs(task)
-                .filter(|pr| !targets.iter().any(|t| matches!(t, DeliveryTarget::PullRequest { pr_id, .. } if *pr_id == pr.id)))
+                .filter(|pr| !left_out.contains(&pr.id) && !targets.iter().any(|t| matches!(t, DeliveryTarget::PullRequest { pr_id, .. } if *pr_id == pr.id)))
                 .collect();
             if !missing.is_empty() {
                 return refuse("pr_missing", "targets", &prs_missing_from_delivery(&missing));
@@ -4018,8 +4012,11 @@ pub(crate) fn apply(
             }
             // A merge that finishes the Task is told by the cleanup request alone.
             let closing = domain.task(&task).is_ok_and(|t| domain.finished(t) && domain.wraps_up(t));
+            if newly_closed && !discarded && domain.active(&task).is_ok() {
+                end_round_of_closed_pr(domain, &task, pr_id, lifecycles)?;
+            }
             if (newly_merged || newly_closed) && !discarded && domain.active(&task).is_ok() && !closing {
-                let left = unmerged_targets(domain, &task);
+                let left = prs_left_to_merge(domain, &task);
                 let notice = if newly_merged { merged_notice(number, left) } else { closed_notice(number, left) };
                 notify(domain, &task, None, &notice, effects)?;
             }

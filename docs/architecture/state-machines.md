@@ -1218,7 +1218,10 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   than approved, where every approved text file is compared by lines (`crates/domain-model/src/specs.rs::drift_by_lines`):
   Alondra merges what the file held on the base branch before the proposal, what the user approved
   and what the base branch holds now, and the delivered file must be that result; a mockup is
-  compared by its bytes; `spec_settings_unreadable` when the settings cannot be read
+  compared by its bytes; an approved file held exactly as its base has it is refused, as missing, only while
+  `crates/engine-ports/src/spec_reading.rs::ApprovedFiles::owed` says so (the change still applies, no
+  pull request of the task carries it, and the task did not end them all with one merged); a worktree at a
+  pull request the delivery leaves out is not read; `spec_settings_unreadable` when the settings cannot be read
   (`crates/daemon-server/src/spec_checks.rs::delivery_refusal` reads each worktree and
   `crates/domain-model/src/delivery_validation.rs::specs_delivery_refusal` decides). This check runs
   before the domain's guard, so while a decision about the specs waits (`Task::spec_change_open`)
@@ -1297,7 +1300,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   reported for the pull request and the repository's default branch. Git reads them with replacement
   objects, grafts and the cached commit graph ignored. Facts only, recorded by the system command `RecordCommitReading`
   (full commit shas, bounded; the latest reading of a commit wins, at most 16 kept). The daemon reads
-  the commit of every open pull request of the task and its worktree's HEAD before each final
+  the commit of every open pull request the delivery carries and its worktree's HEAD before each final
   `PresentResult` (`crates/daemon-server/src/validation_checks.rs::read_delivery`, within the delivery
   review's git limit; when the limit passes the read keeps running and keeps the files it read in memory, so the refusal `worktree_check_timed_out` says to send the same call again, which finds most of it read); the GitHub loop reads the commits of a held
   delivery (`crates/engine-github/src/domain_github.rs::read_held`). A commit of a project whose specs Probata reads is
@@ -1306,7 +1309,8 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   recorded or shared since is seen; each call that reading makes to the remote is bounded
   (`crates/system/src/probata_reading.rs::LEDGER_FETCH_LIMIT`), and a ledger origin did not give keeps the delivery
   held for the next round, as an unread commit does. Every open pull request of the task is
-  read; a pull request of another repository is read in the task's worktree of that repository
+  read, except those stacked above the ones a final `PresentResult` names by their commit
+  (`crates/domain-model/src/checks.rs::left_out_prs`); a pull request of another repository is read in the task's worktree of that repository
   (`crates/engine-ports/src/spec_reading.rs::root_of`) and its reading names that repository. A node's
   delivery is refused when the task has no such worktree (`pr_repository_unreadable`) or Alondra cannot
   read a commit (`worktree_unreadable`). A node names a worktree of another repository it made itself
@@ -1331,13 +1335,14 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   `validation_unread` (a commit without a reading, also for a task that is not gated once its readings or a round show it works in a project with specs: Alondra reads the commit before it delivers it);
   `validation_unread` also for a pull request's reading without `tip` or read for a base branch
   other than the pull request's current one; `pr_base_unexpected` (a pull request of a task in
-  stages targets neither the default branch nor the branch of the task it is stacked on, also
+  stages targets neither the default branch, nor the branch of the task it is stacked on, nor that of
+  another open or merged pull request of its own in the same repository, also
   refused by `RegisterPr` once the default branch is known); a pull request whose base changes
   withdraws the delivery and invalidates its merge authorization like a new head, and
   `ClaimMergeAuthorization` asks the same guard again before a merge; `commit_on_base` (a pull
   request's commit is its own base: already on the base branch); `specs_differ` (a delivered
   commit holds spec files otherwise than its base or the user approved them, turning specs off
-  included); `files_without_spec` (a delivered commit changes files no boundary names and no `ignore`
+  included, each named with its pull request, or no pull request of the task carries an approved one); `files_without_spec` (a delivered commit changes files no boundary names and no `ignore`
   pattern matches, in every task of a project with specs); `validation_required` also for a task
   that is not gated (no stages, no approved specs) when the reading of its pull request's commit,
   made as a project with specs, lists anything the engine finds not validated: it is what the
@@ -1686,7 +1691,7 @@ truth = ["sqlite:merge_authorizations", "sqlite:stack_readiness", "sqlite:delive
 
 | From | Event [guard] | To / effect |
 |---|---|---|
-| no delivery | `PresentResult{is_final}` [node assigned; all open PRs included; no separate questions; checklist covered] | current; `hand_back` of the previous one; `invalidate` |
+| no delivery | `PresentResult{is_final}` [node assigned; all open PRs included, except those stacked above the ones named by their commit; no separate questions; checklist covered] | current; `hand_back` of the previous one; `invalidate` |
 | current | `AcceptDelivery` [user; same targets; no plan; not blocked; every PR authorizable; no pending message] | accepted + authorizations `accept-<rev>-<pr>` |
 | current (with plan) | `DecideProposedPlan{Implement}` [same; not accepted; request `implement-<id>` does not exist] | accepted + `Request implement-<id>` + `request_plans` + `NotifyOrchestrator` |
 | current/accepted | `SubmitFeedback` [user; current targets; not (closing ∧ PR merged)] | `invalidate` (or keeps the user's merges if Reply/Question) + feedback + `NotifyAgent` |
@@ -5809,7 +5814,7 @@ terminals = ["Merged"]
 | (none) | `RegisterPr` (assigned agent) [task is not a reviewer, canonical id, non-empty methods] | Open; `created` |
 | (none) | `RecordOpenedPr` (system) [PR is in `opened_prs`] | whatever state GitHub reports |
 | Open | `ObservePrState`, different head | Open with the new head; `invalidate(task)`: acceptances and authorizations become invalid |
-| Open | `ObservePrState` Closed | Closed; if no open PR is left and a `Close` was pending, `open_pr=None`; if the delivery was "discarded", `cancel`; otherwise a notice to the node |
+| Open | `ObservePrState` Closed | Closed; if no open PR is left and a `Close` was pending, `open_pr=None`; if the delivery was "discarded", `cancel`; otherwise a notice to the node that counts the PRs of the task still open, and the open round of validation on its commit (or the one left when it was the last open PR of the task's repository) ends as `Blocked`, a validator on it handing over to an implementer (`end_round_of_closed_pr`) |
 | Open/Closed | `ObservePrState` Merged [exact `merged_head`] | Merged; Claimed/Uncertain authorizations at the same head become Confirmed; notice to the node |
 | Closed | `ObservePrState` Open | Open (a closed PR can be reopened) |
 | (none) or Open, branch not yet read | `RegisterPr` with a `branch` | the record keeps that non-empty branch as a hint (`PullRequest.branch`, column `pull_requests.branch`, never empty; an empty one is dropped on every path); registering again without one keeps it, and registering again with the same head, base and methods records nothing |

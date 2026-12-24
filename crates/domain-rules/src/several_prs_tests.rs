@@ -462,7 +462,7 @@ fn a_delivery_of_a_pr_carries_every_open_pr_and_the_task_waits_for_each() {
     });
     merged(&mut s, PUBLIC, FIRST_HEAD);
     assert!(!s.finished(&s.tasks[&TASK.into()]), "one PR is still open");
-    assert_eq!(unmerged_targets(&s, &TASK.into()), 1);
+    assert_eq!(prs_left_to_merge(&s, &TASK.into()), 1);
 
     must(&mut s, user(), Command::AuthorizeMerge {
         authorization_id: "second".into(), presentation_id: "final".into(), pr_id: CLOUD.into(), expected_head: CLOUD_HEAD.into(), method: MergeMethod::Squash, despite_pending_message: false,
@@ -541,3 +541,82 @@ fn nothing_to_review_and_a_plan_cannot_stand_in_for_an_open_pr() {
     assert_eq!(refusal(&mut s, silent), "pr_missing");
 }
 
+const LOWEST: &str = "github.com/owner/app#1";
+const ABOVE: &str = "github.com/owner/app#2";
+
+fn register_on(s: &mut DomainState, number: u64, head: &str, branch: &str, base: &str) {
+    must(s, node(), Command::RegisterPr {
+        task_id: TASK.into(), pr_id: hosted_pr_id("github.com", "owner/app", number), host: "github.com".into(), repository: "owner/app".into(),
+        number, head: head.into(), base: base.into(), allowed_methods: vec![MergeMethod::Squash], branch: Some(branch.into()), worktree: None
+    });
+}
+
+/// `owner/app#1` from `parser` to `main` and `owner/app#2` from `printer` to `parser`.
+fn stacked_prs() -> DomainState {
+    let mut s = at_work();
+    register_on(&mut s, 1, FIRST_HEAD, "parser", "main");
+    register_on(&mut s, 2, CLOUD_HEAD, "printer", "parser");
+    s
+}
+
+/// The pull requests the final delivery of `targets` carries.
+fn carried(mut s: DomainState, targets: Vec<DeliveryTarget>) -> Vec<PrId> {
+    must(&mut s, node(), result("final", targets, true));
+    let InteractionPayload::Delivery { targets, .. } = &s.interactions[&"final".into()].payload else { panic!("a delivery") };
+    let mut carried: Vec<PrId> = targets.iter().filter_map(|t| match t { DeliveryTarget::PullRequest { pr_id, .. } => Some(pr_id.clone()), _ => None }).collect();
+    carried.sort();
+    carried
+}
+
+// spec: task-flow/own-stack/one-not-above-is-taken [unit]
+#[test]
+fn naming_the_lowest_of_a_stack_leaves_out_only_the_ones_above_it() {
+    let mut s = stacked_prs();
+    register_on(&mut s, 3, "3333333333333333333333333333333333333333", "docs", "main");
+    register_on(&mut s, 4, "4444444444444444444444444444444444444444", "formatter", "printer");
+    assert_eq!(carried(s, vec![pr(LOWEST, FIRST_HEAD)]), [LOWEST.into(), "github.com/owner/app#3".into()]);
+}
+
+// spec: task-flow/own-stack/the-one-below-is-taken [unit]
+#[test]
+fn naming_the_one_above_delivers_the_one_below_too() {
+    assert_eq!(carried(stacked_prs(), vec![pr(ABOVE, CLOUD_HEAD)]), [LOWEST.into(), ABOVE.into()]);
+    let mut s = stacked_prs();
+    register_on(&mut s, 3, "3333333333333333333333333333333333333333", "formatter", "printer");
+    assert_eq!(carried(s, vec![pr(LOWEST, FIRST_HEAD), pr("github.com/owner/app#3", "3333333333333333333333333333333333333333")]).len(), 3, "and every one between two it names");
+}
+
+// spec: task-flow/own-stack/no-commit-takes-all [unit]
+#[test]
+fn a_pull_request_target_without_its_commit_takes_the_whole_stack() {
+    assert_eq!(carried(stacked_prs(), vec![pr(LOWEST, "")]), [LOWEST.into(), ABOVE.into()]);
+}
+
+// spec: task-flow/own-stack/goes-on-with-the-rest [unit]
+#[test]
+fn the_task_goes_on_with_the_pull_requests_it_left_out() {
+    let mut s = stacked_prs();
+    must(&mut s, node(), result("final", vec![pr(LOWEST, FIRST_HEAD)], true));
+    turn_ends(&mut s);
+    must(&mut s, user(), Command::AuthorizeMerge {
+        authorization_id: "first".into(), presentation_id: "final".into(), pr_id: LOWEST.into(), expected_head: FIRST_HEAD.into(), method: MergeMethod::Squash, despite_pending_message: false,
+    });
+    let outcome = exec(&mut s, Actor::System, observed(LOWEST, FIRST_HEAD, PrState::Merged)).unwrap();
+    assert!(outcome.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyAgent { message, .. } if *message == merged_notice(1, 1))), "{:?}", outcome.effects);
+    let task = &s.tasks[&TASK.into()];
+    assert!(!s.finished(task) && !task.over(), "the one above is still open");
+    assert_eq!(s.undelivered_pr(task).map(|pr| pr.number), Some(2));
+    must(&mut s, Actor::System, Command::ObservePrState { pr_id: ABOVE.into(), head: CLOUD_HEAD.into(), base: "main".into(), state: PrState::Open, merged_head: None });
+    must(&mut s, node(), result("rest", vec![pr(ABOVE, CLOUD_HEAD)], true));
+    merged(&mut s, ABOVE, CLOUD_HEAD);
+    assert!(s.finished(&s.tasks[&TASK.into()]));
+}
+
+// spec: task-flow/own-stack/notice-counts-the-open-ones [unit]
+#[test]
+fn closing_a_pull_request_never_delivered_says_how_many_are_still_open() {
+    let mut s = stacked_prs();
+    let closed = Command::ObservePrState { pr_id: ABOVE.into(), head: CLOUD_HEAD.into(), base: "parser".into(), state: PrState::Closed, merged_head: None };
+    let outcome = exec(&mut s, Actor::System, closed).unwrap();
+    assert!(outcome.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyAgent { message, .. } if *message == closed_notice(2, 1))), "{:?}", outcome.effects);
+}
