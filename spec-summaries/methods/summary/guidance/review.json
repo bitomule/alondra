@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6a438135f90242d28a1869411b71503f",
+      "fingerprint": "70c8d9ea60de3a6f51fb21f83cb13ce2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "code",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "d587ae353cde80f5f5ae7abcaf291d43"
+          "digest": "ff5434d86357644ea4993fc4924ffd50"
         },
         {
           "role": "code",
@@ -61,7 +61,13 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ]
+      ],
+      "model": "claude-opus-5-6"
+    },
+    {
+      "fingerprint": "6a438135f90242d28a1869411b71503f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f307bd01412a4bd7465d95f98f7252ea",
