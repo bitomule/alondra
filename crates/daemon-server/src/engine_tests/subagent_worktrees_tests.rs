@@ -3,7 +3,7 @@ use crate::engine_tests::Kernel as _;
 use crate::engine_tests::engine_fixtures::orchestrator_tools::*;
 use crate::test_support::Directory;
 use alondra_domain_model::*;
-use alondra_engine_doubles::worktrees::repository;
+use alondra_engine_doubles::worktrees::{FAKE_VOLUME, repository};
 use serde_json::{Value, json};
 
 #[tokio::test]
@@ -14,11 +14,12 @@ async fn a_worktree_a_nodes_hook_asks_for_is_made_in_the_worktrees_folder_and_re
     std::fs::create_dir_all(&home).unwrap();
     std::fs::create_dir_all(&volume).unwrap();
     repository(&app);
-    let folder = alondra_core::options::WorktreesRoot { path: volume.clone(), volume_id: "00000000-0000-0000-0000-000000000001".into() };
-    std::fs::write(alondra_core::options::path_in(&home), alondra_core::options::with_worktrees_root("", Some(&folder)).unwrap()).unwrap();
     drop(crate::engine_tests::open(&home).unwrap());
     let daemon = crate::domain_bootstrap::DomainDaemon::open(&home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules)).unwrap();
     let domain = daemon.domain();
+    // The Mac has the dedicated volume and nothing names it yet.
+    let volume = volume.canonicalize().unwrap();
+    std::fs::write(home.join(FAKE_VOLUME), volume.to_str().unwrap()).unwrap();
     command(domain.kernel(), user(), Command::CreateRequest { request_id: "r".into(), body: "Parse the list".into(), auto_merge: false, maintenance: false, message: false });
     command(domain.kernel(), Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "t".into(), request_id: "r".into(), title: "Parser".into(),
         agent_id: None, review_prs: false, dependencies: Default::default(), stack: None,

@@ -5,7 +5,7 @@ use crate::domain_bootstrap::DomainDaemon;
 use crate::principal::Principal;
 use alondra_domain_model::{Command, CommandEnvelope, DomainError, PROTOCOL_VERSION, Task, TaskId, WorktreeEnd, WorktreeOrigin};
 use alondra_engine_ports::Runtime;
-use alondra_engine_ports::worktrees::{LaunchError, TaskWorktree, subagent_name};
+use alondra_engine_ports::worktrees::{LaunchError, TaskWorktree, root_for, subagent_name};
 use axum::Json;
 use axum::extract::{ConnectInfo, State, rejection::JsonRejection};
 use axum::http::HeaderMap;
@@ -57,13 +57,15 @@ fn task_of(domain: &dyn Runtime, bearer: &str) -> Result<Task, DomainError> {
 
 async fn create(domain: &dyn Runtime, task: &Task, cwd: PathBuf, name: &str, from_head: bool) -> Result<Value, DomainError> {
     let name = subagent_name(name).ok_or_else(|| DomainError::new("invalid_input", "A worktree name has only letters, digits, dots, dashes and underscores, in parts separated by /"))?;
-    let root = alondra_engine_ports::options::options_at(domain.home())
+    let configured = alondra_engine_ports::options::options_at(domain.home())
         .map_err(|_| DomainError::new("storage_unavailable", "Alondra's settings could not be read"))?.worktrees_root;
     let worktrees = domain.ports().worktrees();
-    let dir = worktrees.isolate_subagent(&cwd, &task.id.0, &name, from_head, root.as_ref()).await.map_err(|why| match why {
+    let refused = |why| match why {
         LaunchError::Storage(why) => DomainError::new("worktrees_unavailable", why),
         why => DomainError::new("worktree_failed", why.to_string()),
-    })?;
+    };
+    let root = root_for(&*worktrees, domain.home(), configured).await.map_err(refused)?;
+    let dir = worktrees.isolate_subagent(&cwd, &task.id.0, &name, from_head, root.as_ref()).await.map_err(refused)?;
     let path = dir.to_str().ok_or_else(|| DomainError::new("worktree_failed", "The worktree path is not valid UTF-8"))?.to_owned();
     let origin = if name.starts_with("agent-") { WorktreeOrigin::Subagent } else { WorktreeOrigin::Entered };
     let record = Command::RecordTaskWorktree { task_id: task.id.clone(), path: path.clone(), origin, branch: Some(format!("worktree-{name}")) };
