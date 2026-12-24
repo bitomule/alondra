@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b89654a0dc54f16fcb8ad52b359dc9f3",
+      "fingerprint": "7c7032c21ff228e2159a597c131165e5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "97d0d192eaaa8891c1c231a9577da810"
+          "digest": "712a43bdfe581d1a8981dc257ae6fc29"
         },
         {
           "role": "implementation",
@@ -333,6 +333,11 @@
         },
         {
           "role": "runner-input",
+          "id": "crates/core/src/metrics/answered_turns_tests.rs",
+          "digest": "751cdfa49298bf7e81db8634e72e99ff"
+        },
+        {
+          "role": "runner-input",
           "id": "crates/core/src/metrics/fold.rs",
           "digest": "50843bd91d8f932868c9230269a7785e"
         },
@@ -344,12 +349,12 @@
         {
           "role": "runner-input",
           "id": "crates/core/src/metrics/report.rs",
-          "digest": "32e551b7262523695e49cdc0ad1bd60f"
+          "digest": "2a9bb2f5f7be995f03e363a320ae6dbf"
         },
         {
           "role": "runner-input",
           "id": "crates/core/src/metrics/report_tests.rs",
-          "digest": "44a4bcca788d01237466358eb8381da2"
+          "digest": "430b9e205fedba9d2320128d01184f9d"
         },
         {
           "role": "runner-input",
@@ -819,7 +824,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/discard_worktrees.rs",
-          "digest": "5333e4fe84ff510b95a94a625b7b3fab"
+          "digest": "825ce1b63c8af274a83a1382a3cd2c83"
         },
         {
           "role": "runner-input",
@@ -1839,7 +1844,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/journal.rs",
-          "digest": "d5411058b1a066fde963cb601511300e"
+          "digest": "74b168d8d04ee3ce59f00fd6b2937229"
         },
         {
           "role": "runner-input",
@@ -2069,7 +2074,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/task_worktrees.rs",
-          "digest": "ca535068340881889c2359f31dd63849"
+          "digest": "3f5d14f11897543fb5a0bb2b251daa1e"
         },
         {
           "role": "runner-input",
@@ -2779,7 +2784,7 @@
         {
           "role": "runner-input",
           "id": "crates/view-model/src/metrics.rs",
-          "digest": "b481fa2934928aa406d0ae84623e88a3"
+          "digest": "02b0b874f503dea3d159145e4915443d"
         },
         {
           "role": "runner-input",
@@ -2984,12 +2989,12 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/metrics_report_tests.rs",
-          "digest": "37d94d962e2cca65e8f6416540819f2d"
+          "digest": "ff0b795db8a2f19b8cd870f03d82df6d"
         },
         {
           "role": "runner-input",
           "id": "crates/views/src/metrics_tests.rs",
-          "digest": "8bf3901fb481575d861ff2d963dcbff2"
+          "digest": "bd069610fa41ed585b669f4fe5cf554a"
         },
         {
           "role": "runner-input",
@@ -3239,7 +3244,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/tests/views_budget_fixture.rs",
-          "digest": "19b17b7785f4a4243367361fab22a0cf"
+          "digest": "6a1f7999f231282575254982238ed07b"
         },
         {
           "role": "runner-input",
@@ -3252,6 +3257,11 @@
           "digest": "79b774a9bdd1d7ea700b4be5c7472e1c"
         }
       ]
+    },
+    {
+      "fingerprint": "b89654a0dc54f16fcb8ad52b359dc9f3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "503ef7aa38500b97d3a2fb88bd67601b",
@@ -3560,11 +3570,6 @@
     },
     {
       "fingerprint": "2941b694cd2293084afaa84cce87b583",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "1464ed28769492afde145ef2c2d35fd7",
       "verdict": "met",
       "evidence": []
     }
