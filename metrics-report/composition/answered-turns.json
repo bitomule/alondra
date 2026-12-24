@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "85187949f6a8ca9f4c5efb5d0b579d51",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "metrics-report/answered-turns/answer-without-a-turn-yet",
+          "digest": "a944a95faf280cea5d7e45f4cab7e61ccc40d5a6458d5d174f43d6dec17d4406"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/answered-turns/cold-resumes-after-an-answer",
+          "digest": "ba62e8273f38ac80a8f3d13de9192565a74de6061d349d1f4cabace3a576d2e4"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/answered-turns/nothing-to-count",
+          "digest": "b317b82ad160fe4bc33440f5caff2bac24634cbf1674d8d339558d651b431ce7"
+        },
+        {
+          "role": "child",
+          "id": "metrics-report/answered-turns/wait-after-an-answer",
+          "digest": "d0878ddf524c09766b91b91a5c338c86ee845e79165241eea3232ed3a6dad33d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
