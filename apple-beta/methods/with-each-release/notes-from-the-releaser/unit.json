@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c86d01a6a2adb2ea33457e03f1431eb2",
+      "fingerprint": "1275530e77013a290681acf879034ecb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "deploy/apple/beta.py",
-          "digest": "f0fd7954fd4611ac4caf497a40c4e9d5"
+          "digest": "a5d45137ff73cd4674beff22124cb6fa"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "test",
           "id": "deploy/apple/test_beta.py",
-          "digest": "536304d612a546b41078d249858aee98"
+          "digest": "8d77206917a2688a935ac9d050f22925"
         },
         {
           "role": "test",
@@ -62,6 +62,11 @@
           "digest": "f10087deed9ae52735afff8f9e8af8d9"
         }
       ]
+    },
+    {
+      "fingerprint": "c86d01a6a2adb2ea33457e03f1431eb2",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
