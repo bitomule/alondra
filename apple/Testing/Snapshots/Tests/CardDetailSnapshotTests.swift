@@ -1,3 +1,4 @@
+// implements: delivery-card
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
