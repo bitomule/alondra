@@ -55,18 +55,28 @@ impl DomainState {
     /// The heads of the pull requests below `pr` that merged into `default`: the merged head of each,
     /// and the one it had before Alondra moved it, which is the one a branch above was built on.
     pub fn merged_below(&self, pr: &PullRequest, default: &str) -> Vec<String> {
-        let stack = self.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref());
-        let upstream = stack.map(|stack| (self.surviving_pr(&stack.pr_id), &stack.head));
-        self.pull_requests.values()
-            .filter(|below| below.id != pr.id && below.is_tracked() && below.same_repository_as(pr) && below.state == PrState::Merged && below.base == default)
-            .filter(|below| match upstream {
-                Some((id, head)) if *id == below.id => below.merged_head.as_ref() == Some(head),
-                _ => below.task_id == pr.task_id,
-            })
+        self.below_merged_into(pr, default)
             .flat_map(|below| {
                 below.merged_head.clone().into_iter().chain(self.branch_refreshes.get(&below.id).map(|refresh| refresh.from_head.clone()))
             })
             .collect()
+    }
+
+    /// Whether moving `pr` from `from` onto `onto` only follows the merge of the pull request below
+    /// it, the one of branch `from`, into `onto`: what Alondra, or GitHub, does to a stack.
+    pub fn follows_the_merge_below(&self, pr: &PullRequest, from: &str, onto: &str) -> bool {
+        self.below_merged_into(pr, onto).any(|below| below.branch.as_deref() == Some(from))
+    }
+
+    fn below_merged_into<'a>(&'a self, pr: &'a PullRequest, onto: &'a str) -> impl Iterator<Item = &'a PullRequest> {
+        let stack = self.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref());
+        let upstream = stack.map(|stack| (self.surviving_pr(&stack.pr_id), &stack.head));
+        self.pull_requests.values()
+            .filter(move |below| below.id != pr.id && below.is_tracked() && below.same_repository_as(pr) && below.state == PrState::Merged && below.base == onto)
+            .filter(move |below| match upstream {
+                Some((id, head)) if *id == below.id => below.merged_head.as_ref() == Some(head),
+                _ => below.task_id == pr.task_id,
+            })
     }
 
     /// The reading of the provider that sees `pr` at `head` is the push of a planned update.

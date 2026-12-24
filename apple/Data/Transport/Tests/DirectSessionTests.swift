@@ -527,7 +527,7 @@ extension Fixture {
             connectWait: .seconds(5), retryDelays: [.seconds(60)])
         let session = DirectSession(macID: "mac-1", deviceID: "phone-1", signing: mac.device, agreement: mac.deviceAgreement,
             macSigning: mac.macSigning.publicKey, macAgreement: mac.macAgreement.publicKey, carrier: carrier,
-            journal: journal, now: { UInt64(Date().timeIntervalSince1970 * 1000) }, requestClock: clock?.clock ?? .continuous)
+            journal: journal, now: { UInt64(Date().timeIntervalSince1970 * 1000) }, requestClock: clock?.clock ?? .running)
         return RoutedSession.Iroh(session: session, carrier: carrier)
     }
 }
@@ -976,5 +976,65 @@ extension RoutedSessionTests {
         #expect(await f.mac.executions(of: "op-1") == 1)
         await iroh.session.deactivate()
         await iroh.carrier.shutdown()
+    }
+}
+
+/// The app suspended between two sends of one request: the device's clock and the Mac's both move
+/// on while nothing here runs.
+@Suite struct SuspendedResendTests {
+    private final class Clock: Sendable {
+        private let ahead = Mutex<Int64>(0)
+        var now: UInt64 { UInt64(Int64(Date().timeIntervalSince1970 * 1000) + ahead.withLock { $0 }) }
+        func advance(_ milliseconds: Int64) -> Int64 { ahead.withLock { $0 += milliseconds; return $0 } }
+    }
+
+    private func session(_ f: Fixture, clock: Clock) -> DirectSession {
+        DirectSession(macID: "mac-1", deviceID: "phone-1", signing: f.mac.device,
+            agreement: f.mac.deviceAgreement, macSigning: f.mac.macSigning.publicKey,
+            macAgreement: f.mac.macAgreement.publicKey, router: f.router, http: DirectHTTP(transport: f.mac),
+            now: { clock.now },
+            pause: { _ in await f.mac.runClock(aheadBy: clock.advance(600_000)) })
+    }
+
+    // spec: app-resend/delivery/sealed-again [unit]
+    @Test func aReadResentAfterSuspensionIsSealedAgainBeforeItLeaves() async throws {
+        let f = try await Fixture()
+        await f.mac.failRequests(1)
+        #expect(try await session(f, clock: Clock()).perform(f.read()) == answered)
+        let bodies = await f.mac.requestBodies
+        #expect(bodies.count == 2)
+        #expect(bodies[0] != bodies[1])
+        #expect(await f.mac.lateRefusals == 0, "no expired envelope ever reached the Mac")
+    }
+
+    // spec: app-resend/delivery/maybe-arrived [unit]
+    @Test func aMutationThatMayHaveArrivedIsNeverSentExpiredNorUnderNewBytes() async throws {
+        let f = try await Fixture()
+        await f.mac.failRequests(1)
+        #expect(try await session(f, clock: Clock()).perform(f.action("op-1")) == .unknown)
+        #expect(await f.mac.requestBodies.count == 1)
+        #expect(await f.mac.lateRefusals == 0)
+    }
+
+    // spec: app-resend/delivery/sealed-again [unit]
+    @Test func aMutationNoSendCouldHaveDeliveredIsSealedAgainAndRunsOnce() async throws {
+        let f = try await Fixture(saved: [lan, tailnetIP])
+        await f.mac.answer(on: lan.host, with: 503)
+        #expect(try await session(f, clock: Clock()).perform(f.action("op-1")) == answered)
+        let bodies = await f.mac.requestBodies
+        #expect(bodies.count == 2)
+        #expect(bodies[0] != bodies[1])
+        #expect(await f.mac.lateRefusals == 0)
+        #expect(await f.mac.executions(of: "op-1") == 1)
+    }
+
+    @Test func aLateRefusalAfterALostAnswerIsUnknownAndNotSealedAgain() async throws {
+        let f = try await Fixture()
+        await f.mac.failRequests(1)
+        await f.mac.alwaysRefuseAsLate()
+        #expect(try await f.session.perform(f.action("op-1")) == .unknown)
+        let bodies = await f.mac.requestBodies
+        #expect(bodies.count == 2)
+        #expect(bodies[0] == bodies[1])
     }
 }

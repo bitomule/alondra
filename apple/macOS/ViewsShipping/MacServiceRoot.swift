@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraDesign
 import AlondraAttachments
 import AlondraFeatures
@@ -41,7 +42,8 @@ struct MacServiceRoot: View {
                             .id(ObjectIdentifier(services))
                     }
                 } restoring: {
-                    RestoreConnectionView(store: account.store, networkChanges: { NetworkReachability.shared.changes() })
+                    RestoreConnectionView(store: account.store, networkChanges: { NetworkReachability.shared.changes() },
+                                      hints: { NetworkReachability.shared.retryHints() })
                 } onboarding: {
                     if connectingRemote || account.store.phase != .signedOut {
                         MacServicePairingScreen(store: account.store)
@@ -176,7 +178,10 @@ private struct MacServiceWindow: View {
         }
         .task { await context.connect(services) }
         .retriesConnection(networkChanges: { NetworkReachability.shared.changes() },
-                           hints: { NetworkReachability.shared.retryHints() }) { retry() }
+                           hints: { NetworkReachability.shared.retryHints() }) {
+            retry()
+            account?.store.send(.retryNow)
+        }
         .onChange(of: account?.store.restorationInFlight) { wasSigningIn, signingIn in
             if wasSigningIn == true && signingIn == false { retry() }
         }
