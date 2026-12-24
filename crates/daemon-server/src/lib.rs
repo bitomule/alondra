@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! The daemon's input adapter: the HTTP routes, the iroh and direct transports, the pushes and the
 //! screens' cache the clients read. `alondrad` assembles it with the engine and the screens.
 #[cfg(test)]

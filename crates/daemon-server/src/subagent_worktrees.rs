@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! The worktrees Claude Code asks for while a node works (an isolated subagent, `EnterWorktree`),
 //! through the plugin's `WorktreeCreate` and `WorktreeRemove` hooks: the daemon makes them in the
 //! worktrees folder and records them as the task's as it does.

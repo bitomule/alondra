@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! The plugin's `WorktreeCreate` and `WorktreeRemove` hooks: the daemon makes and removes those
 //! worktrees, so the task knows them. https://code.claude.com/docs/en/hooks
 use crate::client::Client;
@@ -53,6 +54,14 @@ fn from_head(project: &Path, config: Option<&Path>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_plugin_has_alondra_make_and_remove_claude_codes_worktrees() {
+        let plugin: Value = serde_json::from_str(include_str!("../../../plugin/hooks/hooks.json")).unwrap();
+        for event in ["WorktreeCreate", "WorktreeRemove"] {
+            assert_eq!(plugin["hooks"][event][0]["hooks"][0]["command"], json!("\"${CLAUDE_PLUGIN_ROOT}/bin/alondra\" hook"), "{event}");
+        }
+    }
 
     #[test]
     fn a_new_worktree_and_a_removal_are_asked_as_the_hook_names_them() {

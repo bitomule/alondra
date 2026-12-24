@@ -1,3 +1,4 @@
+# implements: ci/release-from-ci
 import base64
 import importlib.util
 import io
