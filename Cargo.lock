@@ -291,6 +291,7 @@ version = "0.3.109"
 dependencies = [
  "alondra-domain",
  "alondra-foundation",
+ "alondra-process-group",
  "libc",
  "proptest",
  "pulldown-cmark",

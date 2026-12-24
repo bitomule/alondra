@@ -277,7 +277,9 @@ fix; the ablation output is in the pull request.
   - F-ORCH-7: `orchestrator.json` has one writer at a time (`Orchestrator.record`); the cancel and the host's start
     read, change and write their field under that lock, so neither lands between the other's read and write.
   - F-STORE-1: the daemon holds `daemon.lock` exclusively before it opens the domain database; a second `alondrad`
-    on the same HOME is refused before its restart recovery runs. `--test-service-push` never opens the domain
+    on the same HOME is refused before its restart recovery runs. The file names its holder (pid and start time):
+    when that process is dead and a child it was starting still has the lock, the next daemon waits for the
+    kernel's unlock event instead of refusing. `--test-service-push` never opens the domain
     database: it reads the service's devices and sends (the documented default was «sent by the live daemon through
     its API»; the push needs nothing from the domain, so the diagnostic process simply no longer opens it).
   - F-STORE-2 (the part not referred): the preflight snapshot also carries `domain-capabilities.json`,
@@ -5202,13 +5204,14 @@ truth = ["derived"]
 1. `home_renames::apply`, `refuse_legacy_home`, `migrate_and_fence` (exclusive lock only if there is a marker or a
    cutover), `retire_empty_older_sidecar`;
 2. `HomeLock::shared` (shared with the CLI) and `ensure_ready`;
-3. `HomeLock::daemon` (exclusive `daemon.lock`: a second daemon stops here, F-STORE-1), then `wiring::open` → `DomainStore::open` (recovery of M-STORE-9) + `recover_settings` + `fill_task_*` + `load` (replay)
+3. `HomeLock::daemon` (exclusive `daemon.lock`: a second daemon stops here while the holder the file names lives, and
+   waits for the kernel's unlock event when it is dead and its child still has the lock, F-STORE-1), then `wiring::open` → `DomainStore::open` (recovery of M-STORE-9) + `recover_settings` + `fill_task_*` + `load` (replay)
    + `capabilities::load` + commands `ReviewWaits` and `AcknowledgeRequestTasks`;
 4. `DomainDaemon::over` (`Auth::open`);
 5. `assemble`: `service.recover_interrupted()` and `action_results::recover_interrupted` (`crates/alondrad/src/assemble.rs::assemble`),
    **before** `TcpListener::bind` (`crates/alondrad/src/assemble.rs::assemble_with`); SDK adoption (`prepare_workers`) after the bind.
-- Only processes supervised by launchd wait for the home folder to become free (`crates/alondrad/src/lib.rs::main`,
-  `relaunch::wait_until_free`).
+- Only processes supervised by launchd wait for a live process to free the home folder (`crates/alondrad/src/lib.rs::main`,
+  `relaunch::wait_until_free`); any daemon waits for a dead daemon's child to let go of `daemon.lock` (step 3).
 
 ### M-STORE-11 · Append-only step journals
 
