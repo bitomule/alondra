@@ -451,7 +451,7 @@ fn cancel(s: &mut DomainState) {
 }
 
 fn end_host(s: &mut DomainState) {
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None });
 }
 
 // spec: task-close/cancelled-task/open-turn-not-taken-over [unit]
@@ -503,6 +503,6 @@ fn a_cancelled_task_opened_again_offers_the_report_of_its_next_failure() {
     must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: task.clone(), agent_id: "fresh".into(),
         conversation: "after-reopening".into(), instance: "after-reopening".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
     let generation = s.lifecycle_of(&task).unwrap().execution().unwrap().generation();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: task, generation, resumes: false, ended_work: vec![], by_alondra: false });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: task, generation, resumes: false, ended_work: vec![], by_alondra: false, end: None });
     assert_eq!(crash_report(&s), Some(ReportedFailure::SessionEnded));
 }
