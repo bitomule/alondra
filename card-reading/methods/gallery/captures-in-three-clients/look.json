@@ -2,6 +2,101 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "b127392b7b6ed4de293ff64f3431d74c",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/card-gallery/ios-dark-en.png 546793e9066804ac939ddc56d458faf9",
+        "docs/captures/card-gallery/ios-dark-es.png 67afd6bbbee78fb7102906d56c2332b5",
+        "docs/captures/card-gallery/ios-light-en.png 7229158a109fb99bdbf8dc5eed85a44b",
+        "docs/captures/card-gallery/ios-light-es.png 5048f08052c4d77dd6e0183bf254d923",
+        "docs/captures/card-gallery/mac-dark-en.png 52d036c1466fb444e31dfcca8e537a5a",
+        "docs/captures/card-gallery/mac-dark-es.png f2b21999518cc899c782cd85112e9eed",
+        "docs/captures/card-gallery/mac-light-en.png ea41083ecc914bd4a3750924b06e7628",
+        "docs/captures/card-gallery/mac-light-es.png fbe15bd0759a8cf4134bdf7c7f4e45d4",
+        "docs/captures/card-gallery/tui-dark-en.png 6f2ea7f6f474c6df0528b7f106042dd7",
+        "docs/captures/card-gallery/tui-dark-es.png 775bfaffc49c18d0e883d8cd79c2b824",
+        "docs/captures/card-gallery/tui-light-en.png 020f5163097cc4dcc620df6478c8ddde",
+        "docs/captures/card-gallery/tui-light-es.png 56e67df4746fde287810f31c51712957"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "d600495c5bde21fdbc35be3dda2d9e9f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/ios-dark-en.png",
+          "digest": "546793e9066804ac939ddc56d458faf9"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/ios-dark-es.png",
+          "digest": "67afd6bbbee78fb7102906d56c2332b5"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/ios-light-en.png",
+          "digest": "7229158a109fb99bdbf8dc5eed85a44b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/ios-light-es.png",
+          "digest": "5048f08052c4d77dd6e0183bf254d923"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/mac-dark-en.png",
+          "digest": "52d036c1466fb444e31dfcca8e537a5a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/mac-dark-es.png",
+          "digest": "f2b21999518cc899c782cd85112e9eed"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/mac-light-en.png",
+          "digest": "ea41083ecc914bd4a3750924b06e7628"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/mac-light-es.png",
+          "digest": "fbe15bd0759a8cf4134bdf7c7f4e45d4"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/tui-dark-en.png",
+          "digest": "6f2ea7f6f474c6df0528b7f106042dd7"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/tui-dark-es.png",
+          "digest": "775bfaffc49c18d0e883d8cd79c2b824"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/tui-light-en.png",
+          "digest": "020f5163097cc4dcc620df6478c8ddde"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/card-gallery/tui-light-es.png",
+          "digest": "56e67df4746fde287810f31c51712957"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "5b4c078e936e80c736e29f23bf443b70"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    },
+    {
       "fingerprint": "d0cfd4633053c0bb8d9741596f17a44e",
       "verdict": "met",
       "evidence": [
@@ -17,83 +112,6 @@
         "docs/captures/card-gallery/tui-dark-es.png 1e7b1b558e82258aa9cca01d5207d622",
         "docs/captures/card-gallery/tui-light-en.png b653700076941b991b32b2841f0dea41",
         "docs/captures/card-gallery/tui-light-es.png 0e241b31f052daef163bde3f99be9a65"
-      ],
-      "inputs": [
-        {
-          "role": "criteria",
-          "id": "rule",
-          "digest": "d600495c5bde21fdbc35be3dda2d9e9f"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/ios-dark-en.png",
-          "digest": "eadeb963fe62be8b4b3cb5fe037d39b3"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/ios-dark-es.png",
-          "digest": "797546b2d80f2f59d264123c24a5a1ce"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/ios-light-en.png",
-          "digest": "9a9966bcf162d08ee84497abb7dc0182"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/ios-light-es.png",
-          "digest": "cf35cfea4cd0f50143355b621e64f75a"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/mac-dark-en.png",
-          "digest": "5474b675ab89e504c391fe013b429a1a"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/mac-dark-es.png",
-          "digest": "e3688d507f5d9a8731b052d9afdfb386"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/mac-light-en.png",
-          "digest": "06aa35eb8c778ecdf0aac257005afaa6"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/mac-light-es.png",
-          "digest": "970cc1c6018bddc9670a5b38ee155faf"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/tui-dark-en.png",
-          "digest": "b001de16b223f7e2aed4dfdc2a7410b8"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/tui-dark-es.png",
-          "digest": "1e7b1b558e82258aa9cca01d5207d622"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/tui-light-en.png",
-          "digest": "b653700076941b991b32b2841f0dea41"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/card-gallery/tui-light-es.png",
-          "digest": "0e241b31f052daef163bde3f99be9a65"
-        },
-        {
-          "role": "meaning",
-          "id": "rule",
-          "digest": "5b4c078e936e80c736e29f23bf443b70"
-        },
-        {
-          "role": "method",
-          "id": "look",
-          "digest": "86b979895a4a9d2a26788ffb069ff845"
-        }
       ]
     },
     {
