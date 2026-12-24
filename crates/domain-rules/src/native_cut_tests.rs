@@ -208,6 +208,7 @@ fn a_turn_that_goes_through_ends_the_failures_in_a_row() {
 fn a_message_during_the_wait_takes_the_place_of_the_retry() {
     let mut s = codex_task(true);
     cut(&mut s, "turn-1", NativeCut::Transient { code: "httpConnectionFailed".into() }, 0);
+    assert_eq!(s.next_native_retry(), Some(2_000));
     must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Use the cached build".into(), from_user: true, answers: None });
     let text = told_and_started(&mut s, "turn-2");
     assert_eq!(text, "Use the cached build");
