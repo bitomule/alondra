@@ -986,23 +986,44 @@ fn a_cancelled_new_session_survives_a_restart_and_leaves_no_row_once_it_is_asked
     assert_eq!(count(&store, "task_cancelled_new_sessions"), 0);
 }
 
+/// Alondra admits `task-1` on `provider` and stages its launch in the same transaction.
+fn admit(store: &mut DomainStore, provider: alondra_core::accounts::Provider) {
+    execute(store, &Actor::System, "release", Command::ReleaseTask { task_id: "task-1".into(), reason: "The SDK host takes it".into(), relaunch: alondra_domain_model::Relaunch::ByItself, cwd: None });
+    let admit = envelope(store, "admit", Command::AdmitExecution {
+        provider, task_id: "task-1".into(), agent_id: "agent-1".into(),
+        conversation: "conversation-1".into(), instance: "resource-1".into(), host: "fixture-service".into(),
+        model: None, account: None, leaves_limit: None,
+    });
+    let scope = alondra_store::AuthorityScope::new(admit.data_epoch.clone()).unwrap();
+    let binding = alondra_provider_contract::ProviderBinding::new(
+        "binding-1".into(), "fixture-service".into(), "fixture-instance".into(), "fixture-config".into(), 1, 1,
+        BTreeSet::from([alondra_provider_contract::Capability::OfferInput]), "fixture-credential-reference".into(), 1,
+    ).unwrap();
+    store.own(scope, |owner| {
+        owner.stage_command(&Actor::System, &admit, Attached::None)?;
+        let journal = owner.journal();
+        let pending = journal.load(&"task-1".into())?.pending_inputs()[0].clone();
+        journal.give_input_text(&"task-1".into(), alondra_store::InputPayload::new(pending, "Write the release notes").unwrap())?;
+        journal.stage_launch(&"task-1".into(), &alondra_provider_contract::Placement::RemoteWorkspace("fixture/workspace".into()), &binding)?;
+        let execution = journal.load(&"task-1".into())?.execution().unwrap().clone();
+        Ok(journal.reserve_owner(&execution, 0)?)
+    }).unwrap();
+}
+
 // spec: task-flow/codex-cut/wait-survives-a-restart [unit]
 #[test]
 fn the_wait_of_a_turn_codex_cut_and_its_counts_survive_a_restart() {
     let fixture = Fixture::new();
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     seeded(&mut store);
-    execute(&mut store, &Actor::System, "admit", Command::AdmitExecution {
-        provider: alondra_core::accounts::Provider::Codex, task_id: "task-1".into(), agent_id: "agent-1".into(),
-        conversation: "conversation-1".into(), instance: "resource-1".into(), host: "sdk-host".into(),
-        model: None, account: None, leaves_limit: None,
-    });
+    admit(&mut store, alondra_core::accounts::Provider::Codex);
     let running = |store: &mut DomainStore, turn: &str| {
         let input = store.load().unwrap().lifecycle_of(&"task-1".into()).unwrap().pending_inputs()[0].as_str().into();
         execute(store, &Actor::System, turn, Command::RecordRuntimeFacts { task_id: "task-1".into(), generation: 1, facts: vec![
-            alondra_domain_model::RuntimeObservation::ResourceAvailable, alondra_domain_model::RuntimeObservation::TurnStarted { turn: turn.into(), input } ] });
+            alondra_domain_model::RuntimeObservation::TurnStarted { turn: turn.into(), input } ] });
     };
     let cut = |store: &mut DomainStore, turn: &str, cut, at| execute(store, &Actor::System, &format!("cut-{turn}"), Command::RecordNativeCut { task_id: "task-1".into(), generation: 1, turn: turn.into(), cut, at });
+    execute(&mut store, &Actor::System, "available", Command::RecordRuntimeFacts { task_id: "task-1".into(), generation: 1, facts: vec![alondra_domain_model::RuntimeObservation::ResourceAvailable] });
     running(&mut store, "turn-1");
     cut(&mut store, "turn-1", alondra_domain_model::NativeCut::Unexplained, 1_000);
     running(&mut store, "turn-2");
@@ -2423,26 +2444,7 @@ fn the_texts_the_retention_lets_go_of_leave_the_state_the_store_keeps() {
     let fixture = Fixture::new();
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     seeded(&mut store);
-    execute(&mut store, &Actor::System, "release", Command::ReleaseTask { task_id: "task-1".into(), reason: "The SDK host takes it".into(), relaunch: alondra_domain_model::Relaunch::ByItself, cwd: None });
-    let admit = envelope(&mut store, "admit", Command::AdmitExecution {
-        provider: alondra_core::accounts::Provider::Claude, task_id: "task-1".into(), agent_id: "agent-1".into(),
-        conversation: "conversation-1".into(), instance: "resource-1".into(), host: "fixture-service".into(),
-        model: None, account: None, leaves_limit: None,
-    });
-    let scope = alondra_store::AuthorityScope::new(admit.data_epoch.clone()).unwrap();
-    let binding = alondra_provider_contract::ProviderBinding::new(
-        "binding-1".into(), "fixture-service".into(), "fixture-instance".into(), "fixture-config".into(), 1, 1,
-        BTreeSet::from([alondra_provider_contract::Capability::OfferInput]), "fixture-credential-reference".into(), 1,
-    ).unwrap();
-    store.own(scope, |owner| {
-        owner.stage_command(&Actor::System, &admit, Attached::None)?;
-        let journal = owner.journal();
-        let pending = journal.load(&"task-1".into())?.pending_inputs()[0].clone();
-        journal.give_input_text(&"task-1".into(), alondra_store::InputPayload::new(pending, "Write the release notes").unwrap())?;
-        journal.stage_launch(&"task-1".into(), &alondra_provider_contract::Placement::RemoteWorkspace("fixture/workspace".into()), &binding)?;
-        let execution = journal.load(&"task-1".into())?.execution().unwrap().clone();
-        Ok(journal.reserve_owner(&execution, 0)?)
-    }).unwrap();
+    admit(&mut store, alondra_core::accounts::Provider::Claude);
     execute(&mut store, &Actor::System, "tell", Command::TellNode {
         task_id: "task-1".into(), text: "Add the changelog too".into(), from_user: false, answers: None,
     });
