@@ -2,14 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3681c46af09a9b5838dc960ad51aa237",
+      "fingerprint": "fa2934166b46dee7d0d26cc32c836c07",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "crates/core/src/home_lock.rs",
+          "digest": "f99dc15aedefd9a361fd2a4e90ecf2ee"
+        },
+        {
+          "role": "implementation",
           "id": "docs/architecture/state-machines.md",
-          "digest": "cfa29703cbf6cd877eb0dfd9bb0106c0"
+          "digest": "5af4fd14245f2a648d93242a48d8a1a1"
         },
         {
           "role": "implementation",
@@ -37,6 +42,11 @@
           "digest": "74a30586f8b3d11b666aa93bf5aa059b"
         }
       ]
+    },
+    {
+      "fingerprint": "3681c46af09a9b5838dc960ad51aa237",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b17db3226d9ca65073e2e9fb936ff975",
@@ -345,11 +355,6 @@
     },
     {
       "fingerprint": "609b4a13a3fbefc2f3c9158a31b9a3cf",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "7842e53d9f6801f048beba2307cc0570",
       "verdict": "met",
       "evidence": []
     }
