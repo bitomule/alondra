@@ -18,6 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "Sigue con su tarea y te pregunta con una tarjeta cuando te necesite",
                   "enabled": true,
                   "id": "ans:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010@<revision>",
                   "input": {
@@ -33,6 +34,7 @@
                 },
                 {
                   "attachments": false,
+                  "description": "La tarea termina y se cierra su ejecución",
                   "enabled": true,
                   "id": "ans:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010@<revision>",
                   "input": {
@@ -45,6 +47,12 @@
                   "role": "neutral",
                   "stamp": "Respondida",
                   "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Alondra · Ana's Mac",
+                  "tone": "neutral"
                 }
               ],
               "context": [
@@ -73,8 +81,8 @@
                 "key": "card:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010",
                 "kind": "view"
               },
-              "meta": "Alondra",
-              "need": "Elige una opción",
+              "meta": "Add the CSV export",
+              "need": "«Add the CSV export» se ha parado: la cuenta de Claude rechaza esta petición",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -105,49 +113,10 @@
                 }
               ],
               "title": "«Add the CSV export» se ha parado: la cuenta de Claude rechaza esta petición",
-              "title_is_separate": true,
               "type": "card",
               "why": "Claude Code no puede usar la API de Claude hasta que se arregle fuera de Alondra. Arréglalo y dile a la tarea que siga, o cancélala."
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "Que siga\n\nSigue con su tarea y te pregunta con una tarjeta cuando te necesite",
-              "truncated": false,
-              "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Cancelar la tarea\n\nLa tarea termina y se cierra su ejecución",
-              "truncated": false,
-              "type": "markdown"
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t1",
-                    "kind": "view"
-                  },
-                  "value": "Add the CSV export"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Contexto"
         }
       ],
       "status": {

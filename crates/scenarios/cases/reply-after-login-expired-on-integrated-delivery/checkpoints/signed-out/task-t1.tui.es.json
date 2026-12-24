@@ -113,6 +113,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -139,8 +145,8 @@
             "key": "card:claude-signed-out-t1-21",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "meta": "Add the CSV export",
+          "need": "Inicia sesión en Claude fuera de Alondra",
           "state": {
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
@@ -154,7 +160,6 @@
             }
           ],
           "title": "Inicia sesión en Claude fuera de Alondra",
-          "title_is_separate": true,
           "type": "card",
           "why": "La sesión de Claude caducó y una tarea espera. Abre Terminal en el Mac, ejecuta claude e inicia sesión con /login; luego pulsa Ya he iniciado sesión."
         }

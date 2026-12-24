@@ -113,6 +113,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -139,8 +145,8 @@
             "key": "card:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Elige una opción",
+          "meta": "Add the CSV export",
+          "need": "«Add the CSV export» se ha parado: la cuenta de Claude rechaza esta petición",
           "state": {
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
@@ -154,7 +160,6 @@
             }
           ],
           "title": "«Add the CSV export» se ha parado: la cuenta de Claude rechaza esta petición",
-          "title_is_separate": true,
           "type": "card",
           "why": "Claude Code no puede usar la API de Claude hasta que se arregle fuera de Alondra. Arréglalo y dile a la tarea que siga, o cancélala."
         }

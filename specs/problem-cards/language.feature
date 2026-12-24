@@ -10,8 +10,8 @@ Feature: Problem cards read in the language of whoever reads them
     Given a task titled "Publicar la versión" whose session could not be resumed
     When its card is read in Spanish
     Then its title is "«Publicar la versión» se paró: Alondra no pudo retomar su sesión"
-    And its need is "Resuelve el problema"
-    And in English its title is "“Publicar la versión” stopped: Alondra could not resume its session" and its need is "Resolve the problem"
+    And no line under its title only names its kind: "Resuelve el problema" is not shown
+    And in English its title is "“Publicar la versión” stopped: Alondra could not resume its session", without the line "Resolve the problem"
 
   @id:validator-does-not-start-card @unit
   Scenario: A validator that does not start reads in the reader's language

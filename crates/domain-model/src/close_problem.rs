@@ -53,10 +53,18 @@ impl MergedUnproven {
         }
     }
 
+    fn named(title: &str, lang: Lang) -> String {
+        tf!(lang, "Close or resume “{title}”: its work is merged", "Cierra o retoma «{title}»: su trabajo está fusionado", title = title)
+    }
+
+    /// The card's title with the task's name whole.
+    pub fn headline(&self, lang: Lang) -> String {
+        Self::named(&self.title, lang)
+    }
+
     /// What the card says it needs and why, in `lang`.
     pub fn text(&self, lang: Lang) -> (String, String) {
-        let need = tf!(lang, "Close or resume “{title}”: its work is merged", "Cierra o retoma «{title}»: su trabajo está fusionado",
-            title = clip(&self.title, TITLE_SHOWN));
+        let need = Self::named(&clip(&self.title, TITLE_SHOWN), lang);
         let why = tf!(lang, "Its pull requests are merged, but {points} of its approved plan still lack evidence.",
             "Sus PR están fusionadas, pero faltan pruebas de {points} de su plan aprobado.", points = self.points_text(lang));
         (clip(&need, CardSpec::NEED_MAX), clip(&why, CardSpec::WHY_MAX))
@@ -129,9 +137,14 @@ impl CloseProblem {
         (vec![option(CLOSE_NOW, retry), option(LEAVE_OPEN, LEAVE_OPEN_LABEL)], recommended)
     }
 
+    /// The card's title with the task's name whole.
+    pub fn headline(&self, lang: Lang) -> String {
+        tf!(lang, "Alondra can't close the session of “{title}”", "Alondra no puede cerrar la sesión de «{title}»", title = self.title)
+    }
+
     /// What the card says it needs and why, in `lang`.
     pub fn text(&self, lang: Lang) -> (String, String) {
-        let need = tf!(lang, "Alondra can't close the session of “{title}”", "Alondra no puede cerrar la sesión de «{title}»", title = self.title);
+        let need = self.headline(lang);
         let why = if self.cancelled {
             t!(lang,
                 "It tried 3 times and failed. The task is already cancelled; only its session is still open.",

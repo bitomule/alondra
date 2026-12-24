@@ -26,11 +26,11 @@ fn shape_words(shape: &[String]) -> String {
 /// The option's description: exactly what keeps being allowed, where, and until when.
 pub fn description(offer: &AllowForTask, task: Option<&Task>, lang: Lang) -> Option<String> {
     match offer {
-        AllowForTask::Exact { command, cwd } => {
+        AllowForTask::Exact { cwd, .. } => {
             let place = place(cwd, task, lang);
             Some(tf!(lang,
-                "Only `{command}`, run from {place}, until the task ends. Any other command, path or branch asks again.",
-                "Solo `{command}`, lanzado desde {place}, hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar."))
+                "This command, run from {place}, stops asking until the task ends. Any other command, path or branch asks again.",
+                "Este comando, lanzado desde {place}, no vuelve a preguntar hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar."))
         }
         AllowForTask::Shape { shape, .. } => {
             let shape = shape_words(shape);

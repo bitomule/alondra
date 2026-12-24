@@ -77,9 +77,11 @@ fn permission(destructive: bool) -> DomainState {
     let interaction = state.interactions.get_mut(&CARD.into()).unwrap();
     interaction.card = CardSpec::new(CardKind::Authorize, title).content(ContentKind::Command, &format!("{risks}```\n{command}\n```"));
     interaction.card.allow_for_task = Some(AllowForTask::Exact { command: command.into(), cwd: "/Users/ana/app/.claude/worktrees/t-1".into() });
+    interaction.card.allow_always = (!destructive).then(|| alondra_core::allow_always::AllowAlways::Offered {
+        repo: "app".into(), rules: vec!["bazelisk test *".into()], quiet: vec![] });
     interaction.body = format!("{title}\n\n{risks}```\n{command}\n```");
     interaction.blocking = true;
-    interaction.payload = InteractionPayload::Question { options: Hold::Permission.permission_offering(true, true), answer: None };
+    interaction.payload = InteractionPayload::Question { options: Hold::Permission.permission_offering(!destructive, true), answer: None };
     state.holds.insert(CARD.into(), Hold::Permission);
     state
 }
@@ -113,7 +115,7 @@ fn missing(built: &[SystemCardKind]) -> Vec<String> {
 }
 
 fn detail(entry: &Entry, client: Client, lang: Lang) -> View {
-    render(&entry.state, &LiveSnapshot::default(), client, lang, &format!("card:{CARD}"), "")
+    render(&entry.state, &LiveSnapshot { mac_name: Some("studio-mac".into()), ..LiveSnapshot::default() }, client, lang, &format!("card:{CARD}"), "")
 }
 
 fn lang_name(lang: Lang) -> &'static str {
@@ -173,6 +175,34 @@ fn the_catalog_names_its_tasks_with_the_longest_title_a_task_can_have() {
         for lang in [Lang::En, Lang::Es] {
             let shown = serde_json::to_string(&detail(entry, Client::Ios, lang)).unwrap();
             assert!(shown.contains(LONG_TITLE), "{} {}: the detail holds the task's whole title", entry.name, lang_name(lang));
+        }
+    }
+}
+
+#[test]
+fn every_card_of_the_catalog_says_its_task_under_the_title_and_its_sender_and_mac_in_the_header() {
+    for entry in catalog() {
+        let interaction = &entry.state.interactions[&CARD.into()];
+        let task = match &interaction.scope {
+            alondra_domain_model::Scope::Task { task_id } => entry.state.tasks.get(task_id),
+            alondra_domain_model::Scope::Orchestrator { .. } => None,
+        };
+        let sender = if matches!(interaction.author, Author::Agent { .. }) { "Nodo · studio-mac" } else { "Alondra · studio-mac" };
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            let view = detail(&entry, client, Lang::Es);
+            let Some(Item::Card(card)) = view.sections[0].items.first() else { panic!("{} has no card", entry.name) };
+            assert_eq!(card.badges.iter().map(|badge| badge.text.as_str()).collect::<Vec<_>>(), [sender], "{}", entry.name);
+            assert!(!card.title_is_separate, "{}: a line under the title", entry.name);
+            if let Some(task) = task {
+                assert!(card.meta.as_deref().is_some_and(|meta| meta.starts_with(&task.title)), "{}: {:?}", entry.name, card.meta);
+            }
+            assert!(!view.sections.iter().filter(|section| section.id == "context").flat_map(|section| &section.items)
+                .any(|item| matches!(item, Item::Facts(_))), "{}: the task again", entry.name);
+            if entry.name.starts_with("permission") {
+                assert_eq!(card.content_row.is_none(), client == Client::Mac, "{}: the command twice", entry.name);
+                assert!(card.actions.iter().chain(&card.more).filter(|action| action.option_id.is_some())
+                    .all(|action| action.description.is_some()), "{}: an option without description", entry.name);
+            }
         }
     }
 }

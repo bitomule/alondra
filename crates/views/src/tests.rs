@@ -5575,7 +5575,8 @@ fn a_permission_card_without_allow_always_says_why_in_one_line() {
     let card = card_of(&view);
     assert_eq!(answers(card).iter().map(|a| a.option_id.as_deref().unwrap()).collect::<Vec<_>>(), ["allow", "deny"],
         "no disabled third option");
-    assert!(answers(card).iter().all(|a| a.description.is_none()));
+    assert_eq!(answers(card).iter().map(|a| a.description.as_deref().unwrap()).collect::<Vec<_>>(),
+        ["Se ejecuta esta vez; la próxima vuelve a preguntar", "No se ejecuta; el nodo busca otra forma"]);
     let text = serde_json::to_string(&view).unwrap();
     assert!(text.contains("No se puede permitir siempre: `rm -rf out` borra o sobrescribe ficheros y siempre pregunta."), "{text}");
     let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
@@ -5608,8 +5609,8 @@ fn a_permission_card_offers_allow_in_this_task_saying_exactly_what_stays_allowed
     let card = card_of(&view);
     assert_eq!(answers(card).iter().map(|a| (a.option_id.as_deref().unwrap(), a.label.as_str())).collect::<Vec<_>>(),
         [("allow", "Permitir"), ("task", "Permitir en esta tarea"), ("deny", "Denegar")]);
-    assert_eq!(answers(card)[1].description.as_deref(), Some("Solo `git reset --hard origin/main`, lanzado desde el worktree de la tarea, \
-        hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar."));
+    assert_eq!(answers(card)[1].description.as_deref(), Some("Este comando, lanzado desde el worktree de la tarea, \
+        no vuelve a preguntar hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar."));
     let option = QuestionOption { id: Hold::FOR_TASK.into(), label: "Allow in this task".into(), description: None };
     assert_eq!(answer_label(&exact, &exact.interactions[&"i-1".into()], &option, Lang::Es), "Permitido en esta tarea: `git reset --hard origin/main`");
     let inside = held_for_task(AllowForTask::Exact { command: "rm -rf out".into(), cwd: "/repo/.claude/worktrees/t-1/crates/core".into() });
@@ -7977,7 +7978,9 @@ fn every_card_button_leaves_the_server_ready_to_paint() {
                         assert_eq!(role == Role::Risk, action.style == Style::Destructive, "{id}: {} is {role:?} as {:?}", action.label, action.style);
                         if action.description.is_some() {
                             let claudes = state.holds.get(&id.as_str().into()) == Some(&Hold::Question);
-                            assert!(claudes || action.option_id.as_deref() == Some(Hold::ALWAYS), "{id}: words under {}", action.label);
+                            let interaction = &state.interactions[&id.as_str().into()];
+                            let ordered = interaction.system_card.is_some() || state.holds.get(&interaction.id) == Some(&Hold::Permission);
+                            assert!(claudes || ordered && action.option_id.is_some(), "{id}: words under {}", action.label);
                             captions += 1;
                         }
                     }

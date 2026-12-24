@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -37,8 +43,8 @@
             "key": "card:mcp-sign-in-t1-17",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "meta": "Check the signup funnel",
+          "need": "Inicia sesión en claude.ai Gmail: espera una tarea",
           "state": {
             "text": "Bloquea a Check the signup funnel",
             "tone": "warning"
@@ -52,7 +58,6 @@
             }
           ],
           "title": "Inicia sesión en claude.ai Gmail: espera una tarea",
-          "title_is_separate": true,
           "type": "card",
           "why": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen. Espera: «Check the signup funnel»."
         }
@@ -89,6 +94,7 @@
             },
             {
               "attachments": false,
+              "description": "Las tareas que lo esperan siguen sin él",
               "enabled": true,
               "id": "ans:mcp-sign-in-t1-17@<revision>",
               "input": {
@@ -125,6 +131,12 @@
               "style": "plain"
             }
           ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -151,8 +163,8 @@
             "key": "card:mcp-sign-in-t1-17",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "meta": "Check the signup funnel",
+          "need": "Inicia sesión en claude.ai Gmail: espera una tarea",
           "state": {
             "text": "Bloquea a Check the signup funnel",
             "tone": "warning"
@@ -166,7 +178,6 @@
             }
           ],
           "title": "Inicia sesión en claude.ai Gmail: espera una tarea",
-          "title_is_separate": true,
           "type": "card",
           "why": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen. Espera: «Check the signup funnel»."
         }

@@ -180,13 +180,18 @@ impl TasksCard {
         levels
     }
 
-    pub fn text(&self, lang: Lang) -> (String, String) {
-        let need = match (self.tasks.as_slice(), self.more) {
+    /// The card's title with the task's name whole.
+    pub fn headline(&self, lang: Lang) -> String {
+        match (self.tasks.as_slice(), self.more) {
             ([task], false) => tf!(lang, "I created the task “{title}”", "He creado la tarea «{title}»", title = task.title),
             ([task], true) => tf!(lang, "I created one more task: “{title}”", "He creado una tarea más: «{title}»", title = task.title),
             (tasks, false) => tf!(lang, "I created {n} tasks", "He creado {n} tareas", n = tasks.len()),
             (tasks, true) => tf!(lang, "I created {n} more tasks", "He creado {n} tareas más", n = tasks.len()),
-        };
+        }
+    }
+
+    pub fn text(&self, lang: Lang) -> (String, String) {
+        let need = self.headline(lang);
         let why = self.order(lang, false);
         let why = if why.chars().count() > CardSpec::WHY_MAX { self.order(lang, true) } else { why };
         (clip(&need, CardSpec::NEED_MAX), clip(&why, CardSpec::WHY_MAX))

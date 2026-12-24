@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "v2b2013e239d17816",
+  "version": "v10e6f2c2f1be824b",
   "cursor": "cursor-1",
   "title": "«Publish the release» se paró: Claude no arranca ni en una sesión nueva",
   "status": {
@@ -73,10 +73,9 @@
           "type": "card",
           "id": "host-lost-t-9",
           "kind": "problem",
-          "need": "Resuelve el problema",
-          "title_is_separate": true,
+          "need": "«Publish the release» se paró: Claude no arranca ni en una sesión nueva",
           "why": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Work».",
-          "meta": "Alondra",
+          "meta": "Publish the release",
           "content_row": {
             "kind": "diagnosis",
             "icon": "warning",
@@ -112,6 +111,12 @@
           },
           "title": "«Publish the release» se paró: Claude no arranca ni en una sesión nueva",
           "subtitle": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Work».",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -138,6 +143,7 @@
               "style": "primary",
               "role": "advance",
               "option_id": "move_to:claude/personal",
+              "description": "La tarea sigue en una sesión nueva en esa cuenta, con todo su contexto",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -154,6 +160,7 @@
               "style": "secondary",
               "role": "neutral",
               "option_id": "cancel_task",
+              "description": "La tarea termina y se cierra su ejecución",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -189,26 +196,6 @@
           "text": "Cancelar la tarea\n\nLa tarea termina y se cierra su ejecución",
           "truncated": false,
           "commentable": false
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Contexto",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Publish the release",
-              "link": {
-                "kind": "view",
-                "key": "task:t"
-              }
-            }
-          ]
         }
       ]
     }

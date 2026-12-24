@@ -18,6 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "Alondra sends it to ana/otros now",
                   "enabled": true,
                   "id": "ans:report-held-r-20261120-0000000a-1794733211000@<revision>",
                   "input": {
@@ -33,6 +34,7 @@
                 },
                 {
                   "attachments": false,
+                  "description": "Nothing is sent and Alondra stops trying; you can send it later with alondra report send r-20261120-0000000a",
                   "enabled": true,
                   "id": "ans:report-held-r-20261120-0000000a-1794733211000@<revision>",
                   "input": {
@@ -47,6 +49,12 @@
                   "style": "secondary"
                 }
               ],
+              "badges": [
+                {
+                  "text": "Alondra · Ana's Mac",
+                  "tone": "neutral"
+                }
+              ],
               "detail": "included",
               "eyebrow": {
                 "text": "Problem",
@@ -59,8 +67,7 @@
                 "key": "card:report-held-r-20261120-0000000a-1794733211000",
                 "kind": "view"
               },
-              "meta": "Alondra",
-              "need": "Resolve the problem",
+              "need": "Report r-20261120-0000000a is not being sent: report.repo changed",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -91,27 +98,8 @@
                 }
               ],
               "title": "Report r-20261120-0000000a is not being sent: report.repo changed",
-              "title_is_separate": true,
               "type": "card",
               "why": "It was going to ana/informes and report.repo is now ana/otros. Nothing is sent until you choose."
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "Send it to ana/otros\n\nAlondra sends it to ana/otros now",
-              "truncated": false,
-              "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Keep it on this Mac\n\nNothing is sent and Alondra stops trying; you can send it later with alondra report send r-20261120-0000000a",
-              "truncated": false,
-              "type": "markdown"
             }
           ]
         }

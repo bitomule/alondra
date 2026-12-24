@@ -141,12 +141,22 @@ impl DiscardWorktrees {
 
     /// What the card says it needs and why, in `lang`.
     pub fn text(&self, lang: Lang) -> (String, String) {
+        let (need, why) = self.worded(lang, TITLE_SHOWN);
+        (clip(&need, CardSpec::NEED_MAX), why)
+    }
+
+    /// The card's title with the task's name whole.
+    pub fn headline(&self, lang: Lang) -> String {
+        self.worded(lang, usize::MAX).0
+    }
+
+    fn worded(&self, lang: Lang, shown: usize) -> (String, String) {
         if let Some(task) = self.ended() {
             let need = tf!(lang, "Discard or keep the unsaved work of “{title}”", "Descarta o conserva el trabajo sin guardar de «{title}»",
-                title = clip(&task.title, TITLE_SHOWN));
+                title = clip(&task.title, shown));
             let why = t!(lang, "The task ended and its worktrees hold work that is nowhere else. Alondra keeps no copy of what you discard.",
                 "La tarea terminó y sus worktrees tienen trabajo que no está en ningún otro sitio. Alondra no guarda copia de lo que descartes.");
-            return (clip(&need, CardSpec::NEED_MAX), why.into());
+            return (need, why.into());
         }
         let need = match self.tasks.as_slice() {
             [only] => tf!(lang,
@@ -161,7 +171,7 @@ impl DiscardWorktrees {
         let why = t!(lang,
             "The tasks are cancelled. Their changes are in no commit and Alondra keeps no copy: once deleted they cannot be recovered.",
             "Las tareas están canceladas. Sus cambios no están en ningún commit y Alondra no guarda copia: al borrarlos no se pueden recuperar.");
-        (clip(&need, CardSpec::NEED_MAX), why.into())
+        (need, why.into())
     }
 
     /// The card's detail: each task with its files, and what each option does.

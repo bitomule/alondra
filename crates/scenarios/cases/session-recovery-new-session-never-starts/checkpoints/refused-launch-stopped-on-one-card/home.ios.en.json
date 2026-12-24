@@ -18,6 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "The task goes on in a new session on that account, with all its context",
                   "enabled": true,
                   "id": "ans:host-lost-t2-<revision>@<revision>",
                   "input": {
@@ -33,6 +34,7 @@
                 },
                 {
                   "attachments": false,
+                  "description": "The task ends and its execution is closed",
                   "enabled": true,
                   "id": "ans:host-lost-t2-<revision>@<revision>",
                   "input": {
@@ -45,6 +47,12 @@
                   "role": "neutral",
                   "stamp": "Answered",
                   "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Alondra · Ana's Mac",
+                  "tone": "neutral"
                 }
               ],
               "content_row": {
@@ -79,8 +87,8 @@
                 "key": "card:host-lost-t2-<revision>",
                 "kind": "view"
               },
-              "meta": "Alondra",
-              "need": "Resolve the problem",
+              "meta": "Write the release notes",
+              "need": "“Write the release notes” stopped: its host does not start even in a new session",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -111,7 +119,6 @@
                 }
               ],
               "title": "“Write the release notes” stopped: its host does not start even in a new session",
-              "title_is_separate": true,
               "type": "card",
               "why": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either."
             }
@@ -126,40 +133,8 @@
               "text": "## Technical detail\n\nAlondra did not launch its host: its startup data exceeds 64 KiB, and its session ran no turn to start a new one from",
               "truncated": false,
               "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Move to “Personal”\n\nThe task goes on in a new session on that account, with all its context",
-              "truncated": false,
-              "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Cancel the task\n\nThe task ends and its execution is closed",
-              "truncated": false,
-              "type": "markdown"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Task",
-                  "link": {
-                    "key": "task:t2",
-                    "kind": "view"
-                  },
-                  "value": "Write the release notes"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Context"
         }
       ],
       "status": {

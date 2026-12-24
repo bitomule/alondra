@@ -18,6 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "Se ejecuta esta vez; la próxima vuelve a preguntar",
                   "enabled": true,
                   "id": "ans:decision-t1-1-12@<revision>",
                   "input": {
@@ -33,7 +34,7 @@
                 },
                 {
                   "attachments": false,
-                  "description": "Solo `rm shared/secret`, lanzado desde el worktree de la tarea, hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
+                  "description": "Este comando, lanzado desde el worktree de la tarea, no vuelve a preguntar hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
                   "enabled": true,
                   "id": "ans:decision-t1-1-12@<revision>",
                   "input": {
@@ -49,6 +50,7 @@
                 },
                 {
                   "attachments": false,
+                  "description": "No se ejecuta; el nodo busca otra forma",
                   "enabled": true,
                   "id": "ans:decision-t1-1-12@<revision>",
                   "input": {
@@ -61,6 +63,12 @@
                   "role": "neutral",
                   "stamp": "Respondida",
                   "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Nodo · Ana's Mac",
+                  "tone": "neutral"
                 }
               ],
               "content_row": {
@@ -96,7 +104,7 @@
                 "kind": "view"
               },
               "meta": "Clean up and resolve the merge",
-              "need": "Autoriza esta acción",
+              "need": "⚠️ destructivo · Bash: rm shared/secret",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -126,7 +134,6 @@
                 }
               ],
               "title": "⚠️ destructivo · Bash: rm shared/secret",
-              "title_is_separate": true,
               "type": "card"
             }
           ]
@@ -148,26 +155,6 @@
               "type": "markdown"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t1",
-                    "kind": "view"
-                  },
-                  "value": "Clean up and resolve the merge"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Contexto"
         }
       ],
       "status": {

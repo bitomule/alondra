@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "detail": "reference",
           "eyebrow": {
             "text": "Problema",
@@ -23,8 +29,7 @@
             "key": "card:report-held-r-20261120-0000000c-1794733333000",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "need": "El informe r-20261120-0000000c no se envía: report.repo cambió",
           "state": {
             "text": "No bloquea",
             "tone": "neutral"
@@ -38,7 +43,6 @@
             }
           ],
           "title": "El informe r-20261120-0000000c no se envía: report.repo cambió",
-          "title_is_separate": true,
           "type": "card",
           "why": "Iba a ana/informes y report.repo es ahora ana/otros. No se envía nada hasta que elijas."
         }
@@ -53,6 +57,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "Alondra lo envía ahora a ana/otros",
               "enabled": true,
               "id": "ans:report-held-r-20261120-0000000c-1794733333000@<revision>",
               "input": {
@@ -69,6 +74,7 @@
             },
             {
               "attachments": false,
+              "description": "No se envía y Alondra deja de reintentarlo; puedes enviarlo luego con alondra report send r-20261120-0000000c",
               "enabled": true,
               "id": "ans:report-held-r-20261120-0000000c-1794733333000@<revision>",
               "input": {
@@ -84,6 +90,12 @@
               "style": "secondary"
             }
           ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "detail": "included",
           "eyebrow": {
             "text": "Problema",
@@ -96,8 +108,7 @@
             "key": "card:report-held-r-20261120-0000000c-1794733333000",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "need": "El informe r-20261120-0000000c no se envía: report.repo cambió",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -129,7 +140,6 @@
             }
           ],
           "title": "El informe r-20261120-0000000c no se envía: report.repo cambió",
-          "title_is_separate": true,
           "type": "card",
           "why": "Iba a ana/informes y report.repo es ahora ana/otros. No se envía nada hasta que elijas."
         }

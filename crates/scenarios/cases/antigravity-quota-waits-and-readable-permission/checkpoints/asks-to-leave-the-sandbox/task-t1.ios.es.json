@@ -133,6 +133,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Nodo · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "action",
             "kind": "command",
@@ -166,7 +172,7 @@
             "kind": "view"
           },
           "meta": "Add the CSV export",
-          "need": "Autoriza esta acción",
+          "need": "run_command: Open the pull request",
           "state": {
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
@@ -179,7 +185,6 @@
             }
           ],
           "title": "run_command: Open the pull request",
-          "title_is_separate": true,
           "type": "card"
         }
       ],

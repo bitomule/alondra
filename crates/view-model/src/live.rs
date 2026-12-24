@@ -29,6 +29,9 @@ pub struct LiveSnapshot {
     pub update: Option<Notice>,
     #[serde(default)]
     pub gauges: Vec<Gauge>,
+    /// The Mac's name, for the header of a card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac_name: Option<String>,
     #[serde(default)]
     pub inbox_times: Vec<InboxTime>,
     #[serde(default)]

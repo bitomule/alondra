@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Node · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "action",
             "kind": "command",
@@ -44,7 +50,7 @@
             "kind": "view"
           },
           "meta": "Add the CSV export",
-          "need": "Allow this action",
+          "need": "run_command: Open the pull request",
           "state": {
             "text": "Blocks Add the CSV export",
             "tone": "warning"
@@ -57,7 +63,6 @@
             }
           ],
           "title": "run_command: Open the pull request",
-          "title_is_separate": true,
           "type": "card"
         }
       ],
@@ -71,6 +76,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "It runs this once; next time it asks again",
               "enabled": true,
               "id": "ans:decision-t1-1-5@<revision>",
               "input": {
@@ -87,6 +93,7 @@
             },
             {
               "attachments": false,
+              "description": "It does not run; the node looks for another way",
               "enabled": true,
               "id": "ans:decision-t1-1-5@<revision>",
               "input": {
@@ -100,6 +107,12 @@
               "role": "neutral",
               "stamp": "Answered",
               "style": "secondary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Node · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "content_row": {
@@ -135,7 +148,7 @@
             "kind": "view"
           },
           "meta": "Add the CSV export",
-          "need": "Allow this action",
+          "need": "run_command: Open the pull request",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -166,7 +179,6 @@
             }
           ],
           "title": "run_command: Open the pull request",
-          "title_is_separate": true,
           "type": "card"
         }
       ]
