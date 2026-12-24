@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "daaea1202b9bc2023f16c71faac20f2b",
+      "fingerprint": "68e29611f4dd0ec2ca080a2d0f7fee71",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/Tests/MacWorkspaceSnapshotTests.swift",
-          "digest": "321e313b81730a8b52105b3390ac9e6f"
+          "digest": "3c03ff0b0705fb3ac13d1551dc73a7d3"
         },
         {
           "role": "implementation",
@@ -29,17 +29,17 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/metrics.rs",
-          "digest": "3c4a09ae4d3422fc92530e12b9dee100"
+          "digest": "ce0531c8a89dd11925c76f923b9da59a"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/metrics_fold.rs",
-          "digest": "6397d0ce89b53d372a9759eddcf6c5fb"
+          "digest": "3b04dc49a8336b5b9a78319ddf06428c"
         },
         {
           "role": "implementation",
           "id": "crates/view-model/src/metrics.rs",
-          "digest": "b481fa2934928aa406d0ae84623e88a3"
+          "digest": "5221c338d934f0515509dc8b14ce2288"
         },
         {
           "role": "implementation",
@@ -64,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/engine-kernel/src/domain_store/metrics_tests.rs",
-          "digest": "3e4a46b2a7a0b6b246b0756ef68658f2"
+          "digest": "fa6d7f32c98d5a2e877c6b97411ba816"
         }
       ]
+    },
+    {
+      "fingerprint": "daaea1202b9bc2023f16c71faac20f2b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ed5539e4a863995c7566e3c79c1f9efa",

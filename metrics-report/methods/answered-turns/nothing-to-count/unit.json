@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f4e6aec683fe7afe65e2a66ca04e2636",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Testing/MacSnapshots/Tests/MacWorkspaceSnapshotTests.swift",
+          "digest": "3c03ff0b0705fb3ac13d1551dc73a7d3"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/MetricsSnapshotTests.swift",
+          "digest": "5af5f2f9189c44da7e0ffcfdbbca2410"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel-api/src/metrics_capture.rs",
+          "digest": "6172bb4a07977bf183d66ae6161e7fdb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel/src/domain_store/metrics_fold_tests.rs",
+          "digest": "919118e0abc16727d4fe28900ab4f834"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/metrics.rs",
+          "digest": "ce0531c8a89dd11925c76f923b9da59a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/metrics_fold.rs",
+          "digest": "3b04dc49a8336b5b9a78319ddf06428c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/metrics.rs",
+          "digest": "5221c338d934f0515509dc8b14ce2288"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/metrics.rs",
+          "digest": "f3744aed648cda7054a60a896be3ea28"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "341992dd127a0c5de16610e61957e433"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/core/src/metrics/answered_turns_tests.rs",
+          "digest": "751cdfa49298bf7e81db8634e72e99ff"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/metrics_report_tests.rs",
+          "digest": "494356215993227420c05275acf1e854"
+        }
+      ]
+    }
+  ]
+}
