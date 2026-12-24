@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e1c93e2176ad38200b48cbefadf90e5e",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "mcp-sign-in/woken-host/answer-read-before-input",
+          "digest": "66d1ea57dea9367ea76bf5dc3084f694dcd9de8a6dccd91a57694c90b9759c94"
+        },
+        {
+          "role": "child",
+          "id": "mcp-sign-in/woken-host/hold-ends-with-claude-wait",
+          "digest": "fdf9bb9e4568d8ad7b7c2950c35dc2a659ff614acb9b98cfcceeec811262d532"
+        },
+        {
+          "role": "child",
+          "id": "mcp-sign-in/woken-host/listening-host-stays-open",
+          "digest": "ad0a71e02409675b3395822e849fec4c50cd30b0579b5d646bf9079684de204b"
+        },
+        {
+          "role": "child",
+          "id": "mcp-sign-in/woken-host/opening-host-stays-open",
+          "digest": "b777fc5d6b309f542585469c21fe5185e0e54e38c292ec0d985447767d9db0f2"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
