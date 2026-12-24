@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7c537fa50e6db6322026f9d3b1e9bbd1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "phone-push/low-priority-and-retry/busy-relay-delivers-once",
+          "digest": "12a3dc6e1257dcea2bbb5840f0360d18dd9005be96a55418f89b0fc6ec33c74f"
+        },
+        {
+          "role": "child",
+          "id": "phone-push/low-priority-and-retry/quiet-asks-low-priority",
+          "digest": "9542e335e4ce666c1ac1010046c0f9a2566b3199fc57026606a3f6a34014276e"
+        },
+        {
+          "role": "child",
+          "id": "phone-push/low-priority-and-retry/retry-schedule",
+          "digest": "f29c641c042b2a534e17ab4b9cb69e6d1f062087feb2fd06be3c27a6d7c30ae7"
+        },
+        {
+          "role": "child",
+          "id": "phone-push/low-priority-and-retry/unknown-outcome-not-repeated",
+          "digest": "60664ce659df398d5c5030779d0afb62e577f242dfaa0590fef1a2af482ec618"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
