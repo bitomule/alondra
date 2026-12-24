@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c84e21242bfb57d63db0578360fd2494",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/iroh_admission.rs",
+          "digest": "763dc86aea5a4f3022e9f5635c3a5d80"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/iroh_endpoint.rs",
+          "digest": "6d45eaface584cb697ca0435c165c203"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "ec85c2e9bfa0d6dd3472c533bd4bb8ce"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/service/tests/iroh_tests.rs",
+          "digest": "e98ecc18c1156cd7528f38a4a44a5822"
+        }
+      ]
+    }
+  ]
+}
