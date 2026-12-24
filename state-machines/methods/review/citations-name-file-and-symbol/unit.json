@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "01968b9703ce4616a6ba47af6c2f49cc",
-      "verdict": "unmet",
+      "fingerprint": "9f10bb1555185cbaf8846e75fa3da296",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "tools/state_inventory_exempt.tsv",
-          "digest": "d4858d9b8174c1229541f433f9244933"
+          "digest": "e79fcff93edb17de0e926b11a7391846"
         },
         {
           "role": "meaning",
@@ -47,6 +47,11 @@
           "digest": "74a30586f8b3d11b666aa93bf5aa059b"
         }
       ]
+    },
+    {
+      "fingerprint": "01968b9703ce4616a6ba47af6c2f49cc",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "eaf3f413115ddac7acdd66d3822f2798",
@@ -355,11 +360,6 @@
     },
     {
       "fingerprint": "788552eb105a7e43789d7c9e77af5d6f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "79283f0445ced4e7ced9b3f40bbc5bdc",
       "verdict": "met",
       "evidence": []
     }
