@@ -2482,18 +2482,29 @@ async fn a_moved_task_takes_its_whole_record_when_a_session_reported_a_window_th
     slice.domain.stop_sdk_owners();
 }
 
+/// The new node starts from a short text that names the file with the whole record of 215,893 tokens.
+#[cfg(not(feature = "real-hosts"))]
+async fn starts_from_a_file_with_its_record(catalog:Option<u64>,reported:Option<u64>){
+    let(slice,request,prompt)=moved_with_a_record_of(215_893,catalog,reported).await;
+    let record=slice.domain.home().join("files/tasks").join(TASK).join("task-records.md");
+    assert!(std::fs::read_to_string(&record).expect("the record is in the task's folder").contains(&request),"the file holds the whole record");
+    assert!(prompt.contains(&record.display().to_string()),"the new node is told where its record is: {prompt}");
+    assert!(alondra_store::estimated_tokens(&prompt)<=16_000,"{} bytes",prompt.len());
+    slice.domain.stop_sdk_owners();
+}
+
 // spec: stage-handover/budget/record-that-does-not-fit [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_moved_task_whose_record_does_not_fit_finds_it_whole_in_a_file(){
-    for (catalog,reported) in [(Some(200_000),None),(None,Some(1_000_000))]{
-        let(slice,request,prompt)=moved_with_a_record_of(215_893,catalog,reported).await;
-        let record=slice.domain.home().join("files/tasks").join(TASK).join("task-records.md");
-        assert!(std::fs::read_to_string(&record).expect("the record is in the task's folder").contains(&request),"the file holds the whole record");
-        assert!(prompt.contains(&record.display().to_string()),"the new node is told where its record is: {prompt}");
-        assert!(alondra_store::estimated_tokens(&prompt)<=16_000,"{} bytes",prompt.len());
-        slice.domain.stop_sdk_owners();
-    }
+    starts_from_a_file_with_its_record(Some(200_000),None).await;
+}
+
+// spec: stage-handover/budget/record-over-one-message [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test]
+async fn a_moved_task_whose_record_is_too_long_for_one_message_finds_it_whole_in_a_file(){
+    starts_from_a_file_with_its_record(None,Some(1_000_000)).await;
 }
 
 #[cfg(not(feature = "real-hosts"))]
