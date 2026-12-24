@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0498e19ba70c666e457bf3481cc48d08",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "stage-handover/validator/conversation-refused",
+          "digest": "41db5121aac61bf87acefb4ebccc213d0e5c4ca9fe92eb87cc6c333c462d414c"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/validator/earlier-reasons-left-out",
+          "digest": "5a09f4fbc5463ad8c7635877a05e17a07b934615a4a3910b85797290c1bcaee8"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/validator/every-start-the-same",
+          "digest": "9ed3786264c912b47ad450079af4293e3094851b2c330f743e795ae3c6795f7b"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/validator/long-list-by-count",
+          "digest": "2bd1ebb87515c2516d386aaa66ebf8c875d15c87c95727f485c1497743173fa6"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/validator/only-the-commit-and-the-specs",
+          "digest": "37da468c59a360e9b3a0cfcb8a609fe70e37261da89d4ac3d779adc93e9d2c7c"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/validator/same-size-every-round",
+          "digest": "d3d44b4f768ceb6a07b00d87b2f83d286a8f484afedda1d33e21889454092860"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/validator/starts-with-a-huge-record",
+          "digest": "3d4c20ec1899800e46d562e87d296fa189b8393ed8be9096dedb0055ec497a58"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/validator/stuck-validator-tries-again",
+          "digest": "ac059d9b7149b3f8491708d114dfc2b9e6428bc7e7c1de44bc39df195b2fd4be"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
