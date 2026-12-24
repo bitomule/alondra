@@ -1,3 +1,4 @@
+// implements: app-resend
 import Foundation
 
 /// What came back for one sealed request.

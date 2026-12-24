@@ -37,6 +37,7 @@ private final class SuspendingTime: Sendable {
         #expect(startedReally.duration(to: time.now) == .seconds(3608), "two slices stand for the hour away")
     }
 
+    // spec: app-resend/delivery/suspension-does-not-count [unit]
     @Test func aMutationsDeadlineStopsWhileTheAppIsSuspended() throws {
         let time = SuspendingTime()
         let budget = MutationBudget(clock: RequestClock(time.clock), duration: .seconds(120), knownDispatched: false)

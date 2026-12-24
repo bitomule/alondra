@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraNotifications
 import AlondraTransport
 import Foundation

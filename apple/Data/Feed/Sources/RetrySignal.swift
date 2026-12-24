@@ -1,3 +1,4 @@
+// implements: app-resend
 import Synchronization
 
 /// Wakes every answer waiting to go again: the Mac answered, the network changed, the app came to

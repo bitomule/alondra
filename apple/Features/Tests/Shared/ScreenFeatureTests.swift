@@ -143,6 +143,7 @@ final class ScreenFeatureTests: XCTestCase {
     /// The iPhone stayed on «saved data · connection lost» until the app was killed: a failed
     /// observation was never tried again, whatever happened to the network.
     @MainActor
+    // spec: app-resend/delivery/retries-on-events [unit]
     func testAFailedScreenTriesAgainEachTimeTheMacAnswersAndNeverByItself() async throws {
         let document = try Fixtures.document("tasks-ios")
         let attempts = LockIsolated(0)

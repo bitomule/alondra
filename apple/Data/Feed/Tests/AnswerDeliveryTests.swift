@@ -208,6 +208,7 @@ private actor UnreliableMac: ViewTransport {
         await settle(sender)
     }
 
+    // spec: app-resend/delivery/retries-on-events [unit]
     @Test func retryNowSendsAWaitingAnswerAtOnce() async throws {
         let firstTry = AsyncStream<Void>.makeStream()
         let mac = UnreliableMac(submits: [.lost], lookupsReachable: [false], onSend: { _ in firstTry.continuation.yield() })

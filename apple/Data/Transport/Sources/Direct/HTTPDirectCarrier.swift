@@ -1,3 +1,4 @@
+// implements: app-resend
 import Foundation
 
 /// Sealed requests over the Mac's direct HTTP port, on whichever address the router picks.

@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraDesign
 import AlondraTransport
 import AlondraContract

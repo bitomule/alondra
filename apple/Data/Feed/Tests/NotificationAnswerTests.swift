@@ -1,3 +1,4 @@
+// implements: app-resend
 @testable import AlondraFeed
 import AlondraContract
 import AlondraTransport

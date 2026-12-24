@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraLiveActivity
 @testable import AlondraNotifications
 import AlondraTransport

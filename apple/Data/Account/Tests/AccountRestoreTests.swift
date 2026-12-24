@@ -166,6 +166,7 @@ struct AccountRestoreTests {
         #expect(owner.services != nil)
     }
 
+    // spec: app-resend/delivery/retries-on-events [unit]
     @Test func anAccountThatCouldNotBeCheckedIsAskedAgainWhenAPushArrives() async throws {
         let offline = CountingOffline()
         let auth = AuthSession(transport: offline, browser: NoBrowser(),

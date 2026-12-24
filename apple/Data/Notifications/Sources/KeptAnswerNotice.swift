@@ -1,3 +1,4 @@
+// implements: app-resend
 import Foundation
 
 /// The notice that an answer given from a notification is still on this device. It is handed to

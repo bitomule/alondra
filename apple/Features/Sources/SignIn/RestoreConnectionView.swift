@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import ComposableArchitecture
 import SwiftUI
