@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5b8b101ee977ca54d5a769ff20ceda78",
+      "fingerprint": "39aaf34e6fda6b83b4f8e70714242e13",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "implementation",
           "id": "crates/daemon-server/src/service/relay.rs",
           "digest": "1248cc6668abe2635244ce11e6dabe13"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/service/tests/low_priority_tests.rs",
+          "digest": "3871f5caa5dc69dc32fd56fa6637eef3"
         },
         {
           "role": "meaning",
@@ -32,6 +37,11 @@
           "digest": "ee1883df90179ed9c82bd159e5c27174"
         }
       ]
+    },
+    {
+      "fingerprint": "5b8b101ee977ca54d5a769ff20ceda78",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
