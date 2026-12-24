@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f0d24de31c103dcd0fdd6b68cbfe0e70",
-      "verdict": "unmet",
+      "fingerprint": "ad08b4e0ba22f75f6f4febf6b9dca40f",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -27,11 +27,21 @@
           "digest": "987d7de8caca2d79453e8bb9a0ea7f4f549c9ca3cab3333633bbcedcd26ee785"
         },
         {
+          "role": "child",
+          "id": "task-close/cancelled-task/reopened-task-reports-again",
+          "digest": "096bcedeb69ffd90a25d3704d146025cf8bc0c9ffad976521bf7bdf639411c89"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "f0d24de31c103dcd0fdd6b68cbfe0e70",
+      "verdict": "unmet",
+      "evidence": []
     }
   ]
 }
