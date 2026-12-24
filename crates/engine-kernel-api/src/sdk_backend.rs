@@ -48,15 +48,27 @@ const VERSION_TIMEOUT: Duration = Duration::from_secs(20);
 pub const NO_HOST: &str = "this Alondra has no Agent SDK host, so no task or orchestrator batch starts: reinstall Alondra (`brew reinstall alondra`)";
 
 /// Set at startup only in a daemon that has an SDK backend: otherwise no task ever runs through the
-/// SDK.
+/// SDK. The flag is raised by `announce`, before the backend is there.
 #[derive(Default)]
-struct Enabled(std::sync::OnceLock<(SdkBackend, std::sync::Weak<dyn alondra_engine_ports::Runtime>)>);
+struct Enabled(std::sync::OnceLock<(SdkBackend, std::sync::Weak<dyn alondra_engine_ports::Runtime>)>, std::sync::atomic::AtomicBool);
 
 crate::extension!(Enabled);
 
 /// Only a daemon whose configuration names an SDK backend calls this, once.
 pub fn enable(runtime: &std::sync::Arc<dyn alondra_engine_ports::Runtime>, backend: SdkBackend) {
     let _ = alondra_engine_ports::extension::<Enabled>(&**runtime).0.set((backend, std::sync::Arc::downgrade(runtime)));
+}
+
+/// The daemon has an SDK backend and serves before it enables it: until then a task with no host
+/// waits for the start to take it over, which reads what it was told meanwhile.
+pub fn announce(runtime: &dyn alondra_engine_ports::Runtime) {
+    alondra_engine_ports::extension::<Enabled>(runtime).1.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Whether the start of this daemon announced a backend it has not enabled yet.
+pub fn still_starting(runtime: &dyn alondra_engine_ports::Runtime) -> bool {
+    let enabled = alondra_engine_ports::extension::<Enabled>(runtime);
+    enabled.1.load(std::sync::atomic::Ordering::SeqCst) && enabled.0.get().is_none()
 }
 
 /// The SDK backend of a runtime and the runtime its owners run on, when the daemon has one.
