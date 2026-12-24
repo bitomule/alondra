@@ -1,3 +1,4 @@
+// implements: antigravity/conformance
 //! The scenarios and the divergences between adapters known today.
 use crate::Provider;
 use alondra_provider_contract::Capability;
@@ -197,14 +198,14 @@ pub const DIVERGENCES: &[KnownDivergence] = &[
     KnownDivergence {
         scenario: "usage-limit-reset",
         provider: Provider::Antigravity,
-        cause: "agy reports a failed upstream call, a used-up quota included, as an agent message and answers the prompt end_turn \
-                (measured on agy 1.5.14), and ACP carries no usage window: the account's windows come from the usage reading",
+        cause: "agy says the quota ran out as an agent message and answers the prompt end_turn without any usage \
+                (measured on agy 1.6.1), and ACP carries no usage window, so no Usage fact is reported: the reset comes from the session's log",
         actual: &[
             "Available",
             "InputHeld(input-1)",
             "TurnStarted(T1, input-1)",
             "ModelAnswered",
-            "TurnEnded(T1, Completed, reusable)",
+            "TurnEnded(T1, ApiFailed(rate_limit, status=429, resets=1790202000), reusable)",
             "Reconciled(idle, live=[])",
         ],
     },

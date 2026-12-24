@@ -276,3 +276,4 @@ crates/spec-cli/src/migrate.rs	let rest = text.strip_prefix("+++").and_then(|aft
 crates/spec-cli/src/migrate.rs	if text.starts_with("#!") || text.starts_with("<?xml") {	format	a shebang or an XML prolog must stay the first line of a file, so the implements comment goes after it
 crates/spec-cli/src/migrate.rs	} else if let Some(fence) = ["---\n", "+++\n"].iter().find(|fence| text.starts_with(**fence)) {	format	front matter must stay at the top of a file, so the implements comment goes after its closing fence
 crates/spec-engine/src/ledger.rs	let name = ["adequate", "judged", REFERENCE].into_iter().find(|name| header == format!("[{name}]"))?;	format	table header of a ledger file; only picks the message that says how to repair a repeated table
+crates/core/src/model_prices.rs	line.trim_start().strip_prefix(SWITCH).is_some_and(|rest| rest.trim_start().starts_with('='))	format	finds the switch's key in the user's TOML file, to rewrite that line and keep their comments

@@ -361,7 +361,7 @@ fn is_external(verb: Verb) -> bool {
     matches!(verb, Verb::Reply | Verb::AskPr | Verb::Conflicts | Verb::Msg | Verb::TaskMsg | Verb::Relaunch | Verb::Close | Verb::Interrupt | Verb::ForceStop |
         Verb::OrchRetry | Verb::OrchAck | Verb::OrchStop | Verb::SchedRun | Verb::SchedToggle |
         Verb::SchedDelete | Verb::SchedSave | Verb::NewRequest | Verb::NewRequestSelection | Verb::ScheduleSelection | Verb::CloseUnmerged | Verb::Pause | Verb::Resume | Verb::SetLimit | Verb::RemoveRule |
-        Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove | Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp
+        Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove | Verb::ModelsCheck | Verb::ModelsAutomatic | Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp
         | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit)
 }
 
@@ -487,6 +487,8 @@ async fn execute_external(
         Verb::McpSignOut => "Signed out",
         Verb::McpCheck => "Checking",
         Verb::McpRemove => "Deleted",
+        Verb::ModelsCheck => "Updating",
+        Verb::ModelsAutomatic => "Updated",
         Verb::AccountEnable => "Turned on",
         Verb::AccountDisable => "Turned off",
         Verb::AccountRemove => "Removed",
@@ -516,7 +518,7 @@ async fn execute_external(
         Verb::SchedDelete => "Tarea eliminada", Verb::SchedSave | Verb::ScheduleSelection => "Tarea guardada",
         Verb::NewRequest | Verb::NewRequestSelection => "Solicitud enviada", Verb::CloseUnmerged => "PR cerrada",
         Verb::Pause => "En pausa", Verb::Resume => "Reanudado", Verb::SetLimit => "Límite actualizado", Verb::RemoveRule => "Quitado",
-        Verb::McpSignOut => "Sesión cerrada", Verb::McpCheck => "Comprobando", Verb::McpRemove => "Borrado",
+        Verb::McpSignOut => "Sesión cerrada", Verb::McpCheck => "Comprobando", Verb::McpRemove => "Borrado", Verb::ModelsCheck => "Actualizando", Verb::ModelsAutomatic => "Actualizado",
         Verb::AccountEnable => "Activada", Verb::AccountDisable => "Desactivada", Verb::AccountRemove => "Quitada",
         Verb::AccountUp | Verb::AccountDown => "Movida", Verb::AccountWeight => "Peso actualizado", Verb::AccountPolicy | Verb::AccountMoves => "Actualizado",
         Verb::AccountRename => "Renombrada", Verb::AccountOrder => "Orden guardado", Verb::ProviderConnect => "Conectado", Verb::AccountAdd => "Añadida", Verb::AccountCheck => "Cuentas comprobadas", Verb::AccountModels => "Modelos actualizados", Verb::AccountCredential => "Clave actualizada", Verb::ModelProfile => "Perfil de modelos guardado", Verb::TaskSelection => "Cambio de selección solicitado", Verb::MoveTask => "Moviéndola", _ => stamp,
@@ -924,6 +926,16 @@ async fn execute_external(
                 Err(alondra_engine_ports::domain_api::AccountRefusal::Domain(error)) => Ok(domain_refusal_value(&error, lang)),
                 Err(alondra_engine_ports::domain_api::AccountRefusal::Conflict(message)) => Ok(error_value("conflict", &message)),
             }
+        }
+        Verb::ModelsCheck => {
+            let models = client.models();
+            tokio::spawn(async move { models.check(alondra_core::now_millis(), true).await });
+            Ok(to_applied(200, json!({"checking": true})))
+        }
+        Verb::ModelsAutomatic => {
+            let Some(on) = request.option_id.as_deref().map(|option| option == "on") else { return Ok(no_longer_available(lang, "This action is no longer available")) };
+            client.models().set_automatic(on)?;
+            Ok(to_applied(200, json!({"automatic": on})))
         }
         Verb::McpCheck => {
             let (root, projects, _) = client.project_list();
@@ -1530,11 +1542,6 @@ fn map_merge(
     }).ok_or(Refusal::NoLongerAvailable)?;
     if pr.head != head { return Err(Refusal::StaleHead { number: pr.number }); }
     if pr.state != alondra_domain_model::PrState::Open { return Err(Refusal::PrClosed { number: pr.number }); }
-    if let Some(upstream) = state.pull_requests.values().find(|upstream| upstream.id != pr.id
-        && upstream.state == alondra_domain_model::PrState::Open
-        && upstream.same_repository_as(pr) && upstream.head == pr.base) {
-        return Err(Refusal::UpstreamPrOpen { number: upstream.number });
-    }
     let method = match (request.option_id.as_deref().filter(|id| !id.is_empty()), pr.allowed_methods.as_slice()) {
         (Some("merge"), _) => MergeMethod::Merge,
         (Some("squash"), _) => MergeMethod::Squash,

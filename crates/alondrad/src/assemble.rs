@@ -308,6 +308,10 @@ pub(crate) async fn assemble_with(
     let state_auth = auth.clone();
     let gauges = state.gauges();
     let client = state.client();
+    let client_models = client.models();
+    if let Err(error) = state.domain().fix_estimates() {
+        log!("cannot estimate the cost of ended tasks: {error:#}");
+    }
     let push = Arc::new(push::Push::open(&config.home)?);
     let addr = SocketAddr::new(config.listen, config.port);
     let listener = match &seams.listener {
@@ -451,6 +455,7 @@ pub(crate) async fn assemble_with(
         .map(|service| tasks.spawn(async move { service.run().await }));
     if real {
         tasks.spawn(updates::updater(config).run());
+        tasks.spawn(client_models.run());
         tasks.spawn(reports::retry_pending(config.home.clone(), alondra_host::brew::own_cli(), config.fast_timing));
     }
     Ok(Assembled {

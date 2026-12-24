@@ -15,13 +15,13 @@
 //! What no history drives, so no property covers it: interrupting a turn and forcing a node to stop,
 //! reopening a task, a host released and retaken, an input the host drops or holds, a turn the
 //! provider starts on its own, compaction, Codex (every host here is Claude's), a held plan review,
-//! work declared for after the merge, a hold of a task on its
-//! provider and an aborted decision. The gate's slots, the hosts and the in-flight starts are the
+//! a hold of a task on its provider and an aborted decision. The gate's slots, the hosts and the in-flight starts are the
 //! model's own bookkeeping around the real decisions (who owns a slot is the domain's), so a fault in the daemon's bookkeeping of
 //! them is outside it too. Only the histories of `world::history_with_commands_and_waits`,
 //! `world::history_with_slot_changes` and `world::history_with_checks_and_roles` hand Alondra commands
 //! to run and declare waits for other tasks, and only the last finish the checks of a pull request,
-//! send specs with a plan and change the agent of a task in stages.
+//! send specs with a plan and change the agent of a task in stages. Only those of
+//! `world::history_with_merges` declare work for after the merge.
 use alondra_domain_rules::Apply as _;
 mod tests;
 mod world;
@@ -35,7 +35,7 @@ use alondra_engine_orchestrator::orchestrator_inbox;
 use alondra_domain_model::obligation_policy;
 use alondra_domain_model::{
     CleanupTurn, TurnHold, slot::{HostIncarnation, TaskSlot},
-    Actor, AgentId, CardKind, CardSpec, ContentKind, Command, CommandEnvelope, CommandOutcome, DecisionPrompt, DomainEffect, DeliveryTarget, DomainState, Hold,
+    Actor, AgentId, CardKind, CardSpec, ChecklistMark, Evidence, EvidenceKind, ContentKind, Command, CommandEnvelope, CommandOutcome, DecisionPrompt, DomainEffect, DeliveryTarget, DomainState, Hold,
     Instruction, InteractionId, InteractionPayload, LaunchPlan, LifecycleRecord, NODE_PAUSE_RESUME, NodeEnd, NodeEvent,
     PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, PlanReviewOutcome, QuestionOption, ReadIndex, Recipient, RuntimeObservation, STALL_ATTEMPTS, Scope,
     StallOutcome, TaskId, TaskPriority, is_stall_case, AuthorizationId, MergeAttemptState, MergeMethod, MergeVerdict, PrAddressVerdict, PrId, PrRead, PrState,
@@ -52,6 +52,9 @@ use world::{Action, Fact, History, Host, MINUTE, PASS, Running, TASKS, TURN_LAST
 
 /// The head of every pull request a node opens.
 const PR_HEAD: &str = "1111111111111111111111111111111111111111";
+
+/// The points of the plan a node that leaves work for after the merge has approved.
+const PLAN_POINTS: usize = 3;
 
 const SPEC_PATH: &str = "specs/billing/partial.feature";
 const SPEC: &str = "Feature: Partial refunds\n\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
@@ -556,6 +559,10 @@ impl Machine {
         }
         self.reconcile_hosts();
         let _ = self.run(Actor::System, Command::RecoverStoppedTasks { release: "model".into() });
+        let state = self.state();
+        if !state.ended_waits().is_empty() || !state.merged_work_candidates().is_empty() || !state.unseen_merged_reviews().is_empty() {
+            let _ = self.run(Actor::System, Command::ReviewWaits);
+        }
     }
 
     /// Alondra started: the hosts that still run its tasks' executions are recorded in their slots, and
@@ -1280,6 +1287,19 @@ impl Machine {
                 });
             }
             Turn::OpenPr => self.open_a_pr(task, node),
+            Turn::DeliverLeavingWork => {
+                self.approve_plan(task, &node);
+                self.open_a_pr(task, node.clone());
+                let _ = self.run(node.clone(), Command::DeclarePostMergeWork { task_id: task.clone(), reason: Some("Publish it".into()), waits_for: vec![] });
+                if let Some(targets) = self.pr_targets(task) {
+                    self.deliver_with_proof(task, node, targets, PLAN_POINTS - 1);
+                }
+            }
+            Turn::FinishWork => {
+                let targets = self.pr_targets(task).unwrap_or_else(text_targets);
+                self.deliver_with_proof(task, node.clone(), targets, PLAN_POINTS);
+                let _ = self.run(node, Command::DeclarePostMergeWork { task_id: task.clone(), reason: None, waits_for: vec![] });
+            }
             Turn::AskUser | Turn::RunCommandsAndAsk | Turn::AskOrchestrator => {
                 let recipient = if turn == Turn::AskOrchestrator { Recipient::Orchestrator } else { Recipient::User };
                 let id = self.world.id("question");
@@ -1333,6 +1353,36 @@ impl Machine {
                 head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
             });
         }
+    }
+
+    /// The user approves the plan the node of `task` presents, once.
+    fn approve_plan(&mut self, task: &TaskId, node: &Actor) {
+        let Actor::Agent { agent_id } = node else { return };
+        if self.state().checklists.contains_key(task) {
+            return;
+        }
+        let id = InteractionId::from(self.world.id("plan"));
+        let body = (1..=PLAN_POINTS).map(|point| format!("- [ ] Point {point}\n")).collect::<String>();
+        let _ = self.run(Actor::System, Command::HoldHook {
+            interaction_id: id.clone(), task_id: task.clone(), agent_id: agent_id.clone(), hold: Hold::Plan, options: Hold::Plan.options(),
+            card: CardSpec::new(CardKind::Review, "The plan").content(ContentKind::Plan, body.clone()), body,
+        });
+        let _ = self.run(Actor::User { user_id: "u".into() }, Command::AnswerQuestion {
+            attachments: vec![], interaction_id: id, option_id: Hold::APPROVE.into(), inputs: BTreeMap::new(),
+        });
+    }
+
+    /// The node of `task` delivers `targets` with proof of the first `proved` points of its plan.
+    fn deliver_with_proof(&mut self, task: &TaskId, node: Actor, targets: Vec<DeliveryTarget>, proved: usize) {
+        let id = self.world.id("delivery");
+        let points = self.state().checklists.get(task).map_or(0, |plan| plan.items.len().min(proved));
+        let checklist = (1..=points).map(|point| ChecklistMark {
+            item: point.to_string(), evidence: vec![Evidence { kind: EvidenceKind::Commit, value: PR_HEAD.into(), detail: None }],
+        }).collect();
+        let _ = self.run(node, Command::PresentResult {
+            attachments: vec![], task_id: task.clone(), interaction_id: id.into(), body: "Done".into(), is_final: true, nothing_to_review: false,
+            card: CardSpec::delivery("Review the result", &targets, true), targets, checklist,
+        });
     }
 
     /// What the role of the node of `task` does next. True when its turn waits for the user on its plan.
@@ -1559,7 +1609,7 @@ impl Machine {
     }
 
     /// The user moves the task to the other account, and the move runs as `provider_transition`
-    /// does: a task that ended aborts it; otherwise the source's host is ended, and the task starts
+    /// does: a task that ended aborts it; otherwise the end of the source's host is recorded, closed at rest or not, and the task starts
     /// on the new account if it has something to go on with, or the move is deferred to its next start.
     fn move_task(&mut self, task: &TaskId) {
         let state = self.state();
@@ -1582,10 +1632,13 @@ impl Machine {
             let _ = self.run(Actor::System, Command::AbortTaskSelection { task_id: task.clone(), selection: held.selection.clone(), refused: Some(refused) });
             return;
         }
-        if let Some(host) = self.world.hosts.remove(task) {
-            if self.generation(task) == Some(host.generation) && self.state().lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.resource() != Some(ResourceEvidence::Released)) {
-                let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation: host.generation, resumes: false, ended_work: vec![], by_alondra: true, end: None });
-            }
+        let host = self.world.hosts.remove(task);
+        let ends = self.generation(task).filter(|generation| host.as_ref().is_none_or(|host| host.generation == *generation))
+            .filter(|_| self.state().lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.resource() != Some(ResourceEvidence::Released)));
+        if let Some(generation) = ends {
+            let _ = self.run(Actor::System, Command::RecordHostEnded { task_id: task.clone(), generation, resumes: false, ended_work: vec![], by_alondra: true, end: None });
+        }
+        if let Some(host) = host {
             self.host_exited(task, &host);
             self.world.retired.push((task.clone(), host));
         }

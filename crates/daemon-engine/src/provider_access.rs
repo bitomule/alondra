@@ -91,10 +91,19 @@ impl Schedule {
             return UsageDue::Now;
         }
         let after = sent.map_or(refused, |sent| sent.max(refused));
-        if has_room(facts.state, &AccountKey::new(wait.0, account), after, now) {
+        if has_room(facts.state, &AccountKey::new(wait.0, account.clone()), after, now) {
             return UsageDue::Now;
         }
-        reset.map_or(UsageDue::OnAnEvent, UsageDue::At)
+        match reset {
+            Some(reset) => UsageDue::At(reset),
+            // agy names no reset for a turn Google refused without a used-up quota, and an
+            // Enterprise account has no reading to lift the hold: the task tries again later.
+            None if wait.0 == Provider::Antigravity && enterprise(facts.state, &account) => {
+                let again = after.saturating_add(ANTIGRAVITY_UNKNOWN_RESET_RETRY);
+                if again <= now { UsageDue::Now } else { UsageDue::At(again) }
+            }
+            None => UsageDue::OnAnEvent,
+        }
     }
 
     /// A probe that sent no task on counts only what comes after it ended.
@@ -104,6 +113,15 @@ impl Schedule {
         }
     }
 }
+
+/// Whether `account` is a Gemini Enterprise account of Antigravity's, which has no usage reading.
+fn enterprise(state: &DomainState, account: &AccountId) -> bool {
+    state.accounts.iter().any(|status| status.provider == Provider::Antigravity && status.id == *account
+        && status.antigravity.as_ref().is_some_and(|antigravity| antigravity.access == alondra_core::antigravity_account::Access::Enterprise))
+}
+
+/// How long a task Antigravity held without a reset waits before it tries again.
+pub(crate) const ANTIGRAVITY_UNKNOWN_RESET_RETRY: Millis = 30 * 60_000;
 
 enum UsageDue {
     Now,

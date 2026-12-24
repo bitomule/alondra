@@ -54,6 +54,22 @@ final class ConnectionIndicatorsTests: XCTestCase {
         }
     }
 
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func testSavedDataSaysSinceWhenUntilTheMacConfirmsIt() {
+        let since = Date(timeIntervalSince1970: 100)
+        let connecting = ConnectionIndicators(.connecting, hasSavedData: true, savedSince: since)
+        XCTAssertEqual(connecting.line, .saved(since, .connecting))
+        XCTAssertTrue(connecting.showsSavedData)
+        let updating = ConnectionIndicators(.connected(.irohRelay), hasSavedData: true, savedSince: since)
+        XCTAssertEqual(updating.line, .saved(since, .updating))
+        XCTAssertEqual(updating.light, .live)
+        XCTAssertTrue(updating.showsSavedData)
+        let current = ConnectionIndicators(.connected(.irohRelay), hasSavedData: true)
+        XCTAssertEqual(current.line, .summary)
+        XCTAssertFalse(current.showsSavedData)
+        XCTAssertEqual(ConnectionIndicators(.connected(.irohRelay), hasSavedData: false, savedSince: since).line, .summary)
+    }
+
     func testTheWindowSubtitleSaysTheSameAsTheHeader() {
         XCTAssertEqual(ConnectionIndicators(.connected(.thisMac), hasSavedData: true).subtitle(summary: "2 nodes working"),
                        "2 nodes working")

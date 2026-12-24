@@ -60,9 +60,24 @@ fn update(session: &mut Reported, readings: &mut Readings, update: &Value, now: 
         }
         Some("tool_call") => {
             let Some(id) = text(update, "toolCallId").filter(|id| !id.is_empty()) else { return };
+            let args = arguments(update);
+            if text(update, "name") == Some(UPDATE_STEPS) {
+                record_steps(session, args, now);
+            }
             if readings.calls.len() < CALLS {
-                let name = text(update, "name").or_else(|| text(update, "kind")).unwrap_or("tool").to_owned();
-                readings.calls.insert(id.into(), ToolInFlight { tool_use_id: Some(id.into()), name, summary: text(update, "title").map(short_label), since: now });
+                let name = match text(update, "name") {
+                    Some(CALL_MCP_TOOL) if text(args, "ServerName") == Some(ALONDRA_SERVER) => text(args, "ToolName").unwrap_or(CALL_MCP_TOOL),
+                    named => named.or_else(|| text(update, "kind")).unwrap_or("tool"),
+                }.to_owned();
+                let summary = text(args, "toolSummary").filter(|summary| !summary.trim().is_empty()).or_else(|| text(update, "title")).map(short_label);
+                readings.calls.insert(id.into(), ToolInFlight { tool_use_id: Some(id.into()), name, summary, since: now });
+            }
+            session.tool = readings.calls.values().next().cloned();
+        }
+        Some("tool_call_update") if text(update, "name") == Some(UPDATE_STEPS) && text(update, "status") == Some("completed") => {
+            record_steps(session, arguments(update), now);
+            if let Some(id) = text(update, "toolCallId") {
+                readings.calls.remove(id);
             }
             session.tool = readings.calls.values().next().cloned();
         }
@@ -72,20 +87,44 @@ fn update(session: &mut Reported, readings: &mut Readings, update: &Value, now: 
             session.tool = readings.calls.values().next().cloned();
         }
         Some("plan") => {
-            let steps = update.get("entries").and_then(Value::as_array).into_iter().flatten().enumerate().take(50).map(|(index, entry)| crate::node_work::StepIn {
-                id: format!("antigravity-plan-{index}"), subject: text(entry, "content").map(str::to_owned),
-                status: match text(entry, "status") {
-                    Some("completed") => Some(crate::node_work::StepStatus::Completed),
-                    Some("in_progress") => Some(crate::node_work::StepStatus::InProgress),
-                    Some("pending") => Some(crate::node_work::StepStatus::Pending),
-                    _ => None,
-                },
-                active_form: None,
-            }).collect();
+            let steps = listed(update.get("entries"), "content");
             session.record(Report::Steps { steps }, now);
         }
         _ => {}
     }
+}
+
+/// agy's own tool that keeps the turn's steps, each with a `title` and a `status`.
+const UPDATE_STEPS: &str = "update_steps";
+/// agy's own tool that calls a tool of an MCP server, named by `ServerName` and `ToolName`.
+const CALL_MCP_TOOL: &str = "call_mcp_tool";
+const ALONDRA_SERVER: &str = "alondra";
+
+/// The arguments agy gives a tool call: `args`, which agy repeats as `rawInput`.
+fn arguments(update: &Value) -> &Value {
+    update.get("args").filter(|args| args.is_object()).or_else(|| update.get("rawInput")).unwrap_or(&Value::Null)
+}
+
+fn record_steps(session: &mut Reported, args: &Value, now: Millis) {
+    if args.get("steps").is_some_and(Value::is_array) {
+        let steps = listed(args.get("steps"), "title");
+        session.record(Report::Steps { steps }, now);
+    }
+}
+
+/// The task's list from agy's entries, each subject under `subject_key`; it replaces the last one.
+fn listed(entries: Option<&Value>, subject_key: &str) -> Vec<crate::node_work::StepIn> {
+    entries.and_then(Value::as_array).into_iter().flatten().enumerate().take(50).map(|(index, entry)| crate::node_work::StepIn {
+        id: format!("antigravity-plan-{index}"), subject: text(entry, subject_key).map(str::to_owned),
+        status: match text(entry, "status") {
+            // agy's `update_steps` marks a finished step `done`, as measured on agy 1.6.1.
+            Some("completed" | "done") => Some(crate::node_work::StepStatus::Completed),
+            Some("in_progress") => Some(crate::node_work::StepStatus::InProgress),
+            Some("pending") => Some(crate::node_work::StepStatus::Pending),
+            _ => None,
+        },
+        active_form: None,
+    }).collect()
 }
 
 pub fn activity(session: &Reported) -> Option<Vec<Activity>> {
@@ -170,5 +209,47 @@ mod tests {
             {"content": "Read the report", "status": "completed"}, {"content": "Write the CSV", "status": "in_progress"}]}}), 2);
         let subjects: Vec<_> = session.work.steps.iter().map(|step| step.subject.clone()).collect();
         assert_eq!(subjects, ["Read the report", "Write the CSV"]);
+    }
+
+    fn listed_steps(session: &Reported) -> Vec<(String, crate::node_work::StepStatus)> {
+        session.work.steps.iter().map(|step| (step.subject.clone(), step.status)).collect()
+    }
+
+    // spec: antigravity/live/steps-become-the-task-list [unit]
+    #[test]
+    fn the_steps_agy_keeps_with_update_steps_become_the_task_list() {
+        use crate::node_work::StepStatus::{Completed, InProgress, Pending};
+        let mut session = Reported::default();
+        send(&mut session, "alondra/sessionReady", json!({"sessionId": "s"}), 1);
+        send(&mut session, "alondra/promptSent", json!({"sessionId": "s", "inputId": "i", "turnId": "t1"}), 2);
+        let steps = json!({"steps": [{"status": "in_progress", "title": "Read AGENTS.md"}, {"status": "pending", "title": "Run git status"}]});
+        send(&mut session, "session/update", json!({"sessionId": "s", "update": {"sessionUpdate": "tool_call", "toolCallId": "c1", "name": "update_steps", "args": steps, "status": "in_progress", "kind": "other", "title": "Run update_steps", "rawInput": steps}}), 3);
+        assert_eq!(listed_steps(&session), [("Read AGENTS.md".into(), InProgress), ("Run git status".into(), Pending)]);
+        send(&mut session, "session/update", json!({"sessionId": "s", "update": {"sessionUpdate": "tool_call_update", "toolCallId": "c1", "name": "update_steps", "args": steps, "status": "completed", "rawInput": steps}}), 4);
+        assert!(session.tool.is_none());
+        let done = json!({"steps": [{"status": "done", "title": "Read AGENTS.md"}, {"status": "done", "title": "Run git status"}, {"status": "pending", "title": "Deliver"}]});
+        send(&mut session, "session/update", json!({"sessionId": "s", "update": {"sessionUpdate": "tool_call", "toolCallId": "c2", "name": "update_steps", "args": done, "status": "in_progress", "kind": "other", "title": "Run update_steps", "rawInput": done}}), 5);
+        assert_eq!(listed_steps(&session), [("Read AGENTS.md".into(), Completed), ("Run git status".into(), Completed), ("Deliver".into(), Pending)], "a later call replaces the list");
+        send(&mut session, "session/update", json!({"sessionId": "s", "update": {"sessionUpdate": "plan", "entries": [{"content": "One", "status": "pending"}]}}), 6);
+        assert_eq!(listed_steps(&session), [("One".into(), Pending)], "as a plan update does");
+    }
+
+    // spec: antigravity/live/activity-names-the-tool-and-its-summary [unit]
+    #[test]
+    fn the_activity_names_agy_s_tool_with_its_summary() {
+        let mut session = Reported::default();
+        send(&mut session, "alondra/sessionReady", json!({"sessionId": "s"}), 1);
+        send(&mut session, "alondra/promptSent", json!({"sessionId": "s", "inputId": "i", "turnId": "t1"}), 2);
+        let shown = |session: &Reported| activity(session).unwrap().first().map(|activity| (activity.tool.clone(), activity.summary.clone()));
+        let command = json!({"BypassSandbox": false, "CommandLine": "make test", "toolSummary": "Run the tests"});
+        send(&mut session, "session/update", json!({"sessionId": "s", "update": {"sessionUpdate": "tool_call", "toolCallId": "c1", "name": "run_command", "args": command, "rawInput": command, "kind": "execute", "title": "make test", "status": "in_progress"}}), 3);
+        assert_eq!(shown(&session), Some((Some("run_command".into()), Some("Run the tests".into()))));
+        send(&mut session, "session/update", json!({"sessionId": "s", "update": {"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed"}}), 4);
+        send(&mut session, "session/update", json!({"sessionId": "s", "update": {"sessionUpdate": "tool_call", "toolCallId": "c2", "name": "read_file", "args": {"Path": "/Users/ana/a.md"}, "kind": "read", "title": "Read a.md", "status": "in_progress"}}), 5);
+        assert_eq!(shown(&session), Some((Some("read_file".into()), Some("Read a.md".into()))), "a call with no summary shows its title");
+        send(&mut session, "session/update", json!({"sessionId": "s", "update": {"sessionUpdate": "tool_call_update", "toolCallId": "c2", "status": "completed"}}), 6);
+        let mcp = json!({"ServerName": "alondra", "ToolName": "present_result", "Arguments": {}});
+        send(&mut session, "session/update", json!({"sessionId": "s", "update": {"sessionUpdate": "tool_call", "toolCallId": "c3", "name": "call_mcp_tool", "args": mcp, "rawInput": mcp, "kind": "other", "title": "MCP Tool present_result", "status": "in_progress"}}), 7);
+        assert_eq!(shown(&session).and_then(|(tool, _)| tool).as_deref(), Some("present_result"));
     }
 }

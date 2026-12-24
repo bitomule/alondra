@@ -2453,7 +2453,10 @@ impl DomainState {
                 session_ended_card(card.clone(), task, &title, if looped { SESSION_ENDED_AGAIN_WHY } else { SESSION_ENDED_WHY }, self.revision + 1)
             };
             self.insert_system_card(ended)?;
-            effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
+            // The end of the move withdraws it: the user left that session on purpose.
+            if moving.is_none() || !under_review {
+                effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
+            }
         }
         if !resumed {
             self.go_on_if_stranded(task, effects, lifecycles)?;
@@ -2911,9 +2914,20 @@ impl DomainState {
     }
 
     /// The execution a deferred move ends leaves the task: a delivery the user reviews rests with
-    /// the user until it is sent back, and anything else waits for its next execution.
+    /// the user until it is sent back, and anything else waits for its next execution. Nobody is asked
+    /// how a session the user left on purpose goes on: the card its end raised goes with it. It is
+    /// withdrawn here and not where it was raised because the store only clears a card it already keeps.
     pub fn leave_for_the_move(&mut self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<()> {
-        if self.lifecycle(lifecycles, task)?.in_review() {
+        let lifecycle = self.lifecycle(lifecycles, task)?;
+        if lifecycle.in_review() {
+            let left: Vec<InteractionId> = lifecycle.cards().into_iter()
+                .filter(|(card, reason)| *reason == WaitReason::Unheard
+                    && self.interactions.get(*card).is_some_and(|card| card.system_card == Some(SystemCard::SessionEnded)))
+                .map(|(card, _)| card.clone()).collect();
+            for card in left {
+                self.decide(lifecycles, task, LifecycleRecord::RecoveryEnded { card: card.clone() })?;
+                self.retire(&card);
+            }
             return self.decide(lifecycles, task, LifecycleRecord::ExecutionLeftForReview);
         }
         self.release(task, lifecycles)

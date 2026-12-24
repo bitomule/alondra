@@ -1,3 +1,4 @@
+// implements: settings-screen/models-and-prices
 import Foundation
 import XCTest
 @testable import AlondraTransport
@@ -55,6 +56,7 @@ final class McpSignInRouteTests: XCTestCase {
         }
         XCTAssertFalse(APIRequest.validClientContractRoute(method: .post, path: ["mcp-sign-ins", "mcp-server-0123456789abcdef", "without"]))
         XCTAssertTrue(APIRequest.validClientContractRoute(method: .get, path: ["views", "mcp_servers"]))
+        XCTAssertTrue(APIRequest.validClientContractRoute(method: .get, path: ["views", "model_prices"]))
     }
 
     func testTheClaudeAccountsScreenIsAViewTheAppMayRead() {

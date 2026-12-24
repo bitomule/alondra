@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeatures
 import AlondraFeed
@@ -302,6 +303,8 @@ final class TasksFeatureTests: XCTestCase {
         }
         let store = await loaded(document)
         let connection = ConnectionStub()
+        let clock = TestClock<Duration>()
+        store.dependencies.continuousClock = clock
         store.dependencies.viewsClient.connection = { connection.stream() }
         store.dependencies.viewsClient.perform = { _ in
             await gate.wait()
@@ -317,6 +320,7 @@ final class TasksFeatureTests: XCTestCase {
         XCTAssertFalse(store.state.board?.active.requests.contains { $0.id == "r-2" } ?? true, "nothing shows while it retries")
 
         connection.set(.unreachable(.noInternet))
+        await clock.advance(by: ConnectionMachine.noticeAfter)
         await store.receive(\.actionOverdue, "withdraw:r-2@4")
         await store.receive(\.delegate.failed, "No internet: still sending “Withdraw Request”.")
         XCTAssertTrue(store.state.board?.active.requests.contains { $0.id == "r-2" } ?? false, "the unconfirmed request shows again")

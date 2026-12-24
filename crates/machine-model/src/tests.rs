@@ -115,6 +115,15 @@ fn ends_well(machine: &Machine, state: &DomainState, index: &ReadIndex, task: &T
     }
 }
 
+/// The open tasks whose delivered pull requests are all merged and that neither go on nor close:
+/// a review of what is already merged asks nothing of the user.
+fn merged_and_still(machine: &Machine, state: &DomainState, index: &ReadIndex) -> Vec<TaskId> {
+    open_tasks(state).into_iter()
+        .filter(|task| state.tasks[task].final_presentation.as_ref().and_then(|card| state.interactions.get(card)).is_some_and(|card| state.merged_delivery(card)))
+        .filter(|task| situation(index, task) == Situation::Delivered(Delivery::ForReview) || !ends_well(machine, state, index, task))
+        .collect()
+}
+
 /// What one run of a history showed, one verdict per property: `None` when it holds.
 #[derive(Default)]
 struct Verdicts {
@@ -138,6 +147,7 @@ struct Verdicts {
     stale_answers: Option<String>,
     one_state: Option<String>,
     nobody: Option<String>,
+    merged: Option<String>,
     /// Only the histories that move slots every way pay for rendering the list at each step.
     judges_screens: bool,
     transitions: BTreeSet<(String, String, String)>,
@@ -340,7 +350,7 @@ fn slot_disagrees(machine: &Machine, state: &DomainState, index: &ReadIndex) -> 
         let counts = counted.contains(&task.id);
         let commands = task.command_runs.iter().any(|run| run.running() > 0);
         let host = machine.world.hosts.contains_key(&task.id);
-        let owed = task.slot.host().is_none() || state.obligation_of(&task.id).is_some_and(|obligation| obligation.party == Party::Alondra);
+        let owed = state.obligation_of(&task.id).is_some_and(|obligation| obligation.party == Party::Alondra);
         if counts && !task.owns_slot() {
             return Some(format!("{} counts as working and owns no slot", task.id));
         }
@@ -484,6 +494,12 @@ fn judge(history: &History) -> Verdicts {
     if !stuck.is_empty() {
         verdicts.ends = failed(stuck.join("; "));
     }
+    let merged: Vec<String> = merged_and_still(&machine, &state, &index).into_iter()
+        .map(|task| format!("every pull request {task} delivered is merged, and it neither goes on nor closes: {:?}, last {:?}",
+            situation(&index, &task), state.lifecycle_journal[&task].last())).collect();
+    if !merged.is_empty() {
+        verdicts.merged = failed(merged.join("; "));
+    }
     let unhanded: Vec<TaskId> = open_tasks(&state).into_iter().filter(|task| replanned(&state, task))
         .filter(|task| !state.interactions.values().any(|i| matches!(&i.system_card, Some(alondra_domain_model::SystemCard::Inbox { subject, .. }) if subject.contains(&task.0))))
         .collect();
@@ -567,6 +583,7 @@ enum Histories {
     WithCommandsAndWaits,
     WithSlotChanges,
     WithChecksAndRoles,
+    WithMerges,
 }
 
 impl Histories {
@@ -577,12 +594,13 @@ impl Histories {
             Self::WithCommandsAndWaits => (256, 16),
             Self::WithSlotChanges => (256, 17),
             Self::WithChecksAndRoles => (256, 18),
+            Self::WithMerges => (256, 19),
         };
         ProptestConfig { cases, failure_persistence: None, rng_seed: proptest::test_runner::RngSeed::Fixed(seed), ..ProptestConfig::default() }
     }
 
     fn judged_beforehand(self) {
-        static JUDGED: [std::sync::Once; 7] = [const { std::sync::Once::new() }; 7];
+        static JUDGED: [std::sync::Once; 8] = [const { std::sync::Once::new() }; 8];
         JUDGED[self as usize].call_once(|| match self {
             Self::Plain => judge_all(history(), self.config()),
             Self::WithCleanups => judge_all(world::history_with_cleanups(), self.config()),
@@ -591,6 +609,7 @@ impl Histories {
             Self::WithCommandsAndWaits => judge_all(world::history_with_commands_and_waits(), self.config()),
             Self::WithSlotChanges => judge_all(world::history_with_slot_changes(), self.config()),
             Self::WithChecksAndRoles => judge_all(world::history_with_checks_and_roles(), self.config()),
+            Self::WithMerges => judge_all(world::history_with_merges(), self.config()),
         });
     }
 }
@@ -923,6 +942,43 @@ fn the_histories_with_checks_and_roles_reach_every_step_the_property_judges() {
         assert!(ran(command), "{}", with_trace(&machine, format!("{command} never ran")));
     }
     assert_eq!(judge(&failed).nobody, None);
+}
+
+proptest! {
+    #![proptest_config(Histories::WithMerges.config())]
+
+    // spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
+    #[test]
+    fn a_task_whose_pull_requests_merged_goes_on_or_closes(history in world::history_with_merges()) {
+        Histories::WithMerges.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.merged)?;
+        holds(&history, |verdicts| &verdicts.invariants)?;
+        holds(&history, |verdicts| &verdicts.one_state)?;
+    }
+}
+
+/// The histories with merges do reach the work left for after a merge, the pull request opened
+/// during it and the end of that work.
+#[test]
+fn the_histories_with_merges_reach_every_step_the_property_judges() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::DeliverLeavingWork, Turn::OpenPr, Turn::DeliverLeavingWork, Turn::FinishWork], slots: 3, depends: None, moves_slots: false,
+        actions: vec![
+            Action::TurnEnds(0), Action::User(UserAct::Accept, 0), Action::TurnEnds(0), Action::TurnEnds(0), Action::User(UserAct::Accept, 0),
+            Action::TurnEnds(0),
+        ],
+    };
+    let mut machine = Machine::new(&history);
+    let mut merged = Vec::new();
+    for action in &history.actions {
+        machine.act(action);
+        let state = machine.state();
+        let mine = || state.pull_requests.values().filter(|pr| pr.task_id.0 == "t-a");
+        merged.push((mine().filter(|pr| pr.state == PrState::Merged).count(), mine().count(), state.post_merge_owed(&state.tasks[&TaskId::from("t-a")])));
+    }
+    assert_eq!(merged, [(0, 1, true), (1, 1, true), (1, 2, true), (1, 2, true), (2, 2, true), (2, 2, false)], "{}", with_trace(&machine, String::new()));
+    assert_eq!(judge(&history).merged, None);
 }
 
 /// The node opens a pull request and stops with nothing to say while the orchestrator answers

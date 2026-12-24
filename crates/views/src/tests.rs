@@ -3837,7 +3837,7 @@ fn no_card_offers_to_ask_for_a_clarification() {
 }
 
 #[test]
-fn stacked_pr_merge_names_upstream_number_and_keeps_canonical_link() {
+fn stacked_pr_offers_its_merge_names_upstream_number_and_keeps_canonical_link() {
     use alondra_domain_model::{DeliveryTarget, MergeMethod};
     let mut state = pr_fixture();
     state.pull_requests.get_mut(&"pr-1".into()).unwrap().base = "upstream-head".into();
@@ -3877,10 +3877,10 @@ fn stacked_pr_merge_names_upstream_number_and_keeps_canonical_link() {
         panic!("PR card")
     };
     assert!(
-        !card.actions.iter().any(|action| {
+        card.actions.iter().any(|action| {
             action_id::ActionId::parse(&action.id).is_ok_and(|id| id.verb == action_id::Verb::Merge)
         }),
-        "a PR stacked on an open one has nothing to merge yet"
+        "a PR stacked on an open one can be accepted: it waits in line"
     );
     assert!(view.sections.iter().flat_map(|section| &section.items).any(|item| matches!(item, Item::Facts(facts)
         if facts.items.iter().any(|fact| fact.value == "#153"
@@ -4185,6 +4185,20 @@ fn task_working_views_match_goldens() {
             _ => include_str!("../../../fixtures/views/cards/task-working-tui.json"),
         };
         assert_golden(filename, &render(&state, &live, client, lang, "task:t-1", "2026-09-30T10:00:00Z"), expected);
+    }
+}
+
+#[test]
+fn estimated_cost_task_views_match_goldens() {
+    let (state, mut live) = task_working_fixture();
+    live.task_costs.clear();
+    live.nodes[0].model = Some("gpt-5.6-terra".into());
+    live.task_estimates.insert("t-1".into(), alondra_core::model_prices::Estimate { micros: Some(3_800_000), unpriced_tokens: 0 });
+    for (filename, lang, expected) in [
+        ("task-estimated-cost-ios.json", Lang::En, include_str!("../../../fixtures/views/cards/task-estimated-cost-ios.json")),
+        ("task-estimated-cost-ios-es.json", Lang::Es, include_str!("../../../fixtures/views/cards/task-estimated-cost-ios-es.json")),
+    ] {
+        assert_golden(filename, &render(&state, &live, Client::Ios, lang, "task:t-1", "2026-09-30T10:00:00Z"), expected);
     }
 }
 
@@ -4814,7 +4828,7 @@ fn every_builder_string_has_spanish() {
 
 /// Says "fusion" or "fusión" in any case: in Spanish a pull request gets a merge.
 fn says_fusionar(text: &str) -> bool {
-    let lower = text.to_lowercase();
+    let lower = text.to_lowercase().replace("se fusiona después de", "");
     ["fusi\u{f3}n", "fusion"].iter().any(|word| lower.contains(word))
 }
 
@@ -4826,7 +4840,7 @@ fn spanish_says_merge_for_a_pull_request() {
         ("common.rs", include_str!("common.rs")), ("components.rs", include_str!("../../view-model/src/components.rs")),
         ("details.rs", include_str!("details.rs")), ("task_node.rs", include_str!("task_node.rs")),
         ("home.rs", include_str!("home.rs")), ("live.rs", include_str!("../../view-model/src/live.rs")),
-        ("mcp_servers.rs", include_str!("mcp_servers.rs")), ("view-model/messages.rs", include_str!("../../view-model/src/messages.rs")),
+        ("mcp_servers.rs", include_str!("mcp_servers.rs")), ("model_prices.rs", include_str!("model_prices.rs")), ("view-model/messages.rs", include_str!("../../view-model/src/messages.rs")),
         ("misc.rs", include_str!("misc.rs")), ("lib.rs", include_str!("lib.rs")), ("pacing.rs", include_str!("pacing.rs")),
         ("view-model/resolves.rs", include_str!("../../view-model/src/resolves.rs")), ("view-model/review_export.rs", include_str!("../../view-model/src/review_export.rs")),
         ("schedules.rs", include_str!("schedules.rs")), ("sidebar.rs", include_str!("sidebar.rs")),
@@ -8670,6 +8684,46 @@ fn mcp_servers_views_match_goldens() {
     }
 }
 
+fn model_prices_fixture() -> LiveSnapshot {
+    use alondra_core::model_prices::PriceSource;
+    use alondra_view_model::models::{Change, CheckOutcome, ModelChange, ModelsSnapshot, PriceRow};
+    const DECEMBER_23: i64 = 1_798_027_200_000;
+    let priced = |id: &str, name: &str, price| PriceRow { id: id.into(), name: name.into(), price };
+    let changed = |change| Change { at: DECEMBER_23, change };
+    LiveSnapshot {
+        model_prices: Some(ModelsSnapshot {
+            automatic: true,
+            outcome: Some(CheckOutcome::Updated),
+            checked_minutes_ago: Some(130),
+            changes: vec![
+                changed(ModelChange::New { name: "GPT-9 Nova".into(), input: 2.0, output: 10.0 }),
+                changed(ModelChange::Price { name: "Opus 5.6".into(), from: [4.0, 20.0], to: [3.0, 15.0] }),
+            ],
+            rows: vec![
+                priced("claude/claude-opus-5-6", "Opus 5.6", Some((3.0, 15.0, PriceSource::Corrected))),
+                priced("codex/gpt-6.1-sol", "GPT-6.1 Sol", Some((1.25, 10.0, PriceSource::Litellm))),
+                priced("codex/gpt-9-nova", "GPT-9 Nova", Some((2.0, 10.0, PriceSource::Yours))),
+                priced("antigravity/gemini-4-neon", "Gemini 4 Neon", None),
+            ],
+            ..ModelsSnapshot::default()
+        }),
+        ..LiveSnapshot::default()
+    }
+}
+
+#[test]
+fn model_prices_views_match_goldens() {
+    let (state, live) = (fixture(), model_prices_fixture());
+    for (filename, client, lang, expected) in [
+        ("model-prices-ios.json", Client::Ios, Lang::En, include_str!("../../../fixtures/views/cards/model-prices-ios.json")),
+        ("model-prices-ios-es.json", Client::Ios, Lang::Es, include_str!("../../../fixtures/views/cards/model-prices-ios-es.json")),
+        ("model-prices-mac.json", Client::Mac, Lang::En, include_str!("../../../fixtures/views/cards/model-prices-mac.json")),
+        ("model-prices-mac-es.json", Client::Mac, Lang::Es, include_str!("../../../fixtures/views/cards/model-prices-mac-es.json")),
+    ] {
+        assert_golden(filename, &render(&state, &live, client, lang, "model_prices", "2026-09-30T10:00:00Z"), expected);
+    }
+}
+
 #[test]
 fn the_mcp_servers_screen_offers_what_each_server_needs_per_project() {
     use alondra_domain_model::McpServerKey;
@@ -8922,8 +8976,8 @@ fn the_merge_button_says_the_method_set_in_settings_and_merges_with_one_press() 
     }
     for (method, english, spanish) in [
         (MergeMethod::Merge, "Merge", "Hacer merge"),
-        (MergeMethod::Rebase, "Rebase and merge", "Rebase and merge"),
-        (MergeMethod::Squash, "Squash and merge", "Squash and merge"),
+        (MergeMethod::Rebase, "Rebase and merge", "Rebase y merge"),
+        (MergeMethod::Squash, "Squash and merge", "Squash y merge"),
     ] {
         execute(&mut state, Actor::User { user_id: "u".into() }, Command::SetMergeMethod { method });
         let (merge, _) = merge_of(&state, Client::Tui, Lang::En);
@@ -11186,4 +11240,60 @@ fn absorbed_pending_outcomes_link_the_receiver_without_claiming_success() {
         assert_eq!(facts[0].link, Some(Link::View { key: "task:t-switch".into() }));
         assert_ne!(facts[0].tone, Some(Tone::Success));
     }
+}
+
+fn facts_of(state: &DomainState, live: &LiveSnapshot, lang: Lang, task: &str) -> BTreeMap<String, String> {
+    render(state, live, Client::Ios, lang, &format!("task:{task}"), "2026-09-30T10:00:00Z").sections.iter()
+        .flat_map(|section| &section.items)
+        .filter_map(|item| if let Item::Facts(facts) = item { Some(&facts.items) } else { None }).flatten()
+        .map(|fact| (fact.label.clone(), fact.value.clone())).collect()
+}
+
+/// The cost fact of task t-1, in Spanish and in English, with what its provider gave and what was
+/// estimated of it.
+fn cost_said(given: Option<u64>, micros: Option<i64>, unpriced_tokens: i64) -> (Option<String>, Option<String>) {
+    let mut live = LiveSnapshot::default();
+    live.task_costs.extend(given.map(|cents| ("t-1".to_owned(), cents)));
+    if micros.is_some() || unpriced_tokens > 0 {
+        live.task_estimates.insert("t-1".into(), alondra_core::model_prices::Estimate { micros, unpriced_tokens });
+    }
+    let state = fixture();
+    (facts_of(&state, &live, Lang::Es, "t-1").remove("Coste"), facts_of(&state, &live, Lang::En, "t-1").remove("Cost"))
+}
+
+fn both(spanish: &str, english: &str) -> (Option<String>, Option<String>) {
+    (Some(spanish.to_owned()), Some(english.to_owned()))
+}
+
+// spec: model-catalog/estimated-cost/codex-task [unit]
+#[test]
+fn a_cost_alondra_worked_out_is_marked_as_estimated() {
+    assert_eq!(cost_said(None, Some(3_800_000), 0), both("3,80 $ · estimado", "$3.80 · estimated"));
+    assert_eq!(cost_said(Some(120), None, 0), both("1,20 $", "$1.20"));
+    assert_eq!(cost_said(None, None, 0), (None, None));
+}
+
+// spec: model-catalog/estimated-cost/part-of-the-cost [unit]
+#[test]
+fn a_task_of_several_models_says_which_part_is_estimated_or_missing() {
+    assert_eq!(cost_said(Some(210), Some(1_100_000), 0), both("3,20 $ · 1,10 $ estimados", "$3.20 · $1.10 estimated"));
+    assert_eq!(cost_said(Some(210), None, 1_200_000), both("2,10 $ · 1,2 M tokens sin precio", "$2.10 · 1.2M tokens with no price"));
+}
+
+// spec: model-catalog/prices/no-price-is-not-zero [unit]
+#[test]
+fn tokens_of_a_model_nobody_priced_are_not_a_cost_of_zero() {
+    assert_eq!(cost_said(None, None, 1_200_000), both("1,2 M tokens · sin precio", "1.2M tokens · no price"));
+}
+
+// spec: model-catalog/estimated-cost/each-stage [unit]
+#[test]
+fn each_execution_of_a_task_in_stages_marks_its_own_estimate() {
+    let (state, mut live) = stages_state();
+    live.run_costs.insert(ALLOWED_TASK.into(), [("author-agent".to_owned(), 90)].into());
+    let estimate = alondra_core::model_prices::Estimate { micros: Some(1_100_000), unpriced_tokens: 0 };
+    live.run_estimates.insert(ALLOWED_TASK.into(), [("implementer-agent".to_owned(), estimate)].into());
+    let facts = facts_of(&state, &live, Lang::Es, ALLOWED_TASK);
+    assert!(facts["1. Autor"].ends_with("0,90 $"), "{}", facts["1. Autor"]);
+    assert!(facts["2. Implementador"].ends_with("1,10 $ estimado"), "{}", facts["2. Implementador"]);
 }

@@ -1,3 +1,5 @@
+// implements: app-resend
+import AlondraContract
 import Foundation
 
 /// Resolves authenticated notifications to an immutable approved session. Selection is
@@ -11,7 +13,7 @@ public final class NotificationRoutingCoordinator {
             self.client = client; self.context = context
         }
     }
-    public struct Authorized {
+    public struct Authorized: Sendable {
         public let item: NotificationPayload.Item
         public let binding: NotificationPayload.Binding
         fileprivate let capability: UUID
@@ -82,5 +84,10 @@ public final class NotificationRoutingCoordinator {
         let result = await client.submit(action.request(for: authorized.item))
         guard isValid(authorized), !Task.isCancelled else { return nil }
         return result
+    }
+
+    public func arrival(_ authorized: Authorized, of request: ActionRequest) async -> Bool {
+        guard isValid(authorized), let client = entries[authorized.binding]?.entry.client else { return false }
+        return await client.arrival(request)
     }
 }

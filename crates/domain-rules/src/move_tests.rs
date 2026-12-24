@@ -318,6 +318,66 @@ fn a_task_owing_work_after_its_merge_starts_on_the_account_it_moved_to_off_a_usa
     assert!(goes_on, "the release it owes starts on the account it moved to: {:?} {:?}", lifecycle.phase(), lifecycle.live());
 }
 
+/// Task `t` on Codex delivered its pull request, and rests with the
+/// release left for after the merge.
+fn rests_with_work_after_the_merge(s: &mut DomainState) {
+    let node = || Actor::Agent { agent_id: "a".into() };
+    must(s, node(), Command::RegisterPr {
+        task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
+    });
+    must(s, node(), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish the release".into()), waits_for: vec![] });
+    must(s, node(), Command::PresentResult {
+        checklist: Vec::new(), attachments: vec![], task_id: "t".into(), interaction_id: "final".into(), body: "Done".into(),
+        targets: vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }], is_final: true, nothing_to_review: false,
+        card: CardSpec::delivery("Review the result", &[], true),
+    });
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn".into(), failure: None, failed: None });
+}
+fn accepted_and_merged(s: &mut DomainState) {
+    must(s, user(), Command::AcceptDelivery { presentation_id: "final".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }] });
+    must(s, Actor::System, Command::ObservePrState {
+        pr_id: "pr".into(), head: "head1".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head1".into()),
+    });
+}
+
+// Found by the whole-machine model: the move asked the user about a session they had left on purpose,
+// and it left the task without a node, so nobody was told of the merge and the release did not start.
+#[test]
+fn work_after_the_merge_starts_on_the_account_the_task_moved_to_whatever_came_first() {
+    for (moves_first, released) in [(true, false), (true, true), (false, false), (false, true)] {
+        let case = format!("moves first: {moves_first}, host released: {released}");
+        let mut s = on_codex();
+        rests_with_work_after_the_merge(&mut s);
+        if released {
+            must(&mut s, Actor::System, Command::RecordHostReleased { task_id: "t".into(), generation: 1 });
+        }
+        if moves_first {
+            move_to(&mut s, claude()).unwrap();
+            let ended = must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![], end: None });
+            assert!(!ended.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyUser { .. })), "the move notifies nobody; {case}: {:?}", ended.effects);
+            must(&mut s, Actor::System, Command::DeferTaskMove { task_id: "t".into(), account: claude() });
+            assert!(s.interactions.values().filter(|card| card.system_card == Some(SystemCard::SessionEnded)).all(|card| card.withdrawn), "{case}");
+            let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+            assert!(lifecycle.pending_inputs().is_empty(), "nothing goes on until the user accepts it; {case}");
+            assert!(lifecycle.cards().is_empty(), "the move asks nobody; {case}: {:?}", lifecycle.cards());
+            accepted_and_merged(&mut s);
+        } else {
+            accepted_and_merged(&mut s);
+            moved_and_deferred(&mut s);
+        }
+        let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+        assert_eq!(lifecycle.pending_inputs().len(), 1, "the next node has the release to go on with; {case}");
+        assert_eq!(lifecycle.obligation().map(|owed| owed.owed), Some(alondra_domain::Owed::Start), "{case}");
+        assert!(lifecycle.cards().is_empty(), "{case}: {:?}", lifecycle.cards());
+        assert_ne!(situation(&s), Situation::Delivered(Delivery::Closing), "{case}");
+        let admitted = exec(&mut s, Actor::System, Command::AdmitExecution { provider: Provider::Claude, task_id: "t".into(), agent_id: "b".into(), conversation: "next".into(),
+            instance: "next".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None }).unwrap();
+        assert!(!admitted.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyAgent { .. })), "the next node is told once; {case}: {:?}", admitted.effects);
+        assert!(s.post_merge_owed(&s.tasks[&TaskId::from("t")]), "the release is still owed; {case}");
+    }
+}
+
 #[test]
 fn a_usage_limit_stays_when_the_account_the_task_moves_to_cannot_take_it() {
     let mut s = on_codex();

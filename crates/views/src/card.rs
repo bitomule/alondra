@@ -494,6 +494,41 @@ fn context_lines(item: &InboxItem, context: &RenderContext<'_>) -> Vec<ContextLi
     lines
 }
 
+/// Where the pull request of a card sits in its stack and what it waits for, then whether GitHub
+/// checked anything: information only, nothing the user has to do.
+fn stack_notices(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
+    let domain = context.domain;
+    let lang = context.lang;
+    let Some(interaction) = interaction_of(item, domain) else { return vec![] };
+    let Some(pr) = card_pr(item, interaction, domain) else { return vec![] };
+    let notice = |text: String, tone: Tone| Item::Notice(Notice { text, tone, action: None });
+    let mut notices = vec![];
+    let chain = domain.stack_of(pr);
+    if let Some(at) = chain.iter().position(|member| member.id == pr.id).filter(|_| chain.len() > 1) {
+        let below = domain.stack_below(pr);
+        if let Some(below) = below {
+            let title = live_pr(below, context).and_then(|detail| detail.title.as_deref());
+            notices.push(notice(match title {
+                Some(title) => tf!(lang, "Depends on #{number} · {title}", "Depende de #{number} · {title}", number = below.number, title = title),
+                None => tf!(lang, "Depends on #{number}", "Depende de #{number}", number = below.number),
+            }, Tone::Neutral));
+        }
+        notices.push(notice(tf!(lang, "{place} of {total} in the stack", "{place} de {total} en la pila", place = at + 1, total = chain.len()), Tone::Neutral));
+        if let Some(below) = below.filter(|_| merge_accepted(domain, pr)) {
+            notices.push(notice(tf!(lang, "Queued: merges after #{number}", "En cola: se fusiona después de #{number}", number = below.number), Tone::Info));
+        }
+    }
+    if live_pr(pr, context).is_some_and(|detail| detail.fetched && detail.checks.is_empty() && !detail.blocked && !detail.mergeability_unknown) {
+        notices.push(notice(t!(lang, "This repository has no CI: GitHub checked nothing", "Este repositorio no tiene CI: GitHub no comprobó nada").into(), Tone::Neutral));
+    }
+    notices
+}
+
+/// Whether the user already asked to merge `pr` at the commit it is at.
+fn merge_accepted(domain: &DomainState, pr: &PullRequest) -> bool {
+    domain.merge_authorizations.values().any(|authorization| authorization.valid && authorization.pr_id == pr.id && authorization.head == pr.head)
+}
+
 /// The pull request of a card Alondra cannot check: which one it is is unknown, so the card says
 /// why and offers only to take it out of Alondra (`detach_action`).
 fn uncheckable_pr<'a>(item: &InboxItem, context: &RenderContext<'a>) -> Option<&'a PullRequest> {
@@ -537,7 +572,7 @@ fn merge_unavailable(item: &InboxItem, context: &RenderContext<'_>) -> Option<St
         return Some(super::messages::refusal_text(&alondra_domain_model::Refusal::PrNotCheckedYet, context.lang));
     }
     let live = live_pr(pr, context);
-    if blocked_reason(item, context).is_some() || live.is_some_and(|detail| detail.conflicts || detail.stacked_on.is_some()) {
+    if blocked_reason(item, context).is_some() || live.is_some_and(|detail| detail.conflicts) {
         return None;
     }
     let merge = item.available_actions.iter().find(|action| action.kind == "authorize_merge" && !action.enabled)?;
@@ -1922,7 +1957,15 @@ fn merge_button(subject: &str, interaction: &Interaction, pr: &PullRequest, head
     let extra = merge_extra(head, &interaction.id.0);
     let extra = if unanswered { format!("{}{extra}", super::action_id::MERGE_ANYWAY) } else { extra };
     let id = action_id(Verb::Merge, subject, interaction.revision, Some(extra))?;
+    let below = context.domain.stack_below(pr);
+    if below.is_some() && merge_accepted(context.domain, pr) {
+        return None;
+    }
     let mut merge = super::merge_method::pr_action(id.to_string(), pr, context)?;
+    if let Some(below) = below {
+        merge.label = tf!(lang, "Merge after #{number}", "Hacer merge después de #{number}", number = below.number);
+        merge.stamp = Some(t!(lang, "Queued…", "En cola…").into());
+    }
     if unanswered {
         merge.confirm = Some(super::Confirm {
             title: t!(lang, "Merge without waiting for your message?", "¿Hacer merge sin esperar a tu mensaje?").into(),
@@ -2064,8 +2107,7 @@ fn delivery_actions(
         .filter(|(target, _)| target.state == PrState::Open && (own_pr(item).is_none() || target.id == pr.id))
         .collect();
     let conflicts = live.is_some_and(|detail| detail.conflicts);
-    let stacked = live.is_some_and(|detail| detail.stacked_on.is_some());
-    if held || conflicts || stacked {
+    if held || conflicts {
         // The task shows what it waits for; the card has nothing to press until that is over.
     } else if own_pr(item).is_some() {
         visible.extend(open.first().and_then(|(pr, head)| merge_of(item, interaction, pr, head, context)
@@ -2577,11 +2619,12 @@ fn context_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
     let node = item.agent_id.as_ref().map(|_| node_name(item, context));
     let node = node.filter(|node| task.as_deref().is_none_or(|task| !task.trim().eq_ignore_ascii_case(node.trim())));
     let line = [task, node].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    if line.is_empty() {
-        return vec![];
+    let mut items = stack_notices(item, context);
+    if !line.is_empty() {
+        let link = item.task_id.as_ref().map(|id| Link::View { key: format!("task:{id}") });
+        items.push(Item::Facts(Facts { items: vec![Fact { kind: None, label: t!(context.lang, "Task", "Tarea").into(), value: line, tone: None, link }] }));
     }
-    let link = item.task_id.as_ref().map(|id| Link::View { key: format!("task:{id}") });
-    vec![Item::Facts(Facts { items: vec![Fact { kind: None, label: t!(context.lang, "Task", "Tarea").into(), value: line, tone: None, link }] })]
+    items
 }
 
 /// The points of the task's approved plan its final delivery marked done, each with the evidence

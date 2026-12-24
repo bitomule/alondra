@@ -620,7 +620,7 @@ impl DomainState {
             if !reading.problems.is_empty() {
                 continue;
             }
-            if reading.pr_base.as_deref() != Some(pr.base.as_str()) {
+            if !self.read_against_its_base(reading, pr) {
                 return DeliveryCheck::Unread(vec![commit.clone()]);
             }
             if reading.repository.is_some() {
@@ -788,6 +788,12 @@ impl DomainState {
 }
 
 impl DomainState {
+    /// Whether `reading` still speaks of `pr`: read against its base, or against the branch of the
+    /// pull request below, which has since merged into that base.
+    pub fn read_against_its_base(&self, reading: &CommitReading, pr: &crate::PullRequest) -> bool {
+        reading.pr_base.as_deref().is_some_and(|read| read == pr.base || self.follows_the_merge_below(pr, read, &pr.base))
+    }
+
     /// The branches a pull request of `task`, in stages, may target: the repository's default
     /// branch as GitHub last reported it in a reading of the task, and, stacked, the branch of the
     /// task it is stacked on. Empty while Alondra has read neither.

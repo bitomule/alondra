@@ -54,6 +54,18 @@ fn questions_of(input: &Value) -> Vec<GroupQuestion> {
     }).collect()
 }
 
+/// A command card's content without the fence the prompt's text wraps the command in: every
+/// client already shows a content of kind command as code.
+fn unfenced(command: &str) -> String {
+    let lines: Vec<&str> = command.lines().collect();
+    match (lines.iter().position(|line| line.trim_end() == "```"), lines.last()) {
+        (Some(open), Some(close)) if lines.len() > open + 1 && close.trim_end() == "```" => {
+            lines[..open].iter().chain(&lines[open + 1..lines.len() - 1]).copied().collect::<Vec<_>>().join("\n")
+        }
+        _ => command.to_owned(),
+    }
+}
+
 /// The card a held prompt stands for: a permission is authorized, a plan reviewed, Claude's
 /// question decided.
 fn hold_card(hold: Hold, body: &str, options: &[QuestionOption], recommended: Option<String>, title: Option<&str>) -> CardSpec {
@@ -62,7 +74,7 @@ fn hold_card(hold: Hold, body: &str, options: &[QuestionOption], recommended: Op
             let need = clip(title.unwrap_or("Permission requested"), CardSpec::NEED_MAX);
             let card = CardSpec::new(CardKind::Authorize, need);
             match body.split_once("\n\n") {
-                Some((_, command)) => card.content(ContentKind::Command, command),
+                Some((_, command)) => card.content(ContentKind::Command, unfenced(command)),
                 None => card,
             }
         }
@@ -129,7 +141,7 @@ pub(crate) fn sdk_decision(task_title: &str, kind: DecisionKind, payload: &Value
             }, &task_folders(worktree.into_iter().chain(worktrees.iter().map(String::as_str)), home));
             let summary = tool_summary(tool.as_deref(), Some(&input));
             let need = permission_title(tool.as_deref(), &input, summary.as_deref());
-            let body = titled(need.clone(), permission_detail(&input, summary.as_deref()));
+            let body = titled(need.clone(), permission_detail(tool.as_deref(), &input, summary.as_deref()));
             let options = hold.permission_offering(allow.as_ref().is_some_and(|allow| allow.rules().is_some()), for_task.offered());
             let mut prompt = card(body, options, None, Some(&need), allow);
             if let DecisionPrompt::Card { card, .. } = &mut prompt {
@@ -319,5 +331,76 @@ mod own_worktree_tests {
             "one of the user's rules says to ask");
         assert!(!carded("sed -i '' 's/a/b/' .scratch/start", &main, json!({}), &[main.clone()], &home), "the user's own checkout");
         assert!(!carded("sed -i '' 's/a/b/' .scratch/start", &wt, json!({}), &[], &home), "a task without open worktrees");
+    }
+}
+
+#[cfg(test)]
+mod antigravity_card_tests {
+    use super::*;
+    use crate::test_support::Directory;
+
+    fn card_of(payload: &Value, worktrees: &[String], home: &Path) -> (String, String, Vec<String>) {
+        let decision = sdk_decision("Task", DecisionKind::Permission, payload, worktrees.first().map(String::as_str), worktrees, worktrees, home);
+        let DecisionPrompt::Card { options, card, .. } = decision.prompt else { panic!("a permission is a card") };
+        (card.title.unwrap_or_default(), card.content.map(|content| content.body).unwrap_or_default(), options.into_iter().map(|option| option.id).collect())
+    }
+
+    /// The request a real agy sent for an edit (synthetic paths), as the host reports it.
+    fn recorded_edit(worktree: &str) -> Value {
+        let path = format!("{worktree}/.scratch/.gitignore");
+        let tool_call = json!({"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "name": "write_file", "args": {"Content": "*", "Overwrite": true, "Path": path},
+            "status": "pending", "kind": "edit", "title": "File .scratch/.gitignore", "locations": [{"path": path}], "rawInput": {"Content": "*", "Overwrite": true, "Path": path},
+            "content": [{"type": "diff", "path": path, "newText": "*"}]});
+        let options = json!([{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "deny", "name": "Deny", "kind": "reject_once"}]);
+        json!({"provider": "antigravity", "method": "session/request_permission", "native": {"sessionId": "40000000-0000-4000-8000-000000000001", "toolCall": tool_call, "options": options},
+            "tool": "write_file", "cwd": worktree, "input": {"file_path": path, "content": "*", "options": options, "toolCall": tool_call}})
+    }
+
+    // spec: antigravity/permissions/recorded-edit-request-reads-as-a-file [unit]
+    #[test]
+    fn the_edit_a_real_agy_asked_for_reads_as_its_file_and_content() {
+        let dir = Directory::new();
+        let (need, body, options) = card_of(&recorded_edit("/Users/ana/Projects/lumo-wt"), &[], &dir.join("home"));
+        assert_eq!(need, "write_file: /Users/ana/Projects/lumo-wt/.scratch/.gitignore");
+        assert_eq!(body, "/Users/ana/Projects/lumo-wt/.scratch/.gitignore\n\n*");
+        for json in ["toolCall", "rawInput", "options", "sessionUpdate", "{"] {
+            assert!(!body.contains(json), "the card shows none of the request's JSON: {body}");
+        }
+        assert_eq!(options, [Hold::ALLOW, Hold::DENY]);
+    }
+
+    // spec: antigravity/sandbox/leaving-the-sandbox-asks-the-user [unit]
+    // spec: antigravity/sandbox/card-offers-what-alondra-can-keep [unit]
+    #[test]
+    fn a_command_that_leaves_the_sandbox_offers_allowing_it_in_the_task_and_never_always() {
+        let dir = Directory::new();
+        let worktree = dir.join("lumo-wt");
+        std::fs::create_dir_all(&worktree).unwrap();
+        let worktree = worktree.display().to_string();
+        let command = |line: &str, summary: &str| json!({"provider": "antigravity", "method": "session/request_permission", "tool": "run_command", "cwd": worktree,
+            "input": {"command": line, "description": summary, "options": [], "toolCall": {"name": "run_command", "args": {"BypassSandbox": true, "CommandLine": line, "toolSummary": summary}}}});
+        let (need, body, options) = card_of(&command("gh pr create --fill", "Open the pull request"), std::slice::from_ref(&worktree), &dir.join("home"));
+        assert_eq!(need, "run_command: Open the pull request");
+        assert_eq!(body, "gh pr create --fill", "a command card holds the command, which every client shows as code, without its fence");
+        assert_eq!(options, [Hold::ALLOW, Hold::FOR_TASK, Hold::DENY]);
+        let (_, _, options) = card_of(&command("git commit -m wip", "Commit"), std::slice::from_ref(&worktree), &dir.join("home"));
+        assert_eq!(options, [Hold::ALLOW, Hold::FOR_TASK, Hold::DENY], "no «allow always», which would write a rule into agy's settings");
+        let (need, _, options) = card_of(&recorded_edit("/Users/ana/notes"), std::slice::from_ref(&worktree), &dir.join("home"));
+        assert_eq!(need, "write_file: /Users/ana/notes/.scratch/.gitignore");
+        assert_eq!(options, [Hold::ALLOW, Hold::DENY], "a file outside the worktree offers allowing once and denying only");
+    }
+
+    #[test]
+    fn a_claude_command_card_holds_the_command_and_its_risks_without_the_fence() {
+        let dir = Directory::new();
+        let worktree = dir.join("lumo-wt");
+        std::fs::create_dir_all(&worktree).unwrap();
+        let worktree = worktree.display().to_string();
+        let bash = |line: &str| json!({"tool": "Bash", "cwd": worktree, "input": {"command": line}});
+        let (_, body, _) = card_of(&bash("cargo fmt --check"), std::slice::from_ref(&worktree), &dir.join("home"));
+        assert_eq!(body, "cargo fmt --check");
+        let (_, body, _) = card_of(&bash("rm -rf /tmp/build"), std::slice::from_ref(&worktree), &dir.join("home"));
+        assert!(body.ends_with("\nrm -rf /tmp/build") && !body.contains("```"), "{body}");
+        assert_eq!(unfenced("ls\n```"), "ls\n```", "a lone closing fence is the command's own text");
     }
 }

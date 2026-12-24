@@ -1,0 +1,1 @@
+exempt = ["apple/iOS/Resources/Localizable.xcstrings", "apple/macOS/Resources/Localizable.xcstrings"]

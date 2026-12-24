@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -65,6 +66,8 @@ public struct MacAppFeature: Sendable {
                 return .send(.macPresentation(.viewsStale(keys)))
             case .viewsFeed(.reset):
                 return .send(.macPresentation(.viewsReset))
+            case .viewsFeed(.current):
+                return .none
             case .viewsFeed(.snapshot(let snapshot)):
                 return snapshot.reset ? .send(.viewsFeed(.reset)) : .none
             case .macPresentation(.action(.delegate(let delegate))):

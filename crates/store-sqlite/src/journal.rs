@@ -210,6 +210,11 @@ impl Journal for DomainStore {
     fn task_history(&self, task_id: &TaskId) -> Result<Vec<HistoryStep>> { DomainStore::task_history(self, task_id) }
     fn task_roles(&self) -> Result<std::collections::BTreeMap<TaskId, String>> { DomainStore::task_roles(self) }
     fn task_spend(&self, task: &str) -> Result<(BTreeMap<String, i64>, Option<i64>)> { DomainStore::task_spend(self, task) }
+    fn task_estimates(&self, task: &str) -> Result<(BTreeMap<String, alondra_core::model_prices::Estimate>, alondra_core::model_prices::Estimate)> {
+        DomainStore::task_estimates_at(self, task, &crate::estimates::current_price)
+    }
+    fn fix_estimates(&mut self) -> Result<usize> { DomainStore::fix_estimates(self, &crate::estimates::current_price) }
+    fn used_models(&self) -> Result<std::collections::BTreeSet<(alondra_core::accounts::Provider, String)>> { DomainStore::used_models(self) }
     fn task_started_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> { DomainStore::task_started_times(self) }
     fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> { DomainStore::task_state_times(self) }
     fn task_was_launched(&self, task_id: &TaskId) -> Result<bool> { DomainStore::task_was_launched(self, task_id) }

@@ -1,6 +1,8 @@
+// implements: antigravity/quota
 //! The one SQL transaction that stages domain commands, provider observations and the lifecycle
 //! journal, and commits them together. Only `LifecycleTransaction::commit` commits it, and only
 //! that commit issues the store's seals.
+// implements: antigravity/token-spend
 pub use alondra_engine_ports::journal::owner::{Refuse, carried_refusal, refuse_next, Adoption, ObservationRefusal, OwnerCommit, OwnerDraft, Preparer, StagedOutcome};
 use super::*;
 use alondra_agent_application::{InputMetadata, ObservationNormalizer, ObservedFact};
@@ -360,9 +362,13 @@ impl<'connection> OwnerTransaction<'connection> {
                         }
                         _=>false,
                     };
+                    // An Antigravity refusal with no reset holds its task, which tries again later, but not its
+                    // account: no reading would ever lift that hold.
+                    let provider_of_turn=alondra_core::accounts::Provider::from_driver(binding.driver());
                     if let TurnOutcome::ApiFailed(failure)=outcome
                         && account_fresh
-                        && limits_hold(alondra_core::accounts::Provider::from_driver(binding.driver()))
+                        && limits_hold(provider_of_turn)
+                        && (provider_of_turn!=Some(alondra_core::accounts::Provider::Antigravity) || failure.resets_at.is_some())
                         && alondra_domain_model::classify_sdk(&failure.error,failure.status)==Some(alondra_domain_model::SdkFailureKind::Usage)
                     {
                         let account=self.draft.state.tasks.get(&task_id).ok_or_else(||DomainError::new("not_found","Task missing"))?.account_key();
@@ -693,6 +699,9 @@ impl<'connection> OwnerTransaction<'connection> {
                 let account = alondra_core::accounts::AccountKey::new(alondra_core::accounts::Provider::Codex, alondra_daemon_engine_model::account_of(binding.credential())).wire_id();
                 self.journal.inspect(|| super::codex_metrics::stage(self.conn, &account, &task_id.0, &message, alondra_core::now_millis()).map_err(|error| StoreError::Storage(error.into())))?;
             }
+        }
+        if let Some(message) = normalizer.antigravity_message(batch) {
+            self.journal.inspect(|| super::antigravity_metrics::stage(self.conn, &task_id.0, &message, alondra_core::now_millis()).map_err(|error| StoreError::Storage(error.into())))?;
         }
         // The domain decides how far its commands move the task: the end of a turn also consumes
         // the notifications it read, and evidence it already holds moves nothing.
