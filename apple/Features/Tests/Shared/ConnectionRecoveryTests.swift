@@ -1,4 +1,5 @@
 // implements: app-resend
+// implements: phone-connection
 @testable import AlondraTransport
 import AlondraContract
 import AlondraFeatures
@@ -335,7 +336,7 @@ private struct SyntheticIrohDialer: IrohDialer {
         return SyntheticIrohLink(mac: mac)
     }
 
-    func networkMoved() async {}
+    func renew() {}
     func shutdown() async {}
 }
 

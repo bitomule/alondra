@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -107,7 +108,7 @@ public extension Optimistic {
         overdue: @escaping @Sendable (String) -> Action
     ) -> Effect<Action> {
         .run { send in
-            guard await viewsClient.waitUntilUnreachable(), !Task.isCancelled else { return }
+            guard await viewsClient.waitUntilOverdue(), !Task.isCancelled else { return }
             await send(overdue(id))
         }
         .cancellable(id: cancelID, cancelInFlight: true)

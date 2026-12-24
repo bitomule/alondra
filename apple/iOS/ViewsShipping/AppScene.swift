@@ -1,4 +1,5 @@
 // implements: app-resend
+// implements: phone-connection
 import AlondraContract
 import AlondraAttachments
 import AlondraFeatures
@@ -168,6 +169,7 @@ private struct ApprovedServiceScene: View {
                     .environment(\.storedFiles, context.storedFiles)
                     .environment(\.cardAttachmentFiles, context.attachmentFiles)
                     .environment(\.connectionState, store.connection)
+                    .environment(\.savedSince, store.savedSince)
             } else { ProgressView("Opening workspace…") }
         }
         .retriesConnection(networkChanges: { NetworkReachability.shared.changes() },

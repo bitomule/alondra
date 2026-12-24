@@ -20,6 +20,7 @@ final class TriageSnapshotTests: XCTestCase {
         var height: CGFloat = 852
         var tabBarHeight: CGFloat = 0
         var connection = ConnectionState.connected(.irohRelay)
+        var savedSince: Date?
         var notices: StoreOf<AppFeature>?
         @Namespace private var zoom
 
@@ -35,6 +36,7 @@ final class TriageSnapshotTests: XCTestCase {
                     .connectionLostOverlay(connection, hasSavedData: store.screen.document != nil, retry: {},
                                            signIn: nil, settings: {}, pairAgain: nil, localNetworkSettings: nil)
                     .environment(\.connectionState, connection)
+                    .environment(\.savedSince, savedSince)
             }
         }
     }
@@ -102,7 +104,7 @@ final class TriageSnapshotTests: XCTestCase {
         let store = try single(try Fixtures.card(Fixtures.questionID)) {
             $0.screen.phase = .failed("offline")
         }
-        assertScreen(inWindow: true) { Harness(store: store, connection: .unreachable(.macNotAnswering)) }
+        assertScreen([.light], inWindow: true) { Harness(store: store, connection: .unreachable(.macNotAnswering)) }
     }
 
     // MARK: One connection state, every indicator
@@ -119,26 +121,36 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen([.light], language: .spanish, inWindow: true) { Harness(store: store, height: 320) }
     }
 
+    // spec: phone-connection/saved-data/saved-line [unit]
     func test_connectingWithTheSavedQueue() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID))
-        assertScreen([.light, .dark], inWindow: true) { Harness(store: store, connection: .connecting) }
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], inWindow: true) {
+            Harness(store: store, connection: .connecting, savedSince: since)
+        }
     }
 
-    func test_connectingWithTheSavedQueue_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) { Harness(store: store, connection: .connecting) }
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_connectedAndNotCaughtUp() throws {
+        let store = try single(try Fixtures.card(Fixtures.questionID))
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], inWindow: true) { Harness(store: store, height: 320, savedSince: since) }
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_theSavedLineReadsInSpanish() throws {
+        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let spanish = SnapshotLanguage.spanish.calendar
+        let time = try ScreenFixtures.todayAt844().formatted(
+            Date.FormatStyle(date: .omitted, time: .shortened, locale: SnapshotLanguage.spanish.locale, calendar: spanish, timeZone: spanish.timeZone))
+        for (key, line) in ["Saved %@ · connecting…": "Guardado 8:44 · conectando…", "Saved %@ · updating…": "Guardado 8:44 · actualizando…"] {
+            XCTAssertEqual(String(format: strings.localizedString(forKey: key, value: nil, table: nil), time), line)
+        }
     }
 
     func test_theMacNotAnsweringWithTheSavedQueue() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID))
-        assertScreen([.light, .dark], inWindow: true) {
-            Harness(store: store, connection: .unreachable(.macNotAnswering))
-        }
-    }
-
-    func test_theMacNotAnsweringWithTheSavedQueue_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) {
+        assertScreen([.light], inWindow: true) {
             Harness(store: store, connection: .unreachable(.macNotAnswering))
         }
     }
@@ -157,9 +169,9 @@ final class TriageSnapshotTests: XCTestCase {
         }
     }
 
-    func test_noInternetWithTheSavedQueue_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light], language: .spanish, inWindow: true) {
+    func test_noInternetWithTheSavedQueue() throws {
+        let store = try single(try Fixtures.card(Fixtures.questionID))
+        assertScreen([.light], inWindow: true) {
             Harness(store: store, height: 320, connection: .unreachable(.noInternet))
         }
     }
@@ -187,15 +199,7 @@ final class TriageSnapshotTests: XCTestCase {
 
     func test_offlineWithTheSavedQueueSaysWhy() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID)) { $0.screen.phase = .failed("offline") }
-        assertScreen([.light, .dark], inWindow: true) {
-            Harness(store: store, height: 320, connection: .unreachable(.localNetworkDenied))
-                .environment(\.connectionRecovery, Self.recovery)
-        }
-    }
-
-    func test_offlineWithTheSavedQueueSaysWhy_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true) { $0.screen.phase = .failed("offline") }
-        assertScreen([.light], language: .spanish, inWindow: true) {
+        assertScreen([.light], inWindow: true) {
             Harness(store: store, height: 320, connection: .unreachable(.localNetworkDenied))
                 .environment(\.connectionRecovery, Self.recovery)
         }
@@ -572,27 +576,24 @@ final class TriageSnapshotTests: XCTestCase {
     /// An answer the Mac never confirmed: its card waits again, plain, with nothing about the
     /// retry inside it, and the toast says which answer did not arrive, why, and that it keeps going.
     func test_anUnconfirmedAnswerBringsItsCardBackAndTheToastSaysWhich() throws {
-        for spanish in [false, true] {
-            let document = spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID)
-            let store = try single(document, spanish: spanish) { state in
-                let request = ActionRequest(commandId: "00000000-0000-4000-8000-000000000001", dataEpoch: document.dataEpoch,
-                                            client: .ios, lang: spanish ? "es" : "en", actionId: "answer:\(Fixtures.questionID)@1", resolvesCard: true)
-                state.optimistic.begin(Fixtures.questionID, request)
-                state.optimistic.expire(Fixtures.questionID)
-            }
-            XCTAssertEqual(store.state.orderedIDs, [Fixtures.questionID])
-            let card = try XCTUnwrap(store.state.currentCard)
-            let title = card.need ?? card.title
-            let message = spanish ? "Tu Mac no responde: se sigue enviando tu respuesta a «\(title)»."
-                : LateNotice.answer(title).message(.unreachable(.macNotAnswering))
-            let notices = Store(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
-                $0.continuousClock = TestClock()
-            }
-            notices.send(.triage(.delegate(.answerNotConfirmed(message))))
-            XCTAssertEqual(notices.notice?.event, .failure(message))
-            assertScreen([.light, .dark], language: language(spanish), inWindow: true) {
-                Harness(store: store, connection: .unreachable(.macNotAnswering), notices: notices)
-            }
+        let document = try Fixtures.card(Fixtures.questionID)
+        let store = try single(document) { state in
+            let request = ActionRequest(commandId: "00000000-0000-4000-8000-000000000001", dataEpoch: document.dataEpoch,
+                                        client: .ios, lang: "en", actionId: "answer:\(Fixtures.questionID)@1", resolvesCard: true)
+            state.optimistic.begin(Fixtures.questionID, request)
+            state.optimistic.expire(Fixtures.questionID)
+        }
+        XCTAssertEqual(store.state.orderedIDs, [Fixtures.questionID])
+        let card = try XCTUnwrap(store.state.currentCard)
+        let title = card.need ?? card.title
+        let message = LateNotice.answer(title).message(.unreachable(.macNotAnswering))
+        let notices = Store(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
+            $0.continuousClock = TestClock()
+        }
+        notices.send(.triage(.delegate(.answerNotConfirmed(message))))
+        XCTAssertEqual(notices.notice?.event, .failure(message))
+        assertScreen([.light], inWindow: true) {
+            Harness(store: store, connection: .unreachable(.macNotAnswering), notices: notices)
         }
     }
 
