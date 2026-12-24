@@ -360,9 +360,10 @@ async fn the_orchestrator_chooses_another_model_for_a_task_whose_model_is_gone_a
 }
 
 // spec: session-recovery/catalog-change/stuck-task-goes-on-after-the-update [unit]
-// 24 December: the task's new session was refused before any host started, every try the same way,
-// and the task stayed unable to start. The models are read again with the update and the task's
-// model is offered: the update tries it once more, and its new session starts on that model.
+// 24 December: the new session of a large conversation whose cache had expired was refused before
+// any host started, every try the same way, and the task stayed unable to start. The models are read
+// again with the update and the task's model is offered: the update tries it once more, and its
+// new session starts on that model.
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_whose_new_session_was_refused_goes_on_after_the_update_on_the_model_read_again() {
@@ -370,6 +371,11 @@ async fn a_task_whose_new_session_was_refused_goes_on_after_the_update_on_the_mo
     let directory = task_worktree(&slice);
     let session = stopped_on_a_gone_model(&mut slice, &directory).await;
     claude_models(&slice, Some(200_000), 3, &["claude-fixture", "claude-sonnet-x"]);
+    let (task, requested_at) = (TaskId::from(TASK), alondra_core::now_millis() - 4 * 60 * 60_000);
+    slice.domain.contexts().handed(&task, requested_at);
+    slice.domain.contexts().observed(&task, alondra_provider_contract::ContextEvent::Answered {
+        tokens: 180_000, cache: Some(std::time::Duration::from_secs(3600)), model: None, cached: Default::default(),
+    }, requested_at);
     let read = slice.prompts().len();
     let mut changed = slice.domain.subscribe();
     slice.run(&system(), "recover-after-the-update", Command::RecoverStoppedTasks { release: "the-next-release".into() });

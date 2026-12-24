@@ -7,7 +7,7 @@
 //! records, and no card reaches the user.
 use super::*;
 use super::session_refresh::{Conversation, session_of};
-use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts, NEW_SESSIONS_IN_A_ROW, NEW_SESSIONS_RAN_OUT, RefusedLaunchCause};
+use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts, NEW_SESSIONS_IN_A_ROW, NEW_SESSIONS_RAN_OUT, NextHost, RefusedLaunchCause};
 use alondra_engine_ports::agent_host::LaunchRefusal;
 use alondra_engine_ports::claude_history;
 use alondra_engine_ports::worktrees::{LaunchError, Recreated};
@@ -47,7 +47,11 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
         cancelled: cancelled_in(domain, task),
         transcript_found: missing.is_none_or(|missing| session.as_ref() != Some(&missing)) && history_found(provider, &conversation.native_environment, session.as_deref(), directory, &earlier),
     };
-    let LaunchDecision::Fresh(cause) = facts.decision() else { return Ok(Launch::Resumes) };
+    let decision = match facts.decision() {
+        LaunchDecision::Resume if facts.has_session && model_replaced(domain, task, host_state) => LaunchDecision::Fresh(FreshSessionCause::ModelReplaced),
+        decision => decision,
+    };
+    let LaunchDecision::Fresh(cause) = decision else { return Ok(Launch::Resumes) };
     if folder.moved_to.is_none() && !domain.state().ran_a_turn(task) {
         if kept_by_claude(&**domain, task, conversation)? {
             return Ok(Launch::Resumes);
@@ -73,16 +77,26 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
     }
 }
 
-/// Whether the hosts that resumed the session of `task` failed so often that a new one is due,
-/// also when that new session could not be prepared and the task is tried again.
+/// Whether the hosts that resumed the session of `task` failed so often that a new one is due.
 fn goes_anew(state: &DomainState, task: &TaskId) -> bool {
-    state.new_session_due(task) || state.tries_again_anew(task)
+    state.next_host(task) == NextHost::StartsAnew || state.tries_again_anew(task)
 }
 
 /// Which of the new sessions in a row that `task` may have it has now: `1 of 2`.
 pub(super) fn new_session_number(domain: &dyn Runtime, task: &TaskId) -> String {
     let count = domain.read().state().tasks.get(task).map_or(0, |task| task.host_failures.new_sessions);
     format!("{count} of {NEW_SESSIONS_IN_A_ROW}")
+}
+
+/// Whether the task's model is no longer the one its session ran: the orchestrator chose another
+/// because the account stopped offering it, and a session goes on only with the model it ran, so
+/// the task goes on in a new session of the model chosen.
+fn model_replaced(domain: &Arc<dyn Runtime>, task: &TaskId, host_state: &std::path::Path) -> bool {
+    use alondra_daemon_engine_model::LaunchOptionsFile as _;
+    let ran = alondra_daemon_engine_model::LaunchOptions::load(host_state).ok()
+        .and_then(|options| options.selection).and_then(|selection| selection.effective).map(|effective| effective.model);
+    let chosen = domain.read().state().tasks.get(task).and_then(|task| task.selection.clone()).and_then(|selection| selection.effective).map(|effective| effective.model);
+    matches!((ran, chosen), (Some(ran), Some(chosen)) if ran != chosen)
 }
 
 /// What a launch found of the task's folder once it is there.

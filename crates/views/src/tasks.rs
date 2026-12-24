@@ -1300,5 +1300,6 @@ fn fresh_session(cause: &alondra_domain_model::FreshSessionCause, lang: super::L
         Cause::WorktreeRecreatedFromBase { base } => tf!(lang, "New session: its work folder and its branch were deleted; Alondra recreated it from {base}", "Sesión nueva: su carpeta de trabajo y su rama se borraron; Alondra la recreó desde {base}"),
         Cause::ResumedSessionNeverStarted => t!(lang, "New session: Claude did not start in the earlier one", "Sesión nueva: Claude no arrancaba en la anterior").into(),
         Cause::HostLaunchRefused { .. } => t!(lang, "New session: its host could not start with the earlier one", "Sesión nueva: su host no podía arrancar con la anterior").into(),
+        Cause::ModelReplaced => t!(lang, "New session: the model of the earlier one is no longer offered", "Sesión nueva: el modelo de la anterior ya no se ofrece").into(),
     }
 }

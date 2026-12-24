@@ -163,14 +163,6 @@ impl DomainState {
         }
     }
 
-    /// Whether the hosts that resumed `task`'s session failed in a row and the new session due in its
-    /// place has not started yet: every launch of the task goes on in that new session, also the one
-    /// that tries again a task that could not start because that new session could not be prepared.
-    pub fn new_session_due(&self, task: &TaskId) -> bool {
-        self.tasks.get(task).is_some_and(|t| !t.host_failures.anew && !t.host_failures.out_of_new_sessions() && t.host_failures.in_row >= HOST_FAILURES_IN_A_ROW)
-            && self.ran_a_turn(task)
-    }
-
     /// Whether the current execution of `task` started a turn.
     pub fn ran_a_turn(&self, task: &TaskId) -> bool {
         self.of_this_execution(task).any(|record| matches!(record, LifecycleRecord::TurnStarted { .. }))
