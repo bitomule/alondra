@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b5de6fc52b2047c549bcf3372a592682",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/service/relay.rs",
+          "digest": "1248cc6668abe2635244ce11e6dabe13"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "919405e237e4800844a38ff78d8cc0b0"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/domain_delivery.rs",
+          "digest": "ee1883df90179ed9c82bd159e5c27174"
+        }
+      ]
+    }
+  ]
+}
