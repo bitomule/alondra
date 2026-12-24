@@ -31,8 +31,9 @@ answer on the card of each change decided.
 The packet must fit the model the new agent starts on. Its window is the one the account's catalog
 gives or, when it gives none, the last one a session of that account reported for that model. When
 nobody said it, the budget is 100,000 tokens. Tokens are estimated as one per three bytes of text.
-A task that moves to another account carries its record in what the new agent starts from; when it
-does not fit, the whole record goes to `task-records.md` and the agent gets its path.
+A task that moves to another account carries its record in what the new agent starts from. When it
+does not fit, or is over 512 KB (about 175,000 tokens), which one message to an agent cannot
+carry safely, the whole record goes to `task-records.md` and the agent gets its path.
 
 The packet and its budget are worked out from the domain's state and the paths their caller
 gives them; writing the files is the caller's job.

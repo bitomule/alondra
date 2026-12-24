@@ -7,7 +7,9 @@ Feature: What a handover's context may take in its destination model
   today, the last one a session of that account reported for that model. When nobody said it, the
   budget is 100,000 tokens: still well under the smallest window of the models Alondra runs. A task
   that moves to another account carries its record in what the new agent starts from while it fits;
-  a record that does not fit goes whole to a file the new agent searches.
+  a record that does not fit goes whole to a file the new agent searches. So does a record over
+  512 KB, about 175,000 tokens, though the model would hold it: one message to an agent takes 1 MiB
+  at most.
 
   @id:unknown-window-holds-100000 @unit
   Scenario: A model with no known window takes a context of up to 100,000 tokens
@@ -56,6 +58,15 @@ Feature: What a handover's context may take in its destination model
     Given a task whose record is estimated at 215,893 tokens
     And a destination model with a known window of 200,000 tokens
     When the task moves to that model on another account
+    Then the new agent starts and no start problem is raised for the task
+    And the file "task-records.md" of the task in Alondra's home holds the whole record
+    And what the new agent starts from names the full path of that file and is estimated at no more than 16,000 tokens
+
+  @id:record-over-one-message @unit
+  Scenario: A record too long for one message goes whole to a file though the model holds it
+    Given a task whose record is estimated at 215,893 tokens
+    And a session of the destination account reported a window of 1,000,000 tokens for the destination model
+    When the task moves to that model on that account
     Then the new agent starts and no start problem is raised for the task
     And the file "task-records.md" of the task in Alondra's home holds the whole record
     And what the new agent starts from names the full path of that file and is estimated at no more than 16,000 tokens
