@@ -25,7 +25,7 @@
     },
     {
       "collapsed": false,
-      "count": 2,
+      "count": 3,
       "id": "active",
       "items": [
         {
@@ -33,27 +33,94 @@
             {
               "badges": [
                 {
-                  "text": "Needs you",
-                  "tone": "warning"
-                },
-                {
-                  "elapsed": {
-                    "since": "2026-11-15T09:02:43.000+00:00"
-                  },
-                  "text": "since 09:02",
+                  "text": "2 tasks",
                   "tone": "neutral"
                 }
               ],
+              "children": [
+                {
+                  "badges": [
+                    {
+                      "text": "Needs you",
+                      "tone": "warning"
+                    },
+                    {
+                      "elapsed": {
+                        "since": "2026-11-15T09:03:13.000+00:00"
+                      },
+                      "text": "since 09:03",
+                      "tone": "neutral"
+                    }
+                  ],
+                  "depth": 2,
+                  "icon": "action",
+                  "id": "t1",
+                  "link": {
+                    "key": "task:t1",
+                    "kind": "view"
+                  },
+                  "struck": false,
+                  "subtitle": "“Pick the format of each file”",
+                  "title": "Store the validated checks"
+                },
+                {
+                  "actions": [
+                    {
+                      "attachments": false,
+                      "confirm": {
+                        "button": "Pause",
+                        "message": "It stops what it is running now and keeps its task. Alondra does not resume it by itself: only you do.",
+                        "title": "Pause this node?"
+                      },
+                      "enabled": true,
+                      "id": "pause:<node>@<revision>",
+                      "input": {
+                        "kind": "none"
+                      },
+                      "key": "p",
+                      "label": "Pause",
+                      "presentation": "button",
+                      "resolves_card": false,
+                      "role": "neutral",
+                      "stamp": "Paused",
+                      "style": "secondary"
+                    }
+                  ],
+                  "badges": [
+                    {
+                      "text": "Needs you",
+                      "tone": "warning"
+                    },
+                    {
+                      "elapsed": {
+                        "since": "2026-11-15T09:03:46.000+00:00"
+                      },
+                      "text": "since 09:03",
+                      "tone": "neutral"
+                    }
+                  ],
+                  "depth": 2,
+                  "icon": "action",
+                  "id": "t3",
+                  "link": {
+                    "key": "task:t3",
+                    "kind": "view"
+                  },
+                  "struck": false,
+                  "subtitle": "“Say what to do with the broken images”",
+                  "title": "Check the links of the guide"
+                }
+              ],
               "depth": 1,
-              "icon": "action",
-              "id": "t1",
-              "link": {
-                "key": "task:t1",
-                "kind": "view"
-              },
+              "icon": "mission",
+              "id": "group:00000000-0000-4000-8000-000000000002",
               "struck": false,
-              "subtitle": "“Pick the format of each file” · Store the validated checks",
-              "title": "Store the validated checks"
+              "title": "Store the validated checks",
+              "trailing": {
+                "at": "2026-11-15T09:00:10.000+00:00",
+                "format": "relative",
+                "kind": "time"
+              }
             }
           ],
           "depth": 0,
@@ -63,7 +130,7 @@
           "title": "Inbox",
           "trailing": {
             "kind": "text",
-            "text": "1"
+            "text": "2"
           },
           "type": "row"
         },
@@ -161,17 +228,17 @@
     }
   },
   "status": {
-    "badge": 1,
+    "badge": 2,
     "counts": [
       {
         "id": "inbox",
         "label": "Inbox",
-        "value": 1
+        "value": 2
       },
       {
         "id": "tasks",
         "label": "Tasks",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -181,7 +248,7 @@
       {
         "id": "needs_you",
         "label": "in inbox",
-        "value": 1
+        "value": 2
       },
       {
         "id": "queued",
@@ -237,10 +304,10 @@
       "text": "idle",
       "tone": "neutral"
     },
-    "summary": "1 question · 1 task working",
+    "summary": "2 questions · 1 task working",
     "summary_parts": [
       {
-        "count": 1,
+        "count": 2,
         "id": "questions",
         "one": "{count} question",
         "other": "{count} questions"

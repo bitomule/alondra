@@ -1,5 +1,6 @@
 //! Owner transactions of SDK hosts on the real domain database, with the whole engine.
 use alondra_store_sqlite::AsSqlite as _;
+use crate::sdk_owner::SdkOwners as _;
 use crate::domain_store::*;
 use alondra_domain_model::*;
 use std::sync::Arc;
@@ -365,4 +366,47 @@ fn a_worktree_reported_while_git_cannot_be_launched_is_recorded_once_git_runs() 
     std::fs::remove_file(&outage).unwrap();
     let recovered = crate::task_worktrees::recover_noted(&runtime, &task_of()).unwrap();
     assert_eq!(recovered.worktrees[&path].origin, WorktreeOrigin::Entered);
+}
+
+// spec: task-flow/slot/restart-reconciles [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_of_alondra_records_the_hosts_that_are_gone_and_takes_no_slot_away() {
+    use crate::admission::{Limit, Tuning};
+    use crate::sdk_owner::fixtures::Slice;
+    use alondra_engine_admission::AdmissionOf as _;
+    let slice = Slice::new();
+    slice.domain.admission().tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(2)) });
+    let works = |state: &DomainState, agent: &AgentId| state.tasks.values().find(|task| task.agent_id.as_ref() == Some(agent))
+        .and_then(|task| state.lifecycle_of(&task.id).ok()).is_some_and(|lifecycle| lifecycle.activity() == alondra_domain::ActivityView::Working);
+    let mut drivers = vec![];
+    for task in ["t-a", "t-b"] {
+        slice.task(task);
+        drivers.push(slice.launch_until(task, "consume-and-hold", works));
+    }
+    let gone = drivers.pop().unwrap();
+    slice.kill_host(&gone);
+    let left_with = |id: &str, owner| {
+        let incarnation = alondra_domain_model::slot::HostIncarnation { generation: 1, owner };
+        slice.run(&alondra_domain_model::Actor::System, &format!("host-of-{id}"), alondra_domain_model::Command::RecordHostStarted { task_id: id.into(), incarnation });
+        incarnation
+    };
+    left_with("t-a", 98);
+    let gone_host = left_with("t-b", 99);
+    for driver in [drivers.pop().unwrap(), gone] {
+        std::mem::forget(driver);
+    }
+
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    restarted.admission().tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(1)) });
+    let task = |id: &str| restarted.state().unwrap().tasks[&TaskId::from(id)].clone();
+    assert!(task("t-a").owns_slot() && task("t-b").owns_slot(), "both slots are as Alondra left them");
+    assert_eq!(task("t-b").slot.host(), Some(gone_host), "t-b still reads the host it left with");
+
+    crate::sdk_owner::adopt_all(&(restarted.clone() as Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+
+    assert!(task("t-a").owns_slot() && task("t-a").slot.host().is_some(), "t-a keeps its slot and its live host: {:?}", task("t-a").slot);
+    assert_ne!(task("t-b").slot.host(), Some(gone_host), "the host t-b left with is recorded gone");
+    assert!(task("t-b").owns_slot() && !task("t-b").queued(), "t-b's slot stays its own, outside the queue: {:?}", task("t-b").slot);
+    restarted.stop_sdk_owners();
 }

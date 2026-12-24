@@ -30,7 +30,7 @@ mod sidecar;
 pub mod wiring;
 use alondra_engine_admission::{admission, machine_watch};
 use alondra_engine_orchestrator::domain_orchestrator;
-use alondra_engine_sdk::{account_move, auto_launch, bg_handover, domain_schedule_runner, idle_release, provider_transition, sdk_owner, snooze_clock, task_closer};
+use alondra_engine_sdk::{account_move, auto_launch, bg_handover, domain_schedule_runner, idle_release, provider_transition, sdk_owner, snooze_clock, task_closer, worktree_moves};
 use sidecar::{ensure_domain_protocol, retire_empty_older_sidecar};
 pub use alondra_daemon_server::push_transport;
 pub use alondra_daemon_server::service::scenario_phone;
@@ -216,7 +216,9 @@ async fn test_push(config: &Config, device: &str) -> Result<()> {
 /// flight (deliveries, scheduled launches, local actions) as uncertain, which over a live daemon's
 /// work would undo it. A second daemon on the same HOME is refused before it opens anything.
 fn open_as_writer<R>(home: &Path, open: impl FnOnce(&Path) -> Result<R>) -> Result<(alondra_core::home_lock::HomeLock, R)> {
-    let writer = alondra_core::home_lock::HomeLock::daemon(home)?;
+    let writer = alondra_core::home_lock::HomeLock::daemon(home, || {
+        log!("the daemon that held {} is gone but a child of it still holds its lock: waiting for it to let go", home.display());
+    })?;
     Ok((writer, open(home)?))
 }
 

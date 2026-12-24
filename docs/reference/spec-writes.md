@@ -18,6 +18,10 @@ through, together with the one that tells the agent to commit the files exactly 
 Before, the queued message reached the agent first and the files waited for a rest that never came:
 one task waited two hours and a half for its specs while its agent presented the same plan again.
 
+A task that rests while the user decides may have had its folder released. Alondra makes the folder
+again, at the same path and on the same branch, before it writes, and the message to commit the files
+wakes the agent. A folder that still has approved files to receive is not released.
+
 If writing the files fails, for instance because the disk is full, the daemon's log says why and
 the agent gets its messages anyway: a task never stays stopped waiting for Alondra. Validation stays
 refused until the files are written.

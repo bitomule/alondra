@@ -379,6 +379,16 @@ impl Port for Accounts {
         }
         Ok(())
     }
+
+    fn carry_trust(&self, from: &Path, to: &Path, profiles: &[PathBuf]) -> Result<(), String> {
+        let mut state = self.state();
+        for profile in std::iter::once(None).chain(profiles.iter().map(|profile| Some(profile.as_path()))) {
+            if state.trust.get(&profile.map(Path::to_path_buf)).is_some_and(|projects| projects.get(from) == Some(&true)) {
+                Self::grant_in(&mut state, profile, to)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

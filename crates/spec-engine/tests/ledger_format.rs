@@ -1,7 +1,7 @@
-use alondra_spec_engine::{Files, Kind, Verdict};
+use alondra_spec_engine::{Code, Evidence, Files, Kind, Verdict};
 use alondra_spec_format_1_reader::read_entry;
 
-use crate::support::{billing, in_format, project, record_everything, rich};
+use crate::support::{Tree, billing, in_format, problem, project, record_everything, rich};
 
 const FULL: &str = "billing.refunds/full";
 const SUITE_ENTRY: &str = "specs/ledger/billing/suites/unit.toml";
@@ -63,6 +63,76 @@ fn a_suite_recorded_in_a_project_of_format_2_is_a_list() {
     let entry = loaded.suite_passed("billing", "unit").unwrap();
 
     assert_eq!(text(&entry.bytes), format!("inputs = [\"{b}\"]\n"));
+}
+
+/// `rich()` with a test that declares the judged scenario, so its adequacy can be recorded too.
+fn audited_with_a_test() -> Tree {
+    rich().with("crates/billing/tests/audited.rs", "// spec: billing.refunds/audited\n#[test]\nfn shows_the_refund() {}\n")
+}
+
+fn held_record(table: &str, kind: &str, digit: &str) -> String {
+    let evidence = if kind == "judged" { format!("evidence = [\"{}\"]\n", fingerprint("e")) } else { String::new() };
+    format!("{table}\ninputs = \"{}\"\nverdict = \"met\"\n{evidence}", fingerprint(digit))
+}
+
+fn held_list(kind: &str, digits: &[&str]) -> String {
+    digits.iter().map(|digit| held_record(&format!("[[{kind}]]"), kind, digit)).collect::<Vec<_>>().join("\n")
+}
+
+// spec: spec-engine/ledger-format/recording-keeps-the-other-kind [unit]
+#[test]
+fn recording_one_kind_keeps_every_record_of_the_other() {
+    let capture = Evidence { name: "refund.png".to_string(), bytes: b"refund capture".to_vec() };
+    for (format, recorded, other) in
+        [(1, Kind::Adequate, "judged"), (1, Kind::Judged, "adequate"), (2, Kind::Adequate, "judged"), (2, Kind::Judged, "adequate")]
+    {
+        let held = held_list(other, &["a", "b", "c"]);
+        let mut tree = in_format(audited_with_a_test(), format).with(AUDITED_ENTRY, &held);
+        let evidence = if recorded == Kind::Judged { vec![capture.clone()] } else { Vec::new() };
+
+        let entry = project(&tree).verdict(AUDITED, recorded, Verdict::Met, &evidence).unwrap();
+
+        let written = text(&entry.bytes);
+        let kept = if recorded == Kind::Adequate { written.ends_with(&held) } else { written.starts_with(&held) };
+        assert!(kept, "format {format}, recording {recorded:?}:\n{written}");
+        tree.apply(&entry);
+        let other_kind = if recorded == Kind::Adequate { Kind::Judged } else { Kind::Adequate };
+        assert_eq!(project(&tree).records(AUDITED, other_kind).len(), 3);
+        assert_eq!(project(&tree).records(AUDITED, recorded).len(), 1);
+    }
+}
+
+// spec: spec-engine/ledger-format/format-1-single-record-is-one-table [unit]
+#[test]
+fn a_list_of_one_record_that_is_not_recorded_goes_back_to_a_table_in_format_1() {
+    let loaded = project(&audited_with_a_test().with(AUDITED_ENTRY, &held_list("judged", &["a"])));
+    let adequacy = loaded.fingerprint(AUDITED, Kind::Adequate).unwrap();
+
+    let entry = loaded.verdict(AUDITED, Kind::Adequate, Verdict::Met, &[]).unwrap();
+
+    let adequate = format!("[adequate]\ninputs = \"{adequacy}\"\nverdict = \"met\"\n");
+    assert_eq!(text(&entry.bytes), format!("{adequate}\n{}", held_record("[judged]", "judged", "a")));
+}
+
+// spec: spec-engine/ledger-format/repeated-table-says-how-to-repair [unit]
+#[test]
+fn a_file_that_repeats_a_table_says_how_to_repair_it_without_losing_a_record() {
+    for (kind, path, subject, checked) in [
+        ("adequate", AUDITED_ENTRY, AUDITED, Kind::Adequate),
+        ("judged", AUDITED_ENTRY, AUDITED, Kind::Judged),
+        ("reference", OVERVIEW_ENTRY, "billing.overview", Kind::Reference),
+    ] {
+        let header = format!("[{kind}]");
+        let broken = [held_record(&header, kind, "a"), held_record(&header, kind, "b")].join("\n");
+        let second = broken.lines().enumerate().filter(|(_, line)| *line == header).nth(1).unwrap().0 + 1;
+
+        let found = problem(&audited_with_a_test().with(path, &broken));
+
+        assert_eq!((found.code, found.path.as_str(), found.line), (Code::InvalidLedger, path, second));
+        assert_eq!(found.message, format!("the table {header} is repeated: write each {header} header of this file as [{header}], which keeps every record"));
+        let repaired = broken.replace(&header, &format!("[{header}]"));
+        assert_eq!(project(&audited_with_a_test().with(path, &repaired)).records(subject, checked).len(), 2);
+    }
 }
 
 // spec: spec-engine/ledger-format/format-1-reader-reads-what-is-written [unit]

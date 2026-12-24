@@ -1017,19 +1017,22 @@ fn ending_on_a_read_notification(slice: &Slice) -> Driver {
 
 #[cfg(not(feature = "real-hosts"))]
 // Production, 2026-11-07 (t-main-red-accounts-email-lowercase): a host stopped at the end of a turn
-// that read a notification, cancelled. The cancel applies, and taking the execution over commits
-// what the task no longer waits for.
+// that read a notification, cancelled. The cancel applies, no host takes the execution over, and
+// ending the one it had, as its closer does, commits what the task no longer waits for.
 #[test]
-fn a_task_cancelled_with_a_turn_end_unread_is_cancelled_and_its_host_is_taken_over() {
+fn a_task_cancelled_with_a_turn_end_unread_is_cancelled_and_its_host_is_ended() {
     let slice = Slice::new();
     let driver = ending_on_a_read_notification(&slice);
     let (_, stranded) = strand_host(&slice, driver);
     slice.run(&user(), "cancel", Command::CancelTask { task_id: TASK.into(), reason: None });
     assert!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].cancelled() || lifecycle(&*slice.domain).phase() == alondra_domain::TaskPhase::Finishing, "the cancel applies");
-    let mut replaced = slice.take_over(&slice.domain);
+    let hosts = slice.hosts.model().hosts_of(TASK).len();
+    assert!(adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).is_err_and(|failed| failed.stepped_aside), "nothing takes a cancelled task over");
+    end_unowned_host(slice.domain.clone(), &slice.backend, TASK.into()).unwrap();
     assert!(!stranded.runs(), "the stopped host is gone");
+    assert_eq!(slice.hosts.model().hosts_of(TASK).len(), hosts, "no host took its place");
+    assert!(!claims_left(&*slice.domain, &TASK.into()).unwrap(), "nothing it was handed is left to settle");
     assert_eq!(lifecycle(&*slice.domain).phase(), alondra_domain::TaskPhase::Finishing, "the cancel stands");
-    replaced.stop().unwrap();
 }
 
 // B2: the writer crashes between the turn-end commit and its publication. A fresh daemon adopts the
@@ -1053,7 +1056,7 @@ fn an_unacknowledged_turn_end_comes_back_to_the_adopting_owner_once() {
     };
     assert_eq!(crash.downcast_ref::<&str>(), Some(&"the daemon stopped after the commit"));
     assert_eq!(slice.stored_cards(), 1, "the turn end committed its card");
-    drop(driver);
+    std::mem::forget(driver);
     let restarted = slice.restart();
     let acknowledged = Arc::new(Mutex::new(0));
     let counter = Arc::clone(&acknowledged);
@@ -1799,8 +1802,7 @@ fn assert_goes_on_by_itself(slice: &Slice, domain: &DomainRuntime, resumed: &mut
 // A session whose event stream fails is released, and a new one opens on the next command. Here
 // the host dies while this daemon runs (its Node crashed mid-turn): its owner
 // puts a host that resumes the same Claude session in its place, and the task goes on in it by
-// itself instead of staying «working». A replacement that ends before it was handed anything is not
-// replaced again: it would only end again.
+// itself instead of staying «working».
 #[test]
 fn a_host_that_dies_under_the_daemon_is_replaced_by_one_that_resumes_the_session() {
     let slice = Slice::new();
@@ -1813,7 +1815,7 @@ fn a_host_that_dies_under_the_daemon_is_replaced_by_one_that_resumes_the_session
     let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
     assert_eq!(owner_generation(&slice.database), 2, "the replacement owns the execution with the next generation");
     resumed.host_closed = true;
-    assert!(!resumed.host_to_replace(), "a replacement handed nothing yet is not replaced again");
+    assert!(resumed.host_to_replace(), "a replacement that ends is one more failure, and is replaced until they run out");
     resumed.host_closed = false;
     assert_goes_on_by_itself(&slice, &slice.domain, &mut resumed, &session);
     resumed.stop().unwrap();
@@ -1930,35 +1932,8 @@ fn a_message_cut_when_the_daemon_stops_a_resumed_session_goes_again_without_aski
     next.stop().unwrap();
 }
 
-// A replacement whose owner fails before it was handed anything is not replaced again: it would only
-// end again. Its owner still stops it, and the task gets a card that says what happened and offers
-// to try again or cancel; it is never left as it is.
-#[cfg(not(feature = "real-hosts"))]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_replacement_whose_owner_fails_is_stopped_and_its_task_gets_a_card_to_try_again() {
-    let slice = Slice::new();
-    let mut driver = slice.launch_with("consume-and-hold");
-    slice.until_working(&mut driver);
-    slice.kill_host_and_daemon(driver);
-    let restarted = slice.restart();
-    let mut resumed = slice.take_over(&restarted);
-    let processes = slice.hosts.watch(resumed.worker.host_group().unwrap());
-    resumed.fail_next_step = true;
-    let mut changed = restarted.subscribe();
-    let owner = Owner::spawn(resumed);
-    let reader = Arc::clone(&restarted);
-    changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
-    assert!(owner.ended(), "the owner owns nothing any more");
-    let agent = owner.agent().clone();
-    restarted.add_sdk_owner(owner);
-    assert!(!restarted.owns_sdk_host(&agent));
-    assert!(!processes.runs(), "the replacement's host survived its owner");
-    let card = open_card(&restarted, HOST_LOST_PREFIX).unwrap();
-    assert_eq!(card.card.content.as_ref().map(|content| content.body.as_str()), Some("Its new host stopped before it could take the task's next message"));
-}
-
 // 10 November: a replacement host claimed the task's next message and died before the command was
-// recorded; its owner gave up with the host-lost card. The claim stayed open with no owner, and every
+// recorded; its owner gave up. The claim stayed open with no owner, and every
 // later resume or move of the task was refused for an unresolved dispatch. A host known dead settles
 // its claims when its owner gives up: the message goes back to the queue as never delivered.
 #[cfg(not(feature = "real-hosts"))]
@@ -1981,7 +1956,7 @@ async fn a_replacement_that_gives_up_with_a_claimed_message_leaves_no_claim_hold
     let mut changed = restarted.subscribe();
     let owner = Owner::spawn(resumed);
     let reader = Arc::clone(&restarted);
-    changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
+    changed.wait_for(|_| reader.state().unwrap().tasks[&TaskId::from(TASK)].host_failures.ends.iter().any(|end| end.outcome == alondra_domain_model::HostOutcome::StoppedByAlondra)).await.unwrap();
     restarted.add_sdk_owner(owner);
     let rows: Vec<(String, String)> = slice.observer().prepare("SELECT input_id,status FROM lifecycle_dispatches WHERE task_id=?1 AND kind='input' ORDER BY id").unwrap()
         .query_map([TASK], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().map(Result::unwrap).collect();
@@ -2012,10 +1987,10 @@ async fn a_runtime_the_slice_restarted_ends_its_owners_when_the_slice_goes() {
 
 #[cfg(not(feature = "real-hosts"))]
 // The daemon's start could not take the execution over (here no new host can get its folder): the
-// task gets a card with that reason instead of being left as it is. Once that is fixed, «Try
-// again» takes it over and the same session goes on.
+// orchestrator gets a case with that reason and the user no card. Once that is fixed, one more try
+// takes it over and the same session goes on.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_execution_the_start_could_not_take_over_gets_a_card_and_try_again_resumes_it() {
+async fn an_execution_the_start_could_not_take_over_is_a_case_and_one_more_try_resumes_it() {
     let slice = Slice::new();
     let mut driver = slice.launch_with("consume-and-hold");
     slice.until_working(&mut driver);
@@ -2027,12 +2002,12 @@ async fn an_execution_the_start_could_not_take_over_gets_a_card_and_try_again_re
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
     adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
-    let card = open_card(&restarted, HOST_LOST_PREFIX).expect("the task has a card");
-    assert_eq!(card.card.content.as_ref().map(|content| content.body.as_str()), Some("Its new host could not start (Disconnected)"));
-    assert_eq!(restarted.state().unwrap().tasks[&TaskId::from(TASK)].state, TaskState::NeedsYou);
-    refuse(false);
-    answer(&restarted, &card.id, RETAKE);
     restarted.join_retakes();
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none());
+    let case = cannot_start(&restarted).expect("the orchestrator has the case");
+    assert!(case.contains("its new host could not start (Disconnected)"), "{case}");
+    refuse(false);
+    try_again(&restarted, &slice._home).await;
     let agent = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
     assert!(restarted.owns_sdk_host(&agent), "the execution was taken over again");
     until_told_resumed(&slice);
@@ -2042,8 +2017,7 @@ async fn an_execution_the_start_could_not_take_over_gets_a_card_and_try_again_re
 }
 
 #[cfg(not(feature = "real-hosts"))]
-// 16 November (t-xcrun-db-temp-files): a takeover failed and put the host-lost card, then the
-// daemon's own retake took the execution over a moment later. The card stayed open and held the
+// 16 November (t-xcrun-db-temp-files): the host-lost card stayed open and held the
 // task paused for the user, so the input it waited for never went to the new host and the watch
 // gave host after host up for it. A takeover that works closes the card of the outage it ends.
 #[tokio::test(flavor = "multi_thread")]
@@ -2056,8 +2030,8 @@ async fn a_takeover_that_works_without_the_user_closes_the_host_lost_card_and_th
     refuse(true);
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
-    adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
-    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_some(), "the failed takeover put its card");
+    lost_on(&*restarted, &TASK.into(), "its Claude account is not signed in", true);
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_some(), "the account signed out put its card");
     refuse(false);
     crate::sdk_owner::retake(&*restarted, TASK.into());
     restarted.join_retakes();
@@ -2111,7 +2085,7 @@ async fn a_takeover_asked_for_while_every_owner_stops_starts_no_host() {
 }
 
 #[cfg(not(feature = "real-hosts"))]
-// A session whose account changed identity could not be taken over, and each «Try again» opened a
+// A session whose account was signed out could not be taken over, and each «Try again» opened a
 // card with its own push. An outage tells the user once, however many times it is tried, and a
 // takeover that works ends it.
 #[tokio::test(flavor = "multi_thread")]
@@ -2119,12 +2093,13 @@ async fn an_execution_that_stays_lost_has_one_open_card_and_one_push_however_man
     let slice = Slice::new();
     let mut driver = slice.launch_with("consume-and-hold");
     slice.until_working(&mut driver);
-    strand_host(&slice, driver);
-    let refuse = |refused: bool| std::fs::set_permissions(&slice.backend.state_root, std::fs::Permissions::from_mode(if refused { 0o500 } else { 0o700 })).unwrap();
-    refuse(true);
+    slice.kill_host_and_daemon(driver);
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
-    adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    let retakes_held = |held: bool| restarted.sdk_owners().stopping_owners.store(held, std::sync::atomic::Ordering::SeqCst);
+    retakes_held(true);
+    let signed_out = || lost_on(&*restarted, &TASK.into(), "its Claude account is not signed in", true);
+    signed_out();
     let pushes = |domain: &DomainRuntime| domain.store.lock().unwrap().sqlite().conn.query_row(
         "SELECT COUNT(*) FROM domain_message_user_targets t JOIN domain_messages m ON m.id=t.message_id WHERE m.interaction_id LIKE 'host-lost-%'", [], |row| row.get::<_, i64>(0)).unwrap();
     let try_again = |attempt: u32| {
@@ -2132,19 +2107,20 @@ async fn an_execution_that_stays_lost_has_one_open_card_and_one_push_however_man
         let state = restarted.state().unwrap();
         let answer = Command::AnswerQuestion { interaction_id: card.id, option_id: RETAKE.into(), inputs: BTreeMap::new(), attachments: vec![] };
         assert!(restarted.execute_with(&user(), &envelope(&state, &format!("try-again-{attempt}"), answer), None, None, || Ok(())).unwrap().changed);
-        restarted.join_retakes();
     };
     assert_eq!(pushes(&restarted), 1, "the first failure tells the user");
     for attempt in 0..3 {
         try_again(attempt);
+        signed_out();
         let state = restarted.state().unwrap();
         let open = state.interactions.values().filter(|card| card.id.0.starts_with(HOST_LOST_PREFIX) && !card.withdrawn
             && matches!(&card.payload, InteractionPayload::Question { answer: None, .. })).count();
         assert_eq!(open, 1, "attempt {attempt} leaves one card open");
         assert_eq!(pushes(&restarted), 1, "attempt {attempt} tells nobody again");
     }
-    refuse(false);
+    retakes_held(false);
     try_again(3);
+    restarted.join_retakes();
     let agent = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
     assert!(restarted.owns_sdk_host(&agent), "the execution was taken over again");
     assert!(restarted.sdk_owners().host_losses_told.lock().unwrap().is_empty(), "the next outage is another one, and tells the user");
@@ -2300,7 +2276,7 @@ async fn host_that_speaks_while_its_task_rests() {
 // takes nothing over, and the first that measures space again takes it over with the same session.
 
 #[cfg(not(feature = "real-hosts"))]
-// The task of 2026-10-21 as its «Try again» card left it: its host ended with Claude's request to
+// The task of 2026-10-21 that could not start: its host ended with Claude's request to
 // leave plan mode with 41 points in its journal, unread, asked from a turn Claude opened by itself
 // while what the user told it waited. «Try again» reads that journal: the plan is refused with
 // why, and a host that resumes the same session takes the task.
@@ -2322,10 +2298,9 @@ async fn try_again_on_a_task_whose_ended_host_left_a_refused_plan_resumes_its_se
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
     adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
-    let card = open_card(&restarted, HOST_LOST_PREFIX).expect("the task has the card to try again");
-    refuse(false);
-    answer(&restarted, &card.id, RETAKE);
     restarted.join_retakes();
+    refuse(false);
+    try_again(&restarted, &slice._home).await;
     let agent = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
     assert!(restarted.owns_sdk_host(&agent), "the execution was taken over again: {:?}", open_card(&restarted, HOST_LOST_PREFIX).and_then(|card| card.card.content));
     until_told_resumed(&slice);
@@ -2817,9 +2792,22 @@ fn a_denied_command_reaches_claude_with_the_users_words() {
 /// Makes the task's worktree a repo of its own, whose settings can keep «allow always».
 #[cfg(not(feature = "real-hosts"))]
 fn repo(slice: &Slice) {
-    let git = |args: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(&slice.worktree).args(args).output().unwrap().status.success(), "{args:?}");
-    git(&["init", "-q", "-b", "main"]);
-    git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"]);
+    crate::test_support::git(&slice.worktree, &["init", "-q", "-b", "main"]);
+    crate::test_support::git(&slice.worktree, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"]);
+}
+
+// A fixture that makes a repository says why git failed, not only that it did: under load or right
+// after the developer directory changed, the `/usr/bin/git` shim is what fails, and its stderr is
+// the only trace of it.
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_git_that_fails_in_a_fixture_reports_its_command_and_what_it_printed() {
+    let folder = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&*folder).unwrap();
+    let error = crate::test_support::run_git(&folder, &["rev-parse", "--verify", "no-such-revision"]).unwrap_err();
+    assert!(error.contains("rev-parse") && error.contains("no-such-revision"), "the command is named: {error}");
+    assert!(error.contains("exit status: 128") || error.contains("exit code: 128"), "how it ended: {error}");
+    assert!(error.contains("fatal:") || error.contains("not a git repository"), "what git printed: {error}");
 }
 
 // D3: «Permitir siempre» on a command of a repo: Claude runs it, and the rule is written into the
@@ -3376,7 +3364,7 @@ fn a_daemon_that_stops_ends_its_hosts_with_no_failure_of_their_owners() {
 
 #[cfg(not(feature = "real-hosts"))]
 // A host that dies by itself while its task is open is a failure: its owner says so and, with no
-// host to take its place in this daemon, the task asks the user on its card.
+// host to take its place in this daemon, the orchestrator has the case.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_that_dies_while_its_task_is_open_is_a_failure_of_its_owner() {
     let slice = Slice::new();
@@ -3387,7 +3375,7 @@ async fn a_host_that_dies_while_its_task_is_open_is_a_failure_of_its_owner() {
     slice.domain.sdk_owners().held.lock().unwrap().push(Owner::spawn(driver));
     slice.hosts.kill(group);
     let reader = Arc::clone(&slice.domain);
-    changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
+    changed.wait_for(|_| cannot_start(&reader).is_some()).await.unwrap();
     let failure = failures.try_recv().unwrap();
     assert!(failure.starts_with("the SDK host closed") || failure.starts_with("the connection to the SDK host failed"), "{failure}");
 }
@@ -3408,10 +3396,15 @@ async fn an_upgrade_keeps_the_background_command_of_a_host_of_the_release_before
     slice.hosts.release_background_command();
     let reader = Arc::clone(&upgraded);
     let gone = |old: &[alondra_process_group::Member]| old.iter().all(|process| !alondra_process_group::alive(process).unwrap());
-    changed.wait_for(|_| lifecycle(&*reader).activity() == ActivityView::Resting && gone(&old_host)).await.unwrap();
+    // An owner that ended (it gave up on a host that did not start) can never move the node: the
+    // waits end with it and say why, instead of leaving the test, and its hosts, to the harness.
+    let why_it_ended = || format!("the owner ended before the node moved to this release; the task's cards: {:?}", Slice::other_cards(&*reader));
+    changed.wait_for(|_| owner.ended() || lifecycle(&*reader).activity() == ActivityView::Resting && gone(&old_host)).await.unwrap();
+    assert!(!owner.ended(), "{}", why_it_ended());
     let rested = Slice::read_cards(&*upgraded).len();
     instruct(&*upgraded, "Add the tests first");
-    changed.wait_for(|_| Slice::read_cards(&*reader).len() > rested).await.unwrap();
+    changed.wait_for(|_| owner.ended() || Slice::read_cards(&*reader).len() > rested).await.unwrap();
+    assert!(!owner.ended(), "{}", why_it_ended());
     slice.assert_moved_to_this_release(&upgraded, &session, &old_host);
     upgraded.add_sdk_owner(owner);
     upgraded.stop_sdk_owners();
@@ -3624,11 +3617,10 @@ async fn a_message_to_a_task_whose_execution_no_owner_holds_takes_it_over_and_re
 }
 
 #[cfg(not(feature = "real-hosts"))]
-// The task's card says Alondra could not resume its session, with «Try again» and «Cancel». The user
-// writes to the node instead: the message was held behind that card and nothing resumed. Writing is
-// their «Try again»: the card leaves and a host that resumes the session gets what they wrote.
+// A task that cannot start tries once more when the user writes to it: the orchestrator's case ends
+// and a host that resumes the session gets what they wrote.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_users_message_to_a_task_whose_host_was_lost_is_its_try_again() {
+async fn the_users_message_to_a_task_that_cannot_start_is_one_more_try() {
     let slice = Slice::new();
     let mut driver = slice.launch_with("consume-and-hold");
     slice.until_working(&mut driver);
@@ -3638,15 +3630,17 @@ async fn the_users_message_to_a_task_whose_host_was_lost_is_its_try_again() {
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
     adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
-    let card = open_card(&restarted, HOST_LOST_PREFIX).expect("the task has the card to try again");
+    restarted.join_retakes();
+    assert!(cannot_start(&restarted).is_some());
     refuse(false);
     let agent = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
     let told = tell_as_user(&restarted, &slice._home, &agent, "Are you there?").await;
     assert_ne!(told["reaches"], "pause", "nothing holds the message: {told}");
-    assert!(open_card(&restarted, &card.id.0).is_none(), "the card left the user's inbox");
+    assert!(cannot_start(&restarted).is_none(), "the case ends");
+    crate::admission::pass_at(&*restarted, &slice._home, alondra_core::now_millis()).await.unwrap();
     until_last_prompt_ends_with(&restarted, &slice.hosts, "Are you there?").await;
     let prompts = slice.hosts.prompts();
-    assert!(prompts.last().unwrap().starts_with("Your session was cut off when its host stopped"), "{prompts:?}");
+    assert!(prompts.last().unwrap().ends_with("Are you there?"), "{prompts:?}");
     restarted.stop_sdk_owners();
     assert_eq!(slice.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {:?}", slice.starts());
 }
@@ -3923,7 +3917,7 @@ async fn a_takeover_its_host_never_answered_hands_the_same_input_to_a_fresh_host
 }
 
 #[cfg(not(feature = "real-hosts"))]
-/// The owner put its task on the user, as when its host was lost, and let go of it before its
+/// The owner put its task on the user, whose account is signed out, and let go of it before its
 /// thread ended. Its end takes nothing over: no host starts, its card stays open, and its crash
 /// report still explains an execution that was not taken over, not a session that ended.
 #[test]
@@ -3936,7 +3930,7 @@ fn an_owner_that_ended_after_putting_its_task_on_the_user_takes_nothing_over() {
     let read_before = slice.domain.state().unwrap();
     assert!(reads_as_working(&read_before).contains(&TASK.into()), "the task works");
     driver.stop().unwrap();
-    lost(&*slice.domain, &TASK.into(), "its new host stopped before it could take the task's next message");
+    lost_on(&*slice.domain, &TASK.into(), "its Claude account is not signed in", true);
     drop(driver);
     let starts = slice.starts().len();
 
@@ -4107,10 +4101,10 @@ fn an_uncertain_mission_whose_session_never_opened_reaches_claude_without_a_card
 #[cfg(not(feature = "real-hosts"))]
 // 2026-11-03, t-deps-done-still-waiting: every host the daemon put in place took an input and lost
 // it, because its Claude never started. Offering the input reset the count of replacements, so the
-// task was resumed without end. After SILENT_HOSTS hosts in a row whose Claude never ran, the
-// task holds on the card that says Alondra could not resume its session.
+// task was resumed without end. A task that never finished a turn in its session goes on in a new
+// one after three failures, and when that one fails too the orchestrator has its case.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_claude_that_never_starts_in_its_resumed_session_ends_on_the_lost_host_card_and_not_in_endless_hosts() {
+async fn a_claude_that_never_starts_in_its_resumed_session_is_not_resumed_without_end() {
     let slice = Slice::new();
     let mut driver = slice.launch_with("consume-and-hold");
     slice.until_working(&mut driver);
@@ -4125,14 +4119,13 @@ async fn a_claude_that_never_starts_in_its_resumed_session_ends_on_the_lost_host
     let owner = Owner::spawn(resumed);
     let reader = Arc::clone(&restarted);
     let database = slice.database.clone();
+    let failures = u64::from(alondra_domain_model::HOST_FAILURES_IN_A_ROW);
     changed.wait_for(|_| {
         let generation = u64::try_from(owner_generation(&database)).unwrap();
-        assert!(generation <= first_generation + SILENT_HOSTS as u64, "hosts keep replacing each other: generation {generation}");
-        open_card(&reader, HOST_LOST_PREFIX).is_some()
+        assert!(generation <= first_generation + failures, "hosts keep replacing each other: generation {generation}");
+        reader.state().unwrap().next_host(&TASK.into()) != alondra_domain_model::NextHost::ResumesSession
     }).await.unwrap();
-    assert_eq!(u64::try_from(owner_generation(&slice.database)).unwrap(), first_generation + SILENT_HOSTS as u64, "{SILENT_HOSTS} replacements, then the card");
-    let card = open_card(&restarted, HOST_LOST_PREFIX).expect("the task holds on the card that says its session could not be resumed");
-    assert!(card.body.contains("Claude did not start in its session"), "{}", card.body);
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "no card asks about the host");
     assert!(open_card(&restarted, HANDOFF_DOUBT_PREFIX).is_none(), "no card asks about a message");
     drop(owner);
 }
@@ -4160,7 +4153,7 @@ async fn host_that_ends_before_its_claude_says_anything() {
     let mut changed = restarted.subscribe();
     let owner = Owner::spawn(resumed);
     let reader = Arc::clone(&restarted);
-    changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
+    changed.wait_for(|_| reader.state().unwrap().next_host(&TASK.into()) != alondra_domain_model::NextHost::ResumesSession).await.unwrap();
     drop(owner);
     let ended: Vec<String> = log.lines().into_iter().filter(|line| line.contains("before its Claude said anything")).collect();
     assert!(!ended.is_empty(), "{:?}", log.lines());
@@ -4172,9 +4165,9 @@ async fn host_that_ends_before_its_claude_says_anything() {
 // Claude started and the task got the card that says Alondra could not resume its session. The
 // input it went on with still waited for a slot: the gate gave it one at once and took the task over
 // with a fresh host, which ended the same way and closed the card for the user. Hosts started several
-// times a second for a day. The card holds the task until the user answers it.
+// times a second for a day. A task that cannot start lends its slot and is not in the queue.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_user_answers() {
+async fn a_task_that_cannot_start_is_not_taken_over_by_the_gate_until_something_changes() {
     let slice = Slice::new();
     let mut driver = slice.launch_with("consume-and-hold");
     slice.until_working(&mut driver);
@@ -4187,9 +4180,9 @@ async fn a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_us
     let mut changed = restarted.subscribe();
     let owner = Owner::spawn(resumed);
     let reader = Arc::clone(&restarted);
-    changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
+    changed.wait_for(|_| cannot_start(&reader).is_some()).await.unwrap();
     drop(owner);
-    let card = open_card(&restarted, HOST_LOST_PREFIX).unwrap();
+    restarted.join_retakes();
     let lifecycle = restarted.state().unwrap().lifecycle_of(&TASK.into()).unwrap();
     assert!(!lifecycle.pending_inputs().is_empty(), "what the task goes on with still waits");
     let generation = owner_generation(&slice.database);
@@ -4198,13 +4191,17 @@ async fn a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_us
         crate::admission::pass_at(&*restarted, &slice._home, alondra_core::now_millis()).await.unwrap();
         restarted.join_retakes();
     }
-    assert!(!restarted.state().unwrap().waits_for_turn(&TASK.into()), "the card, not a slot, is what the task waits for");
-    assert_eq!(owner_generation(&slice.database), generation, "no host took the task over on its own");
-    assert_eq!(open_card(&restarted, HOST_LOST_PREFIX).map(|open| open.id), Some(card.id.clone()), "the card waits for the user");
-
-    answer(&restarted, &card.id, RETAKE);
+    assert!(!restarted.state().unwrap().waits_for_turn(&TASK.into()), "a slot is not what the task waits for");
+    let recorded = || restarted.read().state().lifecycle_journal[&TaskId::from(TASK)].iter().count();
+    let before = recorded();
+    retake(&*restarted, TASK.into());
     restarted.join_retakes();
-    assert!(owner_generation(&slice.database) > generation, "the user's answer takes the task over");
+    assert_eq!(recorded(), before, "a takeover asked for before the last failure and run after it does nothing");
+    assert_eq!(owner_generation(&slice.database), generation, "no host took the task over on its own");
+    assert!(cannot_start(&restarted).is_some() && open_card(&restarted, HOST_LOST_PREFIX).is_none());
+
+    try_again(&restarted, &slice._home).await;
+    assert!(owner_generation(&slice.database) > generation, "one more try takes the task over");
     restarted.stop_sdk_owners();
 }
 
@@ -4504,10 +4501,11 @@ fn an_answered_permission_with_room_goes_on_in_the_same_pass() {
     driver.stop().unwrap();
 }
 
-/// The owner of a turn the gate gave a slot ends before it starts it: the slot goes back.
+/// The owner of a turn the gate gave a slot ends before it starts it: the slot stays its task's, and
+/// its next host takes the turn in it.
 #[cfg(not(feature = "real-hosts"))]
 #[test]
-fn a_host_that_ends_with_a_slot_it_never_used_gives_it_back() {
+fn a_host_that_ends_with_a_slot_it_never_used_leaves_it_to_its_task() {
     let slice = Slice::new();
     let mut driver = slice.launch();
     slice.settle(&mut driver);
@@ -4521,7 +4519,8 @@ fn a_host_that_ends_with_a_slot_it_never_used_gives_it_back() {
     assert_eq!(gate.snapshot(&*slice.domain, alondra_core::now_millis()).unwrap().working, 1, "the slot is given and not taken yet");
     slice.kill_host(&driver);
     drop(driver);
-    assert_eq!(gate.snapshot(&*slice.domain, alondra_core::now_millis()).unwrap().working, 0);
+    assert_eq!(gate.snapshot(&*slice.domain, alondra_core::now_millis()).unwrap().working, 1, "the slot is still its own");
+    assert!(gate.may_take_turn(&*slice.domain, &TASK.into(), alondra_core::now_millis()), "its next host takes the turn without waiting");
 }
 
 /// The orchestrator's answer to a node that stopped is one more input: it waits for a slot like any

@@ -404,12 +404,12 @@ impl DeliveryCheck {
                  Then present the result again.", listed(items))),
             Self::Listed { items, problems, .. } if who.shared_ledger => (if validator { "validation_pending" } else { "validation_required" }, format!(
                 "Nothing was presented: Probata lists what is not validated on the delivered commit ({}). {}", listed(named(items).iter().chain(problems)),
-                match (validator, who.itself) {
+                match (validator, who.itself || !who.staged) {
                     (true, _) => SHARED_WAY_OUT,
                     (false, true) => "Validate the work yourself: commit it, run `alondra spec run`, call ready_for_validation, judge what it lists and deliver again.",
                     (false, false) => "In a task in stages a validator checks it: commit your work, run `alondra spec run` and call ready_for_validation.",
                 })),
-            Self::Listed { items, problems, .. } if who.itself && !validator => ("validation_required", format!(
+            Self::Listed { items, problems, .. } if (who.itself || !who.staged) && !validator => ("validation_required", format!(
                 "Nothing was presented: the spec engine lists what is not validated on your commit ({}). Validate the work yourself: commit it, call ready_for_validation, then run and judge each item it lists, record the results of each spec or suite together in one call of record_validation with `results`, commit only the ledger and deliver again.",
                 listed(named(items).iter().chain(problems)))),
             Self::Listed { items, problems, .. } if !validator => ("validation_required", format!(

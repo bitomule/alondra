@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! The `alondra` commands: the command line, setting up and checking this Mac, the account, the
 //! devices and Macs a terminal uses, and the one-shot commands that act on the daemon.
 #[macro_use]
@@ -27,6 +28,7 @@ mod setup;
 mod setup_projects;
 mod state;
 mod update;
+mod worktree_hook;
 mod version;
 
 #[cfg(test)]

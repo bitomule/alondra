@@ -7,7 +7,9 @@ Feature: A task with no node to work holds no worktree without work of its own
   keeps its branch, if the worktree holds no work of its own. Work of its own is an uncommitted
   or untracked file, or a commit that neither the default branch nor any branch of a remote has.
   Before the agent of the task starts again, Alondra makes the folder again at the same path on
-  the branch it was on. A worktree with work of its own stays on disk untouched. Commands a node
+  the branch it was on. A worktree with work of its own stays on disk untouched. So does one
+  another program has locked, with its record as it was, and one where specs the user approved are
+  still to be written. Commands a node
   handed to Alondra run in its worktree with no agent process: the folder stays while one of them
   runs and until the node was told how they ended, because their output is kept in it. Each start
   of the daemon applies the same rule to every waiting task. The daemon's log names every worktree
@@ -85,6 +87,36 @@ Feature: A task with no node to work holds no worktree without work of its own
     When the user pauses "t1"
     Then the folder "repo/.claude/worktrees/t1" does not exist
     And branch "worktree-t1" still points at "c3"
+
+  @id:locked-by-another-kept @unit
+  Scenario Outline: A worktree another program locked stays while its task waits
+    Given open task "t1" with its worktree "repo/.claude/worktrees/t1" holding no work of its own, which another program locked with the reason "release running"
+    When <moment>
+    Then the folder "repo/.claude/worktrees/t1" exists with every file it had, locked with "release running"
+    And the record of that worktree in "t1" is unchanged
+    And the user has no new card
+
+    Examples:
+      | moment                                                         |
+      | the user pauses "t1"                                           |
+      | "t1" starts waiting for another task and its agent stops       |
+      | the daemon starts while "t1" waits with no agent process       |
+
+  @id:lock-gone-released @unit
+  Scenario: A worktree kept for another program's lock is released at the next start once the lock is gone
+    Given open task "t1" that waits with no agent process, whose worktree "repo/.claude/worktrees/t1", with no work of its own, stayed because another program had it locked
+    And the other program has taken its lock off
+    When the daemon starts
+    Then the folder "repo/.claude/worktrees/t1" does not exist
+    And the record of that worktree in "t1" reads "released while idle"
+
+  @id:approved-specs-keep-folder @unit
+  Scenario: A worktree where approved specs are still to be written stays
+    Given open task "t1" that waits with no agent process, with its worktree "repo/.claude/worktrees/t1" holding no work of its own
+    And the user approved a change of its specs with "specs/billing/partial.feature", which is not written in that worktree yet
+    When Alondra releases the worktrees of waiting tasks
+    Then the folder "repo/.claude/worktrees/t1" exists
+    And the record of that worktree in "t1" is unchanged
 
   @id:running-never-released @unit
   Scenario: A worktree whose agent is running is never removed

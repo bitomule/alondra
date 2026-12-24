@@ -294,7 +294,7 @@ fn request_task(snapshot: &ScheduleDefinitionSnapshot, at: i64) -> Result<(Reque
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, allowed: Default::default(), project: None,
     };
     Ok((request, task))
 }
@@ -923,6 +923,16 @@ mod tests {
         assert!(prompt.contains("`present_result` and is_final true") && prompt.contains("`ask`")
             && prompt.contains("is not a delivery"), "{prompt}");
         assert!(!prompt.contains("`report`"), "the old tool does not exist for this session: {prompt}");
+    }
+
+    // spec: node-calls/agent-texts/start-text-names-usable-tools [unit]
+    #[test]
+    fn the_text_a_node_starts_with_names_only_tools_a_node_can_use() {
+        let resolved = OptionsFile::default().resolve(None, &BTreeMap::new()).unwrap();
+        let prompt = producer_prompt("Analyse the mods", MissionAuthor::Orchestrator, &resolved, &TaskId::from("t-mods"), alondra_core::options::Approach::Solo);
+        let named: std::collections::BTreeSet<&str> = prompt.split('`').skip(1).step_by(2).collect();
+        assert_eq!(named, std::collections::BTreeSet::from(["EnterPlanMode", "ExitPlanMode", "ask", "present_result", "request_action"]), "{prompt}");
+        assert!(prompt.contains("the answer and your findings in body"), "{prompt}");
     }
 
     /// Task t-web-single-source-plan: the orchestrator's mission said «Decisión previa de David»

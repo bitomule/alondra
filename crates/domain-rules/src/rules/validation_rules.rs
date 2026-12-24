@@ -51,21 +51,29 @@ fn open_validation_round<'a>(domain: &'a DomainState, task_id: &TaskId) -> Resul
     match domain.tasks.get(task_id).and_then(|task| task.validation.current()) {
         Some(round) if round.state == RoundState::Validating && round.generation.is_some() => Ok(round),
         _ => refuse("no_validation", "task_id",
-            "No round of validation is open for you: the implementer says the work is ready with ready_for_validation, and a validator records only inside that round"),
+            "No round of validation is open for you: call ready_for_validation first. It opens the round on your commit: in a task in stages its implementer calls it and a validator records inside that round; \
+             the agent of a task without stages in a project with specs calls it itself and records inside the round it opens"),
     }
 }
 
 /// The implementer says its work is ready: a new execution, the validator, checks what the
-/// spec engine lists on its commit. In a task without stages whose specs the user approved, the
-/// same agent validates it: its round opens at once, with that agent as its validator.
+/// spec engine lists on its commit. In a task without stages in a project with specs, the same
+/// agent validates it: its round opens at once, with that agent as its validator. Alondra stamps
+/// `head` only on a commit the spec engine reads as a project with specs, so that commit is enough
+/// for it, before any delivery of the task was read as after.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, head: &str, items: &[ValidationItem], scope: &[String], unpassed: &[String], lifecycles: &mut Lifecycles) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::ReadyForValidation)?;
     let task = domain.assigned(actor, task_id)?;
-    let itself = task.validates_itself();
-    if task.stages.role() != Some(ExecutionRole::Implementer) && !itself {
+    let itself = !task.stages.staged && (task.validates_itself() || is_commit_sha(head));
+    if task.stages.staged && task.stages.role() != Some(ExecutionRole::Implementer) {
         return refuse("validation_needs_stages", "task_id",
-            "Only the implementer of a task in stages, or the agent of a task in a project with specs, asks for validation. Deliver with present_result as usual");
+            "In a task in stages only its implementer asks for validation, and a validator records it inside the round that call opens");
+    }
+    if !task.stages.staged && !itself {
+        return refuse("validation_needs_stages", "task_id",
+            "Alondra read no commit of this task as a project with specs: nothing here needs validating, so deliver with present_result as usual. \
+             In a project with specs, commit your work in this task's worktree and call ready_for_validation again: you validate your own work in the round it opens");
     }
     if itself && task.validation.current().is_some_and(|round| round.state == RoundState::Validating) {
         return refuse("validation_open", "task_id",

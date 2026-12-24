@@ -1171,6 +1171,9 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::SetPriority { task_id, .. }
         | Command::PauseQueuedTask { task_id, .. }
         | Command::ResumeQueuedTask { task_id }
+        | Command::RecordHostStarted { task_id, .. }
+        | Command::RecordHostExited { task_id, .. }
+        | Command::GrantSlot { task_id }
         | Command::RecordVerdict { task_id, .. }
         | Command::StartTask { task_id }
         | Command::CreateDocument { task_id, .. }
@@ -1194,6 +1197,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordOpenedPr { task_id, .. }
         | Command::AskToRegisterPr { task_id }
         | Command::ReleaseTaskWorktree { task_id, .. }
+        | Command::MoveTaskWorktree { task_id, .. }
         | Command::DeclarePostMergeWork { task_id, .. }
         | Command::RecordNodeEnd { task_id, .. }
         | Command::RecordTaskCleanup { task_id }
@@ -1253,6 +1257,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::ReviseSpecs { task_id, .. }
         | Command::RecordSpecSettings { task_id, .. }
         | Command::RecordSpecsWritten { task_id, .. }
+        | Command::RecordSpecsUnwritten { task_id, .. }
         | Command::RequestSpecChange { task_id, .. }
         | Command::ProposeAmendment { task_id, .. }
         | Command::ProposeDecision { task_id, .. }
@@ -1307,7 +1312,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
             .merge_authorizations
             .get(authorization_id)
             .map(|authorization| authorization.task_id.clone()),
-        Command::ObservePrState { pr_id, .. } | Command::ObservePrMergeMethods { pr_id, .. } | Command::ObserveMergeVerdict { pr_id, .. }
+        Command::ObservePrState { pr_id, .. } | Command::ObservePrMergeMethods { pr_id, .. } | Command::ObserveMergeVerdict { pr_id, .. } | Command::ObservePrChecks { pr_id, .. }
         | Command::RecordBranchRefresh { pr_id, .. } | Command::SettleBranchRefresh { pr_id } | Command::DropBranchRefresh { pr_id }
         | Command::ObservePrAddress { pr_id, .. } | Command::DetachPr { pr_id, .. } => {
             state.pull_requests.get(pr_id).map(|pr| pr.task_id.clone())
@@ -1361,7 +1366,11 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordImplementerTrial { .. }
         | Command::SetModelProfile { .. }
         | Command::SetMergeMethod { .. }
-        | Command::SetBranchUpdate { .. } => None,
+        | Command::SetBranchUpdate { .. }
+        | Command::StampQueued { .. }
+        | Command::ReconcileHosts { .. }
+        | Command::ImportQueueTimes { .. }
+        | Command::RecoverStoppedTasks { .. } => None,
     }
 }
 fn interaction_task(state: &DomainState, id: &InteractionId) -> Option<TaskId> {

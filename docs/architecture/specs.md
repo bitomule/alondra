@@ -640,7 +640,9 @@ task without stages whose specs the user approved, is
 read on its commit before it reaches the user, within the time the delivery review gives git. A
 task without stages and without approved specs delivers as before, refused only by `specs_differ`
 when its branch changes a spec, boundary or decision. In a task without stages,
-`validation_required` tells its agent to call `ready_for_validation` and validate the work itself:
+`validation_required` tells its agent to call `ready_for_validation` and validate the work itself.
+That agent may call it before its first delivery: a commit Alondra reads as one of a project with
+specs is enough to open its own round, whatever a delivery read before:
 
 | Refusal | When |
 |---|---|

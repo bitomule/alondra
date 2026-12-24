@@ -27,14 +27,14 @@ application_crate(
     srcs = production_sources(test_only = VIEWS_TEST_ONLY),
     crate_name = "alondra_views",
     version = "0.1.0",
-    test_visibility = ["//crates/cli:__pkg__", "//crates/cli-tui:__pkg__", "//crates/daemon-server:__pkg__", "//crates/memory-budget:__pkg__"],
+    test_visibility = ["//crates/cli:__pkg__", "//crates/cli-tui:__pkg__", "//crates/daemon-server:__pkg__", "//crates/machine-model:__pkg__", "//crates/memory-budget:__pkg__"],
     deps = VIEWS_DEPS,
 )
 
 incremental_rust_test(
     name = "views_test",
     timeout = "moderate",
-    compile_data = ["//crates/cli-tui:delivery_card_files", "//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//crates/view-model:delivery_card_files", "//crates/view-model:task_specs_screen_files", "//crates/view-model:view_protocol_files"],
+    compile_data = ["//crates/cli-tui:files", "//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//crates/view-model:files"],
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_views",
     crate_root = "src/lib.rs",
@@ -169,136 +169,6 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/views:__pkg__"],
 )
 
-# The views suite of the component task-flow, for the test that validates the repository's specs.
-filegroup(
-    name = "task_flow_files",
-    srcs = ["src/task_flow_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# The component task-lists, its views and budget suites, for the test that validates the repository's specs.
-filegroup(
-    name = "task_lists_files",
-    srcs = [
-        "src/search.rs",
-        "src/task_lists.rs",
-        "src/task_lists_tests.rs",
-        "tests/views_budget.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component task-screens owns and its views suite, for the test that validates the
-# repository's specs.
-filegroup(
-    name = "task_screens_files",
-    srcs = [
-        "src/common.rs",
-        "src/status.rs",
-        "src/task_node.rs",
-        "src/task_screens_tests.rs",
-        "src/task_state.rs",
-        "src/tasks.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# What the components metrics-report and settings-screen own here and their views suites, for the
-# test that validates the repository's specs.
-filegroup(
-    name = "metrics_report_files",
-    srcs = ["src/metrics.rs", "src/metrics_report_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "settings_screen_files",
-    srcs = ["src/model_controls.rs", "src/settings_screen_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# The views suite of the component disk-gate, for the test that validates the repository's specs.
-filegroup(
-    name = "disk_gate_files",
-    srcs = [
-        "src/client_language_tests.rs",
-        "src/disk_gate_tests.rs",
-        "BUILD.bazel",
-        "src/common.rs",
-        "src/lib.rs",
-        "src/task_state.rs",
-        "src/tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# The views suite of the component account-usage, for the test that validates the repository's specs.
-filegroup(
-    name = "account_usage_files",
-    srcs = [
-        "src/account_usage_tests.rs",
-        "src/accounts.rs",
-        "src/misc.rs",
-        "src/provider_unavailable.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component task-specs-screen owns and its suite, for the test that validates the
-# repository's specs.
-filegroup(
-    name = "task_specs_screen_files",
-    srcs = ["src/specs.rs", "src/spec_map.rs", "src/spec_map_tests.rs", "src/task_specs_screen_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component view-protocol owns and tests here, for the test that validates the
-# repository's specs.
-filegroup(
-    name = "view_protocol_files",
-    srcs = ["src/lib.rs", "src/capabilities_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component problem-cards reads here and its suite, for the test that validates the
-# repository's specs.
-filegroup(
-    name = "problem_cards_files",
-    srcs = ["src/card.rs", "src/problem_card_language_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component usage-hold tests here, for the test that validates the repository's specs.
-filegroup(
-    name = "usage_hold_files",
-    srcs = [
-        "src/card.rs",
-        "src/status.rs",
-        "src/task_state.rs",
-        "src/tasks.rs",
-        "src/usage_hold_tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component delivery-card owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "delivery_card_files",
-    srcs = ["src/card.rs", "src/delivery_card_tests.rs", "src/spec_delivery.rs", "src/spec_sheet.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component session-recovery owns or reads here, for the test that validates the repository's specs.
-filegroup(
-    name = "session_recovery_files",
-    srcs = [
-        "src/session_recovery_language_tests.rs",
-        "src/card.rs",
-        "src/tasks.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
@@ -312,12 +182,3 @@ repo_tree()
     for target in ["views_test", "domain_screens_test"]
 ]
 
-filegroup(
-    name = "github_reads_files",
-    srcs = [
-        "src/github_limit_tests.rs",
-        "src/status.rs",
-        "src/tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
