@@ -2739,7 +2739,11 @@ impl Driver {
     /// decide it, never a clock.
     fn expects_host(&mut self) -> Result<bool, Failed> {
         if self.replacement {
-            return Ok(false);
+            // A host that replaces another has nothing of the lifecycle's turn to say until it
+            // takes an input. The answer of a control it took, such as the sign-in Connect asks a
+            // resting node for, it gives at once: left unread, Connect waited for nothing and the
+            // sign-in Claude opened reached the domain only when the host closed.
+            return Ok(!self.results.is_empty());
         }
         let state = Arc::clone(self.domain.read().state());
         let lifecycle = state.lifecycle_of(&self.task).map_err(|error| Failed::new(format!("{error:#}")))?;

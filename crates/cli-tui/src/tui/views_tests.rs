@@ -635,6 +635,31 @@ fn connect_on_the_daemon_s_mac_opens_the_browser_and_the_return_needs_nothing_mo
     assert!(app.composer.is_none(), "only an https page, or one on this Mac, is opened");
 }
 
+// 24 Dec: Connect woke a node that rested, and its first press did nothing: Claude took longer to
+// open the sign-in than one reply waits. The daemon says Claude is still opening it, and Connect
+// asks again until it has the page.
+// spec: mcp-sign-in/connect-while-opening/tui-asks-again [unit]
+#[test]
+fn connect_asks_again_while_claude_is_still_opening_the_sign_in() {
+    use super::mcp_sign_in::connect_until_opened;
+    let opening = || Ok(json!({"server": "linear", "opening": true}));
+    let mut replies = vec![opening(), opening(), sign_in_page(true)].into_iter();
+    let (mut asked, mut paused) = (0, 0);
+    let reply = connect_until_opened(|| { asked += 1; replies.next().unwrap() }, || paused += 1, 12);
+    assert_eq!(reply, sign_in_page(true));
+    assert_eq!((asked, paused), (3, 2));
+    let mut asked = 0;
+    assert_eq!(connect_until_opened(|| { asked += 1; opening() }, || {}, 4), opening(), "it stops asking at last");
+    assert_eq!(asked, 4);
+    let mut asked = 0;
+    assert_eq!(connect_until_opened(|| { asked += 1; Err("refused".into()) }, || {}, 4), Err("refused".to_owned()));
+    assert_eq!(asked, 1, "an error is not asked again");
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = app();
+    app.mcp_opened("mcp-sign-in-t-7".into(), "linear".into(), opening());
+    assert!(app.composer.is_none());
+}
+
 #[test]
 fn connect_away_from_the_mac_asks_for_where_the_browser_came_back_to_and_keeps_it_nowhere() {
     crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
