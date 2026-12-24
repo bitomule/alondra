@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -37,8 +43,8 @@
             "key": "card:claude-signed-out-t2-27",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "meta": "Add the PDF export",
+          "need": "Inicia sesión en la cuenta de Claude Work en el Mac",
           "state": {
             "text": "Bloquea a Add the PDF export",
             "tone": "warning"
@@ -52,7 +58,6 @@
             }
           ],
           "title": "Inicia sesión en la cuenta de Claude Work en el Mac",
-          "title_is_separate": true,
           "type": "card",
           "why": "La sesión de Work caducó y una tarea espera. Mientras, no empieza trabajo nuevo en ella. Abre Terminal en el Mac, ejecuta CLAUDE_CONFIG_DIR=~/accounts/work claude e inicia sesión con /login; luego pulsa Ya he iniciado sesión."
         }
@@ -67,6 +72,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "Sigue una de las tareas que esperan; cuando Claude le responda, siguen las demás",
               "enabled": true,
               "id": "ans:claude-signed-out-t2-27@<revision>",
               "input": {
@@ -80,6 +86,12 @@
               "role": "advance",
               "stamp": "Respondida",
               "style": "primary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "context": [
@@ -108,8 +120,8 @@
             "key": "card:claude-signed-out-t2-27",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "meta": "Add the PDF export",
+          "need": "Inicia sesión en la cuenta de Claude Work en el Mac",
           "state": {
             "text": "Bloquea a Add the PDF export",
             "tone": "warning"
@@ -123,7 +135,6 @@
             }
           ],
           "title": "Inicia sesión en la cuenta de Claude Work en el Mac",
-          "title_is_separate": true,
           "type": "card",
           "why": "La sesión de Work caducó y una tarea espera. Mientras, no empieza trabajo nuevo en ella. Abre Terminal en el Mac, ejecuta CLAUDE_CONFIG_DIR=~/accounts/work claude e inicia sesión con /login; luego pulsa Ya he iniciado sesión."
         }

@@ -65,7 +65,7 @@ fn a_turn_that_ends_on_its_own_twice_says_nothing_to_the_user() {
 }
 
 #[test]
-fn a_card_naming_a_task_with_a_long_title_shortens_the_title_and_says_all_it_asks_in_each_language() {
+fn a_card_naming_a_task_with_a_long_title_stores_it_short_and_shows_it_whole_in_each_language() {
     use alondra_core::text::Lang;
     const TITLE: &str = "Parcel: quitar la barrera del login y los permisos de GitHub en el onboarding";
     let mut s = world();
@@ -76,9 +76,10 @@ fn a_card_naming_a_task_with_a_long_title_shortens_the_title_and_says_all_it_ask
     assert!(stored.contains("Parcel:") && stored.contains("…"), "{stored}");
     assert!(stored.ends_with("the Claude account has a billing problem"), "{stored}");
     assert!(stored.chars().count() <= CardSpec::TITLED_NEED_MAX, "{stored}");
-    assert!(turn_end_shown(&s, "t", Lang::En).contains(stored));
+    let en = turn_end_shown(&s, "t", Lang::En);
+    assert!(en.contains(&format!("“{TITLE}” stopped: the Claude account has a billing problem")), "{en}");
     let es = turn_end_shown(&s, "t", Lang::Es);
-    assert!(es.contains("problema de facturación") && es.contains("Parcel:"), "{es}");
+    assert!(es.contains("problema de facturación") && es.contains(TITLE), "{es}");
 }
 
 #[test]

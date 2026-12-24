@@ -141,6 +141,7 @@ impl LiveReadCache {
 /// its own data.
 #[derive(Default)]
 pub(crate) struct LiveSnapshots {
+    mac_name: std::sync::OnceLock<Option<String>>,
     /// A holder that panics empties it: see `cache`.
     entries: Mutex<HashMap<String, (Facts, Snapshot)>>,
     nodes: super::node_rows::Cache,
@@ -237,6 +238,10 @@ impl Marks {
 }
 
 impl LiveSnapshots {
+    fn mac_name(&self) -> Option<String> {
+        self.mac_name.get_or_init(alondra_foundation::outside::computer_name).clone()
+    }
+
     /// Facts still require a fresh read. Only its already-proven identical value is reused.
     fn reuse_payload(&self, key: &str, fresh: Snapshot) -> Snapshot {
         let previous = cache(&self.entries).get(key).map(|(_, live)| live.clone());
@@ -650,6 +655,7 @@ async fn gather_inner(
         orchestrator,
         update,
         gauges,
+        mac_name: client.live_snapshots.mac_name(),
         inbox_times,
         message_times,
         request_times,

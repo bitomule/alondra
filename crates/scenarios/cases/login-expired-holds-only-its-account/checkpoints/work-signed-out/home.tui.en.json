@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -37,8 +43,8 @@
             "key": "card:claude-signed-out-t2-27",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Add the PDF export",
+          "need": "Sign in to the Claude account Work on the Mac",
           "state": {
             "text": "Blocks Add the PDF export",
             "tone": "warning"
@@ -52,7 +58,6 @@
             }
           ],
           "title": "Sign in to the Claude account Work on the Mac",
-          "title_is_separate": true,
           "type": "card",
           "why": "The sign-in of Work expired and a task waits. No new work starts on it meanwhile. Open Terminal on the Mac, run CLAUDE_CONFIG_DIR=~/accounts/work claude and sign in with /login, then press I signed in."
         }
@@ -67,6 +72,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "One waiting task goes on; when Claude answers it, the rest go on too",
               "enabled": true,
               "id": "ans:claude-signed-out-t2-27@<revision>",
               "input": {
@@ -80,6 +86,12 @@
               "role": "advance",
               "stamp": "Answered",
               "style": "primary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "context": [
@@ -108,8 +120,8 @@
             "key": "card:claude-signed-out-t2-27",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Add the PDF export",
+          "need": "Sign in to the Claude account Work on the Mac",
           "state": {
             "text": "Blocks Add the PDF export",
             "tone": "warning"
@@ -123,7 +135,6 @@
             }
           ],
           "title": "Sign in to the Claude account Work on the Mac",
-          "title_is_separate": true,
           "type": "card",
           "why": "The sign-in of Work expired and a task waits. No new work starts on it meanwhile. Open Terminal on the Mac, run CLAUDE_CONFIG_DIR=~/accounts/work claude and sign in with /login, then press I signed in."
         }

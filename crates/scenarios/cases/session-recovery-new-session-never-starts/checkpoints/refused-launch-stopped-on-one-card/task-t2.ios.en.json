@@ -92,6 +92,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "warning",
             "kind": "diagnosis",
@@ -124,8 +130,8 @@
             "key": "card:host-lost-t2-<revision>",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Write the release notes",
+          "need": "“Write the release notes” stopped: its host does not start even in a new session",
           "state": {
             "text": "Blocks Write the release notes",
             "tone": "warning"
@@ -139,7 +145,6 @@
             }
           ],
           "title": "“Write the release notes” stopped: its host does not start even in a new session",
-          "title_is_separate": true,
           "type": "card",
           "why": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either."
         },
