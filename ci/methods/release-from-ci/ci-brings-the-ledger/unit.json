@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f55f1000d351e3ceaf146834b7ed7c80",
+      "fingerprint": "1c07d00391a73e93a20c5f9c449e58ca",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "50400aafab885576eeb60431c8c79edd"
+          "digest": "d2fafd53c6a558de92378274dee2c750"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/tests/fakes/programs.py",
-          "digest": "c4621d38359f23e066e167ab188a80e2"
+          "digest": "9a69405077edab31807f37797fa0bb3b"
         },
         {
           "role": "implementation",
@@ -97,6 +97,11 @@
           "digest": "47c8694a42544927c02f2a8cf6e02f82"
         }
       ]
+    },
+    {
+      "fingerprint": "f55f1000d351e3ceaf146834b7ed7c80",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1b8e2fd7b931b01c9ae5967bbb9edfb5",
