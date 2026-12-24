@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0cbaabd827c94bf7d7e8350575f21eb1",
+      "fingerprint": "166e630dd1987ca77267e6240f9273c1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/CardDetailSnapshotTests.swift",
-          "digest": "00b23b599c42dc4724ef8c00956bc2ba"
+          "digest": "17c67f73336e05a57ed284caafbf2095"
         },
         {
           "role": "implementation",
@@ -77,6 +77,11 @@
           "digest": "40b578fb590b70812ef9b8e405063673"
         }
       ]
+    },
+    {
+      "fingerprint": "0cbaabd827c94bf7d7e8350575f21eb1",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
