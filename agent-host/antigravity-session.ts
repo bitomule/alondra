@@ -60,7 +60,7 @@ type Pending = { method: string; resolve: (value: Json) => void; reject: (error:
 type Option = { optionId: string; name: string; kind: string };
 type Asked = { id: RequestId; epoch: number; kind: DecisionKind; payload: Json; tool: string; options: Option[]; identity: string };
 /** A prompt, `used` once agy reported the model's usage for it. */
-type Turn = { id: string; inputId: string; cancelled: boolean; used: boolean };
+type Turn = { id: string; inputId: string; model?: string; cancelled: boolean; used: boolean };
 type Mapping = { acpSessionId: string; account: unknown; access: unknown };
 const object = (value: unknown): Json => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Json : {};
 const isObject = (value: unknown): value is Json => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -769,7 +769,7 @@ export class AntigravitySession implements HostSession {
       const prompt = this.preamble ? `${this.preamble}\n\n${input.prompt}` : input.prompt;
       this.preamble = undefined;
       const id = `alondra:${++this.sequence}`;
-      const turn: Turn = { id, inputId: input.id, cancelled: false, used: false };
+      const turn: Turn = { id, inputId: input.id, model: this.model, cancelled: false, used: false };
       this.turn = turn;
       this.pending.set(requestKey(id), {
         method: 'session/prompt',
@@ -809,6 +809,7 @@ export class AntigravitySession implements HostSession {
     const quota = stopReason === 'end_turn' && !used ? loggedQuota(this.logPath()) : undefined;
     this.emit('alondra/promptEnded', {
       sessionId: this.native, inputId: turn.inputId, turnId: turn.id, stopReason,
+      ...(result.usage && turn.model ? { model: turn.model, usage: result.usage } : {}),
       ...(stopReason === 'end_turn' ? { modelUsed: used } : {}),
       ...(quota?.resetsAt !== undefined ? { quotaExhausted: true, ...(quota.resetsAt !== null ? { quotaResetsAt: quota.resetsAt } : {}) } : {}),
     }, 'message', turn);

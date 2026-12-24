@@ -660,8 +660,9 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         vec![Item::Facts(Facts { items: facts })],
     ));
     model_readings.extend(live.map(|node| super::task_node::node_readings(node, context)).unwrap_or_default());
-    if let Some(&cents) = context.live.task_costs.get(&task.id.0) {
-        model_readings.push(Fact { kind: None, label: t!(context.lang, "Cost", "Coste").into(), value: super::task_node::cost(cents, context.lang), tone: None, link: None });
+    let given = context.live.task_costs.get(&task.id.0).copied();
+    if let Some(value) = super::task_node::task_cost(given, context.live.task_estimates.get(&task.id.0), context.lang) {
+        model_readings.push(Fact { kind: None, label: t!(context.lang, "Cost", "Coste").into(), value, tone: None, link: None });
     }
     let readings = model_readings;
     if !readings.is_empty() {
@@ -1235,6 +1236,7 @@ fn stage_facts(task: &Task, context: &RenderContext<'_>) -> Vec<Fact> {
         facts.push(fact(t!(lang, "Next", "Siguiente").into(), value, tone));
     }
     let costs = context.live.run_costs.get(&task.id.0);
+    let estimates = context.live.run_estimates.get(&task.id.0);
     let first = stages.runs.len().saturating_sub(MAX_SHOWN_RUNS);
     for (n, run) in stages.runs.iter().enumerate().skip(first) {
         let mut parts = vec![];
@@ -1249,9 +1251,8 @@ fn stage_facts(task: &Task, context: &RenderContext<'_>) -> Vec<Fact> {
             }
             None => provider.to_owned(),
         });
-        if let Some(&cents) = costs.and_then(|costs| costs.get(&run.agent.0)) {
-            parts.push(super::task_node::cost(cents, lang));
-        }
+        let given = costs.and_then(|costs| costs.get(&run.agent.0)).copied();
+        parts.extend(super::task_node::run_cost(given, estimates.and_then(|estimates| estimates.get(&run.agent.0)), lang));
         if parts.is_empty() {
             parts.push(t!(lang, "Model not recorded", "Modelo sin registrar").into());
         }

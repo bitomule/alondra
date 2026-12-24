@@ -1047,14 +1047,16 @@ pub(crate) fn launch_admitted(domain: Arc<dyn Runtime>, backend: &SdkBackend, ta
 }
 
 /// Whether the host of the task's current SDK execution was ever started: its folder holds the
-/// lock every host takes, which stays after it ends.
+/// lock every host takes, which stays after it ends, or the folder of a host that ended was set
+/// aside for one that did not start.
 pub(crate) fn host_started(backend: &SdkBackend, domain: &dyn Runtime, task: &TaskId) -> bool {
     let read = domain.read();
     let instance = read.state().lifecycle_of(task).ok()
         .and_then(|lifecycle| lifecycle.execution().map(|stamp| stamp.instance().as_str().to_owned()));
     let provider = read.state().tasks.get(task).map(|task| task.provider).unwrap_or_default();
     let selected = backend.for_provider(provider, domain.home());
-    instance.is_none_or(|instance| selected.as_ref().is_ok_and(|backend| backend.state_root.join(instance).join("host.lock").exists()))
+    instance.is_none_or(|instance| selected.as_ref().is_ok_and(|backend| backend.state_root.join(&instance).join("host.lock").exists()
+        || crate::ended_hosts::last(&backend.state_root, &instance).is_ok_and(|ended| ended.is_some())))
 }
 
 /// Ends the task's host, which no owner of this daemon holds (its owner stopped it, or the daemon
@@ -1140,6 +1142,10 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     let grant = reserved.owners.pop().ok_or_else(|| Failed::new("the reservation issued no owner grant".into()))?;
     let owner_generation = grant.generation();
     let stamp = adoption.stamp;
+    if crate::ended_hosts::undo_cut_replacement(&backend.state_root.join(stamp.instance().as_str()))
+        .map_err(|error| Failed::new(format!("the folder of its ended host did not come back: {error}")))? {
+        log!("the replacement of the ended host of {task} was cut before its new host started: it is made again from the ended one");
+    }
     let mut options = LaunchOptions::load(&backend.state_root.join(stamp.instance().as_str()))?;
     options.provider = provider;
     if let Some(model) = state.last_model_asked(&task) {
@@ -1260,8 +1266,12 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     }
     let identity=NativeAccountIdentity::recover(worker.state_directory(),worker.provider())?;
     if let Some(identity)=&identity{identity.keep(worker.state_directory())?;}
+    let observed = |event: &alondra_engine_ports::agent_workers::RetainedEvent| OrderedObservation { owner_generation, execution: stamp.clone(), cursor: event.cursor, evidence: event.payload.clone() };
+    if let Some(said) = journal.events().iter().filter_map(|event| worker.rules().error_output(&observed(event))).next_back() {
+        keep_error_output(worker.state_directory(), &task, &said);
+    }
     for event in journal.events() {
-        let batch = OrderedObservation { owner_generation, execution: stamp.clone(), cursor: event.cursor, evidence: event.payload.clone() };
+        let batch = observed(&event);
         let binding = grant.binding().clone();
         let (normalizer, home) = (worker.normalizer(), domain.home());
         commit_observation(&*domain, &scope, &binding, owner_generation, &batch, normalizer, home,identity.as_ref())
@@ -1361,9 +1371,10 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
         .or_else(||journal.events().iter().find_map(|event|rules.account_refusal(&OrderedObservation{owner_generation,execution:stamp.clone(),cursor:event.cursor,evidence:event.payload.clone()})).map(str::to_owned));
     if !explicit_account_retry && let Some(reason)=refused{return Err(Failed::new(reason))}
     let base = adapter_state.checkpoint().map(|checkpoint| checkpoint.cursor()).unwrap_or(0);
-    let resumable = domain.read().state().lifecycle_of(&task).ok()
-        .is_some_and(|lifecycle| lifecycle.resource() == Some(alondra_domain::ResourceEvidence::Available));
     let conversation = session_refresh::Conversation { native_environment: on_account.native_environment.clone(), directory: adoption.directory.clone() };
+    let resumable = domain.read().state().lifecycle_of(&task).ok()
+        .is_some_and(|lifecycle| lifecycle.resource() == Some(alondra_domain::ResourceEvidence::Available))
+        || session_recovery::kept_by_claude(&*domain, &task, &conversation)?;
     let resume = match session_recovery::before_launch(&domain, &task, &backend.state_root.join(stamp.instance().as_str()), &conversation, resumable, &scope, &mut || worker.take_ended())? {
         session_recovery::Launch::Resumes => resumable,
         session_recovery::Launch::StartsAnew => false,
@@ -1846,7 +1857,13 @@ fn retake_with_policy(domain: &dyn Runtime, task: TaskId, retaking: Retaking) {
     }
 
     let Some((backend, runtime)) = domain.sdk() else {
-        return lost(domain, &task, NO_HOST);
+        if !backend::still_starting(domain) {
+            return lost(domain, &task, NO_HOST);
+        }
+        if retaking == Retaking::Manually {
+            domain.sdk_owners().manual_before_start.lock_or_recover("the tasks to try again at the start").insert(task.clone());
+        }
+        return log!("{task} waits for this start of Alondra to take its hosts over");
     };
     let backend = backend.clone();
     let mut retakes = domain.sdk_owners().retakes.lock_or_recover("the retakes");
@@ -1864,6 +1881,14 @@ fn retake_with_policy(domain: &dyn Runtime, task: TaskId, retaking: Retaking) {
     })));
 }
 
+/// `adopt`, which tries again an account the ended host was refused when the user asked for it.
+fn adopt_retaking(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugin: Option<&std::path::Path>, retaking: Retaking) -> Result<Driver, Failed> {
+    match retaking {
+        Retaking::Told => adopt(domain, backend, task, plugin),
+        Retaking::Manually => take_host(domain, backend, task, plugin, true, true, true)?.ok_or_else(|| Failed::new("The ended host was not replaced".into())),
+    }
+}
+
 /// Takes the execution of `task` over with a new host, and records it. A takeover whose host never
 /// answered the last one changes nothing: the domain refuses it, the last takeover is recorded as
 /// unanswered, and a fresh host takes the same input the execution waits for, any host still
@@ -1873,7 +1898,6 @@ fn take_again(runtime: &Arc<dyn Runtime>, backend: &SdkBackend, task: &TaskId, r
     if owned_now(&**runtime, task) || !takeable(&runtime.state(), task) {
         return false;
     }
-    let explicit_account_retry = retaking == Retaking::Manually;
     let record = |fact: RuntimeObservation| -> Result<(), StoreError> {
         let state = runtime.state();
         let generation = state.lifecycle_of(task).map_err(StoreError::Domain)?.execution().map(|stamp| stamp.generation())
@@ -1915,7 +1939,7 @@ fn take_again(runtime: &Arc<dyn Runtime>, backend: &SdkBackend, task: &TaskId, r
     }
     let plugin = runtime.ports().plugins().node(runtime.home());
     let taken = if host_started(backend, &**runtime, task) {
-        if explicit_account_retry{take_host(Arc::clone(runtime),backend,task.clone(),plugin.as_deref(),true,true,true).and_then(|driver|driver.ok_or_else(||Failed::new("The ended host was not replaced".into())))}else{adopt(Arc::clone(runtime), backend, task.clone(), plugin.as_deref())}
+        adopt_retaking(Arc::clone(runtime), backend, task.clone(), plugin.as_deref(), retaking)
     } else {
         plugin.as_deref().ok_or_else(|| Failed::new("Alondra's node plugin, which its host loads, was not found".into()))
             .and_then(|plugin| launch_admitted(Arc::clone(runtime), backend, task.clone(), plugin))
@@ -2154,15 +2178,17 @@ pub fn take_all(domain: &Arc<dyn Runtime>, backend: &SdkBackend) -> Vec<(TaskId,
     let state = domain.state();
     let tasks: Vec<TaskId> = state.tasks.keys().filter(|task| to_take(&**domain, &state, task)).cloned().collect();
     let plugin = domain.ports().plugins().node(domain.home());
+    let manual = std::mem::take(&mut *domain.sdk_owners().manual_before_start.lock_or_recover("the tasks to try again at the start"));
     alondra_core::clock::scope(|scope| {
         let taking: Vec<_> = tasks
             .into_iter()
             .map(|task| {
                 let plugin = plugin.as_deref();
                 let taking = task.clone();
+                let retaking = if manual.contains(&task) { Retaking::Manually } else { Retaking::Told };
                 let thread = scope.spawn(move || {
                     if host_started(backend, &**domain, &taking) {
-                        adopt(Arc::clone(domain), backend, taking, plugin)
+                        adopt_retaking(Arc::clone(domain), backend, taking, plugin, retaking)
                     } else {
                         plugin.ok_or_else(|| Failed::new("Alondra's node plugin, which its host loads, was not found".into()))
                             .and_then(|plugin| launch_admitted(Arc::clone(domain), backend, taking, plugin))
@@ -3201,6 +3227,20 @@ const HALT_GRACE: Duration = Duration::from_secs(10);
 const STOPPED_AS_FAILED: &[u8] = b"failed";
 /// What the host last wrote among its errors, kept in its folder for the one that takes it over.
 const LAST_ERRORS: &str = "last-errors";
+/// Adds what the native of an ended host said on its error output to the last errors of that host,
+/// once however many takeovers read its journal: the host reports it after its native's exit, when
+/// its owner no longer reads it.
+fn keep_error_output(state_directory: &std::path::Path, task: &TaskId, said: &str) {
+    let kept = std::fs::read_to_string(state_directory.join(LAST_ERRORS)).unwrap_or_default();
+    if kept.contains(said) {
+        return;
+    }
+    log!("before the SDK host of {task} ended, its agent said: {said}");
+    let errors = if kept.is_empty() { said.to_owned() } else { format!("{kept}\n{said}") };
+    if let Err(error) = std::fs::write(state_directory.join(LAST_ERRORS), errors) {
+        log!("could not keep the last errors of the SDK host of {task}: {error}");
+    }
+}
 /// In the folder of a host whose end the domain recorded, or whose start it counted as failed. The folder is archived when a new host
 /// takes its place, so each host counts once however many takeovers read it.
 const END_COUNTED: &str = "end-counted";
@@ -3698,6 +3738,9 @@ pub struct Owners {
     /// measures space, never given up for it.
     /// A holder that panics leaves it whole, so it is recovered: one insert or one take.
     pub waiting_for_space: Mutex<BTreeSet<TaskId>>,
+    /// The tasks the user chose «Try again» for before this start took its hosts over.
+    /// A holder that panics leaves it whole, so it is recovered: one insert or one take.
+    manual_before_start: Mutex<BTreeSet<TaskId>>,
     /// One lock per task, taken while a launch checks that its session can open and recovers it,
     /// so two launches at once make one folder and one new session.
     recoveries: Mutex<BTreeMap<TaskId, Arc<Mutex<()>>>>,
