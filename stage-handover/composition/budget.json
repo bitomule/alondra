@@ -2,14 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d73539ba39991330142eba6822e79852",
-      "verdict": "unmet",
+      "fingerprint": "06bd791dc69401074769bf36d241c6d0",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "stage-handover/budget/known-window-budget",
           "digest": "3e6e28726c12e0e88660e8df4955692f04b089831d4f734658d122a0c213fbe0"
+        },
+        {
+          "role": "child",
+          "id": "stage-handover/budget/record-over-one-message",
+          "digest": "f37874300e4d156c786f35030632c7138eb69e8fdde173f69b4337ca5d431bb9"
         },
         {
           "role": "child",
@@ -47,6 +52,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "d73539ba39991330142eba6822e79852",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "ab67113d9f5105290df432546fe6aefa",
