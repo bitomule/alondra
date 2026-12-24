@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b6f72170d9e46e8b9515ad77a003e8e1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "session-recovery/held-input/input-behind-a-users-answer",
+          "digest": "cc00f9302c8c5371ea7310de979f2a875f309bb1713f8fbd7d040f9c83332687"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}

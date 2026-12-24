@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "03123a89367bd659b4fdb134e6081a95",
+      "fingerprint": "98bba89c3e70d94141c8f0d997e59f1e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/domain_orchestrator_tools.rs",
-          "digest": "1134dddcfcdd8adbbc5e61937d1ec1e2"
+          "digest": "b5d2cf7d8480cd4f856356c4b28e2f60"
         },
         {
           "role": "implementation",
@@ -227,6 +227,11 @@
           "digest": "5be0d13bf7d009fc7a46b08428742313"
         }
       ]
+    },
+    {
+      "fingerprint": "03123a89367bd659b4fdb134e6081a95",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "916d9483db10a3b5c077f814f67ec8d8",
