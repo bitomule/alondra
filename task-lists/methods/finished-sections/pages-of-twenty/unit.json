@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5facff8859f171f1f1ede6de170eb873",
+      "fingerprint": "6c76e6a0b3a3fb8a40df2cdcc0b17dc6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Data/Transport/Sources/OperationAPI.swift",
-          "digest": "1524519d6a40428c8fd569c383800ccc"
+          "digest": "c62cb67558987acf79d7793f0667b8b2"
         },
         {
           "role": "implementation",
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
-          "digest": "3ded5de061f22929660dba15e57738f0"
+          "digest": "385a810ef2f9a0051c9c53ffba6707fc"
         },
         {
           "role": "implementation",
@@ -39,12 +39,12 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/TasksSnapshotTests.swift",
-          "digest": "f7f3782581a69818cca6b98ad8bc2f2f"
+          "digest": "958ef893d59568bae46cb07d4eba8475"
         },
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Tasks/TasksView.swift",
-          "digest": "558c83d2edd94ae501f7412e77682eb6"
+          "digest": "a9ba26ba5aa5d7793c4b81c7bfc61b24"
         },
         {
           "role": "implementation",
@@ -54,12 +54,12 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "97d0d192eaaa8891c1c231a9577da810"
+          "digest": "712a43bdfe581d1a8981dc257ae6fc29"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/routes.rs",
-          "digest": "5c6aae8000dd6753573075bda06e954a"
+          "digest": "12410b5590b0acde938c21c00fb5e26f"
         },
         {
           "role": "implementation",
@@ -92,6 +92,11 @@
           "digest": "fb960a7d37b9b15bf2b54672e1780b87"
         }
       ]
+    },
+    {
+      "fingerprint": "5facff8859f171f1f1ede6de170eb873",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "eb4c137ca0bdb8a57cdd5f4e8741eeae",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3b461be1e00ac9e0eaad4a795c928bf9",
+      "fingerprint": "56a9b0a0b850a23b265793789b11566c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -13,8 +13,33 @@
         },
         {
           "role": "implementation",
+          "id": "apple/Contract/Sources/ViewModels.swift",
+          "digest": "13a38de5c9865b2f89844cdca9b36247"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/UsageExhaustedBanner.swift",
+          "digest": "542f891fceb4ffc4b4bc11bbc076d649"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/TriageSnapshotTests.swift",
+          "digest": "1c4c7195f0905a7347734ee5de17fdbf"
+        },
+        {
+          "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
-          "digest": "5f05cdb464a1e183c1c328dc01ce9805"
+          "digest": "305d423d72585a5944cb87b64a45248d"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/DeliveryBanner.swift",
+          "digest": "faf18e0033eb5babf3de68e5b42dc631"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
+          "digest": "712a43bdfe581d1a8981dc257ae6fc29"
         },
         {
           "role": "implementation",
@@ -49,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/components.rs",
-          "digest": "989d2e5223d83d56f267ebba03e693b6"
+          "digest": "b9b3ce867fc071fba5325d83ead0fe33"
         },
         {
           "role": "implementation",
@@ -59,7 +84,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "9dbda1e8add8186167fe25191ec32bae"
+          "digest": "bca41cead4fa38498d77a6c4a3df7e02"
         },
         {
           "role": "implementation",
@@ -189,7 +214,7 @@
         {
           "role": "implementation",
           "id": "crates/view-model/src/live.rs",
-          "digest": "58a677ad8b5beceede84b0498b624f0d"
+          "digest": "440893274bde4ceff990eda115c9041b"
         },
         {
           "role": "implementation",
@@ -217,6 +242,11 @@
           "digest": "c344820b56341f75db4cca31cefd2704"
         }
       ]
+    },
+    {
+      "fingerprint": "3b461be1e00ac9e0eaad4a795c928bf9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a2a893a982a408e89a58bd7d7c017ed2",
@@ -525,11 +555,6 @@
     },
     {
       "fingerprint": "950184d4e96d887755223e07fbcb55d7",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "54cb557bf580b26ceef638e07f25ae6d",
       "verdict": "met",
       "evidence": []
     }

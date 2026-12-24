@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f23905e8ecf896eab29a2ea6134393fc",
+      "fingerprint": "003ac9c16bae8960f18e12783dc679ef",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "apple/Contract/Tests/ViewModelsTests.swift",
-          "digest": "31f6c3547d46222f9bc8d81635e7487f"
+          "digest": "7569414821b1631d5c8d68191cbca0af"
         }
       ]
+    },
+    {
+      "fingerprint": "f23905e8ecf896eab29a2ea6134393fc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "71cdfdab68f7ed165b837999d7c30e4b",
@@ -405,11 +410,6 @@
     },
     {
       "fingerprint": "9214eeda94b275a15d34acf278c16a24",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ec75604c39048719bd3e9f14aa2c2488",
       "verdict": "met",
       "evidence": []
     }
