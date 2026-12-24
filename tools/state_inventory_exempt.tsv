@@ -26,6 +26,7 @@ file	fleet-gate.json	previous name of admission.json; only read as a fallback an
 file	machine.json	section file of a report bundle; a snapshot, not daemon state
 file	manifest.json	file inside a report bundle; the bundle is a snapshot for the user, not daemon state
 file	model_sheets.toml	static data compiled into the binary with include_str, never read or written at run time
+file	models.toml	the user's own prices, written by hand; Alondra only reads it
 file	native-business-last-stage.json	diagnostic output of the native business test, written to the test outputs folder
 file	native-business-model-error.json	diagnostic output of the native business test, written to the test outputs folder
 file	native-capture.json	file a test fixture host writes to record what it received; not production state
@@ -42,6 +43,7 @@ file	tsconfig.json	file of a plugin repository that is skipped when generating, 
 file	usage-exhausted.json	retired file; startup only deletes it, the pause is in memory
 file	usage.json	retired file; startup only deletes it, usage now lives in the domain store
 file	versions.json	section file of a report bundle; a snapshot, not daemon state
+table	antigravity_turns	which turns of Antigravity are already counted, so their tokens are not added twice; append-only, no lifecycle
 table	codex_usage_baselines	baseline token readings used only to compute usage deltas for the metrics report
 table	daemon_releases	first-seen date of each daemon version for the metrics report; append-only, no lifecycle
 table	metric_weeks	weekly totals of ended tasks for the metrics report; derived, no lifecycle

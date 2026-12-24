@@ -3593,6 +3593,18 @@ where = "crates/daemon-support/src/silent_work.rs"
 decides = "state"
 machine = "M-ENGINE-31"
 triggers = "after thirty minutes without output and with less than two CPU seconds, sends one job warning"
+[[timer]]
+name = "EVERY"
+where = "crates/daemon-server/src/model_data.rs"
+decides = "pace"
+[[timer]]
+name = "FETCH_TIMEOUT"
+where = "crates/daemon-server/src/model_data.rs"
+decides = "pace"
+[[timer]]
+name = "PRICES_EVERY_MS"
+where = "crates/daemon-server/src/model_data.rs"
+decides = "pace"
 ```
 
 ### M-ENGINE-11 · Machine incident (explicit: `Option<Incident>` + `step_with_disk_measurement`)
@@ -5334,6 +5346,7 @@ Inventory (helpers: `crates/foundation/src/save.rs::atomic` `save::atomic` does 
 | `domain-capabilities.json` (`crates/engine-kernel/src/domain_runtime/capabilities.rs::persist`) | atomic with folder fsync | Derived; pruned against SQLite on load | Yes; unreadable → **does not start** |
 | `options.toml` + `options.pending` (`engine-kernel-api/src/settings_projection.rs`) | two phases with a receipt in SQLite | Yes | Yes, `provider_settings::recover_store` |
 | `options.toml` via `set_node_limit` (`crates/engine-admission/src/admission.rs::set_node_limit`) | tmp+rename without fsync, without looking at `options.pending` | No | — |
+| `model-catalog.toml`, `model-prices.json`, `model-data.json` (`crates/daemon-server/src/model_data.rs::save`), `model-reads.json` (`crates/daemon-engine/src/model_reads.rs::record`) | tmp+rename without fsync | No | unreadable → the catalog and prices inside Alondra, and the accounts read their models again |
 | `database-migration.json`, `service-recovery.json` | atomic with folder fsync | — | Yes |
 | `config.toml` | tmp+rename without fsync | No | unreadable → does not start |
 | `startup-failures.json`, `auto-update.json` (in-place write), several device files | without fsync | No | by default |
@@ -5429,6 +5442,23 @@ writer = "crates/engine-admission/src/machine_watch.rs"
 readers = ["crates/cli-report/src/report/collect.rs"]
 machine = "M-ENGINE-11"
 [[file]]
+name = "model-catalog.toml"
+writer = "crates/daemon-server/src/model_data.rs"
+readers = ["crates/core/src/model_catalog.rs"]
+machine = "M-STORE-12"
+[[file]]
+name = "model-data.json"
+writer = "crates/daemon-server/src/model_data.rs"
+machine = "M-STORE-12"
+[[file]]
+name = "model-prices.json"
+writer = "crates/daemon-server/src/model_data.rs"
+machine = "M-STORE-12"
+[[file]]
+name = "model-reads.json"
+writer = "crates/daemon-engine/src/model_reads.rs"
+machine = "M-STORE-12"
+[[file]]
 name = "native-account.json"
 writer = "crates/daemon-engine-model/src/account_identity.rs"
 readers = ["crates/engine-sdk/src/host_folders.rs"]
@@ -5468,6 +5498,11 @@ name = "revoked-devices.json"
 writer = "crates/daemon-server/src/revoked_devices.rs"
 machine = "M-SERVER-D2"
 [[file]]
+name = "sending.json"
+writer = "crates/cli-report/src/report/send.rs"
+readers = ["crates/cli-report/src/report/bundle.rs", "crates/engine-ports/src/reports.rs"]
+machine = "M-CLIENTS-R14"
+[[file]]
 name = "service-keys/public.json"
 writer = "crates/cli/src/service_setup.rs"
 readers = ["crates/core/src/home_lock.rs"]
@@ -5482,11 +5517,6 @@ name = "service-recovery.json"
 writer = "crates/cli/src/service_setup/recovery.rs"
 readers = ["crates/core/src/home_lock.rs"]
 machine = "M-SERVER-D1"
-[[file]]
-name = "sending.json"
-writer = "crates/cli-report/src/report/send.rs"
-readers = ["crates/cli-report/src/report/bundle.rs", "crates/engine-ports/src/reports.rs"]
-machine = "M-CLIENTS-R14"
 [[file]]
 name = "service.toml"
 writer = "crates/cli/src/service_setup.rs"
