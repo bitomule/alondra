@@ -2,10 +2,25 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "dff618f0cbe33ffbdc2b04a72c9ef352",
+      "fingerprint": "298082dfb2dd7be499b74d68b5ee0875",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/md.rs",
+          "digest": "2a3375041206a7d616faa9e897bdb64c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/spec_map.rs",
+          "digest": "bb6f92dd31e76291b92b7f054ac00467"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/client-port/src/client.rs",
+          "digest": "cf1045fec6fd0156411ffba599ef1e95"
+        },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/spec_actions.rs",
@@ -32,6 +47,21 @@
           "digest": "0ad6322e25050daa12750c48db2798dd"
         },
         {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/mod.rs",
+          "digest": "c407b34fa176226d093e5a0cc4b6b32b"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/specs.rs",
+          "digest": "8f354cf4fef0b5fd2e6f9f78d9d25fbb"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/specs_big.rs",
+          "digest": "2000beb4493986c9068aeedc81b9fc05"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "d730dae5d20878cc07e5ecc2e1f362b7"
@@ -52,6 +82,11 @@
           "digest": "a94006ce42ddb1e4533731032e4a6e3d"
         }
       ]
+    },
+    {
+      "fingerprint": "dff618f0cbe33ffbdc2b04a72c9ef352",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4b98c6854384fb6b10c7d599c7aadcdb",
