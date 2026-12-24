@@ -19,6 +19,7 @@ final class TriageSnapshotTests: XCTestCase {
         var height: CGFloat = 852
         var tabBarHeight: CGFloat = 0
         var connection = ConnectionState.connected(.irohRelay)
+        var savedSince: Date?
         var notices: StoreOf<AppFeature>?
         @Namespace private var zoom
 
@@ -34,6 +35,7 @@ final class TriageSnapshotTests: XCTestCase {
                     .connectionLostOverlay(connection, hasSavedData: store.screen.document != nil, retry: {},
                                            signIn: nil, settings: {}, pairAgain: nil, localNetworkSettings: nil)
                     .environment(\.connectionState, connection)
+                    .environment(\.savedSince, savedSince)
             }
         }
     }
@@ -118,14 +120,38 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen([.light], language: .spanish, inWindow: true) { Harness(store: store, height: 320) }
     }
 
+    // spec: phone-connection/saved-data/saved-line [unit]
     func test_connectingWithTheSavedQueue() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID))
-        assertScreen([.light, .dark], inWindow: true) { Harness(store: store, connection: .connecting) }
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light, .dark], inWindow: true) {
+            Harness(store: store, connection: .connecting, savedSince: since)
+        }
     }
 
+    // spec: phone-connection/saved-data/saved-line [unit]
     func test_connectingWithTheSavedQueue_es() throws {
         let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) { Harness(store: store, connection: .connecting) }
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light, .dark], language: .spanish, inWindow: true) {
+            Harness(store: store, connection: .connecting, savedSince: since)
+        }
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_connectedAndNotCaughtUp() throws {
+        let store = try single(try Fixtures.card(Fixtures.questionID))
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], inWindow: true) { Harness(store: store, height: 320, savedSince: since) }
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_connectedAndNotCaughtUp_es() throws {
+        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], language: .spanish, inWindow: true) {
+            Harness(store: store, height: 320, savedSince: since)
+        }
     }
 
     func test_theMacNotAnsweringWithTheSavedQueue() throws {

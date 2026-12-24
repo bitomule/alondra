@@ -1,4 +1,5 @@
 // implements: app-resend
+// implements: phone-connection
 import AlondraTransport
 import AlondraContract
 import Foundation
@@ -15,6 +16,19 @@ public enum FeedEvent: Equatable, Sendable {
     case stale([String])
     case reset
     case snapshot(FeedSnapshot)
+    /// Every open view is what the Mac has.
+    case current(FeedConfirmation)
+}
+
+/// When the Mac last said every open view was current, and the version each one had.
+public struct FeedConfirmation: Equatable, Sendable {
+    public let at: Date
+    public let versions: [String: String]
+
+    public init(at: Date, versions: [String: String]) {
+        self.at = at
+        self.versions = versions
+    }
 }
 
 public struct ViewLease: Hashable, Sendable {
@@ -92,11 +106,15 @@ public actor FeedSession {
     private var feedTask: Task<Void, Never>?
     private var opening = 0
     private var probeTask: Task<Void, Never>?
+    /// The Mac may hold changes this device has not heard of: the next poll is answered at once.
+    private var behind = false
+    private var askingAtOnce = false
     private var subscribers: [UUID: AsyncStream<FeedSnapshot>.Continuation] = [:]
     private var eventSubscribers: [UUID: AsyncStream<FeedEvent>.Continuation] = [:]
     private var reconnectionSubscribers: [UUID: AsyncStream<Void>.Continuation] = [:]
     private let retryDelay: @Sendable (Int) async throws -> Void
     private let restartCoalescing: Duration
+    private let now: @Sendable () -> Date
     private let reconcileActions: (@Sendable (String, @escaping @Sendable () async -> Bool) async -> Void)?
     private var recoveryTask: Task<Void, Never>?
     private var recoveryID: UUID?
@@ -108,9 +126,11 @@ public actor FeedSession {
     public init(transport: any ViewTransport, client: ViewClient, lang: String,
                 retryDelay: @escaping @Sendable (Int) async throws -> Void = FeedSession.probePause,
                 restartCoalescing: Duration = .milliseconds(150),
+                now: @escaping @Sendable () -> Date = { Date() },
                 reconcileActions: (@Sendable (String, @escaping @Sendable () async -> Bool) async -> Void)? = nil) {
         self.transport = transport; self.client = client; self.lang = lang; self.retryDelay = retryDelay
         self.restartCoalescing = restartCoalescing
+        self.now = now
         self.reconcileActions = reconcileActions
     }
 
@@ -679,9 +699,12 @@ public actor FeedSession {
                 let openVersions = openKeys.sorted().map { OpenViewVersion(key: $0, version: versions[$0] ?? "") }
                     .filter { !$0.version.isEmpty }
                 let pollEpoch = epochGeneration
-                // After a failure the Mac answers at once, so the app knows it is back without
-                // waiting out a long poll; then the poll holds again until something changes.
-                let reply = try await transport.fetchChanges(client: client, lang: lang, wait: failures == 0 ? 50 : 0,
+                // After a failure or a reconnection the Mac answers at once, so the app knows it is back
+                // without waiting out a long poll; then the poll holds again until something changes.
+                let atOnce = behind || failures > 0
+                askingAtOnce = atOnce
+                defer { if generation == current { askingAtOnce = false } }
+                let reply = try await transport.fetchChanges(client: client, lang: lang, wait: atOnce ? 0 : 50,
                                                              cursor: cursor, views: openVersions, capabilities: capabilities)
                 guard !Task.isCancelled, generation == current else { return }
                 guard pollEpoch == epochGeneration else { continue }
@@ -715,8 +738,11 @@ public actor FeedSession {
                 }
                 let missing = openKeys.filter { versions[$0] == nil }.sorted()
                 if !missing.isEmpty { try await refresh(missing, generation: current) }
+                guard !Task.isCancelled, generation == current else { return }
                 scheduleRecovery()
                 failures = 0
+                behind = false
+                emit(.current(FeedConfirmation(at: now(), versions: versions)))
             } catch is CancellationError { return }
             catch {
                 // The cursor is kept, so the next poll resumes where this one stopped, or is
@@ -864,6 +890,7 @@ public actor FeedSession {
 
     /// Opening a new view after an ended/failed feed starts a fresh poll for the current union.
     public func reconnect() {
+        behind = true
         if !setCapabilities([]) { restartRecovery(); resetLoads(); restartFeed() }
         guard active else { return }
         announceReconnection()
@@ -871,6 +898,13 @@ public actor FeedSession {
 
     private func announceReconnection() {
         for continuation in reconnectionSubscribers.values { continuation.yield() }
+    }
+
+    /// The connection to the Mac is back: ask what changed now, instead of when the poll that is
+    /// holding ends or the one that failed goes again.
+    public func catchUp() {
+        behind = true
+        if !askingAtOnce { restartFeed() }
     }
 
     static func validViewKey(_ key: String) -> Bool {

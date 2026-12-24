@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -43,7 +44,7 @@ struct TriageCard: View {
             }
             .blur(radius: stamp == nil ? 0 : 10)
             .opacity(stamp == nil ? 1 : 0.4)
-            .background { CardSurface(tint: tint) }
+            .background { CardSurface(tint: tint).mutedWhileSaved(fades: false) }
             .clipShape(.rect(cornerRadius: 34, style: .continuous))
             .matchedTransitionSource(id: card.id, in: zoom)
             .overlay { RoundedRectangle(cornerRadius: 34, style: .continuous).strokeBorder(Palette.hairline) }

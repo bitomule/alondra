@@ -1,4 +1,5 @@
 // implements: app-resend
+// implements: phone-connection
 import AlondraTransport
 import AlondraContract
 import AlondraNetworkReachability
@@ -27,6 +28,7 @@ public actor Connection {
     private let macName: String?
     private let irohEndpoint: IrohEndpointHolder?
     private var movesTask: Task<Void, Never>?
+    private var carrierTask: Task<Void, Never>?
     private var accountCheckTask: Task<Void, Never>?
     /// The paired Mac's ID; nil for the Mac this app runs on.
     public nonisolated let macID: String?
@@ -247,28 +249,42 @@ public actor Connection {
         }
         let monitor = monitor
         let mac = ConnectionMeasurement.macReference(macID)
-        await carrier.observe { event in
-            switch event {
-            case let .connected(route, after), let .connectedOnDemand(route, after):
-                guard let measurements else { return }
-                let network = ConnectionMeasurement.NetworkSnapshot(interface: NetworkReachability.shared.interfaceKind,
-                                                                    radio: RadioAccess.current)
-                let inBackground = if case .connectedOnDemand = event { true } else { false }
-                Task { await measurements.record(.connected(after: after, route: route, at: Date(), mac: mac, network: network,
-                                                            inBackground: inBackground)) }
-            case let .routeChanged(route):
-                Task { await monitor.handle(.routeChanged(route)) }
-            case .lost:
-                Task { await monitor.handle(.transportLost) }
-            case let .recovered(route):
-                Task { await monitor.handle(.transportRecovered(route ?? .irohRelay)) }
+        let viewsFeed = viewsFeed
+        let (events, observed) = AsyncStream<IrohCarrier.Event>.makeStream()
+        await carrier.observe { observed.yield($0) }
+        carrierTask = Task {
+            for await event in events {
+                switch event {
+                case let .connected(route, after):
+                    await viewsFeed.catchUp()
+                    record(route, after, inBackground: false)
+                case let .connectedOnDemand(route, after):
+                    record(route, after, inBackground: true)
+                case let .routeChanged(route):
+                    await monitor.handle(.routeChanged(route))
+                case .lost:
+                    await monitor.handle(.transportLost)
+                case let .recovered(route):
+                    await viewsFeed.catchUp()
+                    await monitor.handle(.transportRecovered(route ?? .irohRelay))
+                case .released:
+                    await monitor.handle(.released)
+                }
             }
+        }
+        @Sendable func record(_ route: ConnectionRoute?, _ after: Duration, inBackground: Bool) {
+            guard let measurements else { return }
+            let network = ConnectionMeasurement.NetworkSnapshot(interface: NetworkReachability.shared.interfaceKind,
+                                                                radio: RadioAccess.current)
+            Task { await measurements.record(.connected(after: after, route: route, at: Date(), mac: mac, network: network,
+                                                        inBackground: inBackground)) }
         }
     }
 
     public func deactivate() async {
         active = false
         movesTask?.cancel()
+        carrierTask?.cancel()
         accountCheckTask?.cancel()
         await accountCheckTask?.value
         accountCheckTask = nil

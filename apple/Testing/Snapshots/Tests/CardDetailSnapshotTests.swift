@@ -94,6 +94,50 @@ final class CardDetailSnapshotTests: XCTestCase {
     }
 
     /// An answer the phone could not save keeps the detail open with what was written and why.
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_connectingWithASavedCard() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light, .dark], inWindow: true) {
+            ScreenFrame(height: 852) { CardDetailView(store: store) }
+                .environment(\.connectionState, .connecting)
+                .environment(\.savedSince, since)
+        }
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_connectedAndNotCaughtUp() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], inWindow: true) {
+            ScreenFrame(height: 400) { CardDetailView(store: store) }
+                .environment(\.connectionState, .connected(.irohRelay))
+                .environment(\.savedSince, since)
+        }
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_connectingWithASavedCard_es() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.spanishCard(Fixtures.questionID))
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light, .dark], language: .spanish, inWindow: true) {
+            ScreenFrame(height: 852) { CardDetailView(store: store) }
+                .environment(\.connectionState, .connecting)
+                .environment(\.savedSince, since)
+        }
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_connectedAndNotCaughtUp_es() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.spanishCard(Fixtures.questionID))
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], language: .spanish, inWindow: true) {
+            ScreenFrame(height: 400) { CardDetailView(store: store) }
+                .environment(\.connectionState, .connected(.irohRelay))
+                .environment(\.savedSince, since)
+        }
+    }
+
     func test_anAnswerThatCouldNotBeSavedKeepsItsTextAndWhy() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID)) {
             $0.reply = "Only if the title stays on one line"

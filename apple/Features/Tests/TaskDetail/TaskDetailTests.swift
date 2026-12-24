@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeatures
 import AlondraFeed
@@ -300,6 +301,8 @@ final class TaskDetailTests: XCTestCase {
         let gate = Gate()
         let connection = ConnectionStub()
         let store = try await loaded()
+        let clock = TestClock<Duration>()
+        store.dependencies.continuousClock = clock
         store.dependencies.viewsClient.connection = { connection.stream() }
         store.dependencies.viewsClient.perform = { _ in
             await gate.wait()
@@ -316,6 +319,7 @@ final class TaskDetailTests: XCTestCase {
         XCTAssertTrue(store.state.optimistic.hides(cancel.id), "nothing shows while it retries")
 
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter)
         await store.receive(\.actionOverdue, try XCTUnwrap(cancel.id))
         await store.receive(\.delegate.failed, "Your Mac isn’t answering: still sending “\(cancel.label)”.")
         XCTAssertFalse(store.state.optimistic.hides(cancel.id), "the unconfirmed cancel shows its button again")

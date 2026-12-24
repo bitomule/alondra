@@ -115,6 +115,50 @@ final class TasksSnapshotTests: XCTestCase {
         }
     }
 
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_tasks_connectingWithSavedTasks() throws {
+        let document = try SampleViews.document("tasks-ios")
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], inWindow: true) {
+            daemonsOwnTasks(document, height: 800)
+                .environment(\.connectionState, .connecting)
+                .environment(\.savedSince, since)
+        }
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_tasks_connectedAndNotCaughtUp() throws {
+        let document = try SampleViews.document("tasks-ios")
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], inWindow: true) {
+            daemonsOwnTasks(document, height: 800)
+                .environment(\.connectionState, .connected(.irohRelay))
+                .environment(\.savedSince, since)
+        }
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_tasks_connectingWithSavedTasks_spanish() throws {
+        let document = try SampleViews.document("tasks-ios-es")
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], language: .spanish, inWindow: true) {
+            daemonsOwnTasks(document, height: 800)
+                .environment(\.connectionState, .connecting)
+                .environment(\.savedSince, since)
+        }
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_tasks_connectedAndNotCaughtUp_spanish() throws {
+        let document = try SampleViews.document("tasks-ios-es")
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], language: .spanish, inWindow: true) {
+            daemonsOwnTasks(document, height: 800)
+                .environment(\.connectionState, .connected(.irohRelay))
+                .environment(\.savedSince, since)
+        }
+    }
+
     func test_tasks_nothingSavedAndTheMacNotAnswering_spanish() {
         assertScreen(language: .spanish) {
             TasksFrame(height: 400) {

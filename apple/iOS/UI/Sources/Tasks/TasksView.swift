@@ -1,3 +1,4 @@
+// implements: phone-connection
 // implements: task-lists
 import AlondraContract
 import AlondraDesign
@@ -9,6 +10,7 @@ import SwiftUI
 public struct TasksView: View {
     @Bindable var store: StoreOf<TasksFeature>
     @Environment(\.connectionState) private var connection
+    @Environment(\.savedSince) private var savedSince
 
     public init(store: StoreOf<TasksFeature>) { self.store = store }
 
@@ -34,7 +36,7 @@ public struct TasksView: View {
                 .font(.display(.largeTitle, weight: .bold))
                 .foregroundStyle(Palette.ink)
             if let board = store.board {
-                ConnectionLine(ConnectionIndicators(connection, hasSavedData: true).line, alert: Palette.rose) {
+                ConnectionLine(ConnectionIndicators(connection, hasSavedData: true, savedSince: savedSince).line, alert: Palette.rose) {
                     TasksSummary(board: board).foregroundStyle(.secondary)
                 }
                 .font(.subheadline.weight(.medium))

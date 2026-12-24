@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeed
 import AlondraLiveActivity
@@ -20,6 +21,11 @@ public struct AppFeature: Sendable {
         public var tab = Tab.inbox
         /// Whether the Mac is answering: every connection indicator in the app derives from it.
         public var connection = ConnectionState.connecting
+        /// When the Mac last confirmed what is on screen, while that may be out of date; nil once
+        /// the queue on screen is the Mac's again.
+        public var savedSince: Date?
+        var confirmation: FeedConfirmation?
+        var disconnectedAt: Date?
         public var settingsPresented = false
         public var notice: WorkspaceNotice?
         public var triage = TriageFeature.State()
@@ -63,6 +69,7 @@ public struct AppFeature: Sendable {
     @Dependency(\.viewsClient) var viewsClient
     @Dependency(\.continuousClock) var clock
     @Dependency(\.mcpSignIn) var mcpSignIn
+    @Dependency(\.date.now) var now
     private enum CancelID { case feed, queue, notice, connection }
 
     public var body: some ReducerOf<Self> {
@@ -102,7 +109,13 @@ public struct AppFeature: Sendable {
             return .merge(.send(.triage(.disappeared)), .cancel(id: CancelID.feed), .cancel(id: CancelID.queue),
                           .cancel(id: CancelID.connection))
         case .connectionChanged(let connection):
+            if state.connection.isConnected, !connection.isConnected {
+                let now = now
+                state.disconnectedAt = now
+                state.savedSince = state.savedSince ?? state.confirmation?.at ?? now
+            }
             state.connection = connection
+            Self.settleSavedData(&state)
             return .none
         case .tabSelected(let tab):
             state.tab = tab
@@ -148,6 +161,10 @@ public struct AppFeature: Sendable {
             return Self.refreshPaths(state, .stale(keys))
         case .viewsFeed(.reset):
             return Self.refreshPaths(state, .reset)
+        case .viewsFeed(.current(let confirmation)):
+            state.confirmation = confirmation
+            Self.settleSavedData(&state)
+            return .none
         case .viewsFeed(.snapshot(let snapshot)):
             return snapshot.reset ? .send(.viewsFeed(.reset)) : .none
         case .newRequest(.delegate(.open(let key))):
@@ -182,9 +199,23 @@ public struct AppFeature: Sendable {
                     await send(.mcpReconnected(nil))
                 } catch { await send(.mcpReconnected(McpSignInFeature.failure(of: error, opening: true))) }
             }
-        case .triage, .tasks, .newRequest, .inboxPath, .tasksPath, .newRequestPath, .mcpReconnected, .mcpSignIn:
+        case .triage:
+            Self.settleSavedData(&state)
+            return .none
+        case .tasks, .newRequest, .inboxPath, .tasksPath, .newRequestPath, .mcpReconnected, .mcpSignIn:
             return .none
         }
+    }
+
+    /// The Mac said everything was current after the connection came back, and the queue drawn is
+    /// the one it spoke of: until both hold, a card it already settled may still be on screen.
+    private static func settleSavedData(_ state: inout State) {
+        guard state.connection.isConnected, !state.triage.newerQueueWaiting, let confirmation = state.confirmation,
+              let disconnectedAt = state.disconnectedAt, confirmation.at > disconnectedAt else { return }
+        let drawn = state.triage.screen.document?.version
+        guard drawn == nil || drawn == confirmation.versions[ViewKey.home.rawValue] else { return }
+        state.disconnectedAt = nil
+        state.savedSince = nil
     }
 
     /// A screen that left once its action was saved on this device: the queue shows the result at

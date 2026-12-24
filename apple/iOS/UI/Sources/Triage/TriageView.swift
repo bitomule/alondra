@@ -1,3 +1,4 @@
+// implements: phone-connection
 // implements: github-reads
 import AlondraFeatures
 import AlondraDesign
@@ -18,6 +19,7 @@ public struct TriageView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.connectionState) private var connection
+    @Environment(\.savedSince) private var savedSince
 
     public init(store: StoreOf<TriageFeature>, zoom: Namespace.ID) {
         self.store = store
@@ -99,7 +101,7 @@ public struct TriageView: View {
     }
 
     private var indicators: ConnectionIndicators {
-        ConnectionIndicators(connection, hasSavedData: store.screen.document != nil)
+        ConnectionIndicators(connection, hasSavedData: store.screen.document != nil, savedSince: savedSince)
     }
 
     private var header: some View {

@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraAttachments
 import AlondraContract
 import AlondraDesign
@@ -107,16 +108,19 @@ public struct CardDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header(subject)
-                if let attachments = subject.card?.attachments, !attachments.isEmpty {
-                    CardAttachmentGallery(attachments: attachments)
+                Group {
+                    if let attachments = subject.card?.attachments, !attachments.isEmpty {
+                        CardAttachmentGallery(attachments: attachments)
+                    }
+                    if let form = subject.card?.form {
+                        RequestedFormView(form: form, values: Binding(get: { store.formValues }, set: { store.send(.formChanged($0)) }))
+                    }
+                    ForEach(subject.sections, id: \.id) { section in
+                        sectionView(section)
+                    }
+                    if store.canComment, store.content != nil || store.contentPending || !store.sheetAnchors.isEmpty { commentsSummary }
                 }
-                if let form = subject.card?.form {
-                    RequestedFormView(form: form, values: Binding(get: { store.formValues }, set: { store.send(.formChanged($0)) }))
-                }
-                ForEach(subject.sections, id: \.id) { section in
-                    sectionView(section)
-                }
-                if store.canComment, store.content != nil || store.contentPending || !store.sheetAnchors.isEmpty { commentsSummary }
+                .mutedWhileSaved()
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
         }
@@ -127,26 +131,34 @@ public struct CardDetailView: View {
 
     private func header(_ subject: CardDetailFeature.Subject) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let card = subject.card { KindBadge(kind: kind, title: card.eyebrow?.text) }
-            Text(MarkdownBlock.line(subject.title)).font(.display(.title2, weight: .bold))
-                .foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-            if let card = subject.card, let need = card.need, need != subject.title {
-                Text(MarkdownBlock.line(need)).font(.body.weight(.medium)).foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if let card = subject.card { KindBadge(kind: kind, title: card.eyebrow?.text) }
+                Text(MarkdownBlock.line(subject.title)).font(.display(.title2, weight: .bold))
+                    .foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             }
-            if let why = subject.card?.why {
-                MarkdownView(markdown: Markdown(text: why), secondary: true).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 6) {
-                if let meta = subject.card?.meta { Text(meta).font(.footnote.weight(.medium)) }
-                if let at = subject.card?.timestamps.first?.at, let since = relativeSince(at) { Text("· \(since)") }
-            }
-            .font(.footnote).foregroundStyle(.secondary)
-            BlockChips(blocks: subject.card?.blocks ?? [], blockedBy: subject.card?.blockedBy ?? [], open: follow)
-            if store.canComment, store.content != nil || !store.sheetAnchors.isEmpty {
-                Label("Tap a block to comment on it", systemImage: "hand.tap")
-                    .font(.footnote.weight(.medium)).foregroundStyle(kind.tint).padding(.top, 4)
-            }
+            .mutedWhileSaved()
+            SavedCardLine()
+            headerDetail(subject).mutedWhileSaved()
+        }
+    }
+
+    @ViewBuilder private func headerDetail(_ subject: CardDetailFeature.Subject) -> some View {
+        if let card = subject.card, let need = card.need, need != subject.title {
+            Text(MarkdownBlock.line(need)).font(.body.weight(.medium)).foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let why = subject.card?.why {
+            MarkdownView(markdown: Markdown(text: why), secondary: true).fixedSize(horizontal: false, vertical: true)
+        }
+        HStack(spacing: 6) {
+            if let meta = subject.card?.meta { Text(meta).font(.footnote.weight(.medium)) }
+            if let at = subject.card?.timestamps.first?.at, let since = relativeSince(at) { Text("· \(since)") }
+        }
+        .font(.footnote).foregroundStyle(.secondary)
+        BlockChips(blocks: subject.card?.blocks ?? [], blockedBy: subject.card?.blockedBy ?? [], open: follow)
+        if store.canComment, store.content != nil || !store.sheetAnchors.isEmpty {
+            Label("Tap a block to comment on it", systemImage: "hand.tap")
+                .font(.footnote.weight(.medium)).foregroundStyle(kind.tint).padding(.top, 4)
         }
     }
 
