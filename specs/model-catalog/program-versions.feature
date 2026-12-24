@@ -55,11 +55,11 @@ Feature: A new version of a program brings its models, and an old one says what 
     When "alondra doctor" runs
     Then its line about Claude Code fails as before, naming 2.1.321, and no line names 2.1.354
 
-  @id:codex-waits-for-alondra @unit
-  Scenario: A model that needs a Codex Alondra does not support yet
-    Given a catalog where "GPT-9 Nova" needs Codex 0.170.0, and Codex 0.163.0, the only one this Alondra supports
+  @id:codex-is-updated-for-its-models @unit
+  Scenario: A model that needs a later Codex is had by updating Codex
+    Given a catalog where "GPT-9 Nova" needs Codex 0.170.0, and Codex 0.163.0 installed
     When "alondra doctor" runs in English
-    Then its line about Codex is a warning that reads "0.163.0 works, but GPT-9 Nova needs 0.170.0, which this version of Alondra does not support yet"
+    Then its line about Codex is a warning that reads "0.163.0 works, but GPT-9 Nova needs 0.170.0 or later"
     And the fix it offers is "alondra update"
 
   @id:only-connected-providers @unit
