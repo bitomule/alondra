@@ -648,6 +648,15 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 820), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
     }
 
+    func test_card_stackCard1_spanish() throws { try assertStackCard("card-stack-1-es-mac") }
+    func test_card_stackCard2_spanish() throws { try assertStackCard("card-stack-2-es-mac") }
+    func test_card_stackCard3_spanish() throws { try assertStackCard("card-stack-3-es-mac") }
+
+    private func assertStackCard(_ detail: String, testName: String = #function, line: UInt = #line) throws {
+        let store = try presentation(detail: detail)
+        assertWindow(size: CGSize(width: 900, height: 700), spanish: true, alignTop: true, variants: [.light], testName: testName, line: line) { MacServiceDetail(presentation: store) }
+    }
+
     func test_card_deliveryWithItsSpecs() throws {
         let store = try presentation(detail: "card-delivery-specs-mac")
         assertWindow(size: CGSize(width: 900, height: 4400), alignTop: true) { MacServiceDetail(presentation: store) }

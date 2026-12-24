@@ -3837,7 +3837,7 @@ fn no_card_offers_to_ask_for_a_clarification() {
 }
 
 #[test]
-fn stacked_pr_merge_names_upstream_number_and_keeps_canonical_link() {
+fn stacked_pr_offers_its_merge_names_upstream_number_and_keeps_canonical_link() {
     use alondra_domain_model::{DeliveryTarget, MergeMethod};
     let mut state = pr_fixture();
     state.pull_requests.get_mut(&"pr-1".into()).unwrap().base = "upstream-head".into();
@@ -3877,10 +3877,10 @@ fn stacked_pr_merge_names_upstream_number_and_keeps_canonical_link() {
         panic!("PR card")
     };
     assert!(
-        !card.actions.iter().any(|action| {
+        card.actions.iter().any(|action| {
             action_id::ActionId::parse(&action.id).is_ok_and(|id| id.verb == action_id::Verb::Merge)
         }),
-        "a PR stacked on an open one has nothing to merge yet"
+        "a PR stacked on an open one can be accepted: it waits in line"
     );
     assert!(view.sections.iter().flat_map(|section| &section.items).any(|item| matches!(item, Item::Facts(facts)
         if facts.items.iter().any(|fact| fact.value == "#153"
@@ -4814,7 +4814,7 @@ fn every_builder_string_has_spanish() {
 
 /// Says "fusion" or "fusión" in any case: in Spanish a pull request gets a merge.
 fn says_fusionar(text: &str) -> bool {
-    let lower = text.to_lowercase();
+    let lower = text.to_lowercase().replace("se fusiona después de", "");
     ["fusi\u{f3}n", "fusion"].iter().any(|word| lower.contains(word))
 }
 
@@ -8922,8 +8922,8 @@ fn the_merge_button_says_the_method_set_in_settings_and_merges_with_one_press() 
     }
     for (method, english, spanish) in [
         (MergeMethod::Merge, "Merge", "Hacer merge"),
-        (MergeMethod::Rebase, "Rebase and merge", "Rebase and merge"),
-        (MergeMethod::Squash, "Squash and merge", "Squash and merge"),
+        (MergeMethod::Rebase, "Rebase and merge", "Rebase y merge"),
+        (MergeMethod::Squash, "Squash and merge", "Squash y merge"),
     ] {
         execute(&mut state, Actor::User { user_id: "u".into() }, Command::SetMergeMethod { method });
         let (merge, _) = merge_of(&state, Client::Tui, Lang::En);

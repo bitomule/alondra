@@ -502,7 +502,6 @@ fn wait_text(reason: &alondra_domain_model::WaitReason, context: &RenderContext<
             let title = context.domain.tasks.get(task).map_or(task.0.as_str(), |t| t.title.as_str());
             tf!(lang, "Waits for “{title}”", "Espera a «{title}»", title = title)
         }
-        W::UpstreamPr { number } => tf!(lang, "Waits for PR #{number} to merge", "Espera al merge de la PR #{number}", number = number),
         W::Answer { card, need } => {
             let need = context.domain.interactions.get(card).map_or_else(|| need.clone(), |card| super::card::shown_need(card, context.domain, lang));
             tf!(lang, "Waits for your answer to “{need}”", "Espera tu respuesta a «{need}»", need = need)
@@ -529,7 +528,7 @@ fn now_line(task: &Task, context: &RenderContext<'_>) -> Option<super::Row> {
         _ => None,
     };
     if let Some(reason) = wait.as_ref().filter(|reason| matches!(reason,
-        WaitReason::BlockedBy { .. } | WaitReason::UpstreamPr { .. } | WaitReason::Answer { .. } | WaitReason::NodeFixing { .. }))
+        WaitReason::BlockedBy { .. } | WaitReason::Answer { .. } | WaitReason::NodeFixing { .. }))
     {
         return line(wait_text(reason, context), None);
     }

@@ -1084,6 +1084,45 @@ pub(crate) fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
     (home, domain, github)
 }
 
+fn feedback_bodies(domain: &DomainRuntime, delivery: &str) -> Vec<String> {
+    let InteractionPayload::Delivery { feedback, .. } = &domain.state().unwrap().interactions[&InteractionId::from(delivery)].payload else { panic!("a delivery") };
+    feedback.iter().map(|f| f.body.clone()).collect()
+}
+
+// spec: task-flow/stacked-delivery/accepted-above-waits-in-line [unit]
+#[tokio::test]
+async fn a_pull_request_accepted_above_an_open_one_waits_without_going_back_and_merges_after_it() {
+    let (_home, domain, github) = stacked_open("main");
+    let mut merger = now();
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert!(github.merged.lock().unwrap().is_empty(), "nothing merges while the one below is open");
+    assert!(feedback_bodies(&domain, "d-down").is_empty(), "and the node is told nothing");
+    assert!(domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].valid, "the user's word stands");
+    command(&domain, Actor::System, "parent-merged", Command::ObservePrState {
+        pr_id: "pr".into(), head: HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(HEAD.into()),
+    });
+    if let Some(Ok(parent)) = github.statuses.lock().unwrap().get_mut(&7) {
+        parent.base = "main".into();
+        parent.state = PrState::Merged;
+    }
+    now().merge_due(&*domain, &github).await.unwrap();
+    assert_eq!(*github.merged.lock().unwrap(), vec![(8, "2".repeat(40), MergeMethod::Squash)], "it merges once everything below has");
+}
+
+// spec: task-flow/stacked-delivery/closed-below-holds-above [unit]
+#[tokio::test]
+async fn a_pull_request_above_one_closed_without_merging_is_never_merged_and_its_node_is_told() {
+    let (_home, domain, github) = stacked_open("main");
+    if let Some(Ok(parent)) = github.statuses.lock().unwrap().get_mut(&7) {
+        parent.state = PrState::Closed;
+    }
+    now().merge_due(&*domain, &github).await.unwrap();
+    assert!(github.merged.lock().unwrap().is_empty());
+    let told = feedback_bodies(&domain, "d-down");
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("#7") && told[0].contains("closed without merging"), "{}", told[0]);
+}
+
 #[tokio::test]
 async fn an_approved_stack_is_retargeted_to_the_default_branch_before_merging() {
     for default in ["main", "develop"] {

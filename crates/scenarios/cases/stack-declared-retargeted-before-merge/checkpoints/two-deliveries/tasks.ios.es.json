@@ -106,7 +106,7 @@
               "title": "Add the PDF export",
               "trailing": {
                 "kind": "count",
-                "value": 0
+                "value": 1
               },
               "worktrees": [
                 "<scenario>/repos/t1/.claude/worktrees/t1"
@@ -157,12 +157,12 @@
     }
   },
   "status": {
-    "badge": 1,
+    "badge": 2,
     "counts": [
       {
         "id": "inbox",
         "label": "Bandeja",
-        "value": 1
+        "value": 2
       },
       {
         "id": "tasks",
@@ -231,10 +231,10 @@
       "text": "inactivo",
       "tone": "neutral"
     },
-    "summary": "1 por leer · 0 tareas trabajando",
+    "summary": "2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
-        "count": 1,
+        "count": 2,
         "id": "to_read",
         "one": "{count} por leer",
         "other": "{count} por leer"
