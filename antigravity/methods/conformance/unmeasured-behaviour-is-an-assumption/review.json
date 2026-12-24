@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "aba7f6887f3e65ee4159b800bb9cb63b",
+      "fingerprint": "7c0896d4ab73f8b800e46e0f80ceaebd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -79,7 +79,7 @@
         {
           "role": "code",
           "id": "crates/system/src/antigravity_account.rs",
-          "digest": "604d3166d37d481a037095227b10c3d8"
+          "digest": "7adb66bc6905355a7a3a5e4995ceff8d"
         },
         {
           "role": "criteria",
@@ -96,7 +96,12 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "aba7f6887f3e65ee4159b800bb9cb63b",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-6"
     },
     {
