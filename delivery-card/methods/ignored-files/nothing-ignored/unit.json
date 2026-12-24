@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6df58cf08bfa5422453a1b09e7c0b60c",
+      "fingerprint": "dfb689e3a29d9a9ff52416ab0a994372",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,12 +29,12 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/CardDetailSnapshotTests.swift",
-          "digest": "17c67f73336e05a57ed284caafbf2095"
+          "digest": "00b23b599c42dc4724ef8c00956bc2ba"
         },
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/sheet.rs",
-          "digest": "a34bacc206ceace032b2237dab6a8442"
+          "digest": "8b5ed89b2c8617ca25a47cd037b6e851"
         },
         {
           "role": "implementation",
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/card.rs",
-          "digest": "b702b8e636d87d4406ab8ac75a6162cd"
+          "digest": "a7fe1eeef37e2fc2700b1226d579f469"
         },
         {
           "role": "implementation",
@@ -74,9 +74,14 @@
         {
           "role": "test",
           "id": "crates/views/src/delivery_card_tests.rs",
-          "digest": "40b578fb590b70812ef9b8e405063673"
+          "digest": "17c59cc93522989538ecc93034723f23"
         }
       ]
+    },
+    {
+      "fingerprint": "6df58cf08bfa5422453a1b09e7c0b60c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b3a080493c5fc0778890682cb5dff92f",
