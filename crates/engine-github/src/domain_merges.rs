@@ -88,12 +88,12 @@ pub fn in_acceptance_order(state: &DomainState, mut due: Vec<Due>) -> Vec<Due> {
     due
 }
 
-/// The delivery is still the one to merge, and Alondra's claim on it still stands.
 /// Alondra merges nothing on its own while changes the user asked for wait to be sent.
 fn waits_for_requested_changes(task: &Task, authorized_by: &str) -> bool {
     authorized_by == alondra_domain_model::Feedback::ALONDRA && !task.specs.requested.is_empty()
 }
 
+/// The delivery is still the one to merge, and Alondra's claim on it still stands.
 fn still_due(state: &DomainState, item: &Due, authorization: &AuthorizationId) -> bool {
     let Some(task) = state.tasks.get(&item.pr.task_id).filter(|task| !task.over()) else { return false };
     let Some(p) = task.final_presentation.as_ref().filter(|p| **p == item.presentation).and_then(|p| state.interactions.get(p)) else {

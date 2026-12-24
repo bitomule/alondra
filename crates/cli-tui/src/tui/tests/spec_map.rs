@@ -664,3 +664,13 @@ fn the_tree_line_of_a_node_with_a_requested_change_holds_the_pencil_and_its_word
     assert_eq!(screen.matches('✎').count(), 2, "the tree marks that line and no other; the second pencil heads its detail:\n{screen}");
     assert!(screen.contains("✎ Tu petición") && screen.contains("What if a partial refund already exists?"), "the detail holds the request:\n{screen}");
 }
+
+#[test]
+fn a_changed_card_on_its_tabs_is_the_one_the_next_poll_asks_about() {
+    let mut app = opened(Lang::En);
+    let mut card = app.card_view.clone().unwrap();
+    card.version = "v-after".into();
+    app.on_msg(Msg::ViewCard { key: card.key.clone(), result: Ok(card.clone()) });
+    assert!(app.shell.is_some());
+    assert_eq!(app.open_views.lock().unwrap().get(&card.key), Some(&card.version));
+}
