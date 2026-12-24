@@ -17,6 +17,7 @@ pub mod command_line;
 pub mod components;
 pub mod live;
 pub mod mcp;
+pub mod models;
 pub mod now_fact;
 pub mod pr_images;
 pub mod refusal;

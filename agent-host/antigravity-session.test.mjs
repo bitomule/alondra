@@ -149,7 +149,9 @@ test('a node opens a new session, streams its prompt and observes the contract s
   assert.deepEqual(updates.map((event) => event.payload.params.update.sessionUpdate), ['agent_thought_chunk', 'agent_message_chunk', 'tool_call', 'tool_call_update', 'usage_update']);
   assert(updates.every((event) => event.kind === 'message' && event.native.turn_id === prompt.id && event.payload.jsonrpc === '2.0'));
   assert.deepEqual(updates[2].payload.params.update, { sessionUpdate: 'tool_call', toolCallId: 'call_1', name: 'run_command', args: { BypassSandbox: false, CommandLine: 'echo hi' }, status: 'in_progress', kind: 'execute', title: 'echo hi', rawInput: { BypassSandbox: false, CommandLine: 'echo hi' } });
-  assert.deepEqual(ended.payload.params, { sessionId: 'fixture-acp-session-1', inputId: input(3), turnId: prompt.id, stopReason: 'end_turn', modelUsed: true });
+  const { usage, ...end } = ended.payload.params;
+  assert.deepEqual(end, { sessionId: 'fixture-acp-session-1', inputId: input(3), turnId: prompt.id, stopReason: 'end_turn', model: 'gemini-4-carbon', modelUsed: true });
+  assert(usage.totalTokens > 0);
   assert.deepEqual(ended.native, { turn_id: prompt.id });
   const order = [f.events.indexOf(ready), f.events.indexOf(sent), ...updates.map((event) => f.events.indexOf(event)), f.events.indexOf(ended)];
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
@@ -171,6 +173,17 @@ test('a node opens a new session, streams its prompt and observes the contract s
   assert.equal(f.events.filter((event) => event.type === 'process_exited').length, 1);
 });
 
+// spec: antigravity/token-spend/each-turn-adds [unit]
+test('the tokens agy says a prompt spent go with the end of its turn, with the model it ran on', { timeout: 30000 }, async (t) => {
+  // assumption: agy answers a prompt with the tokens it spent in `usage`, as `inputTokens`, `outputTokens`, `cachedReadTokens` and `totalTokens`.
+  const usage = { inputTokens: 2184, outputTokens: 75, cachedReadTokens: 15278, totalTokens: 17537 };
+  const f = fixture(t, { script: [[{ usage }, { end: 'end_turn' }]], worker: {} });
+  await f.session.offer(input(3), 'Fix the parser');
+  const ended = await f.next(method('alondra/promptEnded'));
+  assert.deepEqual(ended.payload.params.usage, usage);
+  assert.equal(ended.payload.params.model, 'gemini-4-carbon');
+  f.session.close(); await f.session.finished;
+});
 // spec: antigravity/host-opening/versions-read-from-initialize [unit]
 // spec: antigravity/host-opening/refused-version-sends-nothing-else [unit]
 for (const [version, code] of [['1.5.11', 'native_version_unsupported'], ['unknown', 'native_version_unreadable'], ['', 'native_version_unreadable']]) {

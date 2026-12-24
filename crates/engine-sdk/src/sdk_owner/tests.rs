@@ -2558,6 +2558,29 @@ fn model_permission_mode_and_mcp_status_controls_reach_claude_and_the_status_is_
     driver.stop().unwrap();
 }
 
+// 24 Dec: Connect on a node that rested with its host closed did nothing the first time. The host
+// taken back to open the sign-in started as a replacement, which its owner read only once it took
+// an input: the answer of the control it took waited unread, Connect gave up, and the sign-in
+// reached the domain only when the resting host closed again. A replacement's answer to a control
+// is read as it comes.
+// spec: mcp-sign-in/woken-host/answer-read-before-input [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_host_taken_back_for_a_control_has_its_answer_read_before_any_input() {
+    let slice = Slice::new();
+    let mut driver = slice.launch();
+    slice.settle(&mut driver);
+    driver.release_host().unwrap();
+    drop(driver);
+    let mut retaken = slice.take_over(&slice.domain);
+    slice.run(&system(), "mcp-status", Command::ReadMcpStatus { task_id: TASK.into() });
+    retaken.step(&|| false).unwrap();
+    assert!(retaken.waits_for_host(), "the owner reads the host until the answer of its control is kept");
+    slice.settle(&mut retaken);
+    assert_eq!(slice.observations_with("control_result"), 1, "the answer reached the domain with no input");
+    retaken.stop().unwrap();
+}
+
 // C3: refusal without effect. The execution's binding does not permit setting the model: the
 // command is refused with the capability error, and nothing of it is kept or sent.
 #[cfg(not(feature = "real-hosts"))]
@@ -3614,6 +3637,130 @@ async fn a_message_to_a_task_whose_execution_no_owner_holds_takes_it_over_and_re
     assert!(slice.domain.owns_sdk_host(&agent), "the execution was taken over");
     slice.domain.stop_sdk_owners();
     assert_eq!(slice.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {:?}", slice.starts());
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// 23 December (the rehearsal of an update on CI): the port answers before the start of Alondra takes
+// its hosts over, and a message that arrived in between read as «this Alondra has no Agent SDK
+// host»: the task was given up for a host that was about to be taken over. The message now waits for
+// that takeover and reaches the same session.
+// spec: session-recovery/host-outcome/message-before-the-takeover [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_that_arrives_before_the_start_takes_the_hosts_over_waits_for_it_and_reaches_the_session() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    let agent = driver.agent().clone();
+    let (session, _) = strand_host(&slice, driver);
+    let restarted = slice.restart();
+    backend::announce(&*restarted);
+    tell_as_user(&restarted, &slice._home, &agent, "Are you there?").await;
+    let task = restarted.state().unwrap().tasks[&TaskId::from(TASK)].clone();
+    assert!(cannot_start(&restarted).is_none() && open_card(&restarted, HOST_LOST_PREFIX).is_none(), "nobody is asked about a host the start is about to take over");
+    assert!(task.host_failures.is_empty(), "no host failed: {:?}", task.host_failures);
+    restarted.enable_sdk(slice.backend.clone());
+    adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    until_last_prompt_ends_with(&restarted, &slice.hosts, "Are you there?").await;
+    restarted.stop_sdk_owners();
+    assert_eq!(slice.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {:?}", slice.starts());
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// S11 of the sandbox journey, once: the Mac went down while the owner of a dead host replaced it. The
+// dead host's folder was already archived and the new host had not written its own, so the next
+// start read the task as one whose first host never started, and was refused («Unsupported»). The
+// cut replacement is now undone: the archived folder comes back, with the options of the launch and
+// what it had already counted, and a host resumes the same session.
+// spec: session-recovery/host-outcome/cut-replacement-goes-on [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replacement_cut_before_its_host_started_goes_on_in_the_same_session_after_a_restart() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    let folder = slice.backend.state_root.join(&driver.agent().0);
+    let options = LaunchOptions { effort: Some("high".into()), disallowed_tools: vec!["WebSearch".into()], ..LaunchOptions::load(&folder).unwrap() };
+    options.save(&folder).unwrap();
+    slice.kill_host(&driver);
+    while driver.observe().is_ok() {}
+    slice.hosts.hosts.block_launches(true);
+    assert!(driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).is_err(), "the replacement is cut once the dead host's folder is archived");
+    assert!(!folder.join("host.lock").exists(), "no host wrote the folder of the task");
+    slice.hosts.hosts.block_launches(false);
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    restarted.join_retakes();
+    assert_eq!(cannot_start(&restarted), None);
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "nobody is asked about a session that can go on");
+    let ends = restarted.state().unwrap().tasks[&TaskId::from(TASK)].host_failures.ends.clone();
+    assert!(ends.len() <= 1, "the end of the dead host counts once: {ends:?}");
+    until_told_resumed(&slice);
+    restarted.stop_sdk_owners();
+    assert_eq!(slice.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {:?}", slice.starts());
+    assert_eq!(LaunchOptions::load(&folder).unwrap(), options, "the new host has the options of the launch");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// 2026-12-23: a host was cut after its Claude wrote the first input in the transcript and before it
+// announced its session, so the task counted as one whose session never opened. Every host after it
+// started the session again, and Claude refused each: «Session ID … is already in use». The next
+// host now resumes the session.
+// spec: session-recovery/host-outcome/session-cut-before-it-opened [unit]
+#[test]
+fn a_session_cut_after_claude_wrote_its_transcript_and_before_it_opened_is_resumed() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("hung-silent");
+    while driver.pending_permits() > 0 {
+        driver.step(&|| false).unwrap();
+    }
+    assert!(slice.hosts.model().until_prompts(PROMPT_DEADLINE, |prompts| !prompts.is_empty()).is_ok(), "Claude read the mission");
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    assert_eq!(lifecycle(&*slice.domain).resource(), Some(alondra_domain::ResourceEvidence::Reserved), "Claude never announced its session");
+    slice.kill_host_and_daemon(driver);
+    let restarted = slice.restart();
+    let mut resumed = slice.take_over(&restarted);
+    slice.settle(&mut resumed);
+    let starts = slice.starts();
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    assert_eq!(starts[1]["resume"].as_str(), Some(session.as_str()), "the session Claude keeps is resumed: {starts:?}");
+    assert_eq!(lifecycle(&*restarted).resource(), Some(alondra_domain::ResourceEvidence::Available));
+    resumed.stop().unwrap();
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// 2026-12-24: 124 hosts of a task ended with «its last errors: none» while each had journaled, after
+// its Claude exited, the line that said why. The takeover that reads that journal now logs the line
+// and records it in the end of the host. Here Claude refuses because it keeps an empty transcript.
+// spec: session-recovery/host-outcome/end-names-its-cause [unit]
+#[test]
+fn the_end_of_a_host_says_what_its_claude_wrote_before_it_exited() {
+    alondra_core::clock::VirtualRuntime::new(1_766_570_000_000).unwrap().block_on(end_that_names_its_cause());
+}
+
+#[cfg(not(feature = "real-hosts"))]
+async fn end_that_names_its_cause() {
+    let log = alondra_foundation::log::record_run();
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("hung-silent");
+    while driver.pending_permits() > 0 {
+        driver.step(&|| false).unwrap();
+    }
+    assert!(slice.hosts.model().until_prompts(PROMPT_DEADLINE, |prompts| !prompts.is_empty()).is_ok(), "Claude read the mission");
+    let file = format!("{}.jsonl", slice.starts()[0]["session"].as_str().unwrap());
+    slice.kill_host_and_daemon(driver);
+    let transcripts: Vec<PathBuf> = std::fs::read_dir(slice._home.join(".claude/projects")).unwrap().map(|project| project.unwrap().path().join(&file)).filter(|transcript| transcript.exists()).collect();
+    assert_eq!(transcripts.len(), 1, "{transcripts:?}");
+    std::fs::write(&transcripts[0], "").unwrap();
+    let restarted = slice.restart();
+    let mut refused = slice.take_over(&restarted);
+    while refused.step(&|| false).is_ok() {}
+    let replaced = refused.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
+    let said = "is already in use.";
+    let ends = restarted.state().unwrap().tasks[&TaskId::from(TASK)].host_failures.ends.clone();
+    assert!(ends.last().is_some_and(|end| end.error.contains(said)), "the end names its cause: {ends:?}");
+    assert!(log.lines().iter().any(|line| line.contains("its agent said") && line.contains(said)), "{:?}", log.lines());
+    slice.kill_host_and_daemon(replaced);
 }
 
 #[cfg(not(feature = "real-hosts"))]

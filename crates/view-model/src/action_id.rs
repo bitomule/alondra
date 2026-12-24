@@ -59,6 +59,8 @@ pub enum Verb {
     /// Delete an MCP server from the agent's settings, named by its target, and for one of a
     /// project's own by the project's after a dot.
     McpRemove,
+    ModelsCheck,
+    ModelsAutomatic,
     /// Turn an account on or off, take it away, or move it in the order, named by its id.
     AccountEnable,
     AccountDisable,
@@ -101,7 +103,7 @@ pub enum Verb {
     RequestedChange,
 }
 impl Verb {
-    pub const ALL: [Self; 66] = [
+    pub const ALL: [Self; 68] = [
         Self::Ans,
         Self::Read,
         Self::Accept,
@@ -144,6 +146,8 @@ impl Verb {
         Self::McpSignOut,
         Self::McpCheck,
         Self::McpRemove,
+        Self::ModelsCheck,
+        Self::ModelsAutomatic,
         Self::SetMergeMethod,
         Self::SetBranchUpdate,
         Self::AccountEnable,
@@ -213,6 +217,8 @@ impl Verb {
             Self::McpSignOut => "mcp_sign_out",
             Self::McpCheck => "mcp_check",
             Self::McpRemove => "mcp_remove",
+            Self::ModelsCheck => "models_check",
+            Self::ModelsAutomatic => "models_automatic",
             Self::SetMergeMethod => "set_merge_method",
             Self::SetBranchUpdate => "set_branch_update",
             Self::AccountEnable => "account_enable",

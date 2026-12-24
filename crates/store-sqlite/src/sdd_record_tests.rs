@@ -22,6 +22,7 @@ impl Db {
         ).unwrap();
         c.execute_batch(include_str!("model_metrics.sql")).unwrap();
         c.execute_batch(SCHEMA).unwrap();
+        super::super::estimates::add_estimate_columns(&c).unwrap();
         Self(c)
     }
 
@@ -179,7 +180,8 @@ fn the_record_outlives_the_pruning_of_the_other_metrics() {
     db.spent("t", "a1", "claude-sonnet-5-5", Some(2_000_000));
     let before = db.record("t");
     db.0.execute(
-        "INSERT INTO task_model_usage SELECT task_id,model,provider,cost_micros,input,output,cache_read,cache_write FROM usage_sessions",
+        "INSERT INTO task_model_usage(task_id,model,provider,cost_micros,input,output,cache_read,cache_write)
+         SELECT task_id,model,provider,cost_micros,input,output,cache_read,cache_write FROM usage_sessions",
         [],
     ).unwrap();
     db.0.execute(
@@ -208,7 +210,7 @@ fn tasks_that_ended_before_the_record_existed_get_one_from_what_is_still_stored(
     db.spent("recent", "a1", "claude-sonnet-5-5", Some(1_500_000));
     db.task("old", 0, &[("not_started", 0), ("running", 0), ("for_your_review", 1), ("done", 1)]);
     db.stages("old", true, &[("a2", "implementer", "opus")]);
-    db.0.execute("INSERT INTO task_model_usage VALUES('old','claude-opus-5-5','claude',3000000,1,2,3,4)", []).unwrap();
+    db.0.execute("INSERT INTO task_model_usage(task_id,model,provider,cost_micros,input,output,cache_read,cache_write) VALUES('old','claude-opus-5-5','claude',3000000,1,2,3,4)", []).unwrap();
     assert_eq!(write_pending(&db.0, 10).unwrap(), 2);
     let records = read_all(&db.0).unwrap();
     let find = |id: &str| records.iter().find(|record| record.task_id == id).unwrap();
@@ -315,7 +317,7 @@ fn a_cost_that_is_partly_unknown_is_left_empty_not_summed() {
 fn a_task_without_stages_and_without_usage_keeps_its_single_entry_with_no_cost() {
     let db = Db::new();
     db.done("t");
-    db.0.execute("INSERT INTO task_model_usage VALUES('t','claude-opus-5-5','claude',3000000,1,2,3,4)", []).unwrap();
+    db.0.execute("INSERT INTO task_model_usage(task_id,model,provider,cost_micros,input,output,cache_read,cache_write) VALUES('t','claude-opus-5-5','claude',3000000,1,2,3,4)", []).unwrap();
     let record = db.record("t");
     assert_eq!((record.stages.len(), record.stages[0].role.as_str(), record.stages[0].model.as_deref(), record.stages[0].cost_micros), (1, "single", Some("opus"), None));
 }

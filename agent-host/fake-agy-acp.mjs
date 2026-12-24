@@ -154,7 +154,9 @@ async function runPrompt(id) {
     // `end_turn`, and answers it with that usage, as measured.
     if (stopReason !== 'end_turn') assume("agy reports its usage with `usage_update` before it answers a prompt that does not end with `end_turn`.");
     update({ sessionUpdate: 'usage_update', used: USAGE.totalTokens, size: 1048576, _meta: { antigravity: { turnUsage: USAGE } } });
-    reply(id, stopReason === 'end_turn' ? { stopReason, usage: USAGE } : { stopReason });
+    const spent = turn.find((step) => step.usage)?.usage;
+    if (spent) assume("agy answers a prompt with the tokens it spent in `usage`, as `inputTokens`, `outputTokens`, `cachedReadTokens` and `totalTokens`.");
+    reply(id, stopReason === 'end_turn' || spent ? { stopReason, usage: spent ?? USAGE } : { stopReason });
   };
   for (const step of turn) {
     if (step.thought) {

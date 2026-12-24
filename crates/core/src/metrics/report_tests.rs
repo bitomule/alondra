@@ -32,7 +32,7 @@ fn task(days_ago: i64, model: &str, cost: Option<i64>) -> TaskRow {
         polls: 5,
         pr_merged: true,
         pr_lines: Some(200),
-        spend: Some(Spend { cost_micros: cost, tokens: Tokens { input: 10, output: 1_000, cache_read: 1_000_000, cache_write: 50_000 } }),
+        spend: Some(Spend { cost_micros: cost, estimated_micros: 0, tokens: Tokens { input: 10, output: 1_000, cache_read: 1_000_000, cache_write: 50_000 } }),
         validation: None,
         validator_steps: None,
         session_steps: vec![],
@@ -170,7 +170,7 @@ fn a_release_splits_the_time_since_it_started_from_as_long_before() {
 #[test]
 fn spend_without_a_task_counts_in_the_totals_but_not_per_task_or_per_project() {
     let mut inputs = inputs(vec![task(1, "sonnet", Some(1_000_000))], vec![]);
-    inputs.days = vec![DayRow { day: NOW - DAY_MS, model: "opus".into(), cost_micros: 500_000, costed: 1, sessions: 3,
+    inputs.days = vec![DayRow { day: NOW - DAY_MS, model: "opus".into(), cost_micros: 500_000, estimated_micros: 0, costed: 1, sessions: 3,
         tokens: Tokens { input: 1, output: 2, cache_read: 3, cache_write: 4 } }];
     let all = report(&inputs, &query("period=7d"));
     assert_eq!(all.value(Metric::CostTotal).unwrap().value, Some(1_500_000.0));

@@ -135,6 +135,9 @@ pub trait Runtime: Any + Send + Sync + AsRuntime {
 
     fn metrics_inputs(&self, now: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs>;
 
+    /// Prices what ended tasks spent and was not priced yet, with the prices of now.
+    fn fix_estimates(&self) -> anyhow::Result<usize>;
+
     /// Commits `envelope` as the holder of `bearer` once `check` accepts the state it commits on;
     /// true when it was committed before.
     fn execute_bearer_answered(
