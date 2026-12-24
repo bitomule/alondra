@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "976528241622dab201066a18964ef09a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/claude-code-does-not-say-it",
+          "digest": "fcb79a7c28e0ae6354221806ada5e0c4a7f73cb556e0c70a135b2ce4ad837266"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/claude-code-says-it",
+          "digest": "441d1a4dcd2e6dff94a7a0cac9d2a5c60a6b13a54a0adbb4dfc8cf0d3e6a7820"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/codex-cache-writes",
+          "digest": "e1623dcd8a494e9a4e6c3b22c99c42d5ab4244ce511588cdcbeb0f7c4998c4e8"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/codex-task",
+          "digest": "0bb14103be7b7ec2d46b52b69ae00201477ae2ef3c32ad59d62bfd67a33fdd18"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/each-stage",
+          "digest": "1ae153a0a92b0b7d7c881a4e7275f7f89ef82db907240703b7cfab87c6f99dbc"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/earlier-tasks",
+          "digest": "cee1afc8fedde56d1a3e1075a502a48439a1ddedb6e906ecac71f67662709858"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/first-price-later",
+          "digest": "3185e2df9b0a2f3a72d99059ef9cee101fb1c7805449fe39c94b46b32b5b80a8"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/fixed-once",
+          "digest": "354b4ac39cf7a7d1c4e7c933d7edc53198796a376b8d9a421d26ab1af6839bc6"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/no-price-after-90-days",
+          "digest": "56524d8f5f8344f36097b9ceef908dd9511ba879839158f7d088a1141d4fc5da"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/part-of-the-cost",
+          "digest": "91c564cba5cc7464d5a3416513210d1b95aa8dcd6965cee9b3a05d55ff1b6486"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/started-again-halfway",
+          "digest": "a7f6a91fc448063f85467dc8e1c5c5b5cd7c02645b6d1b100de7b37817b005cc"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/while-it-runs",
+          "digest": "e18661532c282f934d531becd329e764db27d18756d18fde4b7186f33a4228c0"
+        },
+        {
+          "role": "child",
+          "id": "model-catalog/estimated-cost/worked-on-again",
+          "digest": "1ba48c89d353df64c13f91a7f3ce415b5e79ef1a73ce76188a41f017ccbe9131"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e828d93b3c11f1285f69f554bbf13f0469909d78dfdb8aed797a5f7025b2ed20"
+        }
+      ]
+    }
+  ]
+}
