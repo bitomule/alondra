@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a64e8b70cb9686809d8eac6435a04c21",
+      "fingerprint": "423ac7ea6aff2713561e16b4f1953701",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -84,7 +84,7 @@
         {
           "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > One task at a time",
-          "digest": "9749378ee86975900fd44e511085b1dc"
+          "digest": "43d6a915ff00f74f82e8b31f2e812f9e"
         },
         {
           "role": "code",
@@ -106,7 +106,12 @@
           "id": "review",
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "a64e8b70cb9686809d8eac6435a04c21",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-6"
     },
     {
