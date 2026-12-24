@@ -4,6 +4,10 @@ Feature: Alondra keeps the changes asked for on a task's specs until they are se
   A change the user asks of the agent on an element of a waiting plan or final delivery is kept with
   the task, tied to that element, until the user sends all of them together as the card's request for
   changes or drops them by approving. An element of the specs is named by its Probata reference.
+  Every way the user has to take a final delivery as good, accepting it, merging one of its pull
+  requests or approving the plan a research delivers, is refused while changes wait unless it says
+  to drop them, whichever client asks. Alondra merges nothing on its own while changes wait. A pull
+  request merged on GitHub cannot be asked about: the changes still waiting go when the task ends.
   The changes survive a restart of the daemon, several clients add them at once, and they are sent
   once.
 
@@ -87,6 +91,71 @@ Feature: Alondra keeps the changes asked for on a task's specs until they are se
     Given the plan was approved and the task's final delivery waits for the user
     When the user asks for a change on "billing/partial/at-once" of the delivery's map and sends it
     Then the delivery is answered with its option "Request changes" holding that change, and the approved plan stays approved
+
+  @id:delivery-refused-with-unsent @unit
+  Scenario Outline: Taking a final delivery as good with unsent changes is refused
+    Given a final delivery <delivery> that waits for the user with 3 requested changes
+    When the user <act> without saying to drop them
+    Then it is refused with "3 requested changes were not sent", <kept>, and the 3 changes still wait
+
+    Examples:
+      | delivery                                   | act                     | kept                               |
+      | without pull requests                      | accepts it              | the delivery is not accepted       |
+      | with the pull request "example/repo#7"     | accepts it              | no merge is authorized             |
+      | with the pull request "example/repo#7"     | merges "example/repo#7" | no merge is authorized             |
+      | with "example/repo#7" and "example/repo#8" | merges "example/repo#7" | no merge is authorized             |
+      | with "example/repo#7" and "example/repo#8" | merges "example/repo#8" | no merge is authorized             |
+      | of a research, with a plan                 | approves its plan       | no request is created for the plan |
+
+  @id:delivery-dropping-unsent @unit
+  Scenario Outline: Taking a final delivery as good saying to drop the unsent changes drops them
+    Given a final delivery <delivery> that waits for the user with 3 requested changes
+    When the user <act> saying to drop them
+    Then <result>, and in the same step the task holds no requested change
+
+    Examples:
+      | delivery                               | act                     | result                                      |
+      | without pull requests                  | accepts it              | the delivery is accepted                    |
+      | with the pull request "example/repo#7" | accepts it              | the merge of "example/repo#7" is authorized |
+      | with the pull request "example/repo#7" | merges "example/repo#7" | the merge of "example/repo#7" is authorized |
+      | of a research, with a plan             | approves its plan       | one request is created for the plan         |
+
+  @id:dropped-for-every-pull-request @unit
+  Scenario: Dropping the changes on one pull request drops them for the others
+    Given a final delivery with "example/repo#7" and "example/repo#8", whose 3 requested changes the user dropped by merging "example/repo#7"
+    When the user merges "example/repo#8" without saying to drop anything
+    Then the merge of "example/repo#8" is authorized
+
+  @id:auto-merge-waits @unit
+  Scenario Outline: Alondra does not merge on its own while changes wait
+    Given a request with automatic merge whose final delivery with "example/repo#7" holds 1 requested change
+    And "example/repo#7" <moment>
+    When Alondra looks at "example/repo#7" to merge it
+    Then "example/repo#7" is not merged and the change still waits
+
+    Examples:
+      | moment                                                                               |
+      | has just passed its checks                                                           |
+      | already waited to be merged by Alondra on its own when the user asked for the change |
+
+  @id:auto-merge-goes-on @unit
+  Scenario: Removing the last waiting change lets Alondra merge on its own again
+    Given a request with automatic merge whose final delivery with "example/repo#7" passed its checks and holds 1 requested change
+    When the user removes that change
+    Then Alondra merges "example/repo#7" without another step of the user
+
+  @id:merged-on-github @unit
+  Scenario: Changes still waiting when the last pull request is merged on GitHub go with the task
+    Given a final delivery with only "example/repo#7" and 2 requested changes
+    When Alondra observes "example/repo#7" merged on GitHub and the task ends
+    Then the task is done and holds no requested change
+    And its agent received neither of the 2 changes
+
+  @id:merged-on-github-one-of-several @unit
+  Scenario: Changes keep waiting while another pull request of the delivery is open
+    Given a final delivery with "example/repo#7" and "example/repo#8" and 2 requested changes
+    When Alondra observes "example/repo#7" merged on GitHub
+    Then the 2 changes still wait, and merging "example/repo#8" without saying to drop them is refused
 
   @id:limits @unit
   Scenario Outline: Requested changes have limits

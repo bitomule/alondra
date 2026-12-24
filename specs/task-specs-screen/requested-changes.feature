@@ -4,7 +4,9 @@ Feature: Changes asked for on the map wait together until they are sent
   While a plan or a final delivery waits for the user, any node of its map, and any passage of the
   card's own text, can carry a change asked of the agent. Each waits in Alondra, shown on its node
   and listed in the summary, until the user sends them all at once as the card's request for
-  changes. Approving with changes still unsent asks first.
+  changes. Approving with changes still unsent asks first, and so does every button that takes a
+  final delivery as good: marking it as done, merging any of its pull requests, or approving the
+  plan a research delivers. It asks the same in a client that does not draw the map.
 
   @id:action-on-every-node @unit
   Scenario Outline: Every node of a waiting card's map can carry a requested change
@@ -66,6 +68,43 @@ Feature: Changes asked for on the map wait together until they are sent
       | «Enviarlos en vez de aprobar» | the card is answered with "Request changes" holding the 3 changes, and the plan is not approved |
       | «Aprobar y descartarlos»      | the plan is approved and the 3 changes are dropped                                              |
       | nothing, with Esc             | nothing is sent and the 3 changes still wait                                                    |
+
+  @id:delivery-asks-first @unit
+  Scenario Outline: Taking a final delivery as good with unsent changes asks first
+    Given the card of a final delivery <delivery> with 3 requested changes, built in Spanish for a client that <client>
+    When its button <button> is pressed
+    Then the menu «Tienes 3 cambios pedidos sin enviar» is shown with the choices <send> and <drop>, and nothing is sent yet
+
+    Examples:
+      | delivery                   | client                          | button             | send                                  | drop                             |
+      | without pull requests      | announces "probata_map"         | «Dar por hecha»    | «Enviarlos en vez de darla por hecha» | «Darla por hecha y descartarlos» |
+      | without pull requests      | does not announce "probata_map" | «Dar por hecha»    | «Enviarlos en vez de darla por hecha» | «Darla por hecha y descartarlos» |
+      | with one pull request      | announces "probata_map"         | «Squash and merge» | «Enviarlos en vez de hacer merge»     | «Hacer merge y descartarlos»     |
+      | with one pull request      | does not announce "probata_map" | «Squash and merge» | «Enviarlos en vez de hacer merge»     | «Hacer merge y descartarlos»     |
+      | of a research, with a plan | announces "probata_map"         | «Aprobar»          | «Enviarlos en vez de aprobar»         | «Aprobar y descartarlos»         |
+      | of a research, with a plan | does not announce "probata_map" | «Aprobar»          | «Enviarlos en vez de aprobar»         | «Aprobar y descartarlos»         |
+
+  @id:delivery-choice @unit
+  Scenario Outline: The choice on a final delivery sends the changes or drops them
+    Given the card of a final delivery <delivery> with 3 requested changes, whose menu «Tienes 3 cambios pedidos sin enviar» is shown
+    When the user chooses <choice>
+    Then <result>
+
+    Examples:
+      | delivery                   | choice                                | result                                                                                                 |
+      | without pull requests      | «Enviarlos en vez de darla por hecha» | the delivery is answered with "Request changes" holding the 3 changes, and it is not accepted          |
+      | without pull requests      | «Darla por hecha y descartarlos»      | the delivery is accepted and the 3 changes are dropped                                                 |
+      | with one pull request      | «Enviarlos en vez de hacer merge»     | the delivery is answered with "Request changes" holding the 3 changes, and its merge is not authorized |
+      | with one pull request      | «Hacer merge y descartarlos»          | the merge of its pull request is authorized and the 3 changes are dropped                              |
+      | of a research, with a plan | «Enviarlos en vez de aprobar»         | the delivery is answered with "Request changes" holding the 3 changes, and its plan is not approved    |
+      | of a research, with a plan | «Aprobar y descartarlos»              | its plan is approved and the 3 changes are dropped                                                     |
+      | with one pull request      | nothing, with Esc                     | nothing is sent and the 3 changes still wait                                                           |
+
+  @id:every-pull-request-asks @unit
+  Scenario: The merge of every pull request of a delivery asks while changes wait
+    Given a final delivery with "example/repo#7" and "example/repo#8", each on its own card, and 3 requested changes
+    When both cards are built in Spanish
+    Then the merge button of each card shows the menu «Tienes 3 cambios pedidos sin enviar»
 
   @id:orphan-marked @unit
   Scenario: A change whose element is gone stays, marked
