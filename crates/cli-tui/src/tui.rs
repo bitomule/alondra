@@ -2319,6 +2319,7 @@ impl App {
                     self.card_view_asked = None;
                     self.view_data_epoch = Some(view.data_epoch.clone());
                     self.card_view = Some(view);
+                    self.sync_open_views();
                 }
             }
             Msg::ViewCard {

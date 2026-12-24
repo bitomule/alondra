@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}, mpsc::SyncSender},
@@ -67,62 +68,61 @@ fn run(tx: SyncSender<Msg>, open_views: Arc<Mutex<HashMap<String, String>>>, tic
         }
     }
     loop {
-        let snapshot = open_views
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .clone();
-        let owned: Vec<(String, String)> = snapshot
-            .iter()
-            .map(|(key, version)| (key.clone(), version.clone()))
-            .collect();
-        let borrowed: Vec<(&str, &str)> = owned
-            .iter()
-            .map(|(key, version)| (key.as_str(), version.as_str()))
-            .collect();
-        match client.checked(&probe, |client| client.feed(cursor.as_deref(), &borrowed, 20)) {
-            Ok(feed) if feed.superseded => continue,
-            Ok(feed) => {
-                client = seen(&tx, client, feed.service.as_ref());
-                cursor = Some(feed.cursor.clone());
-                let stale = if feed.reset {
-                    owned.iter().map(|(key, _)| key.clone()).collect()
-                } else {
-                    feed.stale.clone()
-                };
-                let _ = tx.send(Msg::ViewFeed(Ok(feed)));
-                for key in stale {
-                    let known = snapshot.get(&key).map(String::as_str);
-                    let ticket = ticket(tickets);
-                    match client.checked(&probe, |client| client.views(&key, known)) {
-                        Ok(view)
-                            if matches!(key.as_str(), "home" | "tasks" | "schedules") =>
-                        {
-                            let _ = tx.send(Msg::ViewHome(ticket, Ok(view)));
-                        }
-                        Ok(view) => {
-                            let _ = tx.send(Msg::ViewCard {
-                                key,
-                                result: Ok(view),
-                            });
-                        }
-                        Err(error) => {
-                            if matches!(key.as_str(), "home" | "tasks" | "schedules") {
-                                let _ = tx.send(Msg::ViewHome(ticket, Err(error)));
-                            } else {
-                                let _ = tx.send(Msg::ViewCard {
-                                    key,
-                                    result: Err(format!("{:#}", error.error)),
-                                });
-                            }
-                        }
-                    }
+        client = poll(&tx, &open_views, tickets, &probe, client, &mut cursor);
+    }
+}
+
+/// Asks once what changed and reads it again. What it reads is noted before the next question, which
+/// may leave before the screen has drawn the answer.
+pub(super) fn poll(
+    tx: &SyncSender<Msg>,
+    open_views: &Mutex<HashMap<String, String>>,
+    tickets: &AtomicU64,
+    probe: &AvailabilityProbe,
+    client: Client,
+    cursor: &mut Option<String>,
+) -> Client {
+    let snapshot = open_views
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .clone();
+    let borrowed: Vec<(&str, &str)> = snapshot
+        .iter()
+        .map(|(key, version)| (key.as_str(), version.as_str()))
+        .collect();
+    match client.checked(probe, |client| client.feed(cursor.as_deref(), &borrowed, 20)) {
+        Ok(feed) if feed.superseded => client,
+        Ok(feed) => {
+            let client = seen(tx, client, feed.service.as_ref());
+            *cursor = Some(feed.cursor.clone());
+            let stale = if feed.reset {
+                snapshot.keys().cloned().collect()
+            } else {
+                feed.stale.clone()
+            };
+            let _ = tx.send(Msg::ViewFeed(Ok(feed)));
+            for key in stale {
+                let known = snapshot.get(&key).map(String::as_str);
+                let ticket = ticket(tickets);
+                let result = client.checked(probe, |client| client.views(&key, known));
+                if let Ok(view) = &result
+                    && let Some(version) = open_views.lock().unwrap_or_else(|poison| poison.into_inner()).get_mut(&key)
+                {
+                    version.clone_from(&view.version);
                 }
+                let _ = tx.send(if matches!(key.as_str(), "home" | "tasks" | "schedules") {
+                    Msg::ViewHome(ticket, result)
+                } else {
+                    Msg::ViewCard { key, result: result.map_err(|error| format!("{:#}", error.error)) }
+                });
             }
-            Err(error) => {
-                client = refused(&tx, client, &error.error);
-                let _ = tx.send(Msg::ViewFeed(Err(error)));
-                thread::sleep(Duration::from_secs(1));
-            }
+            client
+        }
+        Err(error) => {
+            let client = refused(tx, client, &error.error);
+            let _ = tx.send(Msg::ViewFeed(Err(error)));
+            thread::sleep(Duration::from_secs(1));
+            client
         }
     }
 }

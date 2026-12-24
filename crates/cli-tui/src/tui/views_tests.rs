@@ -1455,3 +1455,93 @@ fn an_answer_that_did_not_arrive_goes_again_when_the_daemon_answers_not_before()
     feed_answer(&mut app);
     assert_eq!(app.optimistic.due(i64::MAX).len(), 1, "the daemon answering again sends it");
 }
+
+/// A daemon whose home and card are at one version each: it answers `polls` questions about what
+/// changed and every view asked for between them, and returns the views it was asked for.
+fn daemon_at(home: ViewDocument, card: ViewDocument, polls: usize) -> (Client, std::thread::JoinHandle<Vec<String>>) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let client = crate::test_client(format!("http://{}", listener.local_addr().unwrap()));
+    let server = std::thread::spawn(move || {
+        let (mut asked, mut read, mut pending) = (0, Vec::new(), 0);
+        while asked < polls || pending > 0 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let url = url::Url::parse(&format!("http://daemon{}", line.split(' ').nth(1).unwrap())).unwrap();
+            while line != "\r\n" {
+                line.clear();
+                assert!(reader.read_line(&mut line).unwrap() > 0);
+            }
+            let body = if url.path() == "/changes" {
+                asked += 1;
+                let open = url.query_pairs().find(|(name, _)| name == "views").unwrap().1.into_owned();
+                let stale: Vec<&str> = open.split(',').filter_map(|view| view.split_once('@'))
+                    .filter(|(key, version)| *version != if *key == home.key { &home.version } else { &card.version })
+                    .map(|(key, _)| key).collect();
+                pending = stale.len();
+                json!({"protocol": alondra_views::VIEWS_PROTOCOL, "cursor": "c", "data_epoch": home.data_epoch,
+                    "status": home.status, "stale": stale})
+            } else {
+                pending -= 1;
+                let view = if url.path() == "/views/home" { &home } else { &card };
+                read.push(view.key.clone());
+                serde_json::to_value(view).unwrap()
+            }.to_string();
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+        }
+        read
+    });
+    (client, server)
+}
+
+/// A terminal with a card open whose content then changed once on the Mac.
+fn terminal_behind_by_one_card(polls: usize) -> (App, Client, std::thread::JoinHandle<Vec<String>>) {
+    let home: ViewDocument = serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap();
+    let mut app = app();
+    app.on_msg(Msg::home(Ok(home.clone())));
+    let mut card = home.clone();
+    card.key = app.selected_view_key().unwrap();
+    card.version = "v-before".into();
+    app.on_msg(Msg::ViewCard { key: card.key.clone(), result: Ok(card.clone()) });
+    app.sync_open_views();
+    card.version = "v-after".into();
+    let (client, server) = daemon_at(home, card, polls);
+    (app, client, server)
+}
+
+#[test]
+fn an_open_card_that_changed_once_is_read_once_however_late_the_screen_draws_it() {
+    let polls = 20;
+    let (app, mut client, server) = terminal_behind_by_one_card(polls);
+    let card = app.selected_view_key().unwrap();
+    let (tx, _rx) = std::sync::mpsc::sync_channel(4 * polls);
+    let mut cursor = None;
+    for _ in 0..polls {
+        client = super::view_feed::poll(&tx, &app.open_views, &app.view_tickets, &Default::default(), client, &mut cursor);
+    }
+    assert_eq!(server.join().unwrap(), vec![card]);
+}
+
+#[test]
+fn a_card_that_arrives_is_the_one_the_next_poll_asks_about() {
+    let (mut app, _client, server) = terminal_behind_by_one_card(0);
+    server.join().unwrap();
+    let mut card = app.card_view.clone().unwrap();
+    card.version = "v-after".into();
+    app.on_msg(Msg::ViewCard { key: card.key.clone(), result: Ok(card.clone()) });
+    assert_eq!(app.open_views.lock().unwrap().get(&card.key), Some(&card.version));
+}
+
+#[test]
+fn the_terminal_says_the_mac_is_gone_only_after_thirty_seconds_without_an_answer() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = app();
+    app.on_msg(Msg::home(Ok(serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap())));
+    app.on_msg(Msg::ViewFeed(Err(crate::client::availability::ViewFailure { error: anyhow::anyhow!("offline"), availability: crate::client::availability::Availability::Unavailable })));
+    assert!(app.connection.is_unreachable());
+    assert!(!drawn(&mut app, 140, 30).contains("connection lost"), "a failure just now is retried in silence");
+    app.connection = super::connection::Connection::Unreachable { since: now_millis() - super::connection::NOTICE_AFTER_MS };
+    assert!(drawn(&mut app, 140, 30).contains("saved data · connection lost"));
+}
