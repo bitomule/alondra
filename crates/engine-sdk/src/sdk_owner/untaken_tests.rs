@@ -252,7 +252,7 @@ fn a_hung_process_that_wrote_nothing_is_given_up_for_a_host_that_resumes_the_ses
     queued.stop().unwrap();
 }
 
-// spec: session-recovery/host-outcome/input-behind-a-users-answer [unit]
+// spec: session-recovery/held-input/input-behind-a-users-answer [unit]
 // 24 December: a node's turn ended on a blocking question to the user, and the orchestrator then
 // told it something. The task lends no slot while its question waits, so the input was never handed
 // to the host, yet the task owed it as Alondra's step: after 300 s the watch took the idle host for

@@ -163,6 +163,14 @@ impl DomainState {
         }
     }
 
+    /// Whether the hosts that resumed `task`'s session failed in a row and the new session due in its
+    /// place has not started yet: every launch of the task goes on in that new session, also the one
+    /// that tries again a task that could not start because that new session could not be prepared.
+    pub fn new_session_due(&self, task: &TaskId) -> bool {
+        self.tasks.get(task).is_some_and(|t| !t.host_failures.anew && !t.host_failures.out_of_new_sessions() && t.host_failures.in_row >= HOST_FAILURES_IN_A_ROW)
+            && self.ran_a_turn(task)
+    }
+
     /// Whether the current execution of `task` started a turn.
     pub fn ran_a_turn(&self, task: &TaskId) -> bool {
         self.of_this_execution(task).any(|record| matches!(record, LifecycleRecord::TurnStarted { .. }))
@@ -275,7 +283,8 @@ impl DomainState {
         }
         let body = format!("The node of Task “{title}” ({task}) cannot start: {failed}.{tried}\n\n\
             This is never a question for the user. Alondra tries it once more after an update, when its account changes, when its account offers its model again or when the user writes to it. \
-            Find why it fails and, once it can start, have it try again with settle_stall(case_id: \"{case}\", task_id: \"{task}\", outcome) and one instruction for the node.");
+            Find why it fails and, once it can start, have it try again with settle_stall(case_id: \"{case}\", task_id: \"{task}\", outcome) and one instruction for the node. \
+            When an error says the task's model can no longer run, first choose one its account offers with update_launch_plan(task_id: \"{task}\", changes: {{model}}).");
         let need = fit_title(&title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” cannot start: find why and have it try again"));
         self.insert_system_card(stall_case(case, task, &need, body, self.revision + 1))?;
         let case = self.tasks[task].host_failures.cannot_start.clone();

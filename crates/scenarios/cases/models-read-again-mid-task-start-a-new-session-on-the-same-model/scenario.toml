@@ -1,0 +1,68 @@
+# spec: session-recovery/catalog-change/expired-cache-new-revision [unit]
+name = "an update reads the account's models again while a task with a large conversation rests past its prompt cache; when the user writes to it, it goes on in a new session of the same model, which writes little to the cache, instead of resuming the whole conversation"
+max_virtual = "4h"
+
+[[step]]
+do = "request"
+text = "Review the crash reports of the release"
+task = "t1"
+title = "Review the crash reports of the release"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+
+[[step]]
+do = "conversation"
+task = "t1"
+tokens = 180000
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+text = "The crash reports are reviewed"
+body = "Two crashes come from the new layout; the rest are known"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+# Hours later the prompt cache has expired, and an update of Alondra reads the account's models again:
+# the same models, in a catalog of a new revision.
+[[step]]
+do = "advance"
+by = "2h"
+
+[[step]]
+do = "models_read_again"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Look at the crashes of the new layout too"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "a-new-session-of-the-same-model"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 3
+running = 1
+sessions = 2
+
+[[step.expect]]
+check = "cache_written"
+task = "t1"
+max = 20000

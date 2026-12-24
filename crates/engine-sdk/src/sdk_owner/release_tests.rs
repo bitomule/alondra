@@ -867,6 +867,7 @@ async fn a_large_conversation_whose_cache_expired_goes_on_in_a_new_session_that_
     assert!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_none(), "the task keeps its own selection, with nothing pending");
 }
 
+// spec: session-recovery/catalog-change/expired-cache-new-revision [unit]
 #[cfg(not(feature = "real-hosts"))]
 // 24 December: an update of Alondra read the account's models again, with a new revision that still
 // offered the task's model. The new session that should have taken over a large conversation whose

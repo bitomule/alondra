@@ -7,7 +7,7 @@
 //! records, and no card reaches the user.
 use super::*;
 use super::session_refresh::{Conversation, session_of};
-use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts, NEW_SESSIONS_IN_A_ROW, NEW_SESSIONS_RAN_OUT, NextHost, RefusedLaunchCause};
+use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts, NEW_SESSIONS_IN_A_ROW, NEW_SESSIONS_RAN_OUT, RefusedLaunchCause};
 use alondra_engine_ports::agent_host::LaunchRefusal;
 use alondra_engine_ports::claude_history;
 use alondra_engine_ports::worktrees::{LaunchError, Recreated};
@@ -73,9 +73,10 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
     }
 }
 
-/// Whether the hosts that resumed the session of `task` failed so often that a new one is due.
+/// Whether the hosts that resumed the session of `task` failed so often that a new one is due,
+/// also when that new session could not be prepared and the task is tried again.
 fn goes_anew(state: &DomainState, task: &TaskId) -> bool {
-    state.next_host(task) == NextHost::StartsAnew || state.tries_again_anew(task)
+    state.new_session_due(task) || state.tries_again_anew(task)
 }
 
 /// Which of the new sessions in a row that `task` may have it has now: `1 of 2`.
