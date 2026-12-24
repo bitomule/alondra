@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "541a4d6231980aeb21865b8ec587ce4c",
+      "fingerprint": "ef49d849ad2c8ffb0b1dd46200eedaff",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,12 +54,12 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "72b8e16df11b2f4d65ad12e08c9d75f4"
+          "digest": "5b8c3ee008b8a7d67e0397176d345e12"
         },
         {
           "role": "code",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "36f64d6e1a6fd2d48eccbe4b8a9a799c"
+          "digest": "f5c088e88712030aeeb180d30308e426"
         },
         {
           "role": "code",
@@ -69,7 +69,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/read_index.rs",
-          "digest": "cad8ca8256e336de6c20c59a91e64866"
+          "digest": "3fae3f222e1701a3a3ebbb75319e4e74"
         },
         {
           "role": "code",
@@ -109,7 +109,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/delivery_guard_tests.rs",
-          "digest": "d142bd8f045f46fd3ccd5ef33296487e"
+          "digest": "ce3bbdfe6b6aff464c6ab8866350e287"
         },
         {
           "role": "code",
@@ -224,7 +224,7 @@
         {
           "role": "code",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
-          "digest": "11bf31da4368add5df385b785d02c19b"
+          "digest": "6c43ae41d5eccce4ee5e50f7e4b9a1a2"
         },
         {
           "role": "code",
@@ -244,12 +244,12 @@
         {
           "role": "code",
           "id": "crates/machine-model/src/lib.rs",
-          "digest": "795463b20188690fffbf7422965dfdb5"
+          "digest": "e8fd90864e5420520ab8f5b0d182c898"
         },
         {
           "role": "code",
           "id": "crates/machine-model/src/world.rs",
-          "digest": "37e621c292bfc70c0f772e828d4c18b7"
+          "digest": "68cdc5d76bfbffdfd8bc6043c892883c"
         },
         {
           "role": "code",
@@ -357,6 +357,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "541a4d6231980aeb21865b8ec587ce4c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "362d0ad220940e0d8d7c210e53608b8c",
@@ -677,12 +682,6 @@
       "fingerprint": "6965638dd46f0a29236e25690e3f8595",
       "verdict": "met",
       "evidence": []
-    },
-    {
-      "fingerprint": "633817610dffd775feb56ea9b9ca72b7",
-      "verdict": "met",
-      "evidence": [],
-      "model": "claude-sonnet-5-5"
     }
   ]
 }
