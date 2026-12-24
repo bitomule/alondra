@@ -37,6 +37,12 @@ impl Batch {
         self.prs.iter().filter(|(_, view)| view.as_ref().is_ok_and(|view| view["state"].as_str() == Some("OPEN"))).map(|(number, _)| *number)
     }
 
+    /// The branches the open pull requests of this read merge into, each with the commit it was at.
+    pub fn bases(&self) -> std::collections::BTreeMap<String, String> {
+        self.prs.iter().filter_map(|(_, view)| view.as_ref().ok()).filter(|view| view["state"].as_str() == Some("OPEN"))
+            .filter_map(|view| Some((view["baseRefName"].as_str()?.to_owned(), view["baseRefOid"].as_str().unwrap_or_default().to_owned()))).collect()
+    }
+
     /// The commits whose checks are still running, of the open pull requests of this read.
     pub fn running(&self) -> Vec<String> {
         self.prs.iter().filter_map(|(_, view)| view.as_ref().ok()).filter(|view| view["state"].as_str() == Some("OPEN"))

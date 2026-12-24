@@ -52,6 +52,8 @@ pub(crate) struct Reads {
     pub permissions: Memo<(), bool>,
     /// The ETag GitHub gave each conditional request last, by the path it asked.
     pub etags: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    /// What each listing and base branch said last, by the path it was asked at.
+    pub seen: std::sync::Mutex<std::collections::HashMap<String, String>>,
 }
 
 impl Reads {
@@ -59,7 +61,7 @@ impl Reads {
         Self { batches: Memo::new(changes.clone()), statuses: Memo::new(changes.clone()), drafts: Memo::new(changes.clone()),
             default_branches: Memo::new(changes.clone()), required: Memo::new(changes.clone()), bypassable: Memo::new(changes.clone()),
             reviews: Memo::new(changes.clone()), permissions: Memo::new(changes.clone()),
-            rules: Memo::new(changes.clone()), etags: Default::default() }
+            rules: Memo::new(changes.clone()), etags: Default::default(), seen: Default::default() }
     }
 }
 
