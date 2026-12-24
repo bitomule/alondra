@@ -237,8 +237,8 @@ final class PushCenter: PushAuthorizing {
             case .changed, .rejected:
                 await reportFailure(response, reason: action.message ?? String(localized: "This action could not be completed."))
             }
-        case .kept:
-            await reportKept(response)
+        case .kept(let request):
+            await reportKept(response, request: request, authorized: authorized)
         case .uncertain:
             await reportUncertain(response)
         case .failed(let reason):
@@ -260,13 +260,28 @@ final class PushCenter: PushAuthorizing {
     }
 
     /// The Mac could not be reached from the background: the answer waits on this device.
-    private func reportKept(_ response: NotificationResponse) async {
+    private func reportKept(_ response: NotificationResponse, request: ActionRequest,
+                            authorized: NotificationRoutingCoordinator.Authorized) async {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Couldn’t reach your Mac")
         content.body = response.title.isEmpty
             ? String(localized: "Your answer will be sent when you open Alondra.")
             : String(localized: "Your answer to \(response.title) will be sent when you open Alondra.")
-        try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        let title = content.title, body = content.body
+        let notice = KeptAnswerNotice(schedule: { id, delay in
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
+                identifier: id, content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)))
+        }, withdraw: { id in
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
+        })
+        await notice.wait(for: "alondra.kept.\(request.commandId)") { [routing] in
+            await routing.arrival(authorized, of: request)
+        }
     }
 
     private func reportUncertain(_ response: NotificationResponse) async {

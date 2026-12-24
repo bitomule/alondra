@@ -541,6 +541,13 @@ public actor ViewActionSender {
         return try await task.value
     }
 
+    /// Waits for an answer already being delivered, without starting one: true once the Mac has it.
+    public func arrival(of request: ActionRequest) async -> Bool {
+        let key = request.deliveryCorrelationID
+        if let running = deliveries[key] { return (try? await running.value) != nil }
+        return !pending.values.contains { $0.request.deliveryCorrelationID == key }
+    }
+
     /// The Mac answered, the network changed, the app came to the front or a push arrived: every
     /// waiting answer goes now.
     public func retryNow() {

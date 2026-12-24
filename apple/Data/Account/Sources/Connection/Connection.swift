@@ -326,13 +326,15 @@ public actor Connection {
                 if response.outcome == .noLongerAvailable { return .noLongerPending }
                 return .sent(response)
             } catch is AnswerKeptForLater {
-                return .kept
+                return .kept(request)
             } catch is AnswerNotSent {
                 return .failed(String(localized: "Couldn’t reach your Mac. Open Alondra to answer."))
             } catch {
                 guard (try? await self.checkActive()) != nil else { return .failed(String(localized: "Service is no longer active")) }
                 return .uncertain
             }
+        }, arrival: { request in
+            await self.viewActionSender.arrival(of: request)
         }, registerActivity: { registration in
             try await self.checkActive()
             try await self.api.registerActivity(registration)

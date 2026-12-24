@@ -77,7 +77,9 @@ private actor DistantMac: ViewTransport {
 
         await mac.comeIntoReach()
         await sender.resumeDeliveries(dataEpoch: "epoch")
+        async let arrived = sender.arrival(of: answer())
         await sender.retryNow()
+        #expect(await arrived)
         await sender.drainDeliveries()
         #expect(await sender.unresolvedRequests().isEmpty)
         #expect(await mac.runs == [kept.commandId: 1])
