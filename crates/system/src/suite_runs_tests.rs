@@ -92,7 +92,7 @@ fn a_check_that_already_holds_a_pass_is_not_run_again() {
 #[test]
 fn a_test_that_fails_is_named_with_what_its_runner_said() {
     let project = project("passed, detail = False, 'refunds::partial failed'");
-    assert_eq!(failed(run(&project)), FailedTest { check: CHECK.into(), detail: "refunds::partial failed".into() });
+    assert_eq!(failed(run(&project)), FailedTest { check: CHECK.into(), why: Unmet::Failed, detail: "refunds::partial failed".into() });
 }
 
 // spec: merge-queue/expired-suites/timed-out-suite-goes-back [unit]
@@ -105,7 +105,7 @@ fn a_runner_still_running_after_its_time_limit_is_stopped() {
 
     let failed = failed(run(&project));
 
-    assert!(failed.check.starts_with("unit") && failed.detail.starts_with("no answer within 2s"), "{failed:?}");
+    assert!(failed.check.starts_with("unit") && failed.why == Unmet::TimedOut && failed.detail.starts_with("no answer within 2s"), "{failed:?}");
 }
 
 // spec: merge-queue/expired-suites/unstartable-suite-goes-back [unit]

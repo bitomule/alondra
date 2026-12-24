@@ -1755,7 +1755,8 @@ impl Context<'_> {
 
     fn spec_run(&mut self, index: usize, task: &str, message: &str) -> Result<(), ScenarioError> {
         let top = self.worktrees.get(task).cloned().ok_or_else(|| Self::failed(index, format!("task {task} has no worktree")))?;
-        if std::fs::read_to_string(top.join("alondra.toml")).is_ok_and(|settings| settings.contains("engine = 'probata'")) {
+        let settings = std::fs::read_to_string(top.join("alondra.toml")).ok().and_then(|text| toml::from_str::<toml::Table>(&text).ok());
+        if settings.as_ref().and_then(|settings| settings.get("specs")?.get("engine")?.as_str()) == Some("probata") {
             return self.probata_run(index, task, top);
         }
         let files = owed_ledger(&top, Owed::Suites).map_err(|e| Self::failed(index, e))?;
