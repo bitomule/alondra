@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ae5c292512c09e2e2e2b48177c6b64c7",
+      "fingerprint": "4c55e374e8f22ac8056fdecdcbf20d49",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "5a0b4ca25ab7855300dc63543013e3b6"
+          "digest": "f4ea0489c51b86fc394fe15cd8377e81"
         },
         {
           "role": "implementation",
@@ -179,7 +179,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/validation_tests.rs",
-          "digest": "1b7ebc9b3c055343429d975b1bfb5c61"
+          "digest": "49ed9ea9c31ad16044adff5c934024cf"
         },
         {
           "role": "implementation",
@@ -194,7 +194,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "fbdcfa38af097294414a032779bd72df"
+          "digest": "bff0e9abb2e7e3da0584302824779170"
         },
         {
           "role": "implementation",
@@ -234,7 +234,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
-          "digest": "11bf31da4368add5df385b785d02c19b"
+          "digest": "6ab4e60b15abae866b699969a2f466ae"
         },
         {
           "role": "implementation",
@@ -244,7 +244,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/release_tests.rs",
-          "digest": "42ed66e0088b430b4f10f895e3e8151f"
+          "digest": "a023167218e3ca822d805a1449e5a37e"
         },
         {
           "role": "implementation",
@@ -372,6 +372,11 @@
           "digest": "27960f29147fdb5ab1edefdfc0275eea"
         }
       ]
+    },
+    {
+      "fingerprint": "ae5c292512c09e2e2e2b48177c6b64c7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2227d32d8f8d5d4ca08f912f17d3799f",
@@ -681,11 +686,6 @@
     {
       "fingerprint": "217eda52b1785554429fd81d2662e9a4",
       "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "946cf7c59f06dfa8fd51c7a87f4f915d",
-      "verdict": "unmet",
       "evidence": []
     }
   ]

@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "72c4f6775266ada740a97f756d796273",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/wiring.rs",
+          "digest": "dbb2cb446de626bd719ab438f602de78"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel-api/src/stage_packet.rs",
+          "digest": "95f71ba4bd89de977dbd302eb68620d0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-live/src/codex_live.rs",
+          "digest": "abb7d3b0bcdcd278b64dc0ec267e777e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-live/src/port.rs",
+          "digest": "5b7bad005549a873ff387d7515e814c4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-validator-takes-what-it-could-not-run-to-the-implementer/scenario.toml",
+          "digest": "41a38b1e6cbadecbc4fca6801da9c6f1"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "c3e630eb065d46b61513f1c90162d94b"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-live/src/contexts.rs",
+          "digest": "0a7f7aee10525ebdabdcb2ca31248cd0"
+        }
+      ]
+    }
+  ]
+}

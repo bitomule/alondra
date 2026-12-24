@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3ea9d3172ca84c49314706a319ef7f9f",
+      "fingerprint": "ccf84dbe984b7fed719caf4b5bb90a74",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/cli/src/doctor/checks.rs",
-          "digest": "6849aab349b8b808f38a690ad6db3ebf"
+          "digest": "d26e57d8a4be4dafd4349b167622a568"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/cli/src/doctor/wizard.rs",
-          "digest": "daac06cf4f941ccdebd7b15506d124cf"
+          "digest": "91b62cc45a6943b554060944b46e0c41"
         },
         {
           "role": "implementation",
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/client-port/src/report.rs",
-          "digest": "e10e5147b611e70116df9939d103b5de"
+          "digest": "61b3996073c1108be0f9b9de55575274"
         },
         {
           "role": "implementation",
@@ -59,12 +59,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/domain_orchestrator_tools.rs",
-          "digest": "825edb81a88fa4a39db58183ded6b38a"
+          "digest": "27715914f334d236c14594d8c3fa4eae"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_bootstrap.rs",
-          "digest": "d6a2e384b3edd1444ce3f93ea0485312"
+          "digest": "36945a264efbe2f8fa38b8256b0b1122"
         },
         {
           "role": "implementation",
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/sdk.rs",
-          "digest": "2ccd655ed09497e93f3b8406f8e668db"
+          "digest": "354ea0ae0b0919420f09a62108a05a66"
         },
         {
           "role": "implementation",
@@ -114,7 +114,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/engine.rs",
-          "digest": "cbd084c4ccedbd2fb800ac665e8157ed"
+          "digest": "2b952cf2f7fc45304f3d0a683e8b8ca3"
         },
         {
           "role": "implementation",
@@ -184,7 +184,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/journal.rs",
-          "digest": "e9980ee57b00ec56f9acca8a0e6ad46f"
+          "digest": "ae588db002dbfab83e108434b5359492"
         },
         {
           "role": "implementation",
@@ -232,6 +232,11 @@
           "digest": "935287b55b0591a1ec01b72a452f6b38"
         }
       ]
+    },
+    {
+      "fingerprint": "3ea9d3172ca84c49314706a319ef7f9f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7107b3199846a572c690f4da3dccb1e6",
