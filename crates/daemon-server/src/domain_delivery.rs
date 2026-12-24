@@ -222,7 +222,8 @@ async fn deliver_user_runtime(
     // The read index's Waiting for You is the durable user inbox. APNs is only a generic wake
     // hint; the receipt never means a person read or accepted this interaction.
     let read = domain.read();
-    match crate::push_gate::check(&read, client, message.interaction_id.as_deref(), waited).await {
+    let gate = crate::push_gate::check(&read, client, message.interaction_id.as_deref(), waited);
+    match alondra_engine_ports::github_limit::counted_as(alondra_engine_ports::github_limit::Origin::PushGate, gate).await {
         crate::push_gate::Gate::Send => {}
         crate::push_gate::Gate::Wait(reason) => return Err((State::Retryable, reason)),
         crate::push_gate::Gate::Drop(reason) => return Err((State::Discarded, reason)),
