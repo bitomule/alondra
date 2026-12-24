@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "362589a4847fc9b9903c90afd394a981",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/round-of-a-closed-pr/another-round-goes-on",
+          "digest": "0000b637ef1a97e3880c602dd426f3ee6e60518ec58639e35b7becb90e5acc2c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/round-of-a-closed-pr/round-ends",
+          "digest": "a3dbf1b3c26b64700d6cf176b80bbcb18b4f9183aa8a2a6294e68206e31b0c9d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/round-of-a-closed-pr/validator-hands-back",
+          "digest": "7ba966eeb984c22e66446e0bc5b0a2976811c9194fc1982df8c4a4dac11982d7"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
