@@ -784,6 +784,254 @@ async fn the_validator_of_a_staged_task_is_interrupted_through_alondra() {
     slice.domain.stop_sdk_owners();
 }
 
+/// A test of `billing.partial` not validated yet.
+fn unvalidated(at: usize) -> ValidationItem {
+    ValidationItem { subject: format!("billing.partial/s{at}"), kind: ValidationKind::Adequate, inputs: format!("sha256:{at}") }
+}
+
+/// The implementer at work, and a validator that took its round of `items` over.
+async fn validating(slice: &Slice, items: Vec<ValidationItem>) -> AgentId {
+    implementing(slice).await;
+    claude_window(slice, None, 2);
+    slice.run(&assigned(slice), "ready", Command::ReadyForValidation { task_id: TASK.into(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] });
+    assert!(request_stage(&slice.domain), "a validator takes over");
+    handed_over_nth(slice, 2).await;
+    let Actor::Agent { agent_id } = assigned(slice) else { unreachable!() };
+    agent_id
+}
+
+/// What a session started from, without the first input that came after it.
+fn started_from(prompt: &str) -> &str {
+    prompt.split_once("\n\nCurrent input:\n").unwrap_or_else(|| panic!("a session starts from what Alondra hands it: {prompt}")).0
+}
+
+fn implementer_said(slice: &Slice, said: &str) {
+    slice.observer().execute("INSERT INTO task_context_items(task_id,generation,cursor,native_id,source,content,omitted_bytes,digest) VALUES(?1,2,1,'implementer-said','assistant',?2,0,zeroblob(32))",
+        rusqlite::params![TASK, said]).unwrap();
+}
+
+// spec: stage-handover/validator/starts-with-a-huge-record [unit]
+#[tokio::test]
+async fn a_task_whose_record_no_model_holds_starts_its_validator() {
+    let told = "Use cents, not floats. ";
+    let slice = <Slice>::with_request_body(Default::default(), "domain.sqlite", &told.repeat(1_000_000 / told.len()));
+    implementing(&slice).await;
+    let mut changes = Changes::of(&slice.domain);
+    for at in 0..3 {
+        slice.run(&system(), &format!("told-{at}"), Command::TellNode { task_id: TASK.into(), text: told.repeat(900_000 / told.len()), from_user: false, answers: None });
+        changes.until("the end of the turn the message starts", || {
+            let lifecycle = Slice::lifecycle(&*slice.domain);
+            lifecycle.turn().is_none() && lifecycle.pending_inputs().is_empty()
+        }).await;
+    }
+    let state = slice.domain.state().unwrap();
+    let record = crate::provider_transition::critical_context(&state.with_details_for(&TASK.into()).unwrap(), &state.tasks[&TaskId::from(TASK)]).unwrap();
+    assert!(alondra_store::estimated_tokens(&record) >= 1_224_382, "{} bytes", record.len());
+    let said = "The refund model is done, I only skipped the ledger";
+    implementer_said(&slice, said);
+    claude_window(&slice, None, 2);
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { task_id: TASK.into(), head: HEAD.into(), items: vec![unvalidated(0)], scope: vec![], unpassed: vec![] });
+    assert!(request_stage(&slice.domain), "a validator takes over");
+    handed_over_nth(&slice, 2).await;
+    let state = slice.domain.state().unwrap();
+    let task = &state.tasks[&TaskId::from(TASK)];
+    assert_eq!(task.stages.role(), Some(ExecutionRole::Validator));
+    assert_eq!(task.selection.as_ref().and_then(|selection| selection.effective.as_ref()).map(|model| model.model.model.as_str()), Some("claude-fixture"));
+    assert!(state.open_start_problem(&TASK.into()).is_none(), "no start problem is raised");
+    let prompt = last_validator_prompt(&slice);
+    assert!(alondra_store::estimated_tokens(&prompt) < 10_000, "{} bytes", prompt.len());
+    for never in [told.trim(), said, "task-records.md", "approved-plan.md"] {
+        assert!(!prompt.contains(never), "a validator is never told «{never}»: {prompt}");
+    }
+    slice.domain.stop_sdk_owners();
+}
+
+/// What a validator that could run nothing says of it, 2,160 characters long.
+fn nothing_ran(validator: &str) -> String {
+    format!("{validator}: the simulator never boots. {}", "x".repeat(2_160)).chars().take(2_160).collect()
+}
+
+/// A round of 1,639 checks whose first validator ended it with 1,633 left to run and one explanation.
+async fn left_mostly_unrun(slice: &Slice) -> Vec<ValidationItem> {
+    let items: Vec<ValidationItem> = (0..1_639).map(unvalidated).collect();
+    validating(slice, items.clone()).await;
+    let first = assigned(slice);
+    for (at, item) in items.iter().take(6).enumerate() {
+        slice.run(&first, &format!("met-{at}"), Command::RecordValidation { task_id: TASK.into(), subject: item.subject.clone(), check: item.kind, verdict: ValidationVerdict::Met,
+            reasoning: Some("It reads the refunded amount".into()), nearest_wrong: Some("Refunding the whole order".into()), output: None, evidence: vec![], inputs: item.inputs.clone(), listed: None, head: None });
+    }
+    slice.run(&first, "blocked-1", Command::EndValidation { task_id: TASK.into(), findings: nothing_ran("First") });
+    items
+}
+
+// spec: stage-handover/validator/earlier-reasons-left-out [unit]
+// spec: stage-handover/packet/shared-explanation-once [unit]
+#[tokio::test]
+async fn an_explanation_of_1633_checks_never_reaches_the_next_validator_and_reaches_the_implementer_once() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    let items = left_mostly_unrun(&slice).await;
+    assert!(request_stage(&slice.domain), "a new validator tries once more");
+    handed_over_nth(&slice, 3).await;
+    assert!(slice.domain.state().unwrap().open_start_problem(&task).is_none(), "no start problem is raised");
+    let prompt = last_validator_prompt(&slice);
+    assert!(prompt.contains("1633 of the 1639 checks of this round are left to run"), "{prompt}");
+    assert!(!prompt.contains("the simulator never boots") && !prompt.contains(&"x".repeat(20)), "nothing of the explanation: {prompt}");
+    slice.run(&assigned(&slice), "blocked-2", Command::EndValidation { task_id: task.clone(), findings: nothing_ran("Second") });
+    assert!(request_stage(&slice.domain), "an implementer takes what could not run");
+    handed_over_nth(&slice, 4).await;
+    let state = slice.domain.state().unwrap();
+    assert!(state.open_start_problem(&task).is_none(), "no start problem is raised");
+    assert_eq!(state.tasks[&task].stages.role(), Some(ExecutionRole::Implementer));
+    let prompt = last_implementer_prompt(&slice);
+    assert!(prompt.len() > 64 * 1024, "the context is larger than what a host takes as startup data: {} bytes", prompt.len());
+    assert_eq!(prompt.matches(&nothing_ran("Second")).count(), 1, "the explanation is said once");
+    for item in items.iter().skip(6) {
+        assert!(prompt.contains(&format!("`{}`", item.subject)), "{} is named", item.subject);
+    }
+    slice.domain.stop_sdk_owners();
+}
+
+// spec: stage-handover/validator/stuck-validator-tries-again [unit]
+#[tokio::test]
+async fn trying_again_a_validator_refused_for_its_size_starts_it() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    left_mostly_unrun(&slice).await;
+    for attempt in 1..=3 {
+        slice.run(&system(), &format!("refused-{attempt}"), Command::StageHandoverFailed { task_id: task.clone(), transition: None, refused: attempt == 3 });
+    }
+    slice.run(&system(), "too-large", Command::RaiseStartProblem { task_id: task.clone(), problem: StartProblem::StageStartRefused { role: ExecutionRole::Validator,
+        error: "The task's context does not fit the destination model: it needs about 1224382 tokens and 100000 are available".into() } });
+    assert!(!request_stage(&slice.domain), "a refused change of role waits for the user");
+    let card = slice.domain.state().unwrap().open_start_problem(&task).expect("the user is asked").id.clone();
+    slice.answer(&card.0, START_RETRY, None).unwrap();
+    assert!(request_stage(&slice.domain), "trying again starts the change of role");
+    handed_over_nth(&slice, 3).await;
+    let state = slice.domain.state().unwrap();
+    assert_eq!(state.tasks[&task].stages.role(), Some(ExecutionRole::Validator), "the validator starts");
+    assert!(state.open_start_problem(&task).is_none(), "the start problem card is no longer open");
+    assert_eq!(slice.prompts().iter().filter(|prompt| prompt.contains("You are the validator of this task")).count(), 2, "a second validator is told its stage");
+    slice.domain.stop_sdk_owners();
+}
+
+// spec: stage-handover/validator/conversation-refused [unit]
+#[tokio::test]
+async fn a_validator_is_refused_the_conversation_the_implementer_reads() {
+    let slice = Slice::new();
+    let reads = || {
+        let Actor::Agent { agent_id } = assigned(&slice) else { unreachable!() };
+        let capability = slice.domain.bind_agent(&agent_id.0).unwrap();
+        slice.domain.read_current_task_context(capability.expose_for_child_environment(), &TASK.into(), None, 10)
+            .map(|page| page.entries.into_iter().map(|entry| entry.item.content).collect::<Vec<_>>())
+    };
+    let said = "The refund model is done, I only skipped the ledger";
+    implementing(&slice).await;
+    implementer_said(&slice, said);
+    assert!(reads().unwrap().iter().any(|content| content == said), "the implementer reads what the task retains");
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { task_id: TASK.into(), head: HEAD.into(), items: vec![unvalidated(0)], scope: vec![], unpassed: vec![] });
+    assert!(request_stage(&slice.domain), "a validator takes over");
+    handed_over_nth(&slice, 2).await;
+    assert_eq!(reads().unwrap_err().code, "role_forbids_tool");
+    slice.domain.stop_sdk_owners();
+}
+
+/// What ends a validator's session without ending its round.
+#[derive(Debug, Clone, Copy)]
+enum StartsAgain { OnAnotherAccount, PastItsCache, WithoutItsSession }
+
+// spec: stage-handover/validator/every-start-the-same [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_validator_that_starts_again_gets_the_packet_of_its_round() {
+    use super::release_tests::session_recovery_tests::{lose_the_transcript, work_account_too};
+    use super::super::step_fixtures::release;
+    let told = "Use cents, not floats";
+    for happened in [StartsAgain::OnAnotherAccount, StartsAgain::PastItsCache, StartsAgain::WithoutItsSession] {
+        let slice = <Slice>::with_request_body(Default::default(), "domain.sqlite", told);
+        let task: TaskId = TASK.into();
+        validating(&slice, vec![unvalidated(0)]).await;
+        let packet = started_from(&last_validator_prompt(&slice)).to_owned();
+        let (before, prompted) = (slice.starts(), slice.prompts().len());
+        let (session, directory) = (before.last().unwrap()["session"].as_str().unwrap().to_owned(), before.last().unwrap()["cwd"].as_str().unwrap().to_owned());
+        match happened {
+            StartsAgain::OnAnotherAccount => {
+                work_account_too(&slice);
+                let stamp = slice.domain.state().unwrap().task_selection_stamp(&task).unwrap();
+                crate::provider_transition::request_move(&*slice.domain, &user(), &task, AccountKey::parse_wire("claude/work").unwrap(), &stamp, || Ok(())).unwrap();
+            }
+            StartsAgain::PastItsCache => {
+                within(release::close_resting_hosts(&slice.domain, &[TASK])).await;
+                let requested_at = alondra_core::now_millis() - 4 * 3_600_000;
+                slice.domain.contexts().handed(&task, requested_at);
+                slice.domain.contexts().observed(&task, alondra_provider_contract::ContextEvent::Answered {
+                    tokens: 250_000, cache: Some(std::time::Duration::from_secs(3600)), model: None, cached: Default::default() }, requested_at);
+            }
+            StartsAgain::WithoutItsSession => {
+                within(release::close_resting_hosts(&slice.domain, &[TASK])).await;
+                lose_the_transcript(&slice, std::path::Path::new(&directory), &session);
+            }
+        }
+        release::tell(&slice, TASK, TOLD).await;
+        let mut changed = slice.domain.subscribe();
+        let handed = || slice.prompts().into_iter().skip(prompted).find(|prompt| prompt.contains("Current input:\n"));
+        let starting = async {
+            while slice.starts().len() == before.len() || handed().is_none() {
+                crate::provider_transition::pass(&runtime(&slice.domain)).await;
+                release::gate_look(&slice).await;
+                let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+            }
+        };
+        if tokio::time::timeout(std::time::Duration::from_secs(60), starting).await.is_err() {
+            let state = slice.domain.state().unwrap();
+            let steps: Vec<(String, String)> = slice.observer().prepare("SELECT transition_id,phase FROM provider_transition_steps WHERE task_id=?1 ORDER BY sequence").unwrap()
+                .query_map([TASK], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().map(Result::unwrap).collect();
+            panic!("{happened:?}: no new session started: starts {:?}, steps {steps:?}, new prompts {:?}, pending {:?}, start problem {:?}", slice.starts(),
+                slice.prompts().into_iter().skip(prompted).map(|prompt| prompt.chars().take(300).collect::<String>()).collect::<Vec<_>>(),
+                state.tasks[&task].pending_selection, state.open_start_problem(&task).map(|card| card.body.clone()));
+        }
+        let starts = slice.starts();
+        let last = starts.last().unwrap();
+        assert!(last["resume"].is_null() && last["session"].as_str() != Some(session.as_str()), "{happened:?}: a new session: {starts:?}");
+        let state = slice.domain.state().unwrap();
+        assert_eq!(state.tasks[&task].stages.role(), Some(ExecutionRole::Validator), "{happened:?}");
+        assert!(state.open_start_problem(&task).is_none(), "{happened:?}: no start problem is raised");
+        let again = handed().unwrap();
+        let again = started_from(&again);
+        assert_eq!(again, packet, "{happened:?}: the validator starts from the packet of round 1");
+        for never in [told, "task-records.md", "conversation-", "public records"] {
+            assert!(!again.contains(never), "{happened:?}: «{never}» is in what it starts from: {again}");
+        }
+        slice.domain.stop_sdk_owners();
+    }
+}
+
+// spec: stage-handover/validator/every-start-the-same [unit]
+#[tokio::test]
+async fn a_validator_whose_provider_forgot_its_session_is_told_only_its_packet() {
+    let slice = <Slice>::with_request_body(Default::default(), "domain.sqlite", "Use cents, not floats");
+    validating(&slice, vec![unvalidated(0)]).await;
+    let packet = started_from(&last_validator_prompt(&slice)).to_owned();
+    let directory = slice.starts().last().unwrap()["cwd"].as_str().unwrap().to_owned();
+    let told = crate::provider_transition::forgotten_session_handoff(&*slice.domain, &TASK.into(), &AccountKey::native(Provider::Claude), Some("claude-fixture"), &directory).unwrap();
+    assert_eq!(told, format!("{packet}\n{}", alondra_domain_model::stage_input(ExecutionRole::Validator)));
+    slice.domain.stop_sdk_owners();
+}
+
+// spec: stage-handover/budget/reported-window-used [unit]
+#[tokio::test]
+async fn the_window_claude_reports_is_kept_for_the_model_the_task_asked_for() {
+    use alondra_engine_ports::node_reports::LiveReports as _;
+    let slice = Slice::new();
+    let (task, account): (TaskId, _) = (TASK.into(), AccountKey::native(Provider::Claude));
+    implementing(&slice).await;
+    slice.domain.contexts().observed(&task, alondra_provider_contract::ContextEvent::Answered { tokens: 9, cache: None, model: Some("claude-opus-5-5".into()), cached: Default::default() }, 1);
+    let windows = vec![("claude-haiku-4-5-20251001".into(), 200_000), ("claude-opus-5-5".into(), 1_000_000)];
+    alondra_engine_live::port::Port.context_observed(&*slice.domain, &task, alondra_provider_contract::ContextEvent::Windows(windows), 2);
+    assert_eq!(slice.domain.contexts().reported_window(&account, "claude-fixture"), Some(1_000_000), "by the model the task runs, not the name Claude answers with");
+    assert_eq!(slice.domain.contexts().reported_window(&account, "claude-opus-5-5"), None);
+    slice.domain.stop_sdk_owners();
+}
+
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
 }

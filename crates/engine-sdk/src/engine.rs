@@ -206,6 +206,10 @@ impl<'a> Engine<'a> {
         self.port.last_request(self.runtime, task)
     }
 
+    pub fn reported_window(&self, account: &AccountKey, model: &str) -> Option<u64> {
+        self.port.reported_window(self.runtime, account, model)
+    }
+
     pub async fn worktree_ready(&self, path: &str) -> anyhow::Result<()> {
         self.worktrees().ready(self.runtime, path).await
     }

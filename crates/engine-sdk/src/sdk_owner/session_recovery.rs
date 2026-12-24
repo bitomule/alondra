@@ -57,7 +57,7 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
         return Ok(Launch::StartsAnew);
     }
     let requested = domain.own(scope.clone(), |owner| {
-        let requested = request_refresh(owner, domain.home(), task, host_state.to_path_buf(), Anew::Fresh { cause: cause.clone(), directory: folder.moved_to.clone() })?;
+        let requested = request_refresh(owner, &**domain, task, host_state.to_path_buf(), Anew::Fresh { cause: cause.clone(), directory: folder.moved_to.clone() })?;
         if let Some(proof) = ended().filter(|proof| proof.state_dir() == host_state) {
             crate::provider_transition::keep_fence(&**domain, &requested, proof);
         }
@@ -301,7 +301,7 @@ pub(super) fn launch_refused(domain: &dyn Runtime, task: &TaskId, host_state: &s
         Err(error) => return Failed::new(format!("{why}; a new session could not be asked for: {error:?}")),
     };
     let fresh = FreshSessionCause::HostLaunchRefused { cause };
-    match domain.own(scope, |owner| request_refresh(owner, domain.home(), task, host_state.to_path_buf(), Anew::Fresh { cause: fresh.clone(), directory: None })) {
+    match domain.own(scope, |owner| request_refresh(owner, domain, task, host_state.to_path_buf(), Anew::Fresh { cause: fresh.clone(), directory: None })) {
         Ok((id, _)) => {
             log!("{task} starts a new session ({id}) with its records: {why} ({})", cause.key());
             Failed::stepped_aside(format!("{why}: a new session takes it over"))

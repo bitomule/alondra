@@ -4170,7 +4170,7 @@ truth = ["memory"]
 ```toml state-machine
 id = "M-ENGINE-25"
 code = ["crates/engine-live/src/contexts.rs::Contexts"]
-truth = ["memory", "file:context-readings.json"]
+truth = ["memory", "file:context-readings.json", "file:model-windows.json"]
 ```
 
 At the audited commit (kept for history; the current state is the last bullet):
@@ -4193,7 +4193,9 @@ At the audited commit (kept for history; the current state is the last bullet):
   - **Source of truth**: memory (`measured`) + `context-readings.json` (`last`), saved whole and atomically
     (`crates/engine-live/src/contexts.rs::save`); entries 7 days older than the newest request are pruned. A file written by an older
     release still loads: the extra `compactable` field is ignored, and an unreadable file loads as empty
-    (`persisted_in`).
+    (`persisted_in`). The last context window a session reported, by account and by the model it was asked to run,
+    is kept in memory (`reported`) and in `model-windows.json`, saved whole and atomically when it changes
+    (`report_window`); a handover to that model reads it when the account's catalog gives no window.
   - **States of a task's last request**: unknown → measured (`observed` with `Answered`, a request time and a cache,
     `observed`) → deleted (`ContextEvent::Compacted`, a compaction the provider reports, `observed`; or `launched`
     with a `StartKind` other than `Resumed`, `launched`). `forget` (host ended) now only drops `measured` and keeps
@@ -5444,6 +5446,10 @@ readers = ["crates/engine-sdk/src/sdk_owner/codex_fixtures.rs", "crates/engine-s
 machine = "M-STORE-12"
 [[file]]
 name = "context-readings.json"
+writer = "crates/engine-live/src/contexts.rs"
+machine = "M-ENGINE-25"
+[[file]]
+name = "model-windows.json"
 writer = "crates/engine-live/src/contexts.rs"
 machine = "M-ENGINE-25"
 [[file]]
