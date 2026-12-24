@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "23d554677e26daffc34cf042f2c83536",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "app-resend/delivery/kept-notice",
+          "digest": "cf56f7dd252c286db143e4efe4feab15ea1dad876ec4055bb3fec6c173c065d7"
+        },
+        {
+          "role": "child",
+          "id": "app-resend/delivery/maybe-arrived",
+          "digest": "1a563a93789a36d54e683af93a72001a6cd670230bcd178c3bee4345c6e4de89"
+        },
+        {
+          "role": "child",
+          "id": "app-resend/delivery/retries-on-events",
+          "digest": "38ef361b726a5065de51e5e0610af73221b78e2849e363255f8a3567c4abe23c"
+        },
+        {
+          "role": "child",
+          "id": "app-resend/delivery/sealed-again",
+          "digest": "5d5469ff96006af75c0646194aa7b03874e3991b8538ba1597de1f8564eec8b0"
+        },
+        {
+          "role": "child",
+          "id": "app-resend/delivery/suspension-does-not-count",
+          "digest": "46e0c5a7acfad62213f2a70c9488ad3b472813c547c848830306c64657ff90eb"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
