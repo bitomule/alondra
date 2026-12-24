@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cf5a74b4c9e80e20068c6aa277565e37",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "delivery-card/stack-cards/bottom-card-has-no-dependency",
+          "digest": "1949531b6ec6a45082d7bf7983e6bfc84633eec3c24c4d06a7576dccc6dfe000"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/stack-cards/depends-on-line",
+          "digest": "b2874633e16537c522ec98e791912415890a8e40b0918d8299482edf410d7310"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/stack-cards/merge-after-the-one-below",
+          "digest": "17e789c44118b02923d7723c86e4ab62bbe5cbf6e8d5eeb339215345ed00c19a"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/stack-cards/no-checks-line",
+          "digest": "61c8b1e3e71a7a662b25ca0010913eba6c185a1bced243fae5b8276fd841ddb5"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/stack-cards/queued-card-offers-no-second-merge",
+          "digest": "0d83b0d005b7e2522c8926ac0e16f670a58aa74a79e2d3cb860b588b3e41d265"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/stack-cards/queued-line",
+          "digest": "07c520eed64aa440dae0df7be0727955d9eafe20539bd3f58061c66f301efc56"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/stack-cards/stack-cards-in-every-client",
+          "digest": "4496fb0e75015e86f35aef2cc9331efc284b29dfff15d54811efeaf7cb876510"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "50cedca8cb0d555d9568be7ae7a78eab473c0cf71fc8d22e2bcecd9ba1256da7"
+        }
+      ]
+    }
+  ]
+}

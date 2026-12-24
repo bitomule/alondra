@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7fd788a5e5be197fb84971a0da03955e",
+      "verdict": "met",
+      "evidence": [
+        "specs/delivery-card/captures/stack-1-iphone-es-light.png 62bc4cba57bea02c5383ee97357b5e38",
+        "specs/delivery-card/captures/stack-1-mac-es-light.png e0894b19c130263eb9d5e94d4bfa371b",
+        "specs/delivery-card/captures/stack-1-tui-es-light.png 9660e9d06f91b466a31e24434005823f",
+        "specs/delivery-card/captures/stack-2-iphone-es-light.png eb72427acb83c70a726c6dbee98f0d77",
+        "specs/delivery-card/captures/stack-2-mac-es-light.png 8e392e808d2496fddc09fab4c5304393",
+        "specs/delivery-card/captures/stack-2-tui-es-light.png 8298929865177deb9718b04ac8a92540",
+        "specs/delivery-card/captures/stack-3-iphone-es-light.png 933bf574041115abcee93113753f046f",
+        "specs/delivery-card/captures/stack-3-mac-es-light.png 3118904216848ddc86a1b3c7f5e124e8",
+        "specs/delivery-card/captures/stack-3-tui-es-light.png 5460c31ee9416c0a86dcaa22388be8c5"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "616239305be0cdb50fe6b6ed2878dd60"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/stack-1-iphone-es-light.png",
+          "digest": "62bc4cba57bea02c5383ee97357b5e38"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/stack-1-mac-es-light.png",
+          "digest": "e0894b19c130263eb9d5e94d4bfa371b"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/stack-1-tui-es-light.png",
+          "digest": "9660e9d06f91b466a31e24434005823f"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/stack-2-iphone-es-light.png",
+          "digest": "eb72427acb83c70a726c6dbee98f0d77"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/stack-2-mac-es-light.png",
+          "digest": "8e392e808d2496fddc09fab4c5304393"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/stack-2-tui-es-light.png",
+          "digest": "8298929865177deb9718b04ac8a92540"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/stack-3-iphone-es-light.png",
+          "digest": "933bf574041115abcee93113753f046f"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/stack-3-mac-es-light.png",
+          "digest": "3118904216848ddc86a1b3c7f5e124e8"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/stack-3-tui-es-light.png",
+          "digest": "5460c31ee9416c0a86dcaa22388be8c5"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "3b706ca01d9caf746bc1f5678f60b2cc"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
