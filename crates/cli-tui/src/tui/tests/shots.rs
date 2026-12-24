@@ -8,7 +8,7 @@ use alondra_domain_model::Refusal;
 use alondra_views::Lang as ViewLang;
 use ratatui::style::{Color, Modifier};
 
-const WIDTH: u16 = 120;
+pub(super) const WIDTH: u16 = 120;
 const HEIGHT: u16 = 34;
 /// Rows enough for a delivery of twenty-six scenarios down to its last line.
 const TALL: u16 = 62;
@@ -350,8 +350,8 @@ fn task_in_stages(lang: crate::i18n::Lang) -> App {
     app
 }
 
-const DARK: (&str, &str) = ("#16181d", "#d7dae0");
-const LIGHT: (&str, &str) = ("#fafafa", "#24292e");
+pub(super) const DARK: (&str, &str) = ("#16181d", "#d7dae0");
+pub(super) const LIGHT: (&str, &str) = ("#fafafa", "#24292e");
 
 fn page(app: &mut App) -> String {
     themed_page(app, DARK, HEIGHT)
@@ -363,7 +363,7 @@ fn light_page(app: &mut App) -> String {
     themed_page(app, LIGHT, HEIGHT)
 }
 
-fn themed_page(app: &mut App, theme: (&str, &str), height: u16) -> String {
+pub(super) fn themed_page(app: &mut App, theme: (&str, &str), height: u16) -> String {
     let backend = ratatui::backend::TestBackend::new(WIDTH, height);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     terminal.draw(|frame| draw::draw(frame, app)).unwrap();

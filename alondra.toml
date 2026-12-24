@@ -5,7 +5,7 @@ engine = "probata"
 enabled = true
 committed = true
 dir = "specs"
-ignore = ["Cargo.lock", "MODULE.bazel.lock", "THIRD_PARTY_NOTICES.md", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json", "crates/scenarios/cases/*/checkpoints/**", "crates/scenarios/cases/seconds.tsv", "docs/captures/**", "fixtures/views/cards/*.json", "apple/Testing/**/__Snapshots__/**", "fixtures/views/metrics/*.json", "apple/Testing/Samples/tasks-*.json", "fixtures/cli/audit-*.txt", "fixtures/push/activity.json"]
+ignore = ["Cargo.lock", "MODULE.bazel.lock", "THIRD_PARTY_NOTICES.md", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json", "crates/scenarios/cases/*/checkpoints/**", "crates/scenarios/cases/seconds.tsv", "docs/captures/**", "fixtures/views/cards/*.json", "fixtures/views/card-catalog/*.json", "apple/Testing/**/__Snapshots__/**", "fixtures/views/metrics/*.json", "apple/Testing/Samples/tasks-*.json", "fixtures/cli/audit-*.txt", "fixtures/push/activity.json"]
 
 [reference]
 enabled = true

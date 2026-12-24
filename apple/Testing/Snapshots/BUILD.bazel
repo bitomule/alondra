@@ -113,6 +113,7 @@ TRIAGE_SUITE = "TriageSnapshotTests"
             "Fixtures/triage-native-button-label.png",
             "//apple:iOS/Resources/Localizable.xcstrings",
             "//apple/Testing/Samples:all",
+            "//fixtures/views:card_catalog",
             "//fixtures/views:all",
             "//fixtures/views:cards",
             "//fixtures/views:delivery_captures",
