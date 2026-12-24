@@ -66,6 +66,7 @@ const LEVELS = { 'gemini-4-carbon': ['low', 'medium', 'high'], 'gemini-4-neon': 
 // measured; a test may take `accept-edits` out.
 const MODES = (env.ALONDRA_FAKE_AGY_MODES ?? 'default,accept-edits,plan').split(',');
 if (!MODES.includes('accept-edits')) inject('agy offers no `accept-edits` mode');
+if (!MODES.includes('plan')) inject('agy offers no `plan` mode');
 const configOptions = () => {
   if (state.model === 'fixture-model-extra') assume("agy offers a model whose thinking levels include one with the value `extra`.");
   return [

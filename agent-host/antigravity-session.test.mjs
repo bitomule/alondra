@@ -889,6 +889,18 @@ test('a session/set_config_option agy refuses fails the opening session', { time
   assert.equal(f.messages().some((message) => message.method === 'session/prompt'), false);
 });
 
+// spec: antigravity/host-opening/refused-option-fails-opening [unit]
+// spec: antigravity/conformance/fake-agy-only-does-what-agy-does [unit]
+test('a session/set_mode agy refuses fails the opening session', { timeout: 30000 }, async (t) => {
+  // assumption: agy refuses `session/set_mode` for a mode it does not offer with -32602.
+  const f = fixture(t, { settings: { initial_mode: 'plan' }, env: { ALONDRA_FAKE_AGY_MODES: 'default,accept-edits' } });
+  await assert.rejects(f.session.offer(input(3), 'Never sent'), notOffered('native_initialization_failed'));
+  await f.session.finished;
+  assert.equal(f.session.failure, 'native_initialization_failed');
+  assert.deepEqual(f.messages().filter((message) => message.method === 'session/set_mode').map((message) => message.params.modeId), ['plan']);
+  assert.equal(f.messages().some((message) => message.method === 'session/prompt'), false);
+});
+
 // A silent agy writes nothing after the message, so no write may be lost. macOS watches a folder
 // through FSEvents, which starts after watch() returns and drops a write made meanwhile; a file is
 // watched with kqueue, registered at the loop's next poll, so the check after it sees what came first.
