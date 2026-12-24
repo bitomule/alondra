@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c24de42e22b91b6d033159ba27c5bb8a",
+      "fingerprint": "de8010e020f1ee33ce06e1f169bd1b20",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "f1c89ef4a7b4bbfa19b01c9c2e150b16"
+          "digest": "80bca5afddb49b8c3e789f092b395eee"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "6ebfc53df6616268ea60b079355275ec"
+          "digest": "93e144e0edafe020f7462ee4684839b2"
         },
         {
           "role": "implementation",
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "a6acbed4437334ff7ed03cc6e20b22a8"
+          "digest": "60bd01caf5b2152d638c4a415db63afc"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/worktrees.rs",
-          "digest": "f229df632a480a12cb38a2c5fbdf4e50"
+          "digest": "03e74f0c9cbfc5f918a7ddbc80a9cf4f"
         },
         {
           "role": "implementation",
@@ -144,7 +144,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/worktree.rs",
-          "digest": "4ee3c5e794639d4239465c7822456770"
+          "digest": "d585c5b797a9e5a2ca4b4230cd2f07b5"
         },
         {
           "role": "implementation",
@@ -154,12 +154,12 @@
         {
           "role": "implementation",
           "id": "docs/architecture/worktrees.md",
-          "digest": "6de259c37d6abba1ee57eb02082901b7"
+          "digest": "2e6cf33fd0e030ca3fcedd0ffddc6435"
         },
         {
           "role": "implementation",
           "id": "tools/sandbox/src/journey/sdk/workers.rs",
-          "digest": "bfbd5049d70e62f023903a083bd9abbf"
+          "digest": "599f2c9879e8ad0d85b7600a26e7125d"
         },
         {
           "role": "meaning",
@@ -182,6 +182,11 @@
           "digest": "35e80648c9ac2d10752c31342e6c5980"
         }
       ]
+    },
+    {
+      "fingerprint": "c24de42e22b91b6d033159ba27c5bb8a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b8e2fc64e41ba89ef7b1dde1930505f8",
@@ -490,11 +495,6 @@
     },
     {
       "fingerprint": "360d503145bb05fa437d129790ecd691",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ce2ce5831a78c292304292180af3e6b6",
       "verdict": "met",
       "evidence": []
     }
