@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "11e0fba7f7b1e67418dbdc9e64dc739f",
+      "fingerprint": "91d71defa02fdefcafb39df4d364db00",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/client_routes/tests.rs",
+          "digest": "4b8c74b52891f4b4021ce0f688f93803"
         },
         {
           "role": "implementation",
@@ -1379,7 +1384,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/requested_changes_tests.rs",
-          "digest": "403587092d0687197739cd4e95141aa6"
+          "digest": "e5599c2738d7446a3e78b79c242a34e9"
         },
         {
           "role": "runner-input",
@@ -1539,7 +1544,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "77d661214a01dc2840940eee872907a2"
+          "digest": "22ea4f9d080af6bb28b61ae32a89af64"
         },
         {
           "role": "runner-input",
@@ -3014,7 +3019,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/spec_requests_tests.rs",
-          "digest": "8b1287c3f3ed1c9cd75adba9f0e8abf0"
+          "digest": "5f94874fa7a7429ce5510578fd5b7db5"
         },
         {
           "role": "runner-input",
@@ -3197,6 +3202,11 @@
           "digest": "1e63e34c4dad55d22796bb5029a39db6"
         }
       ]
+    },
+    {
+      "fingerprint": "11e0fba7f7b1e67418dbdc9e64dc739f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "690d92cfb2a3408768b738ee1966191f",
@@ -3505,11 +3515,6 @@
     },
     {
       "fingerprint": "34e2d8d63bf3073a623f30736ea20ffd",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "bb037cea9c29f66fecd2d856ad593ce3",
       "verdict": "met",
       "evidence": []
     }
