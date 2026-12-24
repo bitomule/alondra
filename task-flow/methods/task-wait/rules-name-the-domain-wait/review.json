@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ae26049d07145ff052dfdb380ef77419",
+      "fingerprint": "d67b130a5a4f8d53a623c3cd8856d8e3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,12 +54,12 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "5b8c3ee008b8a7d67e0397176d345e12"
+          "digest": "72b8e16df11b2f4d65ad12e08c9d75f4"
         },
         {
           "role": "code",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "f5c088e88712030aeeb180d30308e426"
+          "digest": "36f64d6e1a6fd2d48eccbe4b8a9a799c"
         },
         {
           "role": "code",
@@ -69,7 +69,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/read_index.rs",
-          "digest": "3fae3f222e1701a3a3ebbb75319e4e74"
+          "digest": "cad8ca8256e336de6c20c59a91e64866"
         },
         {
           "role": "code",
@@ -109,7 +109,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/delivery_guard_tests.rs",
-          "digest": "ce3bbdfe6b6aff464c6ab8866350e287"
+          "digest": "d142bd8f045f46fd3ccd5ef33296487e"
         },
         {
           "role": "code",
@@ -224,7 +224,7 @@
         {
           "role": "code",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
-          "digest": "6c43ae41d5eccce4ee5e50f7e4b9a1a2"
+          "digest": "11bf31da4368add5df385b785d02c19b"
         },
         {
           "role": "code",
@@ -377,6 +377,16 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "9713361ecb81153e1bf1648f283ea920",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
+      "fingerprint": "ae26049d07145ff052dfdb380ef77419",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "30bee1063bf409caa887e4fa4961dcf6",
@@ -689,17 +699,6 @@
     },
     {
       "fingerprint": "660142000a4c9f23e9f7fc9dbc86f16b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "f0c6516abe33948cefa4f05ef68d49fe",
-      "verdict": "met",
-      "evidence": [],
-      "model": "claude-sonnet"
-    },
-    {
-      "fingerprint": "f1e8a0c5418c54c1933940741ccdfeb4",
       "verdict": "met",
       "evidence": []
     }

@@ -2,21 +2,22 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e25b5d27038e0846ec89d6282bd5d33c",
-      "verdict": "unmet",
+      "fingerprint": "5351173d3bc310992b0b60884227452d",
+      "verdict": "met",
       "evidence": [
-        "docs/captures/models-and-prices/ios-en-dark.png 06d0dc3abed0b3c793e5ee807dc9694e",
-        "docs/captures/models-and-prices/ios-en-light.png 1d3a32d76bd1f2d2996f261c423794d4",
-        "docs/captures/models-and-prices/ios-es-light.png 85daa78e7b8fcc3abb26c58e05943c17",
+        "docs/captures/models-and-prices/ios-en-dark.png ee01f24ad69ce77cb4060f23278430a8",
+        "docs/captures/models-and-prices/ios-en-light.png 1df15cb5b9867fb6b64683787d017d43",
+        "docs/captures/models-and-prices/ios-es-dark.png 4f0b16546c85760f0ccc616f80305f99",
+        "docs/captures/models-and-prices/ios-es-light.png 1e0c3751dafe9faa737ecacdc3bd3518",
         "docs/captures/models-and-prices/ios-estimated-cost-en.png 1e61913a8d01c021e653844b73194cf5",
         "docs/captures/models-and-prices/ios-estimated-cost-es.png f46df88cb75494ce6e4fb45d5911b7f0",
         "docs/captures/models-and-prices/mac-en-dark.png 626681bd715c654fccd83b2193029b9a",
         "docs/captures/models-and-prices/mac-en-light.png ac3bac09cb893c718f376a9e84c7a8ed",
         "docs/captures/models-and-prices/mac-es-dark.png d45a28a65f41cefff1d38e6856e81948",
         "docs/captures/models-and-prices/mac-es-light.png 69daf00473b8b4ff4c2dc52fe0583208",
-        "docs/captures/models-and-prices/tui-invented-model-before-en.png 11af1a48a2e77d05e08da1e04f8b73c9",
-        "docs/captures/models-and-prices/tui-invented-model-en.png 93c3fe0c5c09491b94548d3d35f483d4",
-        "docs/captures/models-and-prices/tui-invented-model-es.png 34e57927c1bdb8a729417dc2041d1b1d",
+        "docs/captures/models-and-prices/tui-invented-model-before-en.png 4ddf34852a18ce2eb90908287c3ab0b6",
+        "docs/captures/models-and-prices/tui-invented-model-en.png 3cbf331771806cf796277076e475da81",
+        "docs/captures/models-and-prices/tui-invented-model-es.png 790ac0770ccca4ebb3fa0b48c155f759",
         "docs/captures/models-and-prices/tui-no-network-en.png f09af3b11778b774b6023fd250ad6afe"
       ],
       "inputs": [
@@ -28,17 +29,22 @@
         {
           "role": "evidence",
           "id": "docs/captures/models-and-prices/ios-en-dark.png",
-          "digest": "06d0dc3abed0b3c793e5ee807dc9694e"
+          "digest": "ee01f24ad69ce77cb4060f23278430a8"
         },
         {
           "role": "evidence",
           "id": "docs/captures/models-and-prices/ios-en-light.png",
-          "digest": "1d3a32d76bd1f2d2996f261c423794d4"
+          "digest": "1df15cb5b9867fb6b64683787d017d43"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/models-and-prices/ios-es-dark.png",
+          "digest": "4f0b16546c85760f0ccc616f80305f99"
         },
         {
           "role": "evidence",
           "id": "docs/captures/models-and-prices/ios-es-light.png",
-          "digest": "85daa78e7b8fcc3abb26c58e05943c17"
+          "digest": "1e0c3751dafe9faa737ecacdc3bd3518"
         },
         {
           "role": "evidence",
@@ -73,17 +79,17 @@
         {
           "role": "evidence",
           "id": "docs/captures/models-and-prices/tui-invented-model-before-en.png",
-          "digest": "11af1a48a2e77d05e08da1e04f8b73c9"
+          "digest": "4ddf34852a18ce2eb90908287c3ab0b6"
         },
         {
           "role": "evidence",
           "id": "docs/captures/models-and-prices/tui-invented-model-en.png",
-          "digest": "93c3fe0c5c09491b94548d3d35f483d4"
+          "digest": "3cbf331771806cf796277076e475da81"
         },
         {
           "role": "evidence",
           "id": "docs/captures/models-and-prices/tui-invented-model-es.png",
-          "digest": "34e57927c1bdb8a729417dc2041d1b1d"
+          "digest": "790ac0770ccca4ebb3fa0b48c155f759"
         },
         {
           "role": "evidence",
@@ -100,6 +106,25 @@
           "id": "look",
           "digest": "86b979895a4a9d2a26788ffb069ff845"
         }
+      ]
+    },
+    {
+      "fingerprint": "e25b5d27038e0846ec89d6282bd5d33c",
+      "verdict": "unmet",
+      "evidence": [
+        "docs/captures/models-and-prices/ios-en-dark.png 06d0dc3abed0b3c793e5ee807dc9694e",
+        "docs/captures/models-and-prices/ios-en-light.png 1d3a32d76bd1f2d2996f261c423794d4",
+        "docs/captures/models-and-prices/ios-es-light.png 85daa78e7b8fcc3abb26c58e05943c17",
+        "docs/captures/models-and-prices/ios-estimated-cost-en.png 1e61913a8d01c021e653844b73194cf5",
+        "docs/captures/models-and-prices/ios-estimated-cost-es.png f46df88cb75494ce6e4fb45d5911b7f0",
+        "docs/captures/models-and-prices/mac-en-dark.png 626681bd715c654fccd83b2193029b9a",
+        "docs/captures/models-and-prices/mac-en-light.png ac3bac09cb893c718f376a9e84c7a8ed",
+        "docs/captures/models-and-prices/mac-es-dark.png d45a28a65f41cefff1d38e6856e81948",
+        "docs/captures/models-and-prices/mac-es-light.png 69daf00473b8b4ff4c2dc52fe0583208",
+        "docs/captures/models-and-prices/tui-invented-model-before-en.png 11af1a48a2e77d05e08da1e04f8b73c9",
+        "docs/captures/models-and-prices/tui-invented-model-en.png 93c3fe0c5c09491b94548d3d35f483d4",
+        "docs/captures/models-and-prices/tui-invented-model-es.png 34e57927c1bdb8a729417dc2041d1b1d",
+        "docs/captures/models-and-prices/tui-no-network-en.png f09af3b11778b774b6023fd250ad6afe"
       ]
     }
   ]
