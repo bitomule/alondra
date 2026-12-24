@@ -3077,6 +3077,12 @@ name = "AT_DESK_FOR_MS"
 where = "crates/daemon-server/src/domain_delivery.rs"
 decides = "pace"
 [[timer]]
+name = "PUSH_LIFETIME"
+where = "crates/daemon-server/src/domain_delivery.rs"
+decides = "state"
+machine = "M-STORE-1"
+triggers = "a push the relay keeps answering `apns_retry_later` to is discarded when its next retry would fall past this lifetime (M-STORE-1)"
+[[timer]]
 name = "RETRY_BACKOFF"
 where = "crates/daemon-server/src/domain_delivery.rs"
 decides = "pace"
@@ -5092,6 +5098,9 @@ truth = ["sqlite:domain_outbox", "sqlite:delivery_attempts", "sqlite:domain_mess
 | uncertain | `resolve_uncertain[_authenticated]` [same version] | retryable / discarded | v+1, `explicit_user_reconciliation`; the authenticated variant stores `local_command_results` |
 | dispatching/uncertain (batch) | `settle_orchestrator_batch` | handed/discarded/retryable | all attempts of the batch |
 
+- **Push the relay could not hand to Apple** (`apns_retry_later`, nothing accepted by any device): `retryable`,
+  retried after 30 s, 2 min and 5 min; past `PUSH_LIFETIME` → `discarded` (`apns_retry_exhausted`). A partial or
+  unknown answer stays `uncertain`, so it is never sent twice.
 - **Rejected**: `finish_message` with a different version/state returns `Ok(false)`; the user worker turns that into
   an error (`crates/daemon-server/src/domain_delivery.rs::deliver_from_runtime`, `ensure!`) that takes down the worker and the daemon
   (`crates/alondrad/src/lib.rs::supervise_workers`). `resolve_uncertain_authenticated` returns a typed `delivery_uncertain`.
