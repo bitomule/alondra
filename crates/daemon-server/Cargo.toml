@@ -27,7 +27,7 @@ portmapper = "0.19.3"
 netwatch = "0.19.3"
 libc.workspace = true
 notify.workspace = true
-probata = { git = "https://github.com/bitomule/probata", rev = "9d6febe043bbbd79d468f4855abd53374ca13e82", default-features = false }
+probata = { git = "https://github.com/bitomule/probata", rev = "9869b49cf9eb0fe2c93c490d7583bda9486899b9", default-features = false }
 p256 = { version = "0.14.0", features = ["ecdsa", "pem", "pkcs8"] }
 ring = "0.17.14"
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2", "json"] }
