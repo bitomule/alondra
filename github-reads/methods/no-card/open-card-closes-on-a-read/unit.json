@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "442f4830047472fb67365f86ef9e130a",
+      "fingerprint": "417023c70f34e733d9017fd038eef876",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
-          "digest": "5f05cdb464a1e183c1c328dc01ce9805"
+          "digest": "b6a79a52360105b547080d944c2468cd"
         },
         {
           "role": "implementation",
@@ -29,12 +29,12 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "200e4b2f5b429218ea2ade0210cd352c"
+          "digest": "5203b0c5a0e95185b9ebb6869c04c7a6"
         },
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/shots.rs",
-          "digest": "e426e825cadc99171067fa26045dab8d"
+          "digest": "41b9aa60d22bd6b2975169f2ba4cedd4"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/domain_merges/tests.rs",
-          "digest": "93d32d5fb893acab6d3342ea223a94be"
+          "digest": "eb72180b79608a3c4ec2fd4055404626"
         },
         {
           "role": "implementation",
@@ -217,6 +217,11 @@
           "digest": "ea3d3be88d721869c4cd87ce448c1a5e"
         }
       ]
+    },
+    {
+      "fingerprint": "442f4830047472fb67365f86ef9e130a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cc77f32d005ab35cda0ed7c0873c21f8",
@@ -525,11 +530,6 @@
     },
     {
       "fingerprint": "e70a805cedd7b4feb63b1a4de9963a2e",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "cfc0852bef6d9fa8bf6f79d43be0bc82",
       "verdict": "met",
       "evidence": []
     }

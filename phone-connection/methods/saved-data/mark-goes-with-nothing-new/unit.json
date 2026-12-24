@@ -1,0 +1,222 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a549aa5afedbe5bb596bb048ea058b97",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Contract/Sources/ConnectionState.swift",
+          "digest": "9c9cdfc507a592f14c6b7e708bdc4203"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Account/Sources/Connection/Connection.swift",
+          "digest": "f96808fe295fb6aac0236f7538345f4b"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Feed/ProcessFixtures/ActionJournalProcessClient.swift",
+          "digest": "ac6263d492f02467ec64d58b9bd638ce"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Feed/Sources/FeedSession.swift",
+          "digest": "a395004bba08b3290b72936988bc3116"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Feed/Sources/ViewObservation.swift",
+          "digest": "fb3b05868fe5dec5a8498008907cb4e1"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Iroh/ProcessTests/UDPGate.swift",
+          "digest": "8edb224e26662137d9390a6e6bb71a6c"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Iroh/Sources/IrohEndpointDialer.swift",
+          "digest": "b8ed8748b0589e5b05a580ec046a864a"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Iroh/IrohCarrier.swift",
+          "digest": "78105749d2dd3c83749b87e6f9cda428"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Sources/Iroh/IrohLink.swift",
+          "digest": "eb8def4b225bbaaccc515ff1ddec1d0e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Tests/DirectSessionTests.swift",
+          "digest": "810cd3fb31b99919c8e0c9275741bc9d"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Data/Transport/Tests/IrohHandoverTests.swift",
+          "digest": "7dc78291b863705be488b61f396af61d"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Connection/ConnectionIndicators.swift",
+          "digest": "b887dc82fd84b1f06d35ec01ac91d750"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Connection/SavedDataLabel.swift",
+          "digest": "781efdcbddda1b183f7c063b83bca7b4"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/NewRequest/NewRequestFeature.swift",
+          "digest": "8857039eda6e8834b832fc703c8a525c"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Shared/Optimistic.swift",
+          "digest": "30242ec9dc358e789e17401f599aed9e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Shared/ScreenDelegate.swift",
+          "digest": "53857188ed86a45641b0cb3c09f66348"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Triage/TriageFeature.swift",
+          "digest": "95b8f8cb1a577c997acd4b29ad418a73"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Workspace/AppFeature.swift",
+          "digest": "ad353806ffdb5771e2e0a93dd37a04ee"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Workspace/MacAppFeature.swift",
+          "digest": "921d94bb4a54e633e008f58cdf177a82"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
+          "digest": "3ded5de061f22929660dba15e57738f0"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Tests/NewRequest/NewRequestFeatureTests.swift",
+          "digest": "90e9df223a4a211a6b9eb1aacce23c46"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Tests/Shared/ConnectionRecoveryTests.swift",
+          "digest": "53329c03c9083bcdb1a81bd469119125"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Tests/TaskDetail/TaskDetailTests.swift",
+          "digest": "c8ee501abbd666f40af7cabd2a62dc17"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Tests/Tasks/TasksFeatureTests.swift",
+          "digest": "22896b35f13a6160a296d5ee89f5fc92"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Tests/Triage/TriageFeatureTests.swift",
+          "digest": "e5cfe86bfa75b56b90fb010f565b8faa"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Tests/Workspace/SpecEditingScreenTests.swift",
+          "digest": "2382cbd3113b581d065665e483f905ba"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Support/ScreenSnapshotSupport.swift",
+          "digest": "bd2c9c2039175ec0d6a6b13675091f83"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/CardDetail/CardDetailView.swift",
+          "digest": "d0f232788d311d2216e342d462287684"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/PRReview/PRReviewView.swift",
+          "digest": "8782c62baf73e3367c5fa548d9c82aea"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Shared/SavedDataLook.swift",
+          "digest": "98a0216d1b506d416f21f1714857a2e2"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Tasks/TasksView.swift",
+          "digest": "e9a7b164e656459aa1ae718c8dbdc862"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Triage/Card/CardBody.swift",
+          "digest": "f94b8c883d4d3eb7dcf29259ff1cbe3f"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Triage/StackedCardShape.swift",
+          "digest": "e3b31285793a0166245ccf851f6a7483"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Triage/TriageCard.swift",
+          "digest": "4a3f05731359cbf384bc3a48f5b669b7"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
+          "digest": "b6a79a52360105b547080d944c2468cd"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/ViewsShipping/AppScene.swift",
+          "digest": "3d890c0f53fa948dcd1e73703f28d96e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/ViewsShipping/MacLocalNotices.swift",
+          "digest": "f918721846504fc8f818f767c8268f07"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "f2be53fdbe9fdad7948e5c2006838ab0"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "apple/Data/Feed/Tests/FeedCatchUpTests.swift",
+          "digest": "4a0b5e1c8e1a350dd8df764b56ce6d73"
+        },
+        {
+          "role": "test",
+          "id": "apple/Features/Tests/Workspace/AppFeatureTests.swift",
+          "digest": "042baff82266c3fbe0be0b8a33bdee9f"
+        }
+      ]
+    }
+  ]
+}
