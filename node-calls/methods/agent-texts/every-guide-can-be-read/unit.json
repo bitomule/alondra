@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "329d79f2aef2f6675e80eef13705bc9e",
+      "fingerprint": "07d87b2658be81bff2f2d5e7974d6bce",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel-api/src/launches.rs",
-          "digest": "a4c67c660492a19c85ba305219e14d61"
+          "digest": "86189e3137184b833030e5dade7f0b8d"
         },
         {
           "role": "implementation",
@@ -52,6 +52,11 @@
           "digest": "ab05c61099f27a45931809684afe8a72"
         }
       ]
+    },
+    {
+      "fingerprint": "329d79f2aef2f6675e80eef13705bc9e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4d442eda00bffe3b2c6a882e089fc2d9",

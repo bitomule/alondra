@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "919e86005127e1ce55120c5766a02029",
+      "fingerprint": "a13dcddbcd1dff975358020add27f3e4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/tests.rs",
-          "digest": "ce1ffccc1f4e4081f85f83e6c37477bb"
+          "digest": "e8ed50a6c7f624bea322643ee0430842"
         },
         {
           "role": "implementation",
@@ -49,12 +49,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -67,6 +67,11 @@
           "digest": "cd6278232975ec26229da0dd7ca025be"
         }
       ]
+    },
+    {
+      "fingerprint": "919e86005127e1ce55120c5766a02029",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3c2347b1a97dd7c474b34288f6b88080",

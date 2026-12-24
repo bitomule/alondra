@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1bd1f7394090b7a23a1fe9bdfb3f95bb",
+      "fingerprint": "928c20e55fdd3ea2d71064a6dd5584dd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "bb3203c06a2ed9322b29b1f7cc4f23fe"
+          "digest": "aa2ce537cba18481a3aefa30f3148145"
         },
         {
           "role": "implementation",
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "297e5bbb29f27259f1bb8e1e43f11f17"
+          "digest": "b1eb090eb915cf4583b5c26594f8ba3b"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/worktree_close_tests.rs",
-          "digest": "bad4b7f458145fe604ca383811f248e9"
+          "digest": "19361fd424b88859a963f2dc2234e94c"
         },
         {
           "role": "implementation",
@@ -74,12 +74,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/task_worktrees.rs",
-          "digest": "69b5fdb9c93cf1673c6d07a2ac9e417f"
+          "digest": "3f5d14f11897543fb5a0bb2b251daa1e"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/worktrees.rs",
-          "digest": "d18bbe3b4f513e849b8dc368e51e11e4"
+          "digest": "ec17ea804dbc2f2032b00f29d902bfa9"
         },
         {
           "role": "implementation",
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-worktrees/src/ended_worktrees.rs",
-          "digest": "e6c81fbc944cfd7ce865c27156c9f075"
+          "digest": "f7f195ca31485f254d730440f97eab88"
         },
         {
           "role": "implementation",
@@ -104,17 +104,17 @@
         {
           "role": "implementation",
           "id": "crates/engine-worktrees/src/idle_worktrees.rs",
-          "digest": "a11055016de5a4d3f9afa14209cb576a"
+          "digest": "ff0f95398dab2a26561f1fdfd64476a6"
         },
         {
           "role": "implementation",
           "id": "crates/engine-worktrees/src/lib.rs",
-          "digest": "e19e243a8cf9448b82d01812922539bc"
+          "digest": "d598180c34465c4f1fc591cd5ab7ac4f"
         },
         {
           "role": "implementation",
           "id": "crates/engine-worktrees/src/port.rs",
-          "digest": "4cd934173803bb076d947e7094c63d83"
+          "digest": "af43faab9b2632b43600085d3950c7a7"
         },
         {
           "role": "implementation",
@@ -154,7 +154,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/worktree.rs",
-          "digest": "808b062b8add034d4142561418cafa23"
+          "digest": "d054b94e5746482090a3505b005ac6b1"
         },
         {
           "role": "implementation",
@@ -164,7 +164,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/worktrees.md",
-          "digest": "33ca86d8ec8fe1947d688709c3bef9cc"
+          "digest": "2e6cf33fd0e030ca3fcedd0ffddc6435"
         },
         {
           "role": "implementation",
@@ -179,19 +179,24 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
           "id": "crates/engine-sdk/src/spec_writes_tests.rs",
-          "digest": "22289ba1c2292601040e44f89a20f527"
+          "digest": "9f0813a3d9604800213357eba0d423c9"
         }
       ]
+    },
+    {
+      "fingerprint": "1bd1f7394090b7a23a1fe9bdfb3f95bb",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

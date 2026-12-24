@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "51bb1ea036955633bbac29375b1e0341",
+      "fingerprint": "fb22ae0bbbd4b7fc3622bf919798416d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,17 +24,22 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/crash_report.rs",
-          "digest": "8801690278987614fbc3213f887cc887"
+          "digest": "27c86e86a84a142d6f2ef179578691ff"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/host_outcome.rs",
+          "digest": "e5220b44521834753eaf13c7d693b466"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/read_index.rs",
-          "digest": "3f2658eac94c105f742630c83a28994f"
+          "digest": "cad8ca8256e336de6c20c59a91e64866"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/session_recovery.rs",
-          "digest": "e76565f9e8fa6440320f80c570dc512d"
+          "digest": "85a8ff7d73b4cb168c1d08b919fd47d9"
         },
         {
           "role": "implementation",
@@ -53,6 +58,16 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-kernel-api/src/launches.rs",
+          "digest": "86189e3137184b833030e5dade7f0b8d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/orchestrator_inbox.rs",
+          "digest": "3de77466708765eb95f0ea58a04de09f"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-ports/src/agent_host.rs",
           "digest": "a786271e073fb8c73f33f7ba797e4cf5"
         },
@@ -63,18 +78,38 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-sdk/src/account_move/tests.rs",
+          "digest": "72820f40d4e7e4410ac23b2ffcfa9fee"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "9fa92bd6844ce63707a165d42868d0a6"
+          "digest": "b348536163ae69257a24bdf27bc735dd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/journal_damage_tests.rs",
+          "digest": "a76a15e15a6ff30cd250f27b2de39423"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "7ebfb56c006928a6fb18b9eb1c4bb45d"
+          "digest": "f78280d97ee72c862f0052184ef559bc"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_refresh.rs",
-          "digest": "9cd2ad113706ae5d0073c923d60a609f"
+          "digest": "9f754cd5f8b12dfdb023cf72271c72b5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/stage_host_failure_tests.rs",
+          "digest": "f161228b4715db3de1349634b9c05bcc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-claude/model/fake_claude_host.rs",
+          "digest": "8bd6ad2b197cdacb37b7b04fa37d3cef"
         },
         {
           "role": "implementation",
@@ -84,7 +119,12 @@
         {
           "role": "implementation",
           "id": "crates/provider-host/src/adapter.rs",
-          "digest": "04dba328abe162ee8b9aedd2efd052af"
+          "digest": "bbfcaef300a8a59f660148f1e5ad5d8f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-host/src/agent.rs",
+          "digest": "e03151468e6367ae36bac617e9d666fc"
         },
         {
           "role": "implementation",
@@ -93,8 +133,33 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/cases/host-exits-cleanly-without-its-session/scenario.toml",
+          "digest": "26e2b06a2fc1c54edb88ce274563979e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/message-to-a-task-whose-inherited-folder-was-deleted/scenario.toml",
+          "digest": "d73d3f4a1fb176fd7e37d21b83b920c4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/restart-loses-a-host-and-a-retake-brings-it-back/scenario.toml",
+          "digest": "08a1bdaedb5278a7842c04bafd28a233"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/journal.rs",
+          "digest": "4308b983ef7aa03c832bdad3e51fb94a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/provider_transition.rs",
+          "digest": "8258cb4b1bbc153b2cbb7031850ab62b"
+        },
+        {
+          "role": "implementation",
           "id": "crates/views/src/tasks.rs",
-          "digest": "a909acc409b3f83d9a5111ac05f07187"
+          "digest": "3beb7a51d11c0623c8f65b5090be8a86"
         },
         {
           "role": "implementation",
@@ -104,7 +169,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "a92badd69cf83fd1faa382a60feeb9ee"
+          "digest": "082575ac2b8567175f24c7d814258f16"
         },
         {
           "role": "method",
@@ -119,24 +184,29 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/session_recovery_tests.rs",
-          "digest": "946c8b9b317b1a73601df50e63d5fed7"
+          "digest": "aee4dfad749b40767cc77cc3cb4fd8ef"
         },
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
-          "digest": "42d835aafafe23d5d45131a561e0eefb"
+          "digest": "c37ab854308f274306ffdbb94ab9d9eb"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/session-recovery-new-session-never-starts/scenario.toml",
-          "digest": "fc0dd18cfc9555e0f393bd9985890636"
+          "digest": "11f9092e23f02b4e10b64c12cf3c49f2"
         },
         {
           "role": "test",
           "id": "crates/views/src/session_recovery_language_tests.rs",
-          "digest": "d181bccd5033acd50cdb34d5dd5789b2"
+          "digest": "fb711ff426f03b29f1c6cb3a1677d8b5"
         }
       ]
+    },
+    {
+      "fingerprint": "51bb1ea036955633bbac29375b1e0341",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "06c199fa0be16a809786472d27819b0b",
