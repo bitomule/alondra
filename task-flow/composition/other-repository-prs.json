@@ -2,76 +2,81 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f8c13ba306196ae6a1f78fc29ab1d286",
+      "fingerprint": "728e18ade52536b812d0be4f1fcbb30e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/approved-specs-only-in-own-repository",
-          "digest": "5c510708c243733f3eb979d9f0016b35ec2bb04d6960b23158acc07dec67b61a"
+          "digest": "e2e282e51844b4b1d2a98ce25ac5e8cb455682eb7c0ef00759889d994df6eb52"
         },
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/blocked-train-is-delivered",
-          "digest": "ddab2a7a6e95a2bef87806e83dcef2eee7f9d0453f74189f359773739e783dfd"
+          "digest": "8a4678df304380c297286f6478b47d687e7ee39ab52f777b6b2de76b81acef46"
         },
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/closed-pull-request-worktree-not-read",
-          "digest": "a226d4d0cad61812ca2ed1be8c0c614a70d29eef0817bce86612935d921ed937"
+          "digest": "2a587072a18705a392b5c726c0ca4709e6ad3b6478fab96163bc90bb8ea76fb1"
         },
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/named-worktree-refused",
-          "digest": "7f14059651169497900943c31a8f1fa4f9b473d2a7d1c31919fa66f227c4720f"
+          "digest": "36d75777a59d038c0fa927e5fd2ceac1ae00fef3597247ae183019d6377b5c13"
         },
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/no-worktree-of-that-repository",
-          "digest": "a835cf27e191c44476bb4e81c289d4616481f53b26baf42a6c3b86633e620c1f"
+          "digest": "0c3870d4fc4ece2410b504aed1dbfad9b4837bd9270f18fc2c477e39714ee9b7"
         },
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/other-repository-with-specs-judgment-owed",
-          "digest": "d5eb69f21435d9f1fa73ca137595103c0442b7ade09208add0a823cba749e447"
+          "digest": "96bcbbacb714d6866a7d9f081eb26243a78d58cbb2605bd524eba963ae6aaa5e"
         },
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/other-repository-with-specs-not-passed",
-          "digest": "f41e6a2301e73ba10bcebacbbf31c7ed69063d205725abf4e406b427c912713f"
+          "digest": "0c7c0b44d9ccb7dbb5e2cf7a6326c56dbf41f42bce36c9f6d139ec2a0aff1b68"
         },
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/other-repository-with-specs-passes",
-          "digest": "260fa07dca74a493e9231c11cfa0333aa8175de2c692c3122310a15a1852d7a8"
+          "digest": "c5354a4682335e5ae59b4d8d8bbdbd55c9d0ca971f7faad30d17f27e9f89a10c"
         },
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/own-repository-unchanged",
-          "digest": "ae0e656e88a41797f12e994a869e577fafc986cc42946529875c1238f95d6232"
+          "digest": "b54721b587f7a5e93ccde6c55e063a55ca87c4bd536836605b82fe026bce5c3b"
         },
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/refusal-names-the-owner",
-          "digest": "03707484b5f9a1744a1bbf7c3dafecfe411146bdcce4fd28e24e4b36435166d3"
+          "digest": "b4bdc5d1b9124b382b079b70599f25420a7031ed4781c71892883928aaf94114"
         },
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/worktree-named-at-registration",
-          "digest": "9f1e238a38fc8a4aefc59c0b9344d9a8fe9365f3bf485b0589fd317f97ecae9a"
+          "digest": "397667f939340ee90d1ea730e4ca80fb243360abe3c2c0e4ed8a0c6c52b1ae2a"
         },
         {
           "role": "child",
           "id": "task-flow/other-repository-prs/worktree-named-at-registration-2",
-          "digest": "8f4904c252abba9d7590b33852eb34825cb57850a953f11e7cfcf46b74ef7e44"
+          "digest": "a253d801bf8ad5a126a77b0d1ab230f7ced2c7581615eaacd7fdb91896af2283"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "a12f90cef514ab9ae457a3a14326a19dada9d1eba824a82ceca39e9c5b24886c"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "f8c13ba306196ae6a1f78fc29ab1d286",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     },
     {
