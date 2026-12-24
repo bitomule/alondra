@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bce634db3daacd3a5506e13d62232957",
-      "verdict": "unmet",
+      "fingerprint": "67f5db944d7a038bec10e86cb23d9d4a",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "agent-host/antigravity-session.test.mjs",
-          "digest": "92cbda138a4c4a4c3a5f443c3f7416fc"
+          "digest": "e4c2250fa7ec2e7e90cbf7b7bf16ae15"
         }
       ]
+    },
+    {
+      "fingerprint": "bce634db3daacd3a5506e13d62232957",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "34a0aa573829a0369eee563ea7f2479f",
@@ -405,11 +410,6 @@
     },
     {
       "fingerprint": "5e76580f468d70e9e1fb932788fb813d",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "d539bbaf56c7f2997e5d52ec0c5cc376",
       "verdict": "met",
       "evidence": []
     }
