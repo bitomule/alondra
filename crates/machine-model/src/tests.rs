@@ -350,7 +350,7 @@ fn slot_disagrees(machine: &Machine, state: &DomainState, index: &ReadIndex) -> 
         let counts = counted.contains(&task.id);
         let commands = task.command_runs.iter().any(|run| run.running() > 0);
         let host = machine.world.hosts.contains_key(&task.id);
-        let owed = task.slot.host().is_none() || state.obligation_of(&task.id).is_some_and(|obligation| obligation.party == Party::Alondra);
+        let owed = state.obligation_of(&task.id).is_some_and(|obligation| obligation.party == Party::Alondra);
         if counts && !task.owns_slot() {
             return Some(format!("{} counts as working and owns no slot", task.id));
         }
