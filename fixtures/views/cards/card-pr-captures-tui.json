@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:pr-1",
   "client": "tui",
-  "version": "v8e1dae8d92e30a02",
+  "version": "v7f5cd8c3c3b90f00",
   "cursor": "cursor-1",
   "title": "What changes for you",
   "status": {
@@ -221,6 +221,11 @@
       "title": "Context",
       "collapsed": false,
       "items": [
+        {
+          "type": "notice",
+          "text": "This repository has no CI: GitHub checked nothing",
+          "tone": "neutral"
+        },
         {
           "type": "facts",
           "items": [

@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:pr-1",
   "client": "mac",
-  "version": "v4f673b09e967e4e7",
+  "version": "v4f154354898fd610",
   "cursor": "cursor-1",
   "title": "Qué cambia para ti",
   "status": {
@@ -221,6 +221,11 @@
       "title": "Contexto",
       "collapsed": false,
       "items": [
+        {
+          "type": "notice",
+          "text": "Este repositorio no tiene CI: GitHub no comprobó nada",
+          "tone": "neutral"
+        },
         {
           "type": "facts",
           "items": [
