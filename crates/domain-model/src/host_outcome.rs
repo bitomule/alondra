@@ -3,6 +3,7 @@
 //! a new one takes the task over, or the task cannot start and the orchestrator has its case.
 use super::*;
 use super::checks::stall_case;
+use alondra_core::model_selection::{AccountModelCatalog, ModelCandidate, ModelSelection};
 use serde::{Deserialize, Serialize};
 
 type Result<T> = std::result::Result<T, DomainError>;
@@ -190,7 +191,7 @@ impl DomainState {
             tried.push_str(&format!("\n{}. {}: {error}", index + 1, end.outcome.text()));
         }
         let body = format!("The node of Task “{title}” ({task}) cannot start: its last hosts failed in a row, in its session and in a new one.{tried}\n\n\
-            This is never a question for the user. Alondra tries it once more after an update, when its account changes or when the user writes to it. \
+            This is never a question for the user. Alondra tries it once more after an update, when its account changes, when its account offers its model again or when the user writes to it. \
             Find why it fails and, once it can start, have it try again with settle_stall(case_id: \"{case}\", task_id: \"{task}\", outcome) and one instruction for the node.");
         let need = fit_title(&title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” cannot start: find why and have it try again"));
         self.insert_system_card(stall_case(case, task, &need, body, self.revision + 1))?;
@@ -216,6 +217,21 @@ impl DomainState {
         self.retire(&case);
         self.tasks.get_mut(task).expect("a held task exists").host_failures.cannot_start = None;
         Ok(true)
+    }
+
+    /// `read` replaces `known` as the models of an account: each task there that could not start and
+    /// whose model is offered again tries once more.
+    pub fn retry_offered_again(&mut self, known: &AccountModelCatalog, read: &AccountModelCatalog, lifecycles: &mut Lifecycles) -> Result<()> {
+        let offers = |catalog: &AccountModelCatalog, model: &ModelSelection| catalog.resolve(&ModelCandidate { model: model.model.model.clone(), reasoning_effort: model.reasoning_effort.clone() }).is_ok();
+        let back: Vec<TaskId> = self.tasks.values()
+            .filter(|task| !task.over() && task.account_key() == read.account)
+            .filter(|task| task.selection.as_ref().and_then(|selection| selection.effective.as_ref()).is_some_and(|model| !offers(known, model) && offers(read, model)))
+            .map(|task| task.id.clone())
+            .collect();
+        for task in back {
+            self.try_start_again(&task, None, lifecycles)?;
+        }
+        Ok(())
     }
 
     /// Alondra started as `release`: each task that another release could not start tries once more,

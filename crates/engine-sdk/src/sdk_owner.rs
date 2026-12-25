@@ -756,6 +756,7 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
             if let Some(selection) = &launch.options.selection {
                 let pending = match &continuation { Some(Continuation::Transition { id }) => owner.pending_transition_selection(id)?, _ => None };
                 let mut selection=selection.clone();selection.native_tool_denials=Some(launch.options.disallowed_tools.clone());
+                selection.effective=selection.effective.as_ref().map(|effective|owner.state().current_model(&key,effective)).transpose()?;
                 owner.stage_command(&Actor::System, &envelope("selection", Command::RecordTaskSelection {
                     task_id: launch.task.clone(), selection, pending,
                 }), Attached::None)?;

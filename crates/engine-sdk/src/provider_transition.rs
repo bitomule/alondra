@@ -554,8 +554,10 @@ pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,domain:&dyn Runtime,ta
     let conversation_file=conversation_file.filter(|_|owner.state().tasks.get(task).is_none_or(|held|validating(held).is_none()));
     let mut source=owner.selection_source(task,host_directory)?;
     if let Some(folder)=moved_to{source.directory=folder;}
-    let intent=source.selection.clone().ok_or_else(||failure("The task has no model selection"))?;
-    let target_model=intent.effective.clone().ok_or_else(||failure("The execution's model is unknown"))?;
+    let mut intent=source.selection.clone().ok_or_else(||failure("The task has no model selection"))?;
+    let last=intent.effective.as_ref().ok_or_else(||failure("The execution's model is unknown"))?;
+    let target_model=owner.state().current_model(&source.account,last)?;
+    intent.effective=Some(target_model.clone());
     let plan=Plan{id:format!("refresh-{}",alondra_foundation::random_hex(16)),kind:Kind::Refresh,task:task.clone(),expected_selection:owner.state().task_selection_stamp(task).unwrap_or_default(),
         target_account:source.account.clone(),target_model,intent,reason:reason.into(),conversation_file,role:None,resume_session:None,source};
     handoff(owner,&plan,domain)?;
@@ -643,20 +645,10 @@ pub(crate) async fn start_moved(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<b
     if !starts_elsewhere(&**domain,task) || !ready_to_start(&**domain,task)? || !admitted(&**domain,task){return Ok(false)}
     let change=domain.store().lock_or_exit("the domain store").deferred_move(task).map_err(failure)?.ok_or_else(||failure("The move is missing"))?;
     let prepared=serde_json::from_value(prepared_facts(change.clone())).map_err(failure)?;
-    let started=current_target_model(&**domain,&change.plan).and_then(|target_model|start_target(domain,&Plan{target_model,..change.plan.clone()},prepared));
-    match started{
+    match start_target(domain,&change.plan,prepared){
         Err(error) if REFUSED_STARTS.contains(&error.code.as_str())=>{refuse_start(&**domain,&change,&error.message)?;Ok(false)}
         started=>started.map(|()|true),
     }
-}
-/// The model a moved task starts with, read again from its account's catalog: the catalog may have
-/// been refreshed since the move resolved it, and a selection of an older catalog is refused.
-fn current_target_model(domain:&dyn Runtime,plan:&Plan)->Result<ModelSelection,DomainError>{
-    let read=domain.read();
-    let catalog=read.state().model_catalogs.iter().find(|catalog|catalog.account==plan.target_account)
-        .ok_or_else(||DomainError::new("model_catalog_unavailable","Refresh the models of the account the task moved to"))?;
-    catalog.resolve(&alondra_core::model_selection::ModelCandidate{model:plan.target_model.model.model.clone(),reasoning_effort:plan.target_model.reasoning_effort.clone()})
-        .map_err(|reason|DomainError::new("model_unavailable",reason))
 }
 /// The refusals of a new role's start that last only until an account has quota or a session again,
 /// and its models were read again: the change of role waits for one, as an automatic launch does, and
