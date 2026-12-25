@@ -786,11 +786,11 @@ fn catalog_read_again(slice: &Slice, revision: &str, model: &str) {
     } });
 }
 
-/// The model the task runs and the reading of the catalog it was chosen from.
+/// The model and effort the task runs, and the reading of the catalog they were chosen from.
 #[cfg(not(feature = "real-hosts"))]
-fn running(slice: &Slice) -> (String, String) {
+fn running(slice: &Slice) -> (String, Option<String>, String) {
     let effective = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].selection.clone().unwrap().effective.unwrap();
-    (effective.model.model, effective.catalog_revision)
+    (effective.model.model, effective.reasoning_effort, effective.catalog_revision)
 }
 
 // spec: session-recovery/launch-check/catalog-read-again-keeps-model [unit]
@@ -800,7 +800,7 @@ async fn a_resting_task_whose_catalog_changed_starts_its_new_session_with_the_sa
     let mut slice = Slice::new();
     let directory = task_worktree(&slice);
     let session = resting_in(&mut slice, &directory).await;
-    let (model, _) = running(&slice);
+    let (model, effort, _) = running(&slice);
     catalog_read_again(&slice, "read-again", &model);
     lose_the_transcript(&slice, &directory, &session);
     assert!(told(&slice).await.is_none(), "no card stops the task");
@@ -808,7 +808,7 @@ async fn a_resting_task_whose_catalog_changed_starts_its_new_session_with_the_sa
     assert_eq!(cannot_start(&slice.domain), None);
     started_a_new_session(&slice, &session);
     took_the_handover_before(&slice, TOLD);
-    assert_eq!(running(&slice), (model, "read-again".into()));
+    assert_eq!(running(&slice), (model, effort.clone(), "read-again".into()));
 }
 
 // spec: session-recovery/launch-check/catalog-read-while-preparing [unit]
@@ -818,7 +818,7 @@ async fn a_catalog_that_changes_while_a_new_session_is_prepared_does_not_stop_it
     let mut slice = Slice::new();
     let directory = task_worktree(&slice);
     let session = resting_in(&mut slice, &directory).await;
-    let (model, _) = running(&slice);
+    let (model, effort, _) = running(&slice);
     lose_the_transcript(&slice, &directory, &session);
     ask_for_a_new_session(&slice, FreshSessionCause::TranscriptDeleted);
     catalog_read_again(&slice, "read-while-preparing", &model);
@@ -826,7 +826,7 @@ async fn a_catalog_that_changes_while_a_new_session_is_prepared_does_not_stop_it
     slice.domain.stop_sdk_owners();
     started_a_new_session(&slice, &session);
     took_the_handover_before(&slice, TOLD);
-    assert_eq!(running(&slice), (model, "read-while-preparing".into()));
+    assert_eq!(running(&slice), (model, effort.clone(), "read-while-preparing".into()));
 }
 
 // spec: session-recovery/never-starts/model-gone-cannot-start-at-once [unit]
@@ -837,7 +837,8 @@ async fn a_model_the_account_no_longer_offers_stops_the_new_session_at_once_and_
     let mut slice = Slice::new();
     let directory = task_worktree(&slice);
     let session = resting_in(&mut slice, &directory).await;
-    let (model, revision) = running(&slice);
+    let (model, effort, revision) = running(&slice);
+    assert_eq!(effort.as_deref(), Some("high"));
     catalog_read_again(&slice, "without-the-model", "claude-another");
     lose_the_transcript(&slice, &directory, &session);
     assert!(told(&slice).await.is_none(), "the user has no card");
@@ -846,7 +847,7 @@ async fn a_model_the_account_no_longer_offers_stops_the_new_session_at_once_and_
     let ends = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].host_failures.ends.clone();
     assert_eq!(ends.len(), 1, "the same request is not repeated: {ends:?}");
     assert_eq!(slice.starts().len(), 1, "no host runs another model: {:?}", slice.starts());
-    assert_eq!(running(&slice), (model.clone(), revision));
+    assert_eq!(running(&slice), (model.clone(), effort.clone(), revision));
 
     slice.domain.join_retakes();
     alondra_engine_admission::admission::pass_at(&*slice.domain, &slice._home, alondra_core::now_millis()).await.unwrap();
@@ -863,7 +864,7 @@ async fn a_model_the_account_no_longer_offers_stops_the_new_session_at_once_and_
     slice.domain.stop_sdk_owners();
     assert_eq!(cannot_start(&slice.domain), None);
     started_a_new_session(&slice, &session);
-    assert_eq!(running(&slice), (model, "with-it-back".into()));
+    assert_eq!(running(&slice), (model, effort.clone(), "with-it-back".into()));
 }
 
 // spec: session-recovery/never-starts/stopped-on-changed-catalog-recovers [unit]
@@ -873,7 +874,7 @@ async fn a_task_an_earlier_release_stopped_on_a_changed_catalog_starts_by_itself
     let mut slice = Slice::new();
     let directory = task_worktree(&slice);
     let session = resting_in(&mut slice, &directory).await;
-    let (model, _) = running(&slice);
+    let (model, effort, _) = running(&slice);
     catalog_read_again(&slice, "read-again", &model);
     lose_the_transcript(&slice, &directory, &session);
     tell(&slice, TASK, TOLD).await;
@@ -892,7 +893,7 @@ async fn a_task_an_earlier_release_stopped_on_a_changed_catalog_starts_by_itself
     slice.domain.stop_sdk_owners();
     assert_eq!(cannot_start(&slice.domain), None);
     started_a_new_session(&slice, &session);
-    assert_eq!(running(&slice), (model, "read-again".into()));
+    assert_eq!(running(&slice), (model, effort.clone(), "read-again".into()));
 }
 
 /// The Claude account "Work", signed in beside the task's own, with a model the task can run there.
