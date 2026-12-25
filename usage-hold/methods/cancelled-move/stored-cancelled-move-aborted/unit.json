@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ec80015d878efaf2eddd4bed9a15cdd5",
+      "fingerprint": "d5e4025c7b6e382fae80baabf2b4ae29",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,22 +14,42 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/provider_access.rs",
-          "digest": "a625c682f7027520cccb93fa0c5e7c2c"
+          "digest": "9f3b6262832c79467af896ee3bc4e468"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/usage_pause.rs",
-          "digest": "47dac54f0ee6f7779c95d5437f7aa894"
+          "digest": "94102e1dfbc330b160ccec458305bcde"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/usage_pause/fixtures.rs",
+          "digest": "cb2936e394379d15fe69fff0cc50abaf"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/engine_tests/admission_tests.rs",
+          "digest": "c1d971d4e9af2db3c0b1d34053cfb1ed"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/engine_tests/orchestrator_accounts_tests.rs",
+          "digest": "5169338fb156573a958af6472d077107"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/engine_tests/usage_pause_tests.rs",
-          "digest": "9935385129148c91de2182b95fb7c199"
+          "digest": "f27abc8dbe0f8e8f19eb6e2d4c5e8f87"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/provider_access.rs",
-          "digest": "b22ff65832a2dd1ece46417c1b2ae6ef"
+          "digest": "e0615984a12492d91d9c45a76c72cace"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/orchestrator_provider.rs",
+          "digest": "572eb3d302ab72c3b276f8b23ef71394"
         },
         {
           "role": "implementation",
@@ -64,9 +84,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/provider_transition/resume_on_other_account_tests.rs",
-          "digest": "48aa1bf2a0aedd5d58d5934af0eb6696"
+          "digest": "663fa0d53df5d84a892bfbe50351ed80"
         }
       ]
+    },
+    {
+      "fingerprint": "ec80015d878efaf2eddd4bed9a15cdd5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f45ea90b742113ea0874a222ad4fd4a0",
@@ -375,11 +400,6 @@
     },
     {
       "fingerprint": "9d8b864f861df364b878c97bd2fa4110",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "01251283e86a4b9188533771adaa456b",
       "verdict": "met",
       "evidence": []
     }

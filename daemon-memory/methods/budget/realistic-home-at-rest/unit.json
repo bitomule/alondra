@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "dd6e311f2295eeb1ec087e6760733668",
+      "fingerprint": "88f9136422eed08ed8a6a7a5992cf6c6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/memory-budget/src/home.rs",
-          "digest": "845bc97d53ace61a51dfdd806dc5c6a5"
+          "digest": "88e0af600e0d12848ebc346a94f26463"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/provider_accounts.rs",
-          "digest": "1dae74ce9164f7039145175df4881cf6"
+          "digest": "1de52f4b8a20adbf995e90c260b0f22e"
         },
         {
           "role": "meaning",
@@ -54,9 +54,14 @@
         {
           "role": "test",
           "id": "crates/memory-budget/src/budget.rs",
-          "digest": "72c3681c953b40c00b2e6b9c913a135c"
+          "digest": "c47b8e661725b4f4a192438ff2a3039e"
         }
       ]
+    },
+    {
+      "fingerprint": "dd6e311f2295eeb1ec087e6760733668",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c8f6a6cd482f53e65d76a47a3831a5c5",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0d8addb4cd7f58e5be6c4254c6342577",
+      "fingerprint": "ab14094ca7cee943466736f0fbbf95e0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,23 +18,33 @@
         },
         {
           "role": "implementation",
+          "id": "crates/daemon-engine/src/machine_tests.rs",
+          "digest": "4e1161e21e672e52afcdb46746fc3fca"
+        },
+        {
+          "role": "implementation",
           "id": "crates/daemon-server/src/views/usage_gauge.rs",
           "digest": "10e236ecacf62f74cf4031635c377409"
         },
         {
           "role": "implementation",
+          "id": "crates/engine-sdk/src/engine_tests/system_command_tests.rs",
+          "digest": "709ddbc4522c3c5f1bd37763227d8a43"
+        },
+        {
+          "role": "implementation",
           "id": "crates/view-model/src/accounts.rs",
-          "digest": "0e31485c699f5cdbc76eab8987fb83db"
+          "digest": "d01cb214cb0226a76ed5dee3bfd2663e"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/accounts.rs",
-          "digest": "12115d36b222768c9951ac9e990d543e"
+          "digest": "92df7523a03589e9f422db26bd2d6759"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/misc.rs",
-          "digest": "a58f14f285f7e5c73a87794040c57dd6"
+          "digest": "45e82b74a53f48176dba729a8c7f70ec"
         },
         {
           "role": "implementation",
@@ -49,12 +59,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -62,6 +72,11 @@
           "digest": "f1d88d9edb1e5c2d8d807ccfe4a79428"
         }
       ]
+    },
+    {
+      "fingerprint": "0d8addb4cd7f58e5be6c4254c6342577",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4ddde4d55384e5b2bb6b63c436b66671",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f770b72710d2ddb8a28970786faa5ae3",
+      "fingerprint": "b245aa10fce24e025959b6f53ba7d539",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,22 +14,42 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/provider_access.rs",
-          "digest": "a625c682f7027520cccb93fa0c5e7c2c"
+          "digest": "9f3b6262832c79467af896ee3bc4e468"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/usage_pause.rs",
-          "digest": "47dac54f0ee6f7779c95d5437f7aa894"
+          "digest": "94102e1dfbc330b160ccec458305bcde"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/usage_pause/fixtures.rs",
+          "digest": "cb2936e394379d15fe69fff0cc50abaf"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/engine_tests/admission_tests.rs",
+          "digest": "c1d971d4e9af2db3c0b1d34053cfb1ed"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/engine_tests/orchestrator_accounts_tests.rs",
+          "digest": "5169338fb156573a958af6472d077107"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/engine_tests/usage_pause_tests.rs",
-          "digest": "9935385129148c91de2182b95fb7c199"
+          "digest": "f27abc8dbe0f8e8f19eb6e2d4c5e8f87"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/provider_access.rs",
-          "digest": "b22ff65832a2dd1ece46417c1b2ae6ef"
+          "digest": "e0615984a12492d91d9c45a76c72cace"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/orchestrator_provider.rs",
+          "digest": "572eb3d302ab72c3b276f8b23ef71394"
         },
         {
           "role": "implementation",
@@ -64,9 +84,14 @@
         {
           "role": "test",
           "id": "crates/views/src/usage_hold_tests.rs",
-          "digest": "8a26171a1d6f49007bbfc41987544efa"
+          "digest": "79646402a9137a8be59718a18a4e8083"
         }
       ]
+    },
+    {
+      "fingerprint": "f770b72710d2ddb8a28970786faa5ae3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "74d83d15c3eaecf5de3a904d2184cce2",
@@ -375,11 +400,6 @@
     },
     {
       "fingerprint": "4ecd80094b4298f67c1492663680f240",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2c5d52592ba1f8b97d633f5ceceec5b0",
       "verdict": "met",
       "evidence": []
     }

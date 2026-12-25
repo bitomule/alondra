@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "be194d0530389d97fdea8419b03516a0",
+      "fingerprint": "91891de3630fdba0e6641fa0cd46f6a6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "26fbee59124431a4a1526855c1ac4945"
+          "digest": "12e84b38524168361d3e05bf06bf46b7"
         },
         {
           "role": "implementation",
@@ -34,17 +34,32 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "24bf916b734e3d838854447280cd9c58"
+          "digest": "2db9f15b7b4fc8b56f9623cb20a44397"
         },
         {
           "role": "implementation",
           "id": "crates/core/src/antigravity_account.rs",
-          "digest": "f8a00b4cdd8cf0855203c89010016f65"
+          "digest": "c56ce854c4d361d13d1ec8552a162600"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine-model/src/account_identity.rs",
+          "digest": "f59483cf39d5af6efda32ea834ef4deb"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/antigravity_accounts.rs",
-          "digest": "fd59770583183a2a3ddd74bfcc77a208"
+          "digest": "787f43f3c95639bbf833d46b42422b24"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/node_tools.rs",
+          "digest": "3c42bcfb6ee263e2bd76d1e7e596c5b0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/node_tools.rs",
+          "digest": "cd932678240262f8fe4c469747d03538"
         },
         {
           "role": "implementation",
@@ -54,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
-          "digest": "51e3191546e0cae43a95cf5b03971ed7"
+          "digest": "d0cc7836b86f82a01c90be20c216b7bb"
         },
         {
           "role": "implementation",
@@ -68,8 +83,23 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/cases/antigravity-blocked-tools/transcripts/synthetic.txt",
+          "digest": "1554269cb44cbcd14ef66d675f0e9aec"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/antigravity-refused-key/transcripts/synthetic.txt",
+          "digest": "4104b0ff7b9184079cbf595a74458e9c"
+        },
+        {
+          "role": "implementation",
           "id": "crates/scenarios/src/antigravity_peer.rs",
-          "digest": "2790c893510990ab53b772cd82eb20aa"
+          "digest": "07bc914aa5f4fe4fd79c40737e9d99c2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/src/http.rs",
+          "digest": "d6918bfc6952a59dcefe4c041190e1eb"
         },
         {
           "role": "implementation",
@@ -79,7 +109,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "16e27b89442ea5e671a6e525a2a8ae7c"
+          "digest": "849e3773b3e151b5cc1fd8bdea44610e"
         },
         {
           "role": "method",
@@ -94,7 +124,7 @@
         {
           "role": "test",
           "id": "crates/daemon-engine/src/accounts_tests.rs",
-          "digest": "1aec1cdbeb27e24fd9b8f0d77753e38c"
+          "digest": "bfe331f2e0ff718673ca7195e0da5efe"
         },
         {
           "role": "test",
@@ -102,6 +132,11 @@
           "digest": "228022ddc9307ac3879005e9fdd006b4"
         }
       ]
+    },
+    {
+      "fingerprint": "be194d0530389d97fdea8419b03516a0",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "56739c1d06548de72b71059d5a198fac",
@@ -410,11 +445,6 @@
     },
     {
       "fingerprint": "57d62e9ed6150441996a3b817f0a051c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "1d322a41602806cda097cd64d23a766f",
       "verdict": "met",
       "evidence": []
     }

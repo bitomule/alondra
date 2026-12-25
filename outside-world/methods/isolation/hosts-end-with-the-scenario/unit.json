@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "611c9019792fa15b10f611ffdafbbe77",
+      "fingerprint": "e8eac871bc9b9cd330a73a1c3a4a9297",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/claude_peer.rs",
-          "digest": "1467ae64d8c7e0a36a7506c30369e49a"
+          "digest": "eabad856c3664ebad9cdd8f409b07c00"
         },
         {
           "role": "implementation",
@@ -137,6 +137,11 @@
           "digest": "6e17400895e7e16b10e5203acb22d1ac"
         }
       ]
+    },
+    {
+      "fingerprint": "611c9019792fa15b10f611ffdafbbe77",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ddc5bc7b50cd2c85c3d4659f2b6892f0",

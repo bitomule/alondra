@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "50399bc1e34e575e1dcb26e08e8067cb",
+      "fingerprint": "7da3c633139bda1e74d4215bec5532fd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "test",
           "id": "crates/domain-model/src/moved_task_start_tests.rs",
-          "digest": "1925c328fe83c9f3e2ad503974b6ffb7"
+          "digest": "6271f53ec7f37495934b9bbe2cdd29de"
         },
         {
           "role": "test",
@@ -42,6 +42,11 @@
           "digest": "acdf16c54b1d1bbd57c8bd6d0bf0140b"
         }
       ]
+    },
+    {
+      "fingerprint": "50399bc1e34e575e1dcb26e08e8067cb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ab89d1c4a56cd475c0cf4219cdc39190",
