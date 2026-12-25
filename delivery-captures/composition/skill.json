@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6773f8843fbfb96911fbfa8fa47c1b7b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "delivery-captures/skill/how-to-show-captures",
+          "digest": "7549e16b8bd2b999e894407535c63db818d908610b7d830792d2ac816668d1cb"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
