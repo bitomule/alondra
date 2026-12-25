@@ -117,5 +117,3 @@ a-pull-request-opened-after-the-result-was-accepted-is-reviewed-and-its-task-clo
 the-checks-of-a-pull-request-that-finish-wake-its-node-once	3.50
 a-delivery-of-a-stack-shows-all-its-cards-at-once-and-in-order	4.00
 codex-turn-cut-by-codex	1.00
-codex-conversation-goes-on-in-a-new-host	1.00
-codex-session-goes-on-across-an-update	1.00
