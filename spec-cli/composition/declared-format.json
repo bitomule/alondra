@@ -2,31 +2,36 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "67f2a8ea27d5e806906c61c3523b5064",
+      "fingerprint": "8a80a568e60200c97bb8ea0c0b57a6f4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-cli/declared-format/merge-driver-on-a-checkout-of-format-1",
-          "digest": "345e73cc43bf5c6f78f7761e8b0f1d24d3f6c1c9708f129e9f2df99f941cddad"
+          "digest": "6359624d19e4bded0810c620ea8200625b1de2b4ff91ef2279453ce8df1e7bdb"
         },
         {
           "role": "child",
           "id": "spec-cli/declared-format/record-on-a-checkout-of-format-1",
-          "digest": "e2ef40eee9c8bd6ec70cd023b33fcddfc0664be5935e8adec91a594b3af92dc6"
+          "digest": "d8eb5669acf1436d28867477a14a59421118219a057acdf57b5b55ce98554077"
         },
         {
           "role": "child",
           "id": "spec-cli/declared-format/run-on-a-checkout-of-format-1",
-          "digest": "f80bdb8515ae36e9a6d3d7a683e65182fed25eb317a64094e87a15c69f2de830"
+          "digest": "8d216b55a894225600efdd8c625a39948e0b16306ed8a12466648dee548e56d3"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "67f2a8ea27d5e806906c61c3523b5064",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-6"
     },
     {
