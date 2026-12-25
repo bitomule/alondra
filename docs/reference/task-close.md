@@ -91,7 +91,8 @@ At each start of the daemon and when a task ends, a worktree that a done or canc
 recorded as its own is removed when it is unlocked, clean and every commit is in the default
 branch or on a remote. Its branch stays. A worktree no task ever recorded, such as the folder of
 a release or of a session started by hand, is never removed however clean it is; "alondra
-doctor" lists it with its path. The release script locks its worktree while it runs.
+doctor" lists it with its path. The one exception is a subagent folder nobody owns, described
+under "Subagent worktrees nobody owns" below. The release script locks its worktree while it runs.
 
 When another program has locked (`git worktree lock`) a worktree the ending task recorded, the
 task ends all the same, without a card. The folder stays untouched and its record ends as "left
