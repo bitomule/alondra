@@ -19,7 +19,15 @@ fn record(kind: &str, inputs: &str, verdict: &str) -> String {
 }
 
 fn joined(path: &str, ours: &str, theirs: &str) -> String {
-    String::from_utf8(join_entries(path, Format::Two, ours.as_bytes(), theirs.as_bytes()).unwrap()).unwrap()
+    joined_in(Format::Two, path, ours, theirs)
+}
+
+fn joined_in(format: Format, path: &str, ours: &str, theirs: &str) -> String {
+    String::from_utf8(join_entries(path, format, ours.as_bytes(), theirs.as_bytes()).unwrap()).unwrap()
+}
+
+fn table(kind: &str, inputs: &str, verdict: &str) -> String {
+    format!("[{kind}]\ninputs = \"{inputs}\"\nverdict = \"{verdict}\"\n")
 }
 
 fn many(values: &[&str]) -> Vec<String> {
@@ -68,6 +76,46 @@ fn where_both_sides_judged_the_same_fingerprint_unmet_wins() {
 
         assert_eq!(bytes, record("adequate", &a, expected), "{ours} and {theirs}");
     }
+}
+
+// spec: spec-engine/ledger-merge/format-1-keeps-both-suite-fingerprints [unit]
+#[test]
+fn two_suite_entries_of_format_1_keep_both_fingerprints() {
+    let one = |value: &str| format!("inputs = \"{}\"\n", fingerprint(value));
+
+    assert_eq!(joined_in(Format::One, SUITE_ENTRY, &one("b"), &one("c")), suite_line(&many(&["b", "c"])));
+}
+
+// spec: spec-engine/ledger-merge/format-1-keeps-every-record [unit]
+#[test]
+fn scenario_entries_of_format_1_keep_every_record_of_both_sides() {
+    let judged = |digit: &str| {
+        format!("{}evidence = [\"{}\"]\n", record("judged", &fingerprint(digit), "met"), fingerprint("e"))
+    };
+    let ours_judged: Vec<String> = ["1", "2", "3", "4", "5", "6", "7"].into_iter().map(judged).collect();
+    let ours = format!("{}\n{}", record("adequate", &fingerprint("a"), "met"), ours_judged.join("\n"));
+    let their_judged = format!("[judged]\ninputs = \"{}\"\nverdict = \"unmet\"\n", fingerprint("f"));
+    let theirs = format!("{}\n{their_judged}", table("adequate", &fingerprint("b"), "met"));
+
+    let bytes = joined_in(Format::One, FULL_ENTRY, &ours, &theirs);
+
+    let mut expected = vec![record("adequate", &fingerprint("a"), "met"), record("adequate", &fingerprint("b"), "met")];
+    expected.push(judged("1"));
+    expected.push(record("judged", &fingerprint("f"), "unmet"));
+    expected.extend(ours_judged[1..].iter().cloned());
+    assert_eq!(bytes, expected.join("\n"));
+    let tree = billing().with("alondra.toml", "format = 1\n\n[specs]\nenabled = true\n").with(FULL_ENTRY, &bytes);
+    project(&tree);
+}
+
+// spec: spec-engine/ledger-merge/format-1-one-fingerprint-stays-single [unit]
+#[test]
+fn sides_of_format_1_that_validated_the_same_fingerprint_join_into_one_table() {
+    let a = fingerprint("a");
+
+    let bytes = joined_in(Format::One, FULL_ENTRY, &table("adequate", &a, "met"), &table("adequate", &a, "unmet"));
+
+    assert_eq!(bytes, table("adequate", &a, "unmet"));
 }
 
 // spec: spec-engine/ledger-merge/format-1-sides-join [unit]
