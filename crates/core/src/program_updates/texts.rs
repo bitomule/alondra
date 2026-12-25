@@ -171,6 +171,9 @@ pub enum CommandResult<'a> {
     WaitsForTurns { version: &'a str, turns: usize },
     WaitsForProgram { version: &'a str, other: Program },
     Ended(&'a Outcome),
+    NotOffered { version: &'a str, reason: &'a str },
+    /// The newest version cannot be known and never was.
+    UnknownNewest { version: &'a str },
     UnknownInstall,
 }
 
@@ -189,6 +192,9 @@ pub fn command_line(program: Program, result: CommandResult<'_>, lang: Lang) -> 
             Some(why) => tf!(lang, "not updated: {why}", "no se actualizó: {why}", why = why),
             None => outcome_text(program, outcome, lang),
         },
+        CommandResult::NotOffered { version, reason } => not_offered(version, reason, lang),
+        CommandResult::UnknownNewest { version } => tf!(lang, "{version}; can't tell the newest version",
+            "{version}; no se puede saber la última versión", version = version),
         CommandResult::UnknownInstall => unknown_install(lang),
     };
     format!("{}: {said}", program.name())

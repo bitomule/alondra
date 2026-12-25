@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -18,6 +19,7 @@ use alondra_core::program_updates::{
 use alondra_core::text::Lang;
 use alondra_core::{clock, Millis};
 use alondra_host::program_update::{self as host_update, Found, Host, Install};
+use alondra_view_model::programs::{ProgramAction, ProgramRow, ProgramsSnapshot};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{watch, Notify};
 
@@ -105,6 +107,9 @@ pub struct Programs {
     changes: watch::Sender<u64>,
     nudge: Notify,
     advancing: tokio::sync::Mutex<()>,
+    checking: tokio::sync::Mutex<()>,
+    check_under_way: AtomicBool,
+    checks: AtomicU64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -133,6 +138,8 @@ pub struct ProgramStatus {
     /// The version offered or being installed.
     pub available: Option<String>,
     pub models: Vec<String>,
+    /// Why the newest is not offered.
+    pub reason: Option<String>,
     /// How many turns the update waits for.
     pub turns: Option<usize>,
     /// The program whose update it waits for.
@@ -168,6 +175,7 @@ impl Programs {
         Arc::new(Self {
             home, host, releases, machinery, catalog, state: Mutex::new(State { record, installed: BTreeMap::new() }),
             changes: watch::Sender::new(0), nudge: Notify::new(), advancing: Default::default(),
+            checking: Default::default(), check_under_way: AtomicBool::new(false), checks: AtomicU64::new(0),
         })
     }
 
@@ -188,8 +196,7 @@ impl Programs {
             (value, changed)
         };
         if changed {
-            self.changes.send_modify(|count| *count += 1);
-            self.machinery.changed();
+            self.announce();
         }
         value
     }
@@ -199,7 +206,9 @@ impl Programs {
         for program in Program::ALL {
             let found = host_update::find(&*self.host, program);
             let Some(found) = found else {
-                self.state().installed.remove(&program);
+                if self.state().installed.remove(&program).is_some() {
+                    self.announce();
+                }
                 continue;
             };
             let file = file_of(&found);
@@ -213,8 +222,16 @@ impl Programs {
             if idle && let Some(version) = &version {
                 self.update_record(|record| record.seen_installed(program, version));
             }
-            self.state().installed.insert(program, Installed { found, file, version });
+            let before = self.state().installed.insert(program, Installed { found, file, version: version.clone() });
+            if before.is_none_or(|before| before.version != version) {
+                self.announce();
+            }
         }
+    }
+
+    fn announce(&self) {
+        self.changes.send_modify(|count| *count += 1);
+        self.machinery.changed();
     }
 
     async fn scan_blocking(self: &Arc<Self>) {
@@ -233,8 +250,23 @@ impl Programs {
         Some(self.releases.newest(&request).await)
     }
 
-    /// The check of every six hours, and "Check now".
+    /// The check of every six hours, and "Check now". Asked again while one runs, it waits for that
+    /// one.
     pub async fn check(self: &Arc<Self>, now: Millis) {
+        let seen = self.checks.load(Ordering::SeqCst);
+        let _one = self.checking.lock().await;
+        if self.checks.load(Ordering::SeqCst) != seen {
+            return;
+        }
+        self.check_under_way.store(true, Ordering::SeqCst);
+        self.announce();
+        self.ask_every_program(now).await;
+        self.checks.fetch_add(1, Ordering::SeqCst);
+        self.check_under_way.store(false, Ordering::SeqCst);
+        self.announce();
+    }
+
+    async fn ask_every_program(self: &Arc<Self>, now: Millis) {
         self.state().installed.retain(|_, installed| installed.version.is_some());
         self.scan_blocking().await;
         for program in Program::ALL {
@@ -449,7 +481,6 @@ impl Programs {
             let state = self.state();
             (state.record.clone(), state.installed.clone())
         };
-        let mut available = vec![];
         let programs = installed.iter().map(|(&program, installed)| {
             let version = installed.version.clone().unwrap_or_default();
             let known = installed.found.install != Install::Unknown;
@@ -458,6 +489,10 @@ impl Programs {
             let next = record.next(program, turns, false);
             let row = updates::row(&record, program, &version, known, next, &catalog, lang);
             let offer = if known { record.offer(program, &version, &catalog) } else { Offer::Unknown };
+            let reason = match &offer {
+                Offer::Failing { reason, .. } => Some(reason.clone()),
+                _ => None,
+            };
             let (mut state, offered, models) = match offer {
                 _ if !known => (RowState::UnknownInstall, None, vec![]),
                 Offer::Unknown => (RowState::UnknownNewest, None, vec![]),
@@ -468,8 +503,6 @@ impl Programs {
             let under_way = record.under_way(program);
             if let Some(update) = under_way {
                 state = if update.step == Step::Installing { RowState::Installing } else { RowState::Waiting };
-            } else if state == RowState::Available {
-                available.extend(offered.clone().map(|offered| (program, offered)));
             }
             let entry = record.program(program);
             ProgramStatus {
@@ -480,6 +513,7 @@ impl Programs {
                 }),
                 available: under_way.and_then(|update| update.to.clone()).or(offered),
                 models,
+                reason,
                 turns: match next {
                     Next::Turns(turns) => Some(turns),
                     _ => None,
@@ -495,7 +529,43 @@ impl Programs {
         let checked_at = record.programs.values().filter_map(|entry| entry.checked_at).max();
         Status {
             automatic: record.auto, checked_at, checked_minutes_ago: checked_at.map(|at| (now - at).max(0) / 60_000),
-            programs, line: updates::quiet_line(&available, None, false, lang),
+            programs, line: self.line(lang),
+        }
+    }
+
+    /// The quiet line from what the last look found: no file is touched.
+    pub fn line(&self, lang: Lang) -> Option<String> {
+        let catalog = (self.catalog)();
+        let available: Vec<(Program, String)> = {
+            let state = self.state();
+            state.installed.iter()
+                .filter(|(program, installed)| installed.found.install != Install::Unknown && state.record.under_way(**program).is_none())
+                .filter_map(|(&program, installed)| match state.record.offer(program, installed.version.as_deref()?, &catalog) {
+                    Offer::Available { version, .. } => Some((program, version)),
+                    _ => None,
+                })
+                .collect()
+        };
+        updates::quiet_line(&available, None, false, lang)
+    }
+
+    /// What the "Programs" screen is built from.
+    pub fn snapshot(&self, lang: Lang, now: Millis) -> ProgramsSnapshot {
+        let status = self.status(lang, now);
+        ProgramsSnapshot {
+            automatic: status.automatic,
+            checking: self.check_under_way.load(Ordering::SeqCst),
+            checked_minutes_ago: status.checked_minutes_ago,
+            programs: status.programs.into_iter().map(|row| ProgramRow {
+                program: row.program,
+                text: row.text,
+                notes: row.notes,
+                action: match row.action {
+                    Some("update") => Some(ProgramAction::Update),
+                    Some(_) => Some(ProgramAction::Cancel),
+                    None => None,
+                },
+            }).collect(),
         }
     }
 
