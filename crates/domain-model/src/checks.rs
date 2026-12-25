@@ -1775,7 +1775,7 @@ impl DomainState {
         let task = |id: &TaskId| Some(self.tasks.get(id).map_or(0, |t| t.revision));
         let interaction =
             |id: &InteractionId| Some(self.interactions.get(id).map_or(0, |i| i.revision));
-        match c {
+        match c.taken() {
             Command::RequestTaskSelection { .. } | Command::MoveTask { .. } => Some(0),
             Command::AssignTask { task_id, .. }
             | Command::RetitleTask { task_id, .. }
@@ -1821,6 +1821,10 @@ impl DomainState {
             | Command::RecordRunModel { task_id, .. }
             | Command::ProposeSpecs { task_id, .. }
             | Command::ReviseSpecs { task_id, .. }
+            | Command::AskRequestedChange { task_id, .. }
+            | Command::EditRequestedChange { task_id, .. }
+            | Command::RemoveRequestedChange { task_id, .. }
+            | Command::SendRequestedChanges { task_id, .. }
             | Command::RecordSpecSettings { task_id, .. }
             | Command::RecordSpecsWritten { task_id, .. }
             | Command::RecordSpecsUnwritten { task_id, .. }

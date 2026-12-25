@@ -4,7 +4,7 @@
 
 use super::{
     CardAction,
-    Action, Attachment, AttachmentKind, BlockChip, BuildError, Card, Check, CheckState,
+    Action, ActionOption, Presentation, Attachment, AttachmentKind, BlockChip, BuildError, Card, Check, CheckState,
     Checks, Client, CommentSpec, ContentRow, ContextLine, Detail, Fact, Facts, Icon, Input, Item,
     Label, Lang, Link, LocalLink, Markdown, Notice, RenderContext, Role, Row, SETTLED_VIEW, Settled, Stamp, Style,
     TimeFormat, Tone, VIEWS_PROTOCOL, View,
@@ -854,15 +854,17 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
 
 /// How a card's button reads is settled here, once, for every client: red only when its style is
 /// destructive, and words under it only for «Allow always» and «Allow in this task», which say
-/// exactly what stops asking, and for a merge whose repository does not allow the method set in Settings.
+/// exactly what stops asking, for the menu that asks before taking a card as good with requested changes not sent, and for a merge whose repository does not allow the method set in Settings.
 fn painted(mut action: Action, authorization: bool) -> Action {
     action.role = Some(match (action.style, action.role) {
         (Style::Destructive, _) => Role::Risk,
         (_, Some(Role::Advance)) | (Style::Primary, _) => Role::Advance,
         _ => Role::Neutral,
     });
-    let merge = ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::Merge);
-    if !merge && !(authorization && action.option_id.as_deref().is_some_and(|id| id == Hold::ALWAYS || id == Hold::FOR_TASK)) {
+    let verb = ActionId::parse(&action.id).ok().map(|id| id.verb);
+    let merge = verb == Some(Verb::Merge);
+    let asks_before_taking = verb == Some(Verb::Accept) && action.presentation == Presentation::Menu;
+    if !merge && !asks_before_taking && !(authorization && action.option_id.as_deref().is_some_and(|id| id == Hold::ALWAYS || id == Hold::FOR_TASK)) {
         action.description = None;
     }
     action
@@ -1985,11 +1987,67 @@ fn plan_actions(interaction: &Interaction, available: Option<&AvailableAction>, 
             approve.enabled = false;
             approve.disabled_reason = Some(block);
         }
+        unsent_changes_menu(&mut approve, Take::Approve, interaction, context);
         out.push(approve);
     }
     out.extend(request_changes(Verb::Changes, &interaction.id.0, interaction.revision, None, true, available, context));
     out.extend(super::specs::edit_link(interaction, context));
     out
+}
+
+/// What a button does with a card, as the menu over its unsent requested changes says it.
+#[derive(Clone, Copy)]
+enum Take {
+    Approve,
+    Accept,
+    Done,
+    Merge,
+}
+
+/// How many changes the user asked for and did not send wait on `interaction`: a plan card, or the
+/// task's final delivery.
+fn unsent_changes(interaction: &Interaction, context: &RenderContext<'_>) -> usize {
+    let Scope::Task { task_id } = &interaction.scope else { return 0 };
+    let Some(task) = context.domain.tasks.get(task_id) else { return 0 };
+    let takes_them = context.domain.holds.get(&interaction.id) == Some(&Hold::Plan) || task.final_presentation.as_ref() == Some(&interaction.id);
+    if takes_them { task.specs.requested.len() } else { 0 }
+}
+
+/// Taking a card as good while changes the user asked for were not sent asks first: send them
+/// instead, or go on and drop them.
+fn unsent_changes_menu(action: &mut Action, take: Take, interaction: &Interaction, context: &RenderContext<'_>) {
+    let lang = context.lang;
+    let unsent = unsent_changes(interaction, context);
+    if unsent == 0 {
+        return;
+    }
+    let one = unsent == 1;
+    let (send, drop) = match (take, one) {
+        (Take::Approve, false) => (t!(lang, "Send them instead of approving", "Enviarlos en vez de aprobar"), t!(lang, "Approve and drop them", "Aprobar y descartarlos")),
+        (Take::Approve, true) => (t!(lang, "Send it instead of approving", "Enviarlo en vez de aprobar"), t!(lang, "Approve and drop it", "Aprobar y descartarlo")),
+        (Take::Accept, false) => (t!(lang, "Send them instead of accepting", "Enviarlos en vez de aceptar"), t!(lang, "Accept and drop them", "Aceptar y descartarlos")),
+        (Take::Accept, true) => (t!(lang, "Send it instead of accepting", "Enviarlo en vez de aceptar"), t!(lang, "Accept and drop it", "Aceptar y descartarlo")),
+        (Take::Done, false) => (t!(lang, "Send them instead of marking it done", "Enviarlos en vez de darla por hecha"), t!(lang, "Mark as done and drop them", "Darla por hecha y descartarlos")),
+        (Take::Done, true) => (t!(lang, "Send it instead of marking it done", "Enviarlo en vez de darla por hecha"), t!(lang, "Mark as done and drop it", "Darla por hecha y descartarlo")),
+        (Take::Merge, false) => (t!(lang, "Send them instead of merging", "Enviarlos en vez de hacer merge"), t!(lang, "Merge and drop them", "Hacer merge y descartarlos")),
+        (Take::Merge, true) => (t!(lang, "Send it instead of merging", "Enviarlo en vez de hacer merge"), t!(lang, "Merge and drop it", "Hacer merge y descartarlo")),
+    };
+    let dropped = match action.option_id.take() {
+        Some(method) => format!("drop_{method}"),
+        None => "drop".to_owned(),
+    };
+    let asked = if one {
+        t!(lang, "You have 1 requested change not sent", "Tienes 1 cambio pedido sin enviar").into()
+    } else {
+        tf!(lang, "You have {unsent} requested changes not sent", "Tienes {unsent} cambios pedidos sin enviar")
+    };
+    action.presentation = Presentation::Menu;
+    action.description = Some(match action.description.take() {
+        Some(said) => format!("{asked} · {said}"),
+        None => asked,
+    });
+    let option = |id: String, label: &str, style: Style| ActionOption { id, label: label.into(), description: None, style, input: Input::None, key: None, link: None };
+    action.options = vec![option("send".into(), send, Style::Primary), option(dropped, drop, Style::Destructive)];
 }
 
 fn is_document_review(interaction: &Interaction) -> bool {
@@ -2029,14 +2087,21 @@ fn merge_button(subject: &str, interaction: &Interaction, pr: &PullRequest, head
         merge.stamp = Some(t!(lang, "Queued…", "En cola…").into());
     }
     if unanswered {
+        // With unsent changes the button's choices do not all merge, so the question names neither.
+        let asks = unsent_changes(interaction, context) > 0;
         merge.confirm = Some(super::Confirm {
-            title: t!(lang, "Merge without waiting for your message?", "¿Hacer merge sin esperar a tu mensaje?").into(),
+            title: if asks {
+                t!(lang, "Go on without waiting for your message?", "¿Seguir sin esperar a tu mensaje?")
+            } else {
+                t!(lang, "Merge without waiting for your message?", "¿Hacer merge sin esperar a tu mensaje?")
+            }.into(),
             message: t!(lang, "This task got a message from you after opening the PR and is still working on it. If you merge now, the PR may not include what you asked for and another PR may be needed.",
                 "Esta tarea recibió un mensaje tuyo después de abrir el PR y aún lo está atendiendo. Si haces merge, puede que no incluya lo que pediste y haga falta otro PR.").into(),
-            button: t!(lang, "Merge anyway", "Hacer merge igualmente").into(),
+            button: if asks { t!(lang, "Go on", "Seguir") } else { t!(lang, "Merge anyway", "Hacer merge igualmente") }.into(),
             cancel: Some(t!(lang, "Wait", "Esperar").into()),
         });
     }
+    unsent_changes_menu(&mut merge, Take::Merge, interaction, context);
     Some(merge)
 }
 
@@ -2134,7 +2199,12 @@ fn delivery_actions(
         } else {
             t!(lang, "Accepted", "Aceptada")
         }.into());
-        Some(with_availability(action, find("accept_delivery"), lang))
+        let mut action = with_availability(action, find("accept_delivery"), lang);
+        if action.enabled {
+            let take = if read_only && closes_task { Take::Done } else if document { Take::Approve } else { Take::Accept };
+            unsent_changes_menu(&mut action, take, interaction, context);
+        }
+        Some(action)
     };
     let mut visible = vec![];
     let mut more = vec![];
@@ -2144,7 +2214,11 @@ fn delivery_actions(
         {
             let mut approve = button(id.to_string(), t!(lang, "Approve", "Aprobar"), Role::Advance);
             approve.stamp = Some(t!(lang, "Approved", "Aprobado").into());
-            visible.push(with_availability(approve, find("approve_plan"), lang));
+            let mut approve = with_availability(approve, find("approve_plan"), lang);
+            if approve.enabled {
+                unsent_changes_menu(&mut approve, Take::Approve, interaction, context);
+            }
+            visible.push(approve);
         }
         visible.extend(request_changes(
             Verb::Changes, &interaction.id.0, interaction.revision, None, true, find("submit_feedback"), context,

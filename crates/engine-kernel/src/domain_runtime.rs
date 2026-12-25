@@ -896,6 +896,9 @@ impl DomainRuntime {
         if task_binding.as_deref().is_some_and(|binding| binding != task.0)
             || read.index().task_of_node(&AgentId::from(session_id)) != Some(task)
         { return Err(DomainError::new("not_assigned", "This conversation belongs to another task")); }
+        if let Some(role) = read.state().tasks.get(task).and_then(|task| task.stages.role()).filter(|role| !role.allows(alondra_domain_model::RoleTool::TaskContext)) {
+            return Err(DomainError::new(alondra_domain_model::STAGE_REFUSED, role.refusal_fix(alondra_domain_model::RoleTool::TaskContext)));
+        }
         store.public_task_context(task, after, limit)
             .map_err(|_| DomainError::new("storage_unavailable", "The retained task conversation could not be read"))
     }
@@ -1175,6 +1178,7 @@ fn command_kind(command: &Command) -> String {
 
 fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
     match command {
+        Command::DroppingRequestedChanges { take } => command_task(state, take),
         Command::CreateTask { task_id, .. }
         | Command::AssignTask { task_id, .. }
         | Command::RetitleTask { task_id, .. }
@@ -1267,6 +1271,10 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::StageHandoverFailed { task_id, .. }
         | Command::ProposeSpecs { task_id, .. }
         | Command::ReviseSpecs { task_id, .. }
+        | Command::AskRequestedChange { task_id, .. }
+        | Command::EditRequestedChange { task_id, .. }
+        | Command::RemoveRequestedChange { task_id, .. }
+        | Command::SendRequestedChanges { task_id, .. }
         | Command::RecordSpecSettings { task_id, .. }
         | Command::RecordSpecsWritten { task_id, .. }
         | Command::RecordSpecsUnwritten { task_id, .. }

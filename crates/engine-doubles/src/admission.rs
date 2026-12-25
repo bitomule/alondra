@@ -32,7 +32,6 @@ pub struct Script {
     pub ended: BTreeSet<TaskId>,
 
     pub told_nodes: Vec<Told>,
-    pub told_sessions: Vec<(String, String)>,
     pub events: Vec<(AgentId, NodeEvent)>,
     pub launches: Vec<serde_json::Value>,
     pub failed_starts: Vec<(TaskId, String)>,
@@ -128,11 +127,6 @@ impl AdmissionEngine for Engine {
     fn tell_node(&self, runtime: &dyn Runtime, task: &TaskId, text: &str, command: &str) -> Result<(), String> {
         self.script().told_nodes.push(Told { task: task.clone(), text: text.to_owned(), command: command.to_owned() });
         self.commit(runtime, "tell", Command::TellNode { task_id: task.clone(), text: text.to_owned(), from_user: false, answers: None }).map(|_| ()).map_err(|error| error.to_string())
-    }
-
-    fn tell_session(&self, _: &dyn Runtime, session: &str, text: &str) -> bool {
-        self.script().told_sessions.push((session.to_owned(), text.to_owned()));
-        true
     }
 
     /// Moves the node in the domain when its machine takes the event, as the engine does.

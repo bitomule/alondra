@@ -207,10 +207,6 @@ impl MessagesApi for Api {
         crate::domain_messages::tell_sdk_node_answering(runtime, task, author, text, command_id, from_user, answers)
     }
 
-    fn successor(&self, runtime: &dyn Runtime, agent: &AgentId) -> Option<(TaskId, AgentId)> {
-        crate::sdk_handover::successor(runtime, agent)
-    }
-
     fn render(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String {
         crate::domain_transport::render(home, state, message)
     }

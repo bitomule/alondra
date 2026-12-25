@@ -2611,7 +2611,7 @@ impl DomainState {
         }
         let end = crate::HostEnd { outcome: crate::HostOutcome::StartFailed, error: reason.to_owned(), session: None, release: release.to_owned(), counted_before: false };
         self.record_host_failure(task, end, effects, lifecycles)?;
-        if cause == Some(&crate::HostLostCause::NewSessionCancelled) {
+        if matches!(cause, Some(crate::HostLostCause::NewSessionCancelled | crate::HostLostCause::ModelUnavailable)) {
             self.enter_cannot_start(task, effects, lifecycles)?;
         }
         Ok(())

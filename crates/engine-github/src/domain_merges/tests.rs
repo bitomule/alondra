@@ -189,6 +189,44 @@ async fn auto_merge_uses_the_method_set_in_settings_or_the_first_the_repository_
     }
 }
 
+fn ask_a_change(domain: &DomainRuntime) {
+    command(domain, user(), "ask", Command::AskRequestedChange { task_id: "t".into(), change_id: "c1".into(),
+        element: "billing/partial/at-once".into(), title: "Two refunds at the same time".into(), text: "Keep the ledger in sync".into(), at: 1 });
+}
+
+fn waiting_changes(domain: &DomainRuntime) -> usize {
+    domain.state().unwrap().tasks[&TaskId::from("t")].specs.requested.len()
+}
+
+// spec: task-flow/requested-changes/auto-merge-waits [unit]
+#[tokio::test]
+async fn alondra_does_not_merge_on_its_own_while_requested_changes_wait() {
+    for already_authorized in [false, true] {
+        let (_home, domain, github) = presented("auto-waits", true);
+        if already_authorized {
+            command(&domain, Actor::System, "auto", Command::AuthorizeMerge { authorization_id: "auto".into(), presentation_id: "d".into(),
+                pr_id: "pr".into(), expected_head: HEAD.into(), method: MergeMethod::Squash, despite_pending_message: false });
+        }
+        ask_a_change(&domain);
+        now().merge_due(&*domain, &github).await.unwrap();
+        assert!(github.merged.lock().unwrap().is_empty(), "already authorized: {already_authorized}");
+        assert_eq!(waiting_changes(&domain), 1);
+    }
+}
+
+// spec: task-flow/requested-changes/auto-merge-goes-on [unit]
+#[tokio::test]
+async fn removing_the_last_requested_change_lets_alondra_merge_on_its_own_again() {
+    let (_home, domain, github) = presented("auto-goes-on", true);
+    ask_a_change(&domain);
+    let mut merger = now();
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert!(github.merged.lock().unwrap().is_empty());
+    command(&domain, user(), "remove", Command::RemoveRequestedChange { task_id: "t".into(), change_id: "c1".into() });
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
+}
+
 #[tokio::test]
 async fn auto_merge_claims_durably_and_merges_without_waiting_for_checks_nothing_requires() {
     let (_home, domain, github) = presented("auto", true);

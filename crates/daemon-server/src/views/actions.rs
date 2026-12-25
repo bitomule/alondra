@@ -362,7 +362,7 @@ fn is_external(verb: Verb) -> bool {
         Verb::OrchRetry | Verb::OrchAck | Verb::OrchStop | Verb::SchedRun | Verb::SchedToggle |
         Verb::SchedDelete | Verb::SchedSave | Verb::NewRequest | Verb::NewRequestSelection | Verb::ScheduleSelection | Verb::CloseUnmerged | Verb::Pause | Verb::Resume | Verb::SetLimit | Verb::RemoveRule |
         Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove | Verb::ModelsCheck | Verb::ModelsAutomatic | Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp
-        | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit)
+        | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit | Verb::RequestedChange)
 }
 
 pub(crate) async fn execute_action(
@@ -499,6 +499,7 @@ async fn execute_external(
         Verb::ModelProfile => "Model profile saved",
         Verb::TaskSelection => "Selection change requested",
         Verb::SpecEdit => "Specs updated",
+        Verb::RequestedChange => "Request saved",
         Verb::MoveTask => "Moving",
         Verb::ProviderConnect => "Connected",
         Verb::AccountAdd => "Added",
@@ -791,6 +792,7 @@ async fn execute_external(
             }
         }
         Verb::SpecEdit => crate::views::spec_actions::execute(domain, &state, action, request, &user_id, lang, &authorize),
+        Verb::RequestedChange => crate::views::spec_actions::requested_change(domain, &state, action, &request, &user_id, lang, &authorize),
         Verb::TaskSelection => {
             let task_id = TaskId(action.subject.clone());
             let Some(task) = state.tasks.get(&task_id) else { return Ok(no_longer_available(lang, "This task is no longer listed")); };
@@ -1352,6 +1354,9 @@ fn map_domain_action(
     if let Some(refusal) = untracked_pr_refusal(state, action) {
         return Err(refusal);
     }
+    if request.option_id.as_deref() == Some(SEND) && matches!(action.verb, Verb::Merge | Verb::Accept) {
+        return send_instead(state, action, lang).ok_or_else(|| unavailable(state, action));
+    }
     if action.verb == Verb::Merge {
         return map_merge(state, action, request, lang);
     }
@@ -1359,6 +1364,24 @@ fn map_domain_action(
         seen_delivery_is_current(state, &action.subject)?;
     }
     map_action(state, action, request, attachments, lang).ok_or_else(|| unavailable(state, action))
+}
+
+/// The choices of a button that asks before taking a card as good while requested changes wait.
+const SEND: &str = "send";
+const DROP: &str = "drop";
+
+/// Sends the requested changes of the card's task instead of taking the card as good. A merge
+/// names its PR as subject on the card of one of several.
+fn send_instead(state: &alondra_domain_model::DomainState, action: &ActionId, lang: Lang) -> Option<(Command, String)> {
+    let interaction = state.interactions.get(&InteractionId(action.subject.clone()))
+        .or_else(|| pr_presentation(state, state.pull_requests.get(&PrId(action.subject.clone()))?))?;
+    let alondra_domain_model::Scope::Task { task_id } = &interaction.scope else { return None };
+    let change_ids = state.tasks.get(task_id)?.specs.requested.iter().map(|change| change.id.clone()).collect();
+    Some((Command::SendRequestedChanges { task_id: task_id.clone(), change_ids }, changes_stamp(lang).to_owned()))
+}
+
+fn changes_stamp(lang: Lang) -> &'static str {
+    if lang == Lang::Es { "Cambios solicitados" } else { "Changes requested" }
 }
 
 /// An action on the card of a pull request that joined another record, or that the user removed:
@@ -1542,7 +1565,13 @@ fn map_merge(
     }).ok_or(Refusal::NoLongerAvailable)?;
     if pr.head != head { return Err(Refusal::StaleHead { number: pr.number }); }
     if pr.state != alondra_domain_model::PrState::Open { return Err(Refusal::PrClosed { number: pr.number }); }
-    let method = match (request.option_id.as_deref().filter(|id| !id.is_empty()), pr.allowed_methods.as_slice()) {
+    let (dropping, chosen) = match request.option_id.as_deref() {
+        Some("drop_merge") => (true, Some("merge")),
+        Some("drop_squash") => (true, Some("squash")),
+        Some("drop_rebase") => (true, Some("rebase")),
+        option => (false, option),
+    };
+    let method = match (chosen.filter(|id| !id.is_empty()), pr.allowed_methods.as_slice()) {
         (Some("merge"), _) => MergeMethod::Merge,
         (Some("squash"), _) => MergeMethod::Squash,
         (Some("rebase"), _) => MergeMethod::Rebase,
@@ -1560,12 +1589,13 @@ fn map_merge(
             | alondra_domain_model::MergeAttemptState::Uncertain));
     if merging { return Err(Refusal::MergeInProgress { number: pr.number }); }
     let stamp = if lang == Lang::Es { "Haciendo merge…" } else { "Merging…" };
-    Ok((Command::AuthorizeMerge {
+    let merge = Command::AuthorizeMerge {
         authorization_id: AuthorizationId(format!("auth-{}", request.command_id)),
         presentation_id: interaction.id.clone(), pr_id: pr.id.clone(),
         expected_head: head, method,
         despite_pending_message: action.extra.as_deref().is_some_and(|extra| extra.starts_with(alondra_view_model::action_id::MERGE_ANYWAY)),
-    }, stamp.to_owned()))
+    };
+    Ok((if dropping { Command::DroppingRequestedChanges { take: Box::new(merge) } } else { merge }, stamp.to_owned()))
 }
 
 const ANSWER_STAMP_LIMIT: usize = 60;
@@ -1685,19 +1715,23 @@ fn map_action(
         }
         Verb::Accept => {
             let interaction = state.interactions.get(&InteractionId(action.subject.clone()))?;
-            if held_plan(state, interaction) && matches!(interaction.payload, InteractionPayload::Question { answer: None, .. }) {
-                return Some((Command::AnswerQuestion { interaction_id: interaction.id.clone(), option_id: Hold::APPROVE.into(),
-                    inputs: Default::default(), attachments: vec![] }, stamp("Approved", "Aprobado")));
-            }
-            let InteractionPayload::Delivery { targets, acceptance, .. } = &interaction.payload else { return None; };
-            if acceptance.as_ref().is_some_and(|acceptance| acceptance.valid) { return None; }
-            if interaction.card.plan.is_some() {
-                let choice = alondra_view_model::action_id::plan_choice(action.extra.as_deref()?)?;
-                return Some((Command::DecideProposedPlan { presentation_id: interaction.id.clone(), targets: targets.clone(), choice },
-                    stamp("Approved", "Aprobado")));
-            }
-            let done = if only_text(targets) { stamp("Seen", "Visto") } else { stamp("Accepted", "Aceptada") };
-            Some((Command::AcceptDelivery { presentation_id: interaction.id.clone(), targets: targets.clone() }, done))
+            let (take, stamp) = if held_plan(state, interaction) && matches!(interaction.payload, InteractionPayload::Question { answer: None, .. }) {
+                (Command::AnswerQuestion { interaction_id: interaction.id.clone(), option_id: Hold::APPROVE.into(),
+                    inputs: Default::default(), attachments: vec![] }, stamp("Approved", "Aprobado"))
+            } else {
+                let InteractionPayload::Delivery { targets, acceptance, .. } = &interaction.payload else { return None; };
+                if acceptance.as_ref().is_some_and(|acceptance| acceptance.valid) { return None; }
+                if interaction.card.plan.is_some() {
+                    let choice = alondra_view_model::action_id::plan_choice(action.extra.as_deref()?)?;
+                    (Command::DecideProposedPlan { presentation_id: interaction.id.clone(), targets: targets.clone(), choice },
+                        stamp("Approved", "Aprobado"))
+                } else {
+                    let done = if only_text(targets) { stamp("Seen", "Visto") } else { stamp("Accepted", "Aceptada") };
+                    (Command::AcceptDelivery { presentation_id: interaction.id.clone(), targets: targets.clone() }, done)
+                }
+            };
+            let dropping = request.option_id.as_deref() == Some(DROP);
+            Some((if dropping { Command::DroppingRequestedChanges { take: Box::new(take) } } else { take }, stamp))
         }
         Verb::Changes => {
             let (interaction, pr_head) = if state.pull_requests.contains_key(&alondra_domain_model::PrId(action.subject.clone())) {
@@ -2004,6 +2038,7 @@ impl Accepted {
 /// What the user is told an applied action did.
 fn applied_outcome(verb: Verb, lang: Lang, stamp: &str, accepted: Accepted) -> Outcome {
     let es = lang == Lang::Es;
+    let verb = if matches!(verb, Verb::Merge | Verb::Accept) && stamp == changes_stamp(lang) { Verb::Changes } else { verb };
     let say = |en: &str, es_text: &str| if es { es_text } else { en }.to_owned();
     match verb {
         Verb::Merge => Outcome::started(
@@ -4009,6 +4044,105 @@ for line in sys.stdin:
         let reply = act(&home, &*domain, &client, FIRST, id, None, None).await;
         assert_ne!(reply["outcome"], "applied", "{reply}");
         assert!(matches!(&domain.state().interactions[&"result".into()].payload, InteractionPayload::Delivery { acceptance: None, .. }));
+    }
+
+    async fn requested(home: &ActionHome, domain: &dyn alondra_engine_ports::Runtime, client: &crate::client_routes::Client, command_id: &str, extra: &str, fields: Value, text: &str) -> Value {
+        let action = ActionId::new(Verb::RequestedChange, "task", domain.state().revision, Some(extra.into())).unwrap();
+        let mut request = action_request(domain, command_id, "es", action.to_string(), None, fields);
+        request.input.text = Some(text.into());
+        execute_action(domain, client, &home.0, "test-device", request, None, || Ok(())).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_requested_change_is_asked_edited_and_removed_from_its_action_and_an_unknown_one_is_refused() {
+        let (home, domain, client) = action_home();
+        presented_plan(&*domain);
+        let held = |domain: &dyn alondra_engine_ports::Runtime| domain.state().tasks[&"task".into()].specs.requested.0.clone();
+        let element = json!({"element": "scenario:billing.refunds/full", "title": "Full refund"});
+
+        let reply = requested(&home, &*domain, &client, FIRST, "ask", element.clone(), "What if a partial refund already exists?").await;
+        assert_eq!((reply["outcome"].as_str(), reply["stamp"].as_str()), (Some("applied"), Some("Petición guardada")), "{reply}");
+        let changes = held(&*domain);
+        assert_eq!(changes.len(), 1, "{changes:?}");
+        assert_eq!((changes[0].element.as_str(), changes[0].title.as_str(), changes[0].text.as_str()), ("scenario:billing.refunds/full", "Full refund", "What if a partial refund already exists?"));
+
+        requested(&home, &*domain, &client, FIRST, "ask", element, "What if a partial refund already exists?").await;
+        assert_eq!(held(&*domain).len(), 1, "asking twice with the same request keeps one");
+
+        let edited = requested(&home, &*domain, &client, SECOND, &format!("edit-{}", changes[0].id), json!({}), "Say what happens to the second refund").await;
+        assert_eq!(edited["outcome"], "applied", "{edited}");
+        assert_eq!(held(&*domain)[0].text, "Say what happens to the second refund");
+
+        let unknown = requested(&home, &*domain, &client, "9b2e4f6a-1c3d-4e5f-8a7b-6c5d4e3f2a1b", "bogus", json!({}), "x").await;
+        assert_eq!((unknown["outcome"].as_str(), unknown["field"].as_str()), (Some("rejected"), Some("text")), "{unknown}");
+
+        let removed = requested(&home, &*domain, &client, "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f", &format!("rm-{}", changes[0].id), json!({}), "").await;
+        assert_eq!(removed["outcome"], "applied", "{removed}");
+        assert!(held(&*domain).is_empty());
+    }
+
+    /// A task whose plan waits for the user, with its card id.
+    fn waiting_plan_home() -> (ActionHome, std::sync::Arc<dyn alondra_engine_ports::Runtime>, std::sync::Arc<crate::client_routes::Client>, alondra_domain_model::InteractionId) {
+        use alondra_domain_model::{CardKind, CardSpec, ContentKind, DecisionPrompt};
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir(&home).unwrap();
+        let runtime = std::sync::Arc::new(crate::engine_tests::open(&home).unwrap());
+        let domain: &dyn alondra_engine_ports::Runtime = &*runtime;
+        apply_seed_command(domain, Actor::System, "register-agent", Command::RegisterAgent { agent_id: "agent-a".into(), name: "Agent A".into(), at: 0 });
+        apply_seed_command(domain, Actor::User { user_id: "user".into() }, "create-request", Command::CreateRequest {
+            request_id: "request".into(), body: "Refund policy".into(), auto_merge: false, maintenance: false, message: false,
+        });
+        apply_seed_command(domain, Actor::Orchestrator { generation: 0 }, "create-task", Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+            task_id: "task".into(), request_id: "request".into(), title: "Refund policy".into(),
+            agent_id: None, review_prs: false, dependencies: Default::default(), stack: None,
+            launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")),
+        });
+        apply_seed_command(domain, Actor::System, "stages", Command::RecordTaskStages {
+            task_id: "task".into(), staged: false, reason: "Simple work".into(), selections: Default::default(),
+        });
+        alondra_engine_kernel::domain_store::admit_through_sdk_deciding(&runtime, &"task".into(), "agent-a");
+        let body = "# Refunds\n\n- [ ] Pay 40 EUR on a full refund\n";
+        let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
+        apply_seed_command(domain, Actor::System, "plan-card", Command::RecordDecisionRequest {
+            task_id: "task".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}), mcp_server: None,
+            prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card },
+        });
+        let card = alondra_domain_model::decision_card_id(&"task".into(), 1, 7);
+        let domain: std::sync::Arc<dyn alondra_engine_ports::Runtime> = runtime;
+        let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+        (ActionHome(home), domain, client, card)
+    }
+
+    async fn asked(home: &ActionHome, domain: &dyn alondra_engine_ports::Runtime, client: &crate::client_routes::Client, command_id: &str, element: &str, title: &str, text: &str) {
+        let reply = requested(home, domain, client, command_id, "ask", json!({"element": element, "title": title}), text).await;
+        assert_eq!(reply["outcome"], "applied", "{reply}");
+    }
+
+    const THIRD: &str = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
+    const FOURTH: &str = "8e9f0a1b-2c3d-4e5f-9a6b-7c8d9e0f1a2b";
+    const FIFTH: &str = "1b2c3d4e-5f6a-4b7c-8d9e-0a1b2c3d4e5f";
+
+    include!("spec_requests_tests.rs");
+
+    fn answer_of(domain: &dyn alondra_engine_ports::Runtime, card: &alondra_domain_model::InteractionId) -> Option<(String, String)> {
+        let state = domain.state();
+        let InteractionPayload::Question { answer: Some(answer), .. } = &state.interactions[card].payload else { return None };
+        let text = match answer.inputs.get(Hold::NOTE) {
+            Some(alondra_domain_model::InputValue::Text(text)) => text.clone(),
+            _ => String::new(),
+        };
+        Some((answer.option_id.clone(), text))
+    }
+
+    #[tokio::test]
+    async fn approving_with_unsent_changes_without_choosing_approves_nothing() {
+        let (home, domain, client, card) = waiting_plan_home();
+        asked(&home, &*domain, &client, FIRST, "spec:billing.refunds", "Refunds", "One").await;
+        let approve = ActionId::new(Verb::Accept, &card.0, domain.state().revision, None).unwrap();
+        let reply = act(&home, &*domain, &client, SECOND, approve, None, None).await;
+        assert_ne!(reply["outcome"], "applied", "{reply}");
+        assert_eq!(answer_of(&*domain, &card), None);
+        assert_eq!(domain.state().tasks[&"task".into()].specs.requested.len(), 1, "the change still waits");
     }
 
     #[tokio::test]

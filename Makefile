@@ -25,7 +25,7 @@ BETA_GROUP := Internal Pilot,Private Pilot
 APPLE_VERSION = $(shell sed -n 's/^ *version = "\(.*\)".*/\1/p' tools/shared.bzl)
 APPLE_BUILD = $(shell sed -n 's/^ *build_number = "\(.*\)".*/\1/p' tools/shared.bzl)
 
-.PHONY: tools ledger-merge-driver clean-incremental action-outcomes worktree-volume-bench connection-measurements reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-snooze-clock e2e-ios-offline views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals
+.PHONY: tools beta beta-status ledger-merge-driver clean-incremental action-outcomes worktree-volume-bench connection-measurements reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-snooze-clock e2e-ios-offline views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals
 
 build:
 	bazelisk build //crates/... //apple:AlondraMac
@@ -446,10 +446,9 @@ e2e-sandbox-logs:
 	@dir=$${SANDBOX_DIR:-$$(git rev-parse --show-toplevel)/.scratch/sandbox}; \
 	if [ "$(MAC)" = relay ]; then tail -F $$dir/relay.log; else tail -F $$dir/mac-$${MAC:-1}/alondrad.log; fi
 
-# The previous published release must restart into this build on homes the two releases write, and its
-# claude --bg nodes move to the Agent SDK with their sessions, also with the daemon killed after each
-# step (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version
-# names the release to upgrade from; by default the newest published one.
+# The previous published release must restart into this build on homes the two releases write
+# (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version names
+# the release to upgrade from; by default the newest published one.
 REHEARSAL_TARGETS = //crates/alondrad //crates/alondrad:alondrad-launcher //crates/alondra //tools/sandbox:alondra-sandbox \
 	//agent-host:release_host
 upgrade-rehearsal:
@@ -488,19 +487,27 @@ tasks-screen:
 version-guard:
 	python3 deploy/apple/version_guard.py
 
+increment-version: NEW_BUILD ?= $(shell echo $$(( $(APPLE_BUILD) + 1 )))
 increment-version:
 	@set -e; \
-	NEW_BUILD=$$(( $(APPLE_BUILD) + 1 )); \
-	sed -i '' 's/build_number = "$(APPLE_BUILD)"/build_number = "'$$NEW_BUILD'"/' tools/shared.bzl; \
+	sed -i '' 's/build_number = "$(APPLE_BUILD)"/build_number = "$(NEW_BUILD)"/' tools/shared.bzl; \
 	python3 deploy/apple/version_guard.py || { git checkout -- tools/shared.bzl; exit 1; }; \
 	git add tools/shared.bzl; \
-	git commit -m "🔖 Release $(APPLE_VERSION) ($$NEW_BUILD)"; \
-	git tag -a "v$(APPLE_VERSION)-$$NEW_BUILD" -m "Release $(APPLE_VERSION) build $$NEW_BUILD"
+	git commit -m "🔖 Release $(APPLE_VERSION) ($(NEW_BUILD))"; \
+	git tag -a "v$(APPLE_VERSION)-$(NEW_BUILD)" -m "Release $(APPLE_VERSION) build $(NEW_BUILD)"
 
 # Signed, verified IPA and PKG at IPA_PATH and PKG_PATH; uploads nothing.
 build-release: version-guard
 	python3 deploy/apple/prepare.py ios --output .beta-build/ios
 	python3 deploy/apple/prepare.py macos --output .beta-build/macos
+
+# The TestFlight beta of the iPhone and Mac apps, when they changed since the last one; NOTES=<file> has its notes.
+beta:
+	python3 deploy/apple/beta.py publish $(if $(NOTES),--notes "$(NOTES)")
+
+# Whether a beta is due and what it would bring; changes nothing.
+beta-status:
+	python3 deploy/apple/beta.py status
 
 # Ends the Alondra hosts that cut tests left running. DRY_RUN=1 lists them and ends nothing.
 reap-test-hosts:

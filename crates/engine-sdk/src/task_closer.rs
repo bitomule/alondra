@@ -718,16 +718,13 @@ fn count_failure(domain: &dyn Runtime, task: &Task, mut row: TaskClosing, stop: 
     Ok(())
 }
 
-/// Tells the task's node `text`: through its lifecycle when it runs through the Agent SDK, and
-/// otherwise only if it moved to the SDK (`sdk_handover::tell`); a `claude --bg` node is not reached.
+/// Tells the task's node `text` through its lifecycle; only a node of the Agent SDK can be reached.
 fn tell_node(domain: &dyn Runtime, state: &DomainState, task: &Task, agent: &AgentId, text: &str) {
     if crate::sdk_owner::runs_through_sdk(state, agent) {
         let id = format!("closer-{}-{}", task.id, alondra_foundation::random_hex(8));
         if let Err(error) = domain.engine().tell_node(&task.id, text, &id) {
             log!("could not tell the node of {} why its task does not close: {error}", task.id);
         }
-    } else {
-        domain.engine().tell_session(&agent.0, text);
     }
 }
 

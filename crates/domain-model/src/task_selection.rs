@@ -1,6 +1,6 @@
 use super::*;
 use alondra_core::accounts::{AccountBilling, AccountKey, AccountState};
-use alondra_core::model_selection::{PendingTaskSelection, TaskSelection};
+use alondra_core::model_selection::{ModelSelection, PendingTaskSelection, TaskSelection};
 
 impl DomainState {
     pub fn task_selection_stamp(&self, task_id: &TaskId) -> Option<String> {
@@ -70,6 +70,15 @@ impl DomainState {
 pub const MOVE_REASON: &str = "Moved to another account";
 
 impl DomainState {
+    /// The model and effort of `selection` as the catalog of `account` offers them now. A selection
+    /// names the reading of the catalog it was made from, which any later reading leaves behind.
+    pub fn current_model(&self, account: &AccountKey, selection: &ModelSelection) -> Result<ModelSelection> {
+        let catalog = self.model_catalogs.iter().find(|catalog| catalog.account == *account)
+            .ok_or_else(|| DomainError::new("model_catalog_unavailable", format!("Refresh the models of {}", account.wire_id())))?;
+        catalog.resolve(&alondra_core::model_selection::ModelCandidate { model: selection.model.model.clone(), reasoning_effort: selection.reasoning_effort.clone() })
+            .map_err(|reason| DomainError::new("model_unavailable", format!("{}: {reason}", account.wire_id())))
+    }
+
     /// The account a task is moving to: its pending selection names another account than the
     /// one its execution runs on.
     pub fn moving_to(&self, task_id: &TaskId) -> Option<&AccountKey> {

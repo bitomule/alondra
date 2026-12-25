@@ -608,7 +608,7 @@ async fn a_dependent_held_by_the_users_decision_starts_after_its_review_with_the
 
 
 
-/// A node Alondra closed for a reason of its own (a replacement that could not stop it, a node
+/// A node Alondra closed for a reason of its own (a replacement that did not start, a node
 /// closed while the user asked for changes) is followed by a new node the automatic launch starts,
 /// resuming its session, with no card; a relaunch that fails is tried again by itself.
 #[tokio::test]
@@ -622,7 +622,7 @@ async fn a_node_alondra_closed_is_relaunched_by_itself_and_a_failed_relaunch_is_
     f.domain.stop_sdk_host(&node).unwrap();
     let (backend, runtime) = f.domain.sdk().unwrap();
     crate::sdk_owner::end_unowned_host(runtime, backend, "f1".into()).unwrap();
-    crate::node_exit::take_out(&*f.domain, &node.0, crate::node_exit::REPLACE_ABORTED, Some(f.project.to_str().unwrap().into()),
+    crate::node_exit::take_out(&*f.domain, &node.0, "node replaced by the orchestrator", Some(f.project.to_str().unwrap().into()),
         crate::live::Relaunch::ByItself).unwrap();
     let state = f.domain.state().unwrap();
     let cases: Vec<_> = state.interactions.values()
@@ -673,7 +673,7 @@ async fn a_node_alondra_closed_is_relaunched_by_itself_by_the_daemon_that_restar
     let (backend, runtime) = f.domain.sdk().unwrap();
     crate::sdk_owner::end_unowned_host(runtime, backend, "f1".into()).unwrap();
     std::fs::create_dir_all(f.home.join("closed-task-nodes.next")).unwrap();
-    crate::node_exit::take_out(&*f.domain, &node.0, crate::node_exit::REPLACE_ABORTED, Some(f.project.to_str().unwrap().into()),
+    crate::node_exit::take_out(&*f.domain, &node.0, "node replaced by the orchestrator", Some(f.project.to_str().unwrap().into()),
         crate::live::Relaunch::ByItself).unwrap();
     let state = f.domain.state().unwrap();
     let cases: Vec<_> = state.interactions.values()

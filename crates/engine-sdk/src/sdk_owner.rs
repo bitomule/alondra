@@ -13,7 +13,6 @@ use alondra_engine_ports::Runtime;
 use crate::engine::EngineOf as _;
 use alondra_engine_ports::sdk::{SessionStart, StartKind};
 use crate::account_move::MovesOf as _;
-use alondra_engine_kernel_api::bg_sessions::HandoversOf as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use crate::locks::Poisonable as _;
@@ -611,8 +610,6 @@ fn native_recovery_status(domain: &dyn Runtime, backend: &SdkBackend, task: &Tas
 
 /// The existing Claude session an SDK execution continues instead of starting one.
 pub enum Continuation {
-    /// A `claude --bg` node's: its id is the session.
-    Node(AgentId),
     Native { session: String },
     /// The task's own, which its execution on another account takes past `card`, the usage limit
     /// of the account it leaves, as the task's move `number`.
@@ -623,7 +620,6 @@ pub enum Continuation {
 impl Continuation {
     fn session(&self) -> Option<&str> {
         match self {
-            Self::Node(node) => Some(&node.0),
             Self::Native { session } => Some(session),
             Self::Moved { session, .. } => Some(session),
             Self::Transition { .. } => None,
@@ -685,10 +681,11 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     let binding = binding_for(&*rules_of(&*domain, provider)?, backend, capabilities, &launch.account, crate::domain_store::generation_provider(&state, &AccountKey { provider, account: launch.account.clone() }))?;
     let mut configuration = configuration(&*domain, backend, &binding, &launch.directory, &agent.0, true, Some(worker_profile(&launch.plugin, &launch.options, &launch.directory)?))?;
     let mut resumed = None;
+    let mut handover = None;
     if let Some(Continuation::Transition { id }) = &continuation {
         let (prepared, conversation, session) = crate::provider_transition::retained_handoff(&*domain, &launch.task, id).map_err(|error|Failed::new(error.message))?;
         let profile = configuration.worker.as_mut().ok_or_else(||Failed::new("The transfer has no worker profile".into()))?;
-        if session.is_none() { profile.handoff_context = Some(prepared.context); }
+        if session.is_none() { handover = Some(prepared.context); }
         if let Some(folder) = conversation.as_deref().and_then(std::path::Path::parent) {
             read_also(&mut profile.settings, folder);
         }
@@ -706,6 +703,10 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
     configuration.native_environment.extend(node_environment(domain.home(), &agent, capability.expose_for_child_environment()));
     let mut worker = Worker::configured(&*domain, binding.clone(), configuration)?;
+    if let Some(context) = handover {
+        // With the first input, never in the host's startup data, which takes 64 KiB at most.
+        worker.hand_over(context);
+    }
     if let Some(session) = continuation.as_ref().and_then(Continuation::session).or(resumed.as_deref()) {
         worker.continue_session(session).map_err(adapter("continuing the node's session"))?;
     }
@@ -751,6 +752,7 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
             if let Some(selection) = &launch.options.selection {
                 let pending = match &continuation { Some(Continuation::Transition { id }) => owner.pending_transition_selection(id)?, _ => None };
                 let mut selection=selection.clone();selection.native_tool_denials=Some(launch.options.disallowed_tools.clone());
+                selection.effective=selection.effective.as_ref().map(|effective|owner.state().current_model(&key,effective)).transpose()?;
                 owner.stage_command(&Actor::System, &envelope("selection", Command::RecordTaskSelection {
                     task_id: launch.task.clone(), selection, pending,
                 }), Attached::None)?;
@@ -758,7 +760,6 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
             let text = if matches!(continuation,Some(Continuation::Transition { .. })) { owner.transition_launch_text(&launch.task,&launch.prompt)? } else { launch.prompt.clone() };
             let admitted = owner.launch(&launch.task, &text, &launch.directory, &binding, &mut worker)?;
             match &continuation {
-                Some(Continuation::Node(node)) => owner.record_sdk_admitted(node, &launch.task, &agent)?,
                 Some(Continuation::Moved { number, .. }) => owner.record_move_admitted(&launch.task, *number, &agent)?,
                 Some(Continuation::Transition { id }) => owner.admit_provider_transition(id, &admitted)?,
                 Some(Continuation::Native { .. }) | None => {}
@@ -769,7 +770,6 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
         .map_err(failed("admitting the execution"))?;
     unadmitted.admitted();
     if match &continuation {
-        Some(Continuation::Node(_)) => *domain.handovers().crash_after.lock_or_recover("the handover's crash point") == Some(crate::domain_store::HandoverStep::SdkAdmitted),
         Some(Continuation::Moved { .. }) => *domain.moves().crash_after.lock_or_recover("the account move's crash point") == Some(crate::domain_store::AccountMoveStep::Admitted),
         None => *domain.moves().crash_after.lock_or_recover("the account move's crash point") == Some(crate::domain_store::AccountMoveStep::Admitted),
         Some(Continuation::Transition { .. }) | Some(Continuation::Native { .. }) => false,

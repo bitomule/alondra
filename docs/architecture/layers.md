@@ -187,7 +187,7 @@ message whose token counters it measures from the observation's `ObservationNorm
 
 Phase 7 split the kernel into its port and its implementation. What the engine's pieces used of
 `engine-kernel` and is written on `dyn Runtime` (`RuntimeRecords`, the SDK backend and `SdkOf`,
-the handovers of `claude --bg` sessions, launches, the accounts file, start failures, untaken work,
+launches, the accounts file, start failures, untaken work,
 the capture of metrics, `CommitObserver`, sessions, the settings projection, the seals, the
 journal's names and the packet a new stage starts from) moved to `engine-kernel-api`, a crate of the `ports` layer; the kernel re-exports
 it and keeps a thin `enable_sdk`. What `engine-github`, `engine-mcp` and `engine-orchestrator` still

@@ -1,4 +1,5 @@
 // implements: task-flow
+// implements: stage-handover/budget
 //! What the engine gives the runtime it runs in: what the orchestrator, the gate and the SDK hosts
 //! ask of it (`OrchestratorEngine`, `AdmissionEngine`, `SdkEngine`) and the subsystems of the engine
 //! that hear of its commits. `alondrad` puts the whole engine together; the engine's own tests open
@@ -206,10 +207,6 @@ impl AdmissionEngine for Engine {
         crate::domain_messages::tell_sdk_node(runtime, task, crate::node_push::ALONDRA, text, command, false).map_err(|error| error.to_string())
     }
 
-    fn tell_session(&self, runtime: &dyn Runtime, session: &str, text: &str) -> bool {
-        crate::sdk_handover::tell(runtime, session, crate::node_push::ALONDRA, text).is_ok()
-    }
-
     fn node_event(&self, runtime: &dyn Runtime, agent: &AgentId, event: NodeEvent) -> Result<bool, String> {
         crate::domain_agent_lifecycle::node_event(runtime, agent, event).map_err(|error| error.to_string())
     }
@@ -284,12 +281,6 @@ impl SdkEngine for Engine {
         runtime.live().node(session)
     }
 
-    fn node_removed(&self, runtime: &dyn Runtime, session: &str) {
-        let live = runtime.live();
-        live.mark_closed(session);
-        live.apply(&alondra_core::Event::NodeRemoved { session_id: session.to_owned() });
-    }
-
     fn close_interrupted_at(&self, runtime: &dyn Runtime, session: &str) -> Option<Millis> {
         runtime.live().close_interrupted_at(session)
     }
@@ -314,16 +305,8 @@ impl SdkEngine for Engine {
         runtime.launched_by_alondra(agent)
     }
 
-    fn forget_ended_session(&self, runtime: &dyn Runtime, session: &str) -> Result<()> {
-        runtime.forget_ended_session(session)
-    }
-
     fn user_closed(&self, runtime: &dyn Runtime, session: &str) -> Result<()> {
         crate::node_exit::user_closed(runtime, session)
-    }
-
-    fn session_ended(&self, runtime: &dyn Runtime, agent: &AgentId) -> Result<()> {
-        crate::domain_transport::session_ended(runtime, agent)
     }
 
     fn feed(&self, runtime: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &alondra_provider_contract::OrderedObservation) {
@@ -381,6 +364,10 @@ impl SdkEngine for Engine {
 
     fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<LastRequest> {
         crate::reports(runtime).last_request(runtime, task)
+    }
+
+    fn reported_window(&self, runtime: &dyn Runtime, account: &AccountKey, model: &str) -> Option<u64> {
+        crate::reports(runtime).reported_window(runtime, account, model)
     }
 }
 

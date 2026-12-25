@@ -1,9 +1,10 @@
 // implements: task-screens
+// implements: stage-handover/budget
 //! The live reports as the engine asks for them: the port `LiveReports` over the runtime's node
 //! reports and contexts.
 use crate::contexts::ContextsOf as _;
 use crate::node_reports::ReportsOf as _;
-use alondra_core::accounts::Provider;
+use alondra_core::accounts::{AccountKey, Provider};
 use alondra_core::{Millis, now_millis};
 use alondra_domain_model::{AgentId, TaskId};
 use alondra_engine_ports::Runtime;
@@ -80,7 +81,12 @@ impl LiveReports for Port {
     }
 
     fn context_observed(&self, runtime: &dyn Runtime, task: &TaskId, event: ContextEvent, at: Millis) -> Option<SessionStart> {
-        let start = runtime.contexts().observed(task, event, at)?;
+        let windows = matches!(event, ContextEvent::Windows(_));
+        let start = runtime.contexts().observed(task, event, at);
+        if windows {
+            crate::contexts::keep_window(runtime, task);
+        }
+        let start = start?;
         Some(SessionStart { kind: start.kind, requested_at: start.requested_at, since_previous: start.since_previous, tokens: start.tokens,
             written_1h: start.cached.written_1h, written_5m: start.cached.written_5m, read: start.cached.read })
     }
@@ -91,6 +97,10 @@ impl LiveReports for Port {
 
     fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<LastRequest> {
         runtime.contexts().last_request(task)
+    }
+
+    fn reported_window(&self, runtime: &dyn Runtime, account: &AccountKey, model: &str) -> Option<u64> {
+        runtime.contexts().reported_window(account, model)
     }
 
     fn context_used(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<Used> {

@@ -3,10 +3,12 @@
 //! folder, so the worktree has to be at that commit with nothing left to commit, before and after.
 use crate::spec_worktree::{Commit, GitSpecWorktrees};
 use alondra_domain_model::specs::{self, engine, Files, SpecContent, SpecFiles};
-use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataCheck, ProbataKind, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
+use alondra_domain_model::ProbataFile;
+use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataCheck, ProbataKind, ProbataMapAsk, ProbataMapRead, ProbataOver, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use alondra_spec_cli::changed_files::{files_of, marks, uncovered};
 use probata::{ledger, model::Model, rules, verify, Source, Workspace};
+use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -276,9 +278,17 @@ fn ledger_remote(root: &Path, limit: Duration) -> Result<Option<String>, String>
     })
 }
 
+/// The proposed files Probata does not read, but for the diagrams and mockups a rule lists as
+/// assets: the map shows those.
+// implements: task-flow
+fn unread_files<'a>(root: &'a Path, workspace: &'a Workspace) -> impl Iterator<Item = &'a probata::diag::Diagnostic> {
+    let assets = listed_assets(&probata::view::views_against(&workspace.model, None, None, None));
+    workspace.diags.iter().filter(move |found| found.code == NOT_A_SPEC && !assets.contains(&relative(root, &found.file)))
+}
+
 /// Every error of the specs, and every proposed file Probata would not read when `proposed`.
 fn problems(root: &Path, workspace: &Workspace, proposed: bool) -> Vec<ProbataProblem> {
-    let unread = workspace.diags.iter().filter(|found| proposed && found.code == NOT_A_SPEC);
+    let unread = unread_files(root, workspace).filter(|_| proposed);
     workspace.errors().chain(unread)
         .map(|found| ProbataProblem { path: relative(root, &found.file), line: found.pos.line as usize, message: found.message.clone() })
         .collect()
@@ -451,6 +461,159 @@ pub(crate) fn proposal(root: &Path, changes: &SpecFiles) -> Result<Vec<ProbataPr
     let base = if folder[0].is_dir() { Source::Commit("HEAD") } else { Source::Folder };
     let workspace = probata::read(&Source::Proposed { base: &base, files: &files }, &folder, root)?;
     Ok(problems(root, &workspace, true))
+}
+
+/// Probata's views of the specs of the commit `rev`, checked out at `root`, with `draft` over
+/// them and every item marked against that commit; the errors instead when it cannot read them.
+/// Files are named from the worktree.
+// implements: spec-summaries
+pub(crate) fn views(root: &Path, rev: &str, draft: &[(String, Option<String>)], only: Option<&str>) -> Result<Value, String> {
+    let settings = settings(&Commit::of(root, rev)?)?;
+    let folder: [PathBuf; 1] = [root.join(&settings.specs.dir)];
+    let specs = format!("{}/", settings.specs.dir.trim_end_matches('/'));
+    let files: Vec<(String, Option<String>)> = draft.iter()
+        .filter(|(path, _)| path.starts_with(&specs))
+        .map(|(path, text)| (root.join(path).display().to_string(), text.clone()))
+        .collect();
+    let base = if folder[0].is_dir() { Source::Commit(rev) } else { Source::Folder };
+    let workspace = probata::read(&Source::Proposed { base: &base, files: &files }, &folder, root)?;
+    let found: Vec<Value> = workspace.errors().chain(unread_files(root, &workspace))
+        .map(|found| json!({ "file": found.file, "line": found.pos.line, "code": found.code, "message": found.message }))
+        .collect();
+    let mut answer = if found.is_empty() {
+        let committed = probata::changes::baseline(rev, &folder)?;
+        let mut answer = probata::view::views_against(&workspace.model, only, Some(&committed), None);
+        answer["problems"] = json!([]);
+        answer
+    } else {
+        json!({ "schema": probata::view::SCHEMA, "components": [], "views": [], "problems": found })
+    };
+    named_from(&mut answer, &format!("{}/", root.display()));
+    Ok(answer)
+}
+
+/// Takes the folder of the worktree out of every file `value` names.
+fn named_from(value: &mut Value, root: &str) {
+    match value {
+        Value::String(text) if text.contains(root) => *text = text.replace(root, ""),
+        Value::Array(items) => items.iter_mut().for_each(|item| named_from(item, root)),
+        Value::Object(fields) => fields.values_mut().for_each(|field| named_from(field, root)),
+        _ => {}
+    }
+}
+
+/// The most diagrams and mockups a map keeps.
+const MAP_ASSETS: usize = 64;
+
+/// What Probata reads of the components the change `ask` names touches: their views marked against
+/// its base, the states of its head when asked, their assets and every changed spec file.
+// implements: task-flow
+pub(crate) fn map(root: &Path, ask: &ProbataMapAsk) -> Result<ProbataMapRead, String> {
+    let settings = settings(&Commit::of(root, &ask.head)?)?;
+    let folder: [PathBuf; 1] = [root.join(&settings.specs.dir)];
+    let specs = format!("{}/", settings.specs.dir.trim_end_matches('/'));
+    let named = |over: &ProbataOver| -> ProbataOver {
+        over.iter().filter(|(path, _)| path.starts_with(&specs)).map(|(path, text)| (root.join(path).display().to_string(), text.clone())).collect()
+    };
+    if ask.states {
+        at_commit(root, &ask.head).map_err(|unread| unread.to_string())?;
+    }
+    let _ledger = ask.states.then(|| OpenLedger::of(root));
+    let (proposed, base_over) = (named(&ask.proposed), named(&ask.base_over));
+    let head = if folder[0].is_dir() { Source::Commit(&ask.head) } else { Source::Folder };
+    let workspace = probata::read(&Source::Proposed { base: &head, files: &proposed }, &folder, root)?;
+    if let Some(error) = workspace.errors().next() {
+        return Err(format!("the specs cannot be read: {}", error.message));
+    }
+    let base = Source::Commit(&ask.base);
+    let (sources, unread) = probata::sources(&Source::Proposed { base: &base, files: &base_over }, &folder)?;
+    let baseline = probata::changes::Baseline::from_read(&ask.base, &sources, &unread);
+    let mut views = probata::view::views_against(&workspace.model, None, Some(&baseline), None);
+    let files = changed_files(root, ask, &specs)?;
+    let touched = touched_components(&views, &files, &specs);
+    let of_touched = |value: &Value| value["component"].as_str().is_some_and(|component| touched.contains(component));
+    if let Some(found) = views["views"].as_array_mut() {
+        found.retain(|view| (view["view"] == "rule" || view["view"] == "decision") && of_touched(view));
+    }
+    if let Some(components) = views["components"].as_array_mut() {
+        components.retain(|component| component["id"].as_str().is_some_and(|id| touched.contains(id)));
+    }
+    let graph = if ask.states {
+        let context = verify::context_with_ledger(&workspace.model, root)?;
+        context.memoize_hashes();
+        let mut graph = probata::graph::graph(&workspace.model, Some(&context), Some(&baseline))?;
+        let mut rules: Vec<Value> = graph["rules"].as_array_mut().map(std::mem::take).unwrap_or_default();
+        rules.retain(of_touched);
+        at_commit(root, &ask.head).map_err(|unread| unread.to_string())?;
+        rules
+    } else {
+        vec![]
+    };
+    let assets = assets_of(root, ask, &views, &files)?;
+    let folder = format!("{}/", root.display());
+    named_from(&mut views, &folder);
+    let mut graph = Value::Array(graph);
+    named_from(&mut graph, &folder);
+    let graph = match graph {
+        Value::Array(rules) => rules,
+        _ => vec![],
+    };
+    Ok(ProbataMapRead { views, graph, assets, files })
+}
+
+/// What `over` or else the commit `read` holds of `path`.
+fn held(over: &ProbataOver, read: &Commit, path: &str) -> Option<Vec<u8>> {
+    match over.iter().rev().find(|(held, _)| held == path) {
+        Some((_, text)) => text.clone().map(String::into_bytes),
+        None => read.read(path),
+    }
+}
+
+/// Every spec file the change adds, changes or removes, with its text and the one it had. A file
+/// that is not text holds neither.
+fn changed_files(root: &Path, ask: &ProbataMapAsk, specs: &str) -> Result<Vec<ProbataFile>, String> {
+    let (head, base) = (Commit::of(root, &ask.head)?, Commit::of(root, &ask.base)?);
+    let mut paths: BTreeSet<String> = GitSpecWorktrees.changed(root, &ask.base, &ask.head)?.into_iter().collect();
+    paths.extend(ask.proposed.iter().chain(&ask.base_over).map(|(path, _)| path.clone()));
+    Ok(paths.into_iter().filter(|path| path.starts_with(specs)).filter_map(|path| {
+        let (now, before) = (held(&ask.proposed, &head, &path), held(&ask.base_over, &base, &path));
+        if now == before {
+            return None;
+        }
+        let text = |bytes: Option<Vec<u8>>| bytes.and_then(|bytes| String::from_utf8(bytes).ok());
+        Some(ProbataFile { path, text: text(now), before: text(before) })
+    }).collect())
+}
+
+/// The components with a rule, a decision or a mark of their own that changed, or with a changed
+/// file in their folder.
+fn touched_components(views: &Value, files: &[ProbataFile], specs: &str) -> BTreeSet<String> {
+    let changed = |value: &&Value| value["change"].as_str().is_some_and(|change| change != "unchanged");
+    let listed = |key: &str| views[key].as_array().into_iter().flatten();
+    let components: BTreeSet<&str> = listed("components").filter_map(|component| component["id"].as_str()).collect();
+    let mut touched: BTreeSet<String> = listed("views").filter(changed).filter_map(|view| view["component"].as_str().map(str::to_owned)).collect();
+    touched.extend(listed("components").filter(changed).filter_map(|component| component["id"].as_str().map(str::to_owned)));
+    touched.extend(files.iter().filter_map(|file| file.path.strip_prefix(specs)?.split_once('/').map(|(folder, _)| folder.to_owned()))
+        .filter(|folder| components.contains(folder.as_str())));
+    touched
+}
+
+/// The diagrams and mockups the rules of `views` list as assets.
+fn listed_assets(views: &Value) -> BTreeSet<String> {
+    views["views"].as_array().into_iter().flatten()
+        .flat_map(|view| texts(&view["properties"]["assets"]))
+        .filter(|path| !path.contains('*') && [".mmd", ".png", ".jpg", ".jpeg"].iter().any(|kind| path.ends_with(kind)))
+        .collect()
+}
+
+/// The assets `views` lists and the images `files` changes, as `ask` holds them.
+fn assets_of(root: &Path, ask: &ProbataMapAsk, views: &Value, files: &[ProbataFile]) -> Result<Vec<(String, Option<Vec<u8>>)>, String> {
+    let head = Commit::of(root, &ask.head)?;
+    let listed = listed_assets(views);
+    let changed_image = files.iter().filter(|file| file.text.is_none() && file.before.is_none()).map(|file| file.path.clone());
+    Ok(listed.into_iter().chain(changed_image).collect::<BTreeSet<_>>().into_iter().take(MAP_ASSETS)
+        .map(|path| { let bytes = held(&ask.proposed, &head, &path); (path, bytes) })
+        .collect())
 }
 
 #[cfg(test)]

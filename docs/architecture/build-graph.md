@@ -242,9 +242,8 @@ and only `alondrad`, the machine model and the scenarios see it (Bazel visibilit
 ## The SDK and the launching of tasks
 
 `engine-sdk` is the top of the engine. It holds the owners of the Agent SDK hosts (`sdk_owner`), the
-moves of a task to another provider or account (`provider_transition`, `account_move`) and of the
-`claude --bg` nodes an earlier release left (`bg_handover`), the automatic launch and its retries
-(`auto_launch`, `start_retries`), the scheduled runs (`domain_schedule_runner`,
+moves of a task to another provider or account (`provider_transition`, `account_move`), the
+automatic launch and its retries (`auto_launch`, `start_retries`), the scheduled runs (`domain_schedule_runner`,
 `domain_schedule_api`), the closing of tasks and the release of resting hosts (`task_closer`,
 `idle_release`) and its own wiring, which provides `SdkHosts`. Its code asks the rest of the engine
 only through the port `SdkEngine` (see "`engine-sdk` asks the engine through `SdkEngine`"); only
@@ -259,8 +258,6 @@ only through the port `SdkEngine` (see "`engine-sdk` asks the engine through `Sd
   (`hosts::Launch`), which tasks run through the SDK (`sdk_live::runs_through_sdk`), which tasks the
   automatic launch may start (`launch_plans::candidate`), the text a node starts with, the wake of a
   node whose input was not taken (`untaken`) and the record of a failed start (`start_failures`).
-- `sdk_handover` keeps in the engine what reaches a `claude --bg` node that is moving and how Alondra
-  stops one; the moves themselves are `bg_handover`.
 - The SDK's tests run in four targets of the same sources, split by the features `whole-engine`,
   `codex` and `real-hosts` (see "`engine-sdk`'s tests without the engine"):
   `//crates/engine-sdk:engine_sdk_test` runs the crate's own pieces on the doubles of the rest of
@@ -580,7 +577,7 @@ needs. No test runs on the double yet.
   orchestrator's launch tools (110) and the scheduler (29) use it and start no process.
 - `engine_sdk_test` and `engine_sdk_host_test` are the same sources; the feature `real-hosts`
   compiles the tests that need the real Node or Codex host or a fake native Claude or Codex
-  (`sdk_owner`'s tests, Codex's among them, `account_move`, `bg_handover`, the engine's pause and
+  (`sdk_owner`'s tests, Codex's among them, `account_move`, the engine's pause and
   account tests) and leaves the rest out, and without it the engine's test runtime wires the
   doubled hosts in place of `agent-runtime`. The fixtures other crates' tests use
   (`engine_fixtures`: the owner's slice, the automatic launches, the orchestrator's tools) are in no
@@ -838,13 +835,6 @@ targets), none lost.
 `engine_sdk_host_test` kept 40 tests on real hosts, 32.2 s inside the binary on the shared Mac, its
 longest test 27.6 s. Now:
 
-- **The move from `claude --bg`.** `bg_handover`'s tests ran on the pinned Node host and a real
-  `/bin/sleep` standing for the node's `claude --bg` process. The move sees that process only
-  through `BgSessions`, so the double `Bg` is now an identity and a flag, and the world takes its
-  hosts from `crate::engine_tests::SliceHosts`. The Claude host model learnt a session another
-  Claude Code ran before any host (`ClaudeModel::ran_elsewhere`, `Hosts::ran_elsewhere`), which a
-  host that resumes it starts on. 4 of the 5 run on the model (1.3 s together, about 44 s before);
-  the one on a release's installed Claude Code, which runs a real `claude --version`, stays.
 - **Three of the owner's tests** pass on the model as they are (a compacted journal, a doubtful
   answer resumed, a live host that refuses its adoption).
 - **`a_long_node_keeps_its_host_past_tens_of_mib_and_hundreds_of_inputs` is gone.** Its three

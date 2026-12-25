@@ -99,7 +99,7 @@ fn packet(s: &DomainState, task: &str, role: ExecutionRole) -> String {
 }
 
 fn file(s: &DomainState, task: &str, path: &str) -> String {
-    let files = stage_files(s, &s.tasks[&task_id(task)]).unwrap();
+    let files = stage_files(s, &s.tasks[&task_id(task)], ExecutionRole::Implementer).unwrap();
     match files.into_iter().find(|file| file.path == path).unwrap_or_else(|| panic!("no file {path}")).body {
         StageFileBody::Text(text) => text,
         StageFileBody::Spec(content) => content.text().unwrap().to_owned(),
@@ -162,7 +162,7 @@ fn approved_specs_written_into_the_worktree_go_by_their_paths() {
         assert!(packet.contains(wanted), "{wanted}: {packet}");
     }
     assert!(!packet.contains("Part of an order"), "{packet}");
-    assert!(stage_files(&s, &s.tasks[&task_id("t-refund")]).unwrap().iter().all(|file| !file.path.starts_with("specs/")), "specs in the worktree are not copied");
+    assert!(stage_files(&s, &s.tasks[&task_id("t-refund")], ExecutionRole::Implementer).unwrap().iter().all(|file| !file.path.starts_with("specs/")), "specs in the worktree are not copied");
 }
 
 // spec: stage-handover/packet/uncommitted-specs-in-task-folder [unit]
@@ -402,7 +402,6 @@ fn in_a_project_probata_reads_the_packets_commit_nothing_of_the_ledger() {
     assert!(validator.contains("nothing is committed after validating") && validator.contains("ask and judges") && !validator.contains("only the ledger may change"), "{validator}");
 }
 
-/// The agent that works on `task` now.
 /// A task in stages whose implementer `b` delivered its work, which then came back as `how` says.
 fn returned(how: Instruction, merge_failure: Option<MergeFailure>) -> DomainState {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -451,8 +450,177 @@ fn the_packet_of_a_validator_started_because_the_pull_request_moved_names_the_ne
     assert!(packet.contains(&format!("Validate commit {MOVED}")) && packet.contains("end the round with end_validation"), "{packet}");
 }
 
+/// The agent that works on `task` now.
 fn assigned(s: &DomainState, task: &str) -> Actor {
     Actor::Agent { agent_id: s.tasks[&task_id(task)].agent_id.clone().expect("an agent works on the task") }
+}
+
+// ---- What a validator starts from ----
+
+fn told(s: &mut DomainState, input: &str, text: &str) {
+    s.lifecycle_journal.get_mut(&task_id("t-refund")).unwrap().push(LifecycleRecord::Told { input: input.into(), text: Some(text.into()), answers: None });
+}
+
+fn listed(subject: String, kind: ValidationKind) -> ValidationItem {
+    let inputs = format!("sha256:{subject}");
+    ValidationItem { subject, kind, inputs }
+}
+
+/// Why a validator could not run its checks, in 2,160 characters.
+fn long_explanation() -> String {
+    format!("{}.", &"The simulator never started. ".repeat(75)[..2_159])
+}
+
+/// The implementer at work hands `head` over and a new validator takes the round, as `generation`.
+fn validating(s: &mut DomainState, head: &str, items: Vec<ValidationItem>, generation: u64) -> Actor {
+    let implementer = assigned(s, "t-refund");
+    must(s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: head.into(), items, scope: vec![], unpassed: vec![] });
+    let validator = format!("v{generation}");
+    hand_over(s, "t-refund", &validator, generation);
+    node(&validator)
+}
+
+/// A task in stages with an approved plan and an approved spec, its implementer `b` at work.
+fn implementing() -> DomainState {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Committed, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    written(&mut s, "t-refund");
+    hand_over(&mut s, "t-refund", "b", 2);
+    s
+}
+
+// spec: stage-handover/validator/only-the-commit-and-the-specs [unit]
+#[test]
+fn a_validator_gets_the_commit_the_approved_specs_and_how_to_validate() {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Committed, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    written(&mut s, "t-refund");
+    told(&mut s, "cents", "Use cents, not floats");
+    hand_over(&mut s, "t-refund", "i2", 2);
+    let zero = format!("{PARTIAL}\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
+    let generation = change(&mut s, 2, "a1", "Zero refunds need a rule", &zero, Some("approve"), "Yes, refuse zero");
+    let said = ["Let customers get part of an order refunded", "Use cents, not floats", "Zero refunds need a rule", "Yes, refuse zero"];
+    let implementer = packet(&s, "t-refund", ExecutionRole::Implementer);
+    let record = file(&s, "t-refund", RECORD_FILE);
+    for said in said {
+        assert!(implementer.contains(said) || record.contains(said), "the task holds «{said}»");
+    }
+
+    validating(&mut s, HEAD, vec![listed("billing.partial/part".into(), ValidationKind::Adequate)], generation + 1);
+
+    let packet = packet(&s, "t-refund", ExecutionRole::Validator);
+    for wanted in [WORKTREE, "on branch refunds", HEAD, PARTIAL_PATH, "spec-validation", "record_validation", "present_result", "end_validation",
+        "present_result names the points of the approved plan that need evidence"] {
+        assert!(packet.contains(wanted), "{wanted}: {packet}");
+    }
+    for absent in said.into_iter().chain(["- [ ] Refund any amount up to what is left", PLAN_FILE, RECORD_FILE]) {
+        assert!(!packet.contains(absent), "{absent}: {packet}");
+    }
+    assert_eq!(stage_files(&s, &s.tasks[&task_id("t-refund")], ExecutionRole::Validator), Ok(vec![]), "no file is written for it");
+}
+
+#[test]
+fn a_validator_reads_the_specs_a_project_keeps_out_of_the_repository_in_the_tasks_folder() {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Uncommitted, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    let files = stage_files(&s, &s.tasks[&task_id("t-refund")], ExecutionRole::Validator).unwrap();
+    assert_eq!(files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>(), ["specs/specs/billing/partial.feature"], "the specs and neither the plan nor the record");
+    let packet = packet(&s, "t-refund", ExecutionRole::Validator);
+    assert!(packet.contains(&format!("{FOLDER}/specs/specs/billing/partial.feature")), "{packet}");
+}
+
+#[test]
+fn a_validator_starts_though_alondra_lost_a_source_of_the_tasks_record() {
+    let mut s = implementing();
+    s.lifecycle_journal.get_mut(&task_id("t-refund")).unwrap().push(LifecycleRecord::Told { input: "lost".into(), text: None, answers: None });
+    let task = &s.tasks[&task_id("t-refund")];
+    assert!(stage_packet(&s, task, ExecutionRole::Implementer, WORKTREE, None, FOLDER).is_err(), "an implementer needs the whole record");
+    assert!(stage_packet(&s, task, ExecutionRole::Validator, WORKTREE, None, FOLDER).is_ok());
+}
+
+// spec: stage-handover/validator/same-size-every-round [unit]
+#[test]
+fn what_a_validator_starts_from_does_not_grow_with_the_rounds() {
+    let commit = |round: u32| format!("{round:040}");
+    let mut s = implementing();
+    let mut packets = vec![];
+    let mut generation = 2;
+    for round in 1..=3 {
+        generation += 1;
+        let inputs = format!("sha256:round-{round}");
+        let checks = [("billing.partial/part", ValidationKind::Adequate), ("billing/unit", ValidationKind::Suite)];
+        let items = checks.iter().map(|(subject, kind)| ValidationItem { subject: (*subject).into(), kind: *kind, inputs: inputs.clone() }).collect();
+        let validator = validating(&mut s, &commit(round), items, generation);
+        packets.push(packet(&s, "t-refund", ExecutionRole::Validator));
+        let Some((subject, check)) = checks.get(round as usize - 1).filter(|_| round < 3) else { break };
+        must(&mut s, validator.clone(), Command::RecordValidation { task_id: "t-refund".into(), subject: (*subject).into(), check: *check, verdict: ValidationVerdict::Unmet,
+            reasoning: Some(format!("The test of round {round} refunds 30 EUR")), nearest_wrong: None, output: Some("1 failed".into()), evidence: vec![], inputs, listed: None, head: None });
+        must(&mut s, validator, Command::EndValidation { task_id: "t-refund".into(), findings: format!("{round}").repeat(4_000) });
+        told(&mut s, &format!("round-{round}"), &"r".repeat(100_000));
+        generation += 1;
+        hand_over(&mut s, "t-refund", &format!("i{generation}"), generation);
+    }
+    assert!(file(&s, "t-refund", RECORD_FILE).len() > 200_000, "the task's record grew");
+    let as_first = packets[2].replace(&commit(3), &commit(1)).replace("## Round 3 of validation", "## Round 1 of validation");
+    assert_eq!(as_first, packets[0]);
+}
+
+// spec: stage-handover/validator/earlier-reasons-left-out [unit]
+#[test]
+fn a_validator_that_takes_over_a_round_gets_how_many_checks_are_left_and_not_why() {
+    let mut s = implementing();
+    let items: Vec<ValidationItem> = (0..1_639).map(|at| listed(format!("billing/rule-{at} [unit]"), ValidationKind::Check)).collect();
+    let validator = validating(&mut s, HEAD, items.clone(), 3);
+    for item in &items[..6] {
+        must(&mut s, validator.clone(), Command::RecordValidation { task_id: "t-refund".into(), subject: item.subject.clone(), check: item.kind, verdict: ValidationVerdict::Met,
+            reasoning: None, nearest_wrong: None, output: Some("1 passed".into()), evidence: vec![], inputs: item.inputs.clone(), listed: None, head: None });
+    }
+    let explanation = long_explanation();
+    must(&mut s, validator, Command::EndValidation { task_id: "t-refund".into(), findings: explanation.clone() });
+    hand_over(&mut s, "t-refund", "v4", 4);
+
+    let packet = packet(&s, "t-refund", ExecutionRole::Validator);
+    assert!(packet.contains("1633 of the 1639 checks of this round are left to run"), "{packet}");
+    assert!(!packet.contains("The simulator never started"), "{packet}");
+    assert!(packet.len() < 30_000, "{} bytes", packet.len());
+}
+
+// spec: stage-handover/validator/long-list-by-count [unit]
+#[test]
+fn a_long_list_of_checks_is_named_up_to_100_with_the_judgments_first() {
+    let mut s = implementing();
+    let mut items: Vec<ValidationItem> = (0..4_996).map(|at| listed(format!("billing/rule-{at} [unit]"), ValidationKind::Check)).collect();
+    items.extend((0..4).map(|at| listed(format!("billing/screen-{at} [look]"), ValidationKind::Judged)));
+    validating(&mut s, HEAD, items, 3);
+
+    let packet = packet(&s, "t-refund", ExecutionRole::Validator);
+    let named: Vec<&str> = packet.lines().filter(|line| line.starts_with("- billing/")).collect();
+    assert_eq!(named.len(), 100, "{packet}");
+    assert!(named[..4].iter().all(|line| line.contains("/screen-")), "the judgments come first: {named:?}");
+    assert_eq!(named.iter().filter(|line| line.contains("/rule-")).count(), 96);
+    assert!(packet.contains("4900 more are not validated: `alondra spec validate` lists them"), "{packet}");
+}
+
+// spec: stage-handover/packet/shared-explanation-once [unit]
+#[test]
+fn an_explanation_several_checks_share_is_said_once_to_the_implementer() {
+    let mut s = implementing();
+    let items: Vec<ValidationItem> = (0..1_633).map(|at| listed(format!("billing/rule-{at} [unit]"), ValidationKind::Check)).collect();
+    let explanation = long_explanation();
+    let first = validating(&mut s, HEAD, items.clone(), 3);
+    must(&mut s, first, Command::EndValidation { task_id: "t-refund".into(), findings: explanation.clone() });
+    hand_over(&mut s, "t-refund", "v4", 4);
+    must(&mut s, node("v4"), Command::EndValidation { task_id: "t-refund".into(), findings: explanation.clone() });
+    hand_over(&mut s, "t-refund", "i5", 5);
+
+    let packet = packet(&s, "t-refund", ExecutionRole::Implementer);
+    assert_eq!(packet.matches(&explanation).count(), 1, "{} bytes", packet.len());
+    for item in &items {
+        assert!(packet.contains(&format!("`{}`", item.subject)), "{}", item.subject);
+    }
 }
 
 // ---- What the stage handover may reach ----

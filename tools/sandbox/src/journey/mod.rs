@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 //! Scripted end-to-end journeys against a sandbox started with `FAKES=1`: a phone acts as the user,
 //! the fakes act as Claude and GitHub, and every case writes what it saw to the run's report.
 mod accounts;
@@ -13,6 +14,7 @@ pub mod seed;
 pub mod spec_change;
 mod session;
 mod specs;
+mod specs_big;
 mod steps;
 mod task_cycle;
 mod user;
@@ -23,7 +25,7 @@ use std::{path::PathBuf, time::Duration};
 use anyhow::{Context, Result, bail};
 
 use crate::{
-    fake::{self, Fakes},
+    fake::Fakes,
     sandbox::Sandbox,
 };
 pub(crate) use local::pair_terminal;
@@ -35,7 +37,7 @@ pub const PATIENCE: Duration = Duration::from_secs(60);
 
 pub const NAMES: [&str; 7] = ["task-cycle", "session", "reopen", "mcp", "report", "local", "accounts"];
 /// Journeys that need a sandbox started for them, which `all` does not run.
-pub const OPT_IN: [&str; 4] = ["sdk", "specs", "validation", "probata"];
+pub const OPT_IN: [&str; 5] = ["sdk", "specs", "specs-big", "validation", "probata"];
 
 pub fn run(sandbox: &Sandbox, names: &[String]) -> Result<()> {
     if let Some(unknown) = names.iter().find(|name| *name != "all" && !NAMES.contains(&name.as_str()) && !OPT_IN.contains(&name.as_str())) {
@@ -63,6 +65,7 @@ pub fn run(sandbox: &Sandbox, names: &[String]) -> Result<()> {
             "report" => crash_report::run(&mut report, sandbox, &fakes),
             "sdk" => sdk::run(&mut report, sandbox, &fakes),
             "specs" => specs::run(&mut report, sandbox, &fakes),
+            "specs-big" => specs_big::run(&mut report, sandbox, &fakes),
             "validation" => validation::run(&mut report, sandbox, &fakes),
             "probata" => probata::run(&mut report, sandbox, &fakes),
             _ => unreachable!(),
@@ -106,7 +109,7 @@ fn cancel_open_tasks(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) -> R
         }
     }
     steps::wait(report, "no node works", || {
-        let working: Vec<String> = fakes.all_nodes()?.into_iter().filter(|node| node.state == fake::node::State::Running).map(|node| node.short).collect();
+        let working: Vec<String> = fakes.all_sessions()?.into_iter().filter(|session| session.running()).map(|session| session.short).collect();
         Ok((working.is_empty().then_some(()), format!("still running: {working:?}")))
     })
 }

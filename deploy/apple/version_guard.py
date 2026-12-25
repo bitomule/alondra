@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: apple-beta/build-number
 """Refuse a release whose version would go below what App Store Connect already has.
 
 TestFlight never offers a build whose marketing version is lower than the one a tester has

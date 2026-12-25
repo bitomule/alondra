@@ -118,10 +118,6 @@ impl<'a> Engine<'a> {
         self.port.node(self.runtime, session)
     }
 
-    pub fn node_removed(&self, session: &str) {
-        self.port.node_removed(self.runtime, session);
-    }
-
     pub fn close_interrupted_at(&self, session: &str) -> Option<Millis> {
         self.port.close_interrupted_at(self.runtime, session)
     }
@@ -146,16 +142,8 @@ impl<'a> Engine<'a> {
         self.port.launched_by_alondra(self.runtime, agent)
     }
 
-    pub fn forget_ended_session(&self, session: &str) -> anyhow::Result<()> {
-        self.port.forget_ended_session(self.runtime, session)
-    }
-
     pub fn user_closed(&self, session: &str) -> anyhow::Result<()> {
         self.port.user_closed(self.runtime, session)
-    }
-
-    pub fn session_ended(&self, agent: &AgentId) -> anyhow::Result<()> {
-        self.port.session_ended(self.runtime, agent)
     }
 
     pub fn node_event(&self, agent: &AgentId, event: NodeEvent) -> Result<bool, String> {
@@ -164,10 +152,6 @@ impl<'a> Engine<'a> {
 
     pub fn tell_node(&self, task: &TaskId, text: &str, command: &str) -> Result<(), String> {
         self.admission().tell_node(self.runtime, task, text, command)
-    }
-
-    pub fn tell_session(&self, session: &str, text: &str) -> bool {
-        self.admission().tell_session(self.runtime, session, text)
     }
 
     pub fn feed(&self, provider: Provider, agent: &AgentId, observation: &OrderedObservation) {
@@ -204,6 +188,10 @@ impl<'a> Engine<'a> {
 
     pub fn last_request(&self, task: &TaskId) -> Option<LastRequest> {
         self.port.last_request(self.runtime, task)
+    }
+
+    pub fn reported_window(&self, account: &AccountKey, model: &str) -> Option<u64> {
+        self.port.reported_window(self.runtime, account, model)
     }
 
     pub async fn worktree_ready(&self, path: &str) -> anyhow::Result<()> {
