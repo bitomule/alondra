@@ -2,15 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3c00779b0ffad2841e1b92b85681dda7",
+      "fingerprint": "554633eb3965b8671451e753c80e3e0e",
       "verdict": "met",
       "evidence": [
         "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.ax3.png de2c6356dfdc9899cac9d1685bc05e3f",
-        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.dark.png e9a5dfddfb735d6aa23897dfecf86cfd",
-        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.light.png adbe64d5ae7a05916cfa587aeb687a06",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.dark.png ba5359feab2d0b16e395d60884171048",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.light.png 812c9e7b04b67af3bc620f5f63efca17",
         "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.ax3_es.png 85680e08fd71b743105914b5809c2475",
-        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.dark_es.png e44afee3db0c95a897c4080bd18f71ee",
-        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.light_es.png 744223908443f49320b862565cd6274d"
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.dark_es.png 0ed1c6413852e5f9306566eece73ee89",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.light_es.png df162ad22ffc8d30bbb16917be010c1a"
       ],
       "inputs": [
         {
@@ -26,12 +26,12 @@
         {
           "role": "evidence",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.dark.png",
-          "digest": "e9a5dfddfb735d6aa23897dfecf86cfd"
+          "digest": "ba5359feab2d0b16e395d60884171048"
         },
         {
           "role": "evidence",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.light.png",
-          "digest": "adbe64d5ae7a05916cfa587aeb687a06"
+          "digest": "812c9e7b04b67af3bc620f5f63efca17"
         },
         {
           "role": "evidence",
@@ -41,12 +41,12 @@
         {
           "role": "evidence",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.dark_es.png",
-          "digest": "e44afee3db0c95a897c4080bd18f71ee"
+          "digest": "0ed1c6413852e5f9306566eece73ee89"
         },
         {
           "role": "evidence",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.light_es.png",
-          "digest": "744223908443f49320b862565cd6274d"
+          "digest": "df162ad22ffc8d30bbb16917be010c1a"
         },
         {
           "role": "meaning",
@@ -58,6 +58,18 @@
           "id": "look",
           "digest": "86b979895a4a9d2a26788ffb069ff845"
         }
+      ]
+    },
+    {
+      "fingerprint": "3c00779b0ffad2841e1b92b85681dda7",
+      "verdict": "met",
+      "evidence": [
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.ax3.png de2c6356dfdc9899cac9d1685bc05e3f",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.dark.png e9a5dfddfb735d6aa23897dfecf86cfd",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.light.png adbe64d5ae7a05916cfa587aeb687a06",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.ax3_es.png 85680e08fd71b743105914b5809c2475",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.dark_es.png e44afee3db0c95a897c4080bd18f71ee",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.light_es.png 744223908443f49320b862565cd6274d"
       ]
     }
   ]
