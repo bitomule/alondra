@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "v6bf520e68ae48e66",
+  "version": "vebabf9f05ef03742",
   "cursor": "cursor-1",
   "title": "Claude no arranca ni en una sesión nueva",
   "status": {
@@ -182,18 +182,6 @@
         {
           "type": "markdown",
           "text": "Claude did not start",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Pasar a «Personal»\n\nLa tarea sigue en esa cuenta sin perder lo hecho",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Cancelar la tarea\n\nLa tarea termina y se cierra su ejecución",
           "truncated": false,
           "commentable": false
         }

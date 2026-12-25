@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! Every key the key bar shows does what it says, and every key that does something is listed.
 //! The bar, the help screen and the handler read one table (`bindings.rs`); these tests press each
 //! key of each state and compare what happened with that table.
@@ -190,6 +191,7 @@ const README: &str = "Intro without links.\n\nRead [the guide](https://x.y/guide
 fn reader_on(parts: Vec<Part>, block_with: usize) -> App {
     let mut app = on(Screen::Inbox, "home-tui.json");
     app.reader = Some(Reader {
+        header: vec![],
         key: Key("result:readme".into()),
         agent: String::new(),
         task_id: None,

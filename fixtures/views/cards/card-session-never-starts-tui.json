@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "v999b75b6b7cf4d35",
+  "version": "vbaf9a0765c600aa8",
   "cursor": "cursor-1",
   "title": "Claude does not start even in a new session",
   "status": {
@@ -182,18 +182,6 @@
         {
           "type": "markdown",
           "text": "Claude did not start",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Move to “Personal”\n\nThe task goes on there, keeping what it has done",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Cancel the task\n\nThe task ends and its execution is closed",
           "truncated": false,
           "commentable": false
         }

@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
   "client": "tui",
-  "version": "v0fc5edd13616f297",
+  "version": "v51da84c8e2df85ac",
   "cursor": "cursor-1",
   "title": "Codex cut the turn 3 times",
   "status": {
@@ -185,24 +185,6 @@
               "resolves_card": true
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "content",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "markdown",
-          "text": "Carry on\n\nCodex tries the turn once more",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Move to Claude\n\nThe task goes on with a Claude account, from its record",
-          "truncated": false,
-          "commentable": false
         }
       ]
     }

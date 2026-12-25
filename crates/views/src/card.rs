@@ -2458,7 +2458,7 @@ fn content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
     let domain = context.domain;
     let Some(interaction) = interaction_of(item, domain) else { return vec![] };
     let mut out = main_content_items(item, context);
-    if (context.client == Client::Tui || !reads_in_order(interaction, domain))
+    if !reads_in_order(interaction, domain)
         && domain.holds.get(&interaction.id).is_none_or(|hold| *hold == Hold::Question)
         && let InteractionPayload::Question { options, .. } = &interaction.payload
     {

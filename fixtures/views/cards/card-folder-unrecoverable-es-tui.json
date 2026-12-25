@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "v0881939c9d0c877a",
+  "version": "vd6af460076695ee6",
   "cursor": "cursor-1",
   "title": "Su carpeta de trabajo se borró y no se pudo recrear",
   "status": {
@@ -165,12 +165,6 @@
         {
           "type": "markdown",
           "text": "## Detalle técnico\n\nFatal: invalid reference: worktree-publish-release",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Cancelar la tarea\n\nLa tarea termina y se cierra su ejecución",
           "truncated": false,
           "commentable": false
         }
