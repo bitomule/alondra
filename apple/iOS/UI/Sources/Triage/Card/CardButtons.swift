@@ -17,7 +17,7 @@ struct CardButtons: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.mcpLinks) private var mcpLinks
 
-    private func fill(of action: AlondraContract.Action) -> Color? { action == store.buttons.first ? family : nil }
+    private func fill(of action: AlondraContract.Action) -> Color? { action == store.buttons.first || action.cardRole == .advance ? family : nil }
 
     var body: some View {
         GlassEffectContainer(spacing: 8) {

@@ -16,7 +16,7 @@ struct MacActionColumn: View {
             ForEach(Array(buttons.visible.enumerated()), id: \.offset) { index, action in
                 VStack(spacing: 4) {
                     Button { onAction(action) } label: { MacCardButtonLabel(action: action) }
-                        .buttonStyle(MacCardButtonStyle(role: action.paintedRole, family: index == 0 ? family : nil))
+                        .buttonStyle(MacCardButtonStyle(role: action.paintedRole, family: index == 0 || action.paintedRole == .advance ? family : nil))
                         .disabled(!action.enabled)
                     DisabledReason(action).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }

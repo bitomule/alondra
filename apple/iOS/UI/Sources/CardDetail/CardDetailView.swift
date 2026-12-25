@@ -414,7 +414,7 @@ public struct CardDetailView: View {
             let shown = all.count > 3 ? Array(all.prefix(2)) : all
             VStack(spacing: 10) {
                 ForEach(Array(shown.enumerated()), id: \.offset) { index, action in
-                    barButton(action, family: index == 0 ? kind.fill : nil, alignment: .leading)
+                    barButton(action, family: index == 0 || action.cardRole == .advance ? kind.fill : nil, alignment: .leading)
                 }
                 if shown.count < all.count { moreMenu(Array(all.dropFirst(shown.count)), stacked: true) }
             }
