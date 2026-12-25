@@ -2,15 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ffe5ad6b0fc33716f1155e2cc27ac0e4",
+      "fingerprint": "5bb9c80fc369262b43b481409cdcc63b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "implementation",
-          "id": "apple/Design/Tests/CardFamilyColourTests.swift",
-          "digest": "aa241230eb5e25e94de644691f938c65"
-        },
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/Tests/MacCardGalleryTests.swift",
@@ -54,9 +49,14 @@
         {
           "role": "test",
           "id": "crates/views/src/card_catalog_tests.rs",
-          "digest": "5fd91fd89dcba631c9bab9d27c8d79c6"
+          "digest": "9bd9278727bc35cb3e27b4ebd9bcde4d"
         }
       ]
+    },
+    {
+      "fingerprint": "ffe5ad6b0fc33716f1155e2cc27ac0e4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "447811568a84717e79716501a8426444",
