@@ -165,7 +165,7 @@ fn the_state_of_a_scenario_is_said_in_plain_words_in_each_language() {
     let mut state = delivered("Summary", scenarios, 0, vec![]);
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(ValidationRound {
         number: 1, head: HEAD.into(), implemented: HEAD.into(), scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false, returned: false,
-        items: vec![RoundItem { subject: "billing.refunds/running".into(), kind: ValidationKind::Adequate, inputs: "x".into(), state: ValidationState::Running, reason: None }],
+        items: vec![RoundItem { subject: "billing.refunds/running".into(), kind: ValidationKind::Adequate, inputs: "x".into(), state: ValidationState::Running, reason: None, rejected: false }],
     });
 
     for (lang, words) in [

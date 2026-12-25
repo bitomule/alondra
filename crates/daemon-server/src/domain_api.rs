@@ -552,11 +552,12 @@ fn own_round_notice(task: &alondra_domain_model::Task) -> Option<String> {
         return Some("End your turn now: the validator of this task takes the round over from what Alondra writes for it.".into());
     }
     let round = task.validation.current().filter(|round| round.state == alondra_domain_model::RoundState::Validating)?;
-    let owed: Vec<String> = round.owed().map(|item| format!("- {} ({})", item.subject, item.kind.as_str())).collect();
+    let owed: Vec<String> = round.owed().map(|item| format!("- {} ({}{})", item.subject, item.kind.as_str(), if item.rejected { ", rejected before" } else { "" })).collect();
+    let tests = if task.validation.by_probata() { format!(" {}", alondra_domain_model::validation::READ_THE_TESTS) } else { String::new() };
     task.validates_itself().then(|| format!(
         "Round {} of validation is yours: in this task you validate your own work and no other agent takes it over, so do not end your turn. \
          Run and judge each check the round lists, record each with record_validation, commit only the ledger and deliver with present_result \
-         under an interaction_id you have not used. The round lists {}:\n{}", round.number, owed.len(), owed.join("\n")))
+         under an interaction_id you have not used.{tests} The round lists {}:\n{}", round.number, owed.len(), owed.join("\n")))
 }
 
 async fn resource_command<H: DomainHost>(

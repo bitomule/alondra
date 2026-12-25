@@ -560,7 +560,7 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "record_validation",
             "record_validation",
-            "Validator: record what your checks found, right after you run or judge them: one call per spec or suite, with all its results in results (1 to 100 items, each with the fields below), recorded whole or not at all with the commit read once; when any item is wrong nothing is recorded and the refusal names every wrong item, so fix them and send the list again. A single result may still be sent with its fields at the top level. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). In a project whose specs Probata reads, subject is <component>/<rule> [<method>] and check is check (its test passed), judged (a judgment of yours) or composition (the rules under a parent add up to it; subject without a method); what a person judges is never recorded here: ask the user with ask and judges. verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; a composition also carries nearest_wrong; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate, and writes the ledger entry of each adequate, judged, reference or composition result (met or unmet) from your checkout, and its answer names every one it could not write: never run alondra spec record for what you record here. The entry of a suite is written by alondra spec run.",
+            "Validator: record what your checks found, right after you run or judge them: one call per spec or suite, with all its results in results (1 to 100 items, each with the fields below), recorded whole or not at all with the commit read once; when any item is wrong nothing is recorded and the refusal names every wrong item, so fix them and send the list again. A single result may still be sent with its fields at the top level. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). In a project whose specs Probata reads, subject is <component>/<rule> [<method>] and check is judged (a judgment of yours), composition (the rules under a parent add up to it; subject without a method) or check, only for a test that does not prove its rule: unmet with its reasoning. A test that passed is never recorded (pass_from_the_ledger), except as met with its reasoning when a validator of this task rejected it before; what a person judges is never recorded here: ask the user with ask and judges. verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; a composition also carries nearest_wrong; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate, and writes the ledger entry of each adequate, judged, reference or composition result (met or unmet) from your checkout, and its answer names every one it could not write: never run alondra spec record for what you record here. The entry of a suite is written by alondra spec run.",
             json!({"task_id":{"type":"string"},"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference","check","composition"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string","description":"A committed capture or video the judgment looked at, relative to the repository root"}},"results":{"type":"array","minItems":1,"maxItems":100,"description":"The results of a whole spec or suite, each with the fields of a single record","items":{"type":"object","properties":{"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference","check","composition"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string"}}},"required":["subject","check","verdict"],"additionalProperties":false}}}),
             vec!["task_id"],
         ),
@@ -1004,7 +1004,10 @@ fn validation_answer(name: &str, args: &Value, answer: String) -> String {
 fn record_validation(client: &Client, bearer: &str, args: &Value, write_entry: LedgerEntry) -> Result<String> {
     let answer = submit(client, bearer, "record_validation", args)?;
     write_judgments_to_ledger(args, write_entry)?;
-    let answer = validation_answer("record_validation", args, answer);
+    let mut answer = validation_answer("record_validation", args, answer);
+    if results_of(args).iter().any(|item| item.get("check").and_then(Value::as_str) == Some("check")) {
+        answer.push_str(" The verdict on a test stays in this task, and Probata's ledger keeps its pass.");
+    }
     Ok(match left_incomplete(args) {
         Some(left) => format!("{answer} {left}"),
         None => answer,
@@ -3896,6 +3899,18 @@ mod card_tool_tests {
         assert_eq!(written[1].3, [PathBuf::from("captures/screen.png")]);
         assert_eq!((written[0].4.as_deref(), written[0].5.as_deref()), (Some("It asserts the amount"), Some("Refunding the whole order")));
         assert_eq!(written[1].4.as_deref(), Some("The screen shows the wrong amount"));
+    }
+
+    // spec: task-flow/rejected-test/a-rejection-stays-out-of-the-ledger [unit]
+    #[test]
+    fn rejecting_a_test_writes_no_ledger_entry_and_says_so() {
+        let (base, daemon) = scripted_daemon(vec![Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#)]);
+        let call = json!({"task_id":"t-1","subject":"billing/refund-what-is-left [unit]","check":"check","verdict":"unmet","reasoning":"It only refunds the whole order"});
+
+        let answer = record_validation(&crate::test_client(base), &"a".repeat(64), &call, &mut |judgment, _| panic!("{} is written to the ledger", judgment.subject)).unwrap();
+
+        daemon.join().unwrap();
+        assert!(answer.contains("The verdict on a test stays in this task, and Probata's ledger keeps its pass"), "{answer}");
     }
 
     #[test]

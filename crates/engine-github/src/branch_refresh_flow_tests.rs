@@ -121,7 +121,7 @@ async fn a_probata_task_whose_update_reopened_a_check_goes_back_naming_it_with_n
     let world = conflicting("probata-expired");
     let reading = CommitReading { commit: HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![],
         base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
-        repository: None, shared_ledger: Some(alondra_domain_model::delivery_validation::SharedLedger::default()) };
+        rejected: vec![], repository: None, shared_ledger: Some(alondra_domain_model::delivery_validation::SharedLedger::default()) };
     command(&world.domain, Actor::System, "probata-reading", Command::RecordCommitReading { task_id: "t".into(), reading });
     world.git.plans(builds_pushed());
     world.git.expires(Ok(Owed { judgments: vec!["billing/refund-what-is-left [review]".into()], ..Default::default() }));

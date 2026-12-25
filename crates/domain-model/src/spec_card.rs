@@ -184,8 +184,9 @@ fn failures(validation: &TaskValidation, number: u32, lang: Lang, line: impl Fn(
     let findings = findings(round);
     let mut groups: Vec<(Option<&str>, Vec<String>)> = vec![];
     let mut by_said: std::collections::HashMap<&str, usize> = Default::default();
-    for item in round.items.iter().filter(|item| matches!(item.state, ValidationState::Unmet | ValidationState::Incomplete | ValidationState::Running)) {
+    for item in round.items.iter().filter(|item| item.left()) {
         let what = match item.state {
+            ValidationState::Unmet if item.rejected => t!(lang, "does not prove its rule", "no demuestra su regla"),
             ValidationState::Unmet => t!(lang, "fails", "falla"),
             _ => t!(lang, "could not be run", "no se pudo ejecutar"),
         };

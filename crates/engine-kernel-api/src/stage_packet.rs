@@ -182,16 +182,20 @@ fn round_packet(task: &Task) -> String {
     let Some(round) = task.validation.current().filter(|round| round.state.open()) else { return String::new() };
     let mut out = vec![format!("## Round {} of validation", round.number), String::new(),
         if by_probata(task) {
-            format!("Validate commit {} and deliver that same commit: Probata keeps the results outside every branch, so nothing is committed after validating. Keep your worktree at it with nothing left to commit: Alondra reads it there and records the fingerprint of each validation itself. Ask the user with ask and judges for each check of kind person.", round.head)
+            format!("Validate commit {} and deliver that same commit: Probata keeps the results outside every branch, so nothing is committed after validating. Keep your worktree at it with nothing left to commit: Alondra reads it there and records the fingerprint of each validation itself. Ask the user with ask and judges for each check of kind person. {}", round.head, alondra_domain_model::validation::READ_THE_TESTS)
         } else {
             format!("Validate commit {}: between it and the commit you deliver only the ledger may change. Alondra records the fingerprint of each validation from that commit itself.", round.head)
         }];
     let left = round.owed().count();
-    let mut owed: Vec<_> = round.items.iter().filter(|item| item.state != ValidationState::Met).collect();
-    owed.sort_by_key(|item| !item.kind.judgment());
+    let mut owed: Vec<_> = round.items.iter().filter(|item| item.left()).collect();
+    owed.sort_by_key(|item| !item.kind.judgment() && !item.rejected);
     out.extend([String::new(), format!("{left} of the {} checks of this round are left to run. The checks not met on that commit, judgments first:", round.items.len())]);
     out.extend(owed.iter().take(NAMED_CHECKS).map(|item| format!("- {} · {}{}", item.subject, item.kind.as_str(),
-        if item.state == ValidationState::Unmet { " · recorded as unmet" } else { "" })));
+        match (item.state, item.rejected) {
+            (ValidationState::Unmet, _) => " · recorded as unmet",
+            (_, true) => " · rejected before, judge it again",
+            _ => "",
+        })));
     if let Some(more) = owed.len().checked_sub(NAMED_CHECKS).filter(|more| *more > 0) {
         out.push(format!("- {more} more are not validated: `alondra spec validate` lists them"));
     }

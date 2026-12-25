@@ -217,7 +217,7 @@ fn checks_that_fail_while_the_task_is_validated_wake_nobody_and_are_dropped_with
         must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
         must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
             commit: HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()),
-            pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
+            pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None } });
         present(&mut s, "c", vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: "billing.partial/part".into(), detail: None }] }]);
         assert_eq!(s.pr_checks[&PrId::from(SEVEN)].news, ChecksNews::Dropped);
         assert_eq!(times(&s, "The checks of your pull request"), 0);
