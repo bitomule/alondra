@@ -1532,9 +1532,12 @@ mod tests {
         let base = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let http = reqwest::Client::new();
-        for (header, value) in [("origin", "http://localhost"), ("forwarded", "for=203.0.113.7")] {
+        for (header, value, refusal) in [
+            ("origin", "http://localhost", StatusCode::FORBIDDEN),
+            ("forwarded", "for=203.0.113.7", StatusCode::UNAUTHORIZED),
+        ] {
             assert_eq!(http.post(format!("{base}/diagnostics/observe")).header(header, value)
-                .json(&json!({"seconds":10})).send().await.unwrap().status(), StatusCode::FORBIDDEN);
+                .json(&json!({"seconds":10})).send().await.unwrap().status(), refusal, "{header}");
         }
         for body in [json!({"seconds":0}), json!({"seconds":1,"unexpected":true}), json!({"seconds":"1"})] {
             assert_eq!(http.post(format!("{base}/diagnostics/observe")).json(&body).send().await.unwrap().status(), StatusCode::BAD_REQUEST);

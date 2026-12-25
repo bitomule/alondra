@@ -492,12 +492,11 @@ fn service_public_key(signing_key: &str) -> Result<String, ServiceApprovalError>
 }
 
 pub fn is_local(peer: &SocketAddr, headers: &HeaderMap) -> bool {
-    let proxied = headers.contains_key("cf-ray") || headers.contains_key("cf-connecting-ip") || headers.contains_key("x-forwarded-for");
-    peer.ip().is_loopback() && !proxied && addressed_to_this_mac(headers)
+    peer.ip().is_loopback() && !forwarded(headers) && loopback_host(headers) != Some(false)
 }
 
-fn addressed_to_this_mac(headers: &HeaderMap) -> bool {
-    loopback_host(headers) != Some(false) && !headers.contains_key("forwarded") && !headers.contains_key("x-real-ip")
+fn forwarded(headers: &HeaderMap) -> bool {
+    ["cf-ray", "cf-connecting-ip", "x-forwarded-for", "forwarded", "x-real-ip"].iter().any(|name| headers.contains_key(*name))
 }
 
 /// Whether the request's `Host` is a loopback address or `localhost`; `None` without one.
@@ -525,7 +524,7 @@ pub async fn guard(State(auth): State<Arc<Auth>>, ConnectInfo(peer): ConnectInfo
         observed.add(Metric::LocalBypass);
         return next.run(req).await;
     }
-    if !presents_signature && peer.ip().is_loopback() && !addressed_to_this_mac(req.headers()) {
+    if !presents_signature && peer.ip().is_loopback() && !forwarded(req.headers()) {
         return (StatusCode::FORBIDDEN, axum::Json(serde_json::json!({"error": "local request required"}))).into_response();
     }
     if let Err(reason) = auth.claimed_device(req.headers(), now_millis()) {
@@ -1119,12 +1118,18 @@ mod tests {
         let server = tokio::spawn(async move {
             axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
         });
-        for device in [None, Some("unknown-device")] {
+        let unsigned = ["cf-ray", "forwarded", "x-real-ip", "x-forwarded-for"].map(|header| (header, None, false));
+        let signed = [None, Some("unknown-device")].map(|device| ("x-forwarded-for", device, true));
+        let requests = unsigned.into_iter().chain(signed).collect::<Vec<_>>();
+        for (header, device, signature) in &requests {
             let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
             let mut head = format!(
-                "POST /v1/overview HTTP/1.1\r\nhost: 127.0.0.1\r\nx-forwarded-for: 192.0.2.1\r\ncontent-length: 4194304\r\nx-alondra-timestamp: {}\r\nx-alondra-signature: AA==\r\n",
+                "POST /v1/overview HTTP/1.1\r\nhost: 127.0.0.1\r\n{header}: 192.0.2.1\r\ncontent-length: 4194304\r\nx-alondra-timestamp: {}\r\n",
                 now_millis()
             );
+            if *signature {
+                head.push_str("x-alondra-signature: AA==\r\n");
+            }
             if let Some(device) = device {
                 head.push_str(&format!("x-alondra-device: {device}\r\n"));
             }
@@ -1133,13 +1138,47 @@ mod tests {
             stream.shutdown().await.unwrap();
             let mut response = String::new();
             stream.read_to_string(&mut response).await.unwrap();
-            assert!(response.starts_with("HTTP/1.1 401"), "{device:?}: {response}");
+            assert!(response.starts_with("HTTP/1.1 401"), "{header} {device:?}: {response}");
         }
         assert_eq!(observation.total(Metric::BodyRejected), 0, "the guard waited for a body nobody signed");
-        assert_eq!(observation.total(Metric::Rejected), 2);
+        assert_eq!(observation.total(Metric::Rejected), requests.len() as u64);
         server.abort();
         let _ = server.await;
         drop(auth);
         drop(directory);
+    }
+
+    // spec: local-api/requests/signed-by-its-device [unit]
+    #[tokio::test]
+    async fn a_request_of_a_paired_device_is_answered_only_with_a_valid_signature() {
+        let (auth, key, id) = auth_with_device();
+        let guarded = Arc::new(Auth::open(auth.path.parent().unwrap()).unwrap());
+        let router = axum::Router::new()
+            .route("/v1/overview", axum::routing::post(|| async { "handled" }))
+            .layer(axum::middleware::from_fn_with_state(guarded, guard));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1/overview", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let signed = |key: &SigningKey, at: i64| {
+            let signature: Signature = key.sign(signed_message("POST", "/v1/overview", &at.to_string(), b"yes").as_bytes());
+            headers(&id, at, &signature)
+        };
+        let send = |headers: HeaderMap, body: &'static str| {
+            let request = client.post(&url).headers(headers).header("x-forwarded-for", "192.0.2.1").body(body);
+            async move { request.send().await.unwrap().status() }
+        };
+        let now = now_millis();
+        let another = SigningKey::from_slice(&[8u8; 32]).unwrap();
+        let valid = signed(&key, now);
+        assert_eq!(send(signed(&another, now), "yes").await, StatusCode::UNAUTHORIZED, "another key");
+        assert_eq!(send(valid.clone(), "no").await, StatusCode::UNAUTHORIZED, "another body");
+        assert_eq!(send(valid.clone(), "yes").await, StatusCode::OK);
+        assert_eq!(send(valid, "yes").await, StatusCode::UNAUTHORIZED, "sent twice");
+        assert_eq!(send(signed(&key, now - 10 * 60_000), "yes").await, StatusCode::UNAUTHORIZED, "ten minutes old");
+        server.abort();
+        let _ = server.await;
     }
 }
