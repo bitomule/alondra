@@ -24,4 +24,18 @@ sh_test(
     data = ["prepare.py", "version_guard.py", "//tools:shared.bzl"],
 )
 
+sh_test(
+    name = "beta_test",
+    size = "small",
+    srcs = ["test_beta.py"],
+    data = ["beta.py", "prepare.py", "version_guard.py", "//tools:shared.bzl"],
+)
+
+# Loaded by the release that the beta goes with.
+filegroup(
+    name = "beta",
+    srcs = glob(["*.py"], exclude = ["test_*.py"]),
+    visibility = ["//deploy/brew:__pkg__"],
+)
+
 repo_tree()
