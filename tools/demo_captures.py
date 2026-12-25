@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """Real screenshots of the TUI, the iPhone app and the Mac app, from a sandbox seeded with the demo
 world (invented projects, no data of anyone's own): `alondra-sandbox journey demo`.
 

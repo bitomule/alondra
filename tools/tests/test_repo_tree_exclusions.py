@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci
 """The root package's `repo_tree()` glob never walks Bazel's symlinks or the checkout's local state."""
 import os
 from pathlib import Path

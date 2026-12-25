@@ -1,3 +1,4 @@
+# implements: ci
 """The checked-in files of a package and of every package below it, as one declared input.
 
 A test that reads the checkout lists the `tree` of the directories it reads in its `data`, so it reads

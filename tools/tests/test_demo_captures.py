@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """The demo captures never show the name of the Mac that shoots them."""
 import importlib.util
 import os

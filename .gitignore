@@ -29,6 +29,7 @@ __pycache__/
 # make e2e-tui-optimistic screens
 /.e2e-captures/
 
+# implements: ci
 # What Probata writes about its own runs on this Mac
 /.probata/runs/
 
