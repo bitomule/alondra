@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f79c27d6b4167b9be4d4d8cd6c1096c7",
+      "fingerprint": "a768865cad68c28b97cd7f41da9453d1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/domain_orchestrator_tools.rs",
-          "digest": "31f03e183986f3770f01f27cbeaec2f5"
+          "digest": "fe2232cbcfca83fb363cae09fefd1409"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/engine_tests.rs",
-          "digest": "0637aec00db4a281098f0c265de1fd04"
+          "digest": "84db657760969397bd83325de081f4d9"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/lib.rs",
-          "digest": "26e22b2cbc492cc77e615fd88e735d4d"
+          "digest": "9ce6f1924c08932e2e780c2d0c060661"
         },
         {
           "role": "implementation",
@@ -227,6 +227,11 @@
           "digest": "4a7de6ec47cb7b6e24cf4068ae6950e1"
         }
       ]
+    },
+    {
+      "fingerprint": "f79c27d6b4167b9be4d4d8cd6c1096c7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "74569155ebb60139b03311f686bd18be",
@@ -535,11 +540,6 @@
     },
     {
       "fingerprint": "5e854b8fc3d190735252b5157563e0fe",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "d65e7652f25c616d85f4c930d85301f4",
       "verdict": "met",
       "evidence": []
     }

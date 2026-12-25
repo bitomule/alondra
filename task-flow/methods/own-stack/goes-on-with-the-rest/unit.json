@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8e376f020aa76a1c9543d42be51a4f83",
+      "fingerprint": "71baefcd1cd04ccc10120b03b22b62b8",
       "verdict": "unmet",
       "evidence": [],
       "inputs": [
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/BUILD.bazel",
-          "digest": "2e2bb1d7b6283fc4d72d3ee844884f86"
+          "digest": "a47ed29a03d8888805c0122050b52154"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "82242854a9d2d47edcef64e7662e1ae6"
+          "digest": "c26f33ab7e9168d431e2d8c7034e5f8a"
         },
         {
           "role": "implementation",
@@ -339,7 +339,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/fixtures.rs",
-          "digest": "0540301068b2f909ee8578ddada85c9f"
+          "digest": "8e46c11b99bfc1194ca3efa1d6c93deb"
         },
         {
           "role": "implementation",
@@ -527,6 +527,11 @@
           "digest": "0676027dec096ac9dda9bce66eb8cf4d"
         }
       ]
+    },
+    {
+      "fingerprint": "8e376f020aa76a1c9543d42be51a4f83",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "a4c84447f7c184d064e2421df4d50115",
@@ -835,11 +840,6 @@
     },
     {
       "fingerprint": "253a4d7e402c43634a8098a40c7661d1",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "c0f718d4c25b0fd44ed016ea0f4db633",
       "verdict": "met",
       "evidence": []
     }
