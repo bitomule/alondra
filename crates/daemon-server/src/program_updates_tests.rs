@@ -1059,6 +1059,10 @@ async fn the_row_says_where_the_program_is_and_offers_only_what_can_be_done() {
             assert_eq!(row.actions.first().map(|action| action.label.as_str()), button, "{standing:?}");
         }
         drop(running);
+        // The released updater still writes in the test's folder.
+        while Arc::strong_count(&service) > 1 {
+            tokio::task::yield_now().await;
+        }
     }
 }
 
