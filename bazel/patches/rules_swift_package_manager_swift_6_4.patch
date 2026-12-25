@@ -1,0 +1,23 @@
+--- a/swiftpkg/internal/repo_rules.bzl
++++ b/swiftpkg/internal/repo_rules.bzl
+@@ -106,12 +106,17 @@
+     return env
+ 
+ def _check_spm_version(repository_ctx, env = {}):
+-    min_spm_ver = "5.4.0"
++    # Alondra: the pinned packages declare Swift tools 6.4. An older SwiftPM reads their
++    # manifests for Swift 6.0 to 6.3 instead, which still name `xctest-dynamic-overlay`, and
++    # the generated BUILD files then point at a repository that does not exist. Refuse to read
++    # them with it: a failed fetch is not cached, so selecting Xcode 27 fixes the next run.
++    min_spm_ver = "6.4.0"
+     spm_ver = spm_versions.get(repository_ctx, env = env)
+     if not versions.is_at_least(threshold = min_spm_ver, version = spm_ver):
+         fail("""\
+-`rules_swift_package_manager` requires that Swift Package Manager be version %s or \
+-higher. Found version %s installed.\
++The Swift packages need Swift %s or later (Xcode 27), and the selected toolchain has Swift %s. \
++Select Xcode 27 with `sudo xcode-select -s <path to Xcode 27>.app` or set DEVELOPER_DIR \
++(docs/building-from-source.md).\
+ """ % (min_spm_ver, spm_ver))
+ 
+ def _download_artifacts(repository_ctx, pkg_ctx):
