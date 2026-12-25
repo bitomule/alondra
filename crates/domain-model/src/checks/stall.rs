@@ -125,12 +125,16 @@ pub(crate) fn stall_case(id: InteractionId, task: &TaskId, need: &str, body: Str
     }
 }
 
+const LACKS_HEADING: &str = "\n\nWhat it lacks: ";
+const SAID_HEADING: &str = "\n\nWhat it said last:\n\n";
+const SAID_NOTHING: &str = "\n\nIt said nothing.";
+
 /// The card a task whose node stopped past the limit waits for the user on: what it lacks, the
 /// node's last words and how it goes on.
-fn stopped_card(id: InteractionId, task: &TaskId, title: &str, lacks: &str, said: Option<&str>, open_pr: Option<&str>, revision: u64) -> Interaction {
+pub fn stopped_card(id: InteractionId, task: &TaskId, title: &str, lacks: &str, said: Option<&str>, open_pr: Option<&str>, revision: u64) -> Interaction {
     let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped and waits for you: choose how it goes on"));
-    let said = said.map_or_else(|| "It said nothing.".to_owned(), |said| format!("What it said last:\n\n{said}"));
-    let body = format!("The node of “{title}” stopped {} times without a result or a question, after Alondra woke it and the orchestrator sent it back to work. Alondra stopped it: nothing is cancelled, closed or delivered and no new agent takes the task until you choose.\n\nWhat it lacks: {lacks}\n\n{said}", STALL_ATTEMPTS + 1);
+    let said = said.map_or_else(|| SAID_NOTHING.to_owned(), |said| format!("{SAID_HEADING}{said}"));
+    let body = format!("The node of “{title}” stopped {} times without a result or a question, after Alondra woke it and the orchestrator sent it back to work. Alondra stopped it: nothing is cancelled, closed or delivered and no new agent takes the task until you choose.{LACKS_HEADING}{lacks}{said}", STALL_ATTEMPTS + 1);
     let mut options = vec![QuestionOption {
         id: STOPPED_GO_ON.into(),
         label: "Let it go on".into(),
@@ -166,6 +170,16 @@ fn stopped_card(id: InteractionId, task: &TaskId, title: &str, lacks: &str, said
             .content(ContentKind::Report, body),
         clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::TurnEnded), shortened: false,
     }
+}
+
+/// What the card of a node stopped past the limit keeps of what it lacks and of its last words.
+pub fn stopped_card_parts(i: &Interaction) -> Option<(&str, Option<&str>)> {
+    let body = &i.card.content.as_ref()?.body;
+    let rest = body.split_once(LACKS_HEADING)?.1;
+    Some(match rest.rsplit_once(SAID_HEADING) {
+        Some((lacks, said)) => (lacks, Some(said)),
+        None => (rest.strip_suffix(SAID_NOTHING).unwrap_or(rest), None),
+    })
 }
 
 /// Whether `i` is the card of a task whose node stopped past the limit.

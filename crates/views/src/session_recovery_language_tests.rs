@@ -35,13 +35,6 @@ fn labels(card: &Card) -> Vec<String> {
     card.actions.iter().chain(&card.more).map(|action| action.label.trim_start_matches("★ ").to_owned()).collect()
 }
 
-/// The title a client shows, which the terminal shortens with an ellipsis inside the task's name
-/// when it does not fit: what follows the name is always whole.
-fn shows_title(shown: &str, whole: &str) -> bool {
-    let after_name = |title: &str| title.rfind(['»', '”']).map(|at| title[at..].to_owned());
-    shown == whole || (after_name(shown) == after_name(whole) && whole.starts_with(shown.split('…').next().unwrap_or_default()))
-}
-
 #[test]
 fn a_session_that_never_starts_says_so_and_offers_another_account_or_to_cancel_in_each_language() {
     let (mut state, id) = stopped(never_starts(), "Claude did not start", Some("Personal"));
@@ -50,9 +43,9 @@ fn a_session_that_never_starts_says_so_and_offers_another_account_or_to_cancel_i
         let spanish = render(&state, &LiveSnapshot::default(), client, Lang::Es, &format!("card:{id}"), "");
         let english = render(&state, &LiveSnapshot::default(), client, Lang::En, &format!("card:{id}"), "");
         let (spanish, english) = (card_of(&spanish), card_of(&english));
-        assert!(shows_title(&spanish.title, "«Publicar la versión» se paró: Claude no arranca ni en una sesión nueva"), "{client:?}: {}", spanish.title);
-        assert!(shows_title(&english.title, "“Publicar la versión” stopped: Claude does not start even in a new session"), "{client:?}: {}", english.title);
-        assert_eq!(spanish.why.as_deref(), Some("Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Work»."), "{client:?}");
+        assert_eq!(spanish.title, "Claude no arranca ni en una sesión nueva", "{client:?}");
+        assert_eq!(english.title, "Claude does not start even in a new session", "{client:?}");
+        assert_eq!(spanish.why.as_deref(), Some("Falló 4 veces seguidas en la cuenta «Work», con todo su contexto, así que la tarea no avanza."), "{client:?}");
         assert_eq!(labels(spanish), ["Pasar a «Personal»", "Cancelar la tarea"], "{client:?}");
         assert_eq!(labels(english), ["Move to “Personal”", "Cancel the task"], "{client:?}");
         for label in labels(spanish).into_iter().chain(labels(english)) {
@@ -81,8 +74,8 @@ fn a_cancelled_new_session_says_so_with_its_cause_and_offers_another_account_or_
         let spanish = render(&state, &LiveSnapshot::default(), client, Lang::Es, &format!("card:{id}"), "");
         let english = render(&state, &LiveSnapshot::default(), client, Lang::En, &format!("card:{id}"), "");
         let (spanish, english) = (card_of(&spanish), card_of(&english));
-        assert!(shows_title(&spanish.title, "«Publicar la versión» se paró: no se pudo empezar una sesión nueva"), "{client:?}: {}", spanish.title);
-        assert!(shows_title(&english.title, "“Publicar la versión” stopped: a new session could not be started"), "{client:?}: {}", english.title);
+        assert_eq!(spanish.title, "No se pudo empezar una sesión nueva", "{client:?}");
+        assert_eq!(english.title, "A new session could not be started", "{client:?}");
         assert_eq!(labels(spanish), ["Pasar a «Personal»", "Cancelar la tarea"], "{client:?}");
         assert_eq!(labels(english), ["Move to “Personal”", "Cancel the task"], "{client:?}");
         for label in labels(spanish).into_iter().chain(labels(english)) {
@@ -113,8 +106,8 @@ fn a_folder_git_cannot_recreate_has_a_card_of_its_own_in_each_language() {
         let spanish = render(&state, &LiveSnapshot::default(), client, Lang::Es, &format!("card:{id}"), "");
         let english = render(&state, &LiveSnapshot::default(), client, Lang::En, &format!("card:{id}"), "");
         let (spanish, english) = (card_of(&spanish), card_of(&english));
-        assert!(shows_title(&spanish.title, "«Publicar la versión» se paró: su carpeta de trabajo se borró y no se pudo recrear"), "{client:?}: {}", spanish.title);
-        assert!(shows_title(&english.title, "“Publicar la versión” stopped: its work folder was deleted and could not be recreated"), "{client:?}: {}", english.title);
+        assert_eq!(spanish.title, "Su carpeta de trabajo se borró y no se pudo recrear", "{client:?}");
+        assert_eq!(english.title, "Its work folder was deleted and could not be recreated", "{client:?}");
         assert_eq!(labels(spanish), ["Cancelar la tarea"], "{client:?}");
         assert_eq!(labels(english), ["Cancel the task"], "{client:?}");
         let shown = serde_json::to_string(spanish).unwrap();
@@ -162,9 +155,9 @@ fn a_new_session_whose_host_launch_is_refused_too_says_so_and_offers_another_acc
         let spanish_view = render(&state, &LiveSnapshot::default(), client, Lang::Es, &format!("card:{id}"), "");
         let english_view = render(&state, &LiveSnapshot::default(), client, Lang::En, &format!("card:{id}"), "");
         let (spanish, english) = (card_of(&spanish_view), card_of(&english_view));
-        assert!(shows_title(&spanish.title, "«Publicar la versión» se paró: su host no arranca ni en una sesión nueva"), "{client:?}: {}", spanish.title);
-        assert!(shows_title(&english.title, "“Publicar la versión” stopped: its host does not start even in a new session"), "{client:?}: {}", english.title);
-        assert!(spanish.why.as_deref().unwrap().starts_with("Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló."), "{client:?}: {:?}", spanish.why);
+        assert_eq!(spanish.title, "No arranca ni en una sesión nueva", "{client:?}");
+        assert_eq!(english.title, "It does not start even in a new session", "{client:?}");
+        assert!(spanish.why.as_deref().unwrap().starts_with("Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."), "{client:?}: {:?}", spanish.why);
         assert_eq!(content_headings(&spanish_view).last().map(String::as_str), Some("Detalle técnico"), "{client:?}");
         assert_eq!(content_headings(&english_view).last().map(String::as_str), Some("Technical detail"), "{client:?}");
         assert_eq!(labels(spanish), ["Pasar a «Personal»", "Cancelar la tarea"], "{client:?}");

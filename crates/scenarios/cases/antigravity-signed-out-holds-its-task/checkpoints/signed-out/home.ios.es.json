@@ -55,12 +55,6 @@
                   "tone": "neutral"
                 }
               ],
-              "content_row": {
-                "icon": "document",
-                "kind": "document",
-                "label": "Detalle",
-                "summary": "Alondra no ha podido continuar esta tarea. Puedes reintenta…"
-              },
               "context": [
                 {
                   "icon": "task",
@@ -121,18 +115,6 @@
               "title": "Inicia sesión en Antigravity fuera de Alondra",
               "type": "card",
               "why": "Antigravity rechazó la cuenta de esta tarea antes de recibir su entrada: no tiene la sesión iniciada o rechazó su clave. Inicia sesión con el comando que muestra Cuentas o pon su clave, y pulsa Reintentar."
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "Alondra no ha podido continuar esta tarea. Puedes reintentarlo para retomarla o cancelar la tarea.",
-              "truncated": false,
-              "type": "markdown"
             }
           ]
         }

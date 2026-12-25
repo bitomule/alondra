@@ -3621,7 +3621,7 @@ fn stop_for_refused_launch(card: &mut Interaction, title: &str, cause: crate::Re
     let mut options: Vec<QuestionOption> = moves.iter().map(|(key, name)| QuestionOption {
         id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()),
         label: format!("Move to “{name}”"),
-        description: Some("The task goes on in a new session on that account, with all its context".into()),
+        description: Some("The task goes on there, keeping what it has done".into()),
     }).collect();
     options.push(QuestionOption { id: CANCEL_TASK.into(), label: CANCEL_TASK_LABEL.into(), description: Some(CANCEL_TASK_MEANS.into()) });
     let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its host does not start even in a new session"));

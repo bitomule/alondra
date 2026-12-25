@@ -131,12 +131,12 @@
             "kind": "view"
           },
           "meta": "Write the release notes",
-          "need": "“Write the release notes” stopped: its host does not start even in a new session",
+          "need": "It does not start even in a new session",
           "state": {
             "text": "Blocks Write the release notes",
             "tone": "warning"
           },
-          "subtitle": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
+          "subtitle": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it.",
           "timestamps": [
             {
               "at": "2026-11-15T09:02:16.000+00:00",
@@ -144,9 +144,9 @@
               "role": "created"
             }
           ],
-          "title": "“Write the release notes” stopped: its host does not start even in a new session",
+          "title": "It does not start even in a new session",
           "type": "card",
-          "why": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either."
+          "why": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it."
         },
         {
           "content_row": {
