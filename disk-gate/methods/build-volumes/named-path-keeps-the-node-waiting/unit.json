@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a2124cfbd55574ac89600336737df859",
+      "fingerprint": "430ad6bce643f6dcec3ebd23ac4e17a8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/BUILD.bazel",
-          "digest": "cd6789365b045b08b43f0b28567b750f"
+          "digest": "83ab109f106f08b443da5af9a692c8cc"
         },
         {
           "role": "implementation",
@@ -102,6 +102,11 @@
           "digest": "5c4abdfd85b99b0f39a3c07f47641dc2"
         }
       ]
+    },
+    {
+      "fingerprint": "a2124cfbd55574ac89600336737df859",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "31c91c7e7f6482cee3ceff1a4fed2410",
@@ -410,11 +415,6 @@
     },
     {
       "fingerprint": "3527b56f9cba617a437b4b58d0ffc1bf",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "45b53eb3b9ef76550f87ed2da2ad4798",
       "verdict": "met",
       "evidence": []
     }

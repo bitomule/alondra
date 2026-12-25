@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ef4432f6ce6e181545f2a8af7f5f3600",
+      "fingerprint": "598090f0b3b1410a17db9ffe414c177a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/memory-budget/src/home.rs",
-          "digest": "88e0af600e0d12848ebc346a94f26463"
+          "digest": "845bc97d53ace61a51dfdd806dc5c6a5"
         },
         {
           "role": "implementation",
@@ -57,6 +57,11 @@
           "digest": "b70120136fd882761ad02f09dc06e5d7"
         }
       ]
+    },
+    {
+      "fingerprint": "ef4432f6ce6e181545f2a8af7f5f3600",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "df6f1b1903df28588b83528a50563373",
