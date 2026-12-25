@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5412ab1b20c16cc1275dcd5acb621007",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "crates/daemon-server/src/delivery_captures.rs",
+          "digest": "51e4ace2d1ca3bc3d35d27e87cc348d3"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/delivery_captures.rs",
+          "digest": "895648aa731da98c6967c97a7e5b0560"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "a28596eb3ab89baa796262064406de1b"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "518e484ae64fef820bc620adb5569bce"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ]
+    }
+  ]
+}
