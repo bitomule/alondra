@@ -2,7 +2,8 @@ a-branch-that-turns-specs-off-is-not-delivered	4.06
 a-connector-card-signs-in-and-reconnects-after-a-restart	1.76
 a-continuation-delivers-what-its-original-validated	5.88
 a-continuation-takes-the-open-pull-request-and-the-original-never-comes-back	1.62
-a-delivery-githubs-limit-holds-back-waits-across-a-restart-and-its-node-is-told-once	2.50
+a-delivery-githubs-limit-holds-back-waits-across-a-restart-and-its-node-is-told-once	1.10
+a-delivery-whose-base-branch-githubs-limit-holds-back-waits-for-github	4.00
 a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree	5.63
 a-delivery-moved-to-another-account-starts-its-work-after-the-merge-there	1.89
 a-delivery-with-a-pull-request-is-accepted-while-github-holds-graphql	1.50

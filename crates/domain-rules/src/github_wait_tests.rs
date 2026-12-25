@@ -24,7 +24,7 @@ fn working() -> DomainState {
 }
 
 fn hold(s: &mut DomainState) -> Result<CommandOutcome, DomainError> {
-    exec(s, Actor::System, Command::RecordGithubWait { task_id: t(), delivery: "d1".into() })
+    exec(s, Actor::System, Command::RecordGithubWait { task_id: t(), agent_id: "a".into(), delivery: "d1".into() })
 }
 
 fn github_answers(s: &mut DomainState) -> CommandOutcome {
@@ -160,10 +160,40 @@ fn a_wait_with_no_pull_request_left_to_read_is_dropped_and_its_node_goes_on() {
 }
 
 #[test]
+fn a_wait_lasts_while_the_only_pull_request_is_one_its_node_opened_and_nobody_read_yet() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    must(&mut s, Actor::System, Command::NotePrOpened { task_id: t(), host: "github.com".into(), repository: "owner/site".into(), number: 7 });
+    hold(&mut s).unwrap();
+    end_turn(&mut s);
+    assert!(waits(&s));
+    github_answers(&mut s);
+    assert_eq!(told(&s).len(), 1);
+}
+
+#[test]
+fn an_agent_that_may_not_present_the_result_leaves_the_task_without_a_wait() {
+    let mut s = working();
+    let refused = exec(&mut s, Actor::System, Command::RecordGithubWait { task_id: t(), agent_id: "b".into(), delivery: "d1".into() }).unwrap_err();
+    assert_eq!(refused.code, "not_assigned");
+    assert!(!waits(&s));
+}
+
+#[test]
+fn work_that_passes_to_an_agent_of_another_role_leaves_the_wait_behind() {
+    let mut s = super::validation_tests::validating();
+    must(&mut s, Actor::System, Command::NotePrOpened { task_id: t(), host: "github.com".into(), repository: "owner/site".into(), number: 7 });
+    must(&mut s, Actor::System, Command::RecordGithubWait { task_id: t(), agent_id: "c".into(), delivery: "d1".into() });
+    assert!(waits(&s));
+    must(&mut s, node("c"), Command::EndValidation { task_id: t(), findings: "The refund is not recorded".into() });
+    assert!(super::validation_tests::handover(&s).is_some() && !waits(&s));
+}
+
+#[test]
 fn only_alondra_records_and_ends_the_wait() {
     let mut s = working();
     for actor in [node("a"), user()] {
-        assert!(exec(&mut s, actor.clone(), Command::RecordGithubWait { task_id: t(), delivery: "d1".into() }).is_err());
+        assert!(exec(&mut s, actor.clone(), Command::RecordGithubWait { task_id: t(), agent_id: "a".into(), delivery: "d1".into() }).is_err());
         assert!(exec(&mut s, actor, Command::EndGithubWait { task_id: t() }).is_err());
     }
     assert!(!waits(&s));

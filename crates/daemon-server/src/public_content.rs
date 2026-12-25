@@ -41,9 +41,12 @@ struct Repository {
     pull_request: Snapshot,
 }
 
+/// The code of a review Alondra could not finish.
+pub(crate) const UNAVAILABLE: &str = "public_content_review_unavailable";
+
 fn unavailable(reason: &str) -> DomainError {
     DomainError::new(
-        "public_content_review_unavailable",
+        UNAVAILABLE,
         format!(
             "Public content review could not finish: {reason}. Fix the read and deliver again."
         ),

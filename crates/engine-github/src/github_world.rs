@@ -671,6 +671,9 @@ impl PrMerger for GithubWorld {
     }
 
     fn default_branch<'a>(&'a self, _pr: &'a PullRequest) -> Pending<'a, String> {
+        if let Some(refused) = self.refused() {
+            return refused;
+        }
         let base = self.world().default_branch.clone();
         Box::pin(async move { Ok(base) })
     }

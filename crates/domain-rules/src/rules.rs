@@ -4503,8 +4503,8 @@ pub(crate) fn apply(
         Command::RecordCommandEnded { task_id, run, index, end } => {
             command_run_rules::record_ended(domain, actor, task_id, run, *index, end, effects)?;
         }
-        Command::RecordGithubWait { task_id, delivery } => {
-            github_wait_rules::record_wait(domain, actor, task_id, delivery)?;
+        Command::RecordGithubWait { task_id, agent_id, delivery } => {
+            github_wait_rules::record_wait(domain, actor, task_id, agent_id, delivery)?;
         }
         Command::EndGithubWait { task_id } => {
             github_wait_rules::end_wait(domain, actor, task_id, lifecycles)?;

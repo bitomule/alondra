@@ -1286,9 +1286,10 @@ pub enum Command {
         end: crate::command_runs::CommandEnd,
     },
     /// GitHub's rate limit held back the read `delivery`, a final result of the task's node, is
-    /// judged on: the task waits until GitHub answers.
+    /// judged on: the task waits until GitHub answers. `agent_id` presented it.
     RecordGithubWait {
         task_id: TaskId,
+        agent_id: AgentId,
         delivery: InteractionId,
     },
     /// GitHub answered a read of a pull request: the node of the task, whose delivery its rate

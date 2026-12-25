@@ -84,10 +84,7 @@ fn held_back(state: &DomainState) -> impl Iterator<Item = &PullRequest> {
 
 /// GitHub answered for a pull request: the node of each task whose delivery its rate limit held
 /// back before the read, as `waited` has it, is told to present again.
-fn end_waits(domain: &dyn Runtime, waited: &DomainState, reads: &Reads) -> Result<()> {
-    if !reads.values().any(|read| read.as_ref().map_or_else(GhFailure::not_found, |_| true)) {
-        return Ok(());
-    }
+fn end_waits(domain: &dyn Runtime, waited: &DomainState) -> Result<()> {
     let waiting: Vec<TaskId> = waited.tasks.values().filter(|task| task.github_wait.is_some()).map(|task| task.id.clone()).collect();
     for task_id in waiting {
         match execute_system(domain, Command::EndGithubWait { task_id: task_id.clone() }) {
@@ -114,8 +111,9 @@ fn noted(state: &DomainState) -> impl Iterator<Item = (&TaskId, &OpenedPr)> {
 /// Reads from GitHub each PR a node was seen opening that Alondra still reads, of `task` or of every
 /// task, and makes it its task's. One GitHub cannot report stays noted: its delivery waits, and the
 /// next round tries again.
-pub async fn read_opened(domain: &dyn Runtime, observer: &impl PrObserver, task: Option<&TaskId>) -> Result<()> {
+pub async fn read_opened(domain: &dyn Runtime, observer: &impl PrObserver, task: Option<&TaskId>) -> Result<bool> {
     let state = domain.state();
+    let mut answered = false;
     let opened: Vec<(TaskId, OpenedPr)> = noted(&state).filter(|(id, _)| task.is_none_or(|task| task == *id))
         .map(|(id, pr)| (id.clone(), pr.clone())).collect();
     for (task_id, pr) in opened {
@@ -124,14 +122,17 @@ pub async fn read_opened(domain: &dyn Runtime, observer: &impl PrObserver, task:
             Ok(facts) if !facts.allowed_methods.is_empty() || state.task_prs(&state.tasks[&task_id])
                 .any(|known| known.answers_to(&pr.host, &pr.repository, pr.number)) => facts,
             Ok(_) => {
+                answered = true;
                 log!("GitHub does not say how {}#{} merges yet: its task keeps waiting for it", pr.repository, pr.number);
                 continue;
             }
             Err(reason) => {
+                answered |= reason.not_found();
                 log!("could not read {}#{}, which {task_id} opened: {reason}", pr.repository, pr.number);
                 continue;
             }
         };
+        answered = true;
         let answer = || Ok((facts.identity.as_ref(), facts.head.as_str()));
         if let Some(known) = known_by_key(&*domain.state(), &pr, facts.identity.as_ref()) {
             identify(domain, &known, &pr.repository, started, answer())?;
@@ -158,7 +159,7 @@ pub async fn read_opened(domain: &dyn Runtime, observer: &impl PrObserver, task:
             identify(domain, &made, &pr.repository, started, answer())?;
         }
     }
-    Ok(())
+    Ok(answered)
 }
 
 /// The record Alondra keeps of the pull request that answered at `pr`'s address while it lives at
@@ -240,10 +241,13 @@ pub async fn reconcile(
     due.extend(unread);
     let started = read_start();
     let Ok(reads) = read_together(observer, &due).await else { return Ok(()) };
-    end_waits(domain, &state, &reads)?;
     read_held(domain, observer, &reads).await?;
     deliver_held(domain, observer, &reads).await?;
-    read_opened(domain, observer, None).await?;
+    let answered = read_opened(domain, observer, None).await?
+        || reads.values().any(|read| read.as_ref().map_or_else(GhFailure::not_found, |_| true));
+    if answered && observer.limited().is_none() {
+        end_waits(domain, &state)?;
+    }
     let state = domain.state();
     failures.forget_untracked(domain, &state);
     for pr in watched(&state) {
@@ -1657,7 +1661,7 @@ pub mod tests {
     /// `at_work`, whose final result `d1` GitHub's limit held back and whose node ended its turn.
     fn waiting_for_github(domain: &DomainRuntime) {
         at_work(domain);
-        command(domain, Actor::System, "hold", Command::RecordGithubWait { task_id: "t".into(), delivery: "d1".into() });
+        command(domain, Actor::System, "hold", Command::RecordGithubWait { task_id: "t".into(), agent_id: "a".into(), delivery: "d1".into() });
         let generation = domain.state().unwrap().lifecycle_of(&"t".into()).unwrap().execution().unwrap().generation();
         command(domain, Actor::System, "boundary", Command::RecordTurnBoundary { task_id: "t".into(), generation, turn: "turn-1".into(), failure: None, failed: None });
     }
@@ -1739,6 +1743,56 @@ pub mod tests {
         }
         assert_eq!(told_github_answers(&domain), 1);
         assert!(awaited(&domain.state().unwrap()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_held_delivery_whose_pull_request_nobody_read_yet_is_told_once_its_read_answers() {
+        let (_fixture, domain) = open("held-delivery-opened");
+        command(&domain, Actor::System, "agent", Command::RegisterAgent { agent_id: "a".into(), name: "A".into(), at: 0 });
+        command(&domain, Actor::User { user_id: "u".into() }, "request", Command::CreateRequest { request_id: "r".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
+        command(&domain, Actor::Orchestrator { generation: 0 }, "task", Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+            task_id: "t".into(), request_id: "r".into(), title: "Task".into(), agent_id: Some("a".into()),
+            review_prs: true, dependencies: BTreeSet::new(), stack: None,
+            launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")),
+        });
+        alondra_engine_kernel::domain_store::admit_through_sdk(&domain, &"t".into(), "a");
+        opened(&domain);
+        command(&domain, Actor::System, "hold", Command::RecordGithubWait { task_id: "t".into(), agent_id: "a".into(), delivery: "d1".into() });
+        let observer = FakeObserver::new();
+        reconcile(&domain, &observer, &mut ObservationFailures::default()).await.unwrap();
+        assert!(waits_for_github(&domain), "that read failed");
+        let mut read = facts(HEAD, PrState::Open);
+        read.allowed_methods = vec![MergeMethod::Squash];
+        observer.set(6, Ok(read));
+        for round in 1..=3 {
+            reconcile(&domain, &observer, &mut ObservationFailures::default()).await.unwrap();
+            assert_eq!(told_github_answers(&domain), 1, "round {round}");
+        }
+        assert!(domain.state().unwrap().tasks[&"t".into()].opened_prs.is_empty(), "and its pull request is registered by then");
+    }
+
+    /// GitHub answers the read of a round, and its limit begins while that read is under way.
+    struct LimitedOnceRead(FakeObserver, std::sync::atomic::AtomicBool);
+
+    impl PrObserver for LimitedOnceRead {
+        fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
+            self.1.store(true, std::sync::atomic::Ordering::Relaxed);
+            self.0.observe(host, repository, number)
+        }
+        fn limited(&self) -> Option<alondra_engine_ports::github_limit::RateLimit> {
+            self.1.load(std::sync::atomic::Ordering::Relaxed).then(|| alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1."))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_limit_that_begins_while_a_held_delivery_is_read_keeps_its_wait() {
+        let (_fixture, domain) = open("held-delivery-limited-again");
+        waiting_for_github(&domain);
+        let observer = LimitedOnceRead(FakeObserver::new(), Default::default());
+        observer.0.set(7, Ok(facts(HEAD, PrState::Open)));
+        reconcile(&domain, &observer, &mut ObservationFailures::default()).await.unwrap();
+        assert!(waits_for_github(&domain));
+        assert_eq!(told_github_answers(&domain), 0);
     }
 
     #[tokio::test]

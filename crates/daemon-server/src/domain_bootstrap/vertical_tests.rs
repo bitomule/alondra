@@ -762,6 +762,27 @@ async fn http_a_delivery_githubs_limit_holds_back_waits_for_github_and_presented
     fixture.finish().await;
 }
 
+// spec: github-reads/delivery-wait/held-delivery-waits [unit]
+#[tokio::test]
+async fn http_a_delivery_whose_public_review_githubs_limit_holds_back_waits_for_github() {
+    let mut fixture = Fixture::start().await;
+    fixture.registered_pr().await;
+    std::fs::write(fixture.home.join("config.toml"), "private_names = [\"Orchard\"]\n").unwrap();
+    let (_, unread) = fixture.present_as_mcp(json!({"kind":"pull_request"})).await;
+    assert_eq!(unread["code"], "public_content_review_unavailable", "{unread}");
+    assert_eq!(fixture.domain.state().unwrap().tasks[&"pr-task".into()].github_wait, None, "no limit held it back");
+
+    fixture.pr_view.limit(alondra_engine_ports::github_limit::RateLimit {
+        resumes: Some(alondra_core::clock::now_millis() + 107_000),
+        ..alondra_engine_ports::github_limit::RateLimit::primary("API rate limit already exceeded for user ID 1.")
+    });
+    let (_, held) = fixture.present_as_mcp(json!({"kind":"pull_request"})).await;
+    assert_eq!(held["code"], "github_unreachable", "{held}");
+    assert!(held["message"].as_str().unwrap().contains("end your turn"), "{held}");
+    assert!(fixture.domain.state().unwrap().tasks[&"pr-task".into()].github_wait.is_some());
+    fixture.finish().await;
+}
+
 // spec: github-reads/delivery-wait/other-failures-do-not-wait [unit]
 #[tokio::test]
 async fn http_a_delivery_refused_for_another_failure_of_github_does_not_wait_for_it() {

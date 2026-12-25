@@ -2,11 +2,14 @@
 use super::*;
 use alondra_domain_model::github_wait::GithubWait;
 
-/// A delivery held back again before GitHub answered goes on with the wait it already had.
-pub(crate) fn record_wait(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, delivery: &InteractionId) -> Result<()> {
+/// Only the agent that may present the task's result waits: a held back read says nothing of anyone
+/// else's. A delivery held back again before GitHub answered goes on with the wait it already had.
+pub(crate) fn record_wait(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, agent_id: &AgentId, delivery: &InteractionId) -> Result<()> {
     system(actor)?;
     id(&delivery.0)?;
-    let task = domain.task(task_id)?;
+    let presenter = Actor::Agent { agent_id: agent_id.clone() };
+    let task = domain.assigned(&presenter, task_id)?;
+    role_allows(domain, &presenter, task_id, RoleTool::PresentPullRequest)?;
     if task.closing() || task.ending.is_some() {
         return fail("task_not_active", &format!("Task {task_id} has ended or is closing"));
     }
@@ -25,11 +28,13 @@ pub(crate) fn end_wait(domain: &mut DomainState, actor: &Actor, task_id: &TaskId
     domain.retire_let_go(task_id, held, lifecycles)
 }
 
-/// Drops the wait of a task that ended or is closing, and of one with no pull request left whose
-/// read could end it: its node, if it rests on that wait, is woken as for any wait that lapsed.
+/// Drops the wait of a task that ended or is closing, of one that passes to an agent of another
+/// role, which never made that delivery, and of one with no pull request left, recorded or only
+/// opened, whose read could end it: its node, if it rests on that wait, is woken as for any wait that lapsed.
 pub(crate) fn drop_waits_nothing_ends(domain: &mut DomainState) {
     let over: Vec<TaskId> = domain.tasks.values().filter(|task| task.github_wait.is_some())
-        .filter(|task| task.closing() || task.ending.is_some() || domain.task_prs(task).next().is_none())
+        .filter(|task| task.closing() || task.ending.is_some() || task.stages.handover.is_some()
+            || (task.opened_prs.is_empty() && domain.task_prs(task).next().is_none()))
         .map(|task| task.id.clone()).collect();
     for id in over {
         domain.tasks.get_mut(&id).expect("listed above").github_wait = None;

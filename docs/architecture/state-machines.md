@@ -1903,13 +1903,14 @@ truth = ["sqlite:task_dependencies", "sqlite:task_waits", "sqlite:lifecycle_depe
 
 | From | Event [guard] | Result |
 |---|---|---|
-| no wait | `RecordGithubWait` [the task has not ended and is not closing] | waits; `since` is this revision |
+| no wait | `RecordGithubWait` [the task has not ended and is not closing; `agent_id`, who presented, is its node and its role may present] | waits; `since` is this revision |
 | waits | `RecordGithubWait` | waits, with the `since` it had |
 | waits | `EndGithubWait` (a good read, M-GH-15) | no wait, and the node is told once to present again, in the same commit; the input's id comes from `since`, so one wait tells once and the next wait tells again |
 | no wait | `EndGithubWait` | nothing |
 | waits | a final `PresentResult` that goes through | no wait, nothing told |
 | waits | the task ends or starts closing (`drop_waits_nothing_ends`, after every command) | no wait, nothing told |
-| waits | the task has no tracked pull request left, so no read could end the wait (`drop_waits_nothing_ends`) | no wait; a node resting on it is woken as for any wait that lapsed (`end_lapsed_awaits`) |
+| waits | the task passes to an agent of another role (`stages.handover`, `drop_waits_nothing_ends`) | no wait, nothing told |
+| waits | the task has no pull request left, tracked or only noted as opened, so no read could end the wait (`drop_waits_nothing_ends`) | no wait; a node resting on it is woken as for any wait that lapsed (`end_lapsed_awaits`) |
 
 - **Kind**: implicit. **Defined in**: `Task.dependencies` (objective, "landed"), `delivered_dependencies` (reviewer waits for the delivery), `ended_task_waits` (a wait a node declares with `wait_for_tasks` is one of `dependencies`; each ended wait is a `Landed` with the persisted `reason` a cancellation gave and `told`, whether the node was told, `crates/domain-model/src/checks.rs::Landed`, both serde defaults so older rows decode), `stack` (`StackDependency`), `blocks` (reviewer). Acyclic graph (`dependency_graph`, `crates/domain-model/src/checks.rs::dependency_graph`; `blocks_graph` `blocks_graph`). Derived state `WaitingDependency` (`crates/domain-model/src/lifecycle.rs::state_within_phase` `state_within_phase`).
 - **Commands**: `CreateTask` (`crates/domain-rules/src/rules.rs::apply`, orchestrator only, with `launch` and `priority`, F-ORCH-8 fixed; refuses a cancelled dependency, F-CARDS-6 fixed), `SetDependencies` (`apply`, refuses a cancelled dependency), `SetRelations` (`apply`, rejects cancelled tasks), `WaitForTasks` (`apply`), `DeclarePostMergeWork{waits_for}` (`wait_targets`, `wait_targets`, rejects cancelled), `SetPriority` (`apply`).
@@ -6099,13 +6100,16 @@ truth = ["memory"]
   hold shows no line. A final delivery whose pull request read is held (`pr_details.rs` `catch_up_task`) is first read
   over REST, which has a budget of its own (`PrViewObserver::observe` asks `PrView::view_over_rest`, `GhCli::view_over_rest`
   in `crates/github-gh/src/prs.rs`), and is refused with `github_unreachable`, naming GitHub's rate limit and the time it
-  reads again, only when that read fails too. That refusal, and no other failure of GitHub, records the task's wait for
+  reads again, only when that read fails too, or when the limit still holds something else it is judged on: the base
+  branch its commit is compared with, the review of its public content, or a pull request its node opened and nobody
+  read yet. That refusal (`held_back` in `pr_details.rs`), and no other failure of GitHub, records the task's wait for
   GitHub (`RecordGithubWait`, M-CARDS-11) and tells the node to end its turn.
 - **End of the waits it caused**: the watcher reads every tracked pull request of a waiting task, whatever its recorded
   state (`held_back` in `crates/engine-github/src/domain_github.rs`), so a round has something to read even when that
-  pull request reads as closed. The first round in which GitHub answers for any pull request, a missing one included,
-  ends the waits recorded before that round (`end_waits`, `EndGithubWait`); a round refused for the limit, one with
-  nothing to read and one where every read failed otherwise keep them.
+  pull request reads as closed. The first round in which GitHub answers for any pull request, a missing one or one
+  only noted as opened included, ends the waits recorded before that round (`end_waits`, `EndGithubWait`); a round
+  refused for the limit, one whose limit began while it read, one with nothing to read and one where every read failed
+  otherwise keep them.
 - **Source of truth**: GitHub's refused answer itself, never its rate-limit endpoint (which can report another counter).
   `t` counts from GitHub's `Date`, so a Mac clock that is off does not move it.
 - **Persistence and restart**: the pause is lost on restart, the waits of the tasks are not (`task_github_waits`); the first call of each held budget after it is refused again and holds

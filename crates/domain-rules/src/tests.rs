@@ -3543,7 +3543,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RunCommands { task_id: ids.task.into(), interaction_id: "fresh-run".into(), commands: vec![] }, false),
         (Command::RecordCommandStarted { task_id: ids.task.into(), run: "run".into(), index: 0, boot: "boot".into(), at_ms: 1 }, false),
         (Command::RecordCommandEnded { task_id: ids.task.into(), run: "run".into(), index: 0, end: alondra_domain_model::command_runs::CommandEnd::Cut }, false),
-        (Command::RecordGithubWait { task_id: ids.task.into(), delivery: "delivery".into() }, false),
+        (Command::RecordGithubWait { task_id: ids.task.into(), agent_id: ids.agent.into(), delivery: "delivery".into() }, false),
         (Command::EndGithubWait { task_id: ids.task.into() }, false),
         (Command::RecordUnappliedEvidence { task_id: ids.task.into(), generation: 1, evidence: UnappliedEvidence::TurnEnd }, false),
         (Command::RecordHostState { task_id: ids.task.into(), generation: 1, state: HostReport::default(), handed: None }, false),
