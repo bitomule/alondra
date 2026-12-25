@@ -102,6 +102,9 @@ impl Host for FakeHost {
 struct FakeReleases {
     newest: Mutex<BTreeMap<Program, Result<String, CheckError>>>,
     asked: Mutex<Vec<String>>,
+    /// The next answer waits for this.
+    held: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    entered: Notify,
 }
 
 impl FakeReleases {
@@ -121,7 +124,14 @@ impl Releases for FakeReleases {
             Program::ClaudeCode
         };
         let found = self.newest.lock().unwrap().get(&program).cloned().unwrap_or(Err(CheckError::NoNetwork));
-        Box::pin(async move { found })
+        let held = self.held.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some(held) = held {
+                self.entered.notify_one();
+                let _ = held.await;
+            }
+            found
+        })
     }
 }
 
@@ -827,4 +837,323 @@ async fn turning_it_off_drops_what_waited() {
     service.advance(T0 + AUTOMATIC_AFTER_MS + MINUTE).await;
     assert!(fixture.runs().is_empty());
     assert_eq!(row(&service, Program::Codex, Lang::En).action, Some("update"));
+}
+
+/// What the service's PATH finds, with the versions and updaters of `inner`.
+struct OnServicePath {
+    path: String,
+    inner: Arc<FakeHost>,
+}
+
+impl Host for OnServicePath {
+    fn launcher(&self, program: Program) -> Option<PathBuf> {
+        alondra_host::program_update::ProcessHost { environment: Some(vec![("PATH".into(), self.path.clone())]) }.launcher(program)
+    }
+
+    fn version(&self, launcher: &Path) -> Option<String> {
+        self.inner.version(launcher)
+    }
+
+    fn update(&self, command: &UpdateCommand, log: &Path, started: &mut dyn FnMut(u32)) -> Ran {
+        self.inner.update(command, log, started)
+    }
+
+    fn processes(&self) -> Option<Vec<Process>> {
+        self.inner.processes()
+    }
+
+    fn running(&self, pid: u32) -> bool {
+        self.inner.running(pid)
+    }
+
+    fn claude_settings(&self) -> Option<String> {
+        self.inner.claude_settings()
+    }
+}
+
+fn executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+impl Fixture {
+    /// A second copy of `program`, the one the user's terminal finds first.
+    fn terminal_copy(&self, program: Program, version: &str) -> PathBuf {
+        let copy = self.root.join("terminal").join(program.command());
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        std::fs::write(&copy, "x").unwrap();
+        executable(&copy);
+        self.host.mac().versions.insert(copy.clone(), Some(version.to_owned()));
+        copy
+    }
+
+    /// The service with the copy it uses found on its own PATH.
+    fn service_on_its_path(&self, program: Program) -> (String, Arc<Programs>) {
+        let launcher = self.launcher(program);
+        executable(&launcher);
+        let path = launcher.parent().unwrap().display().to_string();
+        let catalog = self.catalog.clone();
+        let service = Programs::open(self.home.clone(), Arc::new(OnServicePath { path: path.clone(), inner: self.host.clone() }),
+            self.releases.clone(), self.engine.clone(), Box::new(move || catalog.lock().unwrap().clone()));
+        (path, service)
+    }
+}
+
+// spec: program-updates/copies/the-same-copy-everywhere [unit]
+#[tokio::test]
+async fn the_copy_a_task_starts_is_the_one_shown_and_updated() {
+    for (program, used, other, newest) in [
+        (Program::ClaudeCode, "2.1.333", "2.1.355", "2.1.358"),
+        (Program::Codex, "0.163.0", "0.170.0", "0.180.0"),
+        (Program::Antigravity, "1.5.24", "1.5.31", "1.6.4"),
+    ] {
+        let fixture = Fixture::with(program, Kind::Own, used);
+        let terminal = fixture.terminal_copy(program, other);
+        fixture.releases.says(program, Ok(newest));
+        fixture.updater_ends(program, Ran::Succeeded, Some(newest));
+        let (path, service) = fixture.service_on_its_path(program);
+        let launcher = fixture.launcher(program);
+        assert_eq!(alondra_host::user::executable(&path, program.command()), Some(launcher.clone()), "what a task starts");
+        service.check(T0).await;
+        assert_eq!(row(&service, program, Lang::En).version, used);
+        assert_eq!(service.press(program, T0), Pressed::Queued);
+        service.advance(T0).await;
+        settled(&service, program).await;
+        let ran: Vec<PathBuf> = fixture.host.mac().runs.iter().map(|(_, command)| command.program.clone()).collect();
+        assert_eq!(ran, [launcher]);
+        assert_eq!(row(&service, program, Lang::En).outcome, Some(Outcome::Updated { from: used.into(), to: newest.into() }));
+        assert_eq!(std::fs::read_to_string(&terminal).unwrap(), "x");
+        assert_eq!(fixture.host.version(&terminal).as_deref(), Some(other));
+    }
+}
+
+fn view(snapshot: alondra_view_model::programs::ProgramsSnapshot, state: &alondra_domain_model::ReadSnapshot, lang: Lang) -> alondra_view_model::View {
+    let live = alondra_view_model::LiveSnapshot { programs: Some(snapshot), ..Default::default() };
+    alondra_views::build("programs", alondra_views::RenderContext {
+        domain: state.state(), index: state.index(), live: &live, client: alondra_view_model::Client::Ios, lang,
+        transport: alondra_view_model::Transport::Loopback, cursor: "", rendered_at: "",
+    }).unwrap()
+}
+
+fn screen(service: &Programs, lang: Lang, now: Millis) -> alondra_view_model::View {
+    let state = alondra_domain_model::ReadSnapshot::build(Arc::new(alondra_domain_model::DomainState::new("epoch")));
+    view(service.snapshot(lang, now), &state, lang)
+}
+
+fn screen_row(view: &alondra_view_model::View, id: &str) -> alondra_view_model::Row {
+    view.sections.iter().flat_map(|section| &section.items)
+        .find_map(|item| match item {
+            alondra_view_model::Item::Row(row) if row.id == id => Some(row.clone()),
+            _ => None,
+        })
+        .unwrap()
+}
+
+fn notices(view: &alondra_view_model::View) -> Vec<String> {
+    view.sections.iter().flat_map(|section| &section.items)
+        .filter_map(|item| match item {
+            alondra_view_model::Item::Notice(notice) => Some(notice.text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+// spec: program-updates/copies/settings-says-nothing [unit]
+#[tokio::test]
+async fn settings_shows_one_row_whatever_other_copies_there_are() {
+    let fixture = Fixture::with(Program::ClaudeCode, Kind::Own, "2.1.333");
+    fixture.releases.says(Program::ClaudeCode, Ok("2.1.358"));
+    let (_, service) = fixture.service_on_its_path(Program::ClaudeCode);
+    service.check(T0).await;
+    let alone = screen(&service, Lang::En, T0);
+    fixture.terminal_copy(Program::ClaudeCode, "2.1.355");
+    service.check(T0).await;
+    assert_eq!(screen(&service, Lang::En, T0), alone);
+    assert_eq!(service.snapshot(Lang::En, T0).programs.len(), 1);
+}
+
+const GPT_9_NOVA: &str = "format = 1\nrevision = 9\n[[model]]\nid = \"codex/gpt-9-nova\"\nname = \"GPT-9 Nova\"\nrequires = \"0.170.0\"\n\
+    price = { input = 2, output = 10 }\n";
+
+#[derive(Clone, Copy, Debug)]
+enum Standing {
+    NothingNewer,
+    Available,
+    WaitsForATurn,
+    WaitsForAntigravity,
+    Installing,
+}
+
+// spec: settings-screen/programs/each-state-of-a-program [unit]
+#[tokio::test]
+async fn the_row_says_where_the_program_is_and_offers_only_what_can_be_done() {
+    use Standing::*;
+    for (standing, english, spanish, buttons) in [
+        (NothingNewer, "0.163.0 · up to date", "0.163.0 · al día", None),
+        (Available, "0.163.0 · 0.180.0 available, with GPT-9 Nova", "0.163.0 · 0.180.0 disponible, con GPT-9 Nova", Some(("Update", "Actualizar"))),
+        (WaitsForATurn, "Updates when 1 turn ends", "Se actualiza cuando acabe 1 turno", Some(("Cancel", "Cancelar"))),
+        (WaitsForAntigravity, "Updates after Antigravity", "Se actualiza después de Antigravity", Some(("Cancel", "Cancelar"))),
+        (Installing, "Updating…", "Actualizando…", None),
+    ] {
+        let mut fixture = Fixture::with(Program::Codex, CODEX_CASK, "0.163.0");
+        fixture.install(Program::Antigravity, Kind::Cask("antigravity-cli"), "1.5.24");
+        *fixture.catalog.lock().unwrap() = Arc::new(model_catalog::parse(GPT_9_NOVA.as_bytes()).unwrap());
+        let newest = if matches!(standing, NothingNewer) { "0.163.0" } else { "0.180.0" };
+        fixture.releases.says(Program::Codex, Ok(newest));
+        fixture.releases.says(Program::Antigravity, Ok("1.6.4"));
+        let service = fixture.service();
+        service.check(T0).await;
+        let mut running = None;
+        match standing {
+            NothingNewer | Available => {}
+            WaitsForATurn => {
+                fixture.engine.turns(Program::Codex, 1);
+                service.press(Program::Codex, T0);
+                service.advance(T0).await;
+            }
+            WaitsForAntigravity | Installing => {
+                let first = if matches!(standing, Installing) { Program::Codex } else { Program::Antigravity };
+                running = Some(fixture.gate());
+                service.press(first, T0);
+                service.advance(T0).await;
+                assert_eq!(fixture.started.recv().await, Some(first));
+                if first == Program::Antigravity {
+                    service.press(Program::Codex, T0 + 1);
+                    service.advance(T0 + 1).await;
+                }
+            }
+        }
+        for (lang, text, button) in [(Lang::En, english, buttons.map(|b| b.0)), (Lang::Es, spanish, buttons.map(|b| b.1))] {
+            let row = screen_row(&screen(&service, lang, T0), "codex");
+            assert_eq!(row.subtitle.as_deref(), Some(text), "{standing:?}");
+            assert_eq!(row.actions.first().map(|action| action.label.as_str()), button, "{standing:?}");
+        }
+        drop(running);
+    }
+}
+
+// spec: settings-screen/programs/when-it-was-checked [unit]
+#[tokio::test]
+async fn the_screen_says_when_it_last_looked_and_one_check_runs_at_a_time() {
+    let fixture = Fixture::with(Program::Codex, CODEX_CASK, "0.163.0");
+    fixture.releases.says(Program::Codex, Ok("0.180.0"));
+    let service = fixture.service();
+    service.check(T0).await;
+    let shown = screen(&service, Lang::En, T0 + 12 * MINUTE);
+    assert_eq!(screen_row(&shown, "check").subtitle.as_deref(), Some("Checked 12 minutes ago"));
+    assert_eq!(screen_row(&shown, "check").actions[0].label, "Check now");
+
+    let (release, held) = tokio::sync::oneshot::channel();
+    *fixture.releases.held.lock().unwrap() = Some(held);
+    tokio::join!(service.check(T0 + 13 * MINUTE), service.check(T0 + 13 * MINUTE), service.check(T0 + 13 * MINUTE), async {
+        fixture.releases.entered.notified().await;
+        assert!(service.snapshot(Lang::En, T0).checking);
+        release.send(()).unwrap();
+    });
+    assert_eq!(fixture.releases.asked.lock().unwrap().len(), 2, "one check before and one for the three presses");
+    assert!(!service.snapshot(Lang::En, T0).checking);
+}
+
+// spec: settings-screen/programs/switch [unit]
+#[tokio::test]
+async fn the_automatic_mode_has_a_switch_that_says_what_it_does() {
+    let fixture = Fixture::with(Program::Codex, CODEX_CASK, "0.163.0");
+    let service = fixture.service();
+    for (lang, title, off, says) in [
+        (Lang::En, "Update programs automatically", "Off", ["24 hours", "never cuts a turn", "Alondra's own updates"]),
+        (Lang::Es, "Actualizar los programas automáticamente", "Desactivado", ["24 horas", "nunca corta un turno", "actualizaciones de Alondra"]),
+    ] {
+        let shown = screen(&service, lang, T0);
+        let switch = screen_row(&shown, "automatic");
+        assert_eq!((switch.title.as_str(), switch.badges[0].text.as_str()), (title, off));
+        assert!(notices(&shown).iter().any(|footer| says.iter().all(|part| footer.contains(part))), "{:?}", notices(&shown));
+    }
+    service.set_automatic(true);
+    let restarted = fixture.service();
+    assert_eq!(screen_row(&screen(&restarted, Lang::En, T0), "automatic").badges[0].text, "On");
+}
+
+struct Phone {
+    fixture: Fixture,
+    service: Arc<Programs>,
+    domain: Arc<dyn alondra_engine_ports::Runtime>,
+    client: Arc<crate::client_routes::Client>,
+    home: PathBuf,
+    _directory: Directory,
+}
+
+/// A Mac with Codex to update and the daemon an iPhone talks to.
+async fn mac_of_an_iphone() -> Phone {
+    let (fixture, service) = codex_offered(CODEX_CASK).await;
+    let directory = Directory::new();
+    let home = directory.join("daemon");
+    std::fs::create_dir_all(&home).unwrap();
+    let domain: Arc<dyn alondra_engine_ports::Runtime> = Arc::new(crate::engine_tests::open(&home).unwrap());
+    let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+    client.use_programs(service.clone());
+    Phone { fixture, service, domain, client, home, _directory: directory }
+}
+
+async fn press_from_the_iphone(mac: &Phone, action_id: &str, data_epoch: &str) {
+    let request = serde_json::from_value(serde_json::json!({
+        "protocol": alondra_view_model::VIEWS_PROTOCOL, "command_id": "5f0c2d9e-8d0b-4c71-9b0e-000000000001",
+        "data_epoch": data_epoch, "client": "ios", "lang": "en", "action_id": action_id,
+    })).unwrap();
+    crate::views::actions::execute_action(&*mac.domain, &mac.client, &mac.home, "test-device", request, None, || Ok(())).await.unwrap();
+}
+
+// spec: settings-screen/programs/from-an-iphone [unit]
+#[tokio::test]
+async fn the_iphone_names_only_the_program_of_the_mac_it_has_open() {
+    use alondra_view_model::action_id::{ActionId, Verb};
+    let mac = mac_of_an_iphone().await;
+    let other = mac_of_an_iphone().await;
+    let read = mac.domain.read();
+    let epoch = read.state().data_epoch.0.clone();
+    let pressed = screen_row(&view(mac.service.snapshot(Lang::En, T0), &read, Lang::En), "codex").actions.remove(0);
+    let named = ActionId::parse(&pressed.id).unwrap();
+    assert_eq!((named.verb, named.subject.as_str(), pressed.option_id), (Verb::ProgramUpdate, "codex", None));
+
+    let unknown = ActionId::new(Verb::ProgramUpdate, "node", named.revision, None).unwrap().to_string();
+    press_from_the_iphone(&mac, &unknown, &epoch).await;
+    assert!(serde_json::from_value::<Action>(serde_json::json!({"action": "update", "program": "node"})).is_err());
+    assert!(serde_json::from_value::<Action>(serde_json::json!({"action": "update", "program": "codex", "command": "x"})).is_err());
+    press_from_the_iphone(&other, &pressed.id, &epoch).await;
+    for mac in [&mac, &other] {
+        assert_eq!(mac.service.state().record.under_way(Program::Codex), None);
+        assert!(mac.fixture.runs().is_empty());
+    }
+
+    press_from_the_iphone(&mac, &pressed.id, &epoch).await;
+    settled(&mac.service, Program::Codex).await;
+    assert_eq!((mac.fixture.runs(), other.fixture.runs()), (vec![Program::Codex], vec![]));
+}
+
+// spec: program-updates/versions/failing-version-installed [unit]
+#[tokio::test]
+async fn settings_warns_of_a_failing_version_that_is_installed_and_holds_nothing() {
+    let fixture = Fixture::with(Program::Codex, CODEX_CASK, "0.181.0");
+    fixture.marks_failing(Program::Codex, "0.181.0", "it cannot resume a session");
+    fixture.releases.says(Program::Codex, Ok("0.181.0"));
+    let service = fixture.service();
+    service.check(T0).await;
+    for (lang, said) in [
+        (Lang::En, "0.181.0 has a known problem: it cannot resume a session"),
+        (Lang::Es, "La 0.181.0 tiene un problema conocido: it cannot resume a session"),
+    ] {
+        assert_eq!(notices(&screen(&service, lang, T0))[0], said);
+    }
+    assert!(!fixture.held(), "a task starts on it");
+}
+
+// spec: program-updates/versions/one-quiet-line [unit]
+#[tokio::test]
+async fn one_quiet_line_says_what_can_be_updated() {
+    let (fixture, service) = codex_offered(CODEX_CASK).await;
+    let says = |service: &Programs| [service.line(Lang::En), service.line(Lang::Es)].map(Option::unwrap);
+    assert_eq!(says(&service), ["Codex 0.180.0 available", "Codex 0.180.0 disponible"]);
+    fixture.install(Program::ClaudeCode, Kind::Own, "2.1.354");
+    fixture.releases.says(Program::ClaudeCode, Ok("2.1.358"));
+    service.check(T0 + MINUTE).await;
+    assert_eq!(says(&service), ["2 programs can be updated", "2 programas por actualizar"]);
 }

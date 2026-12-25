@@ -5,7 +5,8 @@
 //! how new work is spread, and adding one, whose sign-in runs on this screen. Then MCP servers, one
 //! row with how many there are, that opens their own screen (`:mcp` opens it directly): per
 //! project, each server its nodes use with how it is, and the projects no node runs in, each checked
-//! on demand. Then Models and prices, one row that opens their own screen. Then Metrics, one row
+//! on demand. Then Programs, one row with the quiet line of what can be updated, that opens their
+//! own screen. Then Models and prices, one row that opens their own screen. Then Metrics, one row
 //! that opens that screen (`M` and `:metrics` open it directly).
 //! General and Accounts are there from the first frame, loading or saying why they could not be
 //! read; a failed one is read again only when something happens, never by a clock.
@@ -29,12 +30,14 @@ use super::{App, Client, Flow, Key, Msg};
 pub const VIEW: &str = alondra_view_model::mcp::SERVERS_KEY;
 pub const GENERAL: &str = "machine";
 pub const MODELS: &str = alondra_view_model::models::MODELS_KEY;
+pub const PROGRAMS: &str = alondra_view_model::programs::PROGRAMS_KEY;
 pub const ACCOUNTS: &str = alondra_view_model::accounts::KEY;
 const GENERAL_SECTION: &str = "settings";
 const SERVERS_ROW: &str = "mcp_servers";
 const REPORT_ROW: &str = "crash_report";
 const METRICS_ROW: &str = "metrics";
 const MODELS_ROW: &str = "models";
+const PROGRAMS_ROW: &str = "programs";
 const RETRY_ROW: &str = "retry";
 
 /// A screen of its own that a row of Settings opens.
@@ -42,6 +45,7 @@ const RETRY_ROW: &str = "retry";
 pub enum Detail {
     Servers,
     Models,
+    Programs,
 }
 
 impl Detail {
@@ -49,6 +53,7 @@ impl Detail {
         match self {
             Detail::Servers => SERVERS_ROW,
             Detail::Models => MODELS_ROW,
+            Detail::Programs => PROGRAMS_ROW,
         }
     }
 
@@ -56,6 +61,7 @@ impl Detail {
         match self {
             Detail::Servers => tr!("MCP servers", "Servidores MCP"),
             Detail::Models => tr!("Models and prices", "Modelos y precios"),
+            Detail::Programs => tr!("Programs", "Programas"),
         }
     }
 }
@@ -142,6 +148,11 @@ pub struct McpServers {
     accounts_read: PartRead,
     pub view: Option<View>,
     pub models: Option<View>,
+    pub programs: Option<View>,
+    programs_row: Option<Row>,
+    /// What the user just pressed on a row of Programs, by the action's id: the row says it at
+    /// once, until the Mac refuses it or says how the program is now.
+    pressed: HashMap<String, Pressed>,
     pub failed: Option<String>,
     pub sel: usize,
     pub scroll: usize,
@@ -163,6 +174,13 @@ pub struct Chosen {
     row: String,
     line: String,
     before: Option<String>,
+    applied: bool,
+}
+
+#[derive(Clone, Debug)]
+struct Pressed {
+    row: String,
+    line: &'static str,
     applied: bool,
 }
 
@@ -196,6 +214,7 @@ impl McpServers {
     pub fn shown_view(&self) -> Option<&View> {
         match self.detail {
             Some(Detail::Models) => self.models.as_ref(),
+            Some(Detail::Programs) => self.programs.as_ref(),
             Some(Detail::Servers) | None => self.view.as_ref(),
         }
     }
@@ -228,6 +247,10 @@ impl McpServers {
         if let Some(servers) = &self.servers {
             entries.push(Entry::Group(tr!("MCP servers", "Servidores MCP")));
             entries.push(Entry::Row(servers));
+        }
+        if let Some(programs) = &self.programs_row {
+            entries.push(Entry::Group(Detail::Programs.name()));
+            entries.push(Entry::Row(programs));
         }
         if let Some(models) = &self.models_row {
             entries.push(Entry::Group(tr!("Models", "Modelos")));
@@ -291,7 +314,7 @@ impl McpServers {
     /// The screen the selected row of Settings opens.
     pub fn opens(&self) -> Option<Detail> {
         let selected = self.selected().filter(|_| self.detail.is_none())?;
-        [Detail::Servers, Detail::Models].into_iter().find(|detail| selected.id == detail.row())
+        [Detail::Servers, Detail::Programs, Detail::Models].into_iter().find(|detail| selected.id == detail.row())
     }
 
     /// Opens a screen of its own, or goes back from it to Settings, on its row.
@@ -301,6 +324,12 @@ impl McpServers {
         self.scroll = 0;
         self.sel = from.filter(|_| detail.is_none())
             .and_then(|from| self.rows().iter().position(|row| row.id == from.row())).unwrap_or(0);
+    }
+
+    /// The row Settings leads to Programs with: the quiet line, when there is something to update.
+    pub(super) fn set_programs_line(&mut self, line: Option<String>) {
+        let title = line.unwrap_or_else(|| tr!("Versions and updates", "Versiones y actualizaciones").to_owned());
+        self.programs_row = Some(plain_row(PROGRAMS_ROW, Icon::Machine, title, None));
     }
 
     fn models_row() -> Row {
@@ -348,10 +377,30 @@ impl McpServers {
         if let Some(order) = &self.order && let Some(position) = order.rows.iter().position(|item| item.id == row.id) {
             return Cow::Owned(Row { title: format!("{}. {}", position + 1, row.title), actions: vec![], ..row.clone() });
         }
+        if let Some(pressed) = self.pressed_on(&row.id) {
+            return Cow::Owned(Row { subtitle: Some(pressed.line.to_owned()), actions: vec![], ..row.clone() });
+        }
         match self.chosen.values().find(|chosen| chosen.row == row.id) {
             Some(chosen) => Cow::Owned(Row { subtitle: Some(chosen.line.clone()), ..row.clone() }),
             None => Cow::Borrowed(row),
         }
+    }
+
+    fn pressed_on(&self, row: &str) -> Option<&Pressed> {
+        self.pressed.values().find(|pressed| self.detail == Some(Detail::Programs) && pressed.row == row)
+    }
+
+    fn press(&mut self, row: &str, action: &Action) {
+        if self.detail != Some(Detail::Programs) {
+            return;
+        }
+        let line = match action.id.split(':').next() {
+            Some("program_update") => tr!("Updating…", "Actualizando…"),
+            Some("program_cancel") => tr!("Cancelling…", "Cancelando…"),
+            Some("programs_check") => tr!("Checking…", "Comprobando…"),
+            _ => tr!("Saving…", "Guardando…"),
+        };
+        self.pressed.insert(action.id.clone(), Pressed { row: row.to_owned(), line, applied: false });
     }
 
     /// The user picked `option` of `action` on the General row `row`.
@@ -483,7 +532,11 @@ impl App {
             detail, servers: Some(McpServers::servers_row(None)), models_row: Some(McpServers::models_row()), report: Some(McpServers::report_row()),
             metrics: Some(McpServers::metrics_row()), ..McpServers::default()
         });
+        self.refresh_programs_line();
         self.load_screen(VIEW);
+        if detail == Some(Detail::Programs) {
+            self.load_screen(PROGRAMS);
+        }
         self.load_part(Part::General);
         self.load_part(Part::Accounts);
     }
@@ -572,6 +625,13 @@ impl App {
     /// row is asked again.
     pub(super) fn setting_answered(&mut self, action_id: &str, applied: bool) {
         let Some(screen) = self.mcp_servers.as_mut() else { return };
+        if let Some(pressed) = screen.pressed.get_mut(action_id) {
+            pressed.applied = true;
+            if !applied {
+                screen.pressed.remove(action_id);
+            }
+            return self.load_screen(PROGRAMS);
+        }
         if !applied {
             screen.chosen.remove(action_id);
             return;
@@ -588,6 +648,9 @@ impl App {
         self.load_screen(VIEW);
         if self.mcp_servers.as_ref().is_some_and(|screen| screen.detail == Some(Detail::Models)) {
             self.load_screen(MODELS);
+        }
+        if self.mcp_servers.as_ref().is_some_and(|screen| screen.detail == Some(Detail::Programs)) {
+            self.load_screen(PROGRAMS);
         }
         self.load_part(Part::General);
         self.load_part(Part::Accounts);
@@ -658,8 +721,10 @@ impl App {
     pub(super) fn open_settings_detail(&mut self) {
         if let Some(screen) = self.mcp_servers.as_mut() && let Some(detail) = screen.opens() {
             screen.show_detail(Some(detail));
-            if detail == Detail::Models {
-                self.load_screen(MODELS);
+            match detail {
+                Detail::Models => self.load_screen(MODELS),
+                Detail::Programs => self.load_screen(PROGRAMS),
+                Detail::Servers => {}
             }
         }
     }
@@ -687,6 +752,29 @@ impl App {
         }
     }
 
+    pub(super) fn refresh_programs_line(&mut self) {
+        let line = self.view_status.as_ref().and_then(|status| status.programs.as_ref()).map(|notice| notice.text.clone());
+        if let Some(screen) = self.mcp_servers.as_mut() {
+            screen.set_programs_line(line);
+        }
+    }
+
+    pub(super) fn programs_loaded(&mut self, result: Result<&View, &str>) {
+        let Some(screen) = self.mcp_servers.as_mut() else { return };
+        match result {
+            Ok(view) => {
+                let selected = screen.moved_to();
+                screen.programs = Some(view.clone());
+                screen.pressed.retain(|_, pressed| !pressed.applied);
+                screen.failed = None;
+                screen.select_again(selected);
+                self.sync_open_views();
+            }
+            Err(error) if screen.programs.is_none() && screen.detail == Some(Detail::Programs) => screen.failed = Some(error.to_owned()),
+            Err(_) => {}
+        }
+    }
+
     pub(super) fn mcp_servers_loaded(&mut self, result: Result<&View, &str>) {
         let Some(screen) = self.mcp_servers.as_mut() else { return };
         match result {
@@ -707,11 +795,14 @@ impl App {
     pub(super) fn mcp_server_action(&mut self, index: usize) -> Flow {
         let Some(screen) = self.mcp_servers.as_ref() else { return Flow::Go };
         let Some(epoch) = screen.epoch() else { return Flow::Go };
-        let Some((row, action)) = screen.selected().and_then(|row| Some((row.id.clone(), (*actions(row).get(index)?).clone()))) else {
+        let Some((row, action)) = screen.selected().and_then(|row| Some((row.id.clone(), (*actions(&screen.shown(row)).get(index)?).clone()))) else {
             return Flow::Go;
         };
         let label = button_label(screen.selected().expect("selected above"), &action).to_owned();
         let (sending, flashed) = (self.optimistic.unconfirmed_count(), self.flash.as_ref().map(|flash| flash.at));
+        if let Some(screen) = self.mcp_servers.as_mut() {
+            screen.press(&row, &action);
+        }
         let flow = self.press_card_action(action, None, &Key(row), epoch);
         if self.optimistic.unconfirmed_count() > sending && self.flash.as_ref().map(|flash| flash.at) == flashed {
             self.pending(format!("{label}…"));

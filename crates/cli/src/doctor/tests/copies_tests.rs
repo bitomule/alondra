@@ -186,3 +186,36 @@ fn doctor_never_calls_a_claude_that_reaches_the_minimum_up_to_date() {
         assert!(said.iter().all(|line| !line.contains("up to date") && !line.contains("al día")), "{said:#?}");
     }
 }
+
+// spec: program-updates/copies/minimum-is-not-up-to-date [unit]
+#[test]
+fn reaching_the_minimum_is_never_called_up_to_date() {
+    let path = "/h/.local/bin/claude";
+    let sys = mac("claude", Installed::with_paths("/h/.local/bin", "/h/.local/bin").copy(path, Some("2.1.333")));
+    sys.claude.borrow_mut().insert("--version".into(), (true, "2.1.333 (Claude Code)".into()));
+    for (lang, works) in [(Lang::En, "Claude Code 2.1.333 works with Alondra"), (Lang::Es, "Claude Code 2.1.333 funciona con Alondra")] {
+        let lines = [line(&sys, "claude", lang), line(&sys, "claude.copy", lang)];
+        for said in lines.iter().map(|outcome| &outcome.detail) {
+            assert!(!said.contains("up to date") && !said.contains("al día"), "{said}");
+        }
+        let fixed = crate::doctor::claude_update::describe(&alondra_host::claude_update::Outcome::Current("2.1.333".into()));
+        assert_eq!(fixed, works);
+    }
+}
+
+// spec: program-updates/versions/failing-version-installed [unit]
+#[test]
+fn a_failing_version_installed_is_a_warning_of_doctor() {
+    let path = "/h/.local/bin/codex";
+    let mut sys = mac("codex", Installed::with_paths("/h/.local/bin", "/h/.local/bin").copy(path, Some("0.181.0")));
+    sys.tools.insert("codex".into(), "codex-cli 0.181.0".into());
+    *sys.catalog.borrow_mut() = "format = 1\nrevision = 9\n[[model]]\nid = \"claude/opus\"\n[[broken]]\nprogram = \"codex\"\nversion = \"0.181.0\"\nreason = \"it cannot resume a session\"\n".into();
+    for (lang, said) in [
+        (Lang::En, "0.181.0 has a known problem: it cannot resume a session"),
+        (Lang::Es, "La 0.181.0 tiene un problema conocido: it cannot resume a session"),
+    ] {
+        let outcome = line(&sys, "codex", lang);
+        assert_eq!((outcome.status, outcome.detail.as_str()), (Status::Warn, said));
+        assert_eq!(crate::doctor::exit_code(&[outcome]), 0);
+    }
+}

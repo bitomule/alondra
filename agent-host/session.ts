@@ -340,7 +340,7 @@ export class Session {
   }
   supportedModels(): ReturnType<Query['supportedModels']> { return this.query.supportedModels(); }
   setModel(model: string): Promise<void> { return this.query.setModel(model); }
-  setPermissionMode(mode: 'default' | 'plan' | 'dontAsk'): Promise<void> { return this.query.setPermissionMode(mode); }
+  setPermissionMode(mode: 'default' | 'plan' | 'dontAsk'): Promise<void> { return this.query.setPermissionMode(mode).then(() => {}); }
   mcpServerStatus(): ReturnType<Query['mcpServerStatus']> { return this.query.mcpServerStatus(); }
   reconnectMcpServer(server: string): Promise<void> { return this.query.reconnectMcpServer(server); }
   /** The SDK sends `mcp_authenticate` through this method, which its published types leave out. */

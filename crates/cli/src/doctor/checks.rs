@@ -496,11 +496,20 @@ pub fn claude_version_check(out: Option<&str>) -> Outcome {
     }
 }
 
-/// Turns a passing check of a provider's program into a warning when its release, the one `printed`
-/// names, is too old for some models of the catalog.
-fn warn_of_missing_models(env: &Env, mut outcome: Outcome, provider: alondra_core::accounts::Provider, printed: &str) -> Outcome {
+/// Turns a passing check of a provider's program into a warning when the catalog marks its release,
+/// the one `printed` names, as failing, or when it is too old for some models of the catalog.
+fn warn_of_release(env: &Env, mut outcome: Outcome, provider: alondra_core::accounts::Provider, printed: &str) -> Outcome {
     use alondra_core::accounts::Provider;
+    use alondra_core::program_updates as updates;
     if outcome.status != Status::Pass { return outcome; }
+    if let Some(installed) = updates::installed_version(printed)
+        && let Some(problem) = updates::known_problem_line(updates::program_of(provider), &installed, &env.sys.model_catalog(), crate::i18n::lang())
+    {
+        outcome.status = Status::Warn;
+        outcome.detail = problem;
+        outcome.fix = manual("alondra update");
+        return outcome;
+    }
     let Some((installed, release)) = alondra_core::codex_account::cli_version(printed) else { return outcome };
     let Some((mut names, needed)) = env.sys.model_catalog().missing(provider, release) else { return outcome };
     let last = names.pop().unwrap_or_default();
@@ -598,7 +607,7 @@ fn run_codex(env: &Env) -> Option<Outcome> {
     if !connected(env, alondra_core::accounts::Provider::Codex) { return None; }
     let version = env.sys.codex_version();
     Some(match version {
-        Some(version) if alondra_core::codex_account::supported_cli_version(&version) => warn_of_missing_models(env,
+        Some(version) if alondra_core::codex_account::supported_cli_version(&version) => warn_of_release(env,
             outcome("codex", "Codex", Group::Service, Status::Pass, version.trim(), None), alondra_core::accounts::Provider::Codex, &version),
         Some(version) => {
             let required = alondra_core::codex_account::MINIMUM_CLI_VERSION;
@@ -615,7 +624,7 @@ fn run_antigravity(env: &Env) -> Option<Outcome> {
     if !connected(env, alondra_core::accounts::Provider::Antigravity) { return None; }
     let printed = env.sys.agy_version();
     Some(match printed.as_deref().map(Version::parse) {
-        Some(Some(version)) if version.supported() => warn_of_missing_models(env,
+        Some(Some(version)) if version.supported() => warn_of_release(env,
             outcome("antigravity", "Antigravity CLI", Group::Service, Status::Pass, version.to_string(), None), alondra_core::accounts::Provider::Antigravity, &version.to_string()),
         Some(Some(version)) => outcome("antigravity", "Antigravity CLI", Group::Service, Status::Fail,
             trf!("Antigravity CLI {version} is too old: Alondra needs {MINIMUM_VERSION} or later.", "Antigravity CLI {version} es demasiado antigua: Alondra necesita la {MINIMUM_VERSION} o posterior."),
@@ -642,7 +651,7 @@ fn run_claude(env: &Env) -> Option<Outcome> {
     if !connected(env, alondra_core::accounts::Provider::Claude) { return None; }
     let printed = env.sys.claude(&["--version"], Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, t)| t);
     let outcome = claude_version_check(printed.as_deref());
-    Some(warn_of_missing_models(env, outcome, alondra_core::accounts::Provider::Claude, printed.as_deref().unwrap_or_default()))
+    Some(warn_of_release(env, outcome, alondra_core::accounts::Provider::Claude, printed.as_deref().unwrap_or_default()))
 }
 
 fn run_profile(env: &Env) -> Option<Outcome> {

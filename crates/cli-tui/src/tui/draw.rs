@@ -427,6 +427,9 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
     {
         left.push(Span::raw(" "));
         left.push(notice);
+    } else if let Some(programs) = app.view_status.as_ref().and_then(|s| s.programs.as_ref()) {
+        left.push(Span::raw(" "));
+        left.push(Span::styled(programs.text.clone(), Style::new().fg(DIM)));
     }
     let lw: usize = left.iter().map(Span::width).sum();
     f.render_widget(Paragraph::new(Line::from(left)), area);

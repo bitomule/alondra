@@ -263,7 +263,7 @@ impl Client {
 
     /// The screens are drawn again with what is known of the programs now.
     pub fn programs_changed(&self) {
-        self.feeds.wake();
+        self.feeds.shared_changed();
     }
 
     pub fn programs(&self) -> Option<Arc<crate::program_updates::Programs>> {
