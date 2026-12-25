@@ -1,3 +1,4 @@
+// implements: program-updates
 import { query, type CanUseTool, type ElicitationResult, type HookCallback, type OnElicitation, type Options, type Query, type SDKUserMessage, type PermissionResult, type SpawnOptions, type SpawnedProcess } from '@anthropic-ai/claude-agent-sdk/core';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { isAbsolute, join } from 'node:path';
@@ -263,6 +264,9 @@ export class Session {
       settingSources: ['user', 'project', 'local'],
       systemPrompt: { type: 'preset', preset: 'claude_code' },
       abortController: this.controller,
+      // The SDK's default, over stdin, ends the session of a Claude Code older than 2.1.327.
+      mcpServersDelivery: 'argv',
+      settingsDelivery: 'argv',
       spawnClaudeCodeProcess: (options) => {
         config.beforeSpawn?.();
         const native = config.spawn ? undefined : spawn(options.command, options.args, { cwd: options.cwd, env: options.env, signal: options.signal, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -340,7 +344,7 @@ export class Session {
   }
   supportedModels(): ReturnType<Query['supportedModels']> { return this.query.supportedModels(); }
   setModel(model: string): Promise<void> { return this.query.setModel(model); }
-  setPermissionMode(mode: 'default' | 'plan' | 'dontAsk'): Promise<void> { return this.query.setPermissionMode(mode); }
+  setPermissionMode(mode: 'default' | 'plan' | 'dontAsk'): Promise<void> { return this.query.setPermissionMode(mode).then(() => {}); }
   mcpServerStatus(): ReturnType<Query['mcpServerStatus']> { return this.query.mcpServerStatus(); }
   reconnectMcpServer(server: string): Promise<void> { return this.query.reconnectMcpServer(server); }
   /** The SDK sends `mcp_authenticate` through this method, which its published types leave out. */

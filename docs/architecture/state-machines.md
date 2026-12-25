@@ -2758,6 +2758,50 @@ and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), wit
 
 ```toml timers
 [[timer]]
+name = "CHECK_EVERY"
+where = "crates/core/src/program_updates.rs"
+decides = "pace"
+[[timer]]
+name = "AUTOMATIC_AFTER_MS"
+where = "crates/core/src/program_updates.rs"
+decides = "state"
+machine = "M-SERVER-D14"
+triggers = "with the automatic mode on, an update to a version this Mac first saw this long ago is queued (M-SERVER-D14)"
+[[timer]]
+name = "UPDATE_TIMEOUT"
+where = "crates/host/src/program_update.rs"
+decides = "state"
+machine = "M-SERVER-D14"
+triggers = "an updater that has not ended is ended and the update recorded as timed out (M-SERVER-D14)"
+[[timer]]
+name = "VERSION_TIMEOUT"
+where = "crates/host/src/program_update.rs"
+decides = "state"
+machine = "M-SERVER-D14"
+triggers = "a program that does not say its version within this time is recorded as not answering (M-SERVER-D14)"
+[[timer]]
+name = "PROCESSES_TIMEOUT"
+where = "crates/host/src/program_update.rs"
+decides = "state"
+machine = "M-SERVER-D14"
+triggers = "a list of processes that does not come leaves the program taken as used by another window, so it is not replaced (M-SERVER-D14)"
+[[timer]]
+name = "FETCH_TIMEOUT"
+where = "crates/daemon-server/src/program_updates.rs"
+decides = "pace"
+[[timer]]
+name = "LOOK_EVERY"
+where = "crates/daemon-server/src/program_updates.rs"
+decides = "pace"
+[[timer]]
+name = "UPDATER_LOOK_EVERY"
+where = "crates/daemon-server/src/program_updates.rs"
+decides = "pace"
+[[timer]]
+name = "RECHECK_WHILE_UPDATED"
+where = "crates/daemon-server/src/claude_check.rs"
+decides = "pace"
+[[timer]]
 name = "ANTIGRAVITY_UNKNOWN_RESET_RETRY"
 where = "crates/daemon-engine/src/provider_access.rs"
 decides = "state"
@@ -5399,6 +5443,14 @@ Inventory (helpers: `crates/foundation/src/save.rs::atomic` `save::atomic` does 
 
 ```toml state-files
 [[file]]
+name = "program-updates.json"
+writer = "crates/core/src/program_updates/record.rs"
+machine = "M-SERVER-D14"
+[[file]]
+name = "program-updates.unreadable.json"
+writer = "crates/core/src/program_updates/record.rs"
+machine = "M-SERVER-D14"
+[[file]]
 name = "admission.json"
 writer = "crates/engine-admission/src/admission.rs"
 readers = ["crates/engine-ports/src/admission.rs", "crates/alondrad/src/preflight.rs"]
@@ -8029,6 +8081,32 @@ truth = ["file:auto-update.json"]
   (F-SERVER-D7) `plan()` upgrades a version again after a failure once `Attempt::retry_at` passes (30 min, 2 h,
   8 h after the 1st, 2nd and 3rd failure) and never after a success or the fourth failure (`gave_up`): that
   version then waits for the next one. The check loop sleeps until the next retry when it comes before 6 h.
+
+### M-SERVER-D14 · Program updates
+
+```toml state-machine
+id = "M-SERVER-D14"
+code = ["crates/daemon-server/src/program_updates.rs::Programs", "crates/core/src/program_updates/record.rs::Record", "crates/core/src/program_updates.rs::held_providers"]
+truth = ["file:program-updates.json"]
+states = "crates/core/src/program_updates/record.rs::Step"
+variants = ["Waiting", "Installing"]
+initial = "Waiting"
+transitions = ["Waiting -> Installing", "Installing -> Waiting"]
+```
+
+- **Kind**: explicit. **Defined in**: `crates/core/src/program_updates/record.rs::Record` (what may happen),
+  `crates/daemon-server/src/program_updates.rs::Programs` (the one writer, which runs the updaters);
+  `crates/alondrad/src/program_machinery.rs` answers how many turns are under way.
+- **Source of truth**: `program-updates.json`, saved whole (temporary file, sync, rename) before anything acts on
+  it. A file that cannot be read is renamed to `program-updates.unreadable.json`: nothing is held and the
+  automatic mode is off. The turn holds are not stored apart: admission, the orchestrator and the SDK start read
+  them from this file (`crates/core/src/program_updates.rs::held_providers`, `being_replaced`).
+- **States**, per program: none under way → `Waiting` (turns of the program or another program's update) →
+  `Installing` → none, with a `crates/core/src/program_updates/record.rs::Outcome`. A waiting update is cancelled,
+  dropped when what it would install is no longer offered, or ended by a window of the user's own.
+  `Installing` goes back to `Waiting` only when a turn began before the updater was started.
+- **Restart**: a `Waiting` update goes on waiting. An `Installing` one is never run again: the daemon waits for
+  its updater's process if it still runs, then asks the program its version and records how it ended.
 
 ### M-SERVER-D10 · Relaunch after the binary is replaced
 

@@ -15,6 +15,7 @@ search?q=crash
 machine
 mcp_servers
 model_prices
+programs
 accounts
 metrics?period=7d&compare=previous
 metrics?period=30d&compare=previous&project=alondra

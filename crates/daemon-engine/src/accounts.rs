@@ -113,11 +113,13 @@ impl Codex {
     }
 
     fn probe(&self, home: &Path, key: &AccountKey, now: alondra_core::Millis) -> Result<alondra_core::codex_account::ProbeReport, String> {
-        let folder = alondra_core::accounts::provider_folder(home, key);
-        self.accounts.probe_codex(self.command(folder.as_deref()), key.clone(), now, Box::new(|_| true))
+        self.probe_matching(home, key, now, |_| true)
     }
 
     fn probe_matching(&self, home: &Path, key: &AccountKey, now: alondra_core::Millis, accept: impl FnOnce(&alondra_core::codex_account::ProbeReport) -> bool) -> Result<alondra_core::codex_account::ProbeReport, String> {
+        if alondra_core::program_updates::being_replaced(home, Provider::Codex) {
+            return Err("Codex is being updated: its account is read when the update ends".into());
+        }
         let folder = alondra_core::accounts::provider_folder(home, key);
         self.accounts.probe_codex(self.command(folder.as_deref()), key.clone(), now, Box::new(accept))
     }
@@ -277,6 +279,9 @@ pub(crate) fn select_for_node_with_tools(domain: &dyn Runtime, home: &Path, inte
     let effective_denied = !denied_tools.is_empty() || intent.native_tool_denials.as_ref().is_some_and(|tools| !tools.is_empty());
     eligible.retain(|key| (!orchestrator || key.provider.runs_orchestrator()) && config.accounts(key.provider).iter().any(|account| account.id == key.account && account.enabled)
         && provider.is_none_or(|provider| key.provider == provider) && (!effective_denied || !key.provider.lacks_tool_denials()));
+    // Automatic work goes to another provider while one waits for its update.
+    let updating = alondra_core::program_updates::held_providers(home);
+    if eligible.iter().any(|key| !updating.contains(&key.provider)) { eligible.retain(|key| !updating.contains(&key.provider)); }
     let mut eligible = alondra_core::usage::ranked_for_launch(state.account_policy, &eligible, &state.accounts, &state.account_usage, state.account_reserve, now, &alondra_daemon_engine_model::local_day(now));
     if let Some(preferred) = preferred_account
         && let Some(at) = eligible.iter().position(|key| key == preferred) { let first = eligible.remove(at); eligible.insert(0, first); }
@@ -523,6 +528,9 @@ fn read_models(domain: &dyn Runtime, home: &Path, key: &AccountKey) -> Result<(P
     if !file.accounts.accounts(key.provider).iter().any(|account| account.id == key.account && account.enabled) {
         return Err("The account is not connected and enabled".into());
     }
+    if alondra_core::program_updates::being_replaced(home, key.provider) {
+        return Err(format!("{} is being updated: its models are read when the update ends", key.provider.display_name()));
+    }
     let catalog = match key.provider {
         Provider::Codex => {
             let report = Codex::of(domain).ok_or("Codex is not available on this Mac")?.probe(home, key, alondra_core::now_millis())?;
@@ -570,12 +578,18 @@ pub fn check_current(domain: &dyn Runtime, home: &Path) -> alondra_engine_ports:
             }
             let config = file.accounts;
             commands.push(Command::RecordDistribution { policy: config.distribution.policy, move_when_exhausted: config.distribution.move_when_exhausted });
+            // A program being overwritten is not started: its accounts stay as they were seen.
+            let replaced: Vec<Provider> = Provider::ALL.into_iter().filter(|provider| alondra_core::program_updates::being_replaced(home, *provider)).collect();
+            let being_replaced = |provider: Provider| replaced.contains(&provider);
+            let kept = |provider: Provider| { let held = being_replaced(provider); known.iter().filter(move |status| held && status.provider == provider).cloned() };
             let claude = config.is_connected(Provider::Claude).then(|| Claude::of(domain)).flatten();
-            let mut statuses = observe(home, claude.as_ref(), &config);
+            let mut statuses = if replaced.contains(&Provider::Claude) { kept(Provider::Claude).collect() }
+                else { observe(home, claude.as_ref(), &config) };
             let codex = config.is_connected(Provider::Codex).then(|| Codex::of(domain)).flatten();
             let now = alondra_core::now_millis();
             let mut reports = vec![];
-            for account in config.accounts(Provider::Codex) {
+            statuses.extend(kept(Provider::Codex));
+            for account in config.accounts(Provider::Codex).into_iter().filter(|_| !replaced.contains(&Provider::Codex)) {
                 let key = AccountKey::new(Provider::Codex, account.id.clone());
                 let mut status = AccountStatus { antigravity: None, provider: Provider::Codex, id: account.id.clone(), name: account.name,
                     state: AccountState::Disabled, native_identity: None, email: None, plan: None, billing: account.billing, sign_ins: 0, profile: None };
@@ -600,7 +614,11 @@ pub fn check_current(domain: &dyn Runtime, home: &Path) -> alondra_engine_ports:
                 statuses.push(status);
             }
             let initial = domain.live().initial_account_check_pending.load(std::sync::atomic::Ordering::Acquire);
-            let (antigravity, antigravity_found, antigravity_checked) = crate::antigravity_accounts::observe(domain, home, &config, &known, now, !initial);
+            let (antigravity, antigravity_found, antigravity_checked) = if replaced.contains(&Provider::Antigravity) {
+                (kept(Provider::Antigravity).collect(), vec![], vec![])
+            } else {
+                crate::antigravity_accounts::observe(domain, home, &config, &known, now, !initial)
+            };
             statuses.extend(antigravity);
             let order: Vec<_> = config.ordered_accounts().into_iter().map(|(key, _)| key).collect();
             statuses.sort_by_key(|status| order.iter().position(|key| key.provider == status.provider && key.account == status.id));

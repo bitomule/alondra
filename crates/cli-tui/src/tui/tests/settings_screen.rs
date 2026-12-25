@@ -249,3 +249,68 @@ fn a_failed_read_keeps_the_rows_already_shown() {
     fails(&mut app, Part::Accounts.key());
     assert!(has(&app, "- Main [Signed in]") && has(&app, FAILED), "{:?}", said(&app));
 }
+
+fn quiet(app: &mut App, line: &str) {
+    app.view_status.as_mut().expect("the home view brought the status").programs =
+        Some(alondra_view_model::Notice { text: line.into(), tone: alondra_view_model::Tone::Info, action: None });
+}
+
+// spec: program-updates/versions/one-quiet-line [unit]
+#[test]
+fn the_header_says_one_quiet_line_and_an_alondra_release_takes_it() {
+    for (lang, line) in [(crate::i18n::Lang::En, "Codex 0.180.0 available"), (crate::i18n::Lang::Es, "2 programas por actualizar")] {
+        let mut app = on(Screen::Inbox, "home-tui.json");
+        crate::i18n::set_for_this_thread(lang);
+        quiet(&mut app, line);
+        assert!(drawn(&mut app).contains(line));
+        let release = json!({"update": {"current": "0.3.0", "latest": "0.4.0", "available": true}});
+        app.on_msg(Msg::Daemon(Some(Box::new(serde_json::from_value(release).unwrap()))));
+        let header = drawn(&mut app);
+        assert!(header.contains("↑ 0.4.0 · alondra update") && !header.contains(line), "{header}");
+    }
+}
+
+fn programs_view() -> ViewDocument {
+    use alondra_view_model::programs::{ProgramAction, ProgramRow, ProgramsSnapshot};
+    let read = alondra_domain_model::ReadSnapshot::build(std::sync::Arc::new(alondra_domain_model::DomainState::new("epoch")));
+    let live = alondra_view_model::LiveSnapshot {
+        programs: Some(ProgramsSnapshot {
+            programs: vec![ProgramRow {
+                program: alondra_core::program_updates::Program::Codex,
+                text: "0.163.0 · 0.180.0 available".into(),
+                notes: vec![],
+                action: Some(ProgramAction::Update),
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let view = alondra_views::build("programs", alondra_views::RenderContext {
+        domain: read.state(), index: read.index(), live: &live, client: alondra_view_model::Client::Tui, lang: alondra_view_model::Lang::En,
+        transport: alondra_view_model::Transport::Loopback, cursor: "", rendered_at: "",
+    }).unwrap();
+    serde_json::from_value(serde_json::to_value(view).unwrap()).unwrap()
+}
+
+// spec: settings-screen/programs/instant-answer [unit]
+#[test]
+fn pressing_update_changes_the_row_at_once_and_a_refusal_puts_it_back() {
+    let mut app = english();
+    let screen = app.mcp_servers.as_mut().unwrap();
+    screen.sel = screen.rows().iter().position(|row| row.id == "programs").expect("Settings leads to Programs");
+    press(&mut app, KeyCode::Enter);
+    arrives(&mut app, "programs", programs_view());
+    press(&mut app, KeyCode::Char('1'));
+    let pressed = drawn(&mut app);
+    assert!(pressed.contains("Updating…") && !pressed.contains("0.180.0 available"), "{pressed}");
+    let sent = app.posted.borrow().len();
+    press(&mut app, KeyCode::Char('1'));
+    assert_eq!(app.posted.borrow().len(), sent, "it cannot be pressed again");
+
+    let request = app.posted.borrow().last().unwrap().1.clone();
+    let refused = view_action_result(json!({"outcome": "rejected", "message": "This action is no longer available"})).unwrap();
+    app.on_msg(Msg::ViewAction { request, result: Ok(refused) });
+    let back = drawn(&mut app);
+    assert!(back.contains("0.163.0 · 0.180.0 available") && !back.contains("Updating…"), "{back}");
+    assert_eq!(app.flash.as_ref().unwrap().text, "This action is no longer available");
+}

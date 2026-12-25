@@ -283,7 +283,7 @@ impl LiveSnapshots {
 
 /// Keys whose live data also comes from files or GitHub, which no fact announces.
 fn reads_unwatched_sources(key: &str) -> bool {
-    ["machine", "new_request", "issue_picker", "mcp_servers", "model_prices"].iter()
+    ["machine", "new_request", "issue_picker", "mcp_servers", "model_prices", "programs"].iter()
         .any(|unwatched| key == *unwatched || key.strip_prefix(unwatched).is_some_and(|rest| rest.starts_with('?')))
 }
 
@@ -374,7 +374,7 @@ async fn gather_now(
         return live;
     }
     let mut parts = live.0.parts.clone();
-    keyed_at(client, state, keys, issue_data).await.apply(&mut parts);
+    keyed_at(client, state, lang, keys, issue_data).await.apply(&mut parts);
     parts.observed_at = super::components::Part::new(view_clock(state, keys, now));
     let live = snapshots.reuse_payload(&key, Snapshot::from_components(parts, &client.view_observation));
     if watched && let Some(facts) = facts {
@@ -398,6 +398,7 @@ fn view_clock(state: &DomainState, keys: &[String], now: Millis) -> Option<Milli
 async fn keyed_at(
     client: &crate::client_routes::Client,
     state: &std::sync::Arc<DomainState>,
+    lang: Lang,
     keys: &[String],
     issue_data: Option<Value>,
 ) -> Keyed {
@@ -408,7 +409,7 @@ async fn keyed_at(
     let keys = keys.to_vec();
     let runtime = tokio::runtime::Handle::current();
     let work = client.read_work.clone();
-    work.run(move || runtime.block_on(gather_keyed(&client, &state, &keys, issue_data)))
+    work.run(move || runtime.block_on(gather_keyed(&client, &state, lang, &keys, issue_data)))
         .await.unwrap_or_else(|failed| std::panic::resume_unwind(failed.into_panic()))
 }
 
@@ -643,7 +644,7 @@ async fn gather_inner(
         let (_, effort) = launches.get(&task.request_id).cloned().unwrap_or_default();
         (task.id.0.clone(), alondra_view_model::live::LiveTaskOptions { effort })
     }).collect();
-    let keyed = gather_keyed(client, state, keys, issue_data).await;
+    let keyed = gather_keyed(client, state, lang, keys, issue_data).await;
     let live = LiveSnapshot {
         observed_at: view_clock(state, keys, now),
         closed_nodes: client.api.live.closed_sessions(&*client.domain),
@@ -690,6 +691,8 @@ async fn gather_inner(
         mcp_probes: keyed.mcp_probes,
         mcp_removed: keyed.mcp_removed,
         model_prices: keyed.model_prices,
+        programs: keyed.programs,
+        programs_line: client.programs().and_then(|programs| programs.line(lang)).map(|text| Notice { text, tone: Tone::Info, action: None }),
         task_estimates: keyed.task_estimates,
         run_estimates: keyed.run_estimates,
         metrics: keyed.metrics,
@@ -882,6 +885,7 @@ struct Keyed {
     mcp_probes: BTreeMap<String, alondra_view_model::LiveMcpProbe>,
     mcp_removed: Vec<alondra_view_model::LiveMcpRemoval>,
     model_prices: Option<alondra_view_model::models::ModelsSnapshot>,
+    programs: Option<alondra_view_model::programs::ProgramsSnapshot>,
     task_estimates: BTreeMap<String, Estimate>,
     run_estimates: BTreeMap<String, BTreeMap<String, Estimate>>,
     metrics: Option<alondra_core::metrics::report::MetricsInputs>,
@@ -904,6 +908,7 @@ impl Keyed {
         live.mcp_probes = super::components::Part::new(self.mcp_probes);
         live.mcp_removed = super::components::Part::new(self.mcp_removed);
         live.model_prices = super::components::Part::new(self.model_prices);
+        live.programs = super::components::Part::new(self.programs);
         live.task_estimates = super::components::Part::new(self.task_estimates);
         live.run_estimates = super::components::Part::new(self.run_estimates);
         live.metrics = super::components::Part::new(self.metrics);
@@ -913,6 +918,7 @@ impl Keyed {
 async fn gather_keyed(
     client: &crate::client_routes::Client,
     state: &DomainState,
+    lang: Lang,
     keys: &[String],
     issue_data: Option<Value>,
 ) -> Keyed {
@@ -1020,10 +1026,12 @@ async fn gather_keyed(
     let (allowed_rules, allow_always_missing) = allowed_rules(client, keys);
     let (mcp_probes, mcp_removed) = if wants_mcp { (client.mcp_probes.snapshot(), client.mcp_probes.removals()) } else { Default::default() };
     let model_prices = keys.iter().any(|key| key == alondra_view_model::models::MODELS_KEY).then(|| client.models.snapshot());
+    let programs = client.programs().filter(|_| keys.iter().any(|key| key == alondra_view_model::programs::PROGRAMS_KEY))
+        .map(|programs| programs.snapshot(lang, alondra_core::now_millis()));
     let wants_metrics = keys.iter().any(|key| alondra_view_model::Family::of(key) == Some(alondra_view_model::Family::Metrics));
     let metrics = wants_metrics.then(|| client.api.runtime.metrics_inputs(&*client.domain, alondra_core::now_millis()))
         .and_then(|read| read.inspect_err(|error| log!("the metrics could not be read: {error:#}")).ok());
-    Keyed { projects, options, project_options, issues, issue_error, activity, task_history, task_costs, run_costs, search_matches, allowed_rules, allow_always_missing, mcp_probes, mcp_removed, model_prices, task_estimates, run_estimates, metrics }
+    Keyed { projects, options, project_options, issues, issue_error, activity, task_history, task_costs, run_costs, search_matches, allowed_rules, allow_always_missing, mcp_probes, mcp_removed, model_prices, programs, task_estimates, run_estimates, metrics }
 }
 
 /// What each task on screen spent, in cents, and what was estimated of it.

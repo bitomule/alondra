@@ -44,6 +44,8 @@ pub enum Hold {
     Disk { free: u64, needed: u64, holders: Vec<DiskHolder> },
     /// A volume other than the Mac's own that the start writes to is full, by name and the way to it.
     BuildDisk { free: u64, needed: u64, name: String, via: String },
+    /// Its program is being updated.
+    Update { provider: alondra_core::accounts::Provider },
 }
 
 /// What one reservation holds of the disk: a task's, or a scheduled run's that has no task.

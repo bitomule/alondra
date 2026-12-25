@@ -6,12 +6,31 @@
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use crate::locks::Poisonable as _;
+use alondra_core::program_updates::{self as updates, Outcome, Program};
+use alondra_core::text::Lang;
 use alondra_host::claude_code;
-use alondra_host::claude_update::{self, Outcome as Update};
+use crate::program_updates::Programs;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// What Alondra's update of a Claude Code below the minimum came to.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Update {
+    /// It waits for its turns or for a window of the user's own.
+    Waiting,
+    Ended(Outcome),
+}
+
+impl Update {
+    fn english(&self) -> String {
+        match self {
+            Self::Waiting => "Alondra updates it as soon as nothing uses it".into(),
+            Self::Ended(outcome) => updates::outcome_text(Program::ClaudeCode, outcome, Lang::En),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Status {
@@ -44,7 +63,7 @@ pub fn judge(plugin: Option<&Path>, outcomes: &Outcomes) -> Status {
         Some((true, text)) if claude_code::compatible(text) => {}
         Some((true, text)) => {
             let why = outcomes.update.as_ref().map_or_else(|| "update it with `claude update`".to_owned(), Update::english);
-            return failed(format!("Claude Code {} is older than {}, the release Alondra needs, and {why}", text.trim(), claude_code::MIN_TEXT));
+            return failed(format!("Claude Code {} is older than {}, the release Alondra needs: {why}", text.trim(), claude_code::MIN_TEXT));
         }
         _ => return failed("Claude Code (`claude`) did not answer `claude --version`".into()),
     }
@@ -73,9 +92,13 @@ fn changed(previous: Option<&Status>, status: &Status) -> bool {
     previous != Some(status)
 }
 
-pub async fn run(plugin: Option<PathBuf>) {
+pub async fn run(plugin: Option<PathBuf>, home: PathBuf, programs: Arc<Programs>) {
     loop {
-        let status = check(plugin.as_deref()).await;
+        if updates::being_replaced(&home, alondra_core::accounts::Provider::Claude) {
+            clock::sleep(RECHECK_WHILE_UPDATED).await;
+            continue;
+        }
+        let status = check(plugin.as_deref(), &programs).await;
         if changed(self::status().as_ref(), &status) {
             if status.ok {
                 log!("{}", status.detail);
@@ -90,6 +113,7 @@ pub async fn run(plugin: Option<PathBuf>) {
     }
 }
 
+const RECHECK_WHILE_UPDATED: Duration = Duration::from_secs(5);
 const RETRY_UPDATE_AFTER: Duration = Duration::from_secs(6 * 3600);
 
 struct Attempt {
@@ -101,8 +125,8 @@ struct Attempt {
 /// A holder that panics leaves it whole, so it is recovered: one assignment per attempt.
 static ATTEMPT: Mutex<Option<Attempt>> = Mutex::new(None);
 
-/// An update is tried for each release found once every six hours; one that only waited for a
-/// running session to end is tried again at the next check.
+/// An update is tried for each release found once every six hours; one that only waited is looked
+/// at again at the next check.
 fn due(last: Option<&Attempt>, version: &str, now: Instant) -> bool {
     match last {
         Some(last) if last.version == version && last.outcome != Update::Waiting => now.duration_since(last.at) >= RETRY_UPDATE_AFTER,
@@ -110,27 +134,25 @@ fn due(last: Option<&Attempt>, version: &str, now: Instant) -> bool {
     }
 }
 
-async fn updated(version: &str) -> Option<Update> {
+async fn updated(version: &str, programs: &Arc<Programs>) -> Option<Update> {
     let now = clock::instant();
     if !due(ATTEMPT.lock_or_recover("the Claude Code update").as_ref(), version, now) {
         return ATTEMPT.lock_or_recover("the Claude Code update").as_ref().map(|last| last.outcome.clone());
     }
-    let launcher = claude_update::find_on_path(&std::env::var("PATH").unwrap_or_default(), "claude")?;
     log!("Claude Code {} is older than {}: updating it", version.split_whitespace().next().unwrap_or_default(), claude_code::MIN_TEXT);
-    let host = claude_update::ProcessHost { launcher, environment: None };
-    let outcome = alondra_core::clock::spawn_blocking(move || claude_update::update(&host)).await.ok()?;
+    let outcome = programs.require(Program::ClaudeCode, alondra_core::now_millis()).await.map_or(Update::Waiting, Update::Ended);
     log!("{}", outcome.english());
     *ATTEMPT.lock_or_recover("the Claude Code update") = Some(Attempt { version: version.to_owned(), at: now, outcome: outcome.clone() });
     Some(outcome)
 }
 
-async fn check(plugin: Option<&Path>) -> Status {
+async fn check(plugin: Option<&Path>, programs: &Arc<Programs>) -> Status {
     let Some(dir) = plugin else { return judge(None, &Outcomes { version: None, validate: None, update: None }) };
     let mut version = claude(&["--version"], Duration::from_secs(20)).await;
     let mut update = None;
     if let Some((true, text)) = &version && !claude_code::compatible(text) {
-        update = updated(text).await;
-        if matches!(update, Some(Update::Updated { .. })) {
+        update = updated(text, programs).await;
+        if matches!(update, Some(Update::Ended(Outcome::Updated { .. }))) {
             version = claude(&["--version"], Duration::from_secs(20)).await;
         }
     }
@@ -186,7 +208,7 @@ mod tests {
     fn an_update_is_tried_once_per_release_every_six_hours_and_a_wait_is_tried_again_at_once() {
         let at = Instant::now();
         let attempt = |version: &str, outcome| Attempt { version: version.into(), at, outcome };
-        let refused = || Update::Failed(claude_update::Failure::TimedOut);
+        let refused = || Update::Ended(Outcome::TimedOut);
         assert!(due(None, "2.1.291", at));
         assert!(!due(Some(&attempt("2.1.291", refused())), "2.1.291", at + Duration::from_secs(3599)));
         assert!(due(Some(&attempt("2.1.291", refused())), "2.1.291", at + RETRY_UPDATE_AFTER));
@@ -198,9 +220,9 @@ mod tests {
     fn a_release_below_the_minimum_says_why_it_could_not_be_updated() {
         let plugin = Path::new("/r/plugin");
         let old = |update| judge(Some(plugin), &Outcomes { version: ran("2.1.291 (Claude Code)"), validate: ran("ok"), update });
-        let refused = old(Some(Update::Failed(claude_update::Failure::Refused("Updates are disabled (DISABLE_UPDATES)".into()))));
+        let refused = old(Some(Update::Ended(Outcome::UpdaterFailed { line: "Updates are disabled (DISABLE_UPDATES)".into() })));
         assert!(!refused.ok && refused.detail.contains("2.1.291") && refused.detail.contains("DISABLE_UPDATES"), "{}", refused.detail);
         let waiting = old(Some(Update::Waiting));
-        assert!(waiting.detail.contains("as soon as none does"), "{}", waiting.detail);
+        assert!(waiting.detail.contains("as soon as nothing uses it"), "{}", waiting.detail);
     }
 }

@@ -239,7 +239,7 @@ pub(super) fn running_line(task: &Task, presentation: &Presentation, context: &R
     let named_by_its_fact = presentation.reason().filter(|_| interrupted || reason == RunningReason::AlondraStep).map(str::to_owned);
     let (place, detail) = if named_by_its_fact.is_some() { (None, None) } else { (place, running_detail(task, reason, context)) };
     let phrase = named_by_its_fact.unwrap_or(phrase);
-    let working = !matches!(reason, RunningReason::Disk | RunningReason::Memory | RunningReason::Turn | RunningReason::Usage
+    let working = !matches!(reason, RunningReason::Disk | RunningReason::Memory | RunningReason::Turn | RunningReason::Update | RunningReason::Usage
         | RunningReason::ProviderApi | RunningReason::Tasks | RunningReason::Paused);
     let mut line = match lang {
         super::Lang::Es if working => format!("En marcha · {phrase}"),
@@ -283,12 +283,17 @@ fn running_phrase(task: &Task, reason: RunningReason, context: &RenderContext<'_
         RunningReason::Disk => t!(lang, "waits for room on the disk", "espera sitio en disco"),
         RunningReason::Memory => t!(lang, "waits for free memory", "espera memoria libre"),
         RunningReason::Turn => t!(lang, "waits for its turn", "espera su turno"),
+        RunningReason::Update => return update_wait(task, lang),
         RunningReason::Usage => t!(lang, "waits for its account's usage limit", "espera el límite de uso de su cuenta"),
         RunningReason::ProviderApi => t!(lang, "waits for its provider's API", "espera a la API de su proveedor"),
         RunningReason::Tasks => return tasks_phrase(task, context),
         RunningReason::AlondraStep => t!(lang, "waits for a step of Alondra", "espera un paso de Alondra"),
         RunningReason::Paused => t!(lang, "paused by you", "la pausaste"),
     }.to_owned()
+}
+
+fn update_wait(task: &Task, lang: super::Lang) -> String {
+    alondra_core::program_updates::held_turn(alondra_core::program_updates::program_of(task.provider), lang)
 }
 
 fn tasks_phrase(task: &Task, context: &RenderContext<'_>) -> String {
@@ -319,7 +324,7 @@ fn running_detail(task: &Task, reason: RunningReason, context: &RenderContext<'_
     let detail = match reason {
         // The list does not move with what an open turn does: the task's own screen says that.
         RunningReason::Working | RunningReason::AlondraStep => return None,
-        RunningReason::Commands | RunningReason::Tasks => None,
+        RunningReason::Commands | RunningReason::Tasks | RunningReason::Update => None,
         RunningReason::Turn => queued(),
         RunningReason::Disk => Some(common::held_for_disk(task, context).unwrap_or_else(by_itself)),
         RunningReason::Memory => Some(match common::paused(task, context).filter(|paused| paused.reason == LivePauseReason::Machine) {
@@ -457,6 +462,7 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
                 _ => disk(),
             }
         }
+        WaitsFor::Update => update_wait(task, lang),
         WaitsFor::Usage => usage_wait(task, context),
         WaitsFor::ProviderApi => match common::paused(task, context).filter(|paused| matches!(paused.reason, LivePauseReason::ApiError | LivePauseReason::ApiOutage)) {
             Some(paused) => common::api_wait_label(paused, context),
@@ -487,7 +493,7 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
             None => step_fact(task, step, context),
         },
     };
-    let pending = matches!(waits, WaitsFor::Slot | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Usage | WaitsFor::ProviderApi);
+    let pending = matches!(waits, WaitsFor::Slot | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Update | WaitsFor::Usage | WaitsFor::ProviderApi);
     let pending = |text: String| if pending { with_pending(text, task, context) } else { text };
     let reason = pending(listed.unwrap_or_else(|| fact.clone()));
     Presentation { reason: Some(reason), ..Presentation::new(StateFact::Waiting(pending(fact)), Tone::Neutral, Block::Waiting, lang) }
@@ -580,6 +586,7 @@ fn queue_fact(task: &Task, queued: &super::LiveQueued, lang: super::Lang) -> Str
         LiveHold::Memory { .. } => with_priority(task, t!(lang, "the Mac is short of memory", "el Mac va justo de memoria").into(), lang),
         LiveHold::Cpu { .. } => with_priority(task, t!(lang, "the Mac is very busy", "el Mac está muy cargado").into(), lang),
         LiveHold::Next => priority(task, lang).unwrap_or_default(),
+        LiveHold::Update { program } => tf!(lang, "waits for {program} to be updated", "espera a que se actualice {program}", program = program),
     }
 }
 
@@ -880,7 +887,7 @@ pub(super) fn start_hold(listed: &[&Task], context: &RenderContext<'_>) -> Optio
             "Los arranques nuevos esperan: el Mac va justo de memoria").into()),
         LiveHold::Cpu { .. } => Some(t!(lang, "New starts wait: the Mac is very busy",
             "Los arranques nuevos esperan: el Mac está muy cargado").into()),
-        LiveHold::Slots { .. } | LiveHold::Next | LiveHold::Disk { .. } | LiveHold::BuildDisk { .. } => None,
+        LiveHold::Slots { .. } | LiveHold::Next | LiveHold::Disk { .. } | LiveHold::BuildDisk { .. } | LiveHold::Update { .. } => None,
     }
 }
 

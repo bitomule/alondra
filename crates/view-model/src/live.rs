@@ -112,6 +112,12 @@ pub struct LiveSnapshot {
     /// Gathered only while "Models and prices" is on screen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_prices: Option<crate::models::ModelsSnapshot>,
+    /// Gathered only while "Programs" is on screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub programs: Option<crate::programs::ProgramsSnapshot>,
+    /// The one quiet line when a program can be updated, in every view's status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub programs_line: Option<Notice>,
     /// The estimated cost of each task on screen and of each of its executions, by agent.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub task_estimates: BTreeMap<String, alondra_core::model_prices::Estimate>,
@@ -287,6 +293,8 @@ pub enum LiveHold {
         name: String,
         via: String,
     },
+    /// The task's program is being updated; the program by the name the user reads.
+    Update { program: String },
 }
 
 

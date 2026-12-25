@@ -15,6 +15,7 @@ mod task_node;
 mod home;
 pub mod mcp_servers;
 pub mod model_prices;
+pub mod programs;
 mod merge_method;
 mod branch_update;
 pub mod metrics;
@@ -146,6 +147,7 @@ fn build_from(key: &str, context: RenderContext<'_>) -> Result<View, BuildError>
         Family::Machine => misc::machine(&context),
         Family::McpServers => mcp_servers::build(&context),
         Family::ModelPrices => model_prices::build(&context),
+        Family::Programs => programs::build(&context),
         Family::Accounts => accounts::list(&context),
         Family::ModelProfile => model_controls::profile(tail(), &context)?,
         Family::TaskSelection => model_controls::task(tail(), &context)?,

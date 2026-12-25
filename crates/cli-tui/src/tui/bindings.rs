@@ -697,12 +697,13 @@ impl App {
         } else if screen.on_metrics_row() {
             t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("open", "abrir"), Act::Metrics);
         } else if let Some(row) = screen.selected() {
-            for (index, action) in super::mcp_servers::actions(row).into_iter().enumerate() {
+            let row = screen.shown(row);
+            for (index, action) in super::mcp_servers::actions(&row).into_iter().enumerate() {
                 let mut keys: Vec<KeyEvent> = digit(index).into_iter().collect();
                 if index == 0 && (row.account.is_none() || screen.account_detail.is_some()) {
                     keys.push(plain(KeyCode::Enter));
                 }
-                t.add(keys, &(index + 1).to_string(), super::mcp_servers::button_label(row, action).to_owned(), Act::McpAction(index));
+                t.add(keys, &(index + 1).to_string(), super::mcp_servers::button_label(&row, action).to_owned(), Act::McpAction(index));
             }
         }
         t.add(vec![plain(KeyCode::Esc), char(',')], "Esc", tr!("back", "volver"), Act::CloseMcpServers);

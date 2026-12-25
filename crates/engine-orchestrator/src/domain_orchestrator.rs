@@ -3,6 +3,7 @@
 //! execution. The batch is claimed from the domain outbox before Claude runs
 //! and finished as handed, retryable or uncertain afterwards; finishing an
 //! invocation never completes a Task.
+// implements: program-updates
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_engine_ports::Runtime as _;
@@ -545,6 +546,8 @@ impl Executor {
             }
         };
         if self.domain.engine().account_wait().end() { log!("orchestrator resumes with {}", selection.account.wire_id()); }
+        // Its messages wait while its program is being updated.
+        if alondra_core::program_updates::held_providers(&self.home).contains(&selection.account.provider) { return Ok(()); }
         if self.domain.engine().usage_pause().is_some() { return Ok(()); }
         {
             let mut store = self.domain.store().lock_or_exit("the domain store");

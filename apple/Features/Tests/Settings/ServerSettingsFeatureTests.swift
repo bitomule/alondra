@@ -51,6 +51,50 @@ final class ServerSettingsFeatureTests: XCTestCase {
         XCTAssertNotNil(store.state.notice)
     }
 
+    private func programs(reply: @escaping @Sendable () async throws -> ActionResponse,
+                          after: ViewDocument) throws -> (ViewDocument, TestStoreOf<ServerSettingsFeature>) {
+        let store = TestStore(initialState: ServerSettingsFeature.State(key: .programs)) { ServerSettingsFeature() } withDependencies: {
+            $0.uuid = .incrementing
+            $0.viewsClient.perform = { _ in try await reply() }
+            $0.viewsClient.load = { _, _ in .document(after) }
+        }
+        store.exhaustivity = .off
+        return (try Fixtures.document("programs-ios"), store)
+    }
+
+    // spec: settings-screen/programs/instant-answer [unit]
+    func testUpdateChangesTheRowAndDisablesItsButtonBeforeTheMacAnswers() async throws {
+        let gate = Gate()
+        let (document, store) = try programs(reply: {
+            await gate.wait()
+            return try Responses.applied()
+        }, after: try Fixtures.document("programs-ios"))
+        await store.send(.loaded(document))
+        let codex = try row(document, "programs", "Codex")
+        await store.send(.perform(try XCTUnwrap(codex.actions.first)))
+        await store.receive(\.actions.sending)
+        let pressed = store.state.shown(codex)
+        XCTAssertNotEqual(pressed.subtitle, codex.subtitle)
+        XCTAssertEqual(pressed.actions.map(\.enabled), [false])
+        await gate.open()
+        await store.receive(\.confirmed)
+        XCTAssertEqual(store.state.shown(codex), codex, "the Mac's view has the last word")
+    }
+
+    // spec: settings-screen/programs/instant-answer [unit]
+    func testARefusedUpdatePutsTheRowBackAndSaysWhy() async throws {
+        let (document, store) = try programs(reply: {
+            try Fixtures.response(#"{"protocol":1,"outcome":"rejected","message":"This action is no longer available"}"#)
+        }, after: try Fixtures.document("programs-ios"))
+        await store.send(.loaded(document))
+        let codex = try row(document, "programs", "Codex")
+        await store.send(.perform(try XCTUnwrap(codex.actions.first)))
+        await store.receive(\.actions.answered)
+        await store.receive(\.actions.delegate.failed)
+        XCTAssertEqual(store.state.shown(codex), codex)
+        XCTAssertEqual(store.state.error, "This action is no longer available")
+    }
+
     private func deleteAction(_ document: ViewDocument) throws -> (AlondraContract.Row, WireAction) {
         let github = try row(document, "yours", "github")
         return (github, try XCTUnwrap(github.actions.first { $0.resolvesCard == true }))

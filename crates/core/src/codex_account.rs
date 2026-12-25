@@ -1,5 +1,15 @@
-pub const SUPPORTED_CLI_VERSION: &str = "0.163.0";
-pub fn supported_cli_version(output: &str) -> bool { output.split_whitespace().any(|part| part == SUPPORTED_CLI_VERSION) }
+pub const MINIMUM_CLI_VERSION: &str = "0.163.0";
+
+/// The release `codex --version` names, and its numbers without the prerelease tag.
+pub fn cli_version(output: &str) -> Option<(&str, (u64, u64, u64))> {
+    output.split_whitespace().find_map(|word| Some((word, crate::update::parse(word.split(['-', '+']).next()?)?)))
+}
+
+/// A prerelease of the minimum comes before it; a prerelease of a later release is accepted.
+pub fn supported_cli_version(output: &str) -> bool {
+    let (Some((word, release)), Some(minimum)) = (cli_version(output), crate::update::parse(MINIMUM_CLI_VERSION)) else { return false };
+    release > minimum || (release == minimum && !word.contains('-'))
+}
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -150,9 +160,10 @@ mod tests {
 
 }
 
+// spec: program-updates/codex-versions/from-the-minimum-on [unit]
 #[cfg(test)]
 #[test]
-fn supported_codex_release_requires_an_exact_version_token() {
-    assert!(supported_cli_version("codex-cli 0.163.0\n"));
-    for output in ["codex-cli 0.163.01","codex-cli 0.163.0-dev","codex-cli 0.162.0",""] { assert!(!supported_cli_version(output),"{output}"); }
+fn codex_is_supported_from_its_minimum_release_on() {
+    for version in ["0.163.0", "0.180.0", "0.181.0-alpha.18", "1.0.0"] { assert!(supported_cli_version(&format!("codex-cli {version}\n")), "{version}"); }
+    for output in ["codex-cli 0.162.0", "codex-cli 0.163.0-alpha.11", "codex-cli 0.163.0-dev", "codex-cli 0.163", "codex-cli", ""] { assert!(!supported_cli_version(output), "{output}"); }
 }

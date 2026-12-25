@@ -1,4 +1,5 @@
 //! Bringing Claude Code to the release Alondra needs, as `doctor --fix` and `alondra update` say it.
+// implements: program-updates
 use alondra_host::claude_code;
 use super::system::System as _;
 use alondra_host::claude_update::{Failure, Outcome};
@@ -6,7 +7,7 @@ use alondra_host::claude_update::{Failure, Outcome};
 pub fn describe(outcome: &Outcome) -> String {
     let min = claude_code::MIN_TEXT;
     match outcome {
-        Outcome::Current(version) => trf!("Claude Code {version} is up to date", "Claude Code {version} está al día"),
+        Outcome::Current(version) => trf!("Claude Code {version} works with Alondra", "Claude Code {version} funciona con Alondra"),
         Outcome::Updated { from, to } => trf!("Claude Code updated from {from} to {to}", "Claude Code actualizado de {from} a {to}"),
         Outcome::Waiting => tr!(
             "A Claude session is running the Claude Code that would be replaced: Alondra updates it as soon as none is",

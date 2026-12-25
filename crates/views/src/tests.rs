@@ -8764,6 +8764,39 @@ fn model_prices_fixture() -> LiveSnapshot {
     }
 }
 
+fn programs_fixture() -> LiveSnapshot {
+    use alondra_core::program_updates::Program;
+    use alondra_view_model::programs::{ProgramAction, ProgramRow, ProgramsSnapshot};
+    let row = |program, text: &str, notes: &[&str], action| ProgramRow {
+        program, text: text.into(), notes: notes.iter().map(|note| (*note).into()).collect(), action,
+    };
+    LiveSnapshot {
+        programs: Some(ProgramsSnapshot {
+            automatic: false,
+            checking: false,
+            checked_minutes_ago: Some(12),
+            programs: vec![
+                row(Program::ClaudeCode, "Updated from 2.1.350 to 2.1.358", &[], None),
+                row(Program::Codex, "0.163.0 · 0.180.0 available, with GPT-9 Nova", &["The last check failed: there is no network"], Some(ProgramAction::Update)),
+                row(Program::Antigravity, "Updates when 1 turn ends", &[], Some(ProgramAction::Cancel)),
+            ],
+        }),
+        programs_line: Some(crate::Notice { text: "Codex 0.180.0 available".into(), tone: crate::Tone::Info, action: None }),
+        ..LiveSnapshot::default()
+    }
+}
+
+#[test]
+fn programs_views_match_goldens() {
+    let (state, live) = (fixture(), programs_fixture());
+    for (filename, client, expected) in [
+        ("programs-ios.json", Client::Ios, include_str!("../../../fixtures/views/cards/programs-ios.json")),
+        ("programs-mac.json", Client::Mac, include_str!("../../../fixtures/views/cards/programs-mac.json")),
+    ] {
+        assert_golden(filename, &render(&state, &live, client, Lang::En, "programs", "2026-09-30T10:00:00Z"), expected);
+    }
+}
+
 #[test]
 fn model_prices_views_match_goldens() {
     let (state, live) = (fixture(), model_prices_fixture());

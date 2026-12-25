@@ -217,6 +217,10 @@ impl SdkBackend {
         if !self.installed_native {
             return Ok(self.clone());
         }
+        // An installed backend keeps its state in Alondra's home.
+        if self.state_root.parent().is_some_and(|home| alondra_core::program_updates::being_replaced(home, self.provider)) {
+            anyhow::bail!("{} is being updated: it starts again when the update ends", self.provider.display_name());
+        }
         let mut backend = self.clone();
         backend.host_sha256 = installed_digest(&backend.host)?;
         backend.node_sha256 = backend.host_sha256.clone();
@@ -334,6 +338,71 @@ mod tests {
             "host_environment": {}, "native_environment": native_environment,
             "state_root": home.join("state"), "io_timeout_seconds": 30,
         })
+    }
+
+    /// A backend that finds its Codex on the PATH, and hosts that answer for it without running it.
+    fn codex_backend(home: &Path) -> SdkBackend {
+        let mut backend: SdkBackend = serde_json::from_value(configuration(home, serde_json::json!({ "PATH": home }))).unwrap();
+        backend.provider = alondra_core::accounts::Provider::Codex;
+        backend.installed_native = true;
+        backend
+    }
+
+    fn install_codex(home: &Path, version: &str) -> alondra_engine_doubles::agent_host::InProcessHosts {
+        use std::os::unix::fs::PermissionsExt;
+        let codex = home.join("codex");
+        std::fs::write(&codex, format!("codex {version} of {}", home.display())).unwrap();
+        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let hosts = alondra_engine_doubles::agent_host::InProcessHosts::default();
+        let printed = format!("codex-cli {version}\n").into_bytes();
+        hosts.set_probe(move |_| Ok(alondra_engine_ports::agent_host::ProbeOutput { success: true, stdout: printed.clone(), stderr: Vec::new() }));
+        hosts
+    }
+
+    // spec: program-updates/codex-versions/from-the-minimum-on [unit]
+    #[test]
+    fn a_codex_task_starts_only_from_the_minimum_release_on() {
+        for (version, starts) in [("0.162.0", false), ("0.163.0-alpha.11", false), ("0.163.0", true), ("0.180.0", true), ("0.181.0-alpha.18", true), ("1.0.0", true)] {
+            let home = crate::test_support::Directory::new();
+            std::fs::create_dir(&home).unwrap();
+            let hosts = install_codex(&home, version);
+            match codex_backend(&home).for_start(&hosts) {
+                Ok(_) => assert!(starts, "{version} started"),
+                Err(refusal) => {
+                    let refusal = format!("{refusal:#}");
+                    assert!(!starts && refusal.contains(version) && refusal.contains("0.163.0"), "{version}: {refusal}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_program_being_replaced_starts_no_host() {
+        use alondra_core::program_updates::{Program, Record};
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir(&home).unwrap();
+        let hosts = install_codex(&home, "0.163.0");
+        let mut backend = codex_backend(&home);
+        backend.state_root = home.join("sdk");
+        let catalog = alondra_core::model_catalog::shipped();
+        let mut record = Record::default();
+        record.checked(Program::Codex, Ok("0.180.0".into()), 0);
+        record.press(Program::Codex, "0.163.0", &catalog, true, 0);
+        record.begin(Program::Codex, "0.163.0", &catalog, 0);
+        record.save(&home).unwrap();
+        assert!(format!("{:#}", backend.for_start(&hosts).unwrap_err()).contains("is being updated"));
+        record.postpone(Program::Codex);
+        record.save(&home).unwrap();
+        backend.for_start(&hosts).expect("it starts again when nothing replaces it");
+    }
+
+    #[test]
+    fn a_codex_updated_between_two_starts_is_taken_as_it_is_now() {
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir(&home).unwrap();
+        let before = codex_backend(&home).for_start(&install_codex(&home, "0.163.0")).unwrap();
+        let after = codex_backend(&home).for_start(&install_codex(&home, "0.180.0")).unwrap();
+        assert_ne!(before.native_sha256, after.native_sha256);
     }
 
     #[test]
@@ -757,7 +826,9 @@ fn compatible_codex(hosts: &dyn AgentHost, native: &Path, sha256: &str) -> Resul
     let key = format!("codex:{sha256}");
     if let Some(known) = CHECKED.lock_or_recover("the checked SDK releases").as_ref().and_then(|known| known.get(&key).cloned()) { return Ok(known); }
     let release = version_of(hosts, native)?;
-    ensure!(alondra_core::codex_account::supported_cli_version(&release), "Codex {} is not supported by this Alondra release; Codex 0.163.0 is required", release.trim());
+    let installed = alondra_core::codex_account::cli_version(&release).map_or(release.trim(), |(word, _)| word);
+    ensure!(alondra_core::codex_account::supported_cli_version(&release), "Codex {installed} is older than {}, the release Alondra needs: update it with `alondra update`",
+        alondra_core::codex_account::MINIMUM_CLI_VERSION);
     CHECKED.lock_or_recover("the checked SDK releases").get_or_insert_default().insert(key, release.clone());
     Ok(release)
 }

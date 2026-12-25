@@ -493,6 +493,13 @@ sh_test(
     size = "small",
 )
 
+sh_test(
+    name = "agent_sdk_test",
+    srcs = ["tests/test_agent_sdk.py"],
+    data = ["agent_sdk.py", "//:Makefile"],
+    size = "small",
+)
+
 exports_files(
     ['worktree-bazel-setup'],
     visibility = ["//tools/worktree_setup_test:__pkg__"],

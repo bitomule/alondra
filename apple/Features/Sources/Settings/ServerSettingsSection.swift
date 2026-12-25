@@ -21,12 +21,15 @@ public struct ServerSettingsSection: View {
                 }
                 ForEach(Array(document.sections.enumerated()), id: \.element.id) { index, section in
                     Section {
-                        ForEach(rows(section), id: \.id) { row in
-                            if row.account != nil {
+                        ForEach(entries(section)) { entry in
+                            switch entry {
+                            case .row(let row) where row.account != nil:
                                 AccountRowView(row: row) { store.send(.accountOpened(row.id)) }
-                            } else {
+                            case .row(let row):
                                 ListRowView(row: row, busy: busy, onAction: { store.send(.perform($0)) }, onLink: { store.send(.follow($0)) },
                                             onOption: { store.send(.performOption($0, optionID: $1)) })
+                            case .note(_, let text):
+                                Text(verbatim: text).font(.footnote).foregroundStyle(Palette.ember)
                             }
                         }
                         ForEach(section.actions, id: \.label) { action in
@@ -64,13 +67,37 @@ public struct ServerSettingsSection: View {
         }
     }
 
-    private func rows(_ section: ViewSection) -> [AlondraContract.Row] {
+    private enum Entry: Identifiable {
+        case row(AlondraContract.Row)
+        case note(id: String, text: String)
+
+        var id: String {
+            switch self {
+            case .row(let row): row.id
+            case .note(let id, _): id
+            }
+        }
+    }
+
+    /// Each program's notes belong under its row, not together at the foot of the section.
+    private func notesFollowRows(_ section: ViewSection) -> Bool {
+        store.key == .programs && section.id == "programs"
+    }
+
+    private func entries(_ section: ViewSection) -> [Entry] {
         let hidden = store.hiddenRows
-        return section.items.compactMap { item in if case .row(let row) = item, !hidden.contains(row.id) { row } else { nil } }
+        return section.items.enumerated().compactMap { index, item in
+            switch item {
+            case .row(let row) where !hidden.contains(row.id): .row(store.state.shown(row))
+            case .notice(let notice) where notesFollowRows(section): .note(id: "note:\(index)", text: notice.text)
+            default: nil
+            }
+        }
     }
 
     private func notes(_ section: ViewSection) -> [String] {
-        section.items.compactMap { item in if case .notice(let notice) = item { notice.text } else { nil } }
+        guard !notesFollowRows(section) else { return [] }
+        return section.items.compactMap { item in if case .notice(let notice) = item { notice.text } else { nil } }
     }
 }
 

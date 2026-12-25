@@ -2021,10 +2021,30 @@ pub(super) fn add_running_reason_columns(tx: &rusqlite::Transaction<'_>) -> rusq
         return Ok(());
     }
     tx.execute_batch("ALTER TABLE tasks ADD COLUMN running_reason TEXT CHECK(running_reason IN('working','commands','disk','memory','turn','usage','provider_api','tasks','alondra_step','paused'));
-        ALTER TABLE tasks ADD COLUMN turn_held TEXT CHECK(turn_held IN('slot','memory','disk'));
-        CREATE TRIGGER running_task_reason_insert BEFORE INSERT ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;
-        CREATE TRIGGER running_task_reason_update BEFORE UPDATE OF state,running_reason ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;")
+        ALTER TABLE tasks ADD COLUMN turn_held TEXT CHECK(turn_held IN('slot','memory','disk'));")?;
+    tx.execute_batch(RUNNING_REASON_TRIGGERS)
 }
+/// Widens the lists the columns of `add_running_reason_columns` accept with `update`: a column's
+/// check cannot change, so each is replaced by one that holds the same values.
+pub(super) fn allow_update_reason(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let table: String = tx.query_row("SELECT sql FROM sqlite_schema WHERE type='table' AND name='tasks'", [], |row| row.get(0))?;
+    if table.contains("'update'") {
+        return Ok(());
+    }
+    tx.execute_batch("DROP TRIGGER running_task_reason_insert;
+        DROP TRIGGER running_task_reason_update;
+        ALTER TABLE tasks RENAME COLUMN running_reason TO running_reason_previous;
+        ALTER TABLE tasks ADD COLUMN running_reason TEXT CHECK(running_reason IN('working','commands','disk','memory','turn','update','usage','provider_api','tasks','alondra_step','paused'));
+        UPDATE tasks SET running_reason=running_reason_previous;
+        ALTER TABLE tasks DROP COLUMN running_reason_previous;
+        ALTER TABLE tasks RENAME COLUMN turn_held TO turn_held_previous;
+        ALTER TABLE tasks ADD COLUMN turn_held TEXT CHECK(turn_held IN('slot','memory','disk','update'));
+        UPDATE tasks SET turn_held=turn_held_previous;
+        ALTER TABLE tasks DROP COLUMN turn_held_previous;")?;
+    tx.execute_batch(RUNNING_REASON_TRIGGERS)
+}
+const RUNNING_REASON_TRIGGERS: &str = "CREATE TRIGGER running_task_reason_insert BEFORE INSERT ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;
+        CREATE TRIGGER running_task_reason_update BEFORE UPDATE OF state,running_reason ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;";
 #[cfg(test)]
 mod running_reason_column_tests {
     #[test]
@@ -2042,6 +2062,25 @@ mod running_reason_column_tests {
         assert!(insert("new", "running", Some("disk")).is_ok());
         assert!(insert("waiting", "not_started", None).is_ok());
         assert!(conn.execute("UPDATE tasks SET running_reason=NULL WHERE id='new'", []).is_err());
+    }
+
+    #[test]
+    fn a_stored_task_keeps_its_reason_and_may_then_wait_for_an_update() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE tasks(id TEXT PRIMARY KEY, state TEXT NOT NULL);").unwrap();
+        let tx = conn.transaction().unwrap();
+        super::add_running_reason_columns(&tx).unwrap();
+        tx.execute("INSERT INTO tasks(id,state,running_reason,turn_held) VALUES('old','running','disk','disk')", []).unwrap();
+        for _again in 0..2 {
+            super::allow_update_reason(&tx).unwrap();
+        }
+        tx.commit().unwrap();
+        let stored = |id: &str| conn.query_row("SELECT running_reason,turn_held FROM tasks WHERE id=?1", [id],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))).unwrap();
+        assert_eq!(stored("old"), ("disk".into(), "disk".into()));
+        conn.execute("UPDATE tasks SET running_reason='update', turn_held='update' WHERE id='old'", []).unwrap();
+        assert_eq!(stored("old"), ("update".into(), "update".into()));
+        assert!(conn.execute("INSERT INTO tasks(id,state) VALUES('new','running')", []).is_err());
     }
 }
 

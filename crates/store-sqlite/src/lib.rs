@@ -749,6 +749,7 @@ impl DomainStore {
         repository::add_merge_override_column(&tx)?;
         repository::add_shortened_column(&tx)?;
         repository::add_running_reason_columns(&tx)?;
+        repository::allow_update_reason(&tx)?;
         repository::add_slot_column(&tx)?;
         typed_cards::upgrade(&tx)?;
         tx.execute_batch(STOP_BLOCKS)?;
