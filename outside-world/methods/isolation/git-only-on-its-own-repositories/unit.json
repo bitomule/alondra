@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "42134198cb2f87956fb7a0e6b51ac117",
+      "fingerprint": "c15a92d517d0af6ba41fb5a41c0de21e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "tools/tests/test_demo_captures.py",
-          "digest": "71cf65cd3aebaf79fea1ee31b7705825"
+          "digest": "b89b09fa0f8fcffe8caabf4b68e1e5ec"
         },
         {
           "role": "implementation",
@@ -117,6 +117,11 @@
           "digest": "6e17400895e7e16b10e5203acb22d1ac"
         }
       ]
+    },
+    {
+      "fingerprint": "42134198cb2f87956fb7a0e6b51ac117",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bd744de2071f29577f63a2713a1953ba",
