@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "baea3ea7bf280719a2c2fe3cce7f3cd1",
+      "fingerprint": "91ff34edce01adf3ec943571a852a2a8",
       "verdict": "unmet",
       "evidence": [],
       "inputs": [
@@ -214,18 +214,18 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/session-recovery-new-session-never-starts/scenario.toml",
-          "digest": "9bcf1d40992a8a288dea08edfad8badd"
+          "digest": "11f9092e23f02b4e10b64c12cf3c49f2"
         },
         {
           "role": "test",
           "id": "crates/views/src/session_recovery_language_tests.rs",
-          "digest": "60fe679a567f6dd178042c476f4ecce3"
+          "digest": "35ededdc20986502c8e0e4c125a31490"
         }
       ]
     },
     {
-      "fingerprint": "91ff34edce01adf3ec943571a852a2a8",
-      "verdict": "incomplete",
+      "fingerprint": "baea3ea7bf280719a2c2fe3cce7f3cd1",
+      "verdict": "unmet",
       "evidence": []
     },
     {
