@@ -70,14 +70,14 @@ Feature: A delivery attaches every capture its pull request shows
     Given an open pull request whose description shows an upload with the alt text "home.png"
     And a final delivery that attaches "home.png" whose content is text
     When the delivery arrives
-    Then it is refused with "home.png is not a PNG or JPEG image."
+    Then it is refused with "home.png is not a PNG or JPEG image: upload and attach it as one of those."
 
   @id:too-large @unit
   Scenario: A capture over 10 MB
     Given an open pull request whose description shows an upload with the alt text "home.png"
     And a final delivery that attaches a PNG "home.png" of 10,485,761 bytes
     When the delivery arrives
-    Then it is refused with "home.png is larger than 10 MB."
+    Then it is refused with "home.png is larger than 10 MB: upload and attach a smaller file."
 
   @id:at-most-100 @unit
   Scenario Outline: At most 100 captures
@@ -89,7 +89,19 @@ Feature: A delivery attaches every capture its pull request shows
     Examples:
       | count | outcome                                                                  |
       | 100   | it is accepted with 100 captures                                         |
-      | 101   | it is refused with "The delivery has 101 captures; at most 100." |
+      | 101   | it is refused with "The delivery has 101 captures; at most 100: remove some from the pull request and from the final result." |
+
+  @id:every-problem-at-once @unit
+  Scenario: A delivery with several problems
+    Given an open pull request whose description shows, in this order, an upload with the alt text "home-en-dark.png", an upload with an empty alt text, the image "docs/captures/a.png" of the repository and an upload with the alt text "notes.png"
+    And a final delivery of that pull request that attaches only "notes.png", whose content is text
+    When the delivery arrives
+    Then it is refused once, and that refusal holds the 4 problems
+    And one is "The pull request shows home-en-dark.png but the delivery does not attach it: attach the same file to the final result."
+    And one is "Image 2 of the pull request has no file name: write the file's name as its alt text."
+    And one is "Captures do not go in the repository: docs/captures/a.png is a file of the repository. Upload it as an attachment of the pull request, attach it to the final result and remove it from the commit."
+    And one is "notes.png is not a PNG or JPEG image: upload and attach it as one of those."
+    And no card is created
 
   @id:provider-without-uploads @unit
   Scenario: A provider without attachments
