@@ -22,7 +22,7 @@ Feature: The captures of a delivery show from Alondra's own copy
 
   @id:captures-in-every-client @look
   Scenario: The captures read well in the TUI, the iPhone and the Mac
-    Evidence: specs/delivery-card/captures/delivery-captures-*.png
+    Evidence: docs/captures/delivery-captures/*.png
     Criteria: each capture shows as an image with its file name
     Criteria: no image is cut off or overlaps the text
     Given the card of a final delivery with an open pull request and 8 captures of light and dark screens in Spanish and English
