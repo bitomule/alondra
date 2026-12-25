@@ -241,6 +241,7 @@ pub enum TurnAwait {
     Machine,
     Tasks { tasks: Vec<TaskId> },
     Commands,
+    Github,
 }
 impl TurnAwait {
     pub fn of(awaits: &Await) -> Self {
@@ -251,6 +252,7 @@ impl TurnAwait {
             Await::Machine => Self::Machine,
             Await::Tasks(tasks) => Self::Tasks { tasks: tasks.iter().cloned().collect() },
             Await::Commands => Self::Commands,
+            Await::Github => Self::Github,
         }
     }
     fn awaits(&self, task: &TaskId) -> Result<Await> {
@@ -261,6 +263,7 @@ impl TurnAwait {
             Self::Machine => Await::Machine,
             Self::Tasks { tasks } => Await::Tasks(Several::new(tasks.iter().cloned()).ok_or_else(|| corrupt(task, "a turn that awaits no task"))?),
             Self::Commands => Await::Commands,
+            Self::Github => Await::Github,
         })
     }
 }
@@ -275,6 +278,7 @@ pub enum PauseOwner {
     Disk,
     Usage,
     ClaudeApi,
+    Github,
     Orchestrator,
 }
 impl From<Owner> for PauseOwner {
@@ -286,6 +290,7 @@ impl From<Owner> for PauseOwner {
             Owner::Capacity(Capacity::Disk) => Self::Disk,
             Owner::Capacity(Capacity::Usage) => Self::Usage,
             Owner::Capacity(Capacity::ClaudeApi) => Self::ClaudeApi,
+            Owner::Capacity(Capacity::Github) => Self::Github,
             Owner::Orchestrator => Self::Orchestrator,
         }
     }
@@ -299,6 +304,7 @@ impl From<PauseOwner> for Owner {
             PauseOwner::Disk => Self::Capacity(Capacity::Disk),
             PauseOwner::Usage => Self::Capacity(Capacity::Usage),
             PauseOwner::ClaudeApi => Self::Capacity(Capacity::ClaudeApi),
+            PauseOwner::Github => Self::Capacity(Capacity::Github),
             PauseOwner::Orchestrator => Self::Orchestrator,
         }
     }
@@ -1921,7 +1927,8 @@ impl DomainState {
 
     /// What the node of `task` waits for as its turn ends, as Alondra recorded it: its question or
     /// request to the user still open, a pause that holds it (`wait_for_machine`), its question or
-    /// message to the orchestrator still open, or the tasks its task depends on that are not done.
+    /// message to the orchestrator still open, the tasks its task depends on that are not done, the
+    /// commands it handed Alondra, or GitHub answering again after its limit held back its delivery.
     /// A suggestion is no wait: the node goes on without its answer. The input that ends the wait
     /// reaches the node and moves the task on.
     pub(crate) fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
@@ -1939,7 +1946,11 @@ impl DomainState {
         if !unmet.is_empty() {
             return Some(TurnAwait::Tasks { tasks: unmet });
         }
-        self.tasks.get(task)?.command_runs.iter().any(|run| run.running() > 0).then_some(TurnAwait::Commands)
+        let own = self.tasks.get(task)?;
+        if own.command_runs.iter().any(|run| run.running() > 0) {
+            return Some(TurnAwait::Commands);
+        }
+        own.github_wait.as_ref().map(|_| TurnAwait::Github)
     }
 
     /// Whether a command the node of `task` handed to Alondra runs in its worktree, or ended and the
@@ -2201,6 +2212,7 @@ impl DomainState {
             }),
             Await::Machine => true,
             Await::Instruction | Await::Commands => false,
+            Await::Github => self.tasks.get(task).is_some_and(|t| t.github_wait.is_none() && !t.closing() && t.ending.is_none()),
             Await::Tasks(tasks) => self.tasks.get(task).is_none_or(|t| self.unmet_dependency_ids(t).is_empty()
                 && !tasks.iter().any(|waited| Self::wait_end_told(t, waited))),
         }

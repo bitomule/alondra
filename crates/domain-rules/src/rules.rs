@@ -38,6 +38,7 @@ mod snooze;
 mod spec_rules;
 mod validation_rules;
 mod command_run_rules;
+mod github_wait_rules;
 #[path = "stage_rules.rs"]
 mod stage_rules;
 mod stall;
@@ -1579,6 +1580,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     apply(&mut next, actor, &envelope.command, &mut effects, &mut created, &mut lifecycles)?;
     let told = tell_changed_dependencies(&mut next, domain, &envelope.command, &mut effects);
     take_cancelled_out_of_waits(&mut next, &envelope.command, &mut effects);
+    github_wait_rules::drop_waits_nothing_ends(&mut next);
     next.end_lapsed_awaits(&mut effects, &mut lifecycles)?;
     if !matches!(envelope.command, Command::CompactEndedTasks { .. }) {
         retire_replaced_pr_records(&mut next, &mut effects, &mut lifecycles)?;
@@ -1616,6 +1618,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     reconcile_snoozed_cards(&mut next, domain, &mut effects);
     forget_what_ended_tasks_allowed(&mut next);
     drop_requested_changes_of_ended_tasks(&mut next);
+    github_wait_rules::drop_waits_nothing_ends(&mut next);
     reopen_requests_with_open_tasks(&mut next);
     close_finished_messages(&mut next);
     close_delivered_plans(&mut next, domain, &mut created, &mut effects)?;
@@ -2384,7 +2387,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -3786,6 +3789,7 @@ pub(crate) fn apply(
                 t.final_presentation = Some(interaction_id.clone());
                 t.verdict = None;
                 t.open_pr = None;
+                t.github_wait = None;
                 domain.blocks_acyclic(interaction_id)?;
                 let reviewers: Vec<TaskId> = domain.open_blockers(task_id).into_iter()
                     .filter(|b| domain.tasks.get(b).is_some_and(|b| b.started))
@@ -4498,6 +4502,12 @@ pub(crate) fn apply(
         }
         Command::RecordCommandEnded { task_id, run, index, end } => {
             command_run_rules::record_ended(domain, actor, task_id, run, *index, end, effects)?;
+        }
+        Command::RecordGithubWait { task_id, agent_id, delivery } => {
+            github_wait_rules::record_wait(domain, actor, task_id, agent_id, delivery)?;
+        }
+        Command::EndGithubWait { task_id } => {
+            github_wait_rules::end_wait(domain, actor, task_id, lifecycles)?;
         }
         Command::RecordHostRetaken { task_id, generation, end } => {
             system(actor)?;

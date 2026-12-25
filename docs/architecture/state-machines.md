@@ -837,7 +837,7 @@ terminals = ["Done", "Cancelled"]
 - **Validation**: `agrees` (`crates/domain-model/src/lifecycle.rs::agrees`) for every task "touched" in the commit (`crates/domain-rules/src/rules.rs::apply`) and on load: node/start/ending equal to the execution; phase ↔ state compatible; required cards actionable.
 - **Copies that can diverge**: `dependencies` (row) against `Progress::Dependency` (aggregate, dead) and `Await::Tasks` (aggregate, only after a turn): the dependency wait of a task no execution runs is `AwaitingTasks` in the aggregate, recorded from the row's relations by `record_start_waits` at the end of every command (F-LIFE-1, fixed). `wrap_up.post_merge_work` (row) against `post_merge` (aggregate): synchronized in `declare_post_merge`/`end_post_merge`/`adopt_declared_post_merge` (`crates/domain-model/src/lifecycle.rs::adopt_declared_post_merge`).
 - **Terminals**: `Done`/`Cancelled` only from the phase; `derive_states` does not touch terminal rows.
-- **Why a task in progress runs**: `running_reason` (`crates/domain-model/src/running_reason.rs::RunningReason`, a closed list: `working`, `commands`, `disk`, `memory`, `turn`, `usage`, `provider_api`, `tasks`, `alondra_step`, `paused`) is recorded after every derivation (`crates/domain-model/src/running_reason.rs::record_running_reasons`). A `Running` row always has one (the triggers `running_task_reason_insert` and `running_task_reason_update`, created in `crates/store-sqlite/src/repository.rs::add_running_reason_columns`, abort an insert or update that leaves a running task without it; the CHECKs on the columns only restrict the allowed values), and so does a started task in progress that rests waiting for other tasks. `turn_held` (`crates/domain-model/src/running_reason.rs::TurnHold`: `slot`, `memory`, `disk`) is what the gate last recorded (`RecordTurnHolds`) for a turn it has not given.
+- **Why a task in progress runs**: `running_reason` (`crates/domain-model/src/running_reason.rs::RunningReason`, a closed list: `working`, `commands`, `disk`, `memory`, `turn`, `usage`, `provider_api`, `github`, `tasks`, `alondra_step`, `paused`) is recorded after every derivation (`crates/domain-model/src/running_reason.rs::record_running_reasons`). A `Running` row always has one (the triggers `running_task_reason_insert` and `running_task_reason_update`, created in `crates/store-sqlite/src/repository.rs::add_running_reason_columns`, abort an insert or update that leaves a running task without it; the CHECKs on the columns only restrict the allowed values; `github` is newer than its CHECK, so the row keeps it as `provider_api` and the reading of the store derives it again from `task_github_waits`), and so does a started task in progress that rests waiting for other tasks. `turn_held` (`crates/domain-model/src/running_reason.rs::TurnHold`: `slot`, `memory`, `disk`) is what the gate last recorded (`RecordTurnHolds`) for a turn it has not given.
 
 ### M-LIFE-7 · `Situation` and `Tally`
 
@@ -870,7 +870,8 @@ variants = ["Paused", "Working", "WaitingUser", "WaitingCapacity", "WaitingTask"
 - **Kind**: derived. **Defined in**: the aggregate's `LiveState` (`crates/domain/src/lifecycle.rs::LiveState`), adjusted by `DomainState::live_state` (`crates/domain-model/src/lifecycle.rs::live_state`) and wrapped in `TaskActivity` (`crates/domain-model/src/node_machine.rs::TaskActivity`).
 - **A delivery the user sent back**: the aggregate keeps that delivery under review until the node presents again (`HandedBack` is written only when the delivery is withdrawn or replaced), so `live_state` and `obligation_of` read what the user sent back from the delivery's feedback (`task_handed_back`) and report the node's work on it as `Working`: a turn, an input on its way, or work of its own that outlived its turn (`working_on_reply`, `OwnWork`; `crates/domain-model/src/lifecycle.rs::live_state`, `crates/domain-model/src/ownership.rs::obligation_with`). A task whose node works on changes the user asked for is never `WaitingUser(delivery)` nor owed by the user, whatever its turn does; when the node presents again the new delivery waits for the user as before.
 - **Commands Alondra runs for the node**: a turn that ends while commands the node handed over with `run_command` still run awaits them (`Await::Commands`, `crates/domain-model/src/lifecycle.rs::turn_await`), so the task is `RunningCommands`, owed by Alondra (`Owed::Commands`) and shown as waiting, never as an empty turn; the end of the last one tells the node once (M-CARDS-11).
-- **The reason shown for a task in progress** (`crates/domain-model/src/running_reason.rs::running_reason`): a pause of the user or in the queue gives `paused`; work in a turn or of its own with its host open gives `working`; a turn the gate holds gives `disk`, `memory` or `turn`, never `working` with the host released; `RunningCommands` gives `commands`, a usage limit `usage`, an API failure `provider_api`, `WaitingTask` `tasks`, and a step Alondra owes `alondra_step`.
+- **GitHub's rate limit held back its delivery**: a turn that ends while the task has a `github_wait` awaits GitHub (`Await::Github`, `crates/domain-model/src/lifecycle.rs::turn_await`), so the task is `WaitingCapacity(Github)`, owed by Alondra (`Owed::Room(Capacity::Github)`) and shown as waiting, never as an empty turn, and it lends its working slot (M-LIFE-22); the wait ends as M-CARDS-11 says.
+- **The reason shown for a task in progress** (`crates/domain-model/src/running_reason.rs::running_reason`): a pause of the user or in the queue gives `paused`; work in a turn or of its own with its host open gives `working`; a turn the gate holds gives `disk`, `memory` or `turn`, never `working` with the host released; `RunningCommands` gives `commands`, a usage limit `usage`, an API failure `provider_api`, a delivery GitHub's limit held back `github`, `WaitingTask` `tasks`, and a step Alondra owes `alondra_step`.
 - **Copies and derivatives**: `ReadIndex` keeps `situation`, `activity` and `live` per task side by side (`crates/domain-model/src/read_index.rs::build`). `crates/engine-ports/src/live_view.rs::from_lifecycle` translates `sdk_live` into the inherited model's `NodeState`/`NodeStatus` for the node list: every `Working(Alondra(_))` (starting, delivering, waking, waiting for the orchestrator, merging, finishing) comes out as `Working`/`Busy`, while `Situation` treats it as waiting (see H-LIFE-3).
 
 ### M-LIFE-9 · Node phase (`NodePhase`) and node pause
@@ -1893,11 +1894,23 @@ truth = ["sqlite:requests", "sqlite:cleared_requests", "sqlite:maintenance_reque
 
 ```toml state-machine
 id = "M-CARDS-11"
-code = ["crates/domain-model/src/checks.rs::dependency_graph", "crates/domain-model/src/checks.rs::blocks_graph"]
-truth = ["sqlite:task_dependencies", "sqlite:task_waits", "sqlite:lifecycle_dependencies", "sqlite:task_continuations", "sqlite:task_creations", "sqlite:task_launch_plans", "sqlite:task_relations", "sqlite:task_command_runs"]
+code = ["crates/domain-model/src/checks.rs::dependency_graph", "crates/domain-model/src/checks.rs::blocks_graph", "crates/domain-rules/src/rules/github_wait_rules.rs::record_wait", "crates/domain-rules/src/rules/github_wait_rules.rs::end_wait", "crates/domain-rules/src/rules/github_wait_rules.rs::drop_waits_nothing_ends"]
+truth = ["sqlite:task_dependencies", "sqlite:task_waits", "sqlite:lifecycle_dependencies", "sqlite:task_continuations", "sqlite:task_creations", "sqlite:task_launch_plans", "sqlite:task_relations", "sqlite:task_command_runs", "sqlite:task_github_waits"]
 ```
 
 - **Commands a node handed over**: `Task.command_runs` (`crates/domain-model/src/command_runs.rs::CommandRun`, table `task_command_runs`) holds each `run_command` call, its commands, their start (with the run of Alondra that started them) and their end. The `command-runs` worker (`crates/command-runs/src/runs.rs::reconcile`) starts what has no start, stops what belongs to a task that ended, and records as cut short what an earlier run of Alondra started; `record_ended` (`crates/domain-rules/src/rules/command_run_rules.rs::record_ended`) tells the node once, when no command of the task still runs, and marks every call told.
+- **A delivery GitHub's limit held back**: `Task.github_wait` (`crates/domain-model/src/github_wait.rs::GithubWait`, table `task_github_waits`, so a restart keeps it) holds the delivery and `since`, the revision that recorded it. Both commands are Alondra's alone:
+
+| From | Event [guard] | Result |
+|---|---|---|
+| no wait | `RecordGithubWait` [the task has not ended and is not closing; `agent_id`, who presented, is its node and its role may present] | waits; `since` is this revision |
+| waits | `RecordGithubWait` | waits, with the `since` it had |
+| waits | `EndGithubWait` (a good read, M-GH-15) | no wait, and the node is told once to present again, in the same commit; the input's id comes from `since`, so one wait tells once and the next wait tells again |
+| no wait | `EndGithubWait` | nothing |
+| waits | a final `PresentResult` that goes through | no wait, nothing told |
+| waits | the task ends or starts closing (`drop_waits_nothing_ends`, after every command) | no wait, nothing told |
+| waits | the task passes to an agent of another role (`stages.handover`, `drop_waits_nothing_ends`) | no wait, nothing told |
+| waits | the task has no pull request left, tracked or only noted as opened, so no read could end the wait (`drop_waits_nothing_ends`) | no wait; a node resting on it is woken as for any wait that lapsed (`end_lapsed_awaits`) |
 
 - **Kind**: implicit. **Defined in**: `Task.dependencies` (objective, "landed"), `delivered_dependencies` (reviewer waits for the delivery), `ended_task_waits` (a wait a node declares with `wait_for_tasks` is one of `dependencies`; each ended wait is a `Landed` with the persisted `reason` a cancellation gave and `told`, whether the node was told, `crates/domain-model/src/checks.rs::Landed`, both serde defaults so older rows decode), `stack` (`StackDependency`), `blocks` (reviewer). Acyclic graph (`dependency_graph`, `crates/domain-model/src/checks.rs::dependency_graph`; `blocks_graph` `blocks_graph`). Derived state `WaitingDependency` (`crates/domain-model/src/lifecycle.rs::state_within_phase` `state_within_phase`).
 - **Commands**: `CreateTask` (`crates/domain-rules/src/rules.rs::apply`, orchestrator only, with `launch` and `priority`, F-ORCH-8 fixed; refuses a cancelled dependency, F-CARDS-6 fixed), `SetDependencies` (`apply`, refuses a cancelled dependency), `SetRelations` (`apply`, rejects cancelled tasks), `WaitForTasks` (`apply`), `DeclarePostMergeWork{waits_for}` (`wait_targets`, `wait_targets`, rejects cancelled), `SetPriority` (`apply`).
@@ -6060,7 +6073,7 @@ variants = ["Deliver", "Close"]
 
 ```toml state-machine
 id = "M-GH-15"
-code = ["crates/engine-ports/src/github_limit.rs::GithubPause", "crates/engine-ports/src/github_limit.rs::RateLimit", "crates/engine-ports/src/github_limit.rs::Budget", "crates/github-gh/src/cli.rs::GhCli", "crates/github-gh/src/prs.rs::view", "crates/engine-github/src/domain_github.rs::run", "crates/daemon-server/src/client_routes/pr_details.rs::catch_up_task"]
+code = ["crates/engine-ports/src/github_limit.rs::GithubPause", "crates/engine-ports/src/github_limit.rs::RateLimit", "crates/engine-ports/src/github_limit.rs::Budget", "crates/github-gh/src/cli.rs::GhCli", "crates/github-gh/src/prs.rs::view", "crates/engine-github/src/domain_github.rs::run", "crates/engine-github/src/domain_github.rs::end_waits", "crates/daemon-server/src/client_routes/pr_details.rs::catch_up_task"]
 truth = ["memory"]
 ```
 
@@ -6087,10 +6100,19 @@ truth = ["memory"]
   hold shows no line. A final delivery whose pull request read is held (`pr_details.rs` `catch_up_task`) is first read
   over REST, which has a budget of its own (`PrViewObserver::observe` asks `PrView::view_over_rest`, `GhCli::view_over_rest`
   in `crates/github-gh/src/prs.rs`), and is refused with `github_unreachable`, naming GitHub's rate limit and the time it
-  reads again, only when that read fails too.
+  reads again, only when that read fails too, or when the limit still holds something else it is judged on: the base
+  branch its commit is compared with, the review of its public content, or a pull request its node opened and nobody
+  read yet. That refusal (`held_back` in `pr_details.rs`), and no other failure of GitHub, records the task's wait for
+  GitHub (`RecordGithubWait`, M-CARDS-11) and tells the node to end its turn.
+- **End of the waits it caused**: the watcher reads every tracked pull request of a waiting task, whatever its recorded
+  state (`held_back` in `crates/engine-github/src/domain_github.rs`), so a round has something to read even when that
+  pull request reads as closed. The first round in which GitHub answers for any pull request, a missing one or one
+  only noted as opened included, ends the waits recorded before that round (`end_waits`, `EndGithubWait`); a round
+  refused for the limit, one whose limit began while it read, one with nothing to read and one where every read failed
+  otherwise keep them.
 - **Source of truth**: GitHub's refused answer itself, never its rate-limit endpoint (which can report another counter).
   `t` counts from GitHub's `Date`, so a Mac clock that is off does not move it.
-- **Persistence and restart**: lost on restart; the first call of each held budget after it is refused again and holds
+- **Persistence and restart**: the pause is lost on restart, the waits of the tasks are not (`task_github_waits`); the first call of each held budget after it is refused again and holds
   that budget until the same `t`. One call per budget, at most, is the cost.
 - **Concurrency**: one mutex; each holder changes the pause in one assignment, so a panic leaves it consistent
   (`lock_or_recover`).
