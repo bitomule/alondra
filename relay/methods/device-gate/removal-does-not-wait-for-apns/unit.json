@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7d5e529256b5c3c72b29d85b20574b4b",
+      "fingerprint": "1e8ffa3f8ee513bfacebe83e2e64d42d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/relay/src/auth.rs",
-          "digest": "4029dc74a8792e04b92aaf65fb204a3b"
+          "digest": "f31a09d71183e6d321b6872d21673bd8"
         },
         {
           "role": "implementation",
@@ -72,6 +72,11 @@
           "digest": "70cd7cb08747df7fde04cbc34988339e"
         }
       ]
+    },
+    {
+      "fingerprint": "7d5e529256b5c3c72b29d85b20574b4b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "11659dc0ce2ff9cf523a1cae25b32c7b",

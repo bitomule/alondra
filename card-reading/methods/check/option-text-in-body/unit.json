@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c5993345cbb2613aeed00f6119b6b77e",
+      "fingerprint": "fc92af8d9e9ae2d4ccf7476dd62d0f2a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -109,7 +109,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/card_gallery.rs",
-          "digest": "4330bce41d5d96710ddc2b27536de750"
+          "digest": "d9058d8ac85c0964a716f085d6dadfb1"
         },
         {
           "role": "implementation",
@@ -142,6 +142,11 @@
           "digest": "200c9d564e47ad4a9c842146f41cf60a"
         }
       ]
+    },
+    {
+      "fingerprint": "c5993345cbb2613aeed00f6119b6b77e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0578e1284e6be2f4c9fe9d155e9377ff",

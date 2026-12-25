@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "90368f390f0ea89857e219230afa54b7",
+      "fingerprint": "8f31d6514281193594ef794dac6b6018",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": ".gitignore",
+          "digest": "8eb8022c6d141bb12f9cdc01dc69b0d1"
         },
         {
           "role": "implementation",
@@ -55,6 +60,11 @@
           "role": "implementation",
           "id": "bazel/env/BUILD.bazel",
           "digest": "aac8c3897f2037c4ff408600433e9455"
+        },
+        {
+          "role": "implementation",
+          "id": "bazel/rules/tree.bzl",
+          "digest": "d9036c3a84dd4ca454eceeceb31803e1"
         },
         {
           "role": "implementation",
@@ -134,7 +144,12 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "565995ae1a4b6e466095f9e284cd771c"
+          "digest": "d92210674ff8781de57cbbf4690a0f4b"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_repo_tree_exclusions.py",
+          "digest": "a021f99ce4c1dcd2b2074349081315ce"
         },
         {
           "role": "meaning",
@@ -157,6 +172,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "90368f390f0ea89857e219230afa54b7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6b8a4d87357c79eed8a500d1c9e65580",
