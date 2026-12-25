@@ -27,7 +27,7 @@ fn scenario<'a>(sheet: &'a SpecSheet, id: &str) -> &'a SheetScenario {
 /// Task t-1 whose card i-1 is its plan, waiting for the user, with a proposal of one spec.
 fn planned(mode: SpecMode) -> DomainState {
     let mut state = fixture();
-    state.holds.insert("i-1".into(), Hold::Plan);
+    super::tests::hold_plan(&mut state);
     let files: alondra_domain_model::SpecFiles = [(PARTIAL_PATH.to_owned(), Some(PARTIAL.into()))].into();
     let check = SpecCheck { mode, problems: vec![], before: [(PARTIAL_PATH.to_owned(), None)].into(), dirs: dirs(), ..SpecCheck::default() };
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 7, edited: false, summary: None });

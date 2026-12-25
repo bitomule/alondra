@@ -91,7 +91,7 @@ pub(super) fn planned() -> DomainState {
 
 pub(super) fn planned_with((files, check): (SpecFiles, SpecCheck)) -> DomainState {
     let mut state = fixture();
-    state.holds.insert("i-1".into(), Hold::Plan);
+    super::tests::hold_plan(&mut state);
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     task.title = "Partial refunds".into();
     task.specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 7, edited: false, summary: None });

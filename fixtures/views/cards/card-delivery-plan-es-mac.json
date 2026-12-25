@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:result-1",
   "client": "mac",
-  "version": "vcd26cc8bc2000492",
+  "version": "va7bf365ca50c9021",
   "cursor": "cursor-1",
   "title": "Approve the plan to index Redraft's whole library",
   "status": {
@@ -69,7 +69,7 @@
           "kind": "review",
           "need": "Revisa el plan",
           "title_is_separate": true,
-          "why": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.",
+          "why": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.\n\n- Store each photo's feature print in Core Data, next to what users have today\n- Index changes in the background with the library's change history\n- Show indexing progress on the home screen",
           "meta": "Redraft: analyse the whole library at once",
           "content_row": {
             "kind": "plan",
@@ -108,7 +108,7 @@
             "tone": "accent"
           },
           "title": "Approve the plan to index Redraft's whole library",
-          "subtitle": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.",
+          "subtitle": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.\n\n- Store each photo's feature print in Core Data, next to what users have today\n- Index changes in the background with the library's change history\n- Show indexing progress on the home screen",
           "context": [
             {
               "icon": "task",

@@ -257,7 +257,7 @@ fn a_delivery_says_which_judgments_were_the_users() {
 #[test]
 fn the_plan_of_a_probata_project_shows_each_file_whole_and_no_way_to_edit_it() {
     let mut state = fixture();
-    state.holds.insert("i-1".into(), Hold::Plan);
+    super::tests::hold_plan(&mut state);
     if let InteractionPayload::Question { options, .. } = &mut state.interactions.get_mut(&"i-1".into()).unwrap().payload { *options = Hold::Plan.options_offering(false); }
     let (methods, before) = ("[method.unit]\n\n[method.review]\njudge = \"agent\"\n", "[method.unit]\n");
     let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None, probata: true };

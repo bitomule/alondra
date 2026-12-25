@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v77765108c22813db",
+  "version": "vcc63ed1c8108dcac",
   "cursor": "cursor-1",
   "title": "Body 0",
   "status": {
@@ -75,7 +75,14 @@
           "kind": "review",
           "need": "Revisa el plan",
           "title_is_separate": true,
+          "why": "- Split the lexer\n- Add tests",
           "meta": "Build a feature",
+          "content_row": {
+            "kind": "plan",
+            "icon": "document",
+            "label": "Plan",
+            "summary": "2 pasos"
+          },
           "reply": {
             "id": "changes:i-1@1",
             "label": "Pedir cambios",
@@ -106,6 +113,7 @@
             "tone": "accent"
           },
           "title": "Body 0",
+          "subtitle": "- Split the lexer\n- Add tests",
           "context": [
             {
               "icon": "task",
@@ -120,10 +128,6 @@
               }
             }
           ],
-          "state": {
-            "text": "Bloquea a Build a feature",
-            "tone": "warning"
-          },
           "detail": "included",
           "actions": [
             {
@@ -158,6 +162,18 @@
               "resolves_card": false
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "1. Split the lexer\n2. Add tests",
+          "truncated": false,
+          "commentable": true
         }
       ]
     },

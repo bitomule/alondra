@@ -5413,6 +5413,14 @@ fn held_fixture(hold: alondra_domain_model::Hold, card: alondra_domain_model::Ca
     state
 }
 
+/// Holds i-1 as the plan it is: Claude Code's plan card always carries the plan's text.
+pub(super) fn hold_plan(state: &mut DomainState) {
+    state.holds.insert("i-1".into(), alondra_domain_model::Hold::Plan);
+    let interaction = state.interactions.get_mut(&"i-1".into()).unwrap();
+    interaction.card = alondra_domain_model::CardSpec::derived(alondra_domain_model::CardKind::Review, &interaction.body)
+        .content(alondra_domain_model::ContentKind::Plan, "1. Split the lexer\n2. Add tests");
+}
+
 fn spec(kind: alondra_domain_model::CardKind, need: &str, why: &str) -> alondra_domain_model::CardSpec {
     alondra_domain_model::CardSpec::new(kind, need).why(why)
 }
@@ -5527,7 +5535,8 @@ fn the_text_of_a_held_plan_can_be_commented_block_by_block_and_other_text_cannot
 #[test]
 fn a_held_plan_is_reviewed_with_block_comments_request_changes_and_approve() {
     use alondra_domain_model::{CardKind, Hold};
-    let state = held_fixture(Hold::Plan, spec(CardKind::Review, "Ship the parser", "Two steps."));
+    let state = held_fixture(Hold::Plan, spec(CardKind::Review, "Ship the parser", "Two steps.")
+        .content(alondra_domain_model::ContentKind::Plan, "1. Split the lexer\n2. Add tests"));
     let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "card:i-1", "");
     let card = card_of(&view);
     let review: Vec<_> = card.actions.iter().chain(&card.reply)
@@ -11357,4 +11366,63 @@ fn each_execution_of_a_task_in_stages_marks_its_own_estimate() {
     let facts = facts_of(&state, &live, Lang::Es, ALLOWED_TASK);
     assert!(facts["1. Autor"].ends_with("0,90 $"), "{}", facts["1. Autor"]);
     assert!(facts["2. Implementador"].ends_with("1,10 $ estimado"), "{}", facts["2. Implementador"]);
+}
+
+/// A plan Claude Code holds, carded under its task's own title as the daemon does.
+fn held_plan(body: &str) -> (DomainState, String) {
+    use alondra_domain_model::{CardKind, ContentKind as Content};
+    let title = fixture().tasks[&alondra_domain_model::TaskId::from("t-1")].title.clone();
+    let mut state = held_fixture(alondra_domain_model::Hold::Plan,
+        spec(CardKind::Review, "Review the plan", "").titled(&title).needing("Review the plan").content(Content::Plan, body));
+    state.interactions.get_mut(&"i-1".into()).unwrap().blocking = true;
+    (state, title)
+}
+
+const HELD_PLAN: &str = "## Context\n\nValidation records every test.\nIt is slow.\n\n## Work\n\n- [ ] **Record** only judgments\n- [ ] Cover it with tests\n";
+
+#[test]
+fn a_plan_card_says_its_plan_on_its_face() {
+    let (state, _) = held_plan(HELD_PLAN);
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let view = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-1", "");
+        let card = card_of(&view);
+        assert_eq!(card.why.as_deref(),
+            Some("Validation records every test. It is slow.\n\n- Record only judgments\n- Cover it with tests"), "{client:?}");
+        assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
+    }
+}
+
+#[test]
+fn a_long_plan_card_lists_five_points_and_counts_the_rest() {
+    let points: String = (1..=8).map(|n| format!("- [ ] Point {n}\n")).collect();
+    let (state, _) = held_plan(&points);
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "card:i-1", "");
+    assert_eq!(card_of(&view).why.as_deref(), Some("- Point 1\n- Point 2\n- Point 3\n- Point 4\n- Point 5\n- y 3 más"));
+}
+
+#[test]
+fn a_plan_written_as_a_numbered_list_says_its_points() {
+    let (state, _) = held_plan("1. Split the lexer\n2) Add tests");
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert_eq!(card.why.as_deref(), Some("- Split the lexer\n- Add tests"));
+    assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
+}
+
+#[test]
+fn a_plan_with_nothing_to_read_offers_no_approval() {
+    let (state, _) = held_plan("## Context\n\n```\ncode\n```\n");
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert!(card.actions.iter().all(|action| !action.id.starts_with("accept:")), "{:?}", card.actions);
+}
+
+#[test]
+fn a_plan_card_names_its_task_once() {
+    let (state, title) = held_plan(HELD_PLAN);
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert_eq!(card.title, title);
+    assert!(!card.meta.as_deref().unwrap_or_default().contains(&title), "{:?}", card.meta);
+    assert!(card.state.is_none(), "it blocks only its own task: {:?}", card.state);
 }
