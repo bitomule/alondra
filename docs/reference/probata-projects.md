@@ -50,3 +50,6 @@ for it, and if the evidence changes later you are asked again.
 Specs are proposed with the plan and approved with it. Alondra reads the proposal with Probata over
 the task's commit and refuses it with every error by file and line. The plan's card shows each file
 whole, as text; to change one, request changes.
+
+A lasting decision is kept as a record of its component, in its `adr` folder. One that replaces
+another names it and leaves its file as it was.

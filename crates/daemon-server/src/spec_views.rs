@@ -115,6 +115,19 @@ fn overlay(committed: &[(String, String)], draft: &[SpecFile], dirs: &SpecDirs) 
     files.into_iter().collect()
 }
 
+/// The folder of the specs of `component` in the commit `head` reads, if it is one: a component is
+/// named after its file, not after its folder.
+pub(crate) fn component_folder(head: &dyn Files, dirs: &SpecDirs, component: &str) -> Option<String> {
+    let folder = format!("{}/", dirs.specs);
+    let features: Vec<(String, String)> = head.paths().into_iter()
+        .filter(|path| path.starts_with(&folder) && path.ends_with(".feature"))
+        .filter_map(|path| String::from_utf8(head.read(&path)?).ok().map(|text| (path, text)))
+        .collect();
+    let (model, _) = probata::declarations(&features);
+    let file = model.components.get(component)?.files.iter().find(|file| file.ends_with(".feature"))?;
+    Some(std::path::Path::new(file).parent()?.display().to_string())
+}
+
 /// What the engine's reader finds wrong in the draft's own files, by file and line.
 fn problems(proposed: &[(String, String)], draft: &[SpecFile], dirs: &SpecDirs) -> Vec<Value> {
     let (_, diagnostics) = probata::declarations(proposed);
