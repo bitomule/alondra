@@ -4123,8 +4123,8 @@ mod merged_delivery_sequences {
     }
 }
 
-// spec: task-flow.active-command/keeps-slot
-// spec: task-flow.active-command/explicit-end
+// spec: task-flow/active-command/keeps-slot [unit]
+// spec: task-flow/active-command/explicit-end [unit]
 #[test]
 fn a_repeated_query_keeps_its_slot_until_its_continuation_is_handled() {
     for work in ["query-process", "sleep-process", "unfamiliar-process"] {

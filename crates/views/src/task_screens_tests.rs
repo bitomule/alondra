@@ -1188,8 +1188,8 @@ fn an_execution_on_a_named_account_says_which() {
     }
 }
 
-// spec: task-screens.active-command/ten-hours
-// spec: task-screens.active-command/ended-command
+// spec: task-screens/active-command/ten-hours [unit]
+// spec: task-screens/active-command/ended-command [unit]
 #[test]
 fn a_query_running_for_ten_hours_keeps_its_state_command_and_start_time() {
     const START: &str = "2026-11-30T00:00:00Z";
