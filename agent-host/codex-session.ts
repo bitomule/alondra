@@ -1,3 +1,4 @@
+// implements: node-environment/codex-permissions
 import { createHash } from 'node:crypto';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -41,8 +42,25 @@ export function alondraMcpEnvironment(config: HostConfiguration): Record<string,
   return env;
 }
 
+const WORKER_PERMISSIONS = 'alondra-worker';
+const PLAN_PERMISSIONS = ':read-only';
+/** Extends Codex's own workspace profile, which already keeps `.git`, `.codex` and `.agents` read-only. */
+const WORKER_PROFILE: Json = {
+  extends: ':workspace',
+  filesystem: { ':tmpdir': 'read', ':slash_tmp': 'read', ':workspace_roots': { '.claude': 'read', '.mcp.json': 'read' } },
+  network: { enabled: false },
+};
+/** How a node's commands are confined: Codex takes a permission profile or sandbox settings, never both. */
+type Confinement = 'profile' | 'sandbox';
+
+function turnConfinement(config: HostConfiguration, mode: 'default' | 'plan' | 'dontAsk', confinement: Confinement): Json {
+  if (config.orchestrator !== undefined) return { sandboxPolicy: { type: 'readOnly' } };
+  if (confinement === 'profile') return { permissions: mode === 'plan' ? PLAN_PERMISSIONS : WORKER_PERMISSIONS };
+  return { sandboxPolicy: mode === 'plan' ? { type: 'readOnly' } : { type: 'workspaceWrite', writableRoots: [config.cwd], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } };
+}
+
 /** Configuration is compiled for each turn. Developer instructions remain thread scoped. */
-export function codexPolicy(config: HostConfiguration, mode: 'default' | 'plan' | 'dontAsk', model?: string): Json {
+export function codexPolicy(config: HostConfiguration, mode: 'default' | 'plan' | 'dontAsk', model?: string, confinement: Confinement = 'profile'): Json {
   const orchestrator = config.orchestrator !== undefined;
   const settings = object(config.worker?.settings.codex ?? config.orchestrator?.settings.codex);
   const effort = text(settings.reasoning_effort) ?? config.orchestrator?.reasoning_effort ?? config.worker?.effort;
@@ -53,7 +71,7 @@ export function codexPolicy(config: HostConfiguration, mode: 'default' | 'plan' 
     ...(effort ? { effort } : {}),
     approvalPolicy: orchestrator || mode === 'dontAsk' ? 'never' : 'on-request',
     approvalsReviewer: orchestrator || mode === 'dontAsk' ? 'user' : 'auto_review',
-    sandboxPolicy: orchestrator || mode === 'plan' ? { type: 'readOnly' } : { type: 'workspaceWrite', writableRoots: [config.cwd], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true },
+    ...turnConfinement(config, mode, confinement),
     ...(orchestrator ? { environments: [] } : {}),
     ...(mode === 'plan' && chosen ? { collaborationMode: { mode: 'plan', settings: { model: chosen, reasoning_effort: effort ?? null, developer_instructions: null } } } :
       chosen ? { collaborationMode: { mode: 'default', settings: { model: chosen, reasoning_effort: effort ?? null, developer_instructions: null } } } : {}),
@@ -99,6 +117,7 @@ export class CodexSession implements HostSession {
   private pumping = false;
   private mode: 'default' | 'plan' | 'dontAsk' = 'default';
   private model?: string;
+  private confinement: Confinement = 'profile';
   private children = new Set<string>();
   private childStates = new Map<string, { parent: string; activation: string; status: string; pending: boolean; endedStatus?: string; report?: string }>();
   private childChecks = new Set<string>();
@@ -385,11 +404,14 @@ export class CodexSession implements HostSession {
     }
     const veto = await this.trustedVeto();
     if (veto) Object.assign(overrides, { 'features.hooks': true, hooks: veto });
+    if (!this.config.orchestrator) this.confinement = await this.allowedConfinement();
+    const profiled = !this.config.orchestrator && this.confinement === 'profile';
+    if (profiled) overrides[`permissions.${WORKER_PERMISSIONS}`] = WORKER_PROFILE;
     const args: Json = {
       cwd: this.config.cwd, ...(this.model ? { model: this.model } : {}), config: overrides,
       approvalPolicy: this.config.orchestrator ? 'never' : 'on-request',
       approvalsReviewer: this.config.orchestrator ? 'user' : 'auto_review',
-      sandbox: this.config.orchestrator ? 'read-only' : 'workspace-write',
+      ...(profiled ? { permissions: WORKER_PERMISSIONS } : { sandbox: this.config.orchestrator ? 'read-only' : 'workspace-write' }),
       ...(text(settings.developerInstructions) ? { developerInstructions: settings.developerInstructions } : {}),
     };
     const existing = this.readMapping();
@@ -406,6 +428,13 @@ export class CodexSession implements HostSession {
     this.writeMapping(id);
     this.emit('alondra/threadReady', { threadId: id, logicalConversationId: this.config.sessionId, cwd: this.config.cwd, ...(this.model ? { model: this.model } : {}), processGeneration: this.config.processGeneration ?? this.config.sessionId }, 'initialized');
     void this.pump();
+  }
+  /** Codex refuses a profile its managed requirements leave out, and the thread would never open. */
+  private async allowedConfinement(): Promise<Confinement> {
+    const read = await this.rpc('configRequirements/read', {}).catch(() => ({} as Json));
+    const allowed = object(read.requirements).allowedPermissionProfiles;
+    if (allowed === undefined || allowed === null) return 'profile';
+    return object(allowed)[WORKER_PERMISSIONS] === true ? 'profile' : 'sandbox';
   }
   /**
    * Codex runs a hook only when the configuration that declares it also trusts its hash, and asks
@@ -480,7 +509,7 @@ export class CodexSession implements HostSession {
       this.emit('alondra/inputStarting',{threadId:this.thread,inputId:input.id});
       const response = await this.rpc('turn/start', {
         threadId: this.thread, clientUserMessageId: input.id,
-        input: [{ type: 'text', text: input.prompt, text_elements: [] }], ...codexPolicy(this.config, this.mode, this.model),
+        input: [{ type: 'text', text: input.prompt, text_elements: [] }], ...codexPolicy(this.config, this.mode, this.model, this.confinement),
       });
       const turn = text(object(response.turn).id);
       if (!turn) throw new Error('Codex turn identity absent');
