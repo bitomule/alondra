@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6d41f16d1c72a74d07b17c94003cd0f0",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "session-recovery/bounded-recovery/adopted-host-lost-again",
+          "digest": "d9833846d6ba0b4a4cc6f785b1d107bb0d80e89c5d8ad9808cc9a1ffe09b2ca6"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/bounded-recovery/count-reads-back",
+          "digest": "8b6ba831a20c5878ab041b1d3966c9a48030e2c55e2b58e7939e3cd45c8a8d05"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/bounded-recovery/earlier-session-question-is-the-wait",
+          "digest": "c30a25dbe746becd74e66ff18270c0674b63c078a872e9cfd64ad34e8dba5f09"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/bounded-recovery/kept-message-is-no-silence",
+          "digest": "5df61cc4eb262bc4c0932f2b006ca3f1a846e9bb7f5512ce480e65f156d7adf8"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/bounded-recovery/later-turn-sets-the-count-back",
+          "digest": "72523b44aa067763cf455a832ce6e0e5206a3cd618886688d8e9fce1c55e86e4"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/bounded-recovery/new-sessions-are-bounded",
+          "digest": "73083ce3fff7c1673a9332f7671e8ff65fd2277554e91cf4e66c20fcfc6a5d7d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
