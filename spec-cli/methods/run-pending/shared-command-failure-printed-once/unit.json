@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6b08e4491a0460be08cfabd13c25074f",
+      "fingerprint": "a44292b0c2b101570a4a89f6f37e8d84",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/lib.rs",
-          "digest": "9a510be8647c6f87697f5278f1b2a173"
+          "digest": "63a78cdc925285aad6d14b7d5a485e07"
         },
         {
           "role": "implementation",
@@ -97,6 +97,11 @@
           "digest": "c17e05bfb9cff18a4601b201ddcad60b"
         }
       ]
+    },
+    {
+      "fingerprint": "6b08e4491a0460be08cfabd13c25074f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c103d441c71e540a2815bd7e43fc2ea1",
@@ -405,11 +410,6 @@
     },
     {
       "fingerprint": "7f0bf2fe2a332928bff291314338f6bc",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "786b320f51c74096bd59a9ad1d4666b9",
       "verdict": "met",
       "evidence": []
     }
