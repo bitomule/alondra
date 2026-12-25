@@ -3,8 +3,9 @@
 //! waits for it to say so (or, while it is idle, for the configured wait to run out), closes its
 //! session with `claude rm` and records what became of it, which is what makes a closing task done.
 //! A node of a finished task is closed only between turns, however long its turn runs; only a
-//! cancelled task's node has its turn cut. Work it declared after the merge holds the close until
-//! a fact ends it, never a clock. A close that keeps failing ends in a card the user answers.
+//! cancelled task's node of the Agent SDK has its turn cut, and a cancelled `claude --bg` node
+//! still in a turn after the retry wait fails to close as still working. Work it declared after the
+//! merge holds the close until a fact ends it, never a clock. A close that keeps failing ends in a card the user answers.
 //! Nothing is closed while the node waits for the user.
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::blocking_work::blocking;
@@ -392,7 +393,6 @@ async fn close_one(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timin
         }
         return match domain.engine().close_interrupted_at(&agent.0) {
             None => {
-                domain.engine().interrupt(&agent.0);
                 domain.engine().set_close_interrupted(&agent.0, Some(now));
                 Ok(())
             }
@@ -459,7 +459,8 @@ async fn close_one(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timin
 /// nothing running: background work keeps it open, with no clock that cuts it. Its end is recorded
 /// once the host and everything in its process group have exited. A host no owner of this daemon
 /// holds is taken over only while its node still has something to do; one whose task owes nothing
-/// more is ended where it is, and its Claude session is never resumed. While the task changes
+/// more, or that no host can run (its folder is gone, or it cannot start), is ended where it is,
+/// and its Claude session is never resumed. While the task changes
 /// session nothing of it is touched: the close goes on with the host the task has once the change
 /// is done or aborted, whose commit wakes the closer, and never counts that wait as a failure.
 #[allow(clippy::too_many_arguments)]
@@ -475,7 +476,8 @@ async fn close_sdk_node(
     let cleanup = matches!(kind, Due::Cleanup);
     let user_closed = state.post_merge_closed_by_user(&task.id);
     let folder_gone = crate::sdk_owner::closing_without_folder(domain, state, &task.id);
-    let owes_nothing = !cleanup || task.wrap_up.cleaned_at.is_some() || user_closed || folder_gone;
+    let no_host = folder_gone || state.cannot_start(&task.id);
+    let owes_nothing = !cleanup || task.wrap_up.cleaned_at.is_some() || user_closed || no_host;
     let cleaned_at = task.wrap_up.cleaned_at.map(|revision| revision as i64);
     let confirmed = cleaned_at.is_some() && cleaned_at > row.attempted_cleaned_at;
     if !owned && !owes_nothing && sdk_working(state, task) {
@@ -500,9 +502,9 @@ async fn close_sdk_node(
         if state.post_merge_owed(task) && !user_closed {
             forget_post_merge_check(domain, &task.id)?;
             return hold_while_working_after_merge(domain, now, row);
-        } else if !folder_gone && working && task.wrap_up.cleaned_at.is_none() && !user_closed {
+        } else if !no_host && working && task.wrap_up.cleaned_at.is_none() && !user_closed {
             return hold_while_working_after_merge(domain, now, row);
-        } else if !folder_gone && task.wrap_up.cleaned_at.is_none() && !user_closed
+        } else if !no_host && task.wrap_up.cleaned_at.is_none() && !user_closed
             && task.wrap_up.cleanup_turn != Some(alondra_domain_model::CleanupTurn::Rested) && !state.cleanup_held_by_alondra(task) {
             // The node was asked to clean up: it closes once it says it did, once a turn of it
             // after the request ended at rest, or while Alondra's own pause keeps the request from
@@ -716,16 +718,13 @@ fn count_failure(domain: &dyn Runtime, task: &Task, mut row: TaskClosing, stop: 
     Ok(())
 }
 
-/// Tells the task's node `text`: through its lifecycle when it runs through the Agent SDK, down
-/// its connection otherwise.
+/// Tells the task's node `text` through its lifecycle; only a node of the Agent SDK can be reached.
 fn tell_node(domain: &dyn Runtime, state: &DomainState, task: &Task, agent: &AgentId, text: &str) {
     if crate::sdk_owner::runs_through_sdk(state, agent) {
         let id = format!("closer-{}-{}", task.id, alondra_foundation::random_hex(8));
         if let Err(error) = domain.engine().tell_node(&task.id, text, &id) {
             log!("could not tell the node of {} why its task does not close: {error}", task.id);
         }
-    } else {
-        domain.engine().tell_session(&agent.0, text, false);
     }
 }
 

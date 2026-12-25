@@ -1,0 +1,192 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:pr-2",
+  "client": "ios",
+  "version": "ve266c3136a605230",
+  "cursor": "cursor-1",
+  "title": "Use the parser",
+  "status": {
+    "version": "v490a1d0f519eae0e",
+    "summary": "2 preguntas · 4 por leer · 0 tareas trabajando",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} pregunta",
+        "other": "{count} preguntas"
+      },
+      {
+        "id": "to_read",
+        "count": 4,
+        "one": "{count} por leer",
+        "other": "{count} por leer"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "badge": 5,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 6
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "en bandeja",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "en cola",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "pr-2",
+          "kind": "review",
+          "need": "Revisa el resultado",
+          "title_is_separate": true,
+          "meta": "owner/lib · → stack-2 · 1 de 1 correctos",
+          "reply": {
+            "id": "changes:pr-2@1~head3",
+            "label": "Pedir cambios",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Describe los cambios",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "comments": {
+              "kind": "diff_lines"
+            },
+            "enabled": true,
+            "stamp": "Cambios solicitados",
+            "link": {
+              "kind": "view",
+              "key": "pull_request:pr-2"
+            },
+            "resolves_card": true
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:pr-2"
+          },
+          "icon": "pull_request",
+          "eyebrow": {
+            "text": "Revisar · PR #3",
+            "tone": "accent"
+          },
+          "title": "Use the parser",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Build a feature",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Te necesita",
+                "tone": "warning"
+              }
+            }
+          ],
+          "state": {
+            "text": "Listo para merge",
+            "tone": "success"
+          },
+          "detail": "included",
+          "actions": [
+            {
+              "id": "close_unmerged:pr-2@1",
+              "label": "Cerrar sin hacer merge",
+              "style": "destructive",
+              "role": "risk",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "confirm": {
+                "title": "¿Cerrar la PR #3 sin hacer merge?",
+                "message": "Alondra cierra la PR en GitHub y cancela esta tarea. No se hace merge de nada.",
+                "button": "Cerrar la PR"
+              },
+              "enabled": true,
+              "stamp": "Cerrando…",
+              "resolves_card": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Contexto",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "notice",
+          "text": "Depende de #2 · Add the parser",
+          "tone": "neutral"
+        },
+        {
+          "type": "notice",
+          "text": "2 de 3 en la pila",
+          "tone": "neutral"
+        },
+        {
+          "type": "notice",
+          "text": "En cola: se fusiona después de #2",
+          "tone": "info"
+        },
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Tarea",
+              "value": "Build a feature",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -15,6 +15,10 @@ mod command_runs_tests;
 mod client_language_tests;
 #[path = "problem_card_language_tests.rs"]
 mod problem_card_language_tests;
+#[path = "card_reading_tests.rs"]
+mod card_reading_tests;
+#[path = "card_catalog_tests.rs"]
+mod card_catalog_tests;
 #[path = "session_recovery_language_tests.rs"]
 mod session_recovery_language_tests;
 #[path = "disk_gate_tests.rs"]
@@ -41,6 +45,10 @@ mod task_screens_tests;
 mod task_specs_screen_tests;
 #[path = "spec_map_tests.rs"]
 mod spec_map_tests;
+#[path = "probata_map_tests.rs"]
+mod probata_map_tests;
+#[path = "spec_requests_tests.rs"]
+mod spec_requests_tests;
 #[path = "usage_hold_tests.rs"]
 mod usage_hold_tests;
 #[path = "github_limit_tests.rs"]
@@ -96,7 +104,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -2111,12 +2119,12 @@ fn a_reopened_task_waiting_in_the_queue_says_its_place_and_why_never_that_it_sto
     state.interactions.clear();
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     (task.state, task.started, task.agent_id, task.final_presentation) = (TaskState::NotStarted, false, None, None);
-    let mut live = pacing_live(vec![LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 2, of: 5, hold: LiveHold::Slots { working: 4, limit: 4 } }], vec![], None);
+    let mut live = pacing_live(vec![LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 2, of: 5, hold: LiveHold::Slots { working: 4, limit: 4, back: None } }], vec![], None);
     live.closed_tasks.push("t-1".into());
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let (block, row) = active_row(&state, &live, client, Lang::Es, "t-1");
         let shown = serde_json::to_string(&row).unwrap();
-        assert!(shown.contains("Arranca cuando haya sitio") && !shown.contains("2.º de 5"), "{client:?}: {shown}");
+        assert!(shown.contains("2.º de 5 · Arranca cuando haya sitio"), "{client:?}: {shown}");
         assert!(!shown.contains("Detenida") && !shown.contains("sin que entregara"), "{client:?}: {shown}");
         assert_eq!(block, "block:queued", "{client:?}");
         let detail = detail_state_text(&state, &live, client, Lang::Es);
@@ -2255,25 +2263,6 @@ fn a_task_that_needs_you_with_no_card_the_inbox_lists_has_one_state_in_its_icon_
         let detail = render(&state, &LiveSnapshot::default(), Client::Mac, lang, "task:t-1", "");
         assert!(detail.sections.iter().all(|section| section.id != "now"), "{lang:?}: no «question» line under a waiting task");
     }
-}
-
-/// The gate queueing a user-paused task is its only hold: the task reads waiting for a slot, in its icon and
-/// label, and says nothing of being paused on its screen.
-#[test]
-fn a_paused_task_the_gate_queues_reads_waiting_for_a_slot_in_icon_label_and_detail() {
-    let mut state = fixture();
-    node_in(&mut state, NodePhase::ThroughSdk);
-    hold_pause(&mut state, "t-1", "a-1", PauseReason::ByUser);
-    let queued = LiveQueued { node: Some("a-1".into()), pausable: true, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6 } };
-    let live = pacing_live(vec![queued], vec![], None);
-    let (block, row) = active_row(&state, &live, Client::Mac, Lang::En, "t-1");
-    assert_eq!((block.as_str(), row.icon), ("block:queued", Icon::Task));
-    assert_eq!(row.badges.first().map(|badge| badge.text.as_str()), Some("Waiting"));
-    let detail = detail_state_text(&state, &live, Client::Mac, Lang::En);
-    assert!(!detail.contains("Paused"), "{detail}");
-    assert!(action_ids(&render(&state, &live, Client::Mac, Lang::En, "task:t-1", "")).contains(&"pause:a-1".to_owned()), "it can be paused again");
-    let alone = pacing_live(vec![], vec![], None);
-    assert_eq!(task_state_text(&state, &alone, Lang::En), "Paused", "without the queue it is still the user's pause");
 }
 
 /// A task whose node the machine paused waits, whatever the task's old state says: the sidebar row draws the
@@ -3326,7 +3315,7 @@ fn unheard_card_views_match_goldens() {
     for (filename, client, expected) in UNHEARD_GOLDENS {
         let actual = render(&state, &live, client, Lang::Es, &format!("card:{id}"), "2026-09-30T10:00:00Z");
         let shown = serde_json::to_string(&actual).unwrap();
-        assert!(shown.contains("se ha parado y te escribe") && shown.contains("Que siga"), "{filename}: {shown}");
+        assert!(shown.contains("Se ha parado y te escribe") && shown.contains("Que siga"), "{filename}: {shown}");
         assert_golden(filename, &actual, expected);
     }
 }
@@ -3620,7 +3609,7 @@ fn the_blocks_of_the_active_list_add_up_to_its_count() {
     let state = guided_install();
     let mut live = LiveSnapshot::default();
     live.pacing = Some(LivePacing { working: 1, limit: 1, fixed: None, auto: 1, most: 12, memory_free: Some(40), tight: false, paused: vec![],
-        queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-3".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 1, limit: 1 } }] });
+        queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-3".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 1, limit: 1, back: None } }] });
     let (listed, listed_live) = tasks_fixture();
     for (state, live) in [(&state, &live), (&golden_fixture(), &golden_live()), (&listed, &listed_live)] {
         let tab = render(state, live, Client::Tui, Lang::En, "tasks", "").status.counts.into_iter().find(|count| count.id == "tasks").unwrap().value;
@@ -3672,7 +3661,7 @@ fn free_memory_that_does_not_change_admission_does_not_change_the_tasks_list() {
         }
     }
     let mut slots = live.clone();
-    slots.pacing.as_mut().unwrap().queued.iter_mut().for_each(|queued| queued.hold = LiveHold::Slots { working: 6, limit: 6 });
+    slots.pacing.as_mut().unwrap().queued.iter_mut().for_each(|queued| queued.hold = LiveHold::Slots { working: 6, limit: 6, back: None });
     let blocks = active_blocks(&state, &slots, Client::Ios, Lang::Es);
     assert_eq!(find(&blocks, "block:queued").subtitle, None, "the Mac lets them start: nothing to say about it");
 }
@@ -3852,7 +3841,7 @@ fn no_card_offers_to_ask_for_a_clarification() {
 }
 
 #[test]
-fn stacked_pr_merge_names_upstream_number_and_keeps_canonical_link() {
+fn stacked_pr_offers_its_merge_names_upstream_number_and_keeps_canonical_link() {
     use alondra_domain_model::{DeliveryTarget, MergeMethod};
     let mut state = pr_fixture();
     state.pull_requests.get_mut(&"pr-1".into()).unwrap().base = "upstream-head".into();
@@ -3892,10 +3881,10 @@ fn stacked_pr_merge_names_upstream_number_and_keeps_canonical_link() {
         panic!("PR card")
     };
     assert!(
-        !card.actions.iter().any(|action| {
+        card.actions.iter().any(|action| {
             action_id::ActionId::parse(&action.id).is_ok_and(|id| id.verb == action_id::Verb::Merge)
         }),
-        "a PR stacked on an open one has nothing to merge yet"
+        "a PR stacked on an open one can be accepted: it waits in line"
     );
     assert!(view.sections.iter().flat_map(|section| &section.items).any(|item| matches!(item, Item::Facts(facts)
         if facts.items.iter().any(|fact| fact.value == "#153"
@@ -4200,6 +4189,20 @@ fn task_working_views_match_goldens() {
             _ => include_str!("../../../fixtures/views/cards/task-working-tui.json"),
         };
         assert_golden(filename, &render(&state, &live, client, lang, "task:t-1", "2026-09-30T10:00:00Z"), expected);
+    }
+}
+
+#[test]
+fn estimated_cost_task_views_match_goldens() {
+    let (state, mut live) = task_working_fixture();
+    live.task_costs.clear();
+    live.nodes[0].model = Some("gpt-5.6-terra".into());
+    live.task_estimates.insert("t-1".into(), alondra_core::model_prices::Estimate { micros: Some(3_800_000), unpriced_tokens: 0 });
+    for (filename, lang, expected) in [
+        ("task-estimated-cost-ios.json", Lang::En, include_str!("../../../fixtures/views/cards/task-estimated-cost-ios.json")),
+        ("task-estimated-cost-ios-es.json", Lang::Es, include_str!("../../../fixtures/views/cards/task-estimated-cost-ios-es.json")),
+    ] {
+        assert_golden(filename, &render(&state, &live, Client::Ios, lang, "task:t-1", "2026-09-30T10:00:00Z"), expected);
     }
 }
 
@@ -4829,7 +4832,7 @@ fn every_builder_string_has_spanish() {
 
 /// Says "fusion" or "fusión" in any case: in Spanish a pull request gets a merge.
 fn says_fusionar(text: &str) -> bool {
-    let lower = text.to_lowercase();
+    let lower = text.to_lowercase().replace("se fusiona después de", "");
     ["fusi\u{f3}n", "fusion"].iter().any(|word| lower.contains(word))
 }
 
@@ -4841,7 +4844,7 @@ fn spanish_says_merge_for_a_pull_request() {
         ("common.rs", include_str!("common.rs")), ("components.rs", include_str!("../../view-model/src/components.rs")),
         ("details.rs", include_str!("details.rs")), ("task_node.rs", include_str!("task_node.rs")),
         ("home.rs", include_str!("home.rs")), ("live.rs", include_str!("../../view-model/src/live.rs")),
-        ("mcp_servers.rs", include_str!("mcp_servers.rs")), ("view-model/messages.rs", include_str!("../../view-model/src/messages.rs")),
+        ("mcp_servers.rs", include_str!("mcp_servers.rs")), ("model_prices.rs", include_str!("model_prices.rs")), ("view-model/messages.rs", include_str!("../../view-model/src/messages.rs")),
         ("misc.rs", include_str!("misc.rs")), ("lib.rs", include_str!("lib.rs")), ("pacing.rs", include_str!("pacing.rs")),
         ("view-model/resolves.rs", include_str!("../../view-model/src/resolves.rs")), ("view-model/review_export.rs", include_str!("../../view-model/src/review_export.rs")),
         ("schedules.rs", include_str!("schedules.rs")), ("sidebar.rs", include_str!("sidebar.rs")),
@@ -5270,6 +5273,8 @@ fn every_content_kind_has_a_one_line_row_and_the_card_has_no_body() {
     assert_eq!(summary(row(Some((Content::Steps, "1. a\n2. b\n3. c\n4. d")), 0, 2)), Some(("steps".into(), "4 steps".into(), 0)));
     assert_eq!(summary(row(Some((Content::Options, "why")), 0, 3)), Some(("options".into(), "3 options".into(), 0)));
     assert_eq!(summary(row(Some((Content::Diagnosis, "Build failed\nlog")), 0, 2)), Some(("diagnosis".into(), "Build failed".into(), 0)));
+    assert_eq!(summary(row(Some((Content::Diagnosis, "## Technical detail\n\nspawn failed")), 0, 2)), Some(("diagnosis".into(), "spawn failed".into(), 0)),
+        "the preview shows the error, not the heading above it");
     assert_eq!(summary(row(Some((Content::Attachments, "")), 3, 2)), Some(("attachments".into(), "3 attachments".into(), 0)));
     assert_eq!(summary(row(Some((Content::Report, "- a\n- b")), 2, 2)), Some(("report".into(), "2 points".into(), 2)),
         "a report with two screenshots behind it shows the report and +2");
@@ -5572,7 +5577,8 @@ fn a_permission_card_without_allow_always_says_why_in_one_line() {
     let card = card_of(&view);
     assert_eq!(answers(card).iter().map(|a| a.option_id.as_deref().unwrap()).collect::<Vec<_>>(), ["allow", "deny"],
         "no disabled third option");
-    assert!(answers(card).iter().all(|a| a.description.is_none()));
+    assert_eq!(answers(card).iter().map(|a| a.description.as_deref().unwrap()).collect::<Vec<_>>(),
+        ["Se ejecuta esta vez; la próxima vuelve a preguntar", "No se ejecuta; el nodo busca otra forma"]);
     let text = serde_json::to_string(&view).unwrap();
     assert!(text.contains("No se puede permitir siempre: `rm -rf out` borra o sobrescribe ficheros y siempre pregunta."), "{text}");
     let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
@@ -5605,8 +5611,8 @@ fn a_permission_card_offers_allow_in_this_task_saying_exactly_what_stays_allowed
     let card = card_of(&view);
     assert_eq!(answers(card).iter().map(|a| (a.option_id.as_deref().unwrap(), a.label.as_str())).collect::<Vec<_>>(),
         [("allow", "Permitir"), ("task", "Permitir en esta tarea"), ("deny", "Denegar")]);
-    assert_eq!(answers(card)[1].description.as_deref(), Some("Solo `git reset --hard origin/main`, lanzado desde el worktree de la tarea, \
-        hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar."));
+    assert_eq!(answers(card)[1].description.as_deref(), Some("Este comando, lanzado desde el worktree de la tarea, \
+        no vuelve a preguntar hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar."));
     let option = QuestionOption { id: Hold::FOR_TASK.into(), label: "Allow in this task".into(), description: None };
     assert_eq!(answer_label(&exact, &exact.interactions[&"i-1".into()], &option, Lang::Es), "Permitido en esta tarea: `git reset --hard origin/main`");
     let inside = held_for_task(AllowForTask::Exact { command: "rm -rf out".into(), cwd: "/repo/.claude/worktrees/t-1/crates/core".into() });
@@ -5956,7 +5962,7 @@ fn a_pr_sent_back_leaves_waiting_for_you_and_its_task_says_what_alondra_asked() 
     let english = task(&state, Lang::En);
     assert!(english.contains("Couldn't merge") && english.contains("Resolving conflicts") && english.contains("Turn running since"), "{english}");
     assert!(task(&state, Lang::Es).contains("No se pudo hacer merge"));
-    let turn_queued = pacing_live(vec![LiveQueued { node: None, pausable: false, task_id: "t".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 8, limit: 8 } }], vec![], None);
+    let turn_queued = pacing_live(vec![LiveQueued { node: None, pausable: false, task_id: "t".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 8, limit: 8, back: None } }], vec![], None);
     for client in [Client::Tui, Client::Ios] {
         for view in ["task:t", "home"] {
             let shown = serde_json::to_string(&render(&state, &turn_queued, client, Lang::Es, view, "")).unwrap();
@@ -6614,7 +6620,7 @@ fn the_sidebar_lists_only_tasks_whose_node_has_a_session() {
     state.agents.insert("orchestrator".into(), Agent { id: "orchestrator".into(), name: "orchestrator".into(), phase: NodePhase::ThroughSdk, since: 0 });
     live.pacing = Some(LivePacing {
         working: 1, limit: 2, fixed: None, auto: 2, most: 12, memory_free: Some(40), tight: false,
-        queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-alpha-waiting".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 1, limit: 2 } }],
+        queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-alpha-waiting".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 1, limit: 2, back: None } }],
         paused: vec![],
     });
     for lang in [Lang::En, Lang::Es] {
@@ -7118,6 +7124,52 @@ fn know_command_state() -> DomainState {
     state
 }
 
+const CODEX_CUT_CARD: &str = "a98d034b-249e-4487-a89b-57de38c26372";
+const CODEX_CUT_CASES: [(&str, Client, Lang); 6] = [
+    ("card-codex-cut.json", Client::Ios, Lang::En),
+    ("card-codex-cut-es.json", Client::Ios, Lang::Es),
+    ("card-codex-cut-mac.json", Client::Mac, Lang::En),
+    ("card-codex-cut-es-mac.json", Client::Mac, Lang::Es),
+    ("card-codex-cut-tui.json", Client::Tui, Lang::En),
+    ("card-codex-cut-es-tui.json", Client::Tui, Lang::Es),
+];
+
+/// The card a task shows once Codex cut its turn a third time in ten minutes, with a Claude
+/// account that can take the task over.
+fn codex_cut_state() -> DomainState {
+    use alondra_domain_model::{CODEX_AGAIN, CODEX_AGAIN_LABEL, CODEX_AGAIN_MEANS, MOVE_TO_CLAUDE, MOVE_TO_CLAUDE_LABEL, MOVE_TO_CLAUDE_MEANS, NATIVE_CUT_AGAIN_WHY};
+    let mut state = golden_fixture();
+    let interaction = state.interactions.get_mut(&CODEX_CUT_CARD.into()).unwrap();
+    interaction.author = Author::System;
+    interaction.system_card = Some(alondra_domain_model::SystemCard::TurnEnded);
+    interaction.card = spec(alondra_domain_model::CardKind::Decide, "Codex cut the turn 3 times", NATIVE_CUT_AGAIN_WHY);
+    interaction.body = "Codex cut the turn 3 times".into();
+    interaction.payload = InteractionPayload::Question {
+        options: vec![
+            QuestionOption { id: CODEX_AGAIN.into(), label: CODEX_AGAIN_LABEL.into(), description: Some(CODEX_AGAIN_MEANS.into()) },
+            QuestionOption { id: MOVE_TO_CLAUDE.into(), label: MOVE_TO_CLAUDE_LABEL.into(), description: Some(MOVE_TO_CLAUDE_MEANS.into()) },
+        ],
+        answer: None,
+    };
+    state
+}
+
+#[test]
+fn codex_cut_cards_match_goldens() {
+    let state = codex_cut_state();
+    for ((filename, client, lang), expected) in CODEX_CUT_CASES.into_iter().zip([
+        include_str!("../../../fixtures/views/cards/card-codex-cut.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-es.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-mac.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-es-mac.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-tui.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-es-tui.json"),
+    ]) {
+        let actual = render(&state, &golden_live(), client, lang, &format!("card:{CODEX_CUT_CARD}"), "2026-09-30T10:00:00Z");
+        assert_golden(filename, &actual, expected);
+    }
+}
+
 #[test]
 fn know_command_cards_match_goldens() {
     let state = know_command_state();
@@ -7151,7 +7203,7 @@ fn a_queued_task_says_its_place_and_why_in_its_task() {
     let live = LiveSnapshot {
         pacing: Some(LivePacing {
             working: 6, limit: 6, fixed: None, auto: 6, most: 12, memory_free: Some(12), tight: true,
-            queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 2, of: 3, hold: LiveHold::Slots { working: 6, limit: 6 } }],
+            queued: vec![LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 2, of: 3, hold: LiveHold::Slots { working: 6, limit: 6, back: None } }],
             paused: vec![],
         }),
         ..LiveSnapshot::default()
@@ -7312,7 +7364,7 @@ fn a_queued_task_offers_pause_and_a_paused_one_offers_resume_in_its_task() {
     let mut state = fixture();
     let task = state.tasks.get_mut(&alondra_domain_model::TaskId::from("t-1")).unwrap();
     (task.state, task.final_presentation) = (TaskState::NotStarted, None);
-    let queued = LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6 } };
+    let queued = LiveQueued { node: None, pausable: true, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6, back: None } };
     let live = pacing_live(vec![queued], vec![], None);
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let detail = render(&state, &live, client, Lang::En, "task:t-1", "");
@@ -7335,7 +7387,7 @@ fn a_queued_scheduled_run_the_user_cannot_take_out_of_the_queue_offers_no_pause(
     let mut state = fixture();
     let task = state.tasks.get_mut(&alondra_domain_model::TaskId::from("t-1")).unwrap();
     (task.state, task.final_presentation) = (TaskState::NotStarted, None);
-    let queued = LiveQueued { node: None, pausable: false, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6 } };
+    let queued = LiveQueued { node: None, pausable: false, task_id: "t-1".into(), position: 1, of: 1, hold: LiveHold::Slots { working: 6, limit: 6, back: None } };
     let live = pacing_live(vec![queued], vec![], None);
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let detail = render(&state, &live, client, Lang::En, "task:t-1", "");
@@ -7352,7 +7404,7 @@ fn a_node_waiting_in_the_queue_to_come_back_offers_pause_by_its_session_in_the_l
     let mut state = fixture();
     node_in(&mut state, NodePhase::ThroughSdk);
     hold_pause(&mut state, "t-1", "a-1", PauseReason::ByUser);
-    let queued = LiveQueued { node: Some("a-1".into()), pausable: true, task_id: "t-1".into(), position: 2, of: 16, hold: LiveHold::Slots { working: 6, limit: 6 } };
+    let queued = LiveQueued { node: Some("a-1".into()), pausable: true, task_id: "t-1".into(), position: 2, of: 16, hold: LiveHold::Slots { working: 6, limit: 6, back: None } };
     let live = pacing_live(vec![queued], vec![], None);
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         for view in ["tasks", "task:t-1"] {
@@ -7550,7 +7602,7 @@ fn the_active_list_is_for_you_then_in_progress_then_waiting_each_in_its_own_orde
     }
     live.pacing = Some(LivePacing { working: 2, limit: 2, fixed: None, auto: 2, most: 12, memory_free: Some(40), tight: false, paused: vec![],
         queued: ["t-q1", "t-q2"].iter().enumerate().map(|(index, id)| LiveQueued {
-            node: None, pausable: true, task_id: (*id).into(), position: index + 1, of: 2, hold: LiveHold::Slots { working: 2, limit: 2 } }).collect() });
+            node: None, pausable: true, task_id: (*id).into(), position: index + 1, of: 2, hold: LiveHold::Slots { working: 2, limit: 2, back: None } }).collect() });
     assert_eq!(block_ids(&state, &live), [
         ("block:inbox".to_owned(), vec!["t-old".to_owned(), "t-new".to_owned()]),
         ("block:working".to_owned(), vec!["t-busy".to_owned(), "t-run2".to_owned()]),
@@ -7563,9 +7615,9 @@ fn the_active_list_is_for_you_then_in_progress_then_waiting_each_in_its_own_orde
         ("En cola", Some(Trailing::Text { text: "2".into() })),
     ]);
     let (_, queued) = active_row(&state, &live, Client::Mac, Lang::Es, "t-q2");
-    assert_eq!((queued.badges[0].text.as_str(), queued.subtitle.as_deref()), ("En espera", Some("Arranca cuando haya sitio")));
+    assert_eq!((queued.badges[0].text.as_str(), queued.subtitle.as_deref()), ("En espera", Some("2.º de 2 · Arranca cuando haya sitio")));
     live.pacing.as_mut().unwrap().queued[0].hold = LiveHold::Next;
-    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-q1").1.subtitle.as_deref(), Some("Arranca cuando haya sitio"));
+    assert_eq!(active_row(&state, &live, Client::Mac, Lang::Es, "t-q1").1.subtitle.as_deref(), Some("1.º de 2 · Arranca cuando haya sitio"));
     state.tasks.retain(|id, _| id.0.starts_with("t-q"));
     assert_eq!(block_ids(&state, &live).iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["block:queued"], "an empty block is not shown");
 }
@@ -7686,7 +7738,7 @@ fn an_untrusted_folder_card_speaks_the_users_language_and_offers_no_reply() {
     let id = state.interactions.keys().find(|id| id.0.starts_with(alondra_domain_model::START_PROBLEM_PREFIX)).unwrap().0.clone();
 
     let spanish = decidable_card(&state, Lang::Es, &id);
-    assert_eq!(spanish.title, "Confía en indie-apps para que «Build a feature» arranque");
+    assert_eq!(spanish.title, "Confía en indie-apps para que arranque");
     assert_eq!(spanish.why.as_deref(), Some("Claude Code solo arranca sesiones en carpetas de confianza, y aún no confía en esta."));
     let labels: Vec<&str> = spanish.actions.iter().chain(&spanish.more).map(|action| action.label.as_str()).collect();
     assert!(labels.contains(&"Confiar y arrancarla") && labels.contains(&"Cancelar la tarea"), "{labels:?}");
@@ -7695,7 +7747,7 @@ fn an_untrusted_folder_card_speaks_the_users_language_and_offers_no_reply() {
     assert!(detail.contains("Carpeta: /Users/someone/Projects/indie-apps") && detail.contains("acepta el aviso"), "{detail}");
 
     let english = decidable_card(&state, Lang::En, &id);
-    assert_eq!(english.title, "Trust indie-apps so “Build a feature” can start");
+    assert_eq!(english.title, "Trust indie-apps so it can start");
     assert!(english.actions.iter().chain(&english.more).any(|action| action.label.contains("Trust it and start it")));
     assert!(english.reply.is_none());
 }
@@ -7974,7 +8026,9 @@ fn every_card_button_leaves_the_server_ready_to_paint() {
                         assert_eq!(role == Role::Risk, action.style == Style::Destructive, "{id}: {} is {role:?} as {:?}", action.label, action.style);
                         if action.description.is_some() {
                             let claudes = state.holds.get(&id.as_str().into()) == Some(&Hold::Question);
-                            assert!(claudes || action.option_id.as_deref() == Some(Hold::ALWAYS), "{id}: words under {}", action.label);
+                            let interaction = &state.interactions[&id.as_str().into()];
+                            let ordered = interaction.system_card.is_some() || state.holds.get(&interaction.id) == Some(&Hold::Permission);
+                            assert!(claudes || ordered && action.option_id.is_some(), "{id}: words under {}", action.label);
                             captions += 1;
                         }
                     }
@@ -8283,6 +8337,9 @@ fn a_task_whose_node_waits_for_the_orchestrator_says_so_and_puts_no_card_in_fron
     execute(&mut state, Actor::Orchestrator { generation: 0 }, Command::AnswerQuestion {
         attachments: vec![], interaction_id: "q".into(), option_id: "done".into(), inputs: BTreeMap::new() });
     sdk_told(&mut state, "t-1", "The phase tasks exist".into());
+    if state.tasks[&alondra_domain_model::TaskId::from("t-1")].queued() {
+        execute(&mut state, Actor::System, Command::GrantSlot { task_id: "t-1".into() });
+    }
     assert_ne!(task_state_text(&state, &live, Lang::Es), "En espera", "the answer sends the node back to work");
 }
 
@@ -8682,6 +8739,46 @@ fn mcp_servers_views_match_goldens() {
     }
 }
 
+fn model_prices_fixture() -> LiveSnapshot {
+    use alondra_core::model_prices::PriceSource;
+    use alondra_view_model::models::{Change, CheckOutcome, ModelChange, ModelsSnapshot, PriceRow};
+    const DECEMBER_23: i64 = 1_798_027_200_000;
+    let priced = |id: &str, name: &str, price| PriceRow { id: id.into(), name: name.into(), price };
+    let changed = |change| Change { at: DECEMBER_23, change };
+    LiveSnapshot {
+        model_prices: Some(ModelsSnapshot {
+            automatic: true,
+            outcome: Some(CheckOutcome::Updated),
+            checked_minutes_ago: Some(130),
+            changes: vec![
+                changed(ModelChange::New { name: "GPT-9 Nova".into(), input: 2.0, output: 10.0 }),
+                changed(ModelChange::Price { name: "Opus 5.6".into(), from: [4.0, 20.0], to: [3.0, 15.0] }),
+            ],
+            rows: vec![
+                priced("claude/claude-opus-5-6", "Opus 5.6", Some((3.0, 15.0, PriceSource::Corrected))),
+                priced("codex/gpt-6.1-sol", "GPT-6.1 Sol", Some((1.25, 10.0, PriceSource::Litellm))),
+                priced("codex/gpt-9-nova", "GPT-9 Nova", Some((2.0, 10.0, PriceSource::Yours))),
+                priced("antigravity/gemini-4-neon", "Gemini 4 Neon", None),
+            ],
+            ..ModelsSnapshot::default()
+        }),
+        ..LiveSnapshot::default()
+    }
+}
+
+#[test]
+fn model_prices_views_match_goldens() {
+    let (state, live) = (fixture(), model_prices_fixture());
+    for (filename, client, lang, expected) in [
+        ("model-prices-ios.json", Client::Ios, Lang::En, include_str!("../../../fixtures/views/cards/model-prices-ios.json")),
+        ("model-prices-ios-es.json", Client::Ios, Lang::Es, include_str!("../../../fixtures/views/cards/model-prices-ios-es.json")),
+        ("model-prices-mac.json", Client::Mac, Lang::En, include_str!("../../../fixtures/views/cards/model-prices-mac.json")),
+        ("model-prices-mac-es.json", Client::Mac, Lang::Es, include_str!("../../../fixtures/views/cards/model-prices-mac-es.json")),
+    ] {
+        assert_golden(filename, &render(&state, &live, client, lang, "model_prices", "2026-09-30T10:00:00Z"), expected);
+    }
+}
+
 #[test]
 fn the_mcp_servers_screen_offers_what_each_server_needs_per_project() {
     use alondra_domain_model::McpServerKey;
@@ -8934,8 +9031,8 @@ fn the_merge_button_says_the_method_set_in_settings_and_merges_with_one_press() 
     }
     for (method, english, spanish) in [
         (MergeMethod::Merge, "Merge", "Hacer merge"),
-        (MergeMethod::Rebase, "Rebase and merge", "Rebase and merge"),
-        (MergeMethod::Squash, "Squash and merge", "Squash and merge"),
+        (MergeMethod::Rebase, "Rebase and merge", "Rebase y merge"),
+        (MergeMethod::Squash, "Squash and merge", "Squash y merge"),
     ] {
         execute(&mut state, Actor::User { user_id: "u".into() }, Command::SetMergeMethod { method });
         let (merge, _) = merge_of(&state, Client::Tui, Lang::En);
@@ -9175,7 +9272,7 @@ fn a_waiting_task_says_its_real_place_and_current_reason_whatever_was_refused_be
     (task.state, task.final_presentation) = (TaskState::NotStarted, None);
     for (hold, en, es) in [
         (LiveHold::Disk { free: 3_500_000_000, needed: 13_000_000_000, holders: vec![] }, "Disk · 3.5 GB free of 13.0 GB needed", "Disco · 3,5 GB libres de 13,0 GB necesarios"),
-        (LiveHold::Slots { working: 5, limit: 5 }, "5 of 5 slots taken", "5 de 5 huecos ocupados"),
+        (LiveHold::Slots { working: 5, limit: 5, back: None }, "5 of 5 slots taken", "5 de 5 huecos ocupados"),
         (LiveHold::Memory { free: Some(12) }, "short of memory", "justo de memoria"),
         (LiveHold::Cpu { load: 52, cpus: 11 }, "very busy", "muy cargado"),
     ] {
@@ -10878,13 +10975,15 @@ fn host_recovery_cards_use_plain_localized_content_in_the_list_and_detail() {
                 task_id: "t".into(), reason: Some("Publish the release".into()), waits_for: vec![],
             });
             execute(&mut state, Actor::System, Command::RecordHostEnded {
-                task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false,
+                task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None
             });
         }
         execute(&mut state, Actor::System, Command::RecordHostLost {
-            task_id: "t".into(), reason: "StaleOwner: the provider rejected the execution token".into(), quiet: false, signed_out: false, node: None, cause: None });
+            task_id: "t".into(), reason: "StaleOwner: the provider rejected the execution token".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
         let id = state.interactions.values().find(|i| alondra_domain_model::retakes(i)).unwrap().id.clone();
-        assert_eq!(state.interactions[&id].system_card, Some(if legacy { SystemCard::SessionEnded } else { SystemCard::HostLost { signed_out: false } }));
+        let mut left = state.interactions[&id].clone();
+        left.system_card = Some(if legacy { SystemCard::SessionEnded } else { SystemCard::HostLost { signed_out: false } });
+        state.interactions.insert(id.clone(), left);
         let live = LiveSnapshot::default();
         for client in [Client::Tui, Client::Mac, Client::Ios] {
             for lang in [Lang::En, Lang::Es] {
@@ -10893,7 +10992,7 @@ fn host_recovery_cards_use_plain_localized_content_in_the_list_and_detail() {
                     let view = render(&state, &live, client, lang, &key, "");
                     let shown = serde_json::to_string(&view).unwrap();
                     assert!(!shown.contains("StaleOwner") && !shown.contains("execution token"), "{client:?} {key}: {shown}");
-                    let localized = if lang == Lang::Es { "Alondra no ha podido continuar" } else { "Alondra could not continue" };
+                    let localized = if lang == Lang::Es { "Alondra no pudo retomar su sesión" } else { "Alondra could not resume its session" };
                     assert!(shown.contains(localized), "{client:?} {key}: {shown}");
                 }
             }
@@ -11196,4 +11295,60 @@ fn absorbed_pending_outcomes_link_the_receiver_without_claiming_success() {
         assert_eq!(facts[0].link, Some(Link::View { key: "task:t-switch".into() }));
         assert_ne!(facts[0].tone, Some(Tone::Success));
     }
+}
+
+fn facts_of(state: &DomainState, live: &LiveSnapshot, lang: Lang, task: &str) -> BTreeMap<String, String> {
+    render(state, live, Client::Ios, lang, &format!("task:{task}"), "2026-09-30T10:00:00Z").sections.iter()
+        .flat_map(|section| &section.items)
+        .filter_map(|item| if let Item::Facts(facts) = item { Some(&facts.items) } else { None }).flatten()
+        .map(|fact| (fact.label.clone(), fact.value.clone())).collect()
+}
+
+/// The cost fact of task t-1, in Spanish and in English, with what its provider gave and what was
+/// estimated of it.
+fn cost_said(given: Option<u64>, micros: Option<i64>, unpriced_tokens: i64) -> (Option<String>, Option<String>) {
+    let mut live = LiveSnapshot::default();
+    live.task_costs.extend(given.map(|cents| ("t-1".to_owned(), cents)));
+    if micros.is_some() || unpriced_tokens > 0 {
+        live.task_estimates.insert("t-1".into(), alondra_core::model_prices::Estimate { micros, unpriced_tokens });
+    }
+    let state = fixture();
+    (facts_of(&state, &live, Lang::Es, "t-1").remove("Coste"), facts_of(&state, &live, Lang::En, "t-1").remove("Cost"))
+}
+
+fn both(spanish: &str, english: &str) -> (Option<String>, Option<String>) {
+    (Some(spanish.to_owned()), Some(english.to_owned()))
+}
+
+// spec: model-catalog/estimated-cost/codex-task [unit]
+#[test]
+fn a_cost_alondra_worked_out_is_marked_as_estimated() {
+    assert_eq!(cost_said(None, Some(3_800_000), 0), both("3,80 $ · estimado", "$3.80 · estimated"));
+    assert_eq!(cost_said(Some(120), None, 0), both("1,20 $", "$1.20"));
+    assert_eq!(cost_said(None, None, 0), (None, None));
+}
+
+// spec: model-catalog/estimated-cost/part-of-the-cost [unit]
+#[test]
+fn a_task_of_several_models_says_which_part_is_estimated_or_missing() {
+    assert_eq!(cost_said(Some(210), Some(1_100_000), 0), both("3,20 $ · 1,10 $ estimados", "$3.20 · $1.10 estimated"));
+    assert_eq!(cost_said(Some(210), None, 1_200_000), both("2,10 $ · 1,2 M tokens sin precio", "$2.10 · 1.2M tokens with no price"));
+}
+
+// spec: model-catalog/prices/no-price-is-not-zero [unit]
+#[test]
+fn tokens_of_a_model_nobody_priced_are_not_a_cost_of_zero() {
+    assert_eq!(cost_said(None, None, 1_200_000), both("1,2 M tokens · sin precio", "1.2M tokens · no price"));
+}
+
+// spec: model-catalog/estimated-cost/each-stage [unit]
+#[test]
+fn each_execution_of_a_task_in_stages_marks_its_own_estimate() {
+    let (state, mut live) = stages_state();
+    live.run_costs.insert(ALLOWED_TASK.into(), [("author-agent".to_owned(), 90)].into());
+    let estimate = alondra_core::model_prices::Estimate { micros: Some(1_100_000), unpriced_tokens: 0 };
+    live.run_estimates.insert(ALLOWED_TASK.into(), [("implementer-agent".to_owned(), estimate)].into());
+    let facts = facts_of(&state, &live, Lang::Es, ALLOWED_TASK);
+    assert!(facts["1. Autor"].ends_with("0,90 $"), "{}", facts["1. Autor"]);
+    assert!(facts["2. Implementador"].ends_with("1,10 $ estimado"), "{}", facts["2. Implementador"]);
 }

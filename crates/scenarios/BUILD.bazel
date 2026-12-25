@@ -93,21 +93,6 @@ rust_inputs_test(
     test_sources = False,
 )
 
-# What the component usage-hold tests here, for the test that validates the repository's specs.
-filegroup(
-    name = "usage_hold_files",
-    srcs = [
-        "cases/new-session-that-hit-the-limit-goes-on-itself/scenario.toml",
-        "cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
-        "cases/role-change-waits-for-the-account-limit-reset/scenario.toml",
-        "cases/held-task-goes-on-in-the-same-conversation-on-another-account/scenario.toml",
-        "cases/held-task-keeps-its-account-while-its-cache-outlives-the-limit/scenario.toml",
-        "cases/resumed-task-goes-on-on-another-account/scenario.toml",
-        "cases/held-task-waits-on-its-account-while-moving-is-off/scenario.toml",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
 # Every case of `cases/`, one after another, each with its name. Bazel's rust_test always runs the
 # libtest harness, so the runner is a binary and `scenarios_test` runs it: `--test_arg=<name>` runs
 # the cases whose name contains it, and the shards split the rest.
@@ -229,66 +214,4 @@ low_opt_rust_test(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
-# What the component task-close owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "task_close_files",
-    srcs = glob(["cases/task-close-*/**"]),
-    visibility = ["//:__pkg__"],
-)
-
-# What the component session-recovery owns or reads here, for the test that validates the repository's specs.
-filegroup(
-    name = "session_recovery_files",
-    srcs = glob(["cases/session-recovery-*/**"]) + ["src/format.rs", "src/runner.rs"],
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()
-
-# What the component disk-gate reads here, for the test that validates the repository's specs.
-filegroup(
-    name = "disk_gate_files",
-    srcs = [
-        "BUILD.bazel",
-        "src/format.rs",
-        "src/runner.rs",
-    ] + glob(["cases/a-full-build-disk-holds-its-project-and-says-which/**"]),
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "task_flow_files",
-    srcs = [
-        "src/format.rs",
-        "src/runner.rs",
-        "cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml",
-        "cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "branch_update_files",
-    srcs = [
-        "src/format.rs",
-        "src/runner.rs",
-        "cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date/scenario.toml",
-        "cases/a-presented-pull-request-whose-ledger-expired-lists-it-again/scenario.toml",
-        "cases/a-presented-pull-request-with-a-real-conflict-is-refused-as-before/scenario.toml",
-        "cases/an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node/scenario.toml",
-        "cases/an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it/scenario.toml",
-        "cases/an-accepted-pull-request-with-a-real-conflict-goes-back-as-before/scenario.toml",
-        "cases/a-delivered-pull-request-awaiting-review-is-brought-up-to-date/scenario.toml",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "github_reads_files",
-    srcs = glob(["cases/github-rate-limit-waits-for-the-reset-without-a-card/**"]) + [
-        "cases/seconds.tsv",
-        "src/format.rs",
-        "src/runner.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)

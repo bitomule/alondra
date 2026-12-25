@@ -206,17 +206,5 @@ rust_inputs_test(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
-# The test of the component spec-cli that lives beside the binaries it runs.
-filegroup(
-    name = "spec_cli_files",
-    srcs = ["tests/spec_commands.rs"],
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()
 
-filegroup(
-    name = "task_screens_files",
-    srcs = ["tests/cli_api.rs"],
-    visibility = ["//:__pkg__"],
-)

@@ -4,9 +4,9 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "v6ceab3ddd337ddb1",
+  "version": "v999b75b6b7cf4d35",
   "cursor": "cursor-1",
-  "title": "“Publish the release” stopped: Claude does not start even in a new session",
+  "title": "Claude does not start even in a new session",
   "status": {
     "version": "v1baf4185ab201621",
     "summary": "1 question · 1 to read · 0 tasks working",
@@ -73,10 +73,9 @@
           "type": "card",
           "id": "host-lost-t-9",
           "kind": "problem",
-          "need": "Resolve the problem",
-          "title_is_separate": true,
-          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”.",
-          "meta": "Alondra",
+          "need": "Claude does not start even in a new session",
+          "why": "It failed 4 times in a row on the account “Work”, with all its context, so the task does not move.",
+          "meta": "Publish the release",
           "content_row": {
             "kind": "diagnosis",
             "icon": "warning",
@@ -110,8 +109,14 @@
             "text": "Problem",
             "tone": "critical"
           },
-          "title": "“Publish the release” stopped: Claude does not start even in a new session",
-          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”.",
+          "title": "Claude does not start even in a new session",
+          "subtitle": "It failed 4 times in a row on the account “Work”, with all its context, so the task does not move.",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -138,6 +143,7 @@
               "style": "primary",
               "role": "advance",
               "option_id": "move_to:claude/personal",
+              "description": "The task goes on there, keeping what it has done",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -154,6 +160,7 @@
               "style": "secondary",
               "role": "neutral",
               "option_id": "cancel_task",
+              "description": "The task ends and its execution is closed",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -180,7 +187,7 @@
         },
         {
           "type": "markdown",
-          "text": "Move to “Personal”\n\nThe task goes on in a new session on that account, with all its context",
+          "text": "Move to “Personal”\n\nThe task goes on there, keeping what it has done",
           "truncated": false,
           "commentable": false
         },
@@ -189,26 +196,6 @@
           "text": "Cancel the task\n\nThe task ends and its execution is closed",
           "truncated": false,
           "commentable": false
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Context",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Task",
-              "value": "Publish the release",
-              "link": {
-                "kind": "view",
-                "key": "task:t"
-              }
-            }
-          ]
         }
       ]
     }

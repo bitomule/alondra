@@ -1,7 +1,8 @@
 # Pull request checks
 
 GitHub Actions runs one job, `CI`, on every pull request to `main`. It certifies that the
-validation recorded with the specs covers the pull request's tree. It runs no test. Whether `CI`
+validation recorded with the specs covers the pull request's tree. The one test it runs is the
+prose-decision guard. Whether `CI`
 is required to merge is a branch-protection setting the maintainer decides; this workflow does not
 configure it, and it does not change Alondra's merge behavior.
 
@@ -38,9 +39,12 @@ simulator), need no special handling: they run locally and CI only reads their r
 
 The job runs on `ubuntu-24.04`, checks out the pull request's merge commit and:
 
-1. Builds `//crates/alondra:alondra-spec` with bazelisk and the `ci` configuration, from the pull
+1. Runs `tools/tests/test_prose_decisions.py` (the test behind `//tools:prose_decisions_test`). It
+   reads every source file, so no suite of the ledger is re-opened by a new line elsewhere and
+   `validate` alone would let it reach `main` failing.
+2. Builds `//crates/alondra:alondra-spec` with bazelisk and the `ci` configuration, from the pull
    request's tree.
-2. Runs `alondra-spec validate --base HEAD^1`, which runs no test and writes no file of the checkout.
+3. Runs `alondra-spec validate --base HEAD^1`, which runs no test and writes no file of the checkout.
    It fetches the validation ledger itself, the ref `refs/probata/ledger`, into
    `refs/probata/remotes/origin/ledger` before it lists, because a checkout brings branches only. It
    also fails on each file the pull request changes that no spec covers, the same answer as Alondra's

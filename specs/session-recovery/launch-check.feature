@@ -8,7 +8,9 @@ Feature: A session is resumed only when its folder and its transcript are there
   from its base when the branch is gone, and the task goes on in a new session with a handover.
   A missing transcript also means a new session with a handover. The handover carries the
   approved plan, the branch, the open pull requests and the file of the task's records, which
-  holds the mission, as a new session after a lost history already does. The check runs on every
+  holds the mission, as a new session after a lost history already does. A new session runs the
+  task's model and effort as its account offers them at that moment, however many times the
+  account's catalog of models was read since they were chosen. The check runs on every
   launch: the first one, a retake, a replacement of an ended host and the takeover after a
   restart. No card reaches the user for any of this.
 
@@ -59,6 +61,21 @@ Feature: A session is resumed only when its folder and its transcript are there
     When a host launches for "t1"
     Then the host starts a session other than "s1" in the task's folder with the handover as its first input
     And the task reads "Sesión nueva: el historial de la anterior se borró" in Spanish and "New session: the history of the earlier one was deleted" in English
+    And the user has no new card
+
+  @id:catalog-read-again-keeps-model @unit
+  Scenario: A catalog read again since the model was chosen does not stop the new session
+    Given task "t1" resting with model "m1" at effort "high", chosen from reading "r1" of its account's catalog
+    And the account's catalog was read again as "r2", which offers "m1" at effort "high", and the transcript of its session is missing
+    When the user tells "t1" "Now the changelog."
+    Then a new session starts with the handover and that text, running "m1" at effort "high" from reading "r2"
+    And "t1" is not in the state "cannot_start" and the user has no new card
+
+  @id:catalog-read-while-preparing @unit
+  Scenario: A catalog read again while the new session is prepared does not stop it
+    Given task "t1" whose new session is already requested and has not started yet
+    When the account's catalog is read again offering its model, before the new session starts
+    Then the new session starts with that model from the latest reading
     And the user has no new card
 
   @id:transcript-of-another-folder @unit

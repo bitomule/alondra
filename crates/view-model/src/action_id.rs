@@ -59,6 +59,8 @@ pub enum Verb {
     /// Delete an MCP server from the agent's settings, named by its target, and for one of a
     /// project's own by the project's after a dot.
     McpRemove,
+    ModelsCheck,
+    ModelsAutomatic,
     /// Turn an account on or off, take it away, or move it in the order, named by its id.
     AccountEnable,
     AccountDisable,
@@ -96,9 +98,12 @@ pub enum Verb {
     /// Edit the specs a task proposes with its plan, named as the subject: `extra` says which
     /// spec, scenario or decision and how, the revision is the proposal's.
     SpecEdit,
+    /// Ask the agent for a change on an element of the plan or delivery named as the subject, or
+    /// edit, remove or send the changes waiting: `extra` says which.
+    RequestedChange,
 }
 impl Verb {
-    pub const ALL: [Self; 65] = [
+    pub const ALL: [Self; 68] = [
         Self::Ans,
         Self::Read,
         Self::Accept,
@@ -141,6 +146,8 @@ impl Verb {
         Self::McpSignOut,
         Self::McpCheck,
         Self::McpRemove,
+        Self::ModelsCheck,
+        Self::ModelsAutomatic,
         Self::SetMergeMethod,
         Self::SetBranchUpdate,
         Self::AccountEnable,
@@ -164,6 +171,7 @@ impl Verb {
         Self::AccountAdd,
         Self::AccountCredential,
         Self::SpecEdit,
+        Self::RequestedChange,
     ];
     pub fn as_str(self) -> &'static str {
         match self {
@@ -209,6 +217,8 @@ impl Verb {
             Self::McpSignOut => "mcp_sign_out",
             Self::McpCheck => "mcp_check",
             Self::McpRemove => "mcp_remove",
+            Self::ModelsCheck => "models_check",
+            Self::ModelsAutomatic => "models_automatic",
             Self::SetMergeMethod => "set_merge_method",
             Self::SetBranchUpdate => "set_branch_update",
             Self::AccountEnable => "account_enable",
@@ -232,6 +242,7 @@ impl Verb {
             Self::AccountAdd => "account_add",
             Self::AccountCredential => "account_credential",
             Self::SpecEdit => "spec_edit",
+            Self::RequestedChange => "requested_change",
         }
     }
     fn parse(value: &str) -> Option<Self> {

@@ -3,6 +3,7 @@
 //! with it, and every later change, which waits for the user too. Alondra reads them with the spec
 //! engine over the files of the task's worktree, and compares what the branch holds with what the
 //! user approved by the content of each file, never by what an agent says.
+use crate::probata_map::ProbataMap;
 use crate::{InteractionId, Revision};
 pub use alondra_spec_engine as engine;
 pub use alondra_spec_engine::Files;
@@ -221,6 +222,13 @@ pub struct SpecCheck {
     /// change over it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kept: BTreeMap<String, KeptComponent>,
+    /// What Probata reads of the change, which its card shows; only in projects it reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata: Option<Box<ProbataMap>>,
+    /// What Probata reads of every change the task approves once this one is, when that is
+    /// compared with something else than the change is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata_joined: Option<Box<ProbataMap>>,
 }
 
 /// The most other specs of one component a task keeps.
@@ -358,6 +366,9 @@ pub struct ApprovedSpecs {
     /// The components the approved specs touch, as they were kept when approved.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kept: BTreeMap<String, KeptComponent>,
+    /// What Probata read of the approved specs when they were approved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata: Option<Box<ProbataMap>>,
 }
 
 impl ApprovedSpecs {
@@ -385,7 +396,7 @@ impl ApprovedSpecs {
         self.allowed().into_iter().filter_map(|(path, approved)| {
             let before = self.before.get(&path);
             let held = content_of(head, &path, images);
-            let already = |held: &Option<SpecContent>| *held == approved || before.is_some_and(|before| changed_over(before, &approved, held).as_ref() == Some(held));
+            let already = |held: &Option<SpecContent>| holds_change(&approved, before, held);
             if already(&held) || (before != Some(&held) && merged.iter().any(|commit| already(&content_of(&**commit, &path, images)))) {
                 return None;
             }
@@ -399,6 +410,9 @@ impl ApprovedSpecs {
     pub fn merge(&mut self, files: &SpecFiles, check: &SpecCheck, base: &SpecFiles) {
         self.parts.extend(check.parts.iter().map(|(path, part)| (path.clone(), part.clone())));
         self.kept.extend(check.kept.iter().map(|(id, kept)| (id.clone(), kept.clone())));
+        if let Some(read) = check.probata_joined.as_ref().or(check.probata.as_ref()) {
+            self.probata = Some(read.clone());
+        }
         for (path, text) in files {
             self.before.insert(path.clone(), base.get(path).cloned().flatten());
             self.files.insert(path.clone(), text.clone());
@@ -500,9 +514,20 @@ pub struct TaskSpecs {
     /// not: nothing about the task's specs is approved or delivered until they can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<SpecProblem>,
+    /// What the user asked the agent to change on its plan or delivery, waiting to be sent.
+    #[serde(default, skip_serializing_if = "crate::requested_changes::RequestedChanges::is_empty")]
+    pub requested: crate::requested_changes::RequestedChanges,
+    /// Why the last try to write the approved files into the worktree failed, until one works.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_failure: Option<String>,
 }
 
 impl TaskSpecs {
+    /// Alondra owes the worktree approved files and nothing says it cannot write them.
+    pub fn being_written(&self) -> bool {
+        self.write_failure.is_none() && !self.due().is_empty()
+    }
+
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -523,9 +548,10 @@ impl TaskSpecs {
 
     pub fn approve(&mut self, card: &InteractionId, revision: Revision, level: SpecLevel, files: &SpecFiles, check: &SpecCheck) {
         let approved = self.approved.get_or_insert_with(|| ApprovedSpecs {
-            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(),
+            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(), probata: None,
         });
         approved.merge(files, check, &check.before);
+        self.write_failure = None;
     }
 
     pub fn answered(&mut self, answer: DecisionAnswer) {
@@ -552,6 +578,9 @@ impl TaskSpecs {
             .cloned().collect();
         for path in &done {
             approved.unwritten.remove(path);
+        }
+        if approved.due().is_empty() {
+            self.write_failure = None;
         }
         done
     }
@@ -728,7 +757,7 @@ pub fn check_with_approved(base: &dyn Files, changes: &SpecFiles, approved: &Spe
     problems.dedup();
     let (parts, shared) = crate::spec_parts::cited_parts(&read, base, changes, &dirs, images);
     let decisions = crate::spec_parts::decision_titles(&read, changes.keys().filter(|path| dirs.kind(path) == Some(SpecFileKind::Spec)).map(String::as_str), &dirs);
-    SpecCheck { mode, problems, before, dirs, parts, shared, decisions, kept }
+    SpecCheck { mode, problems, before, dirs, parts, shared, decisions, kept, probata: None, probata_joined: None }
 }
 
 /// Why the settings file `bytes` (`None` when there is none) cannot be read, if it cannot.
@@ -787,18 +816,23 @@ const NAMED_LINE_WIDTH: usize = 80;
 const MAX_DIFF_CELLS: usize = 16_000_000;
 
 impl LineDrift {
-    /// What a refusal says about the file, naming its lines.
+    /// What a refusal says about the file, naming its lines and why.
     pub fn described(&self) -> String {
         let why = match self.reason {
             LineReason::NotAsApproved => "it is not the base branch's text with the approved change over it",
             LineReason::ChangedOnBase => "the base branch changed those lines since they were approved; a change of specs approves them again",
         };
+        format!("{} ({why})", self.named())
+    }
+
+    /// The file and its lines.
+    pub fn named(&self) -> String {
         let named: Vec<String> = self.lines.iter().take(NAMED_LINES).map(|line| {
             let shown: String = line.chars().take(NAMED_LINE_WIDTH).collect();
             format!("«{shown}{}»", if shown.len() < line.len() { "…" } else { "" })
         }).collect();
         let lines = if named.is_empty() { String::new() } else { format!(", lines {}{}", named.join(", "), if self.lines.len() > NAMED_LINES { " and more" } else { "" }) };
-        format!("{}{lines} ({why})", self.path)
+        format!("{}{lines}", self.path)
     }
 }
 
@@ -936,6 +970,40 @@ fn changed_over(before: &Option<SpecContent>, approved: &Option<SpecContent>, he
         Expected::File(text) => Some(text.map(SpecContent::Text)),
         Expected::Clash(_) => None,
     }
+}
+
+/// Whether `held` has the change from `before` to `approved`: it is the approved file, or the
+/// change over it leaves it as it is.
+fn holds_change(approved: &Option<SpecContent>, before: Option<&Option<SpecContent>>, held: &Option<SpecContent>) -> bool {
+    held == approved || before.is_some_and(|before| changed_over(before, approved, held).as_ref() == Some(held))
+}
+
+/// The text of `path` in `files`: `None` when it holds bytes that are not text.
+fn read_text(files: &dyn Files, path: &str) -> Option<Option<SpecContent>> {
+    match files.read(path) {
+        None => Some(None),
+        Some(bytes) => String::from_utf8(bytes).ok().map(|text| Some(SpecContent::Text(text))),
+    }
+}
+
+/// Whether `files` holds the change the user approved to `path`.
+pub fn carries_change(files: &dyn Files, path: &str, approved: &Option<SpecContent>, before: Option<&Option<SpecContent>>) -> bool {
+    fingerprint_of(files.read(path).as_deref()) == fingerprint(approved.as_ref())
+        || read_text(files, path).is_some_and(|held| holds_change(approved, before, &held))
+}
+
+/// Whether the change the user approved to `path` still applies over the file `base` holds. One
+/// whose earlier text was not kept is taken to.
+pub fn change_applies(base: &dyn Files, path: &str, approved: &Option<SpecContent>, before: Option<&Option<SpecContent>>) -> bool {
+    let Some(before) = before else { return true };
+    fingerprint_of(base.read(path).as_deref()) == fingerprint(before.as_ref())
+        || read_text(base, path).is_some_and(|held| changed_over(before, approved, &held).is_some())
+}
+
+/// The approved files of `drift` that `head` holds exactly as `base` does: it does not touch them,
+/// so it holds no change of its own to them.
+pub fn untouched(head: &dyn Files, base: &dyn Files, drift: &[SpecDrift]) -> BTreeSet<String> {
+    drift.iter().filter(|file| file.approved && head.read(&file.path) == base.read(&file.path)).map(|file| file.path.clone()).collect()
 }
 
 /// How the approved file `path` that `head` holds differs from the change the user approved to it
@@ -1497,6 +1565,26 @@ pub fn part_of(draft: &SpecDraft, path: &str, scenario: Option<&str>, kind: engi
         engine::PartKind::Mockup => mockups,
     };
     cited.into_iter().find(|file| handle(file) == h)
+}
+
+/// The specs, scenarios and decisions a proposal holds, as the map names them:
+/// `spec:<spec>`, `scenario:<spec>/<scenario>` and `decision:<id>`.
+pub fn draft_elements(draft: &SpecDraft) -> std::collections::BTreeSet<String> {
+    let mut found = std::collections::BTreeSet::new();
+    for (path, content) in &draft.files {
+        let Some(text) = content.as_ref().and_then(SpecContent::text) else { continue };
+        match draft.check.dirs.kind(path) {
+            Some(SpecFileKind::Decision) => {
+                found.insert(format!("decision:{}", decision_fields(text).id));
+            }
+            _ => {
+                let Ok(spec) = engine::read_spec(path, text.as_bytes()) else { continue };
+                found.extend(spec.scenarios.iter().map(|scenario| format!("scenario:{}/{}", spec.id, scenario.id)));
+                found.insert(format!("spec:{}", spec.id));
+            }
+        }
+    }
+    found
 }
 
 /// The path and identifier of the scenario of `draft` with handle `h`.

@@ -43,7 +43,7 @@ goes further, and is not built yet: removing a key will stop the nodes running o
 once, and replacing it will let each running turn end and give the next turn the new key.
 
 ## Checking an account, its models and its usage
-<!-- section: antigravity.checks explains: antigravity.account-check, antigravity.models, antigravity.usage, decision:antigravity-quota-holds-its-group, decision:antigravity-refused-key-signs-the-account-out, decision:antigravity-one-version-rule -->
+<!-- section: antigravity.checks explains: antigravity.account-check, antigravity.models, antigravity.usage, antigravity.quota, decision:antigravity-quota-holds-its-group, decision:antigravity-refused-key-signs-the-account-out, decision:antigravity-one-version-rule -->
 
 The account check runs `agy --version` and then `agy acp` without a prompt: it initializes, signs
 in with the account's key when the access takes one, opens a session to read the models and
@@ -64,12 +64,20 @@ account round every ten minutes when a node finished a turn on it since its last
 account no node ran on keeps only the reading of its check. Each quota pool becomes one window. The
 account stops taking tasks only when every pool ran out, and comes back at the soonest reset.
 Accounts billed per use read no usage. A task that asks for a thinking level its model does not
-offer is refused before any host starts, saying which level the model does not offer. The decision `antigravity-quota-holds-its-group`, not
-built yet, makes a turn that ends because its group's quota ran out wait for that group's reset and
-then go on by itself, while the account keeps taking tasks whose models have room.
+offer is refused before any host starts, saying which level the model does not offer.
+
+`agy` says a quota ran out only as the text of a turn that ends `end_turn`, but such a turn carries
+no usage of the model. After a turn without usage, the host reads the steps that turn added to the
+log `agy` keeps of the session on disk, read only, and never calls Google. When it
+holds Google's error with the reason `QUOTA_EXHAUSTED`, the turn ends as a rate limit with its
+`quotaResetTimeStamp`: the task waits until then and goes on by itself with the same input, and a
+Gemini Enterprise account, which has no usage reading, takes no new node until then. A turn without
+usage whose log names no used-up quota ends as a rate limit with no reset and is tried again 30
+minutes later (decision `antigravity-quota-holds-its-group`). Holding only one group of a
+Google-signed-in account while its other groups keep working is not built yet.
 
 ## A node's session
-<!-- section: antigravity.sessions explains: antigravity.host-opening, antigravity.sessions, antigravity.permissions, antigravity.turns, decision:antigravity-forgotten-session-goes-on-from-files, decision:antigravity-blocked-tools-hold-the-account -->
+<!-- section: antigravity.sessions explains: antigravity.host-opening, antigravity.sessions, antigravity.permissions, antigravity.sandbox, antigravity.turns, decision:antigravity-forgotten-session-goes-on-from-files, decision:antigravity-blocked-tools-hold-the-account, decision:antigravity-nodes-run-in-agys-sandbox -->
 
 The host checks the `agy` it started before it offers any input, builds agy's environment from the
 account alone (inherited Google credentials are always removed), gives agy Alondra's MCP server so
@@ -90,27 +98,45 @@ stop reason Alondra can read fails its turn and leaves the node idle; a `tool_ca
 sends after its prompt ended opens no turn of its own. Stopping a node by force ends `agy` and every
 process of the host's process group, which `agy` and what it starts share.
 
-When `agy` asks a permission, the host turns it into a decision for the user, unless the session's
-mode answers it by itself, and answers with exactly one of `agy`'s own options, never an "always"
-one: "allow once" or "reject once" for a permission, the chosen option for a question `agy` asks
-with options of its own. A question the user denies, and any request an interrupt ends, is answered
-"cancelled". A call to one of Alondra's own tools is allowed without asking in every mode but plan,
-whatever modes `agy` offers; in plan mode it asks like any other. Before any of that, in every mode,
-the host refuses what a node may never do, with the same rules and the same list of cases as the
-Claude and Codex hosts: it answers "reject once", or "cancelled" when `agy` offers no such option,
-and puts no card in front of the user. It checks a command as a shell command, and the path of a
-call that reads or writes a file as that file; a check that fails lets the request go on as before.
-Two limits remain. The veto sees only what `agy` asks about: a call `agy` runs without asking, as
-its `auto` mode or an allow rule lets it, and a file read outside `strict` permissions, never
-reaches the host
-([settings](https://antigravity.google/docs/settings/)). And an ACP permission answer carries no
-reason, so `agy` learns only that the call was rejected, never why. A request too large to keep on a
-card is answered by the host ("reject once", or "cancelled" when it has no such option) and
-reported, and the session goes on. The host keeps the answers of the current turn only, so a long
-session can ask as many decisions as it needs. The decision
-`antigravity-blocked-tools-hold-the-account`, not built yet, holds the task of an account whose
-`agy` does not start Alondra's tools on a card, and gives the account no more nodes, because its
-nodes could not deliver.
+A node's `agy` always runs in its own sandbox (`agy acp --sandbox`). The host never passes
+`--dangerously-skip-permissions`: on a real `agy` it lets a command the model marks `BypassSandbox`
+run outside the sandbox without asking anyone (decision `antigravity-nodes-run-in-agys-sandbox`).
+Alondra's default mode and `dontAsk` put `agy` in its `accept-edits` mode, and plan mode in its
+`plan` mode. With an account whose organization forces the sandbox, a sandboxed command can write
+only `/tmp`, so any command that writes the worktree leaves the sandbox.
+
+Before anything else, in every mode, the host refuses what a node may never do, with the same
+rules and the same list of cases as the Claude and Codex hosts: it answers "reject once", or
+"cancelled" when `agy` offers no such option, and puts no card in front of the user. It checks a
+command as a shell command, and the path of a call that reads or writes a file as that file; a
+check that fails lets the request go on as before. The veto sees only what `agy` asks about: a
+call `agy` runs without asking, and a file read outside `strict` permissions, never reaches it
+([settings](https://antigravity.google/docs/settings/)). An ACP permission answer carries no
+reason, so `agy` learns only that the call was rejected, never why.
+
+Then the host answers by itself what the sandbox already confines: a
+`run_command` whose `BypassSandbox` argument is `false`, a file tool whose every location is inside
+the working folder, and a call to one of Alondra's own tools, which `agy` makes through its tool
+`call_mcp_tool` naming the server `alondra`. It decides on those typed arguments, never on a
+command's text. Anything else leaves the sandbox: in the default mode it becomes a permission for
+the user, titled with `agy`'s tool and the summary it gives ("run_command: Open the pull request")
+and showing the command or the file, never the request's JSON; in `dontAsk` it is denied without a
+card. A command's card offers "allow once", "allow in this task" and "deny"; "allow in this task"
+follows the rule Claude nodes already follow: the same command asked again in the same task is
+answered by Alondra without a card, a different one such as another `git commit` message or a
+`git push` asks again, and nothing is ever written into `agy`'s settings.
+In plan mode every request is asked, Alondra's own tools included. The host answers with exactly
+one of `agy`'s own options, never an "always" one: "allow once" or "reject once" for a permission,
+the chosen option for a question `agy` asks with options of its own. A question the user denies,
+and any request an interrupt ends, is answered "cancelled". A request too large to keep on a card
+is answered by the host ("reject once", or "cancelled" when it has no such option) and reported,
+and the session goes on. The host keeps the answers of the current turn only, so a long session can
+ask as many decisions as it needs. The decision `antigravity-blocked-tools-hold-the-account`, not
+built yet, holds the task of an account whose `agy` does not start Alondra's tools on a card, and
+gives the account no more nodes, because its nodes could not deliver.
+
+The task's list follows the steps `agy` keeps with its `update_steps` tool, and the node's activity
+names `agy`'s tool with the summary `agy` gives for it.
 
 A signed-out account holds its task on the card "Sign in to Antigravity outside Alondra" and starts
 no other host until the user signs in and tries again.
@@ -118,7 +144,8 @@ no other host until the user signs in and tries again.
 ## What is measured and what is assumed
 <!-- section: antigravity.measured explains: antigravity.conformance -->
 
-The conformance transcripts and the fake `agy` the tests run are written by hand. These facts about
+The conformance transcripts and the fake `agy` the tests run are written by hand; beside them, the
+recordings of real `agy` sessions (with synthetic paths and ids) are played as they were. These facts about
 a real `agy` were measured: upstream errors from Google, including a refused key, arrive as the text
 of a turn that ends with `end_turn`, not as an error; `authenticate` with `gemini-api-key` accepts
 any key, and refuses with -32602 when no key reaches it; `authenticate` with `agent-platform`
@@ -129,24 +156,38 @@ the conversation across processes, is answered with the session's models, modes 
 options, as `session/new` is, and is refused with -32603 for a session `agy` does not hold; the
 `_meta` system prompt append reaches the model; `usage_update` reports the context used; a
 thinking level is kept across a change of model when the new model offers it; a change of model or thinking level `agy` offers is answered with the session's config options, and `session/close` with an empty result (measured on 1.5.27); each model is listed once per thinking level; the session modes
-are `default`, `accept-edits` and `plan`; `agy` ends when its input closes; and `initialize`
+are `default`, `accept-edits` and `plan` (still on 1.6.1, with no `auto`); `agy` ends when its input closes; measured on
+1.5.32 and 1.6.1: a permission is asked with `session/request_permission`, string ids, the tool
+call and the options "Allow" (`allow_once`, id `allow`) and "Deny" (`reject_once`, id `deny`), and
+the turn goes on once it is answered; a tool call carries `name`, `args` (the same as `rawInput`,
+with Go-style names such as `CommandLine`, `BypassSandbox`, `toolSummary`, `Path`, `Content`),
+`kind`, `title` (the command line for `run_command`, "File <path>" for a file tool, "MCP Tool
+<tool>" for `call_mcp_tool`) and `locations`; a tool call is first reported `in_progress`, then
+`pending` while its permission is asked, then `in_progress` and `completed` or `failed`; a command's
+output and exit code come in `rawOutput`, and a refused call's `rawOutput` is text; Alondra's tools
+are called through `call_mcp_tool`, a tool call of kind `execute`, with `ServerName`, `ToolName` and
+`Arguments`; the steps of a
+turn are kept with the tool `update_steps`; `usage_update` carries `_meta.antigravity.turnUsage`
+after each model call and a prompt whose model answered carries `usage`; a used-up quota answers
+with a message, `end_turn` and no usage, and the session's log on disk holds Google's
+`google.rpc.ErrorInfo` with `QUOTA_EXHAUSTED` and `quotaResetTimeStamp`; `--sandbox` makes a
+command's write outside the workspace fail, `--dangerously-skip-permissions` runs a command marked
+`BypassSandbox` with no request, and with an organization that forces the sandbox a sandboxed
+command writes only `/tmp`; and `initialize`
 answers as `agy` 1.5.17 did: protocol 1; loading, resuming, closing and listing sessions, and extra
 folders; images and embedded context in prompts; signing out; Antigravity's tier and system prompt
 append under `_meta`; the name `Antigravity ACP Server` with its version in `agentInfo.version`;
 and the sign-in methods `oauth-personal`, `oauth-business`, `gemini-api-key` and `agent-platform`.
-These are still assumptions that the fake encodes: an `auto` session mode, which 1.5.17 does not
-offer; `session/set_mode` accepted for an offered mode and refused with -32602 for another; a
-permission asked with `session/request_permission`, carrying the tool call and its options, the
-turn going on once it is answered, and the same request asked again with the same id; a tool
-call's `name` shaped `mcp_alondra_<tool>`, and its title that name; a permission asked for a call
-that reads or writes a file with its path in `rawInput`, under `Path` for `read_file`, `write_file`
-and `edit_file`, the names the [hooks documentation](https://antigravity.google/docs/hooks/) gives,
-and under `AbsolutePath` and `TargetFile` for the retired `view_file` and `write_to_file`, the
-path again in `args`, the `kind` `read` or `edit`, and a title made of the name and the path; a command's tool call named `run_command`, titled with
-its command line and of `kind` `execute`, reported `pending`, then `in_progress`, then `completed`
-with the output and exit code in `rawOutput`; a prompt ended `cancelled` once `agy` receives
+These are still assumptions that the fake encodes: `session/set_mode` refused with -32602 for a mode
+`agy` does not offer; the same request asked again with the same id; a command that stays inside
+`agy`'s sandbox (`BypassSandbox` false) run without asking and reported `in_progress`, then
+`completed` with its output and exit code; a call that reads or edits a
+file asked with its path under `Path` for `read_file` and `edit_file`, the names the
+[hooks documentation](https://antigravity.google/docs/hooks/) gives, and under `AbsolutePath` and
+`TargetFile` for the retired `view_file` and `write_to_file`; a prompt ended `cancelled` once `agy` receives
 `session/cancel`; a `usage_update` before an answer that does not end with `end_turn`, as before an
-`end_turn` one; errors with structured `data`, and the exact shape of a used-up quota;
+`end_turn` one; the answer to `session/prompt` carrying the tokens spent in `usage`, as
+`inputTokens`, `outputTokens`, `cachedReadTokens` and `totalTokens`; errors with structured `data`, and the exact shape of a used-up quota;
 `agent-platform` refused with -32602 when `GOOGLE_CLOUD_LOCATION` is missing (only its error text
 says so) and accepted once Application Default Credentials are found, without a browser; a resume
 of an account that is not signed in refused with -32000; a model or thinking level `agy` does not

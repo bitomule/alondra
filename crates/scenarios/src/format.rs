@@ -338,6 +338,9 @@ pub enum Step {
     ReadMessage { task: String },
     /// The node of `task` says it cleaned up after its task, as `cleanup_done` does.
     CleanupDone { task: String },
+    /// The node of `task` declares the work it runs after its pull request merges, as
+    /// `post_merge_work` does with `reason`; without it, the node says that work ended.
+    PostMergeWork { task: String, #[serde(default)] reason: Option<String> },
     /// The node of `task` ended and Alondra recorded it.
     NodeEnd { task: String },
     /// The daemon goes as a crash takes it and starts again over the same home: the SDK hosts
@@ -360,8 +363,9 @@ pub enum Step {
     /// Claude Code can no longer open any session of `task`, though its transcripts are still on
     /// disk: a host that resumes one ends before Claude says anything.
     SessionUnopenable { task: String },
-    /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`.
-    ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool },
+    /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`. With
+    /// `starts`, it does so only the next `starts` times and works from then on.
+    ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool, #[serde(default)] starts: Option<u32> },
     /// Alondra refuses to launch every host of `task`, in any session, for its startup data, as one
     /// over the host's limit is, as long as `refused`.
     LaunchRefused { task: String, #[serde(default = "yes")] refused: bool },
@@ -373,6 +377,12 @@ pub enum Step {
     /// records it. With `branch`, git forgets the record and the task's branch is deleted too. With
     /// `leaves`, a program that was still writing then makes the folder again with only that file.
     DeleteWorktree { task: String, #[serde(default)] branch: bool, #[serde(default)] leaves: Option<String> },
+    /// Another program adds the linked worktree `name` to the repository of the worktree of `task`,
+    /// in its `.claude/worktrees`, on a new branch at `main`, as a release does: no task records it.
+    UnrecordedWorktree { task: String, name: String },
+    /// Another program locks the worktree of `task` in git, as a release does with its own; with
+    /// `locked = false`, it takes that lock off.
+    LockWorktree { task: String, #[serde(default = "Expect::shown")] locked: bool },
     /// The user presses the option `option` of the card the daemon shows for `task` whose id starts
     /// with `card`, as the app does it from the view.
     Answer { card: String, option: String, #[serde(default)] text: Option<String> },
@@ -394,10 +404,11 @@ pub enum Step {
     WriteHome { #[serde(rename = "file")] files: Vec<HomeFile> },
     /// The worktree Alondra makes for `task`: a linked worktree of a new repository, in its
     /// `.claude/worktrees`, holding `files`, and `outside_link`, a link to a folder outside it.
-    /// With `from`, the node of `task` enters the worktree of that other task instead.
+    /// With `from`, the node of `task` enters the worktree of that other task instead. With
+    /// `beside`, the worktree is another one of that task's repository, from its `main` there.
     /// With `base`, those files are committed on the repository's `main` before the worktree
     /// branches from it.
-    Worktree { task: String, #[serde(default)] files: Vec<String>, #[serde(default)] outside_link: Option<String>, #[serde(default)] from: Option<String>,
+    Worktree { task: String, #[serde(default)] files: Vec<String>, #[serde(default)] outside_link: Option<String>, #[serde(default)] from: Option<String>, #[serde(default)] beside: Option<String>,
         #[serde(default)] base: Vec<HomeFile>,
         /// `main` also holds the ledger entries the spec engine owes for `base`, as a validated
         /// `main` does.
@@ -481,6 +492,13 @@ pub enum MainLedger {
     Own,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ChecksState {
+    Running,
+    Finished,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GithubChange {
@@ -512,6 +530,9 @@ pub enum GithubChange {
     Conflict { number: u64 },
     /// The PR's conflicts are resolved: nothing the base requires is missing.
     Resolve { number: u64 },
+    /// The checks of the PR's last commit run or finished, with `failed` those that failed and
+    /// `required` those its base requires.
+    Checks { number: u64, run: ChecksState, #[serde(default)] failed: Vec<String>, #[serde(default)] required: Vec<String> },
     /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, a duration.
     RateLimit { lasts: String },
     /// GitHub refuses GraphQL for `lasts`, a duration, and answers REST.
@@ -558,6 +579,8 @@ pub enum Expect {
     PrOwner { pr: u64, task: String },
     /// `task` holds `records` open records of pull request `pr`.
     OpenRecords { pr: u64, task: String, records: usize },
+    /// Alondra recorded no update of pull request `pr`'s branch with its base.
+    NoBranchUpdate { pr: u64 },
     /// Each start-problem decision pass reads at most this many times the card population.
     StartProblemReads { max_passes: u64 },
     /// Building the committed read index scans card history at most this many times.
@@ -589,9 +612,12 @@ pub enum Expect {
     /// What the daemon answered the permission `request` of the node of `task`: `allow`, `deny`,
     /// or `none` while it waits on the user's card.
     Answered { task: String, request: String, answer: String },
-    /// The file `path` of the worktree of `task` holds `text`, or, without `text`, does not exist.
     /// The folder of the worktree of `task` is gone from disk.
     WorktreeRemoved { task: String },
+    /// The worktree `name` no task recorded is still on disk, and the home lists it for
+    /// `alondra doctor`.
+    UnrecordedWorktreeKept { name: String },
+    /// The file `path` of the worktree of `task` holds `text`, or, without `text`, does not exist.
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
     /// The worktree of `task` has the local branch `branch` checked out. With `at`, that branch is
     /// at the commit the ref `at` names in the worktree's repository.

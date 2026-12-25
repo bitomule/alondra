@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "warning",
             "kind": "diagnosis",
@@ -43,13 +49,13 @@
             "key": "card:host-lost-t2-<revision>",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Write the release notes",
+          "need": "It does not start even in a new session",
           "state": {
             "text": "Blocks Write the release notes",
             "tone": "warning"
           },
-          "subtitle": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
+          "subtitle": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it.",
           "timestamps": [
             {
               "at": "2026-11-15T09:02:16.000+00:00",
@@ -57,10 +63,9 @@
               "role": "created"
             }
           ],
-          "title": "“Write the release notes” stopped: its host does not start even in a new session",
-          "title_is_separate": true,
+          "title": "It does not start even in a new session",
           "type": "card",
-          "why": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either."
+          "why": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it."
         },
         {
           "content_row": {
@@ -101,7 +106,7 @@
             "text": "Ready to merge",
             "tone": "success"
           },
-          "subtitle": "Working on your message from 09:00",
+          "subtitle": "Working on your message from 09:01",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:10.000+00:00",
@@ -112,7 +117,7 @@
           "title": "Review the result",
           "title_is_separate": true,
           "type": "card",
-          "why": "Working on your message from 09:00"
+          "why": "Working on your message from 09:01"
         },
         {
           "content_row": {
@@ -171,6 +176,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "The task goes on there, keeping what it has done",
               "enabled": true,
               "id": "ans:host-lost-t2-<revision>@<revision>",
               "input": {
@@ -187,6 +193,7 @@
             },
             {
               "attachments": false,
+              "description": "The task ends and its execution is closed",
               "enabled": true,
               "id": "ans:host-lost-t2-<revision>@<revision>",
               "input": {
@@ -200,6 +207,12 @@
               "role": "neutral",
               "stamp": "Answered",
               "style": "secondary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "content_row": {
@@ -234,8 +247,8 @@
             "key": "card:host-lost-t2-<revision>",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Write the release notes",
+          "need": "It does not start even in a new session",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -258,7 +271,7 @@
             "text": "Blocks Write the release notes",
             "tone": "warning"
           },
-          "subtitle": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
+          "subtitle": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it.",
           "timestamps": [
             {
               "at": "2026-11-15T09:02:16.000+00:00",
@@ -266,10 +279,9 @@
               "role": "created"
             }
           ],
-          "title": "“Write the release notes” stopped: its host does not start even in a new session",
-          "title_is_separate": true,
+          "title": "It does not start even in a new session",
           "type": "card",
-          "why": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either."
+          "why": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it."
         }
       ]
     }
@@ -278,6 +290,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

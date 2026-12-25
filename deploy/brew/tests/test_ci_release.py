@@ -543,7 +543,27 @@ class CiReleaseTests(Job):
         self.assertIsNone(timings.seconds['upload'])
 
 
-class LocalReleaseTests(Job):
+class Beta:
+    """What deploy/apple/beta.py answers a release, and what the tap held when it was asked."""
+
+    def __init__(self, tap, answer='Beta 0.3.0 (72) is on TestFlight for iPhone and Mac'):
+        self.tap, self.answer = tap, answer
+        self.asked = []
+        self.read_notes = local.apple_beta().read_notes
+
+    def publish(self, notes):
+        self.asked.append({'notes': notes, 'public': self.tap.draft(TAG)['draft'] is False,
+                           'formula': base64.b64decode(self.tap.formula['content']).decode() if self.tap.formula else ''})
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+class MacRelease(Job):
+    def setUp(self):
+        super().setUp()
+        self.beta = Beta(self.world.tap)
+
     def local_release(self, *arguments):
         os.environ['GITHUB_ACTIONS'] = 'false'
         os.environ['ALONDRA_RELEASE_DIR'] = str(self.root / 'local-release')
@@ -553,9 +573,15 @@ class LocalReleaseTests(Job):
         for item in self.environment_patches:
             item.start()
             self.addCleanup(item.stop)
-        with patch.object(sys, 'argv', ['local-release.py', '0.4.0', *arguments]), contextlib.redirect_stdout(io.StringIO()):
-            local.main()
+        said = io.StringIO()
+        with patch.object(sys, 'argv', ['local-release.py', '0.4.0', *arguments]), contextlib.redirect_stdout(said), \
+             patch.object(local, 'apple_beta', return_value=self.beta):
+            self.exit = local.main()
+        self.said = said.getvalue()
         return self.root / 'local-release'
+
+
+class LocalReleaseTests(MacRelease):
 
     # spec: ci/release-from-ci/local-without-key-signs-only [unit]
     def test_a_local_release_without_an_api_key_signs_and_does_not_notarize(self):
@@ -600,6 +626,79 @@ class LocalReleaseTests(Job):
         self.assertEqual(refusal.exception.code, 2)
         self.assertIn('unrecognized arguments: --from-draft', said.getvalue())
         self.assertEqual(self.world.calls, [])
+
+
+class BetaOfTheReleaseTests(MacRelease):
+    def complete(self):
+        return self.world.tap.draft(TAG)['draft'] is False and \
+            'version "0.4.0"' in base64.b64decode(self.world.tap.formula['content']).decode()
+
+    # spec: apple-beta/with-each-release/published-after-the-release [unit]
+    def test_the_beta_is_asked_for_once_the_release_is_public_and_the_formula_names_it(self):
+        self.local_release()
+        [asked] = self.beta.asked
+        self.assertTrue(asked['public'])
+        self.assertIn('version "0.4.0"', asked['formula'])
+        self.assertEqual(self.exit, 0)
+        self.assertIn('Beta 0.3.0 (72)', self.said.splitlines()[-1])
+
+    # spec: apple-beta/with-each-release/nothing-changed [unit]
+    def test_without_changes_in_the_apps_the_release_ends_well_and_says_it(self):
+        self.beta.answer = 'The apps have not changed since beta 0.3.0 (71)'
+        self.local_release()
+        self.assertEqual((self.exit, self.said.splitlines()[-1]), (0, self.beta.answer))
+
+    # spec: apple-beta/with-each-release/only-a-complete-release [unit]
+    def test_a_prepared_or_failed_release_asks_for_no_beta(self):
+        self.local_release('--prepare')
+        self.assertEqual((self.exit, self.beta.asked), (0, []))
+        self.world.cut_at = lambda method, endpoint: method == 'PUT' or 'contents/Formula' in endpoint and method != 'GET'
+        with self.assertRaises(programs.Cut):
+            self.local_release()
+        self.assertIsNone(self.world.tap.formula)
+        self.assertEqual(self.beta.asked, [])
+
+    # spec: apple-beta/with-each-release/notes-from-the-releaser [unit]
+    def test_the_notes_given_to_the_release_reach_the_beta(self):
+        notes = self.root / 'notes'
+        notes.write_text('[en-US]\n- Faster inbox\n')
+        self.local_release('--beta-notes', str(notes))
+        self.assertEqual(self.beta.asked[0]['notes'], notes.read_text())
+
+    # spec: apple-beta/with-each-release/notes-from-the-releaser [unit]
+    def test_unusable_notes_stop_the_release_before_it_runs_anything(self):
+        empty = self.root / 'empty'
+        empty.write_text('[en-US]\n')
+        for path in (empty, self.root / 'nowhere'):
+            with self.assertRaisesRegex(RuntimeError, path.name):
+                self.local_release('--beta-notes', str(path))
+        self.assertEqual(self.world.calls, [])
+
+    # spec: apple-beta/with-each-release/failed-beta-keeps-the-release [unit]
+    def test_a_beta_that_fails_leaves_the_release_complete_and_says_so(self):
+        for reason in ('the build failed', 'the Mac app did not reach its groups'):
+            with self.subTest(reason):
+                self.world.tap.__init__()
+                self.world.tags.clear()
+                self.beta.answer = RuntimeError(reason)
+                self.fails_with(reason)
+
+    # spec: apple-beta/with-each-release/failed-beta-keeps-the-release [unit]
+    def test_the_real_beta_without_app_store_connect_leaves_the_release_complete(self):
+        self.beta = local.apple_beta()
+        self.beta.LOCK = self.root / 'beta.lock'
+        with patch.object(self.beta, 'clone_of_main', lambda: contextlib.nullcontext(self.root)):
+            self.fails_with('App Store Connect could not be read')
+
+    def fails_with(self, reason):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            self.local_release()
+        self.assertTrue(self.complete())
+        self.assertEqual(self.exit, 3)
+        self.assertEqual(errors.getvalue().splitlines()[-1],
+                         f'Alondra 0.4.0 is published, but its TestFlight beta is not: {reason}. Retry with: make beta')
+        self.assertEqual(self.world.notifications[-1], reason)
 
 
 class WorkflowTests(unittest.TestCase):

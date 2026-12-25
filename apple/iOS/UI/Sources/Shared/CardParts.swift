@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -19,7 +20,7 @@ extension View {
     /// A bar button as Liquid Glass: tinted and prominent to advance or to risk, plain glass otherwise.
     @ViewBuilder func glassRole(_ role: ActionRole) -> some View {
         if let fill = role.fill {
-            buttonStyle(.glassProminent).tint(fill)
+            buttonStyle(.glassProminent).mutedTintWhileSaved(fill)
         } else {
             buttonStyle(.glass)
         }

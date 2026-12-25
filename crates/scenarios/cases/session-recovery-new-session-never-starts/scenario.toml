@@ -1,9 +1,9 @@
-# spec: session-recovery/never-starts/new-session-never-starts-card [unit]
-# spec: session-recovery/never-starts/card-move-option-moves [unit]
+# spec: session-recovery/never-starts/new-session-never-starts-cannot-start [unit]
+# spec: session-recovery/never-starts/cannot-start-tries-again [unit]
 # spec: session-recovery/refused-launch/refused-launch-goes-anew [unit]
 # spec: session-recovery/refused-launch/refused-new-session-card [unit]
 # spec: session-recovery/refused-launch/refused-card-move-option-moves [unit]
-name = "a task whose session Claude never starts in, nor in the new session that replaced it, stops on one card that offers to move it to the other account or cancel it and never to try again, and moving it starts it there; a task whose host Alondra refuses to launch for its startup data goes on alone in a new session, and when that one is refused too it stops on such a card, which names the refusal, and moving it starts it there"
+name = "a task whose session Claude never starts in, nor in the new session that replaced it, reads that it cannot start with no card for the user, and what the user writes once Claude works again starts it; a task whose host Alondra refuses to launch for its startup data goes on alone in a new session, and when that one is refused too it stops on one card, which names the refusal and never offers to try again, and moving it to the other account starts it there"
 max_virtual = "3h"
 
 [world]
@@ -66,30 +66,25 @@ max = "1h"
 
 [[step]]
 do = "checkpoint"
-name = "stopped-on-one-card"
+name = "cannot-start"
 screens = ["home", "task:t1"]
 pushes = true
 
 [[step.expect]]
 check = "view_shows"
 screen = "task:t1"
-text = "Claude does not start even in a new session"
+text = "Cannot start · Alondra is looking into it"
 
 [[step.expect]]
 check = "view_shows"
-screen = "task:t1"
-text = "Try again"
+screen = "home"
+text = "host-lost-t1"
 present = false
-
-[[step.expect]]
-check = "view_shows"
-screen = "task:t1"
-text = "Move to"
 
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 9
+started = 7
 running = 0
 sessions = 2
 
@@ -99,9 +94,9 @@ task = "t1"
 broken = false
 
 [[step]]
-do = "answer"
-card = "host-lost-t1"
-option = "move_to:claude/personal"
+do = "tell"
+task = "t1"
+text = "Go on, please"
 
 [[step]]
 do = "rest"
@@ -109,22 +104,32 @@ max = "30m"
 
 [[step]]
 do = "checkpoint"
-name = "moved-to-the-other-account"
+name = "started-by-the-message"
 screens = ["home", "task:t1"]
 pushes = true
 
 [[step.expect]]
 check = "view_shows"
 screen = "task:t1"
-text = "Claude does not start even in a new session"
+text = "Cannot start"
 present = false
 
 [[step.expect]]
 check = "hosts"
 task = "t1"
+started = 8
 running = 1
-sessions = 3
-last_account = "personal"
+sessions = 2
+
+[[step.expect]]
+check = "node_told"
+text = "Go on, please"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "Alondra task context (this session continues the previous one of this task)"
+times = 1
 
 [[step]]
 do = "request"
@@ -174,7 +179,7 @@ pushes = true
 [[step.expect]]
 check = "view_shows"
 screen = "task:t2"
-text = "its host does not start even in a new session"
+text = "It does not start even in a new session"
 
 [[step.expect]]
 check = "view_shows"
@@ -216,7 +221,7 @@ pushes = true
 [[step.expect]]
 check = "view_shows"
 screen = "task:t2"
-text = "its host does not start even in a new session"
+text = "It does not start even in a new session"
 present = false
 
 [[step.expect]]

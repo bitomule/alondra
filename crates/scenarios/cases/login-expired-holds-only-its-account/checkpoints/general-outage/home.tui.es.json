@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -31,14 +37,14 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "claude-outage-t1-43",
+          "id": "claude-outage-t1-50",
           "kind": "problem",
           "link": {
-            "key": "card:claude-outage-t1-43",
+            "key": "card:claude-outage-t1-50",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "meta": "Add the CSV export",
+          "need": "La API de Claude falla: esperan 2 tareas",
           "state": {
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
@@ -52,7 +58,6 @@
             }
           ],
           "title": "La API de Claude falla: esperan 2 tareas",
-          "title_is_separate": true,
           "type": "card",
           "why": "Claude dice: «API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}». Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."
         }
@@ -67,8 +72,9 @@
           "actions": [
             {
               "attachments": false,
+              "description": "Una de las tareas que esperan lo intenta ahora; cuando Claude le responda, siguen las demás",
               "enabled": true,
-              "id": "ans:claude-outage-t1-43@<revision>",
+              "id": "ans:claude-outage-t1-50@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -80,6 +86,12 @@
               "role": "advance",
               "stamp": "Respondida",
               "style": "primary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "context": [
@@ -102,14 +114,14 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "claude-outage-t1-43",
+          "id": "claude-outage-t1-50",
           "kind": "problem",
           "link": {
-            "key": "card:claude-outage-t1-43",
+            "key": "card:claude-outage-t1-50",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "meta": "Add the CSV export",
+          "need": "La API de Claude falla: esperan 2 tareas",
           "state": {
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
@@ -123,7 +135,6 @@
             }
           ],
           "title": "La API de Claude falla: esperan 2 tareas",
-          "title_is_separate": true,
           "type": "card",
           "why": "Claude dice: «API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}». Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."
         }
@@ -134,6 +145,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

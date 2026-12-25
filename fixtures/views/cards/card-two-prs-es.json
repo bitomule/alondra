@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:github.com/bitomule/alondra#17",
   "client": "ios",
-  "version": "v0f9f7378f82919e3",
+  "version": "v50fd96bd5c20034f",
   "cursor": "cursor-1",
   "title": "Review the result · alondra#17",
   "status": {
@@ -132,7 +132,7 @@
           "actions": [
             {
               "id": "merge:github.com/bitomule/alondra#17@8~11111111-final",
-              "label": "Squash and merge",
+              "label": "Squash y merge",
               "style": "primary",
               "role": "advance",
               "option_id": "squash",

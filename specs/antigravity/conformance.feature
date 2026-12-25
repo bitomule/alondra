@@ -5,7 +5,8 @@ Feature: Antigravity holds to the providers' conformance suite
   transcripts, one per behaviour, played through the provider's own reading
   of its host's messages inside a real store, and compared with the neutral
   facts every provider must produce. The Antigravity transcripts are written
-  from the Agent Client Protocol, not recorded from a real agy. The binding
+  from the Agent Client Protocol; beside them, recordings of a real agy, with
+  synthetic paths and ids, are played through the same reading. The binding
   declares what ACP offers: offering input, interrupting, force stopping,
   resuming after a restart, setting the model, setting the permission mode,
   decisions and superseding a plan; no background work, compaction, MCP
@@ -88,8 +89,17 @@ Feature: Antigravity holds to the providers' conformance suite
     And a fault a test injects on purpose to exercise Alondra's own defences, such as agy ignoring SIGTERM, never answering a cancel, never replying to a method or exiting in the middle of a call, is not a claim about agy: the fake marks it where it makes it as an injected fault, not as an assumption, and makes it only when a test turns it on
 
   @id:usage-limit-reset-is-a-divergence @unit
-  Scenario: A used-up quota ends the turn completed, as Antigravity's known divergence
+  Scenario: A used-up quota ends the turn as a rate limit with its reset, as Antigravity's known divergence
     Given the transcript "usage-limit-reset"
     When it is played
-    Then the facts are "Available", "InputHeld(input-1)", "TurnStarted(T1, input-1)", "ModelAnswered", "TurnEnded(T1, Completed, reusable)" and "Reconciled(idle, live=[])"
-    And this is the known divergence of Antigravity for "usage-limit-reset": agy reports a used-up quota as an agent message and ends the prompt "end_turn", and ACP carries no usage window, so the account's windows come from the usage reading
+    Then the facts are "Available", "InputHeld(input-1)", "TurnStarted(T1, input-1)", "ModelAnswered", "TurnEnded(T1, ApiFailed(rate_limit, status=429, resets=1790202000), reusable)" and "Reconciled(idle, live=[])"
+    And this is the known divergence of Antigravity for "usage-limit-reset": agy says the quota ran out as an agent message, and ACP carries no usage window, so no "Usage" fact is reported; the reset comes from the session's log
+
+  @id:real-agy-recordings @unit
+  Scenario: Recordings of a real agy are read without a failure
+    Given recordings of real agy sessions, each naming the agy version it was recorded from, with synthetic paths and ids, holding together: "agent_thought_chunk", "agent_message_chunk", a "run_command" tool call reported "in_progress", then "pending" while agy asks permission, then "in_progress" and "completed" with exit code 1, a "write_file" call denied and reported "failed" with its output as text, a "call_mcp_tool" call to the server "alondra", an "update_steps" call, a "usage_update" carrying "_meta.antigravity.turnUsage", a "session_info_update", a "current_mode_update", a "config_option_update", an "available_commands_update", a prompt answered with "usage", and a turn the quota cut
+    When each is played
+    Then no recording fails to be read
+    And the command's output is kept as its tool's result with exit code 1, and the denied call keeps none
+    And "usage_update", "session_info_update", "current_mode_update", "config_option_update" and "available_commands_update" open no turn
+    And the turn the quota cut ends "ApiFailed(rate_limit, status=429, resets=<its quotaResetTimeStamp>)" and every other turn ends "Completed"

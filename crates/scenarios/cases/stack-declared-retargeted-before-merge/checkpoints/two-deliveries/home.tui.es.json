@@ -7,7 +7,7 @@
   "sections": [
     {
       "collapsed": false,
-      "count": 1,
+      "count": 2,
       "id": "waiting",
       "items": [
         {
@@ -59,6 +59,56 @@
           "title": "Review the result",
           "title_is_separate": true,
           "type": "card"
+        },
+        {
+          "content_row": {
+            "icon": "notice",
+            "kind": "report",
+            "label": "Informe",
+            "summary": "1 punto"
+          },
+          "context": [
+            {
+              "icon": "task",
+              "link": {
+                "key": "task:t2",
+                "kind": "view"
+              },
+              "state": {
+                "text": "Trabajando",
+                "tone": "accent"
+              },
+              "text": "Add the PDF export"
+            }
+          ],
+          "detail": "reference",
+          "eyebrow": {
+            "text": "Revisar · PR #8",
+            "tone": "accent"
+          },
+          "icon": "pull_request",
+          "id": "d2",
+          "kind": "review",
+          "link": {
+            "key": "card:d2",
+            "kind": "view"
+          },
+          "meta": "Add the PDF export",
+          "need": "Revisa el resultado",
+          "state": {
+            "text": "Listo para merge",
+            "tone": "success"
+          },
+          "timestamps": [
+            {
+              "at": "2026-11-15T09:00:10.000+00:00",
+              "format": "relative",
+              "role": "created"
+            }
+          ],
+          "title": "Review the result",
+          "title_is_separate": true,
+          "type": "card"
         }
       ],
       "title": "Te espera"
@@ -77,7 +127,7 @@
                 "kind": "none"
               },
               "key": "1",
-              "label": "Squash and merge",
+              "label": "Squash y merge",
               "option_id": "squash",
               "presentation": "button",
               "resolves_card": true,
@@ -207,6 +257,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -218,12 +269,12 @@
     }
   },
   "status": {
-    "badge": 1,
+    "badge": 2,
     "counts": [
       {
         "id": "inbox",
         "label": "Bandeja",
-        "value": 1
+        "value": 2
       },
       {
         "id": "tasks",
@@ -292,10 +343,10 @@
       "text": "inactivo",
       "tone": "neutral"
     },
-    "summary": "1 por leer · 0 tareas trabajando",
+    "summary": "2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
-        "count": 1,
+        "count": 2,
         "id": "to_read",
         "one": "{count} por leer",
         "other": "{count} por leer"

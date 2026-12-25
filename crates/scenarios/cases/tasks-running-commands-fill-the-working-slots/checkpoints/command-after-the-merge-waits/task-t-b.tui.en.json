@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "State",
               "tone": "success",
-              "value": "Delivered · Cleaning up before closing"
+              "value": "Delivered · 1st of 1 · Cleaning up before closing"
             },
             {
               "kind": "request",
@@ -300,6 +300,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

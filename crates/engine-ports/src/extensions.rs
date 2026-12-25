@@ -183,6 +183,9 @@ mod tests {
         fn metrics_inputs(&self, _: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs> {
             unreachable!("no extension here reads metrics")
         }
+        fn fix_estimates(&self) -> anyhow::Result<usize> {
+            unreachable!("no extension here prices tasks")
+        }
         fn execute_bearer_answered(
             &self,
             _: &str,

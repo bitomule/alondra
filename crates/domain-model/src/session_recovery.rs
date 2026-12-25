@@ -108,6 +108,8 @@ pub struct LaunchFacts {
     pub transcript_found: bool,
     /// The cause of a new session asked for in place of this session and cancelled before it started.
     pub cancelled: Option<FreshSessionCause>,
+    /// The hosts that resumed this session failed in a row, and a new one is due.
+    pub never_started: bool,
 }
 
 impl LaunchFacts {
@@ -120,6 +122,9 @@ impl LaunchFacts {
         }
         if self.has_session && !self.transcript_found {
             return LaunchDecision::Fresh(FreshSessionCause::TranscriptDeleted);
+        }
+        if self.has_session && self.never_started {
+            return LaunchDecision::Fresh(FreshSessionCause::ResumedSessionNeverStarted);
         }
         LaunchDecision::Resume
     }
@@ -138,11 +143,10 @@ pub enum HostLostCause {
     /// Alondra refused to launch the host of the new session too, for `cause`, as it refused the
     /// host of the session that new one replaced.
     LaunchRefusedAnew { cause: RefusedLaunchCause },
+    /// The account no longer offers the model or effort of the task, so no new session can be
+    /// prepared until its catalog, the task's account or its model changes.
+    ModelUnavailable,
 }
-
-/// Hosts in a row that end before Claude says anything, in each of the two sessions a task is tried
-/// in, before the task goes on in a new session and, in that one, before its card.
-pub const SILENT_HOSTS_IN_A_ROW: usize = 4;
 
 /// The option of the card of a session that never starts that moves the task to the account the
 /// rest of the id names.

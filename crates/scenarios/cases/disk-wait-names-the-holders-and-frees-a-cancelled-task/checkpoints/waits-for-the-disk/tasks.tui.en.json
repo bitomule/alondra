@@ -244,7 +244,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Queued · waits for room on the disk · Disk · 19.5 GB free of 21.0 GB needed · reserved by “Write the release notes” 4.0 GB, “Add the changelog” 4.0 GB and “Translate the guide” 4.0 GB · Write the release notes",
+              "subtitle": "Queued · waits for room on the disk · 1st of 1 · Disk · 19.5 GB free of 21.0 GB needed · reserved by “Write the release notes” 4.0 GB, “Add the changelog” 4.0 GB and “Translate the guide” 4.0 GB · Write the release notes",
               "title": "Cancel the stale task"
             }
           ],
@@ -281,6 +281,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

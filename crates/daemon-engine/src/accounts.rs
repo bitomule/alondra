@@ -509,8 +509,13 @@ pub fn refresh_models(domain: &dyn Runtime, home: &Path, key: &AccountKey) -> Re
 }
 
 fn refresh_models_current(domain: &dyn Runtime, home: &Path, key: &AccountKey) -> Result<(), crate::domain_store::StoreError> {
+    let version = (key.provider == Provider::Claude).then(|| crate::model_reads::claude_version(domain, home)).flatten();
     let (fence, catalog) = read_models(domain, home, key).map_err(|why| crate::domain_store::StoreError::Storage(anyhow::anyhow!(why)))?;
-    publish_current_probe(domain, home, fence, vec![Command::RecordModelCatalog { catalog }])
+    publish_current_probe(domain, home, fence, vec![Command::RecordModelCatalog { catalog }])?;
+    if let Some(version) = version {
+        crate::model_reads::record(home, &key.account, &version);
+    }
+    Ok(())
 }
 
 fn read_models(domain: &dyn Runtime, home: &Path, key: &AccountKey) -> Result<(ProbeFence, alondra_core::model_selection::AccountModelCatalog), String> {
@@ -627,11 +632,15 @@ pub fn check_current(domain: &dyn Runtime, home: &Path) -> alondra_engine_ports:
                 domain.gate().poke();
                 if config.is_connected(Provider::Antigravity) { domain.live().account_check.notify_one(); }
             }
+            let claude_signed_in = domain.read().state().accounts.iter().any(|account| account.provider == Provider::Claude && account.state == AccountState::SignedIn);
+            let version = claude_signed_in.then(|| crate::model_reads::claude_version(domain, home)).flatten();
+            let read_with = crate::model_reads::read_with(home);
             let refresh: Vec<_> = domain.read().state().accounts.iter().filter(|account| account.provider == Provider::Claude && account.state == AccountState::SignedIn)
                 .filter(|account| {
                     let key = AccountKey::new(account.provider, account.id.clone());
                     prior_generations.iter().find(|(prior, _)| prior == &key).is_none_or(|(_, generation)| *generation != account.sign_ins)
                         || !domain.read().state().model_catalogs.iter().any(|catalog| catalog.account == key)
+                        || version.as_ref().is_some_and(|version| read_with.get(&account.id) != Some(version))
                 }).map(|account| AccountKey::new(account.provider, account.id.clone())).collect();
             for key in refresh {
                 if let Err(why) = refresh_models_current(domain, home, &key) {

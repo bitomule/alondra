@@ -6,12 +6,12 @@ load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
 
-CORE_DEPS = all_crate_deps(normal = True) + ["//crates/foundation:foundation", "//crates/domain:domain"]
+CORE_DEPS = all_crate_deps(normal = True) + ["//crates/foundation:foundation", "//crates/domain:domain", "//crates/process-group:process_group"]
 
 domain_crate(
     name = "alondra_core",
     srcs = production_sources(test_only = ["src/recorded.rs", "src/model_decider/properties.rs"]),
-    compile_data = ["src/model_sheets.toml"],
+    compile_data = ["src/model_sheets.toml", "//catalog:models.toml", "//catalog:shipped-prices.json"],
     crate_name = "alondra_core",
     version = "0.1.0",
     test_visibility = ["//crates/engine-doubles:__pkg__", "//crates/machine-model:__pkg__"],
@@ -25,7 +25,7 @@ low_opt_rust_test(
     env = {"TEST_EXECS": "/bin/sh /usr/bin/git /usr/bin/true tmpdir"},
     timeout = "moderate",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
-    compile_data = glob(["fixtures/*.jsonl", "fixtures/*.json"]) + ["src/model_sheets.toml"],
+    compile_data = glob(["fixtures/*.jsonl", "fixtures/*.json"]) + ["src/model_sheets.toml", "//catalog:models.toml", "//catalog:shipped-prices.json"],
     crate_name = "alondra_core",
     crate_root = "src/lib.rs",
     deps = CORE_DEPS + all_crate_deps(normal_dev = True),
@@ -47,13 +47,6 @@ rust_inputs_test(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
-# An input of the component account-usage, for the test that validates the repository's specs.
-filegroup(
-    name = "account_usage_inputs",
-    srcs = ["src/model_selection.rs", "src/usage.rs"],
-    visibility = ["//:__pkg__"],
-)
-
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them.
 filegroup(
@@ -62,26 +55,5 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/cli-report:__pkg__"],
 )
 
-# What the component sdd-record owns, reads and tests here, for the test that validates the repository's specs.
-filegroup(
-    name = "sdd_record_files",
-    srcs = [
-        "src/model_selection.rs",
-        "src/options.rs",
-        "src/metrics/sdd.rs",
-        "src/metrics/sdd_tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()
 
-# What the component disk-gate reads here, for the test that validates the repository's specs.
-filegroup(
-    name = "disk_gate_files",
-    srcs = [
-        "src/machine_incident.rs",
-        "src/model.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)

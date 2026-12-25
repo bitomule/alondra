@@ -8,7 +8,7 @@ use alondra_domain_model::Refusal;
 use alondra_views::Lang as ViewLang;
 use ratatui::style::{Color, Modifier};
 
-const WIDTH: u16 = 120;
+pub(super) const WIDTH: u16 = 120;
 const HEIGHT: u16 = 34;
 /// Rows enough for a delivery of twenty-six scenarios down to its last line.
 const TALL: u16 = 62;
@@ -16,7 +16,7 @@ const CARD: &str = "hf-weekly-2026-09-30";
 
 /// The card's own words as the server writes them in Spanish (`views/card.rs`).
 const SPANISH: [(&str, &str); 7] = [
-    ("Squash and merge", "Squash and merge"),
+    ("Squash and merge", "Squash y merge"),
     ("Merge with a merge commit", "Hacer merge con merge commit"),
     ("Merging…", "Haciendo merge…"),
     ("Request changes", "Pedir cambios"),
@@ -25,15 +25,37 @@ const SPANISH: [(&str, &str); 7] = [
     ("Reply", "Responder"),
 ];
 
+/// What the server writes in the home view the stack captures stand behind, as it writes it in Spanish.
+const SPANISH_HOME: [(&str, &str); 14] = [
+    ("2 questions · 3 to read · 0 tasks working", "2 preguntas · 3 por leer · 0 tareas trabajando"),
+    ("Checks running", "Comprobaciones en curso"),
+    ("Disk available", "Disco disponible"),
+    ("Inbox", "Bandeja"),
+    ("Memory", "Memoria"),
+    ("To read", "Por leer"),
+    ("Waiting for You", "Esperando por ti"),
+    ("Tasks", "Tareas"),
+    ("working", "trabajando"),
+    ("waiting for you", "esperando por ti"),
+    ("idle", "inactivo"),
+    ("{count} task working", "{count} tarea trabajando"),
+    ("{count} tasks working", "{count} tareas trabajando"),
+    ("{count} to read", "{count} por leer"),
+];
+
 fn in_spanish(value: &mut serde_json::Value) {
+    translate(value, &SPANISH);
+}
+
+fn translate(value: &mut serde_json::Value, words: &[(&str, &str)]) {
     match value {
         serde_json::Value::String(text) => {
-            if let Some((_, spanish)) = SPANISH.iter().find(|(english, _)| english == text) {
+            if let Some((_, spanish)) = words.iter().find(|(english, _)| english == text) {
                 *text = (*spanish).to_owned();
             }
         }
-        serde_json::Value::Array(items) => items.iter_mut().for_each(in_spanish),
-        serde_json::Value::Object(map) => map.values_mut().for_each(in_spanish),
+        serde_json::Value::Array(items) => items.iter_mut().for_each(|item| translate(item, words)),
+        serde_json::Value::Object(map) => map.values_mut().for_each(|item| translate(item, words)),
         _ => {}
     }
 }
@@ -249,6 +271,26 @@ fn tui_shots() {
             std::fs::write(out.join(format!("{shot}-{name}.html")), page(&mut app)).unwrap();
             std::fs::write(out.join(format!("{shot}-light-{name}.html")), light_page(&mut app)).unwrap();
         }
+        if es {
+            for number in 1..=3 {
+                let mut app = app_with_the_pr_card(lang);
+                let mut home = view_fixture("home-tui.json");
+                translate(&mut home, &SPANISH_HOME);
+                app.on_msg(Msg::home(Ok(serde_json::from_value(home).unwrap())));
+                app.reconcile();
+                app.sel = Some(Key(CARD.into()));
+                let mut card = view_fixture(&format!("card-stack-{number}-es-tui.json"));
+                card["key"] = format!("card:{CARD}").into();
+                app.on_msg(Msg::ViewCard { key: format!("card:{CARD}"), result: Ok(serde_json::from_value(card).unwrap()) });
+                std::fs::write(out.join(format!("30-stack-card-{number}-light-{name}.html")), light_page(&mut app)).unwrap();
+            }
+        }
+        let mut codex_cut = app_with_the_pr_card(lang);
+        let mut card = view_fixture(if es { "card-codex-cut-es-tui.json" } else { "card-codex-cut-tui.json" });
+        card["key"] = format!("card:{CARD}").into();
+        codex_cut.on_msg(Msg::ViewCard { key: format!("card:{CARD}"), result: Ok(serde_json::from_value(card).unwrap()) });
+        std::fs::write(out.join(format!("24-codex-cut-{name}.html")), page(&mut codex_cut)).unwrap();
+        std::fs::write(out.join(format!("24-codex-cut-light-{name}.html")), light_page(&mut codex_cut)).unwrap();
         let mut joined = answered(lang, Outcome::refused(&Refusal::PrSuperseded, view_lang));
         let mut not_checked = answered(lang, Outcome::refused(&Refusal::PrNotCheckedYet, view_lang));
         for (shot, app) in [("13-pr-uncheckable", &mut uncheckable), ("14-joined-copy-refused", &mut joined), ("15-not-checked-yet-refused", &mut not_checked)] {
@@ -350,8 +392,8 @@ fn task_in_stages(lang: crate::i18n::Lang) -> App {
     app
 }
 
-const DARK: (&str, &str) = ("#16181d", "#d7dae0");
-const LIGHT: (&str, &str) = ("#fafafa", "#24292e");
+pub(super) const DARK: (&str, &str) = ("#16181d", "#d7dae0");
+pub(super) const LIGHT: (&str, &str) = ("#fafafa", "#24292e");
 
 fn page(app: &mut App) -> String {
     themed_page(app, DARK, HEIGHT)
@@ -363,7 +405,7 @@ fn light_page(app: &mut App) -> String {
     themed_page(app, LIGHT, HEIGHT)
 }
 
-fn themed_page(app: &mut App, (background, foreground): (&str, &str), height: u16) -> String {
+pub(super) fn themed_page(app: &mut App, (background, foreground): (&str, &str), height: u16) -> String {
     let backend = ratatui::backend::TestBackend::new(WIDTH, height);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     terminal.draw(|frame| draw::draw(frame, app)).unwrap();

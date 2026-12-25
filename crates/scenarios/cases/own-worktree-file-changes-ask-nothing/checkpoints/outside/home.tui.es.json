@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Nodo · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "action",
             "kind": "command",
@@ -44,7 +50,7 @@
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
-          "need": "Autoriza esta acción",
+          "need": "⚠️ destructivo · Bash: rm shared/secret",
           "state": {
             "text": "Bloquea a Clean up and resolve the merge",
             "tone": "warning"
@@ -57,7 +63,6 @@
             }
           ],
           "title": "⚠️ destructivo · Bash: rm shared/secret",
-          "title_is_separate": true,
           "type": "card"
         }
       ],
@@ -71,6 +76,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "Se ejecuta esta vez; la próxima vuelve a preguntar",
               "enabled": true,
               "id": "ans:decision-t1-1-12@<revision>",
               "input": {
@@ -87,7 +93,7 @@
             },
             {
               "attachments": false,
-              "description": "Solo `rm shared/secret`, lanzado desde el worktree de la tarea, hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
+              "description": "Este comando, lanzado desde el worktree de la tarea, no vuelve a preguntar hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
               "enabled": true,
               "id": "ans:decision-t1-1-12@<revision>",
               "input": {
@@ -104,6 +110,7 @@
             },
             {
               "attachments": false,
+              "description": "No se ejecuta; el nodo busca otra forma",
               "enabled": true,
               "id": "ans:decision-t1-1-12@<revision>",
               "input": {
@@ -117,6 +124,12 @@
               "role": "neutral",
               "stamp": "Respondida",
               "style": "secondary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Nodo · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "content_row": {
@@ -152,7 +165,7 @@
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
-          "need": "Autoriza esta acción",
+          "need": "⚠️ destructivo · Bash: rm shared/secret",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -183,7 +196,6 @@
             }
           ],
           "title": "⚠️ destructivo · Bash: rm shared/secret",
-          "title_is_separate": true,
           "type": "card"
         }
       ]
@@ -193,6 +205,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

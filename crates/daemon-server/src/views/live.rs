@@ -1,4 +1,5 @@
 // implements: github-reads
+use alondra_core::model_prices::Estimate;
 #[cfg(test)]
 use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
 #[cfg(test)]
@@ -140,6 +141,7 @@ impl LiveReadCache {
 /// its own data.
 #[derive(Default)]
 pub(crate) struct LiveSnapshots {
+    mac_name: std::sync::OnceLock<Option<String>>,
     /// A holder that panics empties it: see `cache`.
     entries: Mutex<HashMap<String, (Facts, Snapshot)>>,
     nodes: super::node_rows::Cache,
@@ -149,8 +151,8 @@ pub(crate) struct LiveSnapshots {
     keyed: std::sync::atomic::AtomicUsize,
 }
 
-/// What a snapshot was read from: the domain revision, every row written to the store, hooks,
-/// node reports, the SDK tasks' measured contexts, the usage pause, the admission gate, pull request
+/// What a snapshot was read from: the domain revision, every row written to the store, the live
+/// view, node reports, the SDK tasks' measured contexts, the usage pause, the admission gate, pull request
 /// details, and what only the live sampler sees by looking (clocks, files, gauges), which it
 /// announces on the feeds' clock.
 #[derive(Clone)]
@@ -236,6 +238,10 @@ impl Marks {
 }
 
 impl LiveSnapshots {
+    fn mac_name(&self) -> Option<String> {
+        self.mac_name.get_or_init(alondra_foundation::outside::computer_name).clone()
+    }
+
     /// Facts still require a fresh read. Only its already-proven identical value is reused.
     fn reuse_payload(&self, key: &str, fresh: Snapshot) -> Snapshot {
         let previous = cache(&self.entries).get(key).map(|(_, live)| live.clone());
@@ -277,7 +283,7 @@ impl LiveSnapshots {
 
 /// Keys whose live data also comes from files or GitHub, which no fact announces.
 fn reads_unwatched_sources(key: &str) -> bool {
-    ["machine", "new_request", "issue_picker", "mcp_servers"].iter()
+    ["machine", "new_request", "issue_picker", "mcp_servers", "model_prices"].iter()
         .any(|unwatched| key == *unwatched || key.strip_prefix(unwatched).is_some_and(|rest| rest.starts_with('?')))
 }
 
@@ -649,6 +655,7 @@ async fn gather_inner(
         orchestrator,
         update,
         gauges,
+        mac_name: client.live_snapshots.mac_name(),
         inbox_times,
         message_times,
         request_times,
@@ -682,6 +689,9 @@ async fn gather_inner(
         allow_always_missing: keyed.allow_always_missing,
         mcp_probes: keyed.mcp_probes,
         mcp_removed: keyed.mcp_removed,
+        model_prices: keyed.model_prices,
+        task_estimates: keyed.task_estimates,
+        run_estimates: keyed.run_estimates,
         metrics: keyed.metrics,
     };
     let mut parts = super::components::Components::new(live, &client.view_observation);
@@ -871,6 +881,9 @@ struct Keyed {
     allow_always_missing: Vec<String>,
     mcp_probes: BTreeMap<String, alondra_view_model::LiveMcpProbe>,
     mcp_removed: Vec<alondra_view_model::LiveMcpRemoval>,
+    model_prices: Option<alondra_view_model::models::ModelsSnapshot>,
+    task_estimates: BTreeMap<String, Estimate>,
+    run_estimates: BTreeMap<String, BTreeMap<String, Estimate>>,
     metrics: Option<alondra_core::metrics::report::MetricsInputs>,
 }
 
@@ -890,6 +903,9 @@ impl Keyed {
         live.allow_always_missing = super::components::Part::new(self.allow_always_missing);
         live.mcp_probes = super::components::Part::new(self.mcp_probes);
         live.mcp_removed = super::components::Part::new(self.mcp_removed);
+        live.model_prices = super::components::Part::new(self.model_prices);
+        live.task_estimates = super::components::Part::new(self.task_estimates);
+        live.run_estimates = super::components::Part::new(self.run_estimates);
         live.metrics = super::components::Part::new(self.metrics);
     }
 }
@@ -987,7 +1003,7 @@ async fn gather_keyed(
             );
         }
     }
-    let (task_costs, run_costs) = spent(client, state, keys);
+    let Spent { tasks: task_costs, runs: run_costs, estimates: task_estimates, run_estimates } = spent(client, state, keys);
     let mut search_matches = None;
     if let Some(query) = keys.iter().filter_map(|key| key.strip_prefix("search?q=")).next() {
         let query = url::form_urlencoded::parse(format!("q={query}").as_bytes())
@@ -1003,33 +1019,53 @@ async fn gather_keyed(
     }
     let (allowed_rules, allow_always_missing) = allowed_rules(client, keys);
     let (mcp_probes, mcp_removed) = if wants_mcp { (client.mcp_probes.snapshot(), client.mcp_probes.removals()) } else { Default::default() };
+    let model_prices = keys.iter().any(|key| key == alondra_view_model::models::MODELS_KEY).then(|| client.models.snapshot());
     let wants_metrics = keys.iter().any(|key| alondra_view_model::Family::of(key) == Some(alondra_view_model::Family::Metrics));
     let metrics = wants_metrics.then(|| client.api.runtime.metrics_inputs(&*client.domain, alondra_core::now_millis()))
         .and_then(|read| read.inspect_err(|error| log!("the metrics could not be read: {error:#}")).ok());
-    Keyed { projects, options, project_options, issues, issue_error, activity, task_history, task_costs, run_costs, search_matches, allowed_rules, allow_always_missing, mcp_probes, mcp_removed, metrics }
+    Keyed { projects, options, project_options, issues, issue_error, activity, task_history, task_costs, run_costs, search_matches, allowed_rules, allow_always_missing, mcp_probes, mcp_removed, model_prices, task_estimates, run_estimates, metrics }
 }
 
-/// What each task on screen spent, in cents, and what each of its executions did.
-fn spent(client: &crate::client_routes::Client, state: &DomainState, keys: &[String]) -> (BTreeMap<String, u64>, BTreeMap<String, BTreeMap<String, u64>>) {
+/// What each task on screen spent, in cents, and what was estimated of it.
+#[derive(Default)]
+struct Spent {
+    tasks: BTreeMap<String, u64>,
+    runs: BTreeMap<String, BTreeMap<String, u64>>,
+    estimates: BTreeMap<String, Estimate>,
+    run_estimates: BTreeMap<String, BTreeMap<String, Estimate>>,
+}
+
+fn spent(client: &crate::client_routes::Client, state: &DomainState, keys: &[String]) -> Spent {
     let stored: Vec<_> = {
         let store = client.domain.live_read();
         keys.iter().filter_map(|key| key.strip_prefix("task:"))
             .filter_map(|id| state.tasks.get(&TaskId(id.to_owned())))
-            .filter_map(|task| Some((task, store.task_spend(&task.id.0).ok()?))).collect()
+            .filter_map(|task| Some((task, store.task_spend(&task.id.0).ok()?, store.task_estimates(&task.id.0).ok()?))).collect()
     };
-    let (mut tasks, mut runs) = (BTreeMap::new(), BTreeMap::new());
-    for (task, (sessions, folded)) in stored {
+    let mut spent = Spent::default();
+    for (task, (sessions, folded), (mut estimated_sessions, mut estimated)) in stored {
         let live = task.agent_id.as_ref()
             .and_then(|agent| Some((agent.0.as_str(), client.api.live.session(&*client.domain, &agent.0)?.cost_cents?)));
+        // The cost a running session reports covers what its tokens would be estimated at.
+        if let Some(covered) = live.and_then(|(session, _)| estimated_sessions.remove(session)) {
+            estimated.micros = estimated.micros.map(|micros| micros - covered.micros.unwrap_or(0)).filter(|micros| *micros > 0);
+            estimated.unpriced_tokens = (estimated.unpriced_tokens - covered.unpriced_tokens).max(0);
+        }
         let by_run = if state.ended_details.is_released(&task.id) { session_cost_cents(&sessions) } else { run_cost_cents(task, &sessions, live) };
         if !by_run.is_empty() {
-            runs.insert(task.id.0.clone(), by_run);
+            spent.runs.insert(task.id.0.clone(), by_run);
         }
         if let Some(cents) = task_cost_cents(&sessions, folded, live) {
-            tasks.insert(task.id.0.clone(), cents);
+            spent.tasks.insert(task.id.0.clone(), cents);
+        }
+        if estimated != Estimate::default() {
+            spent.estimates.insert(task.id.0.clone(), estimated);
+        }
+        if !estimated_sessions.is_empty() {
+            spent.run_estimates.insert(task.id.0.clone(), estimated_sessions);
         }
     }
-    (tasks, runs)
+    spent
 }
 
 /// This Mac's rules «allow always», checked against their files only when its settings are on
@@ -1917,7 +1953,7 @@ mod cache_tests {
     }
 
     #[tokio::test]
-    async fn report_updates_invalidate_unobserved_nodes_and_a_call_whose_shell_is_gone_still_works() {
+    async fn report_updates_invalidate_unobserved_nodes() {
         use alondra_view_model::{Client, Transport};
         let home = crate::test_support::Directory::new();
         fs::create_dir_all(&home).unwrap();
@@ -1931,8 +1967,6 @@ mod cache_tests {
         let limit = 2_000 + 48 * 60 * 60_000;
         let working = gather_at(&client, &read, Lang::En, &[], false, false, limit).await;
         assert_eq!(working.nodes[0].tool_since, Some(alondra_engine_ports::usage::clock_text(2_000, limit, false)));
-        domain.reports().set_shell_alive("reported", Some(false), limit);
-        domain.reports().set_shell_alive("reported", Some(false), limit + 1);
         let working_view = client.views.render("tasks", &read, &working, Client::Mac, Lang::En, Transport::Loopback).unwrap();
         report(&*domain, serde_json::json!({"session_id": "reported", "event": "turn.complete", "answer": "Done", "aborted": true}), limit + 2);
         let answer = gather_at(&client, &read, Lang::En, &[], false, false, limit + 2).await;

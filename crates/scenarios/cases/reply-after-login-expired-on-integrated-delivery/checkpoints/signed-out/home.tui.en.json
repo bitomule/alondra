@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -31,14 +37,14 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "claude-signed-out-t1-19",
+          "id": "claude-signed-out-t1-21",
           "kind": "problem",
           "link": {
-            "key": "card:claude-signed-out-t1-19",
+            "key": "card:claude-signed-out-t1-21",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Add the CSV export",
+          "need": "Sign in to Claude outside Alondra",
           "state": {
             "text": "Blocks Add the CSV export",
             "tone": "warning"
@@ -52,7 +58,6 @@
             }
           ],
           "title": "Sign in to Claude outside Alondra",
-          "title_is_separate": true,
           "type": "card",
           "why": "The Claude sign-in expired and a task waits. Open Terminal on the Mac, run claude and sign in with /login, then press I signed in."
         }
@@ -67,8 +72,9 @@
           "actions": [
             {
               "attachments": false,
+              "description": "One waiting task goes on; when Claude answers it, the rest go on too",
               "enabled": true,
-              "id": "ans:claude-signed-out-t1-19@<revision>",
+              "id": "ans:claude-signed-out-t1-21@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -80,6 +86,12 @@
               "role": "advance",
               "stamp": "Answered",
               "style": "primary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "context": [
@@ -102,14 +114,14 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "claude-signed-out-t1-19",
+          "id": "claude-signed-out-t1-21",
           "kind": "problem",
           "link": {
-            "key": "card:claude-signed-out-t1-19",
+            "key": "card:claude-signed-out-t1-21",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Add the CSV export",
+          "need": "Sign in to Claude outside Alondra",
           "state": {
             "text": "Blocks Add the CSV export",
             "tone": "warning"
@@ -123,7 +135,6 @@
             }
           ],
           "title": "Sign in to Claude outside Alondra",
-          "title_is_separate": true,
           "type": "card",
           "why": "The Claude sign-in expired and a task waits. Open Terminal on the Mac, run claude and sign in with /login, then press I signed in."
         }
@@ -134,6 +145,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

@@ -8,7 +8,6 @@ crates/domain-model/src/checks.rs	let rest = body.strip_prefix(MERGE_FAILED)?;	o
 crates/domain-model/src/checks.rs	let reason = rest.split_once("): ")?.1;	own-grammar	one-time upgrade of hand-backs stored before merge_failure
 crates/cli-report/src/report/mod.rs	Ok(issues.into_iter().filter(|i| i.open && i.title.starts_with(send::TITLE_PREFIX)).filter_map(|i| send::Public::parse(&i.body).map(|p| (i, p))).collect())	finding:G-16	crash report issues found by their GitHub title, which anyone can edit
 crates/daemon-engine/src/accounts.rs	.filter_map(|account| account.email.as_deref()).map(|email| email.trim().to_lowercase()).filter(|email| !email.is_empty()).collect();	format	emails compare without case
-crates/daemon-engine/src/node_push.rs	for number in ids.iter().filter_map(|id| id.strip_prefix(DIRECT_PREFIX)?.parse::<u64>().ok()) {	own-grammar	push notification ids Alondra assigns
 crates/domain-model/src/checks/stall.rs	let rest = card.0.strip_prefix(TURN_ENDED_PREFIX).or_else(|| card.0.strip_prefix(STALLED_PREFIX)).unwrap_or(&card.0);	own-grammar	an Alondra card id built from another of its ids; decides nothing
 crates/core/src/update.rs	.filter_map(|r| r["tag_name"].as_str()?.strip_prefix(TAG_PREFIX))	format	GitHub release tag of a version
 crates/domain/src/lifecycle.rs	if card.0.starts_with(CLAUDE_OUTAGE_CARD_PREFIX) {	own-grammar	journal pauses recorded before they named their owner; only Alondra records pauses
@@ -162,6 +161,7 @@ crates/cli-report/src/report/templates.rs	message[at..].starts_with(text.as_str(
 crates/cli-report/src/report/templates.rs	(message.len() >= at + text.len() && message.ends_with(text.as_str())).then(|| message.len() - text.len())	security-parse	privacy check of a failure report before it is sent
 crates/daemon-server/src/domain_api.rs	.and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_api.rs	let Some(token) = header.to_str().ok().and_then(|value| value.strip_prefix("Bearer ")) else {	security-parse	Authorization header scheme (RFC 6750)
+crates/daemon-server/src/subagent_worktrees.rs	let bearer = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	.and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	let bearer=headers.get("authorization").and_then(|header|header.to_str().ok()).and_then(|header|header.strip_prefix("Bearer ")).unwrap_or_default();	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	let Some(bearer) = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer ")) else {	security-parse	Authorization header scheme (RFC 6750)
@@ -204,12 +204,14 @@ crates/views/src/search.rs	.to_lowercase();	user-search	search or sort over text
 crates/views/src/search.rs	let titled = context.domain.tasks.values().filter(|task| task.title.to_lowercase().contains(&q));	user-search	search or sort over text the user filters
 crates/cli-report/src/report/github.rs	.map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned())).collect();	format	HTTP header names from gh api --include, case-insensitive by RFC 9110
 crates/engine-ports/src/github.rs	.map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned())).collect();	format	HTTP header names from gh api --include, case-insensitive by RFC 9110
-crates/engine-sdk/src/launch_profile/node_environment.rs	WITHHELD.contains(&name) || name.starts_with(WITHHELD_PREFIX)	format	Environment variable names are a documented format, not prose.
+crates/engine-sdk/src/launch_profile/node_environment.rs	WITHHELD.contains(&name) || name.starts_with(WITHHELD_PREFIX) || alondra_engine_kernel_api::sdk_backend::selects_account(provider, name)	format	Environment variable names are a documented format, not prose.
 crates/domain-model/src/checks.rs	if need.is_empty() || card.need.contains(['\n', '\r']) {	format	a card's request is one line: a field shape check, not an interpretation of what it says
 crates/daemon-server/src/public_content.rs	let lower = text.to_lowercase();	security-parse	case-insensitive matching of configured private identifiers before a public PR delivery
 crates/daemon-server/src/public_content.rs	if findings.len() < MAX_FINDINGS && lower.contains(&name.trim().to_lowercase()) {	security-parse	literal configured private identifiers are forbidden content, not interpreted error or model prose
 crates/daemon-server/src/public_content.rs	if let Some(header) = line.strip_prefix("diff --git ") {	format	Git unified diff file header
 crates/daemon-server/src/public_content.rs	} else if line.starts_with("@@ ") {	format	Git unified diff hunk header
+crates/system/src/suite_runs.rs	let why = if detail.starts_with("no answer within") {	own-grammar	the line Probata, at its pinned commit, writes for a stopped runner; it gives no typed reason, and suite_runs_tests runs the real library against it
+crates/scenarios/src/runner.rs	if file.text.starts_with("#!") {	format	the shebang line that makes a file a script, to mark a scenario's file executable
 apple/Data/Transport/Sources/Errors/RegistrationFailure.swift	if status == 410, decoded?.kind == "outcome_unknown", decoded?.reason == "expired" {	own-grammar	HTTP 410 and documented JSON kind/reason tokens identify an expired registration outcome
 crates/system/src/worktree.rs	if !listed.lines().filter_map(|line| line.strip_prefix("worktree ")).any(|dir| Path::new(dir).canonicalize().ok().as_ref() == Some(&canonical)) {	format	git worktree list --porcelain
 crates/host/src/claude_update.rs	if text.contains("/.local/share/claude/versions/") {	format	installation pathname components select the existing updater; no provider prose is read
@@ -237,8 +239,6 @@ crates/core/src/task_git.rs	text.strip_prefix("origin/").is_some_and(safe_ref)	s
 crates/core/src/task_git.rs	let own_source = source.is_none_or(|s| s == "HEAD" || s == branch || s == format!("refs/heads/{branch}"));	security-parse	shell command policy that parses the command it judges (G-12)
 crates/foundation/src/locks.rs	assert!(stderr.contains(&format!("{what}: a thread panicked holding it and may have left it half-changed")), "{stderr}");	format	a test helper asserting the daemon's own exit line
 crates/engine-ports/src/conversation_file.rs	text.lines().map(|line| if line.starts_with(TURN) { format!("\\{line}") } else { line.to_owned() }).collect::<Vec<_>>().join("\n")	format	escapes a turn heading inside the Markdown Alondra itself writes
-crates/daemon-engine/src/node_push.rs	let (stamp, said) = text.strip_prefix("[From ").and_then(|rest| rest.split_once("] ")).expect("every message is stamped");	own-grammar	the stamp Alondra puts on a message, read back by the push node of a test
-crates/daemon-engine/src/node_push.rs	(stamp.rsplit_once(" · ").expect("the stamp has a time").0.to_owned(), said.to_owned())	own-grammar	the stamp Alondra puts on a message, read back by the push node of a test
 crates/engine-sdk/src/engine_fixtures/orchestrator_tools.rs	assert!(card.body.contains("Choose a model before its native reasoning effort"), "{}", card.body);	display	a test fixture checks the text a card shows
 crates/engine-sdk/src/host_folders.rs	name.starts_with(NODE) && !name.contains('.')	own-grammar	host folder names are made by Alondra itself (sdk- for a node, o-/orchestrator- for a batch)
 crates/core/src/antigravity_account.rs	name.to_lowercase().contains("antigravity")	format	agentInfo.name of the ACP initialize answer, the identifier agy gives itself (two spellings so far); the host accepts it by the same rule
@@ -251,6 +251,9 @@ crates/domain-model/src/specs.rs	match line.trim_end().strip_prefix("## ") {	for
 crates/daemon-server/src/views/spec_actions.rs	uploaded.to_lowercase().replace(char::is_whitespace, "-")	format	Normalizes the name of an uploaded image into a file name a spec tag can cite; nothing is decided from it.
 crates/views/src/tasks.rs	(Some(model), Some(effort)) => (t!(lang, "Model", "Modelo"), format!("{model} · {}", effort.to_lowercase())),	display	text split or cased for display
 crates/spec-cli/src/i18n.rs	let value = value.trim().to_ascii_lowercase();	format	locale identifier
+crates/cli-tui/src/tui/spec_map.rs	let query = self.query().to_lowercase();	user-search	the text the user typed in the map's search, compared without case
+crates/cli-tui/src/tui/spec_map.rs	map.nodes.iter().filter(|node| !matches!(node.kind, MapKind::Group) && node.title.to_lowercase().contains(&query)).map(|node| node.id.clone()).collect()	user-search	the titles the map's search looks through, compared without case
+crates/daemon-server/src/views/spec_actions.rs	let element: String = if element.starts_with(PASSAGE_PREFIX) { element.chars().take(PASSAGE_PREFIX.len() + PASSAGE_CHARS).collect() } else { element.to_owned() };	format	the element of a requested change is an id with a documented form, and a passage of the card's text is cut to its stored length
 crates/scenarios/src/format.rs	name.push(c.to_ascii_lowercase());	format	snake_case name of a step variant, as a scenario writes it
 crates/engine-ports/src/github_limit.rs	let lower = text.to_ascii_lowercase();	format	GitHub documents its rate-limit refusals only by their message, which gh relays without the headers
 crates/engine-ports/src/github_limit.rs	let kind = match (lower.contains("secondary rate limit"), lower.contains("api rate limit")) {	format	GitHub documents its rate-limit refusals only by their message, which gh relays without the headers
@@ -264,6 +267,7 @@ crates/system/src/worktree.rs	reason.starts_with("Alondra task ") && reason.ends
 crates/views/src/card.rs	let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));	own-grammar	the id of the move-to option Alondra gives the card of a session that never starts
 crates/views/src/card.rs	if let Some(wanted) = option.id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) {	own-grammar	the id of the move-to option Alondra gives the card of a session that never starts
 crates/views/src/card.rs	let name = option.label.strip_prefix("Move to “").and_then(|name| name.strip_suffix('”')).unwrap_or(wanted);	display	the account name inside the label of the move-to option, shown in the user's language
+crates/system/src/worktree.rs	compared.lines().any(|line| line.strip_prefix("- ").is_some_and(|sha| sha == commit))	format	git cherry output: a commit marked with - has an equivalent patch in HEAD
 crates/cli/src/rollback/system.rs	said.contains(&format!("TeamIdentifier={TEAM}")) && said.contains("Authority=Developer ID Application:")	security-parse	reads the documented fields of codesign --display that name the signing team, to refuse an archive not signed by it
 crates/cli-tui/src/tui.rs	.is_some_and(|e| RUNNABLE.contains(&e.to_ascii_lowercase().as_str()));	format	file extension of a path, compared case-insensitively
 crates/engine-ports/src/github_reads.rs	(alondra_domain_model::normalize_pr_host(host), repository.to_ascii_lowercase())	format	GitHub repository names compare without case
@@ -275,3 +279,5 @@ crates/spec-cli/src/migrate.rs	let rest = text.strip_prefix("+++").and_then(|aft
 crates/spec-cli/src/migrate.rs	if text.starts_with("#!") || text.starts_with("<?xml") {	format	a shebang or an XML prolog must stay the first line of a file, so the implements comment goes after it
 crates/spec-cli/src/migrate.rs	} else if let Some(fence) = ["---\n", "+++\n"].iter().find(|fence| text.starts_with(**fence)) {	format	front matter must stay at the top of a file, so the implements comment goes after its closing fence
 crates/spec-engine/src/ledger.rs	let name = ["adequate", "judged", REFERENCE].into_iter().find(|name| header == format!("[{name}]"))?;	format	table header of a ledger file; only picks the message that says how to repair a repeated table
+crates/system/src/probata_reading.rs	Value::String(text) if text.contains(root) => *text = text.replace(root, ""),	display	takes the worktree folder out of the file names a screen shows
+crates/core/src/model_prices.rs	line.trim_start().strip_prefix(SWITCH).is_some_and(|rest| rest.trim_start().starts_with('='))	format	finds the switch's key in the user's TOML file, to rewrite that line and keep their comments

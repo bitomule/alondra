@@ -1,7 +1,7 @@
 // implements: spec-reading
 //! The spec files of a task's own worktree, read and written with git and the disk.
 use alondra_domain_model::specs::{self, Files, SpecFiles};
-use alondra_engine_ports::probata_reading::{ProbataProblem, ProbataReading, ProbataUnread};
+use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataProblem, ProbataReading, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::FileBytes;
 use alondra_domain_model::{DomainState, TaskId, WorktreeOrigin};
 use alondra_engine_ports::spec_worktrees::{SpecSource, SpecWorktrees};
@@ -595,8 +595,20 @@ impl SpecWorktrees for GitSpecWorktrees {
         crate::probata_reading::read(root, commit, base)
     }
 
+    fn probata_changes(&self, root: &Path, commit: &str, base: &str) -> Result<ProbataChanges, ProbataUnread> {
+        crate::probata_reading::changes(root, commit, base)
+    }
+
     fn probata_proposal(&self, root: &Path, changes: &SpecFiles) -> Result<Vec<ProbataProblem>, String> {
         crate::probata_reading::proposal(root, changes)
+    }
+
+    fn probata_views(&self, root: &Path, rev: &str, draft: &[(String, Option<String>)], only: Option<&str>) -> Result<serde_json::Value, String> {
+        crate::probata_reading::views(root, rev, draft, only)
+    }
+
+    fn probata_map(&self, root: &Path, ask: &alondra_engine_ports::probata_reading::ProbataMapAsk) -> Result<alondra_engine_ports::probata_reading::ProbataMapRead, String> {
+        crate::probata_reading::map(root, ask)
     }
 
     fn settings(&self, root: &Path) -> Result<Option<Vec<u8>>, String> {

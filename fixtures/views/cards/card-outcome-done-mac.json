@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:request-done-r-accounts",
   "client": "mac",
-  "version": "v92c96c9e221cda3f",
+  "version": "v41771640531828d5",
   "cursor": "cursor-1",
   "title": "Done in part: 1 of 3 tasks was cancelled",
   "status": {
@@ -67,8 +67,7 @@
           "type": "card",
           "id": "request-done-r-accounts",
           "kind": "know",
-          "need": "Read this update",
-          "title_is_separate": true,
+          "need": "Done in part: 1 of 3 tasks was cancelled",
           "why": "Only part of its work was finished; the rest was cancelled.",
           "meta": "Dos cuentas de Claude",
           "reply": {
@@ -100,6 +99,12 @@
           },
           "title": "Done in part: 1 of 3 tasks was cancelled",
           "subtitle": "Only part of its work was finished; the rest was cancelled.",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "state": {
             "text": "Doesn't block",
             "tone": "neutral"

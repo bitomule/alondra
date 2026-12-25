@@ -1,5 +1,6 @@
 # implements: ci/release-from-ci
 # implements: ci/changed-files
+# implements: apple-beta/with-each-release
 """In-process doubles of the programs a release runs: git, bazelisk, the packager, codesign, security,
 notarytool, the upgrade rehearsal and gh (the REST API of the tap and of the source repository).
 `subprocess.run` is replaced, so nothing is executed and every call is recorded."""
@@ -149,6 +150,7 @@ class World:
         self.imported = [IDENTITY]
         self.tap = Tap()
         self.calls = []
+        self.notifications = []
         self.signed = []
         self.packaged = []
         self.notarized = []
@@ -228,6 +230,11 @@ class World:
             return (f'{program} {self.ver}' if program == 'alondrad' else f'alondra {self.ver} (abc)'), '', 0
         if argv[0] == sys.executable and argv[1].endswith('upgrade-rehearsal.py'):
             return self.rehearse(argv[2:])
+        if program == 'asc':
+            return '', 'no answer', 1
+        if program == 'osascript':
+            self.notifications.append(argv[3])
+            return '', '', 0
         raise AssertionError(f'Unexpected program: {argv}')
 
     def git(self, args):
@@ -264,6 +271,8 @@ class World:
             return '', '', 0
         if args[0] == 'rev-parse':
             return self.source + '\n', '', 0
+        if args[:2] == ['worktree', 'list']:
+            return '', '', 0
         raise AssertionError(f'Unexpected git call: {args}')
 
     def bazel(self, args):

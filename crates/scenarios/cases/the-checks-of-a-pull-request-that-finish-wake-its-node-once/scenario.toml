@@ -1,0 +1,184 @@
+# spec: task-flow/finished-checks/told-after-the-running-turn [unit]
+# spec: task-flow/finished-checks/row-says-the-failure [unit]
+name = "the checks of a pull request fail while its node works and pass after its next push: the node is told of each end once, across a restart of the daemon, its row says that it fixes them, and it presents the pull request"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Move the GitHub client behind a port"
+task = "t1"
+title = "Move the GitHub client behind a port"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "github-port"
+base = "main"
+
+[[step]]
+do = "github"
+event = "checks"
+number = 7
+run = "running"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "github"
+event = "checks"
+number = 7
+run = "finished"
+failed = ["lint", "coverage"]
+required = ["lint", "test"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "failed-while-the-node-works"
+screens = ["tasks"]
+
+[[step.expect]]
+check = "node_told"
+text = "failed on"
+times = 0
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "told-they-failed"
+screens = ["tasks", "task:t1"]
+
+[[step.expect]]
+check = "node_told"
+text = "The checks of your pull request demo/app#7 failed on"
+times = 1
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "CI failing on #7 · its node is fixing it"
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"
+
+[[step]]
+do = "github"
+event = "advance"
+number = 7
+
+[[step]]
+do = "github"
+event = "checks"
+number = 7
+run = "running"
+required = ["lint", "test"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "pushed"
+screens = ["tasks"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "CI failing"
+present = false
+
+[[step]]
+do = "github"
+event = "checks"
+number = 7
+run = "finished"
+required = ["lint", "test"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "told-they-passed"
+screens = ["tasks"]
+
+[[step.expect]]
+check = "node_told"
+text = "failed on"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "present it with present_result"
+times = 1
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+running = 1
+sessions = 1
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The GitHub client is behind a port, with its adapter."
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "presented"
+screens = ["home"]
+
+[[step.expect]]
+check = "node_told"
+text = "The checks of your pull request"
+times = 2

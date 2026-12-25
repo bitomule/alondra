@@ -257,3 +257,31 @@ fn a_worktree_the_user_kept_after_a_closed_node_stays_kept() {
     must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: TASK.into(), end: NodeEnd::Closed, agent_id: Some(AGENT.into()) });
     assert_eq!(release(&mut s, WorktreeEnd::UsersOwn).unwrap_err().code, "conflict");
 }
+
+#[test]
+fn a_worktree_moves_only_while_no_node_has_its_task() {
+    const TO: &str = "/volume/repo/t";
+    let mut s = working();
+    let move_to = |s: &mut DomainState, path: &str, to: &str| exec(s, Actor::System, Command::MoveTaskWorktree { task_id: TASK.into(), path: path.into(), to: to.into() });
+    assert_eq!(move_to(&mut s, PATHS[0], TO).unwrap_err().code, "conflict", "its node has it");
+    const IDLE: &str = "idle";
+    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::TitleRequest { request_id: "r".into(), title: "Work".into() });
+    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+        task_id: IDLE.into(), request_id: "r".into(), title: "Later".into(), agent_id: None, review_prs: false,
+        dependencies: BTreeSet::new(), stack: None, launch: Some(LaunchPlan::new("node", "/repo")),
+    });
+    const OWN: &str = "/repo/.claude/worktrees/idle";
+    must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: IDLE.into(), path: OWN.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-idle".into()) });
+    let move_to = |s: &mut DomainState, path: &str, to: &str| exec(s, Actor::System, Command::MoveTaskWorktree { task_id: IDLE.into(), path: path.into(), to: to.into() });
+    assert_eq!(move_to(&mut s, OWN, PATHS[0]).unwrap_err().code, "conflict", "another task is there");
+    assert!(exec(&mut s, user(), Command::MoveTaskWorktree { task_id: IDLE.into(), path: OWN.into(), to: TO.into() }).is_err());
+    assert_eq!(move_to(&mut s, OWN, "volume/t").unwrap_err().code, "invalid_input");
+    assert_eq!(move_to(&mut s, PATHS[2], TO).unwrap_err().code, "not_found");
+    move_to(&mut s, OWN, TO).unwrap();
+    let worktrees = &s.tasks[&IDLE.into()].worktrees;
+    assert_eq!(worktrees[OWN].end, Some(WorktreeEnd::Removed));
+    assert_eq!((worktrees[TO].origin, worktrees[TO].branch.as_deref(), worktrees[TO].end), (WorktreeOrigin::Task, Some("worktree-idle"), None));
+    must(&mut s, Actor::System, Command::ReleaseTaskWorktree { task_id: IDLE.into(), path: TO.into(), end: WorktreeEnd::ReleasedWhileIdle });
+    move_to(&mut s, TO, "/other/repo/t").unwrap();
+    assert_eq!(s.tasks[&IDLE.into()].worktrees["/other/repo/t"].end, Some(WorktreeEnd::ReleasedWhileIdle), "a released one stays released");
+}

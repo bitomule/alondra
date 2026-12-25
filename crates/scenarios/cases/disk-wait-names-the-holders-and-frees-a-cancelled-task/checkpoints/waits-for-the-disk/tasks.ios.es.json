@@ -271,7 +271,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "En cola · espera sitio en disco · Disco · 19,5 GB libres de 21,0 GB necesarios · reservado por «Write the release notes» 4,0 GB, «Add the changelog» 4,0 GB y «Translate the guide» 4,0 GB · Write the release notes"
+                  "title": "En cola · espera sitio en disco · 1.º de 1 · Disco · 19,5 GB libres de 21,0 GB necesarios · reservado por «Write the release notes» 4,0 GB, «Add the changelog» 4,0 GB y «Translate the guide» 4,0 GB · Write the release notes"
                 }
               ],
               "depth": 1,
@@ -323,6 +323,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

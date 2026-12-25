@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "neutral",
-              "value": "En espera · 1.º de 1 · tu mensaje espera hueco"
+              "value": "En espera · 2.º de 2 · 1 de 1 huecos ocupados · tu mensaje espera hueco"
             },
             {
               "kind": "request",
@@ -86,7 +86,7 @@
           "struck": false,
           "title": "Último mensaje",
           "trailing": {
-            "at": "2026-11-15T09:02:13.000+00:00",
+            "at": "2026-11-15T09:02:43.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -271,6 +271,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -292,7 +293,7 @@
       {
         "id": "tasks",
         "label": "Tareas",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -307,7 +308,7 @@
       {
         "id": "queued",
         "label": "en cola",
-        "value": 1
+        "value": 2
       }
     ],
     "gauges": [

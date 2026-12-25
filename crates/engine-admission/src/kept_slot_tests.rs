@@ -55,9 +55,13 @@ fn one_lends_and_one_borrows() -> (super::tests::Home, Arc<DomainRuntime>) {
 
 /// The user answers the question «t-a» asked, and the answer waits for its node.
 fn user_answers(domain: &DomainRuntime) {
-    let card = format!("q-t-a-{BASE}");
+    answers(domain, "t-a");
+}
+
+fn answers(domain: &DomainRuntime, id: &str) {
+    let card = format!("q-{id}-{BASE}");
     run(domain, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone().into(), option_id: "yes".into(), inputs: Default::default() });
-    run(domain, Actor::System, Command::TellNode { task_id: "t-a".into(), text: "Yes".into(), from_user: true, answers: Some(card.into()) });
+    run(domain, Actor::System, Command::TellNode { task_id: id.into(), text: "Yes".into(), from_user: true, answers: Some(card.into()) });
 }
 
 /// `one_lends_and_one_borrows`, and «t-a» came back from the user's answer: 2 work of 1.
@@ -148,7 +152,7 @@ fn a_task_nobody_can_move_lends_its_slot() {
         let queued = vec![];
         let state = domain.state().unwrap();
         let given = grant_turns(&*domain, &state, &mut domain.admission().lock(), queued, BASE);
-        assert_eq!(given, [TaskId::from("t-b")], "{what}");
+        assert_eq!(given.given, [TaskId::from("t-b")], "{what}");
         assert_eq!(working(&domain), 1, "{what}");
         assert!(owns(&domain, "t-a"), "{what}");
     }
@@ -167,6 +171,24 @@ fn a_task_the_user_answers_goes_on_at_once_ahead_of_everything() {
     assert!(may_take_turn(&domain, "t-a", BASE), "it takes its turn in the same decision");
     assert_eq!(working(&domain), 2);
     assert!(matches!(domain.admission().ask(&*domain, high, BASE), Err(Hold::Slots { working: 2, limit: 1 })));
+}
+
+/// The gate's look and the node's owner may each be the first to see the answer: both leave the same
+/// records.
+#[test]
+fn a_turn_that_goes_on_at_once_never_reads_as_waiting_whoever_looks_first() {
+    for owner_first in [true, false] {
+        let (_home, domain) = one_lends_and_one_borrows();
+        user_answers(&domain);
+        let before = domain.state().unwrap().revision;
+        if owner_first {
+            assert!(may_take_turn(&domain, "t-a", BASE));
+        }
+        look(&domain, BASE);
+        assert!(domain.admission().gave_slot(&"t-a".into()));
+        assert_eq!(domain.state().unwrap().revision, before, "the owner first: {owner_first}");
+        assert_eq!(domain.state().unwrap().tasks[&TaskId::from("t-a")].slot.waits_since(), None, "the owner first: {owner_first}");
+    }
 }
 
 /// Three tasks: the answered one is beyond the limit by the age of its slot, and still goes on.
@@ -364,4 +386,115 @@ fn a_restart_takes_no_slot_away() {
     assert_eq!(working(&domain), 1);
     assert!(!may_take_turn(&domain, "t-b", BASE + MIN), "t-b still waits for a slot");
     assert!(may_take_turn(&domain, "t-a", BASE + MIN), "the turn of t-a goes on with its slot");
+}
+
+/// What makes one more task than the limit work.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum GoesOn {
+    AfterAnAnswer,
+    AfterAPause,
+}
+
+/// With a limit of 5: `lenders` lent their slot, 5 others work, and the messages of «t-q» and «t-r» wait
+/// for their turn, in that order. Then each lender goes on.
+fn go_on_with_five_at_work(lenders: &[GoesOn]) -> (super::tests::Home, Arc<DomainRuntime>) {
+    let (home, domain) = world();
+    limit(&domain, 5);
+    let lender = |index: usize| format!("t-l{index}");
+    for (index, goes_on) in lenders.iter().enumerate() {
+        create(&domain, &lender(index), TaskPriority::Normal);
+        start(&domain, &lender(index), BASE);
+        match goes_on {
+            GoesOn::AfterAnAnswer => finish(&domain, &lender(index), BASE),
+            GoesOn::AfterAPause => domain.admission().pause_by_user(&*domain, &format!("agent-{}", lender(index)), BASE).unwrap(),
+        }
+    }
+    work_with_two_waiting(&domain, 5);
+    for (index, goes_on) in lenders.iter().enumerate() {
+        match goes_on {
+            GoesOn::AfterAnAnswer => {
+                answers(&domain, &lender(index));
+                assert!(may_take_turn(&domain, &lender(index), BASE + MIN));
+                turn_starts(&domain, &lender(index), BASE + MIN);
+            }
+            GoesOn::AfterAPause => assert!(domain.admission().resume_now(&*domain, &format!("agent-{}", lender(index)), BASE + MIN)),
+        }
+        look(&domain, BASE + MIN);
+    }
+    (home, domain)
+}
+
+/// `count` tasks work, and the messages of «t-q» and «t-r», that own no slot, wait for their turn.
+fn work_with_two_waiting(domain: &DomainRuntime, count: usize) {
+    for index in 0..count {
+        create(domain, &format!("t-{index}"), TaskPriority::Normal);
+        start(domain, &format!("t-{index}"), BASE);
+    }
+    look(domain, BASE);
+    for id in ["t-q", "t-r"] {
+        create(domain, id, TaskPriority::Normal);
+        start(domain, id, BASE);
+        look(domain, BASE);
+        end_turn(domain, id);
+        look(domain, BASE);
+        assert!(!owns(domain, id), "{id} worked over the limit and gave its slot back");
+        message(domain, id, "Carry on with your task");
+    }
+}
+
+// spec: task-flow/slot/over-the-limit-reads-apart [unit]
+#[test]
+fn the_tasks_beyond_the_limit_are_told_apart_from_the_slots_taken() {
+    use GoesOn::{AfterAPause, AfterAnAnswer};
+    let lowered = || {
+        let (home, domain) = world();
+        limit(&domain, 6);
+        work_with_two_waiting(&domain, 6);
+        limit(&domain, 5);
+        look(&domain, BASE + MIN);
+        (home, domain)
+    };
+    let restarted = || {
+        let (home, domain) = go_on_with_five_at_work(&[AfterAnAnswer]);
+        let path = domain.home().to_path_buf();
+        drop(domain);
+        let domain = Arc::new(crate::wiring::open(&path).unwrap());
+        limit(&domain, 5);
+        look(&domain, BASE + MIN);
+        (home, domain)
+    };
+    type World = (super::tests::Home, Arc<DomainRuntime>);
+    let cases: [(&str, &dyn Fn() -> World, usize, Option<CameBack>, &str); 6] = [
+        ("1 answer", &|| go_on_with_five_at_work(&[AfterAnAnswer]), 6, Some(CameBack::Answer), "1 more back from the user's answer"),
+        ("2 answers", &|| go_on_with_five_at_work(&[AfterAnAnswer; 2]), 7, Some(CameBack::Answer), "2 more back from the user's answer"),
+        ("1 pause", &|| go_on_with_five_at_work(&[AfterAPause]), 6, Some(CameBack::Pause), "1 more back from a pause"),
+        ("a lower limit", &lowered, 6, None, "1 more until its next pause"),
+        ("1 answer and 1 pause", &|| go_on_with_five_at_work(&[AfterAnAnswer, AfterAPause]), 7, None, "2 more until their next pause"),
+        ("a restart", &restarted, 6, None, "1 more until its next pause"),
+    ];
+    for (what, happens, count, back, logged) in cases {
+        let (_home, domain) = happens();
+        let snapshot = domain.admission().snapshot(&*domain, BASE + MIN).unwrap();
+        assert_eq!(snapshot.working, count, "{what}");
+        let line = snapshot.held_line(&domain.state().unwrap(), 0).unwrap();
+        assert!(line.starts_with(&format!("the admission gate holds 2 waiting (next t-q waiting for its turn, Normal): 5 of 5 working, {logged} (")), "{what}: {line}");
+        let shown = domain.admission().live(&*domain, BASE + MIN).unwrap().queued;
+        assert_eq!(shown.iter().map(|queued| (queued.task_id.as_str(), queued.position, queued.of, queued.hold.clone())).collect::<Vec<_>>(),
+            [("t-q", 1, 2), ("t-r", 2, 2)].map(|(id, position, of)| (id, position, of, LiveHold::Slots { working: count, limit: 5, back })), "{what}");
+    }
+}
+
+/// The cause holds while the task that came back works beyond the limit, whatever the looks in between,
+/// and says nothing once the others gave the slot back.
+#[test]
+fn the_cause_of_the_excess_lasts_while_there_is_one() {
+    let (_home, domain) = go_on_with_five_at_work(&[GoesOn::AfterAnAnswer]);
+    let hold = |now| domain.admission().live(&*domain, now).unwrap().queued[0].hold.clone();
+    look(&domain, BASE + 2 * MIN);
+    look(&domain, BASE + 3 * MIN);
+    assert_eq!(hold(BASE + 3 * MIN), LiveHold::Slots { working: 6, limit: 5, back: Some(CameBack::Answer) });
+
+    finish(&domain, "t-4", BASE + 3 * MIN);
+    look(&domain, BASE + 4 * MIN);
+    assert_eq!(hold(BASE + 4 * MIN), LiveHold::Slots { working: 5, limit: 5, back: None });
 }

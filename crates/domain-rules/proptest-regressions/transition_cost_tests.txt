@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 15e94add5090c42d8663fc20f624da8984d453e8bf6793e3175079d8abe7a116 # shrinks to steps = [Start(0)]
+cc 36501b05ebd3e8482a46c97bfc32cdcb27142994096130977741623c647b6f90 # shrinks to steps = [TurnEnded]

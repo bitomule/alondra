@@ -215,7 +215,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "Cleaning up before closing · Speed up the core build"
+                  "title": "1st of 1 · Cleaning up before closing · Speed up the core build"
                 }
               ],
               "depth": 1,
@@ -270,6 +270,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
