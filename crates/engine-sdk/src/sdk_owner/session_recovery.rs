@@ -7,11 +7,11 @@
 //! records, and no card reaches the user.
 use super::*;
 use super::session_refresh::{Conversation, session_of};
-use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts, NextHost, RefusedLaunchCause};
+use alondra_domain_model::{FreshSessionCause, HostLostCause, LaunchDecision, LaunchFacts, NEW_SESSIONS_IN_A_ROW, NEW_SESSIONS_RAN_OUT, NextHost, RefusedLaunchCause};
 use alondra_engine_ports::agent_host::LaunchRefusal;
 use alondra_engine_ports::claude_history;
 use alondra_engine_ports::worktrees::{LaunchError, Recreated};
-use crate::provider_transition::{Anew, ran_a_turn, request_refresh};
+use crate::provider_transition::{Anew, request_refresh};
 
 /// What the launch does once the facts are read.
 pub(super) enum Launch {
@@ -41,19 +41,20 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
     let missing = domain.read().state().tasks.get(task).and_then(|task| task.host_failures.missing.clone());
     let earlier = earlier_directories(&**domain, task, &conversation.directory)?;
     let facts = LaunchFacts {
-        never_started: domain.read().state().next_host(task) == NextHost::StartsAnew,
+        never_started: goes_anew(&domain.state(), task),
         has_session: session.is_some(),
         recreated: folder.recreated,
         cancelled: cancelled_in(domain, task),
         transcript_found: missing.is_none_or(|missing| session.as_ref() != Some(&missing)) && history_found(provider, &conversation.native_environment, session.as_deref(), directory, &earlier),
     };
     let LaunchDecision::Fresh(cause) = facts.decision() else { return Ok(Launch::Resumes) };
-    if folder.moved_to.is_none() && !ran_a_turn(&domain.state(), task) {
+    if folder.moved_to.is_none() && !domain.state().ran_a_turn(task) {
         if kept_by_claude(&**domain, task, conversation)? {
             return Ok(Launch::Resumes);
         }
-        log!("{task} starts a new session: {}; the one before ran no turn", cause.key());
+        let why = cause.key();
         record_cause(domain, scope, task, cause)?;
+        log!("{task} starts a new session, {} in a row: {why}; the one before ran no turn", new_session_number(&**domain, task));
         return Ok(Launch::StartsAnew);
     }
     let requested = domain.own(scope.clone(), |owner| {
@@ -65,11 +66,22 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
     });
     match requested {
         Ok((id, _)) => {
-            log!("{task} starts a new session ({id}) with its records instead of resuming its session: {}", cause.key());
+            log!("{task} starts a new session ({id}), {} in a row, with its records instead of resuming its session: {}", new_session_number(&**domain, task), cause.key());
             Err(Failed::stepped_aside(format!("its session cannot open ({}): a new one takes it over", cause.key())))
         }
         Err(error) => Err(unprepared("", &error)),
     }
+}
+
+/// Whether the hosts that resumed the session of `task` failed so often that a new one is due.
+fn goes_anew(state: &DomainState, task: &TaskId) -> bool {
+    state.next_host(task) == NextHost::StartsAnew || state.tries_again_anew(task)
+}
+
+/// Which of the new sessions in a row that `task` may have it has now: `1 of 2`.
+pub(super) fn new_session_number(domain: &dyn Runtime, task: &TaskId) -> String {
+    let count = domain.read().state().tasks.get(task).map_or(0, |task| task.host_failures.new_sessions);
+    format!("{count} of {NEW_SESSIONS_IN_A_ROW}")
 }
 
 /// What a launch found of the task's folder once it is there.
@@ -272,7 +284,8 @@ fn record_cause(domain: &Arc<dyn Runtime>, scope: &AuthorityScope, task: &TaskId
         expected_revision: 0,
         command: Command::RecordFreshSession { task_id: task.clone(), cause },
     };
-    domain.own(scope.clone(), |owner| owner.stage_command(&Actor::System, &envelope, Attached::None).map(drop)).map(drop).map_err(failed("recording why its session is new"))
+    domain.own(scope.clone(), |owner| owner.stage_command(&Actor::System, &envelope, Attached::None).map(drop)).map(drop)
+        .map_err(|error| Failed { cause: untriable(&error), ..failed("recording why its session is new")(error) })
 }
 
 /// What becomes of a task whose host Alondra refused to launch for `refusal`, which every launch
@@ -292,7 +305,7 @@ pub(super) fn launch_refused(domain: &dyn Runtime, task: &TaskId, host_state: &s
     if crate::provider_transition::holds_execution(domain, task) {
         return Failed::stepped_aside(format!("{why}; a new session already takes it over"));
     }
-    if !ran_a_turn(&domain.state(), task) {
+    if !domain.state().ran_a_turn(task) {
         log!("{task} has no host: {why}, in a session that ran no turn");
         return Failed { cause: Some(HostLostCause::LaunchRefusedAnew { cause }), ..Failed::new(format!("{why}, and its session ran no turn to start a new one from")) };
     }
@@ -303,18 +316,26 @@ pub(super) fn launch_refused(domain: &dyn Runtime, task: &TaskId, host_state: &s
     let fresh = FreshSessionCause::HostLaunchRefused { cause };
     match domain.own(scope, |owner| request_refresh(owner, domain, task, host_state.to_path_buf(), Anew::Fresh { cause: fresh.clone(), directory: None })) {
         Ok((id, _)) => {
-            log!("{task} starts a new session ({id}) with its records: {why} ({})", cause.key());
+            log!("{task} starts a new session ({id}), {} in a row, with its records: {why} ({})", new_session_number(domain, task), cause.key());
             Failed::stepped_aside(format!("{why}: a new session takes it over"))
         }
         Err(error) => unprepared(&format!("{why}; "), &error),
     }
 }
 
-/// Why no new session was asked for. A model the account no longer offers is not offered to the
-/// same request either, so it is not tried again by itself.
+/// What refused a new session when the same request is refused again: a model the account no longer
+/// offers, and a task that had as many new sessions in a row as Alondra starts.
+fn untriable(error: &StoreError) -> Option<HostLostCause> {
+    match error {
+        StoreError::Domain(error) if error.code == "model_unavailable" => Some(HostLostCause::ModelUnavailable),
+        StoreError::Domain(error) if error.code == NEW_SESSIONS_RAN_OUT => Some(HostLostCause::NewSessionsRanOut),
+        _ => None,
+    }
+}
+
+/// Why no new session was asked for.
 fn unprepared(context: &str, error: &StoreError) -> Failed {
-    let cause = matches!(error, StoreError::Domain(error) if error.code == "model_unavailable").then_some(HostLostCause::ModelUnavailable);
-    Failed { cause, ..Failed::new(format!("{context}its new session could not be prepared ({})", store_text(error))) }
+    Failed { cause: untriable(error), ..Failed::new(format!("{context}its new session could not be prepared ({})", store_text(error))) }
 }
 
 /// Runs `work` to its end on a runtime of its own, from a thread of its own: the caller may be a

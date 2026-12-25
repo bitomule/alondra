@@ -563,7 +563,8 @@ pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,domain:&dyn Runtime,ta
         Anew::Fresh{cause,directory}=>(fresh_reason(&cause),None,Some(cause),directory),
         Anew::WorkReturned=>("Delivered work came back: its new round starts in a new session",None,None,None),
     };
-    if missing.is_some() && moved_to.is_none() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
+    if missing.is_some() && moved_to.is_none() && !owner.state().ran_a_turn(task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
+    if missing.is_some(){owner.state().may_start_anew(task)?}
     let conversation_file=conversation_file.filter(|_|owner.state().tasks.get(task).is_none_or(|held|validating(held).is_none()));
     let mut source=owner.selection_source(task,host_directory)?;
     if let Some(folder)=moved_to{source.directory=folder;}
@@ -596,12 +597,6 @@ fn fresh_reason(cause:&alondra_domain_model::FreshSessionCause)->&'static str{
         Cause::HostLaunchRefused{..}=>"Alondra refused to launch the host of the earlier session: its startup data cannot be handed to a host",
         _=>"Claude could not resume the earlier session, whose history is gone",
     }
-}
-/// Whether the task's current execution started a turn since its admission.
-pub(crate) fn ran_a_turn(state:&DomainState,task:&TaskId)->bool{
-    let Some(journal)=state.lifecycle_journal.get(task) else{return false};
-    let admitted=journal.iter().rposition(|record|matches!(record,LifecycleRecord::Admitted{..})).unwrap_or(0);
-    journal.iter().skip(admitted).any(|record|matches!(record,LifecycleRecord::TurnStarted{..}))
 }
 /// Ends the execution a task moves from and seals it: its host stops, what it did is committed
 /// with its end, and the ended host is the proof that nothing of it writes any more.

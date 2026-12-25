@@ -179,6 +179,8 @@ pub trait Journal: Send {
     fn post_merge_check(&self, task_id: &TaskId) -> Result<Option<PostMergeCheck>>;
     fn protect(&mut self, protected: crate::worktrees::WorktreeRules);
     fn protected(&self) -> &crate::worktrees::WorktreeRules;
+    /// Whether a host of the execution `generation` of `task` was given any of `inputs`, or may have been.
+    fn any_input_offered(&self, task:&TaskId, generation:u64, inputs:&[String]) ->Result<bool>;
     fn provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;
     fn execution_handover(&self, task:&TaskId, generation:u64) ->Result<Option<alondra_store::PreparedHandoff>>;
     fn latest_provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;

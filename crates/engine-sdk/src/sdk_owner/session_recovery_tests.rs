@@ -1311,3 +1311,87 @@ async fn a_folder_that_came_back_before_the_next_launch_is_the_one_the_host_star
     assert_eq!(folders(&slice), [directory.to_str().unwrap()], "no other folder is made");
     no_card(&slice);
 }
+
+/// Tells the task `text` with its host closed, and has the daemon's clock and gate look every 15
+/// seconds until a session other than `before` rests or the task cannot start.
+#[cfg(not(feature = "real-hosts"))]
+async fn told_until_it_rests_anew(slice: &Slice, text: &str, before: &str) {
+    tell(slice, TASK, text).await;
+    let task = TaskId::from(TASK);
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    let mut watch = crate::sdk_owner::fixtures::untaken::enforcing_every_deadline();
+    loop {
+        let open = slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_some();
+        if open {
+            match crate::provider_transition::advance(&runtime, &task).await {
+                Ok(_) => {}
+                Err(error) if error.code == "selection_transition" => {}
+                Err(error) => panic!("advancing the transition: {error:?}"),
+            }
+        } else if cannot_start(&slice.domain).is_some() {
+            return;
+        } else {
+            let lifecycle = lifecycle(&*slice.domain);
+            if last_session(slice) != before && lifecycle.turn().is_none() && lifecycle.pending_inputs().is_empty() {
+                return;
+            }
+        }
+        crate::obligation_watch::pass(&*slice.domain, &mut watch, alondra_core::now_millis());
+        gate_look(slice).await;
+        alondra_core::clock::sleep(std::time::Duration::from_secs(15)).await;
+    }
+}
+
+#[cfg(not(feature = "real-hosts"))]
+fn last_session(slice: &Slice) -> String {
+    slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned()
+}
+
+/// Every session of the task but the one it starts with a turn in is lost as `lose` loses it, with
+/// `cause`: two new ones take the task over, and the next loss leaves it unable to start.
+#[cfg(not(feature = "real-hosts"))]
+async fn new_sessions_run_out(lose: fn(&Slice, &Path, &str), cause: FreshSessionCause) {
+    let log = alondra_foundation::log::record_run();
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let mut session = resting_in(&mut slice, &directory).await;
+    for message in ["First the changelog.", "Then the notes."] {
+        lose(&slice, &directory, &session);
+        told_until_it_rests_anew(&slice, message, &session).await;
+        assert!(cannot_start(&slice.domain).is_none(), "{message}: {:?}", log.lines());
+        started_a_new_session(&slice, &session);
+        session = last_session(&slice);
+        close_resting_hosts(&slice.domain, &[TASK]).await;
+    }
+    lose(&slice, &directory, &session);
+    told_until_it_rests_anew(&slice, "Last, the tag.", &session).await;
+    let case = cannot_start(&slice.domain).expect("the next loss starts no other session");
+    slice.domain.stop_sdk_owners();
+    assert!(case.contains("2 new sessions in a row could not go on"), "{case}");
+    assert!(slice.domain.state().unwrap().open_user_card(&TASK.into()).is_none());
+    assert_eq!(slice.starts().iter().filter(|start| start["resume"].is_null()).count(), 3, "the first session and 2 new ones: {:?}", slice.starts());
+    let lines = log.lines();
+    let started: Vec<&String> = lines.iter().filter(|line| line.contains("starts a new session")).collect();
+    assert_eq!(started.len(), 2, "{started:?}");
+    for (line, number) in started.iter().zip(["1 of 2", "2 of 2"]) {
+        assert!(line.contains(number) && line.contains(cause.key()), "{line}");
+    }
+}
+
+/// 2026-12-25: each new session gave the result of the turn it started with, which set every count
+/// back, so a task whose sessions never went on got one every 15 minutes with nothing to stop it.
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_task_whose_resumed_sessions_write_nothing_gets_two_new_ones_and_then_cannot_start() {
+    alondra_core::clock::VirtualRuntime::new(1_766_620_800_000).unwrap()
+        .block_on(new_sessions_run_out(|slice, _, _| slice.hosts.model().mute_resumed_sessions(TASK), FreshSessionCause::ResumedSessionNeverStarted));
+}
+
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_task_that_loses_the_transcript_of_each_session_gets_two_new_ones_and_then_cannot_start() {
+    alondra_core::clock::VirtualRuntime::new(1_766_620_800_000).unwrap()
+        .block_on(new_sessions_run_out(lose_the_transcript, FreshSessionCause::TranscriptDeleted));
+}

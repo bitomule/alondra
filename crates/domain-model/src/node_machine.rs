@@ -459,6 +459,13 @@ impl DomainState {
         self.tasks.get(task).is_some_and(|t| self.passes_gate_in(&self.fact_index(), t))
     }
 
+    /// The gate keeps back what `task`'s node would go on with: its turn passes the gate and asks it
+    /// for none, as while a question of the task waits for the user. Its host may still hold what it
+    /// was given before the question.
+    pub fn turn_kept_back(&self, task: &TaskId) -> bool {
+        !self.waits_for_turn(task) && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot()) && self.turn_passes_gate(task)
+    }
+
     /// `task` waits for the user on the card that says Alondra could not resume its session.
     pub fn held_on_lost_host(&self, task: &TaskId) -> bool {
         self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.cards().into_iter().any(|(card, reason)|

@@ -4476,6 +4476,7 @@ pub(crate) fn apply(
             system(actor)?;
             domain.not_ending(task_id)?;
             domain.active(task_id)?;
+            domain.may_start_anew(task_id)?;
             let task = domain.tasks.get_mut(task_id).expect("checked above");
             task.fresh_session = Some(cause.clone());
             task.cancelled_new_session = None;
@@ -4485,6 +4486,7 @@ pub(crate) fn apply(
             system(actor)?;
             domain.task(task_id)?;
             let task = domain.tasks.get_mut(task_id).expect("checked above");
+            task.host_failures.new_session_cancelled();
             task.cancelled_new_session = task.fresh_session.clone().map(|cause| alondra_domain_model::CancelledNewSession { conversation: conversation.clone(), cause });
         }
         Command::RecordHostReleased { task_id, generation } => {
