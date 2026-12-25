@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9813aaa21eae6d8224c33242ce93e443",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "github-reads/delivery-wait/closed-pull-request-is-still-read",
+          "digest": "e17f54b7eda2c0d028eaec5acd9c6cd8af1154912efcd56eac78c1d475fc7045"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-wait/delivery-ends-the-wait",
+          "digest": "714b3c184277f83d6faa80c99b0506998761a6e8a43b6668859c50f085bb6ba9"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-wait/end-of-task-ends-the-wait",
+          "digest": "e318a10c35947bf454a25f88a3672d9b6df8433cf9728837080c54dae9addd94"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-wait/held-again-is-told-again",
+          "digest": "3310f291a69b2646abfd821e464f9b984b8fe15f3187f33c0453e333349ef92f"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-wait/held-delivery-waits",
+          "digest": "a814e5b3a43d837cff52cc37c4f5faf85442a32e8b823bb2fcad6191f86ce5df"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-wait/other-failures-do-not-wait",
+          "digest": "2a3b3f75705378912421779b097e4cba8dd4fc9432b9b4761d553c5d1e54c85b"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-wait/refused-read-keeps-the-wait",
+          "digest": "00bfe5160f32c355077b0f3d463e312e29af14761d5b8e53caeebcd148129bfc"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-wait/survives-a-restart",
+          "digest": "0d3170dcc4204bd6b28c79d93ac1c1c52601fdcb1da6edde9b96c161721c8c26"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-wait/woken-once-on-the-first-good-read",
+          "digest": "db4b8ac9e87567c2a39a4b946bbdae2205a62eafa2df3b07fea665487b82a838"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
