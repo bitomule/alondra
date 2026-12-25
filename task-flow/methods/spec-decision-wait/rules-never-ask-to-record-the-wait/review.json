@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fef207709caddf240b1205eeab797e51",
+      "fingerprint": "2395e9be96ae1dd30a57a933c17c4744",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -368,6 +368,11 @@
         },
         {
           "role": "code",
+          "id": "crates/scenarios/cases/own-worktree-file-changes-ask-nothing/scenario.toml",
+          "digest": "5a6f81d4acdd1b25c43192f4200500c8"
+        },
+        {
+          "role": "code",
           "id": "crates/scenarios/cases/paused-node-coming-back-can-be-paused-again/scenario.toml",
           "digest": "d0ec62ff946ffa44420112f553f1d37f"
         },
@@ -507,6 +512,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "fef207709caddf240b1205eeab797e51",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b6364cde4ed44690634f9a105b3a4608",
@@ -823,11 +833,6 @@
     },
     {
       "fingerprint": "e4f51dfc7f1ec74762cdee09b3b4a6d6",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "d5c664e10483c2f622c85814ded93caf",
       "verdict": "met",
       "evidence": []
     }
