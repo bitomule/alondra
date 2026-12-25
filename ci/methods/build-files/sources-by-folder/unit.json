@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fd84e6c03376d458cfd0f9d8f8561bd2",
+      "fingerprint": "062b5f4d9a18a08f84906356e70aaae1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,8 +18,13 @@
         },
         {
           "role": "implementation",
+          "id": ".gitignore",
+          "digest": "8eb8022c6d141bb12f9cdc01dc69b0d1"
+        },
+        {
+          "role": "implementation",
           "id": "Makefile",
-          "digest": "46e6b7b7d24951b58e61328ea12a6c28"
+          "digest": "8a3d1493a7fdf48cf8c5ed9f908d8fe7"
         },
         {
           "role": "implementation",
@@ -55,6 +60,11 @@
           "role": "implementation",
           "id": "bazel/env/BUILD.bazel",
           "digest": "aac8c3897f2037c4ff408600433e9455"
+        },
+        {
+          "role": "implementation",
+          "id": "bazel/rules/tree.bzl",
+          "digest": "d9036c3a84dd4ca454eceeceb31803e1"
         },
         {
           "role": "implementation",
@@ -134,7 +144,12 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "23c46f241139f62d9da12bdf552b82f2"
+          "digest": "d92210674ff8781de57cbbf4690a0f4b"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_repo_tree_exclusions.py",
+          "digest": "a021f99ce4c1dcd2b2074349081315ce"
         },
         {
           "role": "meaning",
@@ -157,6 +172,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "fd84e6c03376d458cfd0f9d8f8561bd2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0dbbb4400b670a31b8d2e3a2b7e0cd2f",

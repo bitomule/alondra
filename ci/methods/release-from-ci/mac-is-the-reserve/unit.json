@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d470404b668b7439c5531307994fa20b",
+      "fingerprint": "40a554f799386e98e968b4235e68da28",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,8 +18,18 @@
         },
         {
           "role": "implementation",
+          "id": ".gitignore",
+          "digest": "8eb8022c6d141bb12f9cdc01dc69b0d1"
+        },
+        {
+          "role": "implementation",
           "id": "Makefile",
-          "digest": "46e6b7b7d24951b58e61328ea12a6c28"
+          "digest": "8a3d1493a7fdf48cf8c5ed9f908d8fe7"
+        },
+        {
+          "role": "implementation",
+          "id": "bazel/rules/tree.bzl",
+          "digest": "d9036c3a84dd4ca454eceeceb31803e1"
         },
         {
           "role": "implementation",
@@ -74,7 +84,7 @@
         {
           "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
-          "digest": "4aa163eeff8d95fd8ef3bdc8aacb62aa"
+          "digest": "7a22877d3e1fe81e4dc9edfd28bd777d"
         },
         {
           "role": "implementation",
@@ -84,7 +94,12 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "23c46f241139f62d9da12bdf552b82f2"
+          "digest": "d92210674ff8781de57cbbf4690a0f4b"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_repo_tree_exclusions.py",
+          "digest": "a021f99ce4c1dcd2b2074349081315ce"
         },
         {
           "role": "meaning",
@@ -107,6 +122,11 @@
           "digest": "f10087deed9ae52735afff8f9e8af8d9"
         }
       ]
+    },
+    {
+      "fingerprint": "d470404b668b7439c5531307994fa20b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2ed98de3dc320080b250a6527e22a8fc",
