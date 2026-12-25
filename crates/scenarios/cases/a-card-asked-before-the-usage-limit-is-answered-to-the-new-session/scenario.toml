@@ -1,0 +1,95 @@
+# spec: task-flow/card-owner/answered-to-the-next-session [unit]
+name = "a task asks the user, reaches the usage limit and rests for hours: the card stays open, and the user's answer reaches the new session the task goes on in, once, with no word that it waits for nothing"
+max_virtual = "6h"
+
+[[step]]
+do = "request"
+text = "Write the API reference"
+task = "t1"
+title = "Write the API reference"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+
+[[step]]
+do = "conversation"
+task = "t1"
+tokens = 250000
+
+[[step]]
+do = "ask"
+task = "t1"
+id = "where"
+title = "Say where the reference lives"
+body = "Where should the API reference live?"
+
+[[step]]
+do = "provider_down"
+error = "rate_limit"
+status = 429
+without_reset = true
+tasks = ["t1"]
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "advance"
+by = "2h"
+
+[[step]]
+do = "provider_up"
+
+[[step]]
+do = "advance"
+by = "1h"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "the-card-waits-for-the-user"
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "needs_you"
+
+[[step]]
+do = "reply"
+card = "where"
+text = "In the docs folder"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-answer-reaches-the-new-session"
+
+[[step.expect]]
+check = "node_told"
+text = "In the docs folder"
+times = 1
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+running = 1
+sessions = 2
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "running"
+
+[[step.expect]]
+check = "node_told"
+text = "Your turn ended without a result"
+times = 0
