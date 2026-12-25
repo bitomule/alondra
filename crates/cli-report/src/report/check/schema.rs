@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The public strings of the report format, at the positions that produce them.
 use serde_json::Value;
 

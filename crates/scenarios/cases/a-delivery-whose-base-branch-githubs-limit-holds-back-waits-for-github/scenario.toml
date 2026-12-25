@@ -1,4 +1,4 @@
-# spec: github-reads.delivery-wait/held-delivery-waits
+# spec: github-reads/delivery-wait/held-delivery-waits [unit]
 name = "GitHub holds GraphQL only: the pull request is read over REST, its base branch is not, and the delivery its specs are checked against waits for GitHub instead of blaming the worktree"
 max_virtual = "3h"
 

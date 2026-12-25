@@ -1,5 +1,5 @@
-# spec: github-reads.delivery-wait/held-delivery-waits
-# spec: github-reads.delivery-wait/survives-a-restart
+# spec: github-reads/delivery-wait/held-delivery-waits [unit]
+# spec: github-reads/delivery-wait/survives-a-restart [unit]
 name = "A delivery GitHub's limit holds back waits for GitHub across a restart, and its node is told once to present it again, which goes through"
 max_virtual = "3h"
 

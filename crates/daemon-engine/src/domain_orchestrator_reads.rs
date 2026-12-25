@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The orchestrator's reads, as the `tasks_in_progress` and `node` tools give them: the live
 //! sessions the daemon observes next to the domain's Requests, Tasks, questions, results and
 //! undelivered messages. Each answer has the shape the MCP's summaries already read.
