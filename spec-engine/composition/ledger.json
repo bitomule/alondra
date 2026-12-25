@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a30759e42f49a9ed5fa5abace7c55dba",
+      "fingerprint": "b4049deef152aa156f9b3b6f69b3248c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -74,7 +74,7 @@
         {
           "role": "child",
           "id": "spec-engine/ledger/scenario-entry",
-          "digest": "1ddb214eff5f270483bdc22e0e150e2efea2cb79077f40acfa81b1a804ec7e6b"
+          "digest": "353d8b7e5a6c6b2e6d5a2e65385455b98a3269bd761bd6b411c5bf689379c1a6"
         },
         {
           "role": "child",
@@ -121,7 +121,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "a30759e42f49a9ed5fa5abace7c55dba",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
