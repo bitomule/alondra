@@ -1,3 +1,4 @@
+// implements: card-reading
 import SwiftUI
 
 /// What a card keeps when the stack gives it less room. Each step gives up the next thing that also
