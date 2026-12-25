@@ -52,6 +52,11 @@ class RepoTreeExclusionsTest(unittest.TestCase):
     def test_the_validated_state_is_not_a_test_input(self):
         self.assertTrue(excluded(self.root, "specs/ledger/legacy/suites/all-tests.toml"))
 
+    def test_the_local_probata_results_are_no_test_input_and_the_rest_of_probata_is(self):
+        self.assertTrue(excluded(self.root, ".probata/runs/judgements.jsonl"))
+        self.assertFalse(excluded(self.root, ".probata/config.toml"))
+        self.assertIn("/.probata/runs/", (self.root / ".gitignore").read_text().splitlines())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,6 +19,7 @@ LOCAL_STATE = [
     ".bazel-test-tmp/**",
     ".beta-build/**",
     ".e2e-captures/**",
+    ".probata/runs/**",
     ".bazel_vendored/**",
     ".build/**",
     ".bsp/skbsp_generated/**",

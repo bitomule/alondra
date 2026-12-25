@@ -37,6 +37,7 @@ BUNDLE = "com.bitomule.alondra"
 REVIEW_MARK = "PR #12"
 DEMO_PROJECTS = "/Users/Shared/Projects"
 DEMO_PROJECT = "lumen"
+DEMO_MAC = "Studio Mac"
 
 PALETTES = {
     "light": {"background": (250, 250, 250), "foreground": (30, 30, 30)},
@@ -46,10 +47,22 @@ BASIC_COLORS = [(0, 0, 0), (205, 49, 49), (13, 188, 121), (229, 229, 16), (36, 1
                 (102, 102, 102), (241, 76, 76), (35, 209, 139), (245, 245, 67), (59, 142, 234), (214, 112, 214), (41, 184, 219), (255, 255, 255)]
 
 
+def invented_mac(directory):
+    """A folder whose `scutil` names the Mac `DEMO_MAC`: the daemon and the TUI ask that program for the name they show."""
+    os.makedirs(directory, exist_ok=True)
+    scutil = os.path.join(directory, "scutil")
+    with open(scutil, "w") as script:
+        script.write(f"#!{sys.executable}\nprint({DEMO_MAC!r})\n")
+    os.chmod(scutil, 0o755)
+    return directory
+
+
 class Sandbox:
-    def __init__(self, binaries, directory, port):
+    def __init__(self, binaries, directory, port, mac):
+        self.mac = mac
         self.dir = directory
         self.env = dict(os.environ, SANDBOX_DIR=self.dir, SANDBOX_PORT=str(port), MACS="1", FAKES="1", SANDBOX_LAN="1")
+        self.env["PATH"] = os.pathsep.join([mac, self.env["PATH"]])
         for name in [name for name in self.env if name.startswith("ALONDRA_")]:
             del self.env[name]
         subprocess.run([os.path.join(REPO, "tools/e2e-sandbox.sh"), *binaries], env=self.env, check=True, stdout=subprocess.DEVNULL)
@@ -228,7 +241,7 @@ class Terminal:
         self.socket = f"alondra-demo-{os.getpid()}-{language}"
         home = os.path.join(scratch, f"tui-home-{language}")
         os.makedirs(home)
-        env = {"HOME": home, "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8", "TERM": "xterm-256color", "ALONDRA_HOME": sandbox.home,
+        env = {"HOME": home, "PATH": f"{sandbox.mac}:/usr/bin:/bin", "LANG": "en_US.UTF-8", "TERM": "xterm-256color", "ALONDRA_HOME": sandbox.home,
                "ALONDRA_PORT": sandbox.port, "ALONDRA_SANDBOX": "1", "ALONDRA_LANG": language}
         command = " ".join(["env", "-i"] + [f"{k}={shlex.quote(v)}" for k, v in env.items()] + [shlex.quote(os.path.join(sandbox.dir, "bin/alondra"))])
         self.tmux("new-session", "-d", "-x", "160", "-y", "45", command)
@@ -533,7 +546,8 @@ def main():
     os.makedirs(DEMO_PROJECTS, exist_ok=True)
     sandbox = None
     try:
-        sandbox = Sandbox([os.path.abspath(binary) for binary in args.binaries], project, int(os.environ.get("SANDBOX_PORT") or free_port_base()))
+        sandbox = Sandbox([os.path.abspath(binary) for binary in args.binaries], project, int(os.environ.get("SANDBOX_PORT") or free_port_base()),
+                          invented_mac(os.path.join(scratch, "invented-mac")))
         if "tui" in clients:
             shoot_tui(sandbox, args.out, scratch)
         if "ios" in clients:
