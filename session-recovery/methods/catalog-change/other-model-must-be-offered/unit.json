@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "79b0b93932cf1ade335c639b820cd10b",
+      "fingerprint": "ec6f413584ccf95d8b653a818705005e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,12 +19,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/host_outcome.rs",
-          "digest": "6c3c2186efe7b095830fb5718a46a57c"
+          "digest": "494ba4d04e4ad7f2d73883636a658806"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/session_recovery.rs",
-          "digest": "fbea85388e7211b879ff4698000664db"
+          "digest": "61fcb216e66eb8529fd26dcfc100c5f1"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "c6b892b449ef74229adb7fe3a5099a3c"
+          "digest": "50e050f4ba29b7d6ea1bbea305537d2f"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "49991bc4039af4415141daf8cee658e4"
+          "digest": "74300d41e7557436e6adcfc0620c51fe"
         },
         {
           "role": "implementation",
@@ -124,7 +124,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/provider_transition.rs",
-          "digest": "17aa7d7636c5cf16cf65556cc7d72751"
+          "digest": "a201c7165d180125ae509a87f922b37d"
         },
         {
           "role": "meaning",
@@ -144,9 +144,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery_tests.rs",
-          "digest": "c36ecab797862e6a1ff7010a8ab98304"
+          "digest": "37e9fd11238abbebbf6619c067b25235"
         }
       ]
+    },
+    {
+      "fingerprint": "79b0b93932cf1ade335c639b820cd10b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "62c03ccb39e35bf89e8ef87b123e7ed5",
