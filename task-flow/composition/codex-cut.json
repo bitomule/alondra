@@ -1,0 +1,92 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "50a3630a618cd600a1cc34f7e7338912",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/asked-for-cut-stays-an-interruption",
+          "digest": "7292228bf0bfa8158fc2f7626be086b23935e0d8260a4bcd33302f96320a1d7e"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/carry-on-is-one-more-try",
+          "digest": "369c70d246d0cb2b8963c045d1e52b91618907d92381acfa6dcf84d54834cb71"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/cuts-far-apart-go-on",
+          "digest": "66f463c630de21ebbcd738ab57a241625364c74d6725310ed4fbb45e1a84bced"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/finished-turn-starts-the-count-again",
+          "digest": "3f3555a98018c04a22791413cdd58ed1e39f379426b1446dd973c3183123be45"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/message-takes-the-place-of-the-retry",
+          "digest": "45ec80650cae1127e954189ff670a057ae66630b7340b9dcd0226a110dce5c44"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/move-to-claude-goes-on-there",
+          "digest": "f65fd37ac597624dedc46d06b8dd1305d73ab316843a0ccd5058af00dfbe5958"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/passing-failure-waits-and-goes-on",
+          "digest": "02cc1d1a96ed3d50c424900d773a97417ed0dc9f817d1496763726c7f8c7717b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/played-from-a-recorded-run",
+          "digest": "c2c986a6416167b68cbe80b74b77e1988c89629f2e5e086b59a7908cef3ca8ff"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/reviewer-read-from-typed-events",
+          "digest": "52276f2c95fcf2e1775d2a539023a3a180f1ac72e32c02543d94998e883dfb51"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/reviewer-stop-tells-the-node",
+          "digest": "b283822d1c435d1adeaf5b2e05f83b922063f7e49ed6dd4e68d484456be45bdf"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/reviewer-stops-are-not-counted",
+          "digest": "2902a6d9be6076cc94a38cb686cf344e86c3234a074db24867061753a83aeaf2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/unexplained-cut-goes-on-twice",
+          "digest": "5fc8a6f29abab8e994bb8f7639a516804697f860953c8d3d740a31f611cd2717"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/wait-survives-a-restart",
+          "digest": "36cc3713cab6980f768aa61c4fa564231906bddf9a3aec936bb220c121b4bb46"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/which-failures-pass",
+          "digest": "c76ff9f07a28b5ce5d581bd622dcce127cf30ea0acd3ca39eeddf7739c21c992"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/codex-cut/without-a-claude-account",
+          "digest": "a4aec6ae429f8b15918860892bf522cff19ed37071bb90c4eac7ea07d38cc3a5"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
