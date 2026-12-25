@@ -4,7 +4,7 @@ use super::spec_map_tests::{delivery, dirs, node, planned, planned_with, the_map
 use super::*;
 use alondra_domain_model::specs::{self, SpecDirs, StoredImage};
 use alondra_domain_model::{
-    AmendmentState, Author, ProbataAsset, ProbataFile, ProbataMap, RequestedChange, SpecAmendment, SpecCheck, SpecContent, SpecFiles, SpecLevel, SystemCard, TaskState, Hold,
+    ProbataAsset, ProbataFile, ProbataMap, RequestedChange, SpecCheck, SpecContent, SpecFiles, SpecLevel, TaskState, Hold,
 };
 use serde_json::{Value, json};
 
@@ -143,22 +143,6 @@ fn delivered_state(state: &str) -> DomainState {
     map.commit = Some(HEAD.into());
     map.graph = vec![read_at_the_commit(PARTIAL, state), read_at_the_commit(AT_ONCE, state), read_at_the_commit("billing/refunds/in-part", "passed")];
     delivered_with(Some(map))
-}
-
-/// Task t-1 with a change to its approved specs waiting on card i-2.
-fn changing() -> DomainState {
-    let mut state = approved_with(Some(map()));
-    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
-    let (files, check) = proposal(Some(map()));
-    task.specs.amended(SpecAmendment {
-        id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
-        files, before: check.before.clone(), check: Some(Box::new(check)), card: Some("i-2".into()), words: None, summary: None,
-    });
-    let card = state.interactions.get_mut(&"i-2".into()).unwrap();
-    card.author = Author::System;
-    card.system_card = Some(SystemCard::SpecChange);
-    card.body = alondra_domain_model::spec_card::SpecCard::Amendment { task: "t-1".into(), id: "a1".into() }.to_body();
-    state
 }
 
 fn view(state: &DomainState, lang: Lang, key: &str, capabilities: &str) -> View {
@@ -621,7 +605,8 @@ fn a_waiting_card_asks_for_changes_and_sends_them_without_its_map() {
         state.tasks.get_mut(&"t-1".into()).unwrap().specs.requested.0 = ["c1", "c2"].map(|id| alondra_domain_model::RequestedChange {
             id: id.into(), element: format!("passage:{id}"), title: id.into(), text: "Split this".into(), user_id: "u".into(), at: 1, orphaned: false,
         }).into();
-        let shown = view(&state, Lang::Es, key, "probata_map");
+        let mut shown = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es, key, "");
+        ClientCapabilities::parse("probata_map").unwrap().adapt_view(&mut shown, Lang::Es);
         no_map(&shown);
         let text = serde_json::to_string(&shown).unwrap();
         for part in [r#""label":"Pedir un cambio""#, r#""label":"Enviar los cambios pedidos""#, r#""key":"c""#, r#""key":"s""#, "2 cambios pedidos sin enviar · s los envía"] {

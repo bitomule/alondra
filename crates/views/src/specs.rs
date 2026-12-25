@@ -12,7 +12,7 @@ use super::{
     probata_map,
     spec_map::{self, Edit, Origin},
     spec_requests::Requests,
-    Action, ActionOption, ActionBar, BuildError, Confirm, Field, FieldKind, Form, Icon, Input, Item, Lang, Markdown, Notice, Only, Presentation, RenderContext, Section, SheetPartKind, SpecSheet, Style, Tab, Tone, View,
+    Action, ActionOption, ActionBar, BuildError, Confirm, Field, FieldKind, Form, Icon, Input, Item, Lang, Markdown, Notice, Only, Presentation, RenderContext, Section, SheetPartKind, SpecSheet, Style, Tone, View,
 };
 use alondra_domain_model::specs::{self, AmendmentState, ApprovedSpecs, SpecContent, SpecDirs, SpecDraft, SpecFileKind, SpecFiles, SpecLevel, SpecMode};
 use std::collections::{BTreeMap, BTreeSet};
@@ -385,7 +385,7 @@ fn approved_view(task: &Task, approved: &ApprovedSpecs, context: &RenderContext<
     let files = common::section("specs", Some("Specs".into()), changes.items(None, context.lang));
     if !approved.dirs.probata {
         sections.push(files.only(Only::NoSpecMap));
-        sections.push(map_section(Drawn::Previous(approved_map(task, approved, context))));
+        sections.push(map_section(Drawn::Previous(approved_map(approved, context))));
     } else if let Some(map) = &approved.probata {
         sections.push(files.only(Only::NoProbataMap));
         let stage = t!(context.lang, "Plan approved", "Plan aprobado").into();
@@ -612,7 +612,7 @@ pub(super) fn draft_map(task: &Task, draft: &SpecDraft, editable: bool, context:
     spec_map::build(origin, context)
 }
 
-fn approved_map(task: &Task, approved: &ApprovedSpecs, context: &RenderContext<'_>) -> crate::SpecMap {
+fn approved_map(approved: &ApprovedSpecs, context: &RenderContext<'_>) -> crate::SpecMap {
     let mut changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
     changes.step_marks = true;
     let stage = t!(context.lang, "Plan approved", "Plan aprobado").into();
@@ -747,7 +747,7 @@ fn decision_specs(task: &Task, id: &str, card: &Interaction, context: &RenderCon
     }
     let approved = approved.ok_or(BuildError::NotFound)?;
     let items = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new()).items(None, context.lang);
-    Ok((items, (!approved.dirs.probata).then(|| Drawn::Previous(approved_map(task, approved, context)))))
+    Ok((items, (!approved.dirs.probata).then(|| Drawn::Previous(approved_map(approved, context)))))
 }
 
 fn delivery_card_map(interaction: &Interaction, context: &RenderContext<'_>) -> Option<Drawn> {

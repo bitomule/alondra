@@ -475,7 +475,7 @@ fn the_author_may_find_no_change_is_needed_and_the_implementer_carries_on() {
 #[test]
 fn a_plan_with_no_new_specs_needs_no_summary() {
     let mut s = running(true);
-    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::None, files: vec![], check: SpecCheck::default(), summary: None });
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::None, files: vec![], check: specs::check(&Mem::project(), &changes(&[]), &specs::NoImages), summary: None });
     assert_eq!(specs_of(&s).draft.as_ref().map(|draft| (draft.level, draft.summary.is_none())), Some((SpecLevel::None, true)));
 }
 
