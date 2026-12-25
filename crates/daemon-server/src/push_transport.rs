@@ -1,6 +1,8 @@
+// implements: phone-push
 //! Where a push leaves the daemon: the relay in production, a recorder in a scenario.
 
 use crate::service::{PushDelivery, Service};
+use alondra_core::clock::{self, Instant};
 use anyhow::Result;
 use serde_json::Value;
 use std::future::Future;
@@ -59,6 +61,8 @@ impl Default for Pushes {
 /// One push a [`RecordedPushes`] was asked to send.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SentPush {
+    /// The instant of the scenario's clock it left at.
+    pub at: Instant,
     pub device: String,
     pub delivery: &'static str,
     pub with_sound: bool,
@@ -88,6 +92,7 @@ impl PushTransport for RecordedPushes {
             PushDelivery::Badge => "badge",
         };
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(SentPush {
+            at: clock::instant(),
             device: push.device.to_owned(),
             delivery,
             with_sound: push.with_sound,
