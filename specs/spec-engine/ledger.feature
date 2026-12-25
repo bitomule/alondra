@@ -42,7 +42,10 @@ Feature: The ledger records what was validated, and nothing else
     Given the scenario "billing.refunds/full" of the component "billing"
     When its adequacy is recorded as "met"
     Then the engine hands back the path "specs/ledger/billing/scenarios/billing.refunds/full.toml"
-    And its bytes are exactly
+    And its bytes are exactly 3 lines, each ending in a line break
+    And line 1 is the header "adequate" in double square brackets, with no space
+    And line 2 is `inputs = "<the adequacy fingerprint>"`
+    And line 3 is `verdict = "met"`
 
   @id:verdict-belongs-to-its-fingerprint @unit
   Scenario: A new verdict at a new fingerprint goes first and keeps the earlier verdicts
