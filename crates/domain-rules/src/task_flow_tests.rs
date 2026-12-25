@@ -40,7 +40,7 @@ pub(super) fn unstaged() -> DomainState {
 pub(super) fn proposal(text: &str) -> Command {
     let entries = [(REFUNDS_PATH, Some(text))];
     let check = specs::check(&Mem::project(), &changes(&entries), &specs::NoImages);
-    Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.into()))], check }
+    Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.into()))], check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) }
 }
 pub(super) fn plan_card() -> Command {
     let body = "# Refunds pay 40 EUR\n\n- [ ] Pay 40 EUR on a full refund (billing.refunds/full)\n";
@@ -1939,7 +1939,7 @@ fn file_approved(path: &str, approved: Option<&str>, before: Option<&str>) -> Do
     let mut s = unstaged();
     let entries = [(path, approved)];
     let check = specs::check(&holding(path, before), &changes(&entries), &specs::NoImages);
-    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: vec![SpecFile::of(path.into(), approved.map(Into::into))], check });
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: vec![SpecFile::of(path.into(), approved.map(Into::into))], check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
     must(&mut s, Actor::System, plan_card());
     answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
     s
@@ -2184,7 +2184,7 @@ fn proposing_specs_keeps_each_component_they_touch() {
     let proposed = changes(&[(PARTIAL_PATH, Some(&partial)), (REFUNDS_PATH, Some(&refunds()))]);
     let files = proposed.iter().map(|(path, content)| SpecFile::of(path.clone(), content.clone())).collect();
     let check = specs::check(&billing_project(), &proposed, &specs::NoImages);
-    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files, check });
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files, check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
     let kept = the(&s, "t").specs.draft.expect("the task holds the proposal").check.kept;
     let billing = &kept["billing"];
     assert!(billing.boundary.contains("src/billing/**") && billing.boundary.contains("depends_on = [\"payments\"]"), "{}", billing.boundary);
@@ -2209,7 +2209,7 @@ fn an_edit_that_touches_another_component_keeps_it_too() {
     let partial = feature("billing.partial", "Partial refunds", 3);
     let proposed = changes(&[(PARTIAL_PATH, Some(&partial))]);
     let check = specs::check(&billing_project(), &proposed, &specs::NoImages);
-    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(partial.clone().into()))], check });
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(partial.clone().into()))], check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
     must(&mut s, Actor::System, plan_card());
     let draft = the(&s, "t").specs.draft.clone().expect("a draft waits for approval");
     assert!(draft.check.kept.contains_key("billing") && !draft.check.kept.contains_key("payments"));
@@ -2232,7 +2232,7 @@ fn what_the_user_edits_on_the_card_is_the_check_the_approval_keeps() {
     let partial = feature("billing.partial", "Partial refunds", 3);
     let proposed = changes(&[(PARTIAL_PATH, Some(&partial))]);
     let files = proposed.iter().map(|(path, content)| SpecFile::of(path.clone(), content.clone())).collect();
-    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files, check: specs::check(&billing_project(), &proposed, &specs::NoImages) });
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files, check: specs::check(&billing_project(), &proposed, &specs::NoImages), summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
     must(&mut s, Actor::System, plan_card());
     let draft = the(&s, "t").specs.draft.expect("proposed");
     assert!(!draft.check.kept.contains_key("payments"));
@@ -2253,7 +2253,7 @@ fn approving_keeps_the_components_with_the_approved_specs() {
     let entries = [(REFUNDS_PATH, Some(refunds()))];
     let files = entries.iter().map(|(path, text)| SpecFile::of((*path).into(), text.clone().map(specs::SpecContent::Text))).collect();
     let check = specs::check(&billing_project(), &changes(&[(REFUNDS_PATH, Some(&refunds()))]), &specs::NoImages);
-    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files, check });
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files, check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
     must(&mut s, Actor::System, plan_card());
     answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
     let approved = the(&s, "t").specs.approved.expect("approved");

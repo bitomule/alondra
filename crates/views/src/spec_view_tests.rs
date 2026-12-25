@@ -30,7 +30,7 @@ fn planned(mode: SpecMode) -> DomainState {
     state.holds.insert("i-1".into(), Hold::Plan);
     let files: alondra_domain_model::SpecFiles = [(PARTIAL_PATH.to_owned(), Some(PARTIAL.into()))].into();
     let check = SpecCheck { mode, problems: vec![], before: [(PARTIAL_PATH.to_owned(), None)].into(), dirs: dirs(), ..SpecCheck::default() };
-    state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 7, edited: false });
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 7, edited: false, summary: None });
     state
 }
 
@@ -50,11 +50,10 @@ pub(super) fn texts(view: &View, section: &str) -> String {
 #[test]
 fn the_plans_card_shows_each_spec_as_a_sheet_with_its_steps_in_lanes_never_raw_gherkin() {
     let state = planned(SpecMode::Committed);
-    for (lang, edit, given, kind) in [(Lang::En, "Edit the specs", "Given", "test"), (Lang::Es, "Editar las specs", "Partiendo de", "test")] {
-        let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", "");
+    for (lang, given, kind) in [(Lang::En, "Given", "test"), (Lang::Es, "Partiendo de", "test")] {
+        let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "task_specs:t-1", "");
         let shown = texts(&view, "specs");
         assert!(!shown.contains("@spec:") && !shown.contains("Feature:"), "no raw Gherkin: {shown}");
-        assert!(shown.contains(edit), "{shown}");
         let [sheet] = sheets(&view, "specs")[..] else { panic!("{view:?}") };
         assert_eq!((sheet.title.as_str(), sheet.spec.as_str()), ("Partial refunds", "billing.partial"));
         assert_eq!(sheet.explanation, "Any amount up to what is left of the order comes back.");
@@ -182,7 +181,7 @@ pub(super) fn amended_plan(unchanged: usize) -> DomainState {
 #[test]
 fn a_changed_spec_marks_each_change_joins_and_and_but_to_their_lane_and_draws_its_parts() {
     let state = amended_plan(2);
-    let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es, "card:i-1", "");
+    let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es, "task_specs:t-1", "");
     let [sheet] = sheets(&view, "specs")[..] else { panic!("{view:?}") };
     assert_eq!(sheet.mark.as_ref().map(|mark| mark.label.as_str()), Some("cambiada"));
     let drawn = scenario(sheet, "billing.partial/part");
@@ -203,7 +202,7 @@ fn a_changed_spec_marks_each_change_joins_and_and_but_to_their_lane_and_draws_it
 
 #[test]
 fn a_spec_with_40_scenarios_folds_the_unchanged_ones_into_one_line_and_closes_many_changes() {
-    let view = render(&amended_plan(39), &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
+    let view = render(&amended_plan(39), &LiveSnapshot::default(), Client::Tui, Lang::En, "task_specs:t-1", "");
     let [sheet] = sheets(&view, "specs")[..] else { panic!("{view:?}") };
     assert_eq!(sheet.scenarios.len(), 1);
     assert_eq!(sheet.unchanged.as_ref().map(|folded| folded.label.as_str()), Some("39 unchanged scenarios"));
@@ -211,7 +210,7 @@ fn a_spec_with_40_scenarios_folds_the_unchanged_ones_into_one_line_and_closes_ma
 
     let mut new = amended_plan(39);
     new.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().check.before = [(PARTIAL_PATH.to_owned(), None)].into();
-    let view = render(&new, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
+    let view = render(&new, &LiveSnapshot::default(), Client::Tui, Lang::En, "task_specs:t-1", "");
     let [sheet] = sheets(&view, "specs")[..] else { panic!() };
     assert_eq!(sheet.scenarios.len(), 40);
     assert!(sheet.scenarios.iter().all(|scenario| scenario.collapsed), "with many, each is one line until opened");
@@ -225,7 +224,7 @@ fn a_proposal_with_no_spec_says_so_and_a_spec_with_no_scenario_too() {
     assert!(texts(&view, "specs").contains("Este plan no cambia ninguna spec."));
     let mut empty = planned(SpecMode::Committed);
     empty.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().files = [(PARTIAL_PATH.to_owned(), Some("@spec:billing.partial\nFeature: Partial refunds\n".into()))].into();
-    let view = render(&empty, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
+    let view = render(&empty, &LiveSnapshot::default(), Client::Tui, Lang::En, "task_specs:t-1", "");
     let [sheet] = sheets(&view, "specs")[..] else { panic!("{view:?}") };
     assert_eq!(sheet.empty.as_deref(), Some("No scenario yet."));
 }
@@ -235,7 +234,7 @@ fn a_spec_that_cannot_be_read_says_the_file_and_the_line() {
     let mut state = planned(SpecMode::Committed);
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().files = [(PARTIAL_PATH.to_owned(), Some("@spec:billing.partial\nFeature: Partial refunds\n\nRule: nope\n".into()))].into();
     for (lang, wanted) in [(Lang::En, "specs/billing/partial.feature, line 4:"), (Lang::Es, "specs/billing/partial.feature, línea 4:")] {
-        let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", "");
+        let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "task_specs:t-1", "");
         assert!(view.sections.iter().flat_map(|s| &s.items).any(|item| matches!(item, Item::Notice(notice) if notice.tone == Tone::Critical && notice.text.starts_with(wanted))), "{}", texts(&view, "specs"));
     }
 }

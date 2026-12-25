@@ -195,6 +195,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     if let Some(specs) = super::specs::plan_section(found, context) {
         sections.push(specs);
     }
+    sections.extend(super::specs::request_section(found, context));
     if let Some(destination) = &found.card.secret_destination {
         let fact = |label: &str, value: &str| Fact { kind: None, label: label.into(), value: format!("`{value}`"), tone: None, link: None };
         sections.push(super::common::section("secret", Some(t!(context.lang, "Where the secret goes", "Dónde se guarda el secreto").into()), vec![Item::Facts(Facts { items: vec![
@@ -218,7 +219,6 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     if !history.is_empty() {
         sections.push(super::common::section("history", Some(t!(context.lang, "History", "Historial").into()), history));
     }
-    let tabs = super::specs::tabs(found, context, &mut sections);
     Ok(View {
         protocol: VIEWS_PROTOCOL,
         data_epoch: domain.data_epoch.0.clone(),
@@ -230,7 +230,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         title: Some(title),
         status: super::status::build(context),
         sections,
-        tabs,
+        tabs: vec![],
         empty: None,
         notices: vec![],
         service: None,
@@ -818,6 +818,7 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
         card.meta = Some(pr_meta(pr, context));
     }
     let (mut visible, mut more) = actions(item, interaction, context)?;
+    visible.extend(interaction.and_then(|interaction| super::specs::card_link(interaction, context)));
     let changes = visible.iter().position(|action| ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::Changes))
         .map(|at| visible.remove(at))
         .filter(|changes| changes.enabled);

@@ -1236,7 +1236,7 @@ mod validation_calls {
             let changes: SpecFiles = [(path.to_owned(), Some(text.as_str().into()))].into_iter().collect();
             let check = specs::check(&tree("pub fn refund() {}\n"), &changes, &specs::NoImages);
             self.run_as(Actor::Agent { agent_id: "agent-a".into() }, Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light,
-                files: vec![SpecFile::of(path.into(), Some(text.as_str().into()))], check });
+                files: vec![SpecFile::of(path.into(), Some(text.as_str().into()))], check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
             let body = "- [ ] Refund part of an order (billing.partial/part)\n";
             let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
             self.run_as(Actor::System, Command::HoldHook { interaction_id: "vt-plan".into(), task_id: TASK.into(), agent_id: "agent-a".into(), hold: Hold::Plan,

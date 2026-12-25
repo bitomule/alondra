@@ -1068,8 +1068,7 @@ impl Context<'_> {
                 let level = alondra_domain_model::SpecLevel::parse(level).ok_or_else(|| Self::failed(index, format!("{level} is not a level")))?;
                 let files = files.iter().map(|file| alondra_domain_model::SpecFile { path: file.path.clone(), text: file.text.clone(), source: file.source.clone(), mockup: None }).collect();
                 self.node_command(index, task, &format!("/tasks/{task}/specs"), refused.as_deref(), Command::ProposeSpecs {
-                    task_id: task.clone().into(), level, files, check: Default::default(),
-                }).await?;
+                    task_id: task.clone().into(), level, files, check: Default::default(), summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) }).await?;
                 self.settle().await?;
             }
             Step::RequestSpecChange { task, reason } => {

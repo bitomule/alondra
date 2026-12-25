@@ -4,7 +4,7 @@
 //! what the validator judged, always labelled a judgment; then the files the branch changed outside
 //! the task's components and the reference prose it changed. It shows what Alondra read of the
 //! delivered commit when the delivery passed the gate, never what an agent says.
-use super::{
+use super::{ActionBar, 
     common,
     spec_sheet::{lanes, line, picture, spec_sheet, Source, Version},
     text::{t, tf},
@@ -292,6 +292,9 @@ pub(super) fn delivery_section(interaction: &Interaction, context: &RenderContex
             t!(lang, "Evidence not available: Alondra did not keep what this delivery showed of its specs.", "Evidencia no disponible: Alondra no guardó lo que esta entrega mostraba de sus specs.").into(), Tone::Info)),
         None if task.specs.approved.is_some() => items.push(plain(t!(lang, "This change touches no spec.", "Este cambio no toca ninguna spec.").into())),
         None => {}
+    }
+    if task.validation.delivered(&interaction.id).is_some() && task.specs.approved.is_some() {
+        items.push(Item::Actions(ActionBar { actions: vec![super::specs::see_specs(task, interaction, context)] }));
     }
     (!items.is_empty()).then(|| common::section("specs", Some("Specs".into()), items))
 }

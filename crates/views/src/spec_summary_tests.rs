@@ -43,13 +43,15 @@ fn viewed(capabilities: &str) -> View {
 
 // spec: spec-summaries/card/no-file-sheets [unit]
 #[test]
-fn a_client_that_does_not_draw_the_map_gets_the_summary_and_no_file() {
-    let view = viewed("");
-    let shown = serde_json::to_string(&view).unwrap();
-    assert!(view.sections.iter().all(|section| section.id != "specs" && section.id != "spec_map"), "{shown}");
-    assert!(!shown.contains("SpecSheet") && !shown.contains("Partial refunds") && !shown.contains("specs/billing"), "{shown}");
-    assert!(texts(&view, "content").contains("| 40 quiet pull requests | 4 calls an hour | 8 calls an hour |"), "{shown}");
-    assert!(shown.contains("Approve the change") && shown.contains("Keep the approved specs"), "{shown}");
+fn the_change_card_holds_the_summary_and_no_file() {
+    for capabilities in ["spec_map", "probata_map", ""] {
+        let view = viewed(capabilities);
+        let shown = serde_json::to_string(&view).unwrap();
+        assert!(view.tabs.is_empty() && view.sections.iter().all(|section| section.id != "specs" && section.id != "spec_map"), "{shown}");
+        assert!(!shown.contains("spec_sheet") && !shown.contains("specs/billing"), "{shown}");
+        assert!(texts(&view, "content").contains("| 40 quiet pull requests | 4 calls an hour | 8 calls an hour |"), "{shown}");
+        assert!(shown.contains("Approve the change") && shown.contains("Keep the approved specs") && shown.contains("See the specs"), "{shown}");
+    }
 }
 
 #[test]
@@ -64,14 +66,4 @@ fn the_row_that_opens_the_summary_is_labelled_in_the_users_language() {
     assert_eq!(row(Lang::Es), "Qué cambia y por qué");
 }
 
-// spec: spec-summaries/card/change-tab [unit]
-#[test]
-fn a_client_that_draws_the_map_keeps_its_tabs_with_the_summary_in_change() {
-    let view = viewed("spec_map");
-    assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), ["Specs", "Change"]);
-    let in_tab = |tab: &str| view.sections.iter().filter(|section| section.tab.as_deref() == Some(tab)).map(|section| section.id.as_str()).collect::<Vec<_>>();
-    assert_eq!(in_tab("specs"), ["spec_map"]);
-    assert!(in_tab("change").contains(&"content"), "{:?}", in_tab("change"));
-    assert!(texts(&view, "content").contains("**Why**\n\nWith 4 calls an hour"), "the Change tab holds the summary as the card's body draws it");
-}
 

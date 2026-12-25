@@ -195,6 +195,7 @@ pub struct ProbataMapRead {
     /// Each diagram or mockup the scenarios list, with its bytes when `head` or `proposed` hold it.
     pub assets: Vec<(String, Option<Vec<u8>>)>,
     pub files: Vec<alondra_domain_model::ProbataFile>,
+    pub rest: Vec<alondra_domain_model::specs::RestComponent>,
 }
 
 /// Why a commit was not read: nothing of it is known.

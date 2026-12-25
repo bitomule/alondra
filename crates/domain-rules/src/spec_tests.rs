@@ -41,7 +41,7 @@ pub(super) fn files(entries: &[(&str, Option<&str>)]) -> Vec<SpecFile> {
 }
 fn proposal(entries: &[(&str, Option<&str>)]) -> Command {
     let check = specs::check(&Mem::project(), &changes(entries), &specs::NoImages);
-    Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: files(entries), check }
+    Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: files(entries), check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) }
 }
 fn plan_card() -> Command {
     plan_card_of(1, 7)
@@ -117,7 +117,7 @@ fn the_author_proposes_the_plans_specs_and_the_plan_card_waits_for_them() {
 #[test]
 fn a_proposal_is_refused_where_specs_are_off_or_unreadable() {
     let mut s = running(true);
-    let off = Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: files(&[(PARTIAL_PATH, Some(PARTIAL))]), check: SpecCheck::default() };
+    let off = Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: files(&[(PARTIAL_PATH, Some(PARTIAL))]), check: SpecCheck::default(), summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) };
     assert_eq!(exec(&mut s, node("a"), off).unwrap_err().code, "specs_disabled");
     let broken = PARTIAL.replace("  @id:part\n", "");
     let unreadable = proposal(&[(PARTIAL_PATH, Some(&broken))]);
@@ -125,7 +125,7 @@ fn a_proposal_is_refused_where_specs_are_off_or_unreadable() {
     assert_eq!(refused.code, "specs_unreadable");
     assert!(refused.message.contains(PARTIAL_PATH), "the refusal names the file: {}", refused.message);
     let settings = Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: files(&[(PARTIAL_PATH, Some(PARTIAL))]),
-        check: SpecCheck::unreadable(SpecProblem::new("invalid_settings", "alondra.toml", 2, "expected `]`")) };
+        check: SpecCheck::unreadable(SpecProblem::new("invalid_settings", "alondra.toml", 2, "expected `]`")), summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) };
     assert_eq!(exec(&mut s, node("a"), settings).unwrap_err().code, "spec_settings_unreadable");
     assert_eq!(specs_of(&s).draft, None);
 }
@@ -204,7 +204,7 @@ fn specs_kept_in_alondra_are_approved_but_never_written_into_the_worktree() {
     let changed = changes(&[(PARTIAL_PATH, Some(PARTIAL))]);
     let check = specs::check(&elsewhere, &changed, &specs::NoImages);
     assert_eq!(check.mode, SpecMode::Uncommitted);
-    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: files(&[(PARTIAL_PATH, Some(PARTIAL))]), check });
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: files(&[(PARTIAL_PATH, Some(PARTIAL))]), check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
     must(&mut s, Actor::System, plan_card());
     answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
     let approved = specs_of(&s).approved.clone().unwrap();

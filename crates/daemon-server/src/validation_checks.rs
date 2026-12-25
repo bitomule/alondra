@@ -3556,7 +3556,7 @@ mod tests {
             let changes = specs::proposal(SpecLevel::Light, &files).unwrap();
             let compared = if amendment { spec_checks::Compared::WithTheApproved } else { spec_checks::Compared::WithTheBase };
             let check = spec_checks::with_probata_map(repo, &NoImages, state, &TASK.into(), &changes, compared, spec_checks::read_with(repo, &NoImages, state, &TASK.into(), &changes)?)?;
-            let command = if amendment { Command::ProposeAmendment { task_id: TASK.into(), amendment_id: "a1".into(), files, check, summary: serde_json::from_value(serde_json::json!({ "headline": "Refunds give back what is left", "why": "A refund never gives back more than the order cost", "language": "en", "blocks": [{ "kind": "text", "text": "A refund can be partial" }] })).ok() } } else { Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files, check } };
+            let command = if amendment { Command::ProposeAmendment { task_id: TASK.into(), amendment_id: "a1".into(), files, check, summary: serde_json::from_value(serde_json::json!({ "headline": "Refunds give back what is left", "why": "A refund never gives back more than the order cost", "language": "en", "blocks": [{ "kind": "text", "text": "A refund can be partial" }] })).ok() } } else { Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files, check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) } };
             let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "c-proposal".into(), expected_revision: state.revision, command };
             state.execute(&node(agent), &envelope).map(|_| ())
         }
@@ -3982,7 +3982,7 @@ mod approval_packet {
     pub(super) fn implementing_with(path: &str, text: &str) -> DomainState {
         let mut s = authoring();
         must(&mut s, node("a"), Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files: vec![SpecFile::of(path.into(), Some(text.into()))],
-            check: SpecCheck { mode: SpecMode::Committed, ..Default::default() } });
+            check: SpecCheck { mode: SpecMode::Committed, ..Default::default() }, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
         approve_plan(&mut s);
         written(&mut s);
         hand_over(&mut s, "i2", 2);
