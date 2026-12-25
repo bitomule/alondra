@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0143c9fc4afabaf29a76c979ee98c142",
+      "fingerprint": "1629037a82d5b86c76c78713ac366912",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/screens.rs",
-          "digest": "82842547e2500da454b85449eccc3ed0"
+          "digest": "9d766e1bb500b30a90fd494abb9b985f"
         },
         {
           "role": "implementation",
@@ -97,6 +97,11 @@
           "digest": "81c3654ee41d02d35ec49e104afd50cc"
         }
       ]
+    },
+    {
+      "fingerprint": "0143c9fc4afabaf29a76c979ee98c142",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "547ebff52aad7d68f3894827a8596bf5",
@@ -405,11 +410,6 @@
     },
     {
       "fingerprint": "14f550a335d8115580a5944d3e659cc1",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "bb0090296a4c5717d5b0a688013d3a37",
       "verdict": "met",
       "evidence": []
     }

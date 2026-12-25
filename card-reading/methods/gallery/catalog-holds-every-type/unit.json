@@ -2,25 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "161733ff857c9cb4de08382473664117",
+      "fingerprint": "de782bed6d25edab8fd18028051612c3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "implementation",
-          "id": "apple/Design/Sources/Theme/CardFrame.swift",
-          "digest": "7670e19735437425a04b32e06ed1c3b6"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Design/Sources/Theme/Theme.swift",
-          "digest": "d26dc7edebb9371fc2f7a1d0e6ea3063"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Design/Tests/CardFamilyColourTests.swift",
-          "digest": "aa241230eb5e25e94de644691f938c65"
-        },
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/Tests/MacCardGalleryTests.swift",
@@ -33,78 +18,8 @@
         },
         {
           "role": "implementation",
-          "id": "apple/iOS/UI/Sources/Shared/ButtonCaption.swift",
-          "digest": "206f1e64eca4d041415e63f4c6bd69ee"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/iOS/UI/Sources/Shared/GlassActionBar.swift",
-          "digest": "3e9df117b77452e00118c2beb5867be5"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/iOS/UI/Sources/Triage/Card/CardButtons.swift",
-          "digest": "7b06e7599c4b545882502ef345188e99"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/iOS/UI/Sources/Triage/Card/CardFit.swift",
-          "digest": "5af85718a6354cae8dcf7c8e01c7a6dd"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/iOS/UI/Sources/Triage/Card/CardHeader.swift",
-          "digest": "9a0b91a11864560b8b98368d61db22d1"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/iOS/UI/Sources/Triage/Card/CardSummary.swift",
-          "digest": "9d2b825e4e4afb3d2fad87dbeddca28f"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/iOS/UI/Sources/Triage/CardSkeleton.swift",
-          "digest": "6b3bcbdb98e2940dc3ab74f22651e376"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/macOS/Workspace/MacActionColumn.swift",
-          "digest": "67e1b723a9ae8d41f49fd92a1c5d9798"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/macOS/Workspace/MacCardButtonLabel.swift",
-          "digest": "8edf315ff6d901b2e61ccc3d44f1d465"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/macOS/Workspace/MacCardButtonStyle.swift",
-          "digest": "09e4848107008ea20d4f79a0c079b935"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/macOS/Workspace/MacCardHeader.swift",
-          "digest": "61420bf55c210dc10f42e98675157c00"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/macOS/Workspace/MacCardPalette.swift",
-          "digest": "7f4a60e96f99b8a040e94c9d858c0c5b"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/macOS/Workspace/MacCardView.swift",
-          "digest": "cfe1cb8895de4dd164ea9c3780b6f426"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/macOS/Workspace/MacSectionView.swift",
-          "digest": "3a43be344c6bd6cdac403492c5073d51"
-        },
-        {
-          "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/card_gallery.rs",
-          "digest": "4330bce41d5d96710ddc2b27536de750"
+          "digest": "d9058d8ac85c0964a716f085d6dadfb1"
         },
         {
           "role": "implementation",
@@ -134,9 +49,14 @@
         {
           "role": "test",
           "id": "crates/views/src/card_catalog_tests.rs",
-          "digest": "5fd91fd89dcba631c9bab9d27c8d79c6"
+          "digest": "f0a09ea269ddd0580bd7705ce4d4093e"
         }
       ]
+    },
+    {
+      "fingerprint": "161733ff857c9cb4de08382473664117",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2fcbf01f29527d00e41b45bd6fd33265",
