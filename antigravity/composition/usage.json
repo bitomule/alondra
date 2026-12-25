@@ -2,59 +2,89 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f05acf94ca96ba2b7c4b134df538c5a2",
+      "fingerprint": "6944408be7058b47888b46b9a75d6ff7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "antigravity/usage/account-stops-when-every-pool-ran-out",
-          "digest": "28dbddc9474ee862e4e05e716119e5f2b775069f1becd7480d0fdb6e36777fce"
+          "digest": "ab72f46aef430b790e8a07883b56b3931755767878dd7f01cb30390673b45290"
         },
         {
           "role": "child",
           "id": "antigravity/usage/account-with-room-keeps-the-mac-working",
-          "digest": "ce69051c1a6db217240f606ac556c550e2a08817d4d66260eebfec6f562f935a"
+          "digest": "90dc75bf6b421dc17e3ddedb85e92966463b241d476cd0f86ff5ba681f090838"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/an-answer-frees-only-its-group",
+          "digest": "d50b2f293d00eeb1b7be2886b7a80325b6bc46178a4f796c0ac44d253fdf28a1"
         },
         {
           "role": "child",
           "id": "antigravity/usage/checked-account-records-its-usage",
-          "digest": "8f05abc7589d40c27170046503b5c1007abe52dd7db2f91678b9674747360afd"
+          "digest": "0670cd684954b032456218864be8f745cabd32a7064687b9b11e80cb2f44151e"
         },
         {
           "role": "child",
           "id": "antigravity/usage/colliding-pool-names",
-          "digest": "eeda5eb9e1704d707002785d3c5a5415b66791294c9cedd76d7a02a1b00e77b2"
+          "digest": "d385250892d14681371ba7b96e92bf74cd9806a22c4954f3846e415edc345cf0"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/model-no-pool-names",
+          "digest": "437dc7d4119762ddf8a2522f973e5e6ab9f9580c2fc3e9d137a27d6a00514d46"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/one-spent-group-never-holds-the-account",
+          "digest": "7ce25aeb4121450377f56846d37226ce55c2c28883f36f797d44c77c7c36cbfe"
         },
         {
           "role": "child",
           "id": "antigravity/usage/one-window-per-pool",
-          "digest": "54c51f0841603dba1e5706f0bea93da69e7df8f6ddd93aa0ad645449e24a0e44"
+          "digest": "2fc9e36e1bd1360e1f361903bc1c4df4f188e1d58cefcf660f46d4ac4bb86556"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/reading-gives-the-reset",
+          "digest": "eac779ff4ac94658a8fabdb1170b527311319fe89deca9d366846cb6bd2b64a5"
         },
         {
           "role": "child",
           "id": "antigravity/usage/reset-passed-has-room",
-          "digest": "fd86ccd91d93e0aaa7c36bb2d5e5b03e5d03422484b0cbf9557d61bf84cff1cf"
+          "digest": "1f85dfe2806b530306dcae4de26b18c001092f9514478a8ebd792446f7c7dbcc"
         },
         {
           "role": "child",
           "id": "antigravity/usage/usage-gauge-shows-antigravity",
-          "digest": "b39bc980761bbeb65d69fa43da9ea89b96a284f9dac49894a0db331164aa6c6c"
+          "digest": "838901990705ae223a52de89d624e299942648da387ad8a64ac579fc091c43a0"
         },
         {
           "role": "child",
           "id": "antigravity/usage/usage-read-through-agy",
-          "digest": "d1def47b6679b72ec6663d40aa131cc83f712b547b23ee745aea60d9ff616683"
+          "digest": "92db65e91cc83c6671ac6293fa649b61618a102446305278d3cafb2beea574cf"
         },
         {
           "role": "child",
           "id": "antigravity/usage/usage-read-while-nodes-run",
-          "digest": "ec81af85404d5014ae8e71ed2dc0f0effa598e9dba3b0177ab82489c7e5f958a"
+          "digest": "21e8f6d69baf2118439f9d1ce404cfd2c6d4d8c94bf9f72b9256b2bf2d6d0537"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/used-up-quota-holds-the-group",
+          "digest": "5153542794af6c300b6fd3789847e5e3e01593f6aa1c8b05518a4f78e636a54e"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/usage/used-up-quota-without-a-reset-waits-for-a-reading",
+          "digest": "495dbd6074cca31d7e507ddc37e32facf82ea6cff0675566f1c6755d0ec01d85"
         },
         {
           "role": "child",
           "id": "antigravity/usage/utc-times",
-          "digest": "b1fa9e69f813c13eff50bfd9fd5d1c5952151c27ecc5bf06aeb8eea4c3ccab92"
+          "digest": "f241f106caa563f71179306f7f133df01a896abe7718ddd63a37cd0bf68cc1ea"
         },
         {
           "role": "parent",
@@ -62,6 +92,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "f05acf94ca96ba2b7c4b134df538c5a2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "41fe878f0f0e790a30a85ad750963a07",
