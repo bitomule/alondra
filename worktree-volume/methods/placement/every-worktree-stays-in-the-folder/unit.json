@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ba3f9255718a4c5ac0344112e0d3cc1f",
+      "fingerprint": "74569155ebb60139b03311f686bd18be",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,12 +64,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_bootstrap.rs",
-          "digest": "d4aa41b8da50026484680d3fa6d61a55"
+          "digest": "7afd440271b6141accae746d38134b43"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/engine_tests.rs",
-          "digest": "84db657760969397bd83325de081f4d9"
+          "digest": "0637aec00db4a281098f0c265de1fd04"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/lib.rs",
-          "digest": "9ce6f1924c08932e2e780c2d0c060661"
+          "digest": "2b99c35e8d1addfb477a1046f95e4b78"
         },
         {
           "role": "implementation",
@@ -109,7 +109,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "e4e878ec0765f714733d97f5a731da36"
+          "digest": "aa44aa1d9b37ec18779726741eb6506b"
         },
         {
           "role": "implementation",
@@ -227,6 +227,11 @@
           "digest": "4a7de6ec47cb7b6e24cf4068ae6950e1"
         }
       ]
+    },
+    {
+      "fingerprint": "ba3f9255718a4c5ac0344112e0d3cc1f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cd116ba29143354b3e5a93b36c648ccf",
@@ -535,11 +540,6 @@
     },
     {
       "fingerprint": "560eb63cc15e1e0639386ebf74f0d780",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "a29e456a81df70e63d47ba5bb6056684",
       "verdict": "met",
       "evidence": []
     }
