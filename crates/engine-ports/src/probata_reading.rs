@@ -27,6 +27,12 @@ impl ProbataReading {
         self.checks.iter().filter(|check| check.owed()).filter_map(ProbataCheck::item).collect()
     }
 
+    /// The tests a validator of `task` rejected that the commit still has, valid in the ledger or not.
+    pub fn rejected(&self, task: &alondra_domain_model::Task) -> Vec<ValidationItem> {
+        task.validation.rejected_tests().into_iter().filter_map(|subject| self.item(subject))
+            .filter(|item| item.kind == ValidationKind::Check && !item.unrecordable()).collect()
+    }
+
     /// The fingerprint of the check `subject` when a result of `kind` can be recorded for it.
     pub fn fingerprint(&self, subject: &str, kind: ValidationKind) -> Option<String> {
         self.item(subject).filter(|item| item.kind == kind && !item.unrecordable()).map(|item| item.inputs)

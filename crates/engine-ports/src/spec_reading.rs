@@ -67,7 +67,7 @@ pub fn uncovered_paths(project: &engine::Project, changed: &[String]) -> Vec<Str
 }
 
 fn empty(commit: &str, worktree: bool) -> CommitReading {
-    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None }
+    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], rejected: vec![], problems: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None }
 }
 
 /// A reading that says why Alondra could not read `commit`: a fact like any other, which never
@@ -166,6 +166,7 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, approved: &ApprovedFil
         let found = found.map_err(|unread| DeliveryUnread::of_probata(commit, unread))?;
         reading.uncovered_count = found.uncovered.len() as u32;
         reading.uncovered = found.uncovered.iter().take(MAX_UNCOVERED).cloned().collect();
+        reading.rejected = found.rejected(approved.task);
         hold(&mut reading, &found, found.owed());
         since_handed(port, root, approved.task, &mut reading, github.zip(tip.as_deref().map(|tip| tip as &dyn Files)), &*files, &[DONE_CHECK_LEDGER.to_owned()])?;
         return Ok(reading);
