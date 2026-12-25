@@ -2,6 +2,7 @@
 //! async worker, the start facts read while the gate hands old pauses over, a home renamed by an
 //! older daemon, Settings, and usage readings.
 //! The gate's own decisions are tested in engine-admission, against doubles of the engine.
+// implements: usage-hold
 use crate::transport_fixtures::*;
 use alondra_daemon_engine::gate::GateOf as _;
 use alondra_daemon_engine::live::LiveOf as _;

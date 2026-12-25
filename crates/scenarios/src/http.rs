@@ -1,6 +1,7 @@
 //! The phone of a scenario, a paired device that reads the views and sends the actions to the
 //! daemon's own listener on loopback, signing every request as the apps do; and the node's
 //! calls of its tools, which reach the same listener with the session's capability.
+// implements: antigravity
 
 use alondrad::assemble::Assembled;
 use base64::Engine;

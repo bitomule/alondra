@@ -1,5 +1,6 @@
 //! The orchestrator over the whole daemon: the accounts it waits for and the usage it runs out of
 //! are the engine's, read and measured as the daemon does.
+// implements: usage-hold
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_daemon_engine::{accounts, usage_probe};
 use alondra_domain_model::orchestrator_batch::BATCH_PROBLEM_PREFIX;

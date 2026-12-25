@@ -1,5 +1,6 @@
 //! What the tests of the usage pause, here and in the server, start from. No library carries it: each
 //! test crate compiles this file as a module, and gives it `crate::test_support` and `crate::engine_opening`.
+// implements: usage-hold
 use alondra_core::{Millis, now_millis};
 use alondra_engine_ports::Runtime;
 use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
