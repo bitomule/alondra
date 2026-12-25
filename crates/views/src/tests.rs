@@ -3823,10 +3823,18 @@ fn a_request_not_split_yet_says_its_batches_stopped_and_offers_to_try_again() {
         .flat_map(|section| &section.items)
         .filter_map(|item| match item { Item::Actions(bar) => Some(&bar.actions), _ => None })
         .flatten()
-        .map(|action| (action.label.clone(), crate::action_id::ActionId::parse(&action.id).unwrap()))
+        .map(|action| (action.label.clone(), action.key.clone(), crate::action_id::ActionId::parse(&action.id).unwrap()))
         .collect::<Vec<_>>();
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let list = render(&state, &live, client, Lang::En, "tasks", "2026-09-30T10:00:00Z");
+        let links: Vec<_> = list.sections.iter().filter(|section| section.id == "stopped")
+            .flat_map(|section| &section.items)
+            .filter_map(|item| match item { Item::Row(row) => row.link.clone(), _ => None })
+            .collect();
+        assert!(links.contains(&Link::View { key: "request:r-2".into() }), "{client:?}: {links:?}");
+    }
     assert_eq!(retry.len(), 1);
-    assert_eq!((retry[0].0.as_str(), retry[0].1.extra.as_deref()), ("Reintentar", Some("run-1")));
+    assert_eq!((retry[0].0.as_str(), retry[0].1.as_deref(), retry[0].2.extra.as_deref()), ("Reintentar", Some("r"), Some("run-1")));
 }
 
 #[test]

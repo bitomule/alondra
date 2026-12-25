@@ -449,6 +449,7 @@ fn retry_stopped(context: &RenderContext<'_>) -> Option<super::Action> {
     let run = context.live.orchestrator.as_ref().filter(|orchestrator| orchestrator.stopped)?.active_run_id.clone()?;
     let mut action = common::action(Verb::OrchRetry, "orchestrator", context.domain.revision,
         t!(context.lang, "Try again", "Reintentar"), Style::Primary)?;
+    action.key = Some("r".into());
     action.id = super::action_id::ActionId::new(Verb::OrchRetry, "orchestrator", context.domain.revision, Some(run)).ok()?.to_string();
     Some(action)
 }
