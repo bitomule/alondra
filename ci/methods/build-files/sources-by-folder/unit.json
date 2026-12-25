@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4fe80edbbbd378330c478dcbfe5752b7",
+      "fingerprint": "85ad959c419615dd2bbe34ee5e0dbba0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "4142ae1a39e2a414f74de88ac1b24992"
+          "digest": "7a6088b7c206b2671aa775a901bb817a"
         },
         {
           "role": "implementation",
@@ -119,12 +119,12 @@
         {
           "role": "implementation",
           "id": "docs/architecture/build-graph.md#Build graph",
-          "digest": "822932ce948ca1dfd4464a7189c1d017"
+          "digest": "9aeb5758a79a627a62681a11c8b59cb1"
         },
         {
           "role": "implementation",
           "id": "docs/architecture/layers.md#Crate layers",
-          "digest": "1f3b3fc0a13ec030cc8d5955d4e1a6a9"
+          "digest": "aaab53f2df6ce7b88c069fb9e02ffadb"
         },
         {
           "role": "implementation",
@@ -152,6 +152,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "4fe80edbbbd378330c478dcbfe5752b7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "49c9c850c752ef1149aeffe8de3160c1",

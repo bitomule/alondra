@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "050ca6c7217febaa02f713c4830d2497",
+      "fingerprint": "2ab8a4bfac9358aa46f8c056a69401d3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/alondrad/src/assemble.rs",
-          "digest": "231a05ff038343366946c29538d544b4"
+          "digest": "d24628e12e63294bacf1a3bfc022ac67"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/shots.rs",
-          "digest": "7e5c27c6db2d6e4378dc38d55d1fe5a6"
+          "digest": "d93d266ceff04f357ee46a6e81898260"
         },
         {
           "role": "implementation",
@@ -252,6 +252,11 @@
           "digest": "1abb4a79ee846032f5646513eec7c88d"
         }
       ]
+    },
+    {
+      "fingerprint": "050ca6c7217febaa02f713c4830d2497",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "20daaceb6e407a4b7a529d2477c2a965",
@@ -560,11 +565,6 @@
     },
     {
       "fingerprint": "21f72b48ad506f6a6cf9c6fb5f337e4e",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "59039a4d922c9edd6f9e11cdc7c0b2bb",
       "verdict": "met",
       "evidence": []
     }
