@@ -125,7 +125,7 @@ sh_test(
     shard_count = 26,
     srcs = ["run_scenarios.sh"],
     data = [":host_relay", ":scenarios_runner"] + glob(["cases/**"]),
-    env = {"HOME": ".", "TEST_EXECS": "own-sandbox", "TZ": "UTC"} | RELAY_ENV,
+    env = {"ALONDRA_LANG": "en", "HOME": ".", "TEST_EXECS": "own-sandbox", "TZ": "UTC"} | RELAY_ENV,
     tags = ["probata-data-tests"],
 )
 
@@ -139,7 +139,7 @@ rust_binary(
     edition = "2024",
     # The daemon decides what only tests change by `BAZEL_TEST`, which `bazel run` does not set: a
     # case is accepted as `scenarios_test` plays it.
-    env = RELAY_ENV | {"BAZEL_TEST": "1"},
+    env = RELAY_ENV | {"ALONDRA_LANG": "en", "BAZEL_TEST": "1"},
     rustc_flags = ["-Copt-level=0"],
     version = VERSION,
     deps = DEPS + [":scenarios"],

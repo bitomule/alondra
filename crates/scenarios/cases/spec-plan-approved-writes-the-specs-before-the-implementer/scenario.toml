@@ -68,7 +68,7 @@ name = "specs-on-the-plan"
 
 [[step.expect]]
 check = "view_shows"
-screen = "home"
+screen = "task_specs:t1"
 text = "Part of an order"
 
 [[step.expect]]

@@ -74,7 +74,7 @@ name = "diagram-and-mockup-on-the-plan"
 
 [[step.expect]]
 check = "view_shows"
-screen = "card:decision-t1-1-6"
+screen = "task_specs:t1"
 text = "Refund sheet"
 
 [[step]]
