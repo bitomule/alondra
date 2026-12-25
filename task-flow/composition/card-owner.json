@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "27f655a267e34ac9bc8db7124d260102",
+      "fingerprint": "9b79283ecbe8e8ba5a6bbf7120cac60f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -28,6 +28,11 @@
         },
         {
           "role": "child",
+          "id": "task-flow/card-owner/waits-on-the-orchestrator",
+          "digest": "ad377f5c5e2d108e734dad95ec1d74b81470835ad8b3b09ceb28a84c73718450"
+        },
+        {
+          "role": "child",
           "id": "task-flow/card-owner/withdrawn-then-delivered",
           "digest": "d0a6e50685bd00d728bff7b8f60db6cbef8820a66638bbb43ad9218936ceb8cc"
         },
@@ -37,6 +42,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "27f655a267e34ac9bc8db7124d260102",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
