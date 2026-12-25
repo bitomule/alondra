@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use alondra_spec_engine::{Component, EvidenceKind, Files, Kind, LoadedSpec, Project, Promise, Scenario, Status, Verdict, matches, part_path};
+use alondra_spec_engine::{Component, EvidenceKind, Files, Kind, LoadedSpec, Project, Promise, Scenario, Status, Step, Verdict, matches, part_path};
 use serde_json::{Value, json};
 
 const BAZEL_TEST: &str = "bazel/test";
@@ -54,8 +54,18 @@ pub(crate) struct Report {
     pub dropped: Vec<Value>,
     pub untested: Vec<String>,
     pub edited: Vec<Value>,
+    pub unconverted: Vec<Unconverted>,
     pub suites: Vec<Value>,
     pub installed: Vec<String>,
+}
+
+/// A doc string whose text would not stay as it was: nothing is migrated while one is left.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Unconverted {
+    pub path: String,
+    pub line: usize,
+    pub subject: String,
+    pub why: String,
 }
 
 impl Report {
@@ -72,6 +82,7 @@ impl Report {
             "dropped": self.dropped,
             "untested": self.untested,
             "edited": self.edited,
+            "unconverted": self.unconverted.iter().map(|left| json!({ "path": left.path, "line": left.line, "subject": left.subject, "why": left.why })).collect::<Vec<_>>(),
             "suites": self.suites,
             "installed": self.installed,
         })
@@ -442,6 +453,14 @@ fn rewrite_feature(
             continue;
         }
         if head.trim_start().starts_with("Background:") {
+            if loaded.spec.background.iter().any(|step| step.doc.is_some()) {
+                report.unconverted.push(Unconverted {
+                    path: loaded.path.clone(),
+                    line: text.lines().position(|line| line == head.trim_end_matches(['\r', '\n'])).map_or(0, |at| at + 1),
+                    subject: loaded.spec.id.clone(),
+                    why: "its Background has a doc string".to_owned(),
+                });
+            }
             out.extend(block.tags);
             out.push_str(head);
             out.extend(block.body);
@@ -479,6 +498,7 @@ fn rewrite_feature(
             let outcome = scenario.steps.iter().skip_while(|step| step.keyword.as_str() != "Then");
             for step in outcome.filter(|step| matches!(step.keyword.as_str(), "Then" | "And" | "But")) {
                 description.push(format!("Criteria: {}", step.text));
+                description.extend(doc_lines(step).map(|line| format!("Criteria: {line}")));
             }
         }
         for mockup in &scenario.mockups {
@@ -487,7 +507,10 @@ fn rewrite_feature(
         if matches!(scenario.promise, Some(Promise::Surface)) {
             description.push(format!("Crosses: {SURFACE_BOUNDARY}/{SURFACE_OPERATION}"));
         }
-        let body = Body::read(&block.body, &examples_columns(&block.body));
+        let body = Body::read(&block.body, &examples_columns(&block.body), &scenario.steps);
+        for why in &body.inexact {
+            report.unconverted.push(Unconverted { path: loaded.path.clone(), line: scenario.line, subject: old.clone(), why: why.clone() });
+        }
         for note in &body.notes {
             report.edited.push(json!({ "rule": old, "edit": note }));
         }
@@ -549,7 +572,8 @@ fn as_given(step: &str, first: bool) -> String {
     with_keyword(step, if first { "Given" } else { "And" })
 }
 
-/// One step of a scenario: its line, then its table rows, and the blank lines that follow it.
+/// One step of a scenario: its line, then its table rows, the steps that hold the lines of its doc
+/// string, and the blank lines that follow it.
 #[derive(Clone)]
 struct StepLines {
     primary: &'static str,
@@ -569,6 +593,14 @@ struct Body {
     steps: Vec<StepLines>,
     tail: Vec<String>,
     notes: Vec<String>,
+    inexact: Vec<String>,
+}
+
+fn doc_lines(step: &Step) -> impl Iterator<Item = String> + '_ {
+    step.doc.iter().flat_map(|doc| doc.split('\n')).enumerate().map(|(index, line)| match line.is_empty() {
+        true => format!("line {} is empty", index + 1),
+        false => format!("line {} is `{line}`", index + 1),
+    })
 }
 
 fn examples_columns(body: &[&str]) -> BTreeSet<String> {
@@ -586,20 +618,38 @@ fn primary_of(word: &str) -> Option<&'static str> {
     }
 }
 
+/// A step text as Probata reads it: `[[` and `]]` are not a reference, and `<name>` names a
+/// column of the examples or is plain text.
+fn readable(line: &str, columns: &BTreeSet<String>) -> String {
+    let mut out = line.replace("[[", "[ [").replace("]]", "] ]");
+    let mut search = 0;
+    while let Some(open) = out[search..].find('<').map(|at| at + search) {
+        let Some(close) = out[open..].find('>').map(|at| at + open) else { break };
+        let name = &out[open + 1..close];
+        let plain = !name.is_empty() && !name.contains(' ') && !columns.contains(name);
+        if plain && !columns.is_empty() {
+            let replaced = format!("{{{name}}}");
+            out.replace_range(open..=close, &replaced);
+            search = open + replaced.len();
+        } else {
+            search = close + 1;
+        }
+    }
+    out
+}
+
 impl Body {
-    fn read(body: &[&str], columns: &BTreeSet<String>) -> Self {
-        let mut read = Body { lead: vec![], steps: vec![], tail: vec![], notes: vec![] };
+    fn read(body: &[&str], columns: &BTreeSet<String>, parsed: &[Step]) -> Self {
+        let mut read = Body { lead: vec![], steps: vec![], tail: vec![], notes: vec![], inexact: vec![] };
         let mut in_tail = false;
-        let mut doc: Option<(String, Vec<String>)> = None;
+        let mut fence: Option<&str> = None;
         let mut previous = "Given";
         for &line in body {
             let trimmed = line.trim_start();
-            if let Some((fence, held)) = &mut doc {
-                held.push(trimmed.trim_end().to_owned());
-                if trimmed.trim_end() == fence {
-                    let text = held[..held.len() - 1].join("\n");
-                    read.notes.push(format!("doc string dropped: {text}"));
-                    doc = None;
+            if let Some(open) = fence {
+                if trimmed.trim_end() == open {
+                    fence = None;
+                    read.doc(columns, parsed);
                 }
                 continue;
             }
@@ -611,7 +661,7 @@ impl Body {
                 continue;
             }
             if trimmed.starts_with("\"\"\"") || trimmed.starts_with("```") {
-                doc = Some((trimmed.trim_end()[..3].to_owned(), vec![]));
+                fence = Some(&trimmed[..3]);
                 continue;
             }
             let rewritten = read.text(line, columns);
@@ -630,23 +680,22 @@ impl Body {
         read
     }
 
-    /// A step text as Probata reads it: `[[` and `]]` are not a reference, and `<name>` names a
-    /// column of the examples or is plain text.
+    /// The doc string of the last step read, as steps Probata reads: one per line.
+    fn doc(&mut self, columns: &BTreeSet<String>, parsed: &[Step]) {
+        let source = self.steps.len().checked_sub(1).and_then(|at| parsed.get(at)).filter(|step| step.doc.is_some());
+        let (Some(source), Some(step)) = (source, self.steps.last_mut()) else {
+            self.inexact.push("its doc string follows no step".to_owned());
+            return;
+        };
+        let indent = indent_of(&step.lines[0]).to_owned();
+        let lines: Vec<String> = doc_lines(source).collect();
+        step.lines.extend(lines.iter().map(|line| format!("{indent}And {line}\n")));
+        self.inexact.extend(lines.iter().filter(|line| readable(line, columns) != **line).map(|line| format!("Probata would read its doc string differently: {line}")));
+        self.notes.push(format!("doc string written in {} steps", lines.len()));
+    }
+
     fn text(&mut self, line: &str, columns: &BTreeSet<String>) -> String {
-        let mut out = line.replace("[[", "[ [").replace("]]", "] ]");
-        let mut search = 0;
-        while let Some(open) = out[search..].find('<').map(|at| at + search) {
-            let Some(close) = out[open..].find('>').map(|at| at + open) else { break };
-            let name = &out[open + 1..close];
-            let plain = !name.is_empty() && !name.contains(' ') && !columns.contains(name);
-            if plain && !columns.is_empty() {
-                let replaced = format!("{{{name}}}");
-                out.replace_range(open..=close, &replaced);
-                search = open + replaced.len();
-            } else {
-                search = close + 1;
-            }
-        }
+        let out = readable(line, columns);
         if out != line {
             self.notes.push(format!("text rewritten: {} -> {}", line.trim(), out.trim()));
         }
