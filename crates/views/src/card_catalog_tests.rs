@@ -70,12 +70,13 @@ fn permission(destructive: bool) -> DomainState {
     state.tasks.get_mut(&"t-1".into()).unwrap().title = FIXTURE_TITLE.into();
     let (title, command, risks) = if destructive {
         ("⚠️ destructivo · Bash: Reset the branch to origin/main", "git reset --hard origin/main",
-            "- Borra los cambios sin commit del worktree\n\n")
+            "- `reset --hard`: descarta todos los cambios sin commit\n\n")
     } else {
         ("Bash: Run the tests of the app", "bazelisk test //apple:AlondraiOSTests", "")
     };
     let interaction = state.interactions.get_mut(&CARD.into()).unwrap();
-    interaction.card = CardSpec::new(CardKind::Authorize, title).content(ContentKind::Command, &format!("{risks}```\n{command}\n```"));
+    interaction.card = CardSpec::new(CardKind::Authorize, title).content(ContentKind::Command,
+        &format!("{risks}{command}"));
     interaction.card.allow_for_task = Some(AllowForTask::Exact { command: command.into(), cwd: "/Users/ana/app/.claude/worktrees/t-1".into() });
     interaction.card.allow_always = (!destructive).then(|| alondra_core::allow_always::AllowAlways::Offered {
         repo: "app".into(), rules: vec!["bazelisk test *".into()], quiet: vec![] });
@@ -233,6 +234,36 @@ fn every_card_of_the_catalog_says_its_task_under_the_title_and_its_sender_and_ma
             }
         }
     }
+}
+
+fn shown(entry: &str, lang: Lang) -> (String, Option<String>, String) {
+    let catalog = catalog();
+    let entry = catalog.iter().find(|built| built.name == entry).unwrap();
+    let view = detail(entry, Client::Ios, lang);
+    let Some(Item::Card(card)) = view.sections[0].items.first() else { panic!("{} has no card", entry.name) };
+    let rest = serde_json::to_string(&view.sections.iter().filter(|section| !matches!(section.id.as_str(), "card" | "context" | "history")).collect::<Vec<_>>()).unwrap();
+    (card.title.clone(), card.why.clone(), rest)
+}
+
+#[test]
+fn a_permission_says_what_its_command_does_in_the_readers_language_with_its_risks_in_the_message() {
+    let (title, why, rest) = shown("permission.destructive", Lang::Es);
+    assert_eq!(title, "Borrar los cambios sin guardar de su carpeta");
+    assert_eq!(why.as_deref(), Some("Lo que no esté en un commit se pierde. En palabras del nodo: «Reset the branch to origin/main»."));
+    assert!(rest.contains("```\\ngit reset --hard origin/main\\n```"), "{rest}");
+    assert!(!rest.contains("Borra los cambios") && !rest.contains("````"), "the command once, on its own: {rest}");
+    assert_eq!(shown("permission.destructive", Lang::En).0, "Discard the uncommitted changes of its folder");
+    assert_eq!(shown("permission", Lang::Es).0, "Ejecutar bazelisk test");
+    assert_eq!(shown("permission", Lang::En).0, "Run bazelisk test");
+}
+
+#[test]
+fn a_done_card_is_titled_by_what_was_done_and_says_where_its_changes_are() {
+    let (title, why, rest) = shown("request_done", Lang::Es);
+    assert_eq!((title.as_str(), why.as_deref()), ("Subida la versión 1.2 a TestFlight", Some("Los cambios ya están fusionados: PR #12.")));
+    assert!(rest.contains("build 34") && !rest.contains(LONG_TITLE), "what was delivered, not the task again: {rest}");
+    assert_eq!(shown("request_tasks", Lang::Es).0, "He creado la tarea de tu petición");
+    assert_eq!(shown("ended_unanswered", Lang::Es).1.as_deref(), Some("El trabajo terminó antes de que respondieras a «¿Qué base de datos usamos?»."));
 }
 
 /// `CARD_CATALOG_RECORD` writes the catalog to the test's outputs instead of comparing it.

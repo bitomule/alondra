@@ -22,6 +22,7 @@ mod misc;
 mod search;
 mod task_lists;
 mod pacing;
+mod permission_card;
 mod provider_unavailable;
 pub mod pr_status;
 mod schedules;
