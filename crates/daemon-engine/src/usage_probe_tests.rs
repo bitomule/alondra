@@ -24,9 +24,9 @@ fn the_probes_answer_is_a_complete_reading_of_the_session_and_the_week() {
     assert!(reading.complete);
     assert_eq!(reading.plan.as_deref(), Some("max"));
     assert_eq!(reading.windows, [
-        WindowReading { kind: WindowKind::Session, used: Share::of(0.06), resets_at: Some(1_790_202_000_000), exhausted: false },
-        WindowReading { kind: WindowKind::Weekly, used: Share::of(0.53), resets_at: Some(1_790_553_600_000), exhausted: false },
-        WindowReading { kind: WindowKind::Other("seven_day_opus".into()), used: Share::of(0.1), resets_at: None, exhausted: false },
+        WindowReading { kind: WindowKind::Session, used: Share::of(0.06), resets_at: Some(1_790_202_000_000), exhausted: false, models: vec![] },
+        WindowReading { kind: WindowKind::Weekly, used: Share::of(0.53), resets_at: Some(1_790_553_600_000), exhausted: false, models: vec![] },
+        WindowReading { kind: WindowKind::Other("seven_day_opus".into()), used: Share::of(0.1), resets_at: None, exhausted: false, models: vec![] },
     ]);
     let api_key: ProbeReport = serde_json::from_value(serde_json::json!({"rate_limits_available": false, "windows": []})).unwrap();
     assert!(super::reading(api_key).is_err(), "an account without plan limits has nothing to read");
@@ -34,7 +34,7 @@ fn the_probes_answer_is_a_complete_reading_of_the_session_and_the_week() {
 
 fn measured(account: &str, at: Millis, exhausted: bool) -> AccountUsage {
     let reading = UsageReading {
-        windows: vec![WindowReading { kind: WindowKind::Session, used: Share::of(0.5), resets_at: Some(at + 3_600_000), exhausted }],
+        windows: vec![WindowReading { kind: WindowKind::Session, used: Share::of(0.5), resets_at: Some(at + 3_600_000), exhausted, models: vec![] }],
         plan: None, complete: false,
     };
     alondra_core::usage::record(None, Provider::Claude, &id(account), &reading, at, "2026-09-23")
@@ -270,7 +270,7 @@ fn the_readings_and_the_days_start_survive_a_restart() {
     let home = Directory::new();
     std::fs::create_dir_all(&home).unwrap();
     let week = |used: f64| UsageReading {
-        windows: vec![WindowReading { kind: WindowKind::Weekly, used: Share::of(used), resets_at: Some(NOW + 3 * 86_400_000), exhausted: false }],
+        windows: vec![WindowReading { kind: WindowKind::Weekly, used: Share::of(used), resets_at: Some(NOW + 3 * 86_400_000), exhausted: false, models: vec![] }],
         plan: Some("max".into()), complete: false,
     };
     let before = {
@@ -316,7 +316,7 @@ fn the_mac_waits_only_while_no_account_can_work() {
     record_limit(&domain, &id("work"), Some(now + 1_800_000), now);
     assert_eq!(domain.live().usage_pause.current().map(|standing| standing.until), Some(now + 1_800_000), "a reading that moves a reset earlier moves the wait");
     record(&domain, &id("default"), UsageReading {
-        windows: vec![WindowReading { kind: WindowKind::Session, used: Share::of(0.2), resets_at: Some(now + 3_600_000), exhausted: false }],
+        windows: vec![WindowReading { kind: WindowKind::Session, used: Share::of(0.2), resets_at: Some(now + 3_600_000), exhausted: false, models: vec![] }],
         plan: None, complete: true,
     }, now + 1_000);
     follow(&domain, now + 1_000);
@@ -391,7 +391,7 @@ fn codex_native_quota_uses_its_actual_reset() {
     std::fs::create_dir_all(&home).unwrap();
     let domain = crate::wiring::open(&home).unwrap();
     readiness_accounts(&domain, vec![codex_status(AccountState::SignedIn)]);
-    let window = WindowReading { kind: WindowKind::Other("codex:account:primary:300".into()), used: Share::FULL, resets_at: Some(NOW + 900_000), exhausted: true };
+    let window = WindowReading { kind: WindowKind::Other("codex:account:primary:300".into()), used: Share::FULL, resets_at: Some(NOW + 900_000), exhausted: true, models: vec![] };
     let reading = UsageReading { plan: None, complete: true, windows: vec![window] };
     let read = domain.read();
     let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: read.state().data_epoch.clone(), command_id: "native-quota".into(),
@@ -410,7 +410,7 @@ fn an_unknown_native_quota_marker_never_fabricates_a_future_reset() {
     std::fs::create_dir_all(&home).unwrap();
     let domain = crate::wiring::open(&home).unwrap();
     readiness_accounts(&domain, vec![codex_status(AccountState::SignedIn)]);
-    let window = WindowReading { kind: WindowKind::Other("codex:account:limit".into()), used: Share::of(0.0), resets_at: None, exhausted: true };
+    let window = WindowReading { kind: WindowKind::Other("codex:account:limit".into()), used: Share::of(0.0), resets_at: None, exhausted: true, models: vec![] };
     let reading = UsageReading { plan: None, complete: false, windows: vec![window] };
     let read = domain.read();
     let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: read.state().data_epoch.clone(), command_id: "unknown-native-quota".into(),
@@ -454,7 +454,7 @@ fn the_account_rows_recorded_before_the_margin_fix_load_and_spread_work_to_claud
     let codex = alondra_core::accounts::AccountKey::new(Provider::Codex, AccountId::default_account());
     assert_eq!(ready, [claude_2.clone()], "only the roomiest Claude account, and Codex held by its marker");
 
-    let week = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other("codex:account:primary:10080".into()), used: Share::of(0.01), resets_at: Some(now + 86_400_000), exhausted: false }] };
+    let week = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other("codex:account:primary:10080".into()), used: Share::of(0.01), resets_at: Some(now + 86_400_000), exhausted: false, models: vec![] }] };
     let read = domain.read();
     let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: read.state().data_epoch.clone(), command_id: "codex-week".into(),
         expected_revision: read.state().revision, command: DomainCommand::RecordAccountUsage { provider: Provider::Codex, account: AccountId::default_account(), reading: week, at: now + 60_000, day: "2026-11-05".into() } };

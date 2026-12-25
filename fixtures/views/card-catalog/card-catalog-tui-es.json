@@ -2030,6 +2030,159 @@
     }
   },
   {
+    "name": "tools_blocked",
+    "view": {
+      "client": "tui",
+      "cursor": "cursor-1",
+      "data_epoch": "test-epoch",
+      "key": "card:i-1",
+      "protocol": 1,
+      "sections": [
+        {
+          "collapsed": false,
+          "id": "card",
+          "items": [
+            {
+              "actions": [
+                {
+                  "attachments": false,
+                  "description": "Antigravity vuelve a arrancar en la misma sesión para ver si arranca las herramientas",
+                  "enabled": true,
+                  "id": "ans:i-1@1",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "key": "1",
+                  "label": "Reintentar",
+                  "option_id": "try_tools_again",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "advance",
+                  "stamp": "Respondida",
+                  "style": "primary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Alondra · studio-mac",
+                  "tone": "neutral"
+                }
+              ],
+              "context": [
+                {
+                  "icon": "task",
+                  "link": {
+                    "key": "task:t-1",
+                    "kind": "view"
+                  },
+                  "state": {
+                    "text": "Te necesita",
+                    "tone": "warning"
+                  },
+                  "text": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública"
+                }
+              ],
+              "detail": "included",
+              "eyebrow": {
+                "text": "Problema",
+                "tone": "critical"
+              },
+              "icon": "warning",
+              "id": "i-1",
+              "kind": "problem",
+              "link": {
+                "key": "card:i-1",
+                "kind": "view"
+              },
+              "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+              "need": "Esta cuenta de Antigravity no deja a los nodos usar las herramientas de Alondra",
+              "reply": {
+                "attachments": true,
+                "enabled": true,
+                "id": "reply:i-1@1",
+                "input": {
+                  "kind": "text",
+                  "multiline": true,
+                  "placeholder": "Responder a Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública…",
+                  "required": true
+                },
+                "key": "r",
+                "label": "Responder",
+                "presentation": "button",
+                "resolves_card": true,
+                "role": "neutral",
+                "stamp": "Respondiste",
+                "style": "secondary"
+              },
+              "state": {
+                "text": "Bloquea a Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+                "tone": "warning"
+              },
+              "subtitle": "En «», Antigravity acabó un turno sin arrancarlas, así que esta tarea no puede entregar. Permite los servidores MCP locales en los ajustes de tu organización y reinténtalo.",
+              "title": "Esta cuenta de Antigravity no deja a los nodos usar las herramientas de Alondra",
+              "type": "card",
+              "why": "En «», Antigravity acabó un turno sin arrancarlas, así que esta tarea no puede entregar. Permite los servidores MCP locales en los ajustes de tu organización y reinténtalo."
+            }
+          ]
+        }
+      ],
+      "status": {
+        "badge": 1,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Bandeja",
+            "value": 1
+          },
+          {
+            "id": "tasks",
+            "label": "Tareas",
+            "value": 1
+          },
+          {
+            "id": "working",
+            "label": "trabajando",
+            "value": 0
+          },
+          {
+            "id": "needs_you",
+            "label": "en bandeja",
+            "value": 1
+          },
+          {
+            "id": "queued",
+            "label": "en cola",
+            "value": 0
+          }
+        ],
+        "gauges": [],
+        "orchestrator": {
+          "text": "inactivo",
+          "tone": "neutral"
+        },
+        "summary": "1 pregunta · 0 tareas trabajando",
+        "summary_parts": [
+          {
+            "count": 1,
+            "id": "questions",
+            "one": "{count} pregunta",
+            "other": "{count} preguntas"
+          },
+          {
+            "count": 0,
+            "id": "working",
+            "one": "{count} tarea trabajando",
+            "other": "{count} tareas trabajando"
+          }
+        ],
+        "version": "v42b2bd2f911823ec"
+      },
+      "title": "Esta cuenta de Antigravity no deja a los nodos usar las herramientas de Alondra",
+      "version": "vff2dc25c17db4445",
+      "view": "card"
+    }
+  },
+  {
     "name": "turn_ended",
     "view": {
       "client": "tui",

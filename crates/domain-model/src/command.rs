@@ -1246,6 +1246,9 @@ pub enum Command {
         hold: ProviderHold,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account: Option<alondra_core::accounts::AccountId>,
+        /// The pool of the account's models the limit is of, where they run out by pools.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pool: Option<alondra_core::usage::WindowKind>,
     },
     /// Stops what the node's SDK task runs now: its root turn, or the work it runs on its own.
     InterruptTurn {
@@ -1377,6 +1380,12 @@ pub enum Command {
         task_id: TaskId,
         generation: u64,
         servers: Vec<McpServerState>,
+    },
+    /// Alondra's own MCP server said that the agent of the Task's SDK execution of `generation`
+    /// started it.
+    RecordToolsStarted {
+        task_id: TaskId,
+        generation: u64,
     },
     /// How the sign-in to `server` the Task's SDK execution of `generation` opened goes on.
     RecordMcpSignIn {

@@ -1,3 +1,4 @@
+// implements: antigravity
 use crate::WrittenFailure as _;
 use super::Failed;
 use alondra_core::accounts::{AccountBilling,AccountStatus};
@@ -5,6 +6,7 @@ use std::path::{Path,PathBuf};
 
 const ACCOUNT:&str="native-account.json";
 const PROOF:&str="native-auth-account.json";
+const LAUNCHED_ON:&str="credential-generation";
 /// The identity of each node, kept beside its host folders, under the node's name, so the
 /// relaunch that retires a folder, or one that fails right after, cannot take it with it.
 const KEPT:&str="native-identity";
@@ -18,6 +20,10 @@ pub struct NativeAccountIdentity {
     native_identity:Option<String>,
     #[serde(skip)]
     native_auth:Option<NativeAuthAccount>,
+    /// The credential generation the host of the folder it was read from started on, when that is
+    /// a later one than its execution's.
+    #[serde(skip)]
+    launched_on:Option<u64>,
 }
 #[derive(Clone,Debug,PartialEq,serde::Serialize,serde::Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
@@ -29,6 +35,7 @@ impl NativeAccountIdentity {
         self.email.as_deref().zip(current.email.as_deref()).is_some_and(|(before,after)|!after.trim().is_empty() && before.eq_ignore_ascii_case(after.trim()))
     }
     pub fn same_known_native_account(&self,provider:alondra_core::accounts::Provider,current:&AccountStatus)->bool{
+        if provider==alondra_core::accounts::Provider::Antigravity && self.launched_on==Some(current.sign_ins+1){return true}
         if provider!=alondra_core::accounts::Provider::Codex{return self.same_known_email(current)}
         self.native_auth.as_ref().is_some_and(|actual|actual.auth_method=="chatgpt"
             && actual.email.as_deref().zip(current.email.as_deref()).is_some_and(|(before,after)|!before.is_empty() && before.eq_ignore_ascii_case(after.trim()))
@@ -51,7 +58,7 @@ impl NativeAccountIdentity {
         let Some(status)=status else{return Ok(())};
         let email=status.email.as_ref().filter(|email|!email.trim().is_empty() && email.len()<=1024).map(|email|email.trim().to_owned());
         let native_identity=status.native_identity.as_ref().filter(|identity|!identity.is_empty() && identity.len()<=1024).cloned();
-        Self{email,pay_per_use:matches!(status.billing,AccountBilling::PayPerUse),native_identity,native_auth:None}.retain(directory)
+        Self{email,pay_per_use:matches!(status.billing,AccountBilling::PayPerUse),native_identity,native_auth:None,launched_on:None}.retain(directory)
     }
     /// The session in `directory` recorded `wrong`, another account's email, because its host ran
     /// on that account's profile: it takes `status`'s email, in the host's folder and where it is
@@ -136,7 +143,16 @@ impl NativeAccountIdentity {
     }
     fn read(directory:&Path)->Result<Option<Self>,Failed>{
         let Some(bytes)=read_private(&directory.join(ACCOUNT),directory).map_err(|error|Failed::new(format!("Reading native account identity: {}",error.why)))? else{return Ok(None)};
-        serde_json::from_slice(&bytes).map(Some).map_err(|error|Failed::new(format!("Decoding native account identity: {error}")))
+        let mut identity:Self=serde_json::from_slice(&bytes).map_err(|error|Failed::new(format!("Decoding native account identity: {error}")))?;
+        identity.launched_on=Self::launched_on(directory)?;
+        Ok(Some(identity))
+    }
+    /// Records in a host's folder that the host started on credentials of `generation`.
+    pub fn record_launch(directory:&Path,generation:u64)->Result<(),Failed>{replace_private(directory,LAUNCHED_ON,generation.to_string().as_bytes())}
+    /// The credential generation the host of `directory` started on, when it was recorded.
+    pub fn launched_on(directory:&Path)->Result<Option<u64>,Failed>{
+        let bytes=read_private(&directory.join(LAUNCHED_ON),directory).map_err(|error|Failed::new(format!("Reading the host's credential generation: {}",error.why)))?;
+        Ok(bytes.and_then(|bytes|std::str::from_utf8(&bytes).ok()?.parse().ok()))
     }
 }
 

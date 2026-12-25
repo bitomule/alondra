@@ -20,6 +20,8 @@ const SAME_WEEK_MILLIS: Millis = 3_600_000;
 const PLAN_LIMIT: usize = 64;
 const WINDOW_NAME_LIMIT: usize = 64;
 const WINDOWS_LIMIT: usize = 16;
+pub(crate) const MODELS_LIMIT: usize = 64;
+pub(crate) const MODEL_NAME_LIMIT: usize = 128;
 
 /// A share of a window from 0 to 1, kept in ten-thousandths so readings compare exactly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -155,6 +157,17 @@ pub struct WindowReading {
     pub resets_at: Option<Millis>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exhausted: bool,
+    /// The models a pool of Antigravity's covers, as `agy /usage` names them, one per thinking
+    /// level; none for a window of another provider or one stored before windows named them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
+}
+
+impl WindowReading {
+    /// Whether the window ran out and has not reset by `now`.
+    pub fn spent(&self, now: Millis) -> bool {
+        (self.exhausted || self.used == Share::FULL) && self.resets_at.is_none_or(|reset| reset > now)
+    }
 }
 
 /// What one observation of an account said: some of its windows and perhaps its plan. A
@@ -186,6 +199,9 @@ impl UsageReading {
             let name = window.kind.name();
             if name.trim().is_empty() || name.len() > WINDOW_NAME_LIMIT || name.chars().any(char::is_control) {
                 return Err(format!("a window's name is 1 to {WINDOW_NAME_LIMIT} printable characters"));
+            }
+            if window.models.len() > MODELS_LIMIT || window.models.iter().any(|model| model.is_empty() || model.len() > MODEL_NAME_LIMIT || model.chars().any(char::is_control)) {
+                return Err(format!("the window {name} names at most {MODELS_LIMIT} models of 1 to {MODEL_NAME_LIMIT} printable characters"));
             }
             if !kinds.insert(&window.kind) {
                 return Err(format!("the window {name} is read twice"));
@@ -299,8 +315,18 @@ impl AccountUsage {
     fn every_pool_ran_out(&self, now: Millis) -> Option<Option<Millis>> {
         if self.provider != Provider::Antigravity { return None; }
         let pools: Vec<_> = self.windows.iter().map(|window| &window.reading).filter(|reading| reading.kind.antigravity_pool().is_some()).collect();
-        let spent = !pools.is_empty() && pools.iter().all(|reading| (reading.exhausted || reading.used == Share::FULL) && reading.resets_at.is_none_or(|reset| reset > now));
+        let spent = !pools.is_empty() && pools.iter().all(|reading| reading.spent(now));
         spent.then(|| pools.iter().map(|reading| reading.resets_at).collect::<Option<Vec<_>>>().and_then(|resets| resets.into_iter().min()))
+    }
+
+    /// The pool of an Antigravity account that lists `model`, at the thinking level `effort` when
+    /// the pool names it: none for a model no window names.
+    pub fn pool_of(&self, model: &str, effort: Option<&str>) -> Option<&WindowReading> {
+        if self.provider != Provider::Antigravity { return None; }
+        let pools = || self.windows.iter().map(|window| &window.reading).filter(|reading| reading.kind.antigravity_pool().is_some());
+        let at_effort = |id: &String| crate::antigravity_account::usage_model(id).is_some_and(|(of, level)| of == model && level.as_deref() == effort);
+        pools().find(|reading| reading.models.iter().any(|id| id == model || at_effort(id)))
+            .or_else(|| pools().find(|reading| reading.models.iter().any(|id| crate::antigravity_account::usage_model(id).is_some_and(|(of, _)| of == model))))
     }
 
     /// Which of the windows it ran out of holds it back: the one that comes back last.
@@ -346,7 +372,7 @@ pub fn clears_native_limit(windows: &[WindowReading], at: Millis) -> bool {
 
 /// The reading a Codex turn that ended well leaves: the provider took work, so an earlier limit no longer holds.
 pub fn native_turn_worked() -> UsageReading {
-    UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other(NATIVE_LIMIT_MARKER.into()), used: Share::NONE, resets_at: None, exhausted: false }] }
+    UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other(NATIVE_LIMIT_MARKER.into()), used: Share::NONE, resets_at: None, exhausted: false, models: vec![] }] }
 }
 
 /// `usage` after `reading` came for `account` at `at`, on the local `day`. The week's share at the

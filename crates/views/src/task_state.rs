@@ -625,9 +625,11 @@ fn usage_wait(task: &Task, context: &RenderContext<'_>) -> String {
     let sharing = context.domain.accounts.iter().filter(|status| status.provider == account.provider).count() > 1;
     let name = context.domain.accounts.iter().find(|status| status.provider == account.provider && status.id == account.account)
         .map(|status| status.name.as_str()).filter(|_| sharing);
-    let who = match name {
-        Some(name) => format!("{provider} ({name})"),
-        None => provider.to_owned(),
+    let model = context.domain.task_pool(&task.id).and(task.selection.as_ref()).and_then(|selection| selection.effective.as_ref()).map(|effective| effective.model.model.as_str());
+    let who = match (name, model) {
+        (Some(name), Some(model)) => format!("{provider} ({name} · {model})"),
+        (Some(only), None) | (None, Some(only)) => format!("{provider} ({only})"),
+        (None, None) => provider.to_owned(),
     };
     match context.live.task_usage_until.get(&task.id.0).and_then(|until| until.get(11..16)) {
         Some(until) => tf!(lang, "{who} limit until {until}", "Límite de {who} hasta las {until}"),

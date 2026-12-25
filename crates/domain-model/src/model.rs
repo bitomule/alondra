@@ -259,6 +259,9 @@ pub struct Task {
     /// Its hosts that failed since one of them last gave the result of a turn.
     #[serde(default, skip_serializing_if = "crate::HostFailures::is_empty")]
     pub host_failures: crate::HostFailures,
+    /// Whether its node's agent started Alondra's tools, where Alondra checks it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_tools: Option<crate::NodeTools>,
     /// What Alondra did about the turns Codex cut for the task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub native_retries: Option<super::NativeRetries>,

@@ -362,13 +362,14 @@ impl<'connection> OwnerTransaction<'connection> {
                         }
                         _=>false,
                     };
-                    // An Antigravity refusal with no reset holds its task, which tries again later, but not its
-                    // account: no reading would ever lift that hold.
+                    // A used-up Antigravity quota holds the pool of the task's model, when a reading names it: the
+                    // next one lifts it. Otherwise a refusal with no reset holds its task, not its account.
+                    let pool=self.draft.state.task_pool(&task_id).cloned();
                     let provider_of_turn=alondra_core::accounts::Provider::from_driver(binding.driver());
                     if let TurnOutcome::ApiFailed(failure)=outcome
                         && account_fresh
                         && limits_hold(provider_of_turn)
-                        && (provider_of_turn!=Some(alondra_core::accounts::Provider::Antigravity) || failure.resets_at.is_some())
+                        && (provider_of_turn!=Some(alondra_core::accounts::Provider::Antigravity) || failure.resets_at.is_some() || pool.is_some())
                         && alondra_domain_model::classify_sdk(&failure.error,failure.status)==Some(alondra_domain_model::SdkFailureKind::Usage)
                     {
                         let account=self.draft.state.tasks.get(&task_id).ok_or_else(||DomainError::new("not_found","Task missing"))?.account_key();
@@ -377,7 +378,10 @@ impl<'connection> OwnerTransaction<'connection> {
                         let at=alondra_core::now_millis();
                         let kind=if provider==alondra_core::accounts::Provider::Codex{WindowKind::Other("codex:account:limit".into())}else{WindowKind::Session};
                         let resets_at=failure.resets_at.and_then(|seconds|i64::try_from(seconds).ok()?.checked_mul(1000)).filter(|reset|*reset>at);
-                        commands.push(Command::RecordAccountUsage{provider,account:account.account,at,day:alondra_daemon_engine_model::local_day(at),reading:UsageReading{plan:None,complete:false,windows:vec![WindowReading{kind,used:Share::NONE,exhausted:true,resets_at}]}});
+                        commands.push(Command::RecordAccountUsage{provider,account:account.account,at,day:alondra_daemon_engine_model::local_day(at),reading:UsageReading{plan:None,complete:false,windows:vec![match pool{
+                            Some(pool)=>WindowReading{used:Share::FULL,exhausted:true,resets_at,..pool},
+                            None=>WindowReading{kind,used:Share::NONE,exhausted:true,resets_at,models:vec![]},
+                        }]}});
                     }
                     if matches!(outcome,TurnOutcome::Completed)
                         && account_fresh
@@ -1133,7 +1137,7 @@ fn usage_reading(report: &alondra_provider_contract::UsageReport) -> UsageReadin
             },
             used: Share::of(f64::from(window.used) / 10_000.0),
             resets_at: window.resets_at,
-            exhausted: window.exhausted,
+            exhausted: window.exhausted, models: vec![]
         }).collect(),
         plan: report.plan.clone(),
         complete: false,
