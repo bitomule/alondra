@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "859f1a596bcd30907265d1854ddd17f8",
+      "fingerprint": "df1164e82154a220be730b24be28c577",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -28,6 +28,16 @@
         },
         {
           "role": "child",
+          "id": "session-recovery/never-starts/model-gone-cannot-start-at-once",
+          "digest": "5c29a4697cf3b17495af34bb66a3323447b43cc98c6017eb1aab02478874e91b"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/never-starts/model-offered-again-tries-again",
+          "digest": "2ef7388cfc2e983613b037badc6e1b78280a955e59318e6b9682d56fb1c4da0c"
+        },
+        {
+          "role": "child",
           "id": "session-recovery/never-starts/new-session-cancelled-cannot-start",
           "digest": "94da5d615969641dba8b88425b2fdf25e5d6b1d86d717b9c2e5083c9ba443e72"
         },
@@ -47,11 +57,21 @@
           "digest": "66bc9293f19bd6321ac4f647c5d8fb640cc6fa32466c374892140779b4b3951e"
         },
         {
+          "role": "child",
+          "id": "session-recovery/never-starts/stopped-on-changed-catalog-recovers",
+          "digest": "ce24b5bd13932695e43569732497e280bba4656805015b37cebc17ddb71117c4"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "859f1a596bcd30907265d1854ddd17f8",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-opus-5-6"
     },
     {
