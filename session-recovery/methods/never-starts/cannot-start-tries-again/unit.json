@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f919daa4edd49182db3d26cfb737f699",
+      "fingerprint": "121baf429921442787633fc331879dbf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -144,9 +144,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/session-recovery-new-session-never-starts/scenario.toml",
-          "digest": "11f9092e23f02b4e10b64c12cf3c49f2"
+          "digest": "9bcf1d40992a8a288dea08edfad8badd"
         }
       ]
+    },
+    {
+      "fingerprint": "f919daa4edd49182db3d26cfb737f699",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6143f7cfd28e8f02775261f4b59bcbcc",

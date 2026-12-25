@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1741f2c1759485b4e9018759aaf1ea4c",
+      "fingerprint": "3d4ae4ea221e24033d93535847962e2f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -134,7 +134,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-contract/src/lib.rs",
-          "digest": "f6317fa9d8a2845db63c86007e0a0972"
+          "digest": "5d7ce3dc2c84d09805a654a36f48c8fd"
         },
         {
           "role": "implementation",
@@ -207,6 +207,11 @@
           "digest": "b398b4371a9ab58473c542710e45e1f2"
         }
       ]
+    },
+    {
+      "fingerprint": "1741f2c1759485b4e9018759aaf1ea4c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "61119d704da4048a11812c73992c5fd3",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "56ef1c1025f60e7b92e837c5404a6512",
+      "fingerprint": "5785433f21d1f573e99245c866c3939d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,22 +34,22 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "37258f5e7cbc9daee78ecf05965d789f"
+          "digest": "4cfed1d98a6e363dd81941afc98bf21a"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/close_problem.rs",
-          "digest": "75b7b517601d74c18782318f4be92d5a"
+          "digest": "6fdc618b47cc09d5091f15b839e9affb"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/discard_worktrees.rs",
-          "digest": "2e7aa1f071d85feef69d3799adbabae1"
+          "digest": "2079affe8814b76227aae5af61db95f9"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "80e7c03792e7c540cf1e88849328966e"
+          "digest": "8d3a9b55edc36d77918330fa2c53461c"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "cdaa16ffea015a32c9704aeeb6dea34e"
+          "digest": "e67bc0c4e4f28a5d957a157492b9314b"
         },
         {
           "role": "implementation",
@@ -227,6 +227,11 @@
           "digest": "edea9fd18627472ee3d078599b9d8552"
         }
       ]
+    },
+    {
+      "fingerprint": "56ef1c1025f60e7b92e837c5404a6512",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "483867ad50cbfba93a75beff85be3fcf",
@@ -535,11 +540,6 @@
     },
     {
       "fingerprint": "b925545ec0cc4805d10dce1ee47e7cda",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ee584dfc56a78d6bac26bb03d72863b9",
       "verdict": "met",
       "evidence": []
     }
