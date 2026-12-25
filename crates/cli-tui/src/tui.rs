@@ -1261,8 +1261,18 @@ thread_local! {
 }
 
 fn open_with_mac(target: &str) {
+    run_open(&[target]);
+}
+
+/// Selects the file in the Finder without opening it.
+fn reveal_in_finder(path: &str) {
+    run_open(&["-R", path]);
+}
+
+fn run_open(args: &[&str]) {
+    let target = args.join(" ");
     #[cfg(test)]
-    OPENED.with(|opened| opened.borrow_mut().push(target.to_owned()));
+    OPENED.with(|opened| opened.borrow_mut().push(target.clone()));
     if cfg!(test) {
         return;
     }
@@ -1274,43 +1284,33 @@ fn open_with_mac(target: &str) {
         return;
     }
     let _ = std::process::Command::new("/usr/bin/open")
-        .arg(target)
+        .args(args)
         .spawn();
 }
 
-enum PathProblem {
-    Missing,
-    Runs,
-}
-
-/// Extensions of what the Mac runs or installs when it is opened.
-const RUNNABLE: &[&str] = &[
-    "app", "command", "tool", "sh", "zsh", "bash", "terminal", "workflow", "action", "scpt", "scptd",
-    "pkg", "mpkg", "dmg", "jar", "exe", "bat", "webloc", "inetloc", "fileloc", "prefpane", "saver",
-];
-
-/// A path written in a document, when it is something to look at and not something to run.
-fn local_path(path: &str) -> Result<std::path::PathBuf, PathProblem> {
-    use std::os::unix::fs::PermissionsExt;
-    let resolved = match path.strip_prefix("~/") {
+// implements: tui-copy/reader/o-opens-a-path
+/// Where a path written in a document really leads, `None` when nothing is there. A link is
+/// followed first, so its own name never decides how what it points to opens.
+fn local_path(path: &str) -> Option<std::path::PathBuf> {
+    match path.strip_prefix("~/") {
         Some(rest) => std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(rest),
         None => std::path::PathBuf::from(path),
-    };
-    let meta = std::fs::metadata(&resolved).map_err(|_| PathProblem::Missing)?;
-    let runnable = resolved
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| RUNNABLE.contains(&e.to_ascii_lowercase().as_str()));
-    if runnable || (meta.is_file() && meta.permissions().mode() & 0o111 != 0) {
-        return Err(PathProblem::Runs);
     }
-    Ok(resolved)
+    .canonicalize()
+    .ok()
 }
 
-/// A stored file handed to the Mac's app for it: always a private local copy, never a path of
-/// the daemon's, so a remote destination and the local Mac read the same bytes.
+// implements: tui-copy/reader/a-program-is-never-opened
+/// A folder, an app or a file that can run is never only viewed, whatever its name says.
+fn runs_or_holds_files(path: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).map_or(true, |meta| !meta.is_file() || meta.permissions().mode() & 0o111 != 0)
+}
+
+/// A stored file handed to the Mac: always a private local copy, never a path of the daemon's,
+/// so a remote destination and the local Mac read the same bytes. `true` when it opened.
 #[expect(clippy::disallowed_methods, reason = "User-opened attachments must outlive the CLI process.")]
-fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Result<()> {
+fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Result<bool> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let bytes = Client::for_target(target, Duration::from_secs(120)).content(route)?;
     let suffix: String = crate::client::random::<16>()?
@@ -1330,11 +1330,22 @@ fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Res
         .mode(0o600)
         .open(&local)?;
     std::io::Write::write_all(&mut file, &bytes)?;
+    Ok(hand_to_mac(&local.to_string_lossy(), how))
+}
+
+// implements: node-content/terminal/attachment-opens-or-shows
+/// Opens a local file, or shows it in the Finder when its type is not only viewed: the agent that
+/// named it could pick any app. `true` when it opened.
+fn hand_to_mac(path: &str, how: Opening) -> bool {
     match how {
-        Opening::App => open_with_mac(&local.to_string_lossy()),
-        Opening::QuickLook => quick_look(&local.to_string_lossy()),
+        Opening::QuickLook => quick_look(path),
+        Opening::App if files::opens_in_its_app(path) => open_with_mac(path),
+        Opening::App => {
+            reveal_in_finder(path);
+            return false;
+        }
     }
-    Ok(())
+    true
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3627,7 +3638,7 @@ impl App {
                         label: name.clone(),
                     };
                     if !files::read_up_front(*kind) {
-                        blocks.push(Block::para(&files::not_read(*kind, *size)).opening(opens));
+                        blocks.push(Block::para(&files::not_read(name, *kind, *size)).opening(opens));
                         continue;
                     }
                     if *kind == Some(alondra_view_model::AttachmentKind::Image) || (self.pictures.has(route) && !self.files.contains_key(route)) {
@@ -3636,7 +3647,7 @@ impl App {
                     }
                     match self.files.get(route) {
                         Some(Ok(files::FileBody::Text(text))) => blocks.extend(md::parse(text)),
-                        Some(Ok(body)) => blocks.push(Block::para(&files::not_text(body, *size)).opening(opens)),
+                        Some(Ok(body)) => blocks.push(Block::para(&files::not_text(name, body, *size)).opening(opens)),
                         Some(Err(e)) => blocks.push(Block::para(&trf!(
                             "Could not load the file: {e}",
                             "No he podido cargar el fichero: {e}"
@@ -3946,7 +3957,8 @@ impl App {
             self.pending(trf!("Downloading “{label}”…", "Bajando «{label}»…"));
             self.spawn(move |tx, mac| {
                 let _ = tx.send(match open_stored(mac, &name, &route, how) {
-                    Ok(()) => Msg::Opened(trf!("Opened “{label}”", "Abierto «{label}»")),
+                    Ok(true) => Msg::Opened(trf!("Opened “{label}”", "Abierto «{label}»")),
+                    Ok(false) => Msg::Opened(trf!("Shown in the Finder: “{label}”", "Mostrado en el Finder: «{label}»")),
                     Err(e) => Msg::SyncError(trf!(
                         "Could not open {name}: {e}",
                         "No he podido abrir {name}: {e}"
@@ -3981,20 +3993,25 @@ impl App {
             ));
             return;
         }
-        match local_path(path) {
-            Ok(path) => {
-                open_with_mac(&path.to_string_lossy());
-                self.flash(trf!("Opened “{label}”", "Abierto «{label}»"));
-            }
-            Err(PathProblem::Missing) => self.fail(trf!(
+        let Some(found) = local_path(path) else {
+            self.fail(trf!(
                 "{label} does not exist on this Mac",
                 "{label} no existe en este Mac"
-            )),
-            Err(PathProblem::Runs) => self.fail(trf!(
-                "{label} is a program: it is not opened from a document",
-                "{label} es un programa: no se abre desde un documento"
-            )),
-        }
+            ));
+            return;
+        };
+        let target = found.to_string_lossy();
+        let opened = if runs_or_holds_files(&found) {
+            reveal_in_finder(&target);
+            false
+        } else {
+            hand_to_mac(&target, Opening::App)
+        };
+        self.flash(if opened {
+            trf!("Opened “{label}”", "Abierto «{label}»")
+        } else {
+            trf!("Shown in the Finder: “{label}”", "Mostrado en el Finder: «{label}»")
+        });
     }
 
     fn comment_block(&mut self) {
