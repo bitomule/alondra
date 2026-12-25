@@ -13,6 +13,17 @@ is a row in Settings and one quiet line, never a card or a notification. A versi
 as failing is not offered; if you already have it, you are warned and your tasks go on. If Alondra
 cannot find out the newest version, or does not know how you installed the program, it says so.
 
+## When there is more than one copy
+<!-- section: program-updates.copies-overview explains: program-updates.copies, decision:programs-are-updated-by-their-own-updater -->
+
+A Mac can hold two copies of the same program, and your terminal can run another one than Alondra.
+Alondra uses the first one on the PATH of its service, and that is the one it shows and updates.
+`alondra doctor` says its version and where it is. If it finds copies with another version, it warns
+you with the path and version of each and says which one your terminal runs. It looks in the folders
+of the service, in those of the terminal you run it from and in the usual ones of each installer.
+Alondra never changes or deletes the other copies, and Settings does not mention them. "Up to date"
+means that no newer version is known, not only that the program is new enough for Alondra.
+
 ## Installing it without cutting a turn
 <!-- section: program-updates.installing-overview explains: program-updates.installing, decision:programs-are-updated-by-their-own-updater, decision:an-update-is-recorded-before-it-runs -->
 
