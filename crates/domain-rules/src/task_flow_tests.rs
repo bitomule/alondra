@@ -4134,14 +4134,19 @@ fn a_repeated_query_keeps_its_slot_until_its_continuation_is_handled() {
         must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1,
             turn: "turn-1".into(), failure: None, failed: None });
         let journal = s.lifecycle_journal[&TaskId::from("t")].clone();
-        let read = alondra_domain_model::ReadIndex::build(&s);
-        assert_eq!(read.task(&"t".into()).unwrap().situation,
-            alondra_domain_model::Situation::Working(alondra_domain_model::Doing::OwnWork));
-        assert!(lifecycle(&s).holds_slot());
-        assert!(s.slots().contains(&AgentId::from("a")));
-        assert!(!s.tasks[&TaskId::from("t")].over());
-        assert!(!s.interactions.values().any(|card| card.recipient == Recipient::User && s.open(card)));
-        assert_eq!(s.lifecycle_journal[&TaskId::from("t")], journal, "a read invents no lifecycle event");
+        for hour in 1..=10 {
+            let now = hour * 60 * 60 * 1_000;
+            must(&mut s, Actor::System, Command::RetryNativeTurns { now });
+            must(&mut s, Actor::System, Command::ResurfaceDueCards { now: now as i64 });
+            let read = alondra_domain_model::ReadIndex::build(&s);
+            assert_eq!(read.task(&"t".into()).unwrap().situation,
+                alondra_domain_model::Situation::Working(alondra_domain_model::Doing::OwnWork), "hour {hour}");
+            assert!(lifecycle(&s).holds_slot(), "hour {hour}");
+            assert!(s.slots().contains(&AgentId::from("a")), "hour {hour}");
+            assert!(!s.tasks[&TaskId::from("t")].over(), "hour {hour}");
+            assert!(!s.interactions.values().any(|card| card.recipient == Recipient::User && s.open(card)), "hour {hour}");
+        }
+        assert_eq!(s.lifecycle_journal[&TaskId::from("t")], journal, "time passing invents no lifecycle event");
         runtime(&mut s, vec![RuntimeObservation::WorkEnded { work: work.into(), continuation: "query-result".into() }]);
         assert!(lifecycle(&s).holds_slot(), "the pending result still owns the slot");
         runtime(&mut s, vec![RuntimeObservation::TurnResumed { turn: "turn-2".into(), continuation: "query-result".into() }]);
