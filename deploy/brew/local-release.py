@@ -37,8 +37,7 @@ LOW_FREE = 8 * 1024**3
 REHEARSAL = 'upgrade-rehearsal.json'
 MANIFEST = 'manifest.json'
 UNFINISHED_MANIFEST = MANIFEST + '.partial'
-SDK_HANDOVER, FRESH_SDK, PREVIOUS_DOCTOR = rehearsal.SDK_CASE, rehearsal.FRESH_SDK_CASE, rehearsal.READER_CASE
-HANDOVER_CRASHES = ('planned', 'bg_stopped', 'sdk_admitted')
+FRESH_SDK, PREVIOUS_DOCTOR = rehearsal.FRESH_SDK_CASE, rehearsal.READER_CASE
 SDK_REHEARSAL = {'--sandbox-tool': '//tools/sandbox:alondra-sandbox'}
 RELEASE_CONFIG = '--config=release'
 # How a release uses the remote cache: options before the command, configurations after the release
@@ -279,8 +278,6 @@ def verify_rehearsal(ver, output):
     missing = [case for case in planned if case not in cases]
     if missing:
         raise RuntimeError(f'The result of the upgrade rehearsal lacks {", ".join(missing)}; prepare the artifacts again')
-    if SDK_HANDOVER in planned and (cases[SDK_HANDOVER] or {}).get('crashed_after') != list(HANDOVER_CRASHES):
-        raise RuntimeError('The upgrade rehearsal did not move claude --bg nodes to the Agent SDK with a crash after each step; prepare them again')
     if not (cases[FRESH_SDK] or {}).get('session'):
         raise RuntimeError('The upgrade rehearsal did not run a task of a fresh install through its own Agent SDK host; prepare them again')
     reader = cases[PREVIOUS_DOCTOR] or {}

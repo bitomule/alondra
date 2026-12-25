@@ -35,9 +35,6 @@ mod lifecycle_migration;
 mod account_move;
 pub mod provider_transition;
 pub use account_move::{AccountMove, Plan as AccountMovePlan, Step as AccountMoveStep};
-mod handover;
-pub use handover::{Handover, Process as HandoverProcess, Step as HandoverStep, copy_path as handover_copy_path};
-pub use handover::Plan as HandoverPlan;
 mod repository;
 mod typed_cards;
 pub mod database_check;
@@ -137,6 +134,8 @@ const NODE_LAST_WORDS: &str = "CREATE TABLE IF NOT EXISTS node_last_words(agent_
 const STOPPED_NODES: &str = "UPDATE agents SET phase='{\"kind\":\"resuming\"}' WHERE json_extract(phase,'$.kind')='stopped';";
 /// The turn ends Alondra held back for the sessions of the Claude Code mod; nothing writes it since.
 const STOP_BLOCKS: &str = "DROP TABLE IF EXISTS stop_blocks;";
+/// The moves of `claude --bg` nodes to the Agent SDK an earlier release journaled; no node runs there any more.
+const SDK_HANDOVER_STEPS: &str = "DROP TABLE IF EXISTS sdk_handover_steps;";
 /// What became of a task's node, kept beside the task; created on every open like task_models.
 const TASK_WRAP_UPS: &str = "CREATE TABLE IF NOT EXISTS task_wrap_ups(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
@@ -819,7 +818,7 @@ impl DomainStore {
         tx.execute_batch(discarded_observations::SCHEMA)?;
         repository::allow_every_worktree_end(&tx, TASK_WORKTREE_RECORDS)?;
         tx.execute_batch(TASK_GRANTS)?;
-        tx.execute_batch(handover::SDK_HANDOVER_STEPS)?;
+        tx.execute_batch(SDK_HANDOVER_STEPS)?;
         tx.execute_batch(account_move::ACCOUNT_MOVE_STEPS)?;
         tx.execute_batch(provider_transition::SCHEMA)?;
         refresh_schema_object(&tx, "view", "events", EVENTS_VIEW)?;

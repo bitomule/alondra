@@ -8,8 +8,6 @@ use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use crate::gate::GateOf as _;
 use crate::hosts::HostsOf as _;
 use crate::live::LiveOf as _;
-use crate::sdk_handover::HandoversOf as _;
-use alondra_core::clock;
 use crate::locks::Poisonable as _;
 use alondra_engine_ports::Runtime;
 use crate::domain_store::model_metrics::{Decision, DecisionKind};
@@ -467,7 +465,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     let reopening = current.pending_reopening(&task.id).map(str::to_owned);
     let prior_native = reopening.is_none() && (task.started || current.lifecycle_journal.get(&task.id).is_some_and(|records|records.iter()
         .any(|record|matches!(record,alondra_domain_model::LifecycleRecord::Admitted{execution:Some(_),..}|alondra_domain_model::LifecycleRecord::ResourceAvailable))));
-    let mut assigned_before = task.agent_id.clone();
+    let assigned_before = task.agent_id.clone();
     let replaced = match (&assigned_before, body.replace) {
         (Some(old), true) => Some(old.clone()),
         (None, true) => return Err(DomainError::new("invalid_input", format!("{} has no node to replace: launch it without replace", body.task))),
@@ -738,25 +736,17 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         checked();
     }
     {
-        match &replaced {
-            Some(old) if alondra_engine_ports::hosts::runs_through_sdk(&current, old) => {
+        if let Some(old) = &replaced {
+            if alondra_engine_ports::hosts::runs_through_sdk(&current, old) {
                 crate::blocking_work::blocking(|| {
                     domain.hosts().stop(old)?;
                     domain.hosts().end_unowned_host(task.id.clone())
                 })
                 .map_err(|alondra_daemon_engine_model::Failed { why, .. }| conflict(format!("the node of {} could not be stopped to replace it: {why}", task.id)))?;
-                crate::node_exit::take_out(domain, &old.0, "node replaced by the orchestrator", Some(cwd.clone()), crate::live::Relaunch::ByItself)
-                    .map_err(|error| DomainError::new("storage_unavailable", format!(
-                        "the Agent SDK node of {} was stopped, but Alondra could not free the task from it: {error:#}", task.id)))?;
             }
-            Some(old) => {
-                stop_replaced(domain, old).await.map_err(|reason| DomainError::new("replace_failed", format!(
-                    "Alondra could not stop the claude --bg node of {}, so no node was started through the Agent SDK: {reason}. It is still assigned to that node.", task.id)))?;
-                crate::node_exit::take_out(domain, &old.0, "node replaced by the orchestrator", Some(cwd.clone()), crate::live::Relaunch::ByItself)
-                    .map_err(|error| DomainError::new("storage_unavailable", format!(
-                        "the claude --bg node of {} was stopped, but Alondra could not free the task from it: {error:#}", task.id)))?;
-            }
-            None => {}
+            crate::node_exit::take_out(domain, &old.0, "node replaced by the orchestrator", Some(cwd.clone()), crate::live::Relaunch::ByItself)
+                .map_err(|error| DomainError::new("storage_unavailable", format!(
+                    "Alondra could not free {} from the node it replaces: {error:#}", task.id)))?;
         }
         let selected = resolved.selection.as_ref().and_then(|selection| selection.effective.as_ref());
         let options = alondra_daemon_engine_model::LaunchOptions {
@@ -825,40 +815,6 @@ fn record_worktree(domain: &dyn Runtime, agent: Option<&str>, workplace: &Workpl
     {
         log!("could not record that {agent} took over {dir}: {error:#}");
     }
-}
-
-/// Stops the `claude --bg` node being replaced once its turn ends, so it is not stopped mid-edit,
-/// or past the turn deadline. Its watch keeps the other closes off it meanwhile; if the stop
-/// fails, why is noted for when the node ends, and the task keeps it.
-pub async fn stop_replaced(domain: &dyn Runtime, old: &AgentId) -> Result<(), String> {
-    let busy = || domain.live().node(&old.0).is_some_and(|node| node.busy);
-    let deadline = domain.handovers().turn_deadline();
-    until_idle(busy, deadline).await;
-    let watched = domain.live().begin_watch(&old.0);
-    let stopped = match domain.handovers().sessions().stop(&old.0).await {
-        Err(_) if crate::node_exit::session_ended(domain, &old.0) => Ok(()),
-        stopped => stopped,
-    };
-    match &stopped {
-        Ok(()) => domain.live().mark_closed(&old.0),
-        Err(reason) => domain.live().note_aborted_replace(&old.0, reason),
-    }
-    if watched {
-        domain.live().end_watch(&old.0);
-    }
-    stopped
-}
-
-/// Waits until `busy` is false, at most `deadline`; true when it is.
-async fn until_idle(busy: impl Fn() -> bool, deadline: std::time::Duration) -> bool {
-    let until = clock::instant() + deadline;
-    while busy() {
-        if clock::instant() >= until {
-            return false;
-        }
-        clock::sleep(std::time::Duration::from_millis(250).min(deadline)).await;
-    }
-    true
 }
 
 /// What the node that takes over a worktree is told about where it works.

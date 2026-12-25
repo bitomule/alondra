@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Throwaway Macs, relay and phone for `make e2e-sandbox`. Never points at a real Alondra.
 #[cfg(test)]
 mod card_language;
@@ -97,9 +98,6 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    /// The process of one fake background session.
-    #[command(hide = true)]
-    FakeNode { short: String },
     /// Runs scripted end-to-end journeys (FAKES=1): task-cycle, session, local, or all; `seed`, `demo` and `spec-change`
     /// instead leaves a varied world for a person or the tester agent to explore.
     Journey { names: Vec<String> },
@@ -126,11 +124,11 @@ enum FakeAction {
     },
 }
 
-impl From<FakeAction> for fake::node::Order {
+impl From<FakeAction> for fake::native::ByHand {
     fn from(action: FakeAction) -> Self {
         match action {
-            FakeAction::Nodes => fake::node::Order::List,
-            FakeAction::Node { node, verb, step } => fake::node::Order::Act { node, verb, step },
+            FakeAction::Nodes => fake::native::ByHand::List,
+            FakeAction::Node { node, verb, step } => fake::native::ByHand::Act { node, verb, step },
         }
     }
 }
@@ -240,13 +238,12 @@ fn main() -> Result<()> {
         Command::IrohCli => iroh_cli::run(&sandbox::Sandbox::open(&dir)?),
         Command::FakeClaude { args } => std::process::exit(fake::claude(&fake::Fakes::open(&dir)?, &args)?),
         Command::FakeGh { args } => std::process::exit(fake::gh(&fake::Fakes::open(&dir)?, &args)?),
-        Command::FakeNode { short } => fake::node::run(&fake::Fakes::open(&dir)?, &short),
         Command::Journey { names } if names == ["seed"] => journey::seed::run(&sandbox::Sandbox::open(&dir)?),
         Command::Journey { names } if names == ["stack"] => journey::seed::stack(&sandbox::Sandbox::open(&dir)?),
         Command::Journey { names } if names == ["demo"] => journey::demo::run(&sandbox::Sandbox::open(&dir)?),
         Command::Journey { names } if names == ["spec-change"] => journey::spec_change::run(&sandbox::Sandbox::open(&dir)?),
         Command::Journey { names } => journey::run(&sandbox::Sandbox::open(&dir)?, &names),
-        Command::Fake { action } => fake::node::command(&fake::Fakes::open(&dir)?, action.into()),
+        Command::Fake { action } => fake::native::command(&fake::Fakes::open(&dir)?, action.into()),
     }
 }
 

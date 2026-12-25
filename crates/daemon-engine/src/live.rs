@@ -14,7 +14,6 @@ use std::sync::{Mutex, atomic::{AtomicU64, Ordering}};
 const CLOSED_FILE: &str = "closed-sessions.json";
 /// Where older daemons kept the nodes of released tasks, which the domain keeps with each release now.
 const CLOSED_TASKS_FILE: &str = "closed-task-nodes.json";
-const ABORTED_REPLACES_FILE: &str = "aborted-replaces.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LiveChangeKey {
@@ -73,9 +72,6 @@ pub struct Live {
     /// failure memory already outlives.
     closed: Mutex<std::collections::BTreeSet<String>>,
     closed_file: Option<std::path::PathBuf>,
-    /// A holder that panics leaves it whole, so it is recovered: as `closed`.
-    aborted_replaces: Mutex<std::collections::BTreeMap<String, String>>,
-    aborted_replaces_file: Option<std::path::PathBuf>,
 }
 
 impl Live {
@@ -97,7 +93,6 @@ impl Live {
     fn with_changes<T>(&self, read: impl FnOnce(&alondra_foundation::changes::Changes<LiveChangeKey>) -> T) -> T {
         let _view = self.view.lock_or_exit("the live sessions");
         let _closed = self.tracked(&self.closed, "the closed sessions");
-        let _aborted = self.tracked(&self.aborted_replaces, "the closed sessions");
         let _interrupts = self.tracked(&self.close_interrupts, "the close interrupts");
         read(&self.changes)
     }
@@ -108,11 +103,7 @@ impl Live {
         if let Err(error) = std::fs::remove_file(home.join(CLOSED_TASKS_FILE)) && error.kind() != std::io::ErrorKind::NotFound {
             log!("could not remove {CLOSED_TASKS_FILE}, which nothing reads any more: {error}");
         }
-        let aborted_replaces_file = home.join(ABORTED_REPLACES_FILE);
-        let aborted_replaces = std::fs::read(&aborted_replaces_file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
         Self {
-            aborted_replaces: Mutex::new(aborted_replaces),
-            aborted_replaces_file: Some(aborted_replaces_file),
             usage_pause: crate::usage_pause::UsagePause::default(),
             outputs: Default::default(),
             closed: Mutex::new(closed),
@@ -132,28 +123,6 @@ impl Live {
         }
         drop(closed);
         self.changed.publish();
-    }
-
-    /// The orchestrator's replacement of this session's node stopped short because the node could
-    /// not be stopped: if it ends later, that is why, not the user closing it.
-    pub fn note_aborted_replace(&self, session_id: &str, why: &str) {
-        let mut aborted = self.tracked(&self.aborted_replaces, "the closed sessions");
-        let changed = aborted.get(session_id).map(String::as_str) != Some(why);
-        aborted.insert(session_id.to_owned(), why.to_owned());
-        if changed { self.changes.record(LiveChangeKey::Node(session_id.to_owned())); }
-        if let Some(file) = &self.aborted_replaces_file {
-            save(file, &*aborted);
-        }
-    }
-
-    pub fn take_aborted_replace(&self, session_id: &str) -> Option<String> {
-        let mut aborted = self.tracked(&self.aborted_replaces, "the closed sessions");
-        let why = aborted.remove(session_id)?;
-        self.changes.record(LiveChangeKey::Node(session_id.to_owned()));
-        if let Some(file) = &self.aborted_replaces_file {
-            save(file, &*aborted);
-        }
-        Some(why)
     }
 
     pub fn closed_sessions(&self) -> Vec<String> {
@@ -390,16 +359,12 @@ mod change_tests {
     fn close_bookkeeping_records_actual_updates_and_deletions() {
         let live = Live::default();
         let cursor = live.change_cursor();
-        live.note_aborted_replace("node", "Still running");
         live.set_close_interrupted("node", Some(1));
         let cursor = keys(&live, &cursor, [LiveChangeKey::Node("node".into())]);
-        live.note_aborted_replace("node", "Still running");
         live.set_close_interrupted("node", Some(1));
         keys(&live, &cursor, []);
-        assert_eq!(live.take_aborted_replace("node").as_deref(), Some("Still running"));
         live.set_close_interrupted("node", None);
         let cursor = keys(&live, &cursor, [LiveChangeKey::Node("node".into())]);
-        assert!(live.take_aborted_replace("node").is_none());
         live.set_close_interrupted("node", None);
         keys(&live, &cursor, []);
     }
@@ -428,20 +393,18 @@ mod change_tests {
             assert!(source.is_poisoned());
         }
 
-        for source in 0..3 {
+        for source in 0..2 {
             for read_first in [false, true] {
                 let live = Live::default();
                 let cursor = live.change_cursor();
                 match source {
                     0 => interrupted(&live.closed, |closed| { closed.insert("node".into()); }),
-                    1 => interrupted(&live.aborted_replaces, |aborted| { aborted.insert("node".into(), "Still running".into()); }),
-                    2 => interrupted(&live.close_interrupts, |interrupts| { interrupts.insert("node".into(), 1); }),
+                    1 => interrupted(&live.close_interrupts, |interrupts| { interrupts.insert("node".into(), 1); }),
                     _ => unreachable!(),
                 }
                 let read = || match source {
                     0 => assert!(live.is_closed("node")),
-                    1 => assert_eq!(live.take_aborted_replace("node").as_deref(), Some("Still running")),
-                    2 => assert_eq!(live.close_interrupted_at("node"), Some(1)),
+                    1 => assert_eq!(live.close_interrupted_at("node"), Some(1)),
                     _ => unreachable!(),
                 };
                 if read_first { read(); }
@@ -451,7 +414,6 @@ mod change_tests {
                 let recovered = live.change_cursor();
                 keys(&live, &recovered, []);
                 assert!(!live.closed.is_poisoned());
-                assert!(!live.aborted_replaces.is_poisoned());
                 assert!(!live.close_interrupts.is_poisoned());
             }
         }
@@ -579,8 +541,7 @@ pub trait LiveOf {
     /// Whether Alondra launched this session: a recorded launch, or a scheduled run it started.
     fn launched_by_alondra(&self, agent: &alondra_domain_model::AgentId) -> anyhow::Result<bool>;
 
-    /// What Alondra kept about a session only while it lives: the worktree it inherited and why
-    /// its replacement stopped short.
+    /// Forgets the worktree a session inherited, which Alondra keeps only while it lives.
     fn forget_ended_session(&self, agent: &str) -> anyhow::Result<()>;
 }
 
@@ -604,7 +565,6 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> LiveOf for R {
     }
 
     fn forget_ended_session(&self, agent: &str) -> anyhow::Result<()> {
-        self.live().take_aborted_replace(agent);
         self.forget_inherited_worktree(agent)
     }
 }

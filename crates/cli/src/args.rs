@@ -1,6 +1,6 @@
 // implements: rollback/previous-version/explicit-version
 //! The command line: what `alondra` parses, and the commands this adapter runs.
-use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, handover, help, metrics, metrics_specs, ops, provider_accounts, report_wait, rollback, state, update};
+use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, help, metrics, metrics_specs, ops, provider_accounts, report_wait, rollback, state, update};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -212,13 +212,6 @@ pub enum Cmd {
     Files {
         #[command(subcommand)]
         command: FilesCmd,
-    },
-    #[command(about = tr!("What moving to the Agent SDK does with each task in progress", "Qué hace el paso al Agent SDK con cada tarea en curso"),
-        long_about = tr!("List each task in progress and whether its node moves to the Agent SDK now, waits until it stops (and why) or stays as it is. Only a dry run: the daemon moves each node by itself.", "Lista cada tarea en curso y si su nodo pasa al Agent SDK ahora, espera a detenerse (y por qué) o se queda como está. Solo es un ensayo: el daemon pasa cada nodo por sí mismo."),
-        after_help = examples(&["alondra handover --dry-run"]))]
-    Handover {
-        #[arg(long, required = true, help = tr!("Only show what would happen; required, since the daemon moves each node by itself", "Solo enseña lo que pasaría; obligatorio, porque el daemon pasa cada nodo por sí mismo"))]
-        dry_run: bool,
     },
     #[command(about = tr!("What ended tasks cost and how they went, by model and project, against another period", "Cuánto costaron las tareas terminadas y cómo fueron, por modelo y proyecto, frente a otro periodo"),
         long_about = tr!("The report the Metrics screen shows: tasks done with no rework, change rounds and your interventions; cost in total, per task, per merged PR, per changed line and per session; tokens and steps; and where each task's time went. Costs are the provider's estimate, not your bill.", "El informe que muestra la pantalla Métricas: tareas sin retrabajo, rondas de cambios e intervenciones tuyas; coste total, por tarea, por PR fusionado, por línea cambiada y por sesión; tokens y pasos; y en qué se fue el tiempo de cada tarea. Los costes son la estimación del proveedor, no la factura."),
@@ -495,7 +488,7 @@ pub fn main(run: impl FnOnce(Option<Cmd>, bool, bool) -> Result<()>) -> Result<(
     }
     let warns = warns_when_older(cli.command.as_ref(), cli.json);
     let talks_to_daemon = matches!(&cli.command, Some(Cmd::Status | Cmd::Answer { .. } | Cmd::Send { .. }
-        | Cmd::Cancel { .. } | Cmd::Move { .. } | Cmd::Device { .. } | Cmd::Orchestrator { .. } | Cmd::Handover { .. } | Cmd::Files { .. }));
+        | Cmd::Cancel { .. } | Cmd::Move { .. } | Cmd::Device { .. } | Cmd::Orchestrator { .. } | Cmd::Files { .. }));
     let result = run(cli.command, cli.json, cli.no_input);
     if warns && let Some(warning) = crate::version::older_warning() {
         eprintln!("{warning}");
@@ -524,7 +517,7 @@ fn warns_when_older(command: Option<&Cmd>, json: bool) -> bool {
 /// The commands that print a document with `--json`; any other one refuses the flag.
 pub(crate) fn takes_json(command: Option<&Cmd>) -> bool {
     matches!(command, Some(
-        Cmd::Status | Cmd::Observe { .. } | Cmd::Doctor { .. } | Cmd::Metrics { .. } | Cmd::Cleanup { .. } | Cmd::Handover { .. } | Cmd::Files { .. }
+        Cmd::Status | Cmd::Observe { .. } | Cmd::Doctor { .. } | Cmd::Metrics { .. } | Cmd::Cleanup { .. } | Cmd::Files { .. }
         | Cmd::Spec { command: alondra_spec_cli::SpecCmd::Validate { .. } }
         | Cmd::Spec { command: alondra_spec_cli::SpecCmd::Replay { .. } }
         | Cmd::Spec { command: alondra_spec_cli::SpecCmd::Lint { .. } }
@@ -615,7 +608,6 @@ pub fn run(command: Cmd, json: bool, no_input: bool) -> Result<()> {
             RelayCmd::Off => commands::relay_off(no_input),
         },
         Cmd::Cleanup { dry_run } => cleanup::run(dry_run, json),
-        Cmd::Handover { .. } => handover::run(json),
         Cmd::Files { command: FilesCmd::Sweep } => files::sweep(json),
         Cmd::Spec { command } => alondra_spec_cli::run(command, json),
         Cmd::Metrics { command: Some(MetricsCmd::Specs { period }), .. } => metrics_specs::run(&period, json),

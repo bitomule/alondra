@@ -1,3 +1,4 @@
+// implements: usage-hold
 //! The schedules, a task's change of provider or account and the move to the Agent SDK, as the
 //! server asks them through `SdkApi`.
 use alondra_core::accounts::AccountKey;
@@ -81,9 +82,5 @@ impl SdkApi for Api {
         authorize: Box<dyn FnOnce() -> Result<(), DomainError> + '_>,
     ) -> Result<Value, DomainError> {
         crate::provider_transition::request_move(runtime, actor, task, account, expected_selection, authorize)
-    }
-
-    fn handover_rows(&self, runtime: &dyn Runtime) -> anyhow::Result<Vec<Value>> {
-        crate::bg_handover::dry_run(runtime)?.iter().map(|row| Ok(serde_json::to_value(row)?)).collect()
     }
 }

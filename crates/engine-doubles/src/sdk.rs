@@ -149,10 +149,6 @@ impl SdkEngine for Engine {
         whole_engine("node")
     }
 
-    fn node_removed(&self, _: &dyn Runtime, _: &str) {
-        whole_engine("node_removed")
-    }
-
     fn close_interrupted_at(&self, _: &dyn Runtime, _: &str) -> Option<Millis> {
         whole_engine("close_interrupted_at")
     }
@@ -177,16 +173,8 @@ impl SdkEngine for Engine {
         whole_engine("launched_by_alondra")
     }
 
-    fn forget_ended_session(&self, _: &dyn Runtime, _: &str) -> anyhow::Result<()> {
-        whole_engine("forget_ended_session")
-    }
-
     fn user_closed(&self, _: &dyn Runtime, _: &str) -> anyhow::Result<()> {
         whole_engine("user_closed")
-    }
-
-    fn session_ended(&self, _: &dyn Runtime, _: &AgentId) -> anyhow::Result<()> {
-        whole_engine("session_ended")
     }
 
     fn feed(&self, _: &dyn Runtime, _: Provider, _: &AgentId, _: &OrderedObservation) {

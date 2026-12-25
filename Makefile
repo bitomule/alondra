@@ -446,10 +446,9 @@ e2e-sandbox-logs:
 	@dir=$${SANDBOX_DIR:-$$(git rev-parse --show-toplevel)/.scratch/sandbox}; \
 	if [ "$(MAC)" = relay ]; then tail -F $$dir/relay.log; else tail -F $$dir/mac-$${MAC:-1}/alondrad.log; fi
 
-# The previous published release must restart into this build on homes the two releases write, and its
-# claude --bg nodes move to the Agent SDK with their sessions, also with the daemon killed after each
-# step (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version
-# names the release to upgrade from; by default the newest published one.
+# The previous published release must restart into this build on homes the two releases write
+# (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version names
+# the release to upgrade from; by default the newest published one.
 REHEARSAL_TARGETS = //crates/alondrad //crates/alondrad:alondrad-launcher //crates/alondra //tools/sandbox:alondra-sandbox \
 	//agent-host:release_host
 upgrade-rehearsal:
