@@ -681,10 +681,13 @@ impl Admission {
         record_holds(domain, reading, holds);
     }
 
-    /// Whether what `task` goes on with still waits: it is in the queue, or it owns its slot and needs a
-    /// host the gate has not found room for yet. A turn told to go on, or whose resume the gate let
-    /// through, no longer waits.
+    /// Whether what `task` goes on with still waits: it is in the queue, it owns its slot and needs a
+    /// host the gate has not found room for yet, or the gate keeps it back until the user answers. A
+    /// turn told to go on, or whose resume the gate let through, no longer waits.
     pub(crate) fn waits_for_slot(&self, domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
+        if state.turn_kept_back(task) {
+            return !fixes_accepted_pr(domain, task);
+        }
         if !state.turn_passes_gate(task) || !state.waits_for_turn(task) || fixes_accepted_pr(domain, task) {
             return false;
         }

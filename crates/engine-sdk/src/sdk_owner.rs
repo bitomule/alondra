@@ -1113,12 +1113,41 @@ fn take_host(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugi
 /// while the task still runs on that node, never one a later node runs.
 fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugin: Option<&std::path::Path>, relaunch: bool, end_refused: bool, explicit_account_retry:bool, claimed: &mut Option<EndedHost>, of: Option<&AgentId>) -> Result<Option<Driver>, Failed> {
     let _in_hand = InHand::new(&domain, &task);
+    let mut may_end = if end_refused { MayEnd::AnyHost } else { MayEnd::LostHost };
+    loop {
+        match look_at_host(Arc::clone(&domain), backend, task.clone(), plugin, relaunch, may_end, explicit_account_retry, claimed, of)? {
+            Look::Taken(driver) => return Ok(driver.map(|driver| *driver)),
+            Look::HostEnded => may_end = MayEnd::NoHost,
+        }
+    }
+}
+
+/// The live hosts a look at an execution may end, so that the next look takes it over from there. A
+/// takeover ends one at most: a host found to end again is a takeover that failed, which is counted.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MayEnd {
+    AnyHost,
+    /// Only one whose own process is lost.
+    LostHost,
+    NoHost,
+}
+
+/// What a look at the host of an execution did.
+enum Look {
+    /// It took the execution over, or with no host to put in place of the ended one, committed its end.
+    Taken(Option<Box<Driver>>),
+    /// The live host could not be taken over, and was ended.
+    HostEnded,
+}
+
+/// One look of `take_host_into` at the host of the task's execution.
+#[allow(clippy::too_many_arguments)]
+fn look_at_host(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugin: Option<&std::path::Path>, relaunch: bool, may_end: MayEnd, explicit_account_retry:bool, claimed: &mut Option<EndedHost>, of: Option<&AgentId>) -> Result<Look, Failed> {
     let taken_at = clock::instant();
     if relaunch {
         not_cancelled(&*domain, &task)?;
         crate::account_move::require_started_destination(&*domain,&task).map_err(Failed::new)?;
     }
-    let base_backend = backend;
     let state = domain.state();
     let provider = state.tasks.get(&task).map(|task| task.provider).ok_or_else(|| Failed::new("the task is missing".into()))?;
     let backend = &alondra_engine_ports::agent_host::of(domain.ports()).map_err(anyhow::Error::from).and_then(|hosts| backend.for_provider(provider, domain.home())?.for_start(&*hosts)).map_err(|error| Failed::new(format!("{error:#}")))?;
@@ -1192,7 +1221,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     }
     let Some(journal) = journal else {
         if !relaunch {
-            if !end_refused {
+            if may_end != MayEnd::AnyHost {
                 return Err(Failed::new("the host still runs".into()));
             }
             log!("the SDK host of {task} still runs with no owner: it is stopped without resuming its native session");
@@ -1200,11 +1229,11 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
             mark_stopped_by_alondra(&backend.state_root.join(stamp.instance().as_str()));
             alondra_engine_ports::agent_host::of(domain.ports()).and_then(|hosts| hosts.end_holders(&backend.state_root.join(stamp.instance().as_str())))
                 .map_err(|error| Failed::new(format!("its host did not stop: {error}")))?;
-            return take_host_into(domain, base_backend, task, plugin, relaunch, false,explicit_account_retry, claimed, of);
+            return Ok(Look::HostEnded);
         }
         let checkpoint=adapter_state.checkpoint().map(|checkpoint|checkpoint.bytes().to_vec());
         if let Err(error) = worker.adopt_owner(grant, adapter_state) {
-            if !end_refused {
+            if may_end != MayEnd::AnyHost {
                 return Err(adapter("adopting the SDK host")(error));
             }
             log!("the live SDK host of {task} refused its adoption ({error:?}): it is stopped and a host that resumes the same native session takes its place");
@@ -1212,20 +1241,27 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
             mark_stopped_by_alondra(&backend.state_root.join(stamp.instance().as_str()));
             alondra_engine_ports::agent_host::of(domain.ports()).and_then(|hosts| hosts.end_holders(&backend.state_root.join(stamp.instance().as_str())))
                 .map_err(|error| Failed::new(format!("its host refused to be taken over and did not stop: {error}")))?;
-            return take_host_into(domain, base_backend, task, plugin, relaunch, false,explicit_account_retry, claimed, of);
+            return Ok(Look::HostEnded);
         }
         if worker.native_lost().map_err(adapter("checking the adopted native process"))? {
+            if may_end == MayEnd::NoHost {
+                return Err(Failed::new("its host says its native process was lost, as the one Alondra had just ended did".into()));
+            }
+            log!("the SDK host of {task} says its native process was lost: it is stopped and a host that resumes the same native session takes its place");
             worker.stop().map_err(adapter("stopping the adopted host without its app-server"))?;
             drop(worker);
-            return take_host_into(domain, base_backend, task, plugin, relaunch, false,explicit_account_retry, claimed, of);
+            return Ok(Look::HostEnded);
         }
         if adopted_without_process(worker.stopper()).map_err(|error| Failed::new(format!("checking the adopted host's process: {error}")))? {
+            if may_end == MayEnd::NoHost {
+                return Err(Failed::new("its host answers but its process is gone, as that of the one Alondra had just ended was".into()));
+            }
             log!("the SDK host of {task} answered its adoption but its process is gone: its end is recorded");
             drop(worker);
             mark_stopped_by_alondra(&backend.state_root.join(stamp.instance().as_str()));
             alondra_engine_ports::agent_host::of(domain.ports()).and_then(|hosts| hosts.end_holders(&backend.state_root.join(stamp.instance().as_str())))
                 .map_err(|error| Failed::new(format!("the leftovers of its host did not stop: {error}")))?;
-            return take_host_into(domain, base_backend, task, plugin, relaunch, false,explicit_account_retry, claimed, of);
+            return Ok(Look::HostEnded);
         }
         if worker.runs_another_release() {
             log!("the live SDK host of {task} runs the release before: it goes on, and once the node rests a host of this release takes its place");
@@ -1258,7 +1294,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
         if driver.awaiting.is_some() && driver.unopened()? {
             driver.opening_deadline = Some(clock::instant() + driver.opening_timeout);
         }
-        return Ok(Some(driver));
+        return Ok(Look::Taken(Some(Box::new(driver))));
     };
     let relaunch = relaunch && !crate::provider_transition::holds_execution(&*domain,&task);
     if relaunch && plugin.is_none() {
@@ -1308,7 +1344,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
         outcome: match mark.as_deref() {
             Some(STOPPED_AS_FAILED) => HostOutcome::StoppedByAlondra,
             Some(_) => HostOutcome::AlondraRestarted,
-            None if !session_there && crate::provider_transition::ran_a_turn(&domain.state(), &task) => HostOutcome::SessionMissing,
+            None if !session_there && domain.state().ran_a_turn(&task) => HostOutcome::SessionMissing,
             None => HostOutcome::EndedWithoutResult,
         },
         error: std::fs::read_to_string(worker.state_directory().join(LAST_ERRORS)).unwrap_or_default(),
@@ -1360,7 +1396,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     })
     .map_err(failed("recording the end of the host"))?;
     mark_end_counted(worker.state_directory());
-    if !relaunch{*claimed=worker.take_ended();return Ok(None)}
+    if !relaunch{*claimed=worker.take_ended();return Ok(Look::Taken(None))}
     not_cancelled(&*domain, &task)?;
     if domain.read().state().cannot_start(&task) {
         return Err(Failed::stepped_aside("its hosts failed in a row in its session and in a new one: the orchestrator has its case".into()));
@@ -1419,7 +1455,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     driver.resumes_released = retaken;
     driver.log_host(if resume { "started anew; its agent resumes the same session on its next input" } else { "started anew; its agent starts the session on its next input" });
     driver.sealed();
-    Ok(Some(driver))
+    Ok(Look::Taken(Some(Box::new(driver))))
 }
 
 /// At startup, takes over every task that was running through the SDK and is not terminal: a live
@@ -1635,7 +1671,11 @@ fn record_lost(domain: &dyn Runtime, task: &TaskId, why: &str, signed_out: bool,
         return false;
     }
     let state = domain.state();
-    let counted = failures_of(&state, task) > failed_before;
+    let failures = failures_of(&state, task);
+    let counted = failures > failed_before;
+    if counted {
+        log!("no host took {task} over, failure {failures} in a row: {why}");
+    }
     if counted && let Some((backend, _)) = domain.sdk() && host_started(backend, domain, task)
         && let Some(directory) = host_directory(domain, backend, task) {
         mark_end_counted(&directory);

@@ -179,6 +179,40 @@ fn a_cancelled_new_session_keeps_its_cause_for_the_session_it_was_asked_for_in_p
     assert_eq!(s.tasks[&TaskId::from("t")].cancelled_new_session, None, "asking again forgets the cancelled one");
 }
 
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
+#[test]
+fn only_a_cancelled_new_session_that_was_counted_is_taken_back() {
+    let mut s = running();
+    let cancel = Command::RecordCancelledNewSession { task_id: id(), conversation: "c1".into() };
+    its_session_cannot_go_on(&mut s);
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted });
+    must(&mut s, Actor::System, cancel.clone());
+    assert_eq!(new_sessions(&s), 0, "no host ever started in it");
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted });
+    a_new_session_takes_over(&mut s, "b");
+    gives_the_result_of(&mut s, "first-of-b");
+    must(&mut s, Actor::System, cancel);
+    assert_eq!(new_sessions(&s), 1, "one that delivered work asked for on its return was not counted");
+}
+
+// spec: session-recovery/bounded-recovery/later-turn-sets-the-count-back [unit]
+#[test]
+fn a_new_session_that_starts_on_a_wake_sets_the_count_back_with_its_next_message() {
+    let mut s = running();
+    its_session_cannot_go_on(&mut s);
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted });
+    a_new_session_takes_over(&mut s, "b");
+    gives_the_result_of(&mut s, "first-of-b");
+    its_session_cannot_go_on(&mut s);
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted });
+    a_new_session_takes_over(&mut s, "c");
+    must(&mut s, Actor::System, Command::TellNode { task_id: id(), text: "Now the changelog".into(), from_user: true, answers: None });
+    gives_the_result_of(&mut s, "wake-b-never-took");
+    assert_eq!(new_sessions(&s), 2);
+    gives_the_result_of(&mut s, "the-message");
+    assert_eq!(new_sessions(&s), 0);
+}
+
 // spec: session-recovery/never-starts/new-session-cancelled-cannot-start [unit]
 #[test]
 fn a_launch_after_a_cancelled_new_session_asks_for_one_again_whatever_the_disk_shows() {
@@ -589,4 +623,133 @@ fn choosing_the_other_account_on_the_card_of_a_refused_launch_closes_it_and_lets
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: "move_to:antigravity/personal".into(), inputs: Default::default() });
     assert!(!s.open(&s.interactions[&card]), "the card closes");
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
+}
+
+fn generation(s: &DomainState) -> u64 {
+    s.lifecycle_of(&id()).unwrap().generation()
+}
+
+fn new_sessions(s: &DomainState) -> u32 {
+    s.tasks[&id()].host_failures.new_sessions
+}
+
+/// Three hosts in a row that resume the session the task has now end and say nothing.
+fn its_session_cannot_go_on(s: &mut DomainState) {
+    for _ in 0..3 {
+        let generation = generation(s);
+        must(s, Actor::System, Command::RecordHostEnded { task_id: id(), generation, resumes: true, ended_work: vec![], by_alondra: false, end: Some(ended_with(HostOutcome::EndedWithoutResult, "it said nothing")) });
+    }
+}
+
+/// The node takes up what waits for it in `turn`, and gives its result.
+fn gives_the_result_of(s: &mut DomainState, turn: &str) {
+    let input = s.lifecycle_of(&id()).unwrap().pending_inputs().first().expect("something waits for the node").as_str().to_owned();
+    let generation = generation(s);
+    must(s, Actor::System, Command::RecordRuntimeFacts { task_id: id(), generation, facts: vec![RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: turn.into(), input }] });
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: id(), generation, turn: turn.into(), failure: None, failed: None });
+}
+
+/// A new session of the node `agent` takes the task over from the one it has.
+fn a_new_session_takes_over(s: &mut DomainState, agent: &str) {
+    let ending = generation(s);
+    must(s, Actor::System, Command::RecordHostEnded { task_id: id(), generation: ending, resumes: false, ended_work: vec![], by_alondra: true, end: None });
+    if !s.agents.contains_key(&AgentId::from(agent)) {
+        must(s, Actor::System, Command::RegisterAgent { agent_id: agent.into(), name: agent.into(), at: 0 });
+    }
+    must(s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: id(), agent_id: agent.into(), conversation: format!("conversation-{agent}"),
+        instance: format!("instance-{agent}"), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+}
+
+/// The task has its second new session in a row, and each gave the result of the turn it started with.
+fn in_its_second_new_session() -> DomainState {
+    let mut s = running();
+    for (n, agent) in [(1, "b"), (2, "c")] {
+        its_session_cannot_go_on(&mut s);
+        assert_eq!(s.next_host(&id()), NextHost::StartsAnew, "new session {n}");
+        must(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted });
+        a_new_session_takes_over(&mut s, agent);
+        gives_the_result_of(&mut s, &format!("first-of-{agent}"));
+        assert_eq!((in_a_row(&s), new_sessions(&s)), (0, n), "the turn a session starts with proves nothing of the next");
+        gives_the_result_of(&mut s, &format!("woken-of-{agent}"));
+        assert_eq!(new_sessions(&s), n, "nor does the turn Alondra wakes it for after an empty one");
+    }
+    s
+}
+
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
+#[test]
+fn a_third_new_session_in_a_row_never_starts_whatever_was_lost() {
+    let mut s = in_its_second_new_session();
+    let refused = exec(&mut s.clone(), Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::TranscriptDeleted }).unwrap_err();
+    assert_eq!(refused.code, alondra_domain_model::NEW_SESSIONS_RAN_OUT, "a lost transcript starts no other either");
+
+    let mut lost = s.clone();
+    start_fails(&mut lost, "its new session could not be prepared", Some(HostLostCause::NewSessionsRanOut));
+    its_session_cannot_go_on(&mut s);
+    for s in [&s, &lost] {
+        assert!(s.cannot_start(&id()));
+        let case = &s.interactions[&open_case(s).expect("the case")];
+        assert_eq!(case.recipient, Recipient::Orchestrator);
+        assert!(case.body.contains("2 new sessions in a row could not go on"), "{}", case.body);
+        assert!(user_cards(s).is_empty());
+    }
+}
+
+// spec: session-recovery/bounded-recovery/later-turn-sets-the-count-back [unit]
+#[test]
+fn a_later_turn_of_a_new_session_sets_the_count_back() {
+    let mut s = in_its_second_new_session();
+    must(&mut s, Actor::System, Command::TellNode { task_id: id(), text: "Now the changelog".into(), from_user: true, answers: None });
+    gives_the_result_of(&mut s, "woken-again");
+    assert_eq!(new_sessions(&s), 2, "the wake that already waited runs before the message, and is no message");
+    gives_the_result_of(&mut s, "later");
+    assert_eq!(new_sessions(&s), 0);
+    its_session_cannot_go_on(&mut s);
+    assert_eq!(s.next_host(&id()), NextHost::StartsAnew);
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted });
+    assert_eq!(new_sessions(&s), 1);
+}
+
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
+#[test]
+fn a_task_out_of_new_sessions_gets_one_more_when_it_tries_again() {
+    let mut s = in_its_second_new_session();
+    its_session_cannot_go_on(&mut s);
+    must(&mut s, Actor::System, Command::TellNode { task_id: id(), text: "Sigue".into(), from_user: true, answers: None });
+    assert!(!s.cannot_start(&id()) && s.tries_again_anew(&id()), "the attempt starts a session of its own");
+    must(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted });
+    assert_eq!(exec(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted }).unwrap_err().code, alondra_domain_model::NEW_SESSIONS_RAN_OUT);
+}
+
+// spec: session-recovery/bounded-recovery/count-reads-back [unit]
+#[test]
+fn a_count_stored_by_version_0_3_112_reads_as_no_new_session() {
+    let stored = serde_json::json!({"in_row": 2, "anew": true, "missing": "s1"});
+    let read: HostFailures = serde_json::from_value(stored.clone()).unwrap();
+    assert_eq!((read.in_row, read.new_sessions), (2, 0));
+    assert_eq!(serde_json::to_value(&read).unwrap(), stored, "none is written as nothing");
+}
+
+// spec: session-recovery/bounded-recovery/earlier-session-question-is-the-wait [unit]
+#[test]
+fn a_new_session_that_rests_on_the_question_of_an_earlier_one_waits_for_the_user() {
+    for blocking in [true, false] {
+        let mut s = running();
+        let options = vec![QuestionOption { id: "work".into(), label: "Work".into(), description: Some("The work account".into()) }];
+        must(&mut s, Actor::Agent { agent_id: "a".into() }, Command::RegisterPr { task_id: id(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 7,
+            head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+        must(&mut s, Actor::Agent { agent_id: "a".into() }, Command::AskQuestion { attachments: vec![], interaction_id: "q".into(), scope: Scope::Task { task_id: id() }, recipient: Recipient::User,
+            body: "Which account?".into(), blocking, card: CardSpec::question("Which account?", &options), options });
+        a_new_session_takes_over(&mut s, "b");
+        gives_the_result_of(&mut s, "first-of-b");
+        let lifecycle = s.lifecycle_of(&id()).unwrap();
+        if !blocking {
+            assert!(!lifecycle.pending_inputs().is_empty(), "a question that blocks nothing of an earlier session holds nobody");
+            continue;
+        }
+        assert_eq!(lifecycle.awaits(), Some(&alondra_domain::Await::User("q".into())));
+        assert!(lifecycle.pending_inputs().is_empty(), "it is told nothing");
+        let answered = must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "q".into(), option_id: "work".into(), inputs: Default::default() });
+        assert!(answered.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyAgent { agent_id, .. } if agent_id.0 == "b")), "the answer goes to the session that waits: {:?}", answered.effects);
+    }
 }

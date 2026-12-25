@@ -2632,3 +2632,16 @@ async fn a_moved_task_waiting_for_its_start_gets_no_relaunch_card(){
     assert!(!state.react(&facts).contains(&alondra_domain_model::Reaction::Ask(task.clone(),alondra_domain_model::StartProblem::NodeClosed)),"{:?}",facts[&task]);
     slice.domain.stop_sdk_owners();
 }
+
+/// Taking over a host that says its native process was lost ended it and looked again by calling
+/// itself, with no limit, until the stack of the daemon overflowed.
+// spec: session-recovery/bounded-recovery/adopted-host-lost-again [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_host_that_always_says_its_native_process_was_lost_leaves_the_task_unable_to_start() {
+    let slice = Slice::new();
+    configured(&slice, "hold");
+    let mut driver = launch(&slice);
+    slice.until_working(&mut driver);
+    super::step_fixtures::haunted_host_ends_in_cannot_start(&slice, driver, "its host says its native process was lost");
+}

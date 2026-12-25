@@ -94,7 +94,15 @@ fn handoff(c:&Connection,task:&TaskId)->Result<Option<Transition>> {
     Ok(match open(c,task)? { Some(change)=>Some(change), None=>deferred(c,task)? })
 }
 
+/// Whether a host of the execution `generation` of `task` was given any of `inputs`, or may have been.
+fn any_offered(c:&Connection,task:&TaskId,generation:u64,inputs:&[String])->Result<bool>{
+    for input in inputs {
+        if c.query_row("SELECT EXISTS(SELECT 1 FROM lifecycle_dispatches WHERE task_id=?1 AND generation=?2 AND input_id=?3 AND status IN('claimed','handed','uncertain'))",params![task.0,i64::try_from(generation)?,input],|r|r.get(0))?{return Ok(true)}
+    }
+    Ok(false)
+}
 impl DomainStore {
+    pub fn any_input_offered(&self,task:&TaskId,generation:u64,inputs:&[String])->Result<bool>{any_offered(&self.conn,task,generation,inputs)}
     pub fn provider_transition_finished(&self,id:&str)->Result<bool>{Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM provider_transition_steps WHERE transition_id=?1 AND phase IN('done','aborted'))",[id],|row|row.get(0))?)}
     pub fn provider_transition(&self,task:&TaskId)->Result<Option<Transition>> {open(&self.conn,task)}
     /// The task's latest selection change, whatever became of it.
@@ -166,13 +174,7 @@ impl OwnerTransaction<'_> {
         let lifecycle=self.lifecycle(task)?;
         let generation=lifecycle.execution().context("source execution missing")?.generation();
         let inputs:Vec<_>=lifecycle.pending_inputs().iter().map(|input|input.as_str().to_owned()).collect();
-        self.sql(|c|{
-            for input in inputs {
-                let sent:bool=c.query_row("SELECT EXISTS(SELECT 1 FROM lifecycle_dispatches WHERE task_id=?1 AND generation=?2 AND input_id=?3 AND status IN('claimed','handed','uncertain'))",params![task.0,i64::try_from(generation)?,input],|r|r.get(0))?;
-                if sent{return Ok(false)}
-            }
-            Ok(true)
-        })
+        self.sql(|c|Ok(!any_offered(c,task,generation,&inputs)?))
     }
     pub fn request_provider_transition(&mut self,plan:&Plan)->std::result::Result<(),StoreError>{ self.sql(|c|insert(c,plan)) }
     pub fn provider_transition_phase(&mut self,id:&str,expected:Phase,next:Phase,facts:serde_json::Value)->std::result::Result<(),StoreError>{self.sql(|c|append(c,id,expected,next,&facts))}

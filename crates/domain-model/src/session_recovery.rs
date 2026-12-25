@@ -146,6 +146,8 @@ pub enum HostLostCause {
     /// The account no longer offers the model or effort of the task, so no new session can be
     /// prepared until its catalog, the task's account or its model changes.
     ModelUnavailable,
+    /// As many new sessions in a row as Alondra starts could not go on, so it starts no other.
+    NewSessionsRanOut,
 }
 
 /// The option of the card of a session that never starts that moves the task to the account the

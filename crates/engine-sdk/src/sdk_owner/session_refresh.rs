@@ -244,9 +244,11 @@ fn renew(domain: &dyn Runtime, task: &TaskId, host_directory: &std::path::Path, 
         Ok(scope) => scope,
         Err(error) => return resumes(&format!("{error:?}")),
     };
+    let counted = matches!(anew, Anew::Fresh { .. });
     match domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, domain, task, host_directory.to_path_buf(), anew)) {
         Ok((id, _)) => {
-            log!("{task} starts a new session ({id}): {why}");
+            let number = if counted { format!(", {} in a row", super::session_recovery::new_session_number(domain, task)) } else { String::new() };
+            log!("{task} starts a new session ({id}){number}: {why}");
             true
         }
         Err(error) => resumes(&format!("the new session could not be prepared ({})", store_text(&error))),

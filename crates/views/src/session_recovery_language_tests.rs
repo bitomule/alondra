@@ -243,6 +243,7 @@ fn the_terminal_cards_of_a_task_that_cannot_start_match_their_goldens() {
 }
 
 // spec: session-recovery/never-starts/new-session-never-starts-cannot-start [unit]
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
 #[test]
 fn a_task_that_cannot_start_says_so_in_each_language_and_puts_nothing_in_the_inbox() {
     let mut state = presented_pr();

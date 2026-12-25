@@ -156,6 +156,7 @@ impl Journal for DomainStore {
     fn post_merge_check(&self, task_id: &TaskId) -> Result<Option<PostMergeCheck>> { DomainStore::post_merge_check(self, task_id) }
     fn protect(&mut self, protected: alondra_engine_ports::worktrees::WorktreeRules) { DomainStore::protect(self, protected) }
     fn protected(&self) -> &alondra_engine_ports::worktrees::WorktreeRules { DomainStore::protected(self) }
+    fn any_input_offered(&self, task:&TaskId, generation:u64, inputs:&[String]) ->Result<bool> { DomainStore::any_input_offered(self, task, generation, inputs) }
     fn provider_transition(&self, task:&TaskId) ->Result<Option<Transition>> { DomainStore::provider_transition(self, task) }
     fn execution_handover(&self, task:&TaskId, generation:u64) ->Result<Option<alondra_store::PreparedHandoff>> { DomainStore::execution_handover(self, task, generation) }
     fn latest_provider_transition(&self, task:&TaskId) ->Result<Option<Transition>> { DomainStore::latest_provider_transition(self, task) }
