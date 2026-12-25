@@ -461,6 +461,10 @@ fn the_merge_driver_in_a_checkout_of_format_1_keeps_both_fingerprints() {
 
     assert_eq!(code, 0, "{out}");
     assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), suite_line(&['b', 'c']));
+    let (folder, same) = versions_in(SETTINGS, one('b'), &one('b'));
+    let (code, out) = merge_ledger(inside, &folder, &same);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(std::fs::read_to_string(&same[1]).unwrap(), one('b'));
 }
 
 /// A shell script that writes its targets on one line of `calls` and fails on a target that
