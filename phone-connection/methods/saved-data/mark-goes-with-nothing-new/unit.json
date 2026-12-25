@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ffa152737db507b88ecced0e9d997c09",
+      "fingerprint": "5beadc361e2e5b5f35a39a03ce72221c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -198,6 +198,11 @@
         },
         {
           "role": "implementation",
+          "id": "apple/macOS/Tests/MacServiceNavigationTests.swift",
+          "digest": "e1556506f836754b50589a1455401388"
+        },
+        {
+          "role": "implementation",
           "id": "apple/macOS/ViewsShipping/MacLocalNotices.swift",
           "digest": "f918721846504fc8f818f767c8268f07"
         },
@@ -227,6 +232,11 @@
           "digest": "042baff82266c3fbe0be0b8a33bdee9f"
         }
       ]
+    },
+    {
+      "fingerprint": "ffa152737db507b88ecced0e9d997c09",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "66e84e334e4e3d7ec37e1b30b0f923b8",
