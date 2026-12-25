@@ -8326,13 +8326,13 @@ truth = ["memory"]
 
 #### F-SERVER-R4 · If Live Activity pruning fails after a revocation, the removed Mac keeps the Live Activity alive indefinitely
 **Class**: CONFIRMED (deterministic path on a write failure or a crash between two writes) · **Severity**: S2 (visible, recoverable with another revocation) · **Probability**: low (disk failure or crash in a short window) · **Overlap**: none known.
-**Status**: FIXED in group G11 (issue #528), validated in #628. `retry_owed` starts every round, the first one at start, with `retry_round`, which prunes against the registry (`after_revocation`) under the device gate before sending what is owed. Test: `relay` `activity_http_tests::a_revoked_mac_whose_reports_could_not_be_forgotten_leaves_on_the_next_round` (the write of `live-activity.json` fails because a directory takes its temporary file's place; the next round drops the revoked Mac). Ablation: without the prune in `retry_round` the test fails (`["mac-1", "mac-2"]` instead of `["mac-2"]`); restored, it passes.
+**Status**: FIXED in group G11 (issue #528), validated in #628. `retry_owed` starts every round, the first one at start, with `retry_round`, which prunes against the registry (`prune_revoked`) under the device gate before sending what is owed. Test: `relay` `activity_http_tests::a_revoked_mac_whose_reports_could_not_be_forgotten_leaves_on_the_next_round` (the write of `live-activity.json` fails because a directory takes its temporary file's place; the next round drops the revoked Mac). Ablation: without the prune in `retry_round` the test fails (`["mac-1", "mac-2"]` instead of `["mac-2"]`); restored, it passes.
 - **Invalid state/transition and broken invariant**: `live-activity.json` keeps pairings and reports of a device
   the registry already revoked. Breaks «a revoked Mac does not appear in the Live Activity».
 - **Evidence**:
-  1. Revocations persist the registry first and then call `activity::after_revocation` (`crates/agent-application/src/lib.rs::ObservedFact`, `crates/alondrad/src/lib.rs::supervise_with_maintenance`;
+  1. Revocations persist the registry first and then call `activity::prune_revoked` (`crates/agent-application/src/lib.rs::ObservedFact`, `crates/alondrad/src/lib.rs::supervise_with_maintenance`;
      `crates/relay/src/operator.rs::purge`).
-  2. `after_revocation` (`crates/relay/src/activity.rs::after_revocation`) logs the `prune` error and returns, with no retry;
+  2. `prune_revoked` (`crates/relay/src/activity.rs::prune_revoked`) logs the `prune` error and returns, with no retry;
      `Store::change` rolls back in memory (`crates/relay/src/activity.rs::change`).
   3. Nothing prunes again: not at startup (`crates/alondrad/src/lib.rs` does not call `prune`), not `retry_owed`
      (`crates/relay/src/activity.rs::retry_owed`, send only). The next prune comes with the next revocation of any account.

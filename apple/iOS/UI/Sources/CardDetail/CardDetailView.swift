@@ -15,6 +15,8 @@ public struct CardDetailView: View {
     @Environment(\.mcpLinks) private var mcpLinks
     @FocusState private var replyFocused: Bool
     @State private var methodChoice: AlondraContract.Action?
+    @State private var technicalOpen = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(store: StoreOf<CardDetailFeature>) { self.store = store }
 
@@ -106,7 +108,7 @@ public struct CardDetailView: View {
 
     private func reader(_ subject: CardDetailFeature.Subject) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 20) {
                 header(subject)
                 Group {
                     if let attachments = subject.card?.attachments, !attachments.isEmpty {
@@ -121,6 +123,7 @@ public struct CardDetailView: View {
                     if store.canComment, store.content != nil || store.contentPending || !store.sheetAnchors.isEmpty { commentsSummary }
                 }
                 .mutedWhileSaved()
+                if optionsScroll(subject) { options(subject).controlSize(.large).buttonBorderShape(.capsule).font(.headline) }
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
         }
@@ -130,15 +133,44 @@ public struct CardDetailView: View {
     }
 
     private func header(_ subject: CardDetailFeature.Subject) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 20) {
             Group {
-                if let card = subject.card { KindBadge(kind: kind, title: card.eyebrow?.text) }
+                if let card = subject.card { origin(card) }
                 Text(MarkdownBlock.line(subject.title)).font(.display(.title2, weight: .bold))
                     .foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                if let card = subject.card, let meta = card.meta { subjectLine(meta, link: card.subjectLink) }
             }
             .mutedWhileSaved()
             SavedCardLine()
             headerDetail(subject).mutedWhileSaved()
+        }
+    }
+
+    private func origin(_ card: AlondraContract.Card) -> some View {
+        let line = [card.origin, card.timestamps.first.flatMap { relativeSince($0.at) }]
+            .compactMap { $0 }.joined(separator: " · ")
+        let badge = KindBadge(kind: kind, title: card.eyebrow?.text)
+        let text = Text(verbatim: line).font(.caption).foregroundStyle(.secondary)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { badge; text.lineLimit(1) }
+            VStack(alignment: .leading, spacing: 6) { badge; text.fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    @ViewBuilder private func subjectLine(_ meta: String, link: AlondraContract.Link?) -> some View {
+        let text = Text(meta).font(.subheadline).foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        if let link {
+            Button { follow(link) } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    text
+                    Text(verbatim: "›").font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("cardDetail.subject")
+        } else {
+            text
         }
     }
 
@@ -148,13 +180,8 @@ public struct CardDetailView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let why = subject.card?.why {
-            MarkdownView(markdown: Markdown(text: why), secondary: true).fixedSize(horizontal: false, vertical: true)
+            MarkdownView(markdown: Markdown(text: why)).fixedSize(horizontal: false, vertical: true)
         }
-        HStack(spacing: 6) {
-            if let meta = subject.card?.meta { Text(meta).font(.footnote.weight(.medium)) }
-            if let at = subject.card?.timestamps.first?.at, let since = relativeSince(at) { Text("· \(since)") }
-        }
-        .font(.footnote).foregroundStyle(.secondary)
         BlockChips(blocks: subject.card?.blocks ?? [], blockedBy: subject.card?.blockedBy ?? [], open: follow)
         if store.canComment, store.content != nil || !store.sheetAnchors.isEmpty {
             Label("Tap a block to comment on it", systemImage: "hand.tap")
@@ -162,7 +189,30 @@ public struct CardDetailView: View {
         }
     }
 
-    private func sectionView(_ section: ViewSection) -> some View {
+    @ViewBuilder private func sectionView(_ section: ViewSection) -> some View {
+        if section.id == "technical" {
+            technicalDetail(section)
+        } else {
+            openSection(section)
+        }
+    }
+
+    private func technicalDetail(_ section: ViewSection) -> some View {
+        DisclosureGroup(isExpanded: $technicalOpen) {
+            ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
+                if case .markdown(let markdown) = item {
+                    Text(verbatim: markdown.text).font(.mono(.footnote)).foregroundStyle(.secondary)
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                }
+            }
+        } label: {
+            Text(section.title ?? "").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .tint(.secondary)
+        .accessibilityIdentifier("cardDetail.technical")
+    }
+
+    private func openSection(_ section: ViewSection) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let title = section.title {
                 Text(title).font(.footnote.weight(.bold)).textCase(.uppercase).kerning(0.6).foregroundStyle(.secondary)
@@ -340,20 +390,43 @@ public struct CardDetailView: View {
     private func actionBar(_ subject: CardDetailFeature.Subject) -> some View {
         GlassActionBar {
             if let error = store.actions.error { Text(error).font(.caption).foregroundStyle(Palette.rose) }
-            if !subject.buttons.isEmpty || !subject.menu.isEmpty {
-                GlassBarRow {
-                    if let main = subject.buttons.first { barButton(main) }
-                } secondary: {
-                    ForEach(Array(subject.buttons.dropFirst().enumerated()), id: \.offset) { _, action in
-                        barButton(action)
-                    }
-                } accessory: { stacked in
-                    if !subject.menu.isEmpty { moreMenu(subject.menu, stacked: stacked) }
-                }
-            }
+            if !optionsScroll(subject) { options(subject) }
             if let reply = subject.replyAction {
                 AttachmentStrip(store: store.scope(state: \.attachments, action: \.attachments))
                 composer(reply)
+            }
+        }
+    }
+
+    /// Options that say what they do are stacked, each with its words under it.
+    private func described(_ subject: CardDetailFeature.Subject) -> Bool {
+        (subject.buttons + subject.menu).contains { $0.description != nil }
+    }
+
+    /// At accessibility sizes stacked options would cover the card, so they scroll after it.
+    private func optionsScroll(_ subject: CardDetailFeature.Subject) -> Bool {
+        described(subject) && typeSize.isAccessibilitySize
+    }
+
+    @ViewBuilder private func options(_ subject: CardDetailFeature.Subject) -> some View {
+        if described(subject) {
+            let all = subject.buttons + subject.menu
+            let shown = all.count > 3 ? Array(all.prefix(2)) : all
+            VStack(spacing: 10) {
+                ForEach(Array(shown.enumerated()), id: \.offset) { index, action in
+                    barButton(action, family: index == 0 || action.cardRole == .advance ? kind.fill : nil, alignment: .leading)
+                }
+                if shown.count < all.count { moreMenu(Array(all.dropFirst(shown.count)), stacked: true) }
+            }
+        } else if !subject.buttons.isEmpty || !subject.menu.isEmpty {
+            GlassBarRow {
+                if let main = subject.buttons.first { barButton(main, family: kind.fill) }
+            } secondary: {
+                ForEach(Array(subject.buttons.dropFirst().enumerated()), id: \.offset) { _, action in
+                    barButton(action)
+                }
+            } accessory: { stacked in
+                if !subject.menu.isEmpty { moreMenu(subject.menu, stacked: stacked) }
             }
         }
     }
@@ -363,15 +436,18 @@ public struct CardDetailView: View {
         return "\(action.label) (\(store.feedback.count))"
     }
 
-    @ViewBuilder private func barButton(_ action: AlondraContract.Action) -> some View {
+    @ViewBuilder private func barButton(
+        _ action: AlondraContract.Action, family: Color? = nil, alignment: Alignment = .center
+    ) -> some View {
         let disabled = !store.state.isSendable(action)
-        VStack(spacing: 4) {
+        VStack(spacing: 6) {
             Button {
                 if action.presentation == .menu, !action.options.isEmpty { methodChoice = action } else { perform(action) }
             } label: {
-                GlassBarLabel(title(of: action)).multilineTextAlignment(.center)
+                GlassBarLabel(title(of: action), alignment: alignment)
+                    .multilineTextAlignment(alignment == .leading ? .leading : .center)
             }
-            .glassRole(action.cardRole)
+            .glassRole(action.cardRole, family: family)
             .disabled(disabled)
             ButtonCaption(action: action)
         }

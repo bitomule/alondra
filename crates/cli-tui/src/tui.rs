@@ -392,6 +392,8 @@ pub enum Part {
     File { name: String, route: String, kind: Option<AttachmentKind>, size: Option<u64> },
     /// A spec's or a decision's sheet, drawn again as the reader folds and unfolds it.
     Sheet(Box<alondra_view_model::Item>),
+    /// The parts of a card drawn as they are: its subject, its options, a heading.
+    Blocks(Vec<md::Block>),
 }
 
 impl Part {
@@ -407,7 +409,7 @@ impl Part {
     /// What the part reads from `App::files`.
     fn key(&self) -> Option<String> {
         match self {
-            Part::Text(_) | Part::Sheet(_) => None,
+            Part::Text(_) | Part::Sheet(_) | Part::Blocks(_) => None,
             Part::File { route, .. } => Some(route.clone()),
         }
     }
@@ -422,6 +424,8 @@ pub struct Reader {
     pub kind: String,
     pub glyph: &'static str,
     pub color: ratatui::style::Color,
+    /// A card's first line, drawn on the reader's top edge; empty for a document.
+    header: Vec<ratatui::text::Span<'static>>,
     parts: Vec<Part>,
     pub blocks: Vec<Block>,
     pub cursor: usize,
@@ -3393,12 +3397,23 @@ impl App {
             let mut text = format!("# {title}");
             let mut parts = Vec::new();
             let mut read = Vec::new();
+            let mut options = Vec::new();
             let on_tab = |section: &&alondra_view_model::Section| tab.is_none() || section.tab.is_none() || section.tab.as_deref() == tab;
             for section in view.sections.iter().filter(on_tab) {
+                if matches!(section.id.as_str(), "context" | "history") && !options.is_empty() {
+                    read.push(Part::Text(std::mem::take(&mut text)));
+                    read.push(Part::Blocks(std::mem::take(&mut options)));
+                }
                 for item in &section.items {
                     match item {
                         alondra_view_model::Item::Markdown(markdown) => {
-                            if !markdown.text.is_empty() {
+                            if let Some((before, detail)) = view_render::technical_split(&markdown.text) {
+                                text.push_str(&format!("\n\n{before}"));
+                                read.push(Part::Text(std::mem::take(&mut text)));
+                                read.push(Part::Blocks(std::mem::take(&mut options)));
+                                read.push(Part::Blocks(vec![md::Block::toned(tr!("TECHNICAL DETAIL", "DETALLE TÉCNICO"), ratatui::style::Color::DarkGray)]));
+                                text.push_str(detail);
+                            } else if !markdown.text.is_empty() {
                                 text.push_str(&format!("\n\n{}", view_render::report_body(&markdown.text, &title)));
                             }
                         }
@@ -3416,11 +3431,24 @@ impl App {
                             if md::inline_text(&card.title) != md::inline_text(&title) {
                                 text.push_str(&format!("\n\n## {}", card.title));
                             }
+                            if let Some(subject) = view_render::card_subject(card) {
+                                let task = view_render::card_task_id(card);
+                                let block = md::Block::toned(&subject, ratatui::style::Color::DarkGray);
+                                read.push(Part::Text(std::mem::take(&mut text)));
+                                read.push(Part::Blocks(vec![match task {
+                                    Some(task) => block.opening(md::Target { kind: md::TargetKind::View, url: format!("task:{}", task.0), label: subject }),
+                                    None => block,
+                                }]));
+                            }
+                            options = card.actions.iter().take(view_render::BUTTONS).enumerate().map(|(index, action)| {
+                                let words = action.disabled_reason.as_ref().filter(|_| !action.enabled).or(action.description.as_ref());
+                                md::Block::choice(&(index + 1).to_string(), view_render::role_color(action.role, action.enabled), &action.label, words.map(String::as_str))
+                            }).collect();
                             if let Some(why) = card.why.as_ref().filter(|why| !why.is_empty()) {
                                 text.push_str(&format!("\n\n{why}"));
                             }
                             for context in &card.context {
-                                if context.text != card.title {
+                                if context.text != card.title && !card.meta.as_ref().is_some_and(|meta| meta.contains(&context.text)) {
                                     text.push_str(&format!("\n\n{}", context.text));
                                 }
                             }
@@ -3461,6 +3489,7 @@ impl App {
                 }
             }
             read.push(Part::Text(text));
+            read.push(Part::Blocks(options));
             read.append(&mut parts);
             let parts = read;
             for part in &parts {
@@ -3496,7 +3525,9 @@ impl App {
                 .map(|line| line.text.clone())
                 .unwrap_or_default();
             let task_id = first_card.and_then(view_render::card_task_id);
+            let header = first_card.map(view_render::card_header).unwrap_or_default();
             self.reader = Some(Reader {
+                header,
                 key: Key(view.key),
                 agent,
                 task_id,
@@ -3559,6 +3590,7 @@ impl App {
                 }
             }
             self.reader = Some(Reader {
+                header: view_render::card_header(&card),
                 key,
                 agent,
                 task_id,
@@ -3592,6 +3624,7 @@ impl App {
         for part in &r.parts {
             match part {
                 Part::Text(t) => blocks.extend(md::parse(t)),
+                Part::Blocks(ready) => blocks.extend(ready.iter().cloned()),
                 Part::Sheet(item) => match item.as_ref() {
                     alondra_view_model::Item::SpecSheet(spec) => blocks.extend(sheet::spec_blocks(spec, &r.folds)),
                     alondra_view_model::Item::DecisionSheet(decision) => blocks.extend(sheet::decision_blocks(decision)),
@@ -3912,7 +3945,10 @@ impl App {
 
     fn use_stored_or_link(&mut self, target: &md::Target, how: Opening) {
         let label = md::one_line(&target.label);
-        if let Some(route) = target.stored() {
+        if target.kind == md::TargetKind::View {
+            self.reader = None;
+            self.navigate_view(&target.url);
+        } else if let Some(route) = target.stored() {
             let name = match crate::doc_images::stored_image(route) {
                 Some(reference) => reference.rsplit('/').next().unwrap_or(reference).to_owned(),
                 None => target.label.clone(),

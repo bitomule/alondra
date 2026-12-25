@@ -45,6 +45,16 @@ fn subject_line(item: &InboxItem, interaction: &Interaction, context: &RenderCon
     Some(std::iter::once(name).chain(project).chain(position).collect::<Vec<_>>().join(" · "))
 }
 
+/// Whether the line under the card's title already names `title`, so a list of only that task says
+/// it twice.
+fn names_the_subject(interaction: &Interaction, domain: &DomainState, title: &str) -> bool {
+    match &interaction.scope {
+        Scope::Task { task_id } => domain.tasks.get(task_id).is_some_and(|task| task.title == title),
+        Scope::Orchestrator { request_id } => request_id.as_ref().and_then(|id| domain.requests.get(id))
+            .is_some_and(|request| request.title.as_deref() == Some(title)),
+    }
+}
+
 /// Who sends an ordered card and from which Mac, for its header.
 fn origin(interaction: &Interaction, context: &RenderContext<'_>) -> Label {
     let sender = match interaction.author {
@@ -163,10 +173,14 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     let card = from_item(item, context, true)?;
     let title = card.title.clone();
     let mut sections = vec![super::common::section("card", None, vec![Item::Card(card)])];
+    let mut technical = None;
     match pr_sections(item, context) {
         Some(pr_sections) => sections.extend(pr_sections),
         None => {
-            let content = content_items(item, context);
+            let mut content = content_items(item, context);
+            if context.client != Client::Tui {
+                technical = take_technical_detail(item, context, &mut content);
+            }
             if !content.is_empty() {
                 sections.push(super::common::section("content", None, content));
             }
@@ -190,6 +204,11 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     }
     if let Some(documents) = documents_section(item, context) {
         sections.push(documents);
+    }
+    if let Some(detail) = technical {
+        let title = alondra_domain_model::start_problem::technical_heading(context.lang);
+        sections.push(super::Section { collapsed: true,
+            ..super::common::section("technical", Some(title.into()), vec![markdown(detail)]) });
     }
     let around = context_items(item, context);
     if !around.is_empty() {
@@ -933,6 +952,10 @@ fn content_row(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
             more_count: 0,
         });
     }
+    if let Some(command) = super::permission_card::command(interaction, domain) {
+        return Some(ContentRow { kind: "command".into(), icon: Icon::Action,
+            label: t!(lang, "Command", "Comando").into(), summary: clip(command, 60), more_count: 0 });
+    }
     let attachments = interaction.attachments.len();
     let pr = card_pr(item, interaction, domain);
     let live = pr.and_then(|pr| context.live.pull_requests.iter().find(|detail| detail.id == pr.id.0));
@@ -1145,7 +1168,8 @@ fn start_problem_text(interaction: &Interaction, domain: &DomainState, lang: Lan
 /// What one of Alondra's own cards asks and why, in the viewer's language; `None` for a card
 /// someone worded.
 pub(super) fn own_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
-    recovery_text(interaction, domain, lang)
+    super::permission_card::text(interaction, domain, lang)
+        .or_else(|| recovery_text(interaction, domain, lang))
         .or_else(|| model_change_not_applied_text(interaction, lang))
         .or_else(|| host_lost_text(interaction, domain, lang))
         .or_else(|| start_problem_text(interaction, domain, lang))
@@ -1180,8 +1204,8 @@ fn model_change_not_applied_text(interaction: &Interaction, lang: Lang) -> Optio
     if interaction.author != Author::System || !interaction.id.0.starts_with("native-model-change-selection-")
         || !matches!(interaction.payload, InteractionPayload::Information { .. }) { return None }
     let why = match interaction.body.as_str() {
-        "native_code_cells_active" => t!(lang, "The current model will finish its running native code cells. Your requested model is retained; choose it again after those cells finish. The account and native session are unchanged.", "El modelo actual terminará las celdas nativas que siguen en ejecución. Se conserva el modelo solicitado; vuelve a elegirlo cuando terminen las celdas. La cuenta y la sesión nativa no han cambiado."),
-        "native_model_control_rejected" => t!(lang, "The native runtime refused this change before applying it. Your requested model is retained and the previous model is still active. Finish running native cells or refresh available models, then try again. The account and native session are unchanged.", "El entorno nativo rechazó el cambio antes de aplicarlo. Se conserva el modelo solicitado y sigue activo el anterior. Termina las celdas nativas o actualiza los modelos disponibles y vuelve a intentarlo. La cuenta y la sesión nativa no han cambiado."),
+        "native_code_cells_active" => t!(lang, "The current model is still running native code cells, so it stays. Choose your requested model again once they finish; account and session are unchanged.", "El modelo actual sigue ejecutando celdas nativas, así que se queda. Vuelve a elegir el modelo solicitado cuando terminen; la cuenta y la sesión no cambian."),
+        "native_model_control_rejected" => t!(lang, "The native runtime refused the change, so the previous model is still active. Finish running cells or refresh the models, then choose your requested model again.", "El entorno nativo rechazó el cambio y sigue activo el modelo anterior. Termina las celdas o actualiza los modelos y vuelve a elegir el modelo solicitado."),
         _ => return None,
     };
     Some((t!(lang, "The model change was not applied", "No se aplicó el cambio de modelo").into(), why.into()))
@@ -1630,8 +1654,8 @@ fn pace_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Opt
         let question = domain.interactions.get(question)?;
         let need = shown_need(question, domain, lang);
         return Some((
-            tf!(lang, "No longer waits for your answer: {need}", "Ya no espera tu respuesta: {need}", need = need),
-            t!(lang, "The work was finished before you answered", "El trabajo se terminó antes de que respondieras").into(),
+            t!(lang, "You no longer need to answer", "Ya no hace falta que contestes").into(),
+            tf!(lang, "The work finished before you answered “{need}”.", "El trabajo terminó antes de que respondieras a «{need}».", need = need),
         ));
     }
     if let Some(card) = spec_change_card(interaction, domain, lang) {
@@ -2438,12 +2462,29 @@ fn commentable_markdown(text: String) -> Item {
     Item::Markdown(Markdown { text, truncated: false, more: None, commentable: true })
 }
 
+/// Takes the raw detail Alondra wrote out of its own card's content, for the clients that fold it
+/// after everything else.
+fn take_technical_detail(item: &InboxItem, context: &RenderContext<'_>, content: &mut Vec<Item>) -> Option<String> {
+    interaction_of(item, context.domain).filter(|interaction| interaction.author == Author::System)?;
+    let (at, plain, detail) = content.iter().enumerate().find_map(|(at, item)| {
+        let Item::Markdown(markdown) = item else { return None };
+        alondra_domain_model::start_problem::split_technical_detail(&markdown.text, context.lang)
+            .map(|(plain, detail)| (at, plain.to_owned(), detail.to_owned()))
+    })?;
+    if plain.is_empty() {
+        content.remove(at);
+    } else {
+        content[at] = markdown(plain);
+    }
+    Some(detail)
+}
+
 fn content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
     let lang = context.lang;
     let domain = context.domain;
     let Some(interaction) = interaction_of(item, domain) else { return vec![] };
     let mut out = main_content_items(item, context);
-    if (context.client == Client::Tui || !reads_in_order(interaction, domain))
+    if !reads_in_order(interaction, domain)
         && domain.holds.get(&interaction.id).is_none_or(|hold| *hold == Hold::Question)
         && let InteractionPayload::Question { options, .. } = &interaction.payload
     {
@@ -2534,11 +2575,15 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         && let Some(card) = alondra_domain_model::request_outcome::DoneCard::from_body(&interaction.body)
     {
         out.extend(card.full_summary().map(|summary| markdown(summary.into())));
-        out.push(Item::Facts(Facts { items: card.tasks.iter().map(|task| {
+        let only_the_subject = matches!(card.tasks.as_slice(), [task] if !task.cancelled && !task.pending && task.absorbed_into.is_none() && names_the_subject(interaction, domain, &task.title));
+        let tasks: Vec<Fact> = card.tasks.iter().map(|task| {
             let (label, value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
             let target = task.absorbed_into.as_ref().map_or(task.id.as_str(), |task| task.id.as_str());
             Fact { kind: None, label, value, tone: (!task.cancelled && !task.pending).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{target}") }) }
-        }).collect() }));
+        }).collect();
+        if !only_the_subject && !tasks.is_empty() {
+            out.push(Item::Facts(Facts { items: tasks }));
+        }
         out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
         return out;
     }
@@ -2546,10 +2591,11 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         && matches!(interaction.system_card, Some(SystemCard::RequestTasks))
         && let Some(card) = alondra_domain_model::request_outcome::TasksCard::from_body(&interaction.body)
     {
-        out.push(Item::Facts(Facts { items: card.tasks.iter().enumerate().map(|(i, task)| {
+        let only_the_subject = matches!(card.tasks.as_slice(), [task] if task.after.is_empty() && task.priority.is_normal() && names_the_subject(interaction, domain, &task.title));
+        out.extend((!only_the_subject).then(|| Item::Facts(Facts { items: card.tasks.iter().enumerate().map(|(i, task)| {
             let (label, value) = card.task_line(i, lang);
             Fact { kind: None, label, value, tone: None, link: Some(Link::View { key: format!("task:{}", task.id) }) }
-        }).collect() }));
+        }).collect() })));
         return out;
     }
     if interaction.author == Author::System
@@ -2560,7 +2606,9 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         return out;
     }
     let plan_held = domain.holds.get(&interaction.id) == Some(&Hold::Plan);
-    if let Some(content) = content {
+    if let Some(command) = super::permission_card::command(interaction, domain) {
+        out.push(markdown(fenced(command, "")));
+    } else if let Some(content) = content {
         let body = without_included_files(&content.body);
         if plan_held {
             out.push(commentable_markdown(body.to_owned()));

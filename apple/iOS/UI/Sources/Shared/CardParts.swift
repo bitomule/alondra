@@ -18,8 +18,8 @@ extension ActionRole {
 
 extension View {
     /// A bar button as Liquid Glass: tinted and prominent to advance or to risk, plain glass otherwise.
-    @ViewBuilder func glassRole(_ role: ActionRole) -> some View {
-        if let fill = role.fill {
+    @ViewBuilder func glassRole(_ role: ActionRole, family: Color? = nil) -> some View {
+        if let fill = family ?? role.fill {
             buttonStyle(.glassProminent).mutedTintWhileSaved(fill)
         } else {
             buttonStyle(.glass)
@@ -29,40 +29,6 @@ extension View {
 
 extension WireAction {
     var cardRole: ActionRole { paintedRole }
-}
-
-/// The one line of content a card shows; what is behind it opens in the detail.
-struct CardContentRow: View {
-    let row: ContentRow
-    let tint: Color
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 12) {
-                Image(systemName: row.symbol).font(.title3).foregroundStyle(tint)
-                    .frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
-                    Text(row.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Spacer(minLength: 8)
-                if row.moreCount > 0 {
-                    Text("+\(row.moreCount)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.secondary)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Palette.hairline, in: .capsule)
-                }
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
-            }
-            .padding(12)
-            .background(tint.opacity(0.10), in: .rect(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(tint.opacity(0.25)))
-            .contentShape(.rect(cornerRadius: 16))
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(Text("Opens the details"))
-    }
 }
 
 /// What a card holds back or is held back by, as a link to the other card.

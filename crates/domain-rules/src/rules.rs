@@ -583,7 +583,7 @@ pub(crate) fn tell_it_is_done(domain: &mut DomainState, request: &RequestId, _su
         .map(|i| i.id.clone()).collect();
     for id in previous { domain.retire(&id); }
     let (need, why) = done.text(alondra_core::text::Lang::En);
-    let card = CardSpec::new(CardKind::Know, need).why(why);
+    let card = CardSpec::new(CardKind::Know, clip(&need, CardSpec::NEED_MAX)).why(why);
     retire_unread_tasks_cards(domain, request);
     tell_the_user(domain, alondra_domain_model::request_outcome::DoneCard::id(&request.0), request, done.to_body(), card, Some(SystemCard::RequestDone), created, effects)
 }

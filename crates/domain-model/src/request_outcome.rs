@@ -25,6 +25,9 @@ pub struct DoneTask {
     pub prs: Vec<crate::OpenedPr>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
+    /// What its delivery was titled: what was done, in the node's words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headline: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -77,25 +80,52 @@ impl DoneCard {
             );
         }
         let need = match (cancelled, total) {
-            (0, _) => t!(lang, "Done", "Hecho").to_owned(),
+            (0, _) => self.done_title(lang),
             (1, 1) => t!(lang, "Not done: its task was cancelled", "No se hizo: se canceló su tarea").to_owned(),
             (c, n) if c == n => t!(lang, "Not done: its tasks were cancelled", "No se hizo: se cancelaron sus tareas").to_owned(),
             (1, n) => tf!(lang, "Done in part: 1 of {n} tasks was cancelled", "Hecho en parte: se canceló 1 de {n} tareas", n = n),
             (c, n) => tf!(lang, "Done in part: {c} of {n} tasks were cancelled", "Hecho en parte: se cancelaron {c} de {n} tareas", c = c, n = n),
         };
-        let why = match self.summary.as_deref().filter(|_| cancelled == 0).map(str::trim).filter(|summary| !summary.is_empty()) {
+        let why = match self.legacy_summary() {
             Some(summary) => clip(summary, CardSpec::WHY_MAX),
-            None if cancelled == total => t!(lang, "Nothing of it was finished.", "No se terminó nada de ella.").into(),
+            None if cancelled == total && total > 0 => t!(lang, "Nothing of it was finished.", "No se terminó nada de ella.").into(),
             None if cancelled > 0 => t!(lang, "Only part of its work was finished; the rest was cancelled.", "Solo se terminó parte del trabajo; el resto se canceló.").into(),
-            None => t!(lang, "All its work is finished.", "Todo su trabajo está terminado.").into(),
+            None => self.delivered(lang),
         };
         (need, why)
     }
 
+    fn done_title(&self, lang: Lang) -> String {
+        match self.tasks.as_slice() {
+            [task] => task.headline.as_deref().map(str::trim).filter(|headline| !headline.is_empty() && *headline != task.title)
+                .map_or_else(|| t!(lang, "Your request is done", "Tu petición está hecha").into(), str::to_owned),
+            [] => t!(lang, "Your request is done", "Tu petición está hecha").into(),
+            tasks => tf!(lang, "The {n} tasks of your request are done", "Las {n} tareas de tu petición están hechas", n = tasks.len()),
+        }
+    }
+
+    /// The summary of a card stored before tasks kept what they delivered.
+    fn legacy_summary(&self) -> Option<&str> {
+        self.summary.as_deref()
+            .filter(|_| self.cancelled() == 0 && self.tasks.iter().all(|task| task.headline.is_none() && task.result.is_none()))
+            .map(str::trim).filter(|summary| !summary.is_empty())
+    }
+
+    /// Where the finished work is: the PRs that were merged.
+    fn delivered(&self, lang: Lang) -> String {
+        let prs: Vec<String> = self.tasks.iter()
+            .flat_map(|task| task.prs.iter().map(|pr| pr.number).chain(task.pr.filter(|_| task.prs.is_empty())))
+            .map(|number| format!("PR #{number}")).collect();
+        match (prs.len(), self.tasks.len()) {
+            (0, 1) => t!(lang, "Its task finished without any PR to merge.", "Su tarea terminó sin ninguna PR que fusionar.").into(),
+            (0, _) => t!(lang, "All its work is finished.", "Todo su trabajo está terminado.").into(),
+            _ => tf!(lang, "The changes are merged: {prs}.", "Los cambios ya están fusionados: {prs}.", prs = list(lang, &prs)),
+        }
+    }
+
     /// The whole summary when the card's line had to cut it.
     pub fn full_summary(&self) -> Option<&str> {
-        self.summary.as_deref().filter(|_| !self.withdrawn && self.cancelled() == 0 && !self.tasks.iter().any(|t| t.pending))
-            .map(str::trim).filter(|summary| summary.chars().count() > CardSpec::WHY_MAX)
+        self.legacy_summary().filter(|summary| !self.withdrawn && !self.tasks.iter().any(|t| t.pending) && summary.chars().count() > CardSpec::WHY_MAX)
     }
 
     pub fn task_line(task: &DoneTask, lang: Lang) -> (String, String) {
@@ -180,11 +210,11 @@ impl TasksCard {
         levels
     }
 
-    /// The card's title with the task's name whole.
+    /// The card's title; the task's name is the line under it.
     pub fn headline(&self, lang: Lang) -> String {
         match (self.tasks.as_slice(), self.more) {
-            ([task], false) => tf!(lang, "I created the task “{title}”", "He creado la tarea «{title}»", title = task.title),
-            ([task], true) => tf!(lang, "I created one more task: “{title}”", "He creado una tarea más: «{title}»", title = task.title),
+            ([_], false) => t!(lang, "I created the task for your request", "He creado la tarea de tu petición").into(),
+            ([_], true) => t!(lang, "I created one more task for your request", "He creado una tarea más para tu petición").into(),
             (tasks, false) => tf!(lang, "I created {n} tasks", "He creado {n} tareas", n = tasks.len()),
             (tasks, true) => tf!(lang, "I created {n} more tasks", "He creado {n} tareas más", n = tasks.len()),
         }

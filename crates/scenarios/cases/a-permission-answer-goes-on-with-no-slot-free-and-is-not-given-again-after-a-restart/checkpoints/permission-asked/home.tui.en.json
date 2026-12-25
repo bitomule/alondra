@@ -21,7 +21,7 @@
             "icon": "action",
             "kind": "command",
             "label": "Command",
-            "summary": "- `rm` / `clean`: borra ficheros sin pasar por la papelera"
+            "summary": "rm shared/secret"
           },
           "context": [
             {
@@ -50,11 +50,12 @@
             "kind": "view"
           },
           "meta": "Remove the old secrets",
-          "need": "⚠️ destructivo · Bash: rm shared/secret",
+          "need": "Delete files for good",
           "state": {
             "text": "Blocks Remove the old secrets",
             "tone": "warning"
           },
+          "subtitle": "They do not go to the Trash.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:40.000+00:00",
@@ -62,8 +63,9 @@
               "role": "created"
             }
           ],
-          "title": "⚠️ destructivo · Bash: rm shared/secret",
-          "type": "card"
+          "title": "Delete files for good",
+          "type": "card",
+          "why": "They do not go to the Trash."
         }
       ],
       "title": "Waiting for You"
@@ -136,7 +138,7 @@
             "icon": "action",
             "kind": "command",
             "label": "Command",
-            "summary": "- `rm` / `clean`: borra ficheros sin pasar por la papelera"
+            "summary": "rm shared/secret"
           },
           "context": [
             {
@@ -165,7 +167,7 @@
             "kind": "view"
           },
           "meta": "Remove the old secrets",
-          "need": "⚠️ destructivo · Bash: rm shared/secret",
+          "need": "Delete files for good",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -188,6 +190,7 @@
             "text": "Blocks Remove the old secrets",
             "tone": "warning"
           },
+          "subtitle": "They do not go to the Trash.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:40.000+00:00",
@@ -195,8 +198,9 @@
               "role": "created"
             }
           ],
-          "title": "⚠️ destructivo · Bash: rm shared/secret",
-          "type": "card"
+          "title": "Delete files for good",
+          "type": "card",
+          "why": "They do not go to the Trash."
         }
       ]
     }

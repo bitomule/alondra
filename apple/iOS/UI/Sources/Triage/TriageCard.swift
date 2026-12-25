@@ -72,7 +72,6 @@ struct TriageCard: View {
             fittedBody(6)
             fittedBody(7)
             fittedBody(8)
-            fittedBody(9)
         }
         .coordinateSpace(.named(ComposerRoom.space))
         .overlay(alignment: room == nil ? .bottomLeading : .topLeading) {

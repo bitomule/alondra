@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "vddd8081457d4805b",
+  "version": "v20b9d24d83f90b56",
   "cursor": "cursor-1",
   "title": "Its work folder was deleted and could not be recreated",
   "status": {
@@ -165,12 +165,6 @@
         {
           "type": "markdown",
           "text": "## Technical detail\n\nFatal: invalid reference: worktree-publish-release",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Cancel the task\n\nThe task ends and its execution is closed",
           "truncated": false,
           "commentable": false
         }

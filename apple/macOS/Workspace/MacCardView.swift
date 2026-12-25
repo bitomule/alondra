@@ -1,3 +1,4 @@
+// implements: card-reading
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -14,7 +15,6 @@ struct MacCardView: View {
     var onAction: (AlondraContract.Action) -> Void
     var onReply: (AlondraContract.Action, String) -> Void
     var onLink: (AlondraContract.Link) -> Void
-    var onContent: () -> Void
     var onFilledForm: (AlondraContract.Action, RequestedForm, [String: JSONValue]) -> Void = { _, _, _ in }
 
     @State private var reply = ""
@@ -29,21 +29,18 @@ struct MacCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             MacCardHeader(card: card)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(MarkdownBlock.line(card.title)).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                if let need = card.need, need != card.title {
-                    Text(MarkdownBlock.line(need)).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                }
-                if let why = card.why {
-                    if card.detail == .included {
-                        MarkdownView(markdown: Markdown(text: why), secondary: true).fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Text(MarkdownBlock.line(why)).font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                if let meta = card.meta { Text(meta).font(.caption).foregroundStyle(.tertiary) }
+            Text(MarkdownBlock.line(card.title)).font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+            if let meta = card.meta { subject(meta) }
+            if let need = card.need, need != card.title {
+                Text(MarkdownBlock.line(need)).font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
             }
-            if let row = card.contentRow, row.kind != "attachments" || card.attachments.isEmpty { MacContentRow(row: row, open: onContent) }
+            if let why = card.why {
+                if card.detail == .included {
+                    MarkdownView(markdown: Markdown(text: why)).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(MarkdownBlock.line(why)).font(.body).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if !card.attachments.isEmpty { CardAttachmentGallery(attachments: card.attachments) }
             if !card.blocks.isEmpty || !card.blockedBy.isEmpty { MacBlockChips(card: card, open: onLink) }
             if let form = card.form {
@@ -53,7 +50,7 @@ struct MacCardView: View {
                     Text(formProblem).font(.callout).foregroundStyle(MacCardPalette.risk).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            MacActionColumn(buttons: buttons, moreOpen: $moreOpen, onAction: press)
+            MacActionColumn(buttons: buttons, moreOpen: $moreOpen, family: MacCardPalette.family(card.kind), onAction: press)
             if let returnReason {
                 Text(returnReason).font(.callout).foregroundStyle(MacCardPalette.risk).fixedSize(horizontal: false, vertical: true)
             }
@@ -74,6 +71,16 @@ struct MacCardView: View {
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func subject(_ meta: String) -> some View {
+        let text = Text(meta).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+        if let link = card.subjectLink {
+            Button { onLink(link) } label: { text.underline().fixedSize(horizontal: false, vertical: true) }
+                .buttonStyle(.plain).pointerStyle(.link)
+        } else {
+            text.fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// An option answers at once; what the person already wrote in the card's field goes with it.

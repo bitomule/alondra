@@ -1600,16 +1600,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Technical detail\n\nFatal: invalid reference: worktree-t-1",
+              "text": "Fatal: invalid reference: worktree-t-1",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -1664,7 +1665,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Its work folder was deleted and could not be recreated",
-      "version": "v326a1bae2e147caa",
+      "version": "v27149c7744e900d7",
       "view": "card"
     }
   },
@@ -1769,16 +1770,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Technical detail\n\ncould not prepare the handover",
+              "text": "could not prepare the handover",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -1833,7 +1835,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "A new session could not be started",
-      "version": "v6a6d3021e2669083",
+      "version": "va7cafa58225f1533",
       "view": "card"
     }
   },
@@ -1938,16 +1940,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Technical detail\n\nAlondra did not launch its host: its startup data exceeds 64 KiB",
+              "text": "Alondra did not launch its host: its startup data exceeds 64 KiB",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -2002,7 +2005,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start even in a new session",
-      "version": "v3225c30c974d8714",
+      "version": "v92629461081eb316",
       "view": "card"
     }
   },
@@ -2975,7 +2978,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "No longer waits for your answer: Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+              "need": "You no longer need to answer",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -2997,10 +3000,10 @@
                 "text": "Doesn't block",
                 "tone": "neutral"
               },
-              "subtitle": "The work was finished before you answered",
-              "title": "No longer waits for your answer: Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+              "subtitle": "The work finished before you answered “¿Qué base de datos usamos?”.",
+              "title": "You no longer need to answer",
               "type": "card",
-              "why": "The work was finished before you answered"
+              "why": "The work finished before you answered “¿Qué base de datos usamos?”."
             }
           ]
         }
@@ -3062,8 +3065,8 @@
         ],
         "version": "v5089fd3b578aaf7c"
       },
-      "title": "No longer waits for your answer: Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-      "version": "vda7118f75adbe433",
+      "title": "You no longer need to answer",
+      "version": "vd4d5d7a8d87c0bbc",
       "view": "card"
     }
   },
@@ -3167,16 +3170,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Technical detail\n\nspawn failed",
+              "text": "spawn failed",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -3231,7 +3235,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start",
-      "version": "vf54d6b66df7d752e",
+      "version": "v8771baaf76fcdc09",
       "view": "card"
     }
   },
@@ -3319,16 +3323,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Technical detail\n\nunknown model",
+              "text": "unknown model",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -3383,7 +3388,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Its launch plan is not valid",
-      "version": "v633cc9327bedcf34",
+      "version": "vbf3701748d3e9771",
       "view": "card"
     }
   },
@@ -3955,16 +3960,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Technical detail\n\noverloaded",
+              "text": "overloaded",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -4019,7 +4025,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Claude API errors keep cutting its work",
-      "version": "vd85d5fe914010e5e",
+      "version": "v2a0f3f46f7463ffa",
       "view": "card"
     }
   },
@@ -4123,16 +4129,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Technical detail\n\nrefused",
+              "text": "refused",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -4187,7 +4194,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start on claude/claude-2",
-      "version": "v822c3133583b6666",
+      "version": "vf371511d98fe65ea",
       "view": "card"
     }
   },
@@ -4464,11 +4471,24 @@
           "items": [
             {
               "commentable": false,
-              "text": "The implementer could not start.\n\n## Technical detail\n\nconnection refused",
+              "text": "The implementer could not start.",
               "truncated": false,
               "type": "markdown"
             }
           ]
+        },
+        {
+          "collapsed": true,
+          "id": "technical",
+          "items": [
+            {
+              "commentable": false,
+              "text": "connection refused",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -4523,7 +4543,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "The implementer does not start",
-      "version": "v0df55fbce0c8b25f",
+      "version": "v3f5c0dc3ecfd3493",
       "view": "card"
     }
   },
@@ -5181,16 +5201,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Technical detail\n\n- `src/main.rs`",
+              "text": "- `src/main.rs`",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -5245,7 +5266,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It has unsaved changes in 1 file: delete them?",
-      "version": "vd9a5f44187dd7d15",
+      "version": "v01ff09bd26e9b40f",
       "view": "card"
     }
   },
@@ -5827,7 +5848,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Done",
+              "need": "Subida la versión 1.2 a TestFlight",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -5849,10 +5870,10 @@
                 "text": "Doesn't block",
                 "tone": "neutral"
               },
-              "subtitle": "Publicada la versión 1.2, build 34, en TestFlight",
-              "title": "Done",
+              "subtitle": "The changes are merged: PR #12.",
+              "title": "Subida la versión 1.2 a TestFlight",
               "type": "card",
-              "why": "Publicada la versión 1.2, build 34, en TestFlight"
+              "why": "The changes are merged: PR #12."
             }
           ]
         },
@@ -5861,8 +5882,10 @@
           "id": "content",
           "items": [
             {
-              "items": [],
-              "type": "facts"
+              "commentable": false,
+              "text": "La 1.2, build 34, ya está en TestFlight.",
+              "truncated": false,
+              "type": "markdown"
             }
           ]
         }
@@ -5918,8 +5941,8 @@
         ],
         "version": "v1c3efb04e15c870f"
       },
-      "title": "Done",
-      "version": "v7e2bae12641a8679",
+      "title": "Subida la versión 1.2 a TestFlight",
+      "version": "v5ce374ba887c3dc4",
       "view": "card"
     }
   },
@@ -5986,7 +6009,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "I created the task “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”",
+              "need": "I created the task for your request",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -6009,28 +6032,9 @@
                 "tone": "neutral"
               },
               "subtitle": "It starts as soon as there is room.",
-              "title": "I created the task “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”",
+              "title": "I created the task for your request",
               "type": "card",
               "why": "It starts as soon as there is room."
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "1.",
-                  "link": {
-                    "key": "task:t-1",
-                    "kind": "view"
-                  },
-                  "value": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública"
-                }
-              ],
-              "type": "facts"
             }
           ]
         }
@@ -6086,8 +6090,8 @@
         ],
         "version": "v1c3efb04e15c870f"
       },
-      "title": "I created the task “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”",
-      "version": "v9f90af990da81243",
+      "title": "I created the task for your request",
+      "version": "vfb78f792ed5fb8fc",
       "view": "card"
     }
   },
@@ -6531,11 +6535,24 @@
           "items": [
             {
               "commentable": false,
-              "text": "## The last thing it said\n\nI will wait.\n\n## Technical detail\n\na delivery or a question",
+              "text": "## The last thing it said\n\nI will wait.",
               "truncated": false,
               "type": "markdown"
             }
           ]
+        },
+        {
+          "collapsed": true,
+          "id": "technical",
+          "items": [
+            {
+              "commentable": false,
+              "text": "a delivery or a question",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -6590,7 +6607,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Stopped several times and waits for your choice",
-      "version": "v677e5c793bde69f7",
+      "version": "v2dddf51901b3dba7",
       "view": "card"
     }
   },
@@ -6986,7 +7003,7 @@
                 "icon": "action",
                 "kind": "command",
                 "label": "Command",
-                "summary": "```"
+                "summary": "bazelisk test //apple:AlondraiOSTests"
               },
               "context": [
                 {
@@ -7015,7 +7032,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Bash: Run the tests of the app",
+              "need": "Run bazelisk test",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -7037,8 +7054,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "title": "Bash: Run the tests of the app",
-              "type": "card"
+              "subtitle": "In the node's words: “Run the tests of the app”.",
+              "title": "Run bazelisk test",
+              "type": "card",
+              "why": "In the node's words: “Run the tests of the app”."
             }
           ]
         },
@@ -7048,7 +7067,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n```\nbazelisk test //apple:AlondraiOSTests\n```\n````",
+              "text": "```\nbazelisk test //apple:AlondraiOSTests\n```",
               "truncated": false,
               "type": "markdown"
             }
@@ -7112,8 +7131,8 @@
         ],
         "version": "v373eae28b1bd0fe8"
       },
-      "title": "Bash: Run the tests of the app",
-      "version": "v5454981109b5b0c8",
+      "title": "Run bazelisk test",
+      "version": "v6791e7723c69c612",
       "view": "card"
     }
   },
@@ -7191,7 +7210,7 @@
                 "icon": "action",
                 "kind": "command",
                 "label": "Command",
-                "summary": "- Borra los cambios sin commit del worktree"
+                "summary": "git reset --hard origin/main"
               },
               "context": [
                 {
@@ -7220,7 +7239,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "⚠️ destructivo · Bash: Reset the branch to origin/main",
+              "need": "Discard the uncommitted changes of its folder",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -7242,8 +7261,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "title": "⚠️ destructivo · Bash: Reset the branch to origin/main",
-              "type": "card"
+              "subtitle": "Whatever is not in a commit is lost. In the node's words: “Reset the branch to origin/main”.",
+              "title": "Discard the uncommitted changes of its folder",
+              "type": "card",
+              "why": "Whatever is not in a commit is lost. In the node's words: “Reset the branch to origin/main”."
             }
           ]
         },
@@ -7253,7 +7274,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n- Borra los cambios sin commit del worktree\n\n```\ngit reset --hard origin/main\n```\n````",
+              "text": "```\ngit reset --hard origin/main\n```",
               "truncated": false,
               "type": "markdown"
             }
@@ -7317,8 +7338,8 @@
         ],
         "version": "v373eae28b1bd0fe8"
       },
-      "title": "⚠️ destructivo · Bash: Reset the branch to origin/main",
-      "version": "v188247d34f24c12d",
+      "title": "Discard the uncommitted changes of its folder",
+      "version": "v9e0f25ba9a2fbbb1",
       "view": "card"
     }
   }
