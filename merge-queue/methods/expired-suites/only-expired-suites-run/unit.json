@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f7ae9803f25f878b9730bdc6fb281a56",
+      "fingerprint": "ec0a7cffd740cc3f2ed41b91de334b51",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/merge_queue_tests.rs",
-          "digest": "781d6ae1e3c1530d3cee966e63822a2f"
+          "digest": "682147bf27bdf7bb31531d7396838937"
         },
         {
           "role": "implementation",
@@ -72,6 +72,11 @@
           "digest": "bf75706092911e4a4b27d61c0edcefda"
         }
       ]
+    },
+    {
+      "fingerprint": "f7ae9803f25f878b9730bdc6fb281a56",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6230fff691333d6808be62436b09984b",
