@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a5572f190481df09a3badc435a7028b8",
+      "fingerprint": "a845eed7e30fa13e5972a876abcf003a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "7a6088b7c206b2671aa775a901bb817a"
+          "digest": "4142ae1a39e2a414f74de88ac1b24992"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "d10de45ecf3c1fb8779b40513a7bbe07"
+          "digest": "a762863273a83eacba634b34cbf4ce60"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/upgrade-rehearsal.py",
-          "digest": "a9c51665359d0f816cfd54f21e89cfce"
+          "digest": "2301c8db06d42b1980931212bcf88404"
         },
         {
           "role": "implementation",
@@ -102,6 +102,11 @@
           "digest": "47c8694a42544927c02f2a8cf6e02f82"
         }
       ]
+    },
+    {
+      "fingerprint": "a5572f190481df09a3badc435a7028b8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "24b4b97f9f70a058ffde141ae2c4bd4e",
@@ -410,11 +415,6 @@
     },
     {
       "fingerprint": "9e042c6cecfcad67177f0687f0497b57",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "3c34c4c1d635f91dfe3791cd655ea5a1",
       "verdict": "met",
       "evidence": []
     }

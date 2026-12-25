@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0a1537538e871f2c59945fb2887173f7",
+      "fingerprint": "a788deb498b83f0f6f97f8afe2e7ce6d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "7a6088b7c206b2671aa775a901bb817a"
+          "digest": "4142ae1a39e2a414f74de88ac1b24992"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "d10de45ecf3c1fb8779b40513a7bbe07"
+          "digest": "a762863273a83eacba634b34cbf4ce60"
         },
         {
           "role": "implementation",
@@ -72,6 +72,11 @@
           "digest": "47c8694a42544927c02f2a8cf6e02f82"
         }
       ]
+    },
+    {
+      "fingerprint": "0a1537538e871f2c59945fb2887173f7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fa79a05cfd3b6b83e20ae92675be5b44",
