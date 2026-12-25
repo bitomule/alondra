@@ -2,10 +2,20 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ffcadd936a15697a2b0e68961a2d7fee",
+      "fingerprint": "42c3b27f675f1c44fa55e46e2681ee95",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/Theme/CardFrame.swift",
+          "digest": "7670e19735437425a04b32e06ed1c3b6"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/Theme/Theme.swift",
+          "digest": "d26dc7edebb9371fc2f7a1d0e6ea3063"
+        },
         {
           "role": "implementation",
           "id": "apple/Design/Tests/CardFamilyColourTests.swift",
@@ -20,6 +30,76 @@
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/CardGalleryTests.swift",
           "digest": "c0cbdd347b3928d0d4e9ccf20848696f"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Shared/ButtonCaption.swift",
+          "digest": "206f1e64eca4d041415e63f4c6bd69ee"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Shared/GlassActionBar.swift",
+          "digest": "3e9df117b77452e00118c2beb5867be5"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Triage/Card/CardButtons.swift",
+          "digest": "88b1884bf31ee715622c0833b2c6fb14"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Triage/Card/CardFit.swift",
+          "digest": "5af85718a6354cae8dcf7c8e01c7a6dd"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Triage/Card/CardHeader.swift",
+          "digest": "9a0b91a11864560b8b98368d61db22d1"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Triage/Card/CardSummary.swift",
+          "digest": "9d2b825e4e4afb3d2fad87dbeddca28f"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Triage/CardSkeleton.swift",
+          "digest": "6b3bcbdb98e2940dc3ab74f22651e376"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/MacActionColumn.swift",
+          "digest": "5014aab18787a8d807bb8b3fb4af9018"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/MacCardButtonLabel.swift",
+          "digest": "8edf315ff6d901b2e61ccc3d44f1d465"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/MacCardButtonStyle.swift",
+          "digest": "09e4848107008ea20d4f79a0c079b935"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/MacCardHeader.swift",
+          "digest": "61420bf55c210dc10f42e98675157c00"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/MacCardPalette.swift",
+          "digest": "7f4a60e96f99b8a040e94c9d858c0c5b"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/MacCardView.swift",
+          "digest": "cfe1cb8895de4dd164ea9c3780b6f426"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/MacSectionView.swift",
+          "digest": "3a43be344c6bd6cdac403492c5073d51"
         },
         {
           "role": "implementation",
@@ -57,6 +137,11 @@
           "digest": "200c9d564e47ad4a9c842146f41cf60a"
         }
       ]
+    },
+    {
+      "fingerprint": "ffcadd936a15697a2b0e68961a2d7fee",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "76a40cc9b0e682e81f7d32d4dbd8defc",
