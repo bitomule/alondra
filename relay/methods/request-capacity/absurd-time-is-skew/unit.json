@@ -2,24 +2,24 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "65e6bdc42d70a9858d16ac9494b250a9",
+      "fingerprint": "37e1ea118dd7dc368402ea89d8daff4b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/relay/src/activity.rs",
-          "digest": "8270b84b54a084023713b22ddb5524b5"
+          "digest": "190b52d3c3cefa0ad48efc3f8e9e035e"
         },
         {
           "role": "implementation",
           "id": "crates/relay/src/activity_http_tests.rs",
-          "digest": "70cd7cb08747df7fde04cbc34988339e"
+          "digest": "c915cd24fe83698603091179a1e38db3"
         },
         {
           "role": "implementation",
           "id": "crates/relay/src/auth.rs",
-          "digest": "4029dc74a8792e04b92aaf65fb204a3b"
+          "digest": "147da5d8aeb1c32c3131396174982574"
         },
         {
           "role": "implementation",
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/relay/src/lib.rs",
-          "digest": "ebb079f638d2b60646c5094d8fdb9ae3"
+          "digest": "346ab25cfd4d1589f5081948ef3d2cbf"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/relay/src/operator.rs",
-          "digest": "ca8deea05d2485e2eaf775ce5b3387f7"
+          "digest": "538b9a61fc1871840005ef5760efc2cb"
         },
         {
           "role": "implementation",
@@ -72,6 +72,11 @@
           "digest": "613c980976e4fd6e752c2a9e379e9b67"
         }
       ]
+    },
+    {
+      "fingerprint": "65e6bdc42d70a9858d16ac9494b250a9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b5cbd492124da62d3a26f7d896ea5910",
