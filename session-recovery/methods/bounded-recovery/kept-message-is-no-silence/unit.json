@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "13d4ea8c9a3ef9c1766f6cec1df61241",
-      "verdict": "unmet",
+      "fingerprint": "43d077eef40969177b64a1ad9de5803f",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/obligation_watch.rs",
-          "digest": "060cef4acddafa927b8476609643bc32"
+          "digest": "27a25b4a396341e472eb7df7a3822787"
         },
         {
           "role": "implementation",
@@ -157,6 +157,11 @@
           "digest": "f5fdc95dee7ad5b49d92373477ae51c9"
         }
       ]
+    },
+    {
+      "fingerprint": "13d4ea8c9a3ef9c1766f6cec1df61241",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "80191f50c9126bae65daabf9243b25c7",
