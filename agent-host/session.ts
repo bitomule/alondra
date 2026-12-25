@@ -263,6 +263,9 @@ export class Session {
       settingSources: ['user', 'project', 'local'],
       systemPrompt: { type: 'preset', preset: 'claude_code' },
       abortController: this.controller,
+      // The SDK's default, over stdin, ends the session of a Claude Code older than 2.1.327.
+      mcpServersDelivery: 'argv',
+      settingsDelivery: 'argv',
       spawnClaudeCodeProcess: (options) => {
         config.beforeSpawn?.();
         const native = config.spawn ? undefined : spawn(options.command, options.args, { cwd: options.cwd, env: options.env, signal: options.signal, stdio: ['pipe', 'pipe', 'pipe'] });
