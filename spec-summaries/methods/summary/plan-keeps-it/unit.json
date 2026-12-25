@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a6c5f4cf85de2d820258310e7339facb",
-      "verdict": "unmet",
+      "fingerprint": "d85147ed7e101c8554421385aa9945c1",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -64,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/spec_tests.rs",
-          "digest": "6d10de7a922f309c644e01e46b819b5a"
+          "digest": "9ce3d366273099ddd1fc3dc35e583386"
         }
       ]
+    },
+    {
+      "fingerprint": "a6c5f4cf85de2d820258310e7339facb",
+      "verdict": "unmet",
+      "evidence": []
     }
   ]
 }
