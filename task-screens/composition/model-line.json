@@ -2,24 +2,24 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d9618ea8e402b6c49b03cd3c4e5974c6",
+      "fingerprint": "a1ec22a7a5dd7f7e630009945f980fe5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-screens/model-line/before-it-runs",
-          "digest": "9f97eaf806a9a2e999f28d0ff1067b545e0a9c992ee70f619642cb49259d89dd"
+          "digest": "a964c31ec62d48bfcd833c8081239ca8146da97ba4df6fbaecd47363ed14ffd0"
         },
         {
           "role": "child",
           "id": "task-screens/model-line/english",
-          "digest": "9f76af32880cad4095b44b7976c60c0fab378a1ae80fccfa3e750e4ed63a196c"
+          "digest": "449485450312f2f3995bf3e6dea3e481ba21b50da1456329da181eece438ea20"
         },
         {
           "role": "child",
           "id": "task-screens/model-line/exact-version",
-          "digest": "735f2b03cf2424747caee3bbdd047e215d96f0906fc47d4300bdc6c5cea7d362"
+          "digest": "cf48227d2741d3c39bbafa19548274bf1f66f7187a84fe095d1eedf20932ad43"
         },
         {
           "role": "child",
@@ -28,18 +28,28 @@
         },
         {
           "role": "child",
+          "id": "task-screens/model-line/moved-to-another-provider",
+          "digest": "b864784277a851b6a846f9c597c5188345ad754b384f29f206458da4ae160e00"
+        },
+        {
+          "role": "child",
           "id": "task-screens/model-line/no-reason-for-other-changes",
-          "digest": "a90b31cc2c8e85f14e24fbac4a1b1359d4cc6ab5547de4874275eaea336b1c41"
+          "digest": "7dc89e4c7388706974ed002e12d8896e0366f581d639eb0ecc7dd8c026d97285"
         },
         {
           "role": "child",
           "id": "task-screens/model-line/one-line",
-          "digest": "e874c4625f621f840e27164ceaa00445f2abf15ff8fd7be1942de9cdc060cfaf"
+          "digest": "5e740f90b0c9a98cb8a42432e18451577dd80ad89b6e49c1b60001b7133b74b6"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/model-line/recommended-model",
+          "digest": "812a1f8a236f7bb35452be0110f32fcf505277ba84ca6536ab60938c879f9ecd"
         },
         {
           "role": "child",
           "id": "task-screens/model-line/requested-provider-could-not-take-it",
-          "digest": "9dd5d82b42e501c8420fa281d5e6775738eec32f7501f1f3d740c03a091cdad0"
+          "digest": "0b6c957930b2e6f5fa2ad0c63cfe6d7aca5dfaea680bb68f6b584eb110a271cf"
         },
         {
           "role": "parent",
@@ -47,6 +57,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "d9618ea8e402b6c49b03cd3c4e5974c6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "88b63c6b11a7143d767f3b000fb6101e",
