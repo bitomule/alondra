@@ -69,11 +69,17 @@ pub(crate) fn leave_limit(domain: &mut DomainState, task: &TaskId, card: &Intera
     domain.decide(lifecycles, task, record)
 }
 /// A task that moves to `to` leaves the hold the account it leaves puts on it: that account's
-/// usage limit or expired sign-in, or its provider's outage when it moves to another provider.
+/// usage limit, expired sign-in or missing tools of Alondra, or its provider's outage when it moves
+/// to another provider.
 /// The card is withdrawn and the next node, on `to`, starts with what already waits for it, or
 /// with an input of its own when nothing does. A hold `to` would share, or an account that
 /// cannot take the work, keeps the task where it is.
 pub(crate) fn leave_hold_for_the_move(domain: &mut DomainState, task: &TaskId, to: &AccountKey, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
+    if let Some(card) = domain.tools_blocked_card(task).filter(|_| refuses_work_off_a_hold(domain, task, to).is_none()) {
+        domain.retire(&card);
+        let record = domain.end_of_pause(task, &card, lifecycles)?;
+        return domain.decide(lifecycles, task, record);
+    }
     let Some(held) = domain.claude_held().into_iter().find(|held| held.task == *task) else { return Ok(()) };
     let from = AccountKey::new(held.provider, held.account.clone());
     let left = match held.hold {

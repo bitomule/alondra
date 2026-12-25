@@ -260,6 +260,34 @@ fn moving_the_task_leaves_the_first_account_without_nodes_until_the_user_changes
     assert_eq!(state(&s, "default"), AccountState::SignedIn, "it signs in another way");
 }
 
+// spec: antigravity/nodes/moving-leaves-the-account-blocked [unit]
+#[test]
+fn moving_the_task_without_its_card_withdraws_it_and_the_task_goes_on_on_the_other_account() {
+    let (mut s, card) = blocked(vec![named("home", "Home", AccountState::SignedIn)]);
+    must(&mut s, Actor::System, Command::RecordModelCatalog { catalog: crate::move_tests::catalog(Provider::Antigravity, "home", "gemini-4-carbon") });
+    let mut selection = alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation);
+    selection.native_tool_denials = Some(vec![]);
+    must(&mut s, Actor::System, Command::RecordTaskSelection { task_id: "t".into(), selection, pending: None });
+    let stamp = s.task_selection_stamp(&"t".into()).unwrap();
+    must(&mut s, user(), Command::MoveTask { task_id: "t".into(), expected_selection: stamp, account: key("home") });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![], end: None });
+    must(&mut s, Actor::System, Command::DeferTaskMove { task_id: "t".into(), account: key("home") });
+    assert!(s.interactions[&card].withdrawn, "the card of the account the task left goes away");
+    assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1, "the next node has something to start with");
+    assert_eq!(crate::move_tests::situation(&s), Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)), "it starts on the account it moved to");
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: Provider::Antigravity, task_id: "t".into(), agent_id: "b".into(), conversation: "next".into(),
+        instance: "next".into(), host: "sdk-host".into(), model: None, account: Some(key("home").account), leaves_limit: None });
+    assert_eq!(s.tasks[&TaskId::from("t")].account_key(), key("home"));
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    let (generation, input) = (lifecycle.execution().unwrap().generation(), lifecycle.pending_inputs().first().unwrap().as_str().to_owned());
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation, facts: vec![
+        RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-2".into(), input },
+    ] });
+    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
+    assert_eq!(state(&s, "default"), AccountState::PolicyRefused, "the account it left still takes no nodes");
+    assert_aggregate_rules(&s);
+}
+
 // spec: antigravity/nodes/late-notice-lifts-the-hold [unit]
 #[test]
 fn tools_that_start_late_withdraw_the_card_and_give_the_account_back() {

@@ -57,7 +57,7 @@ impl DomainState {
     }
 
     /// The card that holds `task` because its agent did not start Alondra's tools.
-    fn tools_blocked_card(&self, task: &TaskId) -> Option<InteractionId> {
+    pub fn tools_blocked_card(&self, task: &TaskId) -> Option<InteractionId> {
         self.lifecycle_of(task).ok()?.cards().into_iter().map(|(card, _)| card)
             .find(|card| self.interactions.get(*card).is_some_and(|card| card.system_card == Some(SystemCard::ToolsBlocked))).cloned()
     }

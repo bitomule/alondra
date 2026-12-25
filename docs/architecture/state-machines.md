@@ -1663,6 +1663,7 @@ variants = ["Awaited", "Started", "StartAgain"]
 | Awaited, StartAgain | Alondra's MCP server says it started: `RecordToolsStarted` [same generation] | Started; the account its absence closed takes nodes again, and the card, when it is open, leaves and the task goes on |
 | Awaited | a turn ends as usual [no pause already holds the task] (`hold_on_blocked_tools`) | Awaited: the task holds on `SystemCard::ToolsBlocked` and its account becomes `PolicyRefused` (M-PROV-12) |
 | Awaited | «Try again» on that card (`try_tools_again`) | StartAgain: the next input goes to a new host in the same session |
+| Awaited | the user moves the task to another account, from that card or from the task (`leave_hold_for_the_move`) | Awaited, with the generation of its next host: the card leaves and the task goes on there; the first account still takes no nodes |
 
 - **No state without a way out**: the card offers «Try again» and a move to each account that can take the task, and a notice that comes late takes it away; the account also takes nodes again when it is turned off and on or its access changes. An interrupted or failed turn holds nothing.
 - **Persistence and restart**: the table `task_node_tools` (task id, JSON), written with the task (`store-sqlite/src/provider_accounts.rs`), so a host adopted after a restart keeps the notice its agent gave.

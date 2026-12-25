@@ -274,6 +274,7 @@ fn the_card_of_an_account_without_alondras_tools_says_it_and_offers_to_try_again
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     task.provider = Provider::Antigravity;
     task.account = Some(AccountId::default_account());
+    task.final_presentation = None;
     state.accounts = vec![google("default", "Work"), google("home", "Home")];
     state.await_tools(&"t-1".into(), generation);
     state.revision = state.revision.max(state.tasks[&"t-1".into()].revision);
@@ -299,6 +300,21 @@ fn the_card_of_an_account_without_alondras_tools_says_it_and_offers_to_try_again
     for (lang, said) in [(Lang::En, "Does not let nodes use Alondra's tools"), (Lang::Es, "No deja a los nodos usar las herramientas de Alondra")] {
         let shown = serde_json::to_string(&render(&state, &LiveSnapshot::default(), Client::Tui, lang, "accounts", "")).unwrap();
         assert!(shown.contains(said), "{shown}");
+    }
+}
+
+/// Signing in again changes nothing for an account with its own key, so its card never asks for it.
+// spec: antigravity/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
+#[test]
+fn the_card_of_a_key_google_refused_asks_for_another_key_and_never_to_sign_in_in_terminal() {
+    use alondra_core::antigravity_account::{Access, Settings};
+    let mut antigravity = alondra_core::accounts::AntigravityStatus::of(&Settings::of(Access::ApiKey), true);
+    antigravity.key_refused = true;
+    let studio = AccountStatus { antigravity: Some(antigravity), state: AccountState::SignedOut, billing: AccountBilling::PayPerUse, ..account(Provider::Antigravity, "studio", "Studio") };
+    let why = |accounts: Vec<AccountStatus>, tasks, lang| hold_card(Provider::Antigravity, accounts, "studio", ProviderHold::SignedOut, failing(None, None), tasks, lang).1;
+    for accounts in [vec![studio.clone()], vec![studio.clone(), account(Provider::Antigravity, "home", "Home")]] {
+        assert_eq!(why(accounts.clone(), 1, Lang::En), "Google refused the key of Studio and a task waits. Set its key in the account's settings, or run alondra accounts set-key antigravity/studio on the Mac, then press I signed in.");
+        assert_eq!(why(accounts, 2, Lang::Es), "Google rechazó la clave de Studio y esperan 2 tareas. Pon su clave en los ajustes de la cuenta, o ejecuta alondra accounts set-key antigravity/studio en el Mac; luego pulsa Ya he iniciado sesión.");
     }
 }
 

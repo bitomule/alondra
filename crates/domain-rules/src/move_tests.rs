@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 fn account(provider: Provider, id: &str, state: AccountState) -> AccountStatus {
     AccountStatus { antigravity: None, provider, id: AccountId::parse(id).unwrap(), name: format!("{id} name"), state, native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None }
 }
-fn catalog(provider: Provider, id: &str, model: &str) -> AccountModelCatalog {
+pub(super) fn catalog(provider: Provider, id: &str, model: &str) -> AccountModelCatalog {
     AccountModelCatalog { account: AccountKey::new(provider, AccountId::parse(id).unwrap()), revision: format!("{id}-{model}"), measured_at: 1, native_default: Some(model.into()), models: vec![CatalogModel {
         model: model.into(), display_name: model.into(), reasoning_efforts: vec!["high".into()], default_reasoning_effort: Some("high".into()), context_window: Some(100_000), input_modalities: vec!["text".into()], is_default: true, hidden: false,
     }] }
@@ -173,7 +173,7 @@ fn a_move_within_a_provider_keeps_the_model_the_task_ran_on_when_the_account_has
     assert_eq!(t.selection.as_ref().unwrap().requested, None, "keeping the model is not a choice the user made");
 }
 
-fn situation(s: &DomainState) -> Situation {
+pub(super) fn situation(s: &DomainState) -> Situation {
     alondra_domain_model::ReadIndex::build(s).task(&"t".into()).expect("a reading").situation
 }
 /// The source's host ends into the move and the move is deferred: nothing has to start yet.

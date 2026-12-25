@@ -1334,6 +1334,9 @@ pub(crate) fn provider_hold_text(interaction: &Interaction, domain: &DomainState
         (ProviderHold::Usage, _, Some(account)) => tf!(lang, "The {name} account {account} reached its limit: {waiting} tasks wait", "La cuenta de {name} {account} agotó su límite: esperan {waiting} tareas"),
     };
     let how = tf!(lang, "{sign_in}, then press I signed in.", "{sign_in}; luego pulsa Ya he iniciado sesión.");
+    let refused_key = account.as_ref().filter(|_| hold == ProviderHold::SignedOut)
+        .and_then(|account| domain.accounts.iter().find(|status| status.provider == provider && status.id == *account))
+        .filter(|status| status.antigravity.as_ref().is_some_and(|antigravity| antigravity.key_refused));
     let why = match (hold, waiting, &named) {
         (ProviderHold::SignedOut, 1, None) => format!("{} {how}", tf!(lang, "The {name} sign-in expired and a task waits.", "La sesión de {name} caducó y una tarea espera.")),
         (ProviderHold::SignedOut, _, None) => format!("{} {how}", tf!(lang, "The {name} sign-in expired and {waiting} tasks wait.", "La sesión de {name} caducó y esperan {waiting} tareas.")),
@@ -1352,7 +1355,20 @@ pub(crate) fn provider_hold_text(interaction: &Interaction, domain: &DomainState
         }
         (ProviderHold::Usage, _, _) => usage_hold_why(provider, account_name.as_deref(), sharing, lang),
     };
+    let why = refused_key.map_or(why, |status| refused_key_why(status, waiting, lang));
     Some((clip(&need, CardSpec::NEED_MAX), why))
+}
+
+/// What the card of an account whose own key Google refused asks: another key, since signing in
+/// again changes nothing.
+fn refused_key_why(account: &alondra_core::accounts::AccountStatus, waiting: usize, lang: Lang) -> String {
+    let (name, hint) = (super::accounts::name(account, lang), alondra_view_model::accounts::key_hint(account, lang));
+    let refused = if waiting == 1 {
+        tf!(lang, "Google refused the key of {name} and a task waits.", "Google rechazó la clave de {name} y una tarea espera.")
+    } else {
+        tf!(lang, "Google refused the key of {name} and {waiting} tasks wait.", "Google rechazó la clave de {name} y esperan {waiting} tareas.")
+    };
+    tf!(lang, "{refused} {hint}, then press I signed in.", "{refused} {hint}; luego pulsa Ya he iniciado sesión.")
 }
 
 /// What the card of a usage limit waits for; it names the account when the Mac has more than one
