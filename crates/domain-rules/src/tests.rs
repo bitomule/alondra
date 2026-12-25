@@ -152,7 +152,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+        ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), node_tools: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -3340,9 +3340,10 @@ fn variant_index(c: &Command) -> usize {
         Command::RetryNativeTurns { .. } => 195,
         Command::RecordGithubWait { .. } => 196,
         Command::EndGithubWait { .. } => 197,
+        Command::RecordToolsStarted { .. } => 198,
     }
 }
-const COMMAND_KINDS: usize = 198;
+const COMMAND_KINDS: usize = 199;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3513,7 +3514,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::EndValidation { task_id: ids.task.into(), findings: "It fails".into() }, false),
         (Command::RecordDeliveredValidation { task_id: ids.task.into(), validation: Default::default() }, false),
         (Command::RecordCommitReading { task_id: ids.task.into(), reading: crate::CommitReading { commit: "a".repeat(40), worktree: false, specs: true, owed: vec![], problems: vec![],
-            since: None, changed: vec![], base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } }, false),
+            since: None, changed: vec![], base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None } }, false),
         (Command::BeginStageHandover { task_id: ids.task.into(), expected_selection: "fixture".into(), transition: "stage".into(), pending: alondra_core::model_selection::PendingTaskSelection {
             account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Claude),
             model: alondra_core::model_selection::ModelSelection { model: alondra_core::model_selection::ModelKey { provider: alondra_core::accounts::Provider::Claude, model: "fixture".into() }, reasoning_effort: None, catalog_revision: "fixture".into() }, reason: "The implementer takes it over".into(),
@@ -3525,7 +3526,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             instance: "instance".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None }, false),
         (Command::RecordRuntimeFacts { task_id: ids.task.into(), generation: 1, facts: vec![RuntimeObservation::ResourceAvailable] }, false),
         (Command::RecordTurnBoundary { task_id: ids.task.into(), generation: 1, turn: "turn".into(), failure: None, failed: None }, false),
-        (Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Outage, account: None }, false),
+        (Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Outage, account: None, pool: None }, false),
         (Command::BeginAccountLogin { account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex), attempt: "attempt".into(), started_at: 0 }, true),
         (Command::CancelAccountLogin { account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex), attempt: "attempt".into() }, false),
         (Command::RecordAccountLogin { login: AccountLogin { account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex), attempt: "attempt".into(), started_at: 0, phase: AccountLoginPhase::Failed, challenge: None, error: None } }, false),
@@ -3565,6 +3566,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::StartMcpSignIn { task_id: ids.task.into(), server: "linear".into() }, false),
         (Command::ClearMcpSignIn { task_id: ids.task.into(), server: "linear".into() }, false),
         (Command::RecordMcpServers { task_id: ids.task.into(), generation: 1, servers: vec![] }, false),
+        (Command::RecordToolsStarted { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordMcpSignIn { task_id: ids.task.into(), generation: 1, server: "linear".into(), sign_in: McpSignIn::Connected }, false),
         (Command::CompleteMcpSignIn { task_id: ids.task.into(), server: "linear".into(), state: "s".into() }, false),
         (Command::WaitForMcp { task_id: ids.task.into(), server: "linear".into() }, false),
@@ -5178,7 +5180,7 @@ fn the_daemon_records_each_accounts_usage_and_the_index_reads_its_margin() {
     };
     let (now, day) = (1_790_192_202_000, "2026-09-23");
     let reading = |week: f64| UsageReading {
-        windows: vec![WindowReading { kind: WindowKind::Weekly, used: Share::of(week), resets_at: Some(now + 3 * 86_400_000), exhausted: false }],
+        windows: vec![WindowReading { kind: WindowKind::Weekly, used: Share::of(week), resets_at: Some(now + 3 * 86_400_000), exhausted: false, models: vec![] }],
         plan: Some("max".into()), complete: true,
     };
     let record = |account: &str, week: f64, day: &str| Command::RecordAccountUsage {

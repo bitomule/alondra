@@ -427,7 +427,10 @@ async fn execute(
         let case = scenario.case.as_deref().ok_or_else(|| ScenarioError::Invalid("a step that starts a provider reads the transcripts of its case".into()))?;
         let mut peer = match provider {
             alondra_core::accounts::Provider::Claude => crate::claude_peer::launcher(case, transcripts)?,
-            alondra_core::accounts::Provider::Antigravity => crate::antigravity_peer::launcher(case, transcripts)?,
+            alondra_core::accounts::Provider::Antigravity => {
+                let without: Vec<String> = scenario.steps.iter().filter_map(|step| match step { Step::AntigravityNode { without_tools, .. } => Some(without_tools), _ => None }).flatten().cloned().collect();
+                crate::antigravity_peer::launcher(case, transcripts, &without, ([127, 0, 0, 1], port).into())?
+            }
             _ => crate::codex_peer::launcher(case, transcripts)?,
         };
         peer.hosts = hosts.clone();
@@ -605,6 +608,15 @@ async fn carry_out(context: &mut Context<'_>, index: usize, step: &Step) -> Resu
         return Err(ScenarioError::Leak(what.clone()));
     }
     Ok(())
+}
+
+/// The key file of the Antigravity account `key`, as saving it in Accounts writes it.
+fn write_key(home: &Path, key: &alondra_core::accounts::AccountKey, secret: &str) -> Result<(), String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let folder = alondra_core::accounts::provider_folder(home, key).ok_or("the account has no folder of its own")?;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).map_err(|error| error.to_string())?;
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(folder.join(alondra_core::antigravity_account::KEY_FILE)).map_err(|error| error.to_string())?;
+    std::io::Write::write_all(&mut file, secret.as_bytes()).map_err(|error| error.to_string())
 }
 
 /// The provider of the scenario's `claude_node`, `codex_node` or `antigravity_node` steps, and the transcripts of
@@ -923,9 +935,10 @@ impl Context<'_> {
                     ready: true,
                 }).await?;
             }
-            Step::ClaudeNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Claude).await?,
-            Step::CodexNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Codex).await?,
-            Step::AntigravityNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Antigravity).await?,
+            Step::ClaudeNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Claude, None).await?,
+            Step::CodexNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Codex, None).await?,
+            Step::AntigravityNode { task, key_account, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Antigravity, key_account.as_deref()).await?,
+            Step::SaveKey { account } => self.save_key(index, account).await?,
             Step::RefuseTurnEnd => alondra_daemon_engine::domain_store::refuse_next(alondra_daemon_engine::domain_store::Refuse::WholeTurnEnd),
             Step::OrchestratorTurnEnds { turns } => {
                 let domain: &dyn alondra_engine_ports::Runtime = &*self.daemon().domain;
@@ -1439,7 +1452,7 @@ impl Context<'_> {
 
     /// The task's node starts on Codex or Antigravity as a launch in production starts it: the daemon
     /// picks the account and model, writes the mission and starts the host it supervises.
-    async fn start_native_node(&mut self, index: usize, task: &str, provider: alondra_core::accounts::Provider) -> Result<(), ScenarioError> {
+    async fn start_native_node(&mut self, index: usize, task: &str, provider: alondra_core::accounts::Provider, key_account: Option<&str>) -> Result<(), ScenarioError> {
         use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountStatus, Provider};
         use alondra_core::model_selection::{AccountModelCatalog, CatalogModel, ModelKey, ModelProfile, ModelSelection, TaskSelection};
         // The daemon's first look at its accounts finishes before the scenario says which exist.
@@ -1448,18 +1461,25 @@ impl Context<'_> {
         }
         let mut settings = alondra_core::accounts::AccountsConfig::fresh();
         settings.connect(provider);
+        let access = if key_account.is_some() { alondra_core::antigravity_account::Access::ApiKey } else { Default::default() };
+        let antigravity = alondra_core::antigravity_account::Settings::of(access);
+        let account = key_account.map_or_else(|| Ok(AccountId::default_account()), AccountId::parse).map_err(|e| Self::failed(index, format!("{e:?}")))?;
+        let key = AccountKey { provider, account: account.clone() };
+        if let Some(name) = key_account {
+            settings = settings.changed(provider, &alondra_core::accounts::AccountChange::Add { name: name.into(), antigravity: Some(antigravity.clone()) }).map_err(|e| Self::failed(index, format!("{e:?}")))?;
+            write_key(&self.config.home, &key, "demo-key-one").map_err(|e| Self::failed(index, e))?;
+        }
         std::fs::write(alondra_core::options::path_in(&self.config.home), settings.to_toml()).map_err(|e| Self::failed(index, e))?;
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
         let mut accounts = state.accounts.clone();
-        accounts.retain(|account| !(account.provider == provider && account.id == AccountId::default_account()));
-        let antigravity = (provider == Provider::Antigravity).then(|| alondra_core::accounts::AntigravityStatus::of(&Default::default(), false));
+        accounts.retain(|account| !(account.provider == provider && account.id == key.account));
+        let antigravity = (provider == Provider::Antigravity).then(|| alondra_core::accounts::AntigravityStatus::of(&antigravity, key_account.is_some()));
         accounts.push(AccountStatus { antigravity,
-            provider, id: AccountId::default_account(), name: provider.display_name().into(), state: AccountState::SignedIn,
-            native_identity: Some("demo-workspace".into()), email: Some("ana@example.com".into()), plan: None, billing: Default::default(),
+            provider, id: account.clone(), name: key_account.unwrap_or(provider.display_name()).into(), state: AccountState::SignedIn,
+            native_identity: Some("demo-workspace".into()), email: Some("ana@example.com".into()), plan: None, billing: access.default_billing(),
             sign_ins: 0, profile: None,
         });
         self.command(index, Actor::System, Command::RecordAccounts { accounts, reserve: state.account_reserve })?;
-        let key = AccountKey { provider, account: AccountId::default_account() };
         self.command(index, Actor::System, Command::RecordModelCatalog { catalog: AccountModelCatalog {
             account: key.clone(), revision: "demo-catalog".into(), measured_at: 1, native_default: Some("demo-model".into()),
             models: vec![CatalogModel {
@@ -1473,6 +1493,7 @@ impl Context<'_> {
         let mut selection = TaskSelection::automatic(ModelProfile::General);
         selection.request_model(Some(model.clone()));
         selection.effective = Some(ModelSelection { model, reasoning_effort: Some("high".into()), catalog_revision: "demo-catalog".into() });
+        selection.paid_account_grant = key_account.map(|_| key.clone());
         selection.account = Some(key);
         selection.native_tool_denials = Some(Vec::new());
         let home = &self.config.home;
@@ -1487,11 +1508,26 @@ impl Context<'_> {
         };
         alondra_engine_sdk::sdk_owner::launch(&*self.daemon().domain, alondra_engine_sdk::sdk_owner::Launch {
             task: task.to_owned().into(), name: task.to_owned(), directory: directory.display().to_string(), prompt: title, plugin, options,
-            model: None, account: AccountId::default_account(),
+            model: None, account,
         })
         .await
         .map_err(|error| Self::failed(index, format!("the node did not start: {}", error.message)))?;
         Ok(())
+    }
+
+    async fn save_key(&mut self, index: usize, account: &str) -> Result<(), ScenarioError> {
+        use alondra_core::accounts::{AccountId, AccountKey, AccountState, Provider};
+        let key = AccountKey::new(Provider::Antigravity, AccountId::parse(account).map_err(|e| Self::failed(index, format!("{e:?}")))?);
+        let secret = alondra_core::antigravity_account::Secret::new("demo-key-two".into());
+        alondra_daemon_engine::accounts::set_credential_authorized(&*self.daemon().domain, &self.config.home, &Actor::User { user_id: "ana".into() }, &key, Some(secret), || Ok(()))
+            .map_err(|e| Self::failed(index, format!("the key was not saved: {e:?}")))?;
+        let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
+        let mut accounts = state.accounts.clone();
+        for status in accounts.iter_mut().filter(|status| status.provider == key.provider && status.id == key.account) {
+            status.state = AccountState::SignedIn;
+        }
+        self.command(index, Actor::System, Command::RecordAccounts { accounts, reserve: state.account_reserve })?;
+        self.settle().await
     }
 
     fn create_task(&mut self, index: usize, task: &str, title: &str, stack: Option<StackDependency>, after: &[String], continues: Option<&str>) -> Result<(), ScenarioError> {
@@ -2328,7 +2364,7 @@ impl Context<'_> {
         let sent = checkpoint.pushes.then(|| self.pushes.take());
         if let Some(sent) = &sent {
             let mut rendered = Value::Array(
-                settled(sent)
+                checkpoint::settled(sent)
                     .into_iter()
                     .map(|push| {
                         let device = if push.device == self.phone.device() { "<phone>" } else { push.device.as_str() };
@@ -2693,19 +2729,6 @@ impl Context<'_> {
         }
         Ok(())
     }
-}
-
-/// The pushes a phone is left with: every alert in the order sent, then the last retraction and
-/// the last badge, which carry the whole queue. Whether a burst of cards leaving the queue settles
-/// into one of those pushes or two, and which of the two goes last, depends on how the daemon's
-/// threads race the paused clock; what the phone ends with does not.
-fn settled(sent: &[SentPush]) -> Vec<&SentPush> {
-    let last_of = |delivery: &str| sent.iter().rev().find(|push| push.delivery == delivery);
-    sent.iter()
-        .filter(|push| !matches!(push.delivery, "badge" | "background"))
-        .chain(last_of("background"))
-        .chain(last_of("badge"))
-        .collect()
 }
 
 /// The action `verb` of the card of `presentation`, as the view serves it: the action whose id

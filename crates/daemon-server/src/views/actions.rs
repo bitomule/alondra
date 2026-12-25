@@ -5020,6 +5020,21 @@ for line in sys.stdin:
     }
 
     #[tokio::test]
+    async fn merging_from_a_card_whose_pr_got_new_commits_authorizes_nothing() {
+        let (home, domain, client) = action_home();
+        presented_pr(&*domain);
+        let merge = ActionId::new(Verb::Merge, "result", domain.state().revision, Some("01234567-result".into())).unwrap();
+        apply_seed_command(&*domain, Actor::System, "new-commits", Command::ObservePrState {
+            pr_id: "pr".into(), head: "fedcba9876543210".into(), base: "main".into(),
+            state: alondra_domain_model::PrState::Open, merged_head: None,
+        });
+        let reply = act(&home, &*domain, &client, FIRST, merge, Some("squash"), None).await;
+        assert_eq!(reply["result"]["kind"], "refused", "{reply}");
+        assert_eq!(reply["message"], "La PR #7 tiene commits nuevos desde que la miraste. Revísalos y vuelve a intentarlo.");
+        assert!(domain.state().merge_authorizations.is_empty());
+    }
+
+    #[tokio::test]
     async fn changes_from_a_card_whose_pr_got_new_commits_ask_before_sending() {
         let (home, domain, client) = action_home();
         presented_pr(&*domain);

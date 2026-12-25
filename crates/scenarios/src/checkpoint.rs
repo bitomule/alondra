@@ -1,13 +1,30 @@
+// implements: antigravity
 //! What a checkpoint records and how it is compared with what the case accepted: the views by
 //! client and language, normalized so that nothing that changes from run to run is in them, and
 //! the pushes sent since the last checkpoint. Instants stay as the daemon wrote them: the virtual
 //! clock moves only when a step moves it, so each one is the same in every run.
 
+pub use alondrad::push_transport::SentPush;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
 
 pub type Files = BTreeMap<String, String>;
+
+/// The pushes a phone is left with: every alert in the order sent, then the last retraction and
+/// the last badge, which carry the whole queue. Whether a burst of cards leaving the queue settles
+/// into one of those pushes or two, and which of the two goes last, depends on how the daemon's
+/// threads race the paused clock; what the phone ends with does not. The alerts of cards leave
+/// through the outbox and the notices about accounts through the usage pause, which race in the same
+/// way when both speak at one instant: there, and only there, the cards are read first.
+pub fn settled(sent: &[SentPush]) -> Vec<&SentPush> {
+    let last_of = |delivery: &str| sent.iter().rev().find(|push| push.delivery == delivery);
+    let mut alerts: Vec<&SentPush> = sent.iter().filter(|push| !matches!(push.delivery, "badge" | "background")).collect();
+    for together in alerts.chunk_by_mut(|one, next| one.at == next.at) {
+        together.sort_by_key(|push| push.payload.pointer("/alondra/card").is_none());
+    }
+    alerts.into_iter().chain(last_of("background")).chain(last_of("badge")).collect()
+}
 
 /// Keys whose values differ from run to run without meaning anything to a reader.
 const VOLATILE: &[&str] = &["data_epoch", "version", "cursor"];

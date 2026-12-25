@@ -28,8 +28,46 @@ pub fn configured_behaving(slice: &Slice, account: &AccountId, access: Access, s
     std::fs::set_permissions(&native, std::fs::Permissions::from_mode(0o700)).unwrap();
     let mut environment = BTreeMap::from([("ALONDRA_FAKE_AGY_RECORD".to_owned(), record.display().to_string()), ("ALONDRA_FAKE_AGY_SCRIPT".to_owned(), script.to_string())]);
     environment.extend(behaviour.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())));
+    if environment.contains_key("ALONDRA_FAKE_AGY_MCP") { std::fs::write(record.join(MCP_STARTS), "").unwrap(); }
     configured_with(slice, account, access, KEY, native, environment);
     record
+}
+
+/// Where the fake agy records the MCP servers it starts, in a test that says whether it does.
+const MCP_STARTS: &str = "mcp.jsonl";
+
+/// Gives the daemon the notice Alondra's MCP server gives as agy starts it, which no server runs to
+/// give here: for every agy, or for those the fake recorded starting it in a test that sets
+/// `ALONDRA_FAKE_AGY_MCP`.
+pub fn hear_tools(domain: &DomainRuntime, record: &Path) {
+    if (!record.join(MCP_STARTS).exists() || last_agy_started_them(record)) && domain.state().unwrap().awaits_tools(&TASK.into()) { tools_started(domain); }
+}
+
+fn last_agy_started_them(record: &Path) -> bool {
+    let starts = recorded(record, "starts.jsonl").len();
+    recorded(record, MCP_STARTS).last().is_some_and(|server| server["start"] == starts)
+}
+
+/// Alondra's MCP server of the task's agy tells the daemon it started.
+pub fn tools_started(domain: &DomainRuntime) {
+    let state = domain.state().unwrap();
+    let generation = state.tasks[&TaskId::from(TASK)].node_tools.expect("the task waits to hear of its tools").generation;
+    domain.execute_fixture(&system(), envelope(&state, &format!("tools-started-{}", state.revision), Command::RecordToolsStarted { task_id: TASK.into(), generation })).unwrap();
+}
+
+/// Waits until the last agy recorded that it started Alondra's tools, handing `driver` its next input
+/// when that agy only starts with it, before anything it says is read; the daemon then hears of it.
+pub fn until_tools_start(slice: &Slice, driver: &mut Driver, record: &Path) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let mut handed = false;
+    while !last_agy_started_them(record) {
+        stuck_after(deadline, driver, record);
+        if driver.pending_permits() > 0 { driver.step(&|| false).unwrap(); handed = true; }
+        else if handed { std::thread::sleep(std::time::Duration::from_millis(20)); }
+        else { driver.step(&|| true).unwrap(); }
+    }
+    hear_tools(&slice.domain, record);
+    assert!(!slice.domain.state().unwrap().awaits_tools(&TASK.into()), "the daemon heard of the tools");
 }
 
 /// A node of `account` whose host starts `native` as its agy, with `environment` besides the
@@ -96,6 +134,7 @@ pub fn launch(slice: &Slice, account: &AccountId) -> Driver {
         options, model: None, account: account.clone(),
     }).unwrap();
     driver.replaced_with(slice.plugin.clone());
+    hear_tools(&slice.domain, &slice._home.join("agy-record"));
     driver
 }
 
@@ -127,7 +166,8 @@ pub fn received(record: &Path, method: &str) -> Vec<serde_json::Value> {
 pub fn drive_until(slice: &Slice, driver: &mut Driver, record: &Path, mut done: impl FnMut(&Slice, &mut Driver) -> bool) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while !done(slice, driver) {
-        stuck_after(deadline, slice, record);
+        stuck_after(deadline, driver, record);
+        hear_tools(&slice.domain, record);
         if driver.pending_permits() > 0 { driver.step(&|| false).unwrap(); } else { driver.step(&|| true).unwrap(); }
     }
 }
@@ -136,15 +176,19 @@ pub fn drive_until(slice: &Slice, driver: &mut Driver, record: &Path, mut done: 
 pub fn until_working(slice: &Slice, driver: &mut Driver, record: &Path) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working {
-        stuck_after(deadline, slice, record);
+        stuck_after(deadline, driver, record);
         driver.observe_written().unwrap();
     }
 }
 
-fn stuck_after(deadline: std::time::Instant, slice: &Slice, record: &Path) {
+fn stuck_after(deadline: std::time::Instant, driver: &Driver, record: &Path) {
     if std::time::Instant::now() <= deadline { return; }
-    let journal: Vec<String> = slice.domain.state().unwrap().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
+    let read = driver.domain().read();
+    let state = read.state();
+    let journal: Vec<String> = state.lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
         .map(|record| serde_json::to_value(record).unwrap()["kind"].as_str().unwrap_or_default().to_owned()).collect();
+    let cards: Vec<&str> = state.interactions.values().filter(|card| !card.withdrawn).map(|card| card.id.0.as_str()).collect();
     let methods: Vec<serde_json::Value> = recorded(record, "messages.jsonl").into_iter().map(|message| message["method"].clone()).collect();
-    panic!("the node did not get there: lifecycle {journal:?}; agy received {methods:?}; starts {:?}", recorded(record, "starts.jsonl"));
+    panic!("the node did not get there: {:?}, lifecycle {journal:?}; cards {cards:?}; agy received {methods:?}; starts {:?}",
+        Slice::lifecycle(&**driver.domain()).activity(), recorded(record, "starts.jsonl"));
 }

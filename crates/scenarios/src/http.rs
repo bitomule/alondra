@@ -1,6 +1,7 @@
 //! The phone of a scenario, a paired device that reads the views and sends the actions to the
 //! daemon's own listener on loopback, signing every request as the apps do; and the node's
 //! calls of its tools, which reach the same listener with the session's capability.
+// implements: antigravity
 
 use alondrad::assemble::Assembled;
 use base64::Engine;
@@ -87,13 +88,25 @@ pub async fn node_post(addr: SocketAddr, capability: &str, path: &str, body: &Va
     node_call(addr, "POST", capability, path, body).await
 }
 
+fn node_request(method: &str, capability: &str, path: &str, length: usize) -> String {
+    format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nauthorization: Bearer {capability}\r\ncontent-type: application/json\r\ncontent-length: {length}\r\n\r\n")
+}
+
+/// The notice `alondra mcp-node` gives as a node's agent starts it, from the thread of its host.
+pub fn tell_tools_started(addr: SocketAddr, capability: &str) -> std::io::Result<()> {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(addr)?;
+    stream.write_all(format!("{}{{}}", node_request("POST", capability, "/agents/tools-started", 2)).as_bytes())?;
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw)?;
+    let answer = parse(&raw)?;
+    if answer.status == 200 { Ok(()) } else { Err(std::io::Error::other(format!("{}: {}", answer.status, answer.body))) }
+}
+
 /// A call of a node's tools with `method`, as `node_post` makes it.
 pub async fn node_call(addr: SocketAddr, method: &str, capability: &str, path: &str, body: &Value) -> std::io::Result<Response> {
     let bytes = serde_json::to_vec(body).expect("a json value renders");
-    let request = format!(
-        "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nauthorization: Bearer {capability}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
-        bytes.len()
-    );
+    let request = node_request(method, capability, path, bytes.len());
     let mut stream = tokio::net::TcpStream::connect(addr).await?;
     stream.write_all(request.as_bytes()).await?;
     stream.write_all(&bytes).await?;

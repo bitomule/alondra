@@ -176,6 +176,7 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/agents/plan-mode",post(request_plan_mode))
         .route("/agents/waiting-machine", post(agent_waiting_machine))
         .route("/agents/worktree", post(crate::subagent_worktrees::route))
+        .route("/agents/tools-started", post(crate::node_tools::route))
         .route("/cards/open", get(open_cards))
         .route(crate::settings::PATH, get(settings_read).put(settings_write))
         .route(crate::settings::FOLDERS, get(settings_folders))
@@ -1580,7 +1581,7 @@ mod tests {
         assert!(available_models(&state, &[], 2).0.unwrap().contains("Native (signed out) 0%"));
         state.accounts[0].state = AccountState::SignedIn;
         let marker = UsageReading { complete: true, plan: None, windows: vec![WindowReading {
-            kind: WindowKind::Other(NATIVE_LIMIT_MARKER.into()), used: Share::NONE, resets_at: None, exhausted: true }] };
+            kind: WindowKind::Other(NATIVE_LIMIT_MARKER.into()), used: Share::NONE, resets_at: None, exhausted: true, models: vec![] }] };
         state.account_usage[0] = record(None, Provider::Codex, &AccountId::default_account(), &marker, 1, "2026-01-01");
         assert_eq!(launch_margin(Some(&state.account_usage[0]), 2), None, "no percentage was reported");
         assert!(available_models(&state, &[], 2).0.unwrap().contains("Native (provider usage limit) 0%"));

@@ -956,7 +956,7 @@ fn on_claude_2() -> Vec<AccountStatus> {
 fn full_week(id: &str) -> AccountUsage {
     AccountUsage { provider: Provider::Claude, account: AccountId::parse(id).unwrap(), plan: None, day_start: None,
         windows: vec![UsageWindow { measured_at: NOW, reading: WindowReading { kind: WindowKind::Weekly, used: Share::of(1.0),
-            resets_at: Some(NOW + 2 * 24 * 60 * 60 * 1000 + 60_000), exhausted: true } }] }
+            resets_at: Some(NOW + 2 * 24 * 60 * 60 * 1000 + 60_000), exhausted: true, models: vec![] } }] }
 }
 
 fn model_and_reason(view: &View, labels: [&str; 2]) -> Vec<(String, String)> {

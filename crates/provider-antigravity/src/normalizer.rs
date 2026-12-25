@@ -276,7 +276,7 @@ fn fold(
             let Some(prompt) = answered_prompt(state, params)? else { return Ok(()) };
             start_turn(batch, state, &prompt, facts, &lookup)?;
             let outcome = match string(params, "stopReason") {
-                Some("end_turn") if params.get("modelUsed").and_then(Value::as_bool) == Some(false) => quota_outcome(params),
+                Some("end_turn") if params.get("modelUsed").and_then(Value::as_bool) == Some(false) => refused_outcome(params),
                 Some("end_turn") => TurnOutcome::Completed,
                 Some("cancelled") => TurnOutcome::Interrupted,
                 Some(reason) if !reason.is_empty() && reason.len() <= 64 => TurnOutcome::Failed { code: reason.into() },
@@ -437,8 +437,13 @@ fn end_turn(batch: &OrderedObservation, state: &mut Checkpoint, turn: &str, outc
 }
 
 /// A turn agy ended `end_turn` without any usage of the model: Google refused it. The host read
-/// the session's log for it: a used-up quota carries its reset, and without one the reset is unknown.
-fn quota_outcome(params: &Value) -> TurnOutcome {
+/// the session's log for it: a used-up quota carries its reset, and without one the reset is
+/// unknown; a refused key is a refused sign-in.
+fn refused_outcome(params: &Value) -> TurnOutcome {
+    let says = |key: &str| params.get(key).and_then(Value::as_bool) == Some(true);
+    if says("keyRefused") && !says("quotaExhausted") {
+        return TurnOutcome::ApiFailed(ApiFailure { error: "authentication_failed".into(), status: Some(401), ..Default::default() });
+    }
     let resets_at = params.get("quotaExhausted").and_then(Value::as_bool).filter(|exhausted| *exhausted).and_then(|_| params.get("quotaResetsAt")).and_then(Value::as_u64);
     TurnOutcome::ApiFailed(ApiFailure { error: "rate_limit".into(), status: Some(429), resets_at, ..Default::default() })
 }

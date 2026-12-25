@@ -236,7 +236,12 @@ pub enum Step {
     CodexNode { task: String, transcripts: Vec<String> },
     /// The task starts on Antigravity, as `CodexNode` starts it on Codex: each host the daemon starts
     /// plays the next of `transcripts`, the frames the Antigravity host passes on from `agy acp`.
-    AntigravityNode { task: String, transcripts: Vec<String> },
+    /// The `agy` of each starts Alondra's tools, but for the transcripts `without_tools` names. With
+    /// `key_account`, the node runs on that named account, which has a Gemini API key of its own.
+    AntigravityNode { task: String, transcripts: Vec<String>, #[serde(default)] without_tools: Vec<String>, #[serde(default)] key_account: Option<String> },
+    /// The user saves another key for the Antigravity account `account` in Accounts, and its check
+    /// reads it signed in, as `agy` does with any key.
+    SaveKey { account: String },
     /// `codex_node`, on Claude: each host the daemon starts for the task plays the next of
     /// `transcripts`, whose provider is `claude`. A scenario plays the hosts of one provider.
     ClaudeNode { task: String, transcripts: Vec<String> },

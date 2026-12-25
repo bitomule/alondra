@@ -217,7 +217,7 @@ fn checks_that_fail_while_the_task_is_validated_wake_nobody_and_are_dropped_with
         must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
         must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
             commit: HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()),
-            pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
+            pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None } });
         present(&mut s, "c", vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: "billing.partial/part".into(), detail: None }] }]);
         assert_eq!(s.pr_checks[&PrId::from(SEVEN)].news, ChecksNews::Dropped);
         assert_eq!(times(&s, "The checks of your pull request"), 0);
@@ -402,7 +402,7 @@ fn the_news_waits_for_the_usage_limit_and_goes_with_its_renewal() {
     kept(&mut s);
 
     let provider = t(&s).provider;
-    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider, hold: ProviderHold::Usage, account: Some(alondra_core::accounts::AccountId::default_account()) });
+    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider, hold: ProviderHold::Usage, account: Some(alondra_core::accounts::AccountId::default_account()), pool: None });
     assert_eq!(times(&s, LINT_FAILED), 1, "{:?}", told(&s));
     assert_eq!(lifecycle(&s).pending_inputs().len(), 1, "one turn is on its way");
     assert!(told(&s).last().unwrap().contains(LINT_FAILED));

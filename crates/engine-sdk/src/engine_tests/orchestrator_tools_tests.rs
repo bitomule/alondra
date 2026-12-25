@@ -175,7 +175,7 @@ pub(super) fn exhaust_claude(f: &Fixture) {
     command(&f.domain, Actor::System, Command::RecordAccountUsage {
         provider: alondra_core::accounts::Provider::Claude, account: alondra_core::accounts::AccountId::default_account(),
         reading: UsageReading { windows: vec![WindowReading { kind: WindowKind::Session, used: alondra_core::usage::Share::FULL,
-            resets_at: Some(now + 3_600_000), exhausted: true }], plan: None, complete: true },
+            resets_at: Some(now + 3_600_000), exhausted: true, models: vec![] }], plan: None, complete: true },
         at: now, day: alondra_daemon_engine_model::local_day(now),
     });
 }
@@ -637,7 +637,7 @@ fn measured(domain: &DomainRuntime, week_percents: &[f64]) {
     let reset = alondra_core::now_millis() + 5 * 86_400_000;
     for week_percent in week_percents {
         let reading = UsageReading {
-            windows: vec![WindowReading { kind: WindowKind::Weekly, used: Share::of(week_percent / 100.0), resets_at: Some(reset), exhausted: false }],
+            windows: vec![WindowReading { kind: WindowKind::Weekly, used: Share::of(week_percent / 100.0), resets_at: Some(reset), exhausted: false, models: vec![] }],
             plan: None, complete: false,
         };
         crate::usage_probe::record(domain, &alondra_core::accounts::AccountId::default_account(), reading, alondra_core::now_millis());
@@ -1853,7 +1853,7 @@ pub fn with_work_account(f: &Fixture) -> PathBuf {
 fn week_used(f: &Fixture, account: &str, used: f64) {
     use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
     let reading = UsageReading {
-        windows: vec![WindowReading { kind: WindowKind::Weekly, used: Share::of(used), resets_at: Some(alondra_core::now_millis() + 3 * 86_400_000), exhausted: false }],
+        windows: vec![WindowReading { kind: WindowKind::Weekly, used: Share::of(used), resets_at: Some(alondra_core::now_millis() + 3 * 86_400_000), exhausted: false, models: vec![] }],
         plan: None, complete: true,
     };
     crate::usage_probe::record(&*f.domain, &alondra_core::accounts::AccountId::parse(account).unwrap(), reading, alondra_core::now_millis());

@@ -72,8 +72,9 @@ pub(super) fn usage_line(account: &AccountStatus, measured: Option<&alondra_core
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-fn state_badge(state: AccountState, lang: Lang) -> Label {
-    let (text, tone) = match state {
+fn state_badge(account: &AccountStatus, lang: Lang) -> Label {
+    let (text, tone) = match account.state {
+        AccountState::PolicyRefused if refusal_label(account, lang).is_some() => (t!(lang, "Takes no nodes", "No recibe nodos"), Tone::Critical),
         AccountState::SignedIn => (t!(lang, "Signed in", "Con sesión"), Tone::Success),
         AccountState::SignedOut => (t!(lang, "Signed out", "Sin sesión"), Tone::YourTurn),
         AccountState::Unavailable => (t!(lang, "Can't be checked", "No se puede comprobar"), Tone::Critical),
@@ -124,7 +125,7 @@ fn account_row(account: &AccountStatus, position: usize, measured: Option<&alond
     let mut row = common::row(&id, KEY, Icon::Machine, shown.clone(), (!subtitle.is_empty()).then_some(subtitle));
     row.link = None;
     row.account = Some(account_presentation(account, position, measured, context));
-    row.badges.push(state_badge(account.state, lang));
+    row.badges.push(state_badge(account, lang));
     if spread_by_margin(account, context) { row.actions.extend(weight_action(account, measured_plan, context)); }
     let up = AccountChange::MoveUp { account: account.id.clone() };
     row.actions.extend(change_action(Verb::AccountUp, account, up, t!(lang, "Move up", "Subir"), Style::Secondary, context));
@@ -393,10 +394,11 @@ fn account_presentation(account: &AccountStatus, position: usize, measured: Opti
         AccountState::Unavailable => Some(account.antigravity.as_ref().and_then(|status| status.unavailable).map_or_else(
             || t!(lang, "The native provider could not be checked", "No se pudo comprobar el proveedor nativo").into(), |why| unavailable_label(why, lang).into())),
         AccountState::Disabled => Some(t!(lang, "New work is disabled; running work continues", "Trabajo nuevo desactivado; el trabajo en curso continúa").into()),
+        AccountState::PolicyRefused => refusal_label(account, lang).map(str::to_owned),
         _ => None,
     } };
     let model_catalog = context.index.model_catalogs().iter().find(|catalog| catalog.account == key).cloned();
-    super::AccountPresentation { model_catalog, key: key.clone(), position: u32::try_from(position).unwrap_or(u32::MAX), availability: state_badge(account.state, lang), reason,
+    super::AccountPresentation { model_catalog, key: key.clone(), position: u32::try_from(position).unwrap_or(u32::MAX), availability: state_badge(account, lang), reason,
         usage_summary: Some(quota_summary(measured, context.live.observed_at, lang)),
         quota_source: (!windows.is_empty()).then(|| match account.provider {
             Provider::Codex => Some(t!(lang, "Source: Codex account/rateLimits/read", "Origen: Codex account/rateLimits/read").into()),

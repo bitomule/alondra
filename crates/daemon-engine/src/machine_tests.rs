@@ -1,3 +1,4 @@
+// implements: account-usage
 use super::*;
 use crate::test_support::Directory;
 use alondra_core::accounts::AccountId;
@@ -13,7 +14,7 @@ async fn a_sample_takes_the_accounts_again_from_what_the_domain_holds_now() {
     let gauges: Gauges = Default::default();
     *gauges.lock().unwrap() = Some((alondra_core::Machine { at: AT, ..Default::default() }, None, vec![]));
 
-    let weekly = WindowReading { kind: WindowKind::Weekly, used: Share::of(0.1), resets_at: None, exhausted: false };
+    let weekly = WindowReading { kind: WindowKind::Weekly, used: Share::of(0.1), resets_at: None, exhausted: false, models: vec![] };
     crate::usage_probe::record(&*domain, &AccountId::default_account(), UsageReading { windows: vec![weekly], plan: None, complete: true }, AT);
     assert!(gauges.lock().unwrap().as_ref().unwrap().2.is_empty(), "the sample took the accounts before the probe committed");
 

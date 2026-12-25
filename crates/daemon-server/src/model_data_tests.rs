@@ -161,6 +161,18 @@ async fn a_published_model_gets_its_name_and_price_while_the_daemon_keeps_runnin
     assert_eq!(after.changes[0].change, ModelChange::New { name: "GPT-9 Nova".into(), input: 2.0, output: 10.0 });
 }
 
+#[tokio::test]
+async fn the_list_names_models_from_its_own_catalog_whatever_the_process_uses() {
+    let models = [(Provider::Codex, "gpt-9-nv")];
+    let (fixture, other) = (Fixture::new().await, Fixture::new().await);
+    let data = fixture.open_at(&fixture.address, &models);
+    other.served.answer("/catalog", ok(catalog(8, NOVA)));
+    let newer = other.open_at(&other.address, &models);
+    newer.check(now(), true).await;
+    assert_eq!(newer.snapshot().rows[0].name, "GPT-9 Nova");
+    assert_eq!(data.snapshot().rows[0].name, "GPT-9 Nv");
+}
+
 // spec: model-catalog/catalog/unchanged-sends-nothing [unit]
 #[tokio::test]
 async fn an_unchanged_catalog_is_not_downloaded_again() {

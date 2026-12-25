@@ -317,7 +317,7 @@ fn a_folded_task_keeps_how_much_of_its_validation_came_back_and_its_week_adds_it
     use alondra_core::metrics::fold::ValidationCounts;
     let fixture = Fixture::new();
     let mut store = done_task(&fixture);
-    let unmet = |kind, subject: &str| RoundItem { subject: subject.into(), kind, inputs: "fingerprint".into(), state: ValidationState::Unmet, reason: None };
+    let unmet = |kind, subject: &str| RoundItem { subject: subject.into(), kind, inputs: "fingerprint".into(), state: ValidationState::Unmet, reason: None, rejected: false };
     let round = |number, state, items| ValidationRound {
         number, head: "head".into(), implemented: "head".into(), items, scope: vec![], state, generation: None, findings: None, retried: false, returned: false,
     };

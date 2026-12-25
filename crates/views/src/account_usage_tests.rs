@@ -23,7 +23,7 @@ fn accounts_of(provider: Provider, id: &str, state: AccountState) -> AccountStat
 fn week(provider: Provider, id: &str, used: f64, resets: bool) -> AccountUsage {
     AccountUsage { provider, account: AccountId::parse(id).unwrap(), plan: None, day_start: None,
         windows: vec![UsageWindow { measured_at: NOW, reading: WindowReading { kind: WindowKind::Weekly, used: Share::of(used),
-            resets_at: resets.then_some(NOW + 2 * DAY + 60_000), exhausted: used >= 1.0 } }] }
+            resets_at: resets.then_some(NOW + 2 * DAY + 60_000), exhausted: used >= 1.0, models: vec![] } }] }
 }
 
 fn task_reading(view: &View, label: &str) -> Option<String> {
@@ -166,7 +166,7 @@ fn quota_state(provider: Provider, windows: Vec<(WindowKind, f64, Option<i64>)>,
     state.account_usage = if windows.is_empty() { vec![] } else {
         vec![AccountUsage { provider, account: AccountId::default_account(), plan: None, day_start: None,
             windows: windows.into_iter().map(|(kind, used, resets_at)| UsageWindow { measured_at: NOW - measured_ago,
-                reading: WindowReading { kind, used: Share::of(used), resets_at, exhausted: false } }).collect() }]
+                reading: WindowReading { kind, used: Share::of(used), resets_at, exhausted: false, models: vec![] } }).collect() }]
     };
     (state, live)
 }

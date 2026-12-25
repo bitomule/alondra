@@ -184,6 +184,10 @@ pub struct ValidationResult {
     pub inputs: String,
 }
 
+/// What a validator of a project Probata reads does with the tests of the work.
+pub const READ_THE_TESTS: &str = "Read each test the work adds or changes and compare it with its rule. Never record that a test passed: Probata's ledger says it, and one that proves its rule needs no record. \
+    Record one that does not prove its rule as check unmet with its reasoning. A test the round lists passes but was rejected before: judge it again, met or unmet with its reasoning.";
+
 /// The most results one call of record_validation holds.
 pub const MAX_VALIDATION_RESULTS: usize = 100;
 
@@ -197,9 +201,28 @@ pub struct RoundItem {
     /// Why it is incomplete.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// A test a validator of the task found not to prove its rule: its pass in Probata's ledger is
+    /// not enough until it is judged met.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rejected: bool,
 }
 
 impl RoundItem {
+    pub fn pending(item: &ValidationItem, rejected: bool) -> Self {
+        Self { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None, rejected }
+    }
+
+    /// Whether its validator still has to record it. The pass of a test Probata reads comes from
+    /// its ledger, so a round waits for one only when it was rejected.
+    pub fn owed(&self) -> bool {
+        matches!(self.state, ValidationState::Running | ValidationState::Incomplete) && (self.kind != ValidationKind::Check || self.rejected)
+    }
+
+    /// Whether it keeps the round from being met.
+    pub fn left(&self) -> bool {
+        self.owed() || self.state == ValidationState::Unmet
+    }
+
     /// Whether a checklist that cites `rule` as `<spec>/<scenario>` names it: a check Probata lists
     /// also says the method that proves the rule (`billing/part [unit]`).
     pub fn cites(&self, rule: &str) -> bool {
@@ -305,7 +328,7 @@ impl ValidationRound {
 
     /// Every validation the round owes and its validator has not recorded.
     pub fn owed(&self) -> impl Iterator<Item = &RoundItem> {
-        self.items.iter().filter(|item| matches!(item.state, ValidationState::Running | ValidationState::Incomplete))
+        self.items.iter().filter(|item| item.owed())
     }
 }
 
@@ -491,6 +514,26 @@ impl TaskValidation {
     /// What the validator recorded for exactly this subject, kind and fingerprint.
     pub fn record(&self, subject: &str, kind: ValidationKind, inputs: &str) -> Option<&ValidationRecord> {
         self.records.iter().rev().find(|record| record.subject == subject && record.kind == kind && record.inputs == inputs)
+    }
+
+    /// The tests Probata reads that a validator rejected and none has judged met since, at any
+    /// fingerprint.
+    pub fn rejected_tests(&self) -> Vec<&str> {
+        let mut seen = std::collections::BTreeSet::new();
+        self.records.iter().rev()
+            .filter(|record| record.kind == ValidationKind::Check && record.verdict != ValidationVerdict::Incomplete && seen.insert(record.subject.as_str()))
+            .filter(|record| record.verdict == ValidationVerdict::Unmet)
+            .map(|record| record.subject.as_str()).collect()
+    }
+
+    pub fn rejects(&self, subject: &str) -> bool {
+        self.rejected_tests().contains(&subject)
+    }
+
+    /// `items` as a new round of the task lists them.
+    pub fn listed(&self, items: &[ValidationItem]) -> Vec<RoundItem> {
+        let rejected = self.rejected_tests();
+        items.iter().map(|item| RoundItem::pending(item, item.kind == ValidationKind::Check && rejected.contains(&item.subject.as_str()))).collect()
     }
 
     pub fn delivered(&self, delivery: &InteractionId) -> Option<&DeliveredValidation> {

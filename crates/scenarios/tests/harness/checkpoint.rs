@@ -1,5 +1,8 @@
-use alondra_scenarios::checkpoint::{Files, compare, normalize};
+// implements: antigravity
+use alondra_core::clock::{self, Instant};
+use alondra_scenarios::checkpoint::{Files, SentPush, compare, normalize, settled};
 use serde_json::json;
+use std::time::Duration;
 
 #[test]
 fn what_changes_from_run_to_run_is_masked_and_the_instants_are_kept() {
@@ -36,4 +39,36 @@ fn a_difference_names_the_file_and_the_lines() {
     let differences = compare(&accepted, &found);
     assert_eq!(differences["home.ios.es.json"], "line 2:\n- b\n+ c\n");
     assert!(compare(&accepted, &accepted).is_empty());
+}
+
+fn card(at: Instant, id: &str) -> SentPush {
+    SentPush { at, device: "phone".into(), delivery: "alert", with_sound: true, payload: json!({"alondra": {"card": id}, "aps": {"alert": {"title": id}}}) }
+}
+
+fn notice(at: Instant, body: &str) -> SentPush {
+    SentPush { payload: json!({"alondra": {}, "aps": {"alert": {"title": "Alondra", "body": body}}}), ..card(at, "") }
+}
+
+#[test]
+fn a_card_and_a_notice_sent_at_one_instant_read_the_same_whichever_went_first() {
+    let now = clock::instant();
+    let (sign_in, no_account) = (card(now, "sign-in"), notice(now, "no account"));
+    let expected = vec![&sign_in, &no_account];
+    assert_eq!(settled(&[sign_in.clone(), no_account.clone()]), expected);
+    assert_eq!(settled(&[no_account.clone(), sign_in.clone()]), expected);
+    assert_eq!(settled(std::slice::from_ref(&no_account)), [&no_account], "a missing alert is still missed");
+}
+
+#[test]
+fn alerts_sent_at_different_instants_keep_their_order() {
+    let now = clock::instant();
+    let sent = [notice(now, "no account"), card(now + Duration::from_secs(1), "sign-in")];
+    assert_eq!(settled(&sent), [&sent[0], &sent[1]]);
+}
+
+#[test]
+fn the_cards_and_the_notices_of_one_instant_each_keep_their_own_order() {
+    let now = clock::instant();
+    let sent = [notice(now, "z"), card(now, "z"), notice(now, "a"), card(now, "a")];
+    assert_eq!(settled(&sent), [&sent[1], &sent[3], &sent[0], &sent[2]]);
 }

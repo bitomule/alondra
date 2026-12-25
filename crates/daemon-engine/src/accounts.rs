@@ -289,8 +289,13 @@ pub(crate) fn select_for_node_with_tools(domain: &dyn Runtime, home: &Path, inte
         return Err(DomainError::new("account_check_in_progress",
             format!("The account {} was signed in again and this work falls on it: it starts there once its models are read", back.name)));
     }
-    let decision = alondra_core::model_selection::resolve_selection(intent, &state.model_profiles, &state.model_catalogs, &eligible)
-        .map_err(|reasons| DomainError::new("model_unavailable", reasons.join("; ")))?;
+    let decision = loop {
+        let decision = alondra_core::model_selection::resolve_selection(intent, &state.model_profiles, &state.model_catalogs, &eligible)
+            .map_err(|reasons| DomainError::new("model_unavailable", reasons.join("; ")))?;
+        if !state.model_pool(&decision.account, &decision.selection).is_some_and(|pool| pool.spent(now)) { break decision; }
+        eligible.retain(|key| *key != decision.account);
+        if eligible.is_empty() { return Err(DomainError::new("account_unavailable", format!("The quota of {} ran out on the accounts that could take this work; it starts once one has room", decision.selection.model.model))); }
+    };
     match status(&decision.account) {
         Some(chosen) if chosen.state == AccountState::SignedOut => Err(signed_out(&decision.account, Some(chosen))),
         _ => Ok(decision),
@@ -478,7 +483,7 @@ pub fn probe_current_codex(domain: &dyn Runtime, task_id: &alondra_domain_model:
         if candidate.as_ref().is_none_or(|candidate| candidate.task != *task_id) { return Ok(Ok(false)); }
         let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: transaction.state().data_epoch.clone(),
             command_id: format!("current-codex-probe-{}", alondra_foundation::random_hex(16)).into(), expected_revision: 0,
-            command: Command::ProbeClaudeAccess { provider: key.provider, hold, account: Some(key.account.clone()) } };
+            command: Command::ProbeClaudeAccess { provider: key.provider, hold, account: Some(key.account.clone()), pool: None } };
         transaction.stage_command(&Actor::System, &envelope, Attached::None)?;
         Ok(Ok(true))
     })?

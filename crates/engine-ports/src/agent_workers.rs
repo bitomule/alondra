@@ -252,6 +252,9 @@ pub trait AgentProvider: Send + Sync {
     /// Whether its host keeps the task's handoff and puts it before the next input only when the
     /// native no longer holds the node's session.
     fn hands_off_a_forgotten_session(&self) -> bool { false }
+    /// Whether its native reads an account's own key only when it starts, so a host runs on the
+    /// key it started with until another host takes its place.
+    fn reads_its_key_only_at_start(&self) -> bool { false }
 }
 
 /// Every provider the root wired, by the provider it is.

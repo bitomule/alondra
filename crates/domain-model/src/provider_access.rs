@@ -9,6 +9,7 @@
 //! schedule sent on as a probe.
 use super::*;
 use alondra_core::accounts::{AccountId, AccountKey, AccountState, Provider};
+use alondra_core::usage::{WindowKind, WindowReading};
 use alondra_domain::WaitReason as LifecycleWait;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,14 +119,27 @@ pub struct ProviderHeld {
     pub hold: ProviderHold,
     pub card: InteractionId,
     pub account: AccountId,
-    /// When the usage limit resets, in Unix seconds, when Claude said.
+    /// When the usage limit resets, in Unix seconds, when Claude said; of a used-up Antigravity
+    /// pool, also when its latest reading does.
     pub resets_at: Option<u64>,
+    /// The Antigravity pool that covers the task's model, for a usage hold: only its room counts.
+    /// None when no reading names one, so the task waits as the whole account does.
+    pub pool: Option<WindowKind>,
+}
+
+/// What a hold waits for: the API, for every account; a sign-in or a limit, of one account, and of
+/// one pool of its models where they run out apart.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct HoldWait {
+    pub provider: Provider,
+    pub hold: ProviderHold,
+    pub account: Option<AccountId>,
+    pub pool: Option<WindowKind>,
 }
 
 impl ProviderHeld {
-    /// What the hold waits for: the API, for every account; a sign-in or a limit, of its account.
-    pub fn waits_for(&self) -> (Provider, ProviderHold, Option<AccountId>) {
-        (self.provider, self.hold, self.hold.of_account(&self.account))
+    pub fn waits_for(&self) -> HoldWait {
+        HoldWait { provider: self.provider, hold: self.hold, account: self.hold.of_account(&self.account), pool: self.pool.clone() }
     }
 }
 
@@ -191,8 +205,6 @@ impl DomainState {
         self.tasks.get(task).map(Task::account_key).unwrap_or_else(|| AccountKey::native(Provider::Claude))
     }
 
-    /// The open tasks Claude holds, by task id. A task's last pause on a Claude hold names it; its
-    /// lifecycle confirms it still waits on that pause.
     pub fn current_hold_credentials(&self, card: &Interaction) -> bool {
         let Scope::Task { task_id } = &card.scope else { return card.card.cause.is_none() };
         let key = self.task_account_key(task_id);
@@ -207,6 +219,27 @@ impl DomainState {
         card.card.cause.as_ref().is_none_or(|cause| *cause == credential_cause(&key, generation))
     }
 
+    /// The latest reading of the pool a task held by `hold` waits for.
+    fn held_pool(&self, task: &TaskId, hold: ProviderHold) -> Option<&WindowReading> {
+        (hold == ProviderHold::Usage).then(|| self.task_pool(task)).flatten()
+    }
+
+    /// The latest reading of the Antigravity pool that covers the model `task` runs, when its
+    /// account's reading names one.
+    pub fn task_pool(&self, task: &TaskId) -> Option<&WindowReading> {
+        let running = self.tasks.get(task)?;
+        let model = running.selection.as_ref()?.effective.as_ref()?;
+        self.model_pool(&running.account_key(), model)
+    }
+
+    /// The latest reading of the pool of `account` that covers `model`.
+    pub fn model_pool(&self, account: &AccountKey, model: &alondra_core::model_selection::ModelSelection) -> Option<&WindowReading> {
+        self.account_usage.iter().find(|usage| usage.provider == account.provider && usage.account == account.account)?
+            .pool_of(&model.model.model, model.reasoning_effort.as_deref())
+    }
+
+    /// The open tasks Claude holds, by task id. A task's last pause on a Claude hold names it; its
+    /// lifecycle confirms it still waits on that pause.
     pub fn claude_held(&self) -> Vec<ProviderHeld> {
         let mut held = vec![];
         for (task, journal) in &self.lifecycle_journal {
@@ -219,7 +252,11 @@ impl DomainState {
                 lifecycle.cards().iter().any(|(id, reason)| *id == card && *reason == LifecycleWait::Pause)
             });
             if waits && self.interactions.get(card).is_none_or(|card| self.current_hold_credentials(card)) {
-                held.push(ProviderHeld { provider: self.task_account_key(task).provider, task: task.clone(), hold, card: card.clone(), account: self.task_account(task), resets_at: self.usage_resets_at(card) });
+                let pool = self.held_pool(task, hold);
+                let spent_until = pool.filter(|pool| pool.exhausted || pool.used == alondra_core::usage::Share::FULL)
+                    .and_then(|pool| u64::try_from(pool.resets_at?).ok()).map(|at| at.div_ceil(1000));
+                held.push(ProviderHeld { provider: self.task_account_key(task).provider, task: task.clone(), hold, card: card.clone(), account: self.task_account(task),
+                    resets_at: self.usage_resets_at(card).max(spent_until), pool: pool.map(|pool| pool.kind.clone()) });
             }
         }
         held
@@ -237,30 +274,27 @@ impl DomainState {
             .collect()
     }
 
-    /// What a hold's card waits for: its hold, and the account of its task unless it waits for the API.
-    pub fn claude_card_waits_for(&self, card: &Interaction) -> Option<(ProviderHold, Option<AccountId>)> {
+    /// What a hold's card waits for.
+    pub fn provider_card_waits_for(&self, card: &Interaction) -> Option<HoldWait> {
         let hold = ProviderHold::of(card)?;
         if !self.current_hold_credentials(card) { return None; }
-        let account = match &card.scope {
-            Scope::Task { task_id } => self.task_account(task_id),
-            _ => AccountId::default_account(),
+        let Scope::Task { task_id } = &card.scope else {
+            return Some(HoldWait { provider: Provider::Claude, hold, account: hold.of_account(&AccountId::default_account()), pool: None });
         };
-        Some((hold, hold.of_account(&account)))
+        Some(self.hold_waits_for(task_id, hold))
     }
 
-    pub fn provider_card_waits_for(&self, card: &Interaction) -> Option<(Provider, ProviderHold, Option<AccountId>)> {
-        let (hold, account) = self.claude_card_waits_for(card)?;
-        let provider = match &card.scope { Scope::Task { task_id } => self.task_account_key(task_id).provider, _ => Provider::Claude };
-        Some((provider,hold,account))
+    fn hold_waits_for(&self, task: &TaskId, hold: ProviderHold) -> HoldWait {
+        HoldWait { provider: self.task_account_key(task).provider, hold, account: hold.of_account(&self.task_account(task)), pool: self.held_pool(task, hold).map(|pool| pool.kind.clone()) }
     }
 
     /// The holds a probe runs for now: a task sent on from one whose next turn has not ended.
-    pub fn probing(&self) -> BTreeSet<(Provider, ProviderHold, Option<AccountId>)> {
+    pub fn probing(&self) -> BTreeSet<HoldWait> {
         self.lifecycle_journal
             .iter()
             .filter(|(task, _)| self.tasks.get(*task).is_some_and(|t| !t.over()))
             .filter_map(|(task, journal)| match last_hold(journal, &self.interactions) {
-                Some((card, false, false)) if self.interactions.get(card).is_none_or(|card| self.current_hold_credentials(card)) => self.claude_hold(card).map(|hold| (self.task_account_key(task).provider, hold, hold.of_account(&self.task_account(task)))),
+                Some((card, false, false)) if self.interactions.get(card).is_none_or(|card| self.current_hold_credentials(card)) => self.claude_hold(card).map(|hold| self.hold_waits_for(task, hold)),
                 _ => None,
             })
             .collect()
@@ -272,7 +306,7 @@ impl DomainState {
     /// of sight.
     pub fn shown_claude_cards(&self) -> BTreeSet<InteractionId> {
         let probing = self.probing();
-        let mut oldest: BTreeMap<(Provider, ProviderHold, Option<AccountId>), &Interaction> = BTreeMap::new();
+        let mut oldest: BTreeMap<HoldWait, &Interaction> = BTreeMap::new();
         for card in self.interactions.values().filter(|i| i.author == Author::System && self.open(i)) {
             let Some(waits_for) = self.provider_card_waits_for(card) else { continue };
             if probing.contains(&waits_for) || matches!(card.system_card, Some(SystemCard::ClaudeOutage { quiet: true, .. })) {
@@ -337,7 +371,7 @@ impl DomainState {
         let key = self.task_account_key(task);
         let account = key.account.clone();
         let announce = hold == ProviderHold::SignedOut
-            && !self.claude_held().iter().any(|held| held.waits_for() == (key.provider, hold, Some(account.clone())));
+            && !self.claude_held().iter().any(|held| (held.provider, held.hold, &held.account) == (key.provider, hold, &account));
         if hold == ProviderHold::SignedOut {
             self.account_signed_out(&key);
         }
@@ -358,17 +392,23 @@ impl DomainState {
     /// The model answered an SDK task on `account`: the tasks its account's sign-in or limit held
     /// and those the API held go on, each card withdrawn. Tasks held by another account's sign-in
     /// or limit wait on: this answer says nothing of it. An account Alondra saw signed out is
-    /// signed in again, with its credential's next generation.
+    /// signed in again, with its credential's next generation. Where models run out by pools, an
+    /// answer frees of the limit only the tasks of the pool it came from, and those of none.
     pub fn claude_answered(&mut self, source: &TaskId, account: &AccountKey, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
+        let answered = self.task_pool(source).map(|pool| pool.kind.clone());
         for held in self.claude_held() {
+            if held.task != *source && held.pool.is_some() && held.pool != answered { continue; }
             if account.provider == Provider::Codex && held.task != *source { continue; }
             if held.provider == account.provider && (held.hold == ProviderHold::Outage || held.account == account.account) {
                 self.withdraw_hold(&held.card);
                 self.resume_held(&held, None, lifecycles)?;
             }
         }
+        self.trust_key_again(account);
         if let Some(status) = self.accounts.iter_mut().find(|status| status.provider == account.provider && status.id == account.account && status.state == AccountState::SignedOut) {
             status.state = AccountState::SignedIn;
+            // A key Alondra keeps is still the credential the node started with.
+            if status.antigravity.as_ref().is_some_and(|antigravity| antigravity.key_set) { return Ok(()); }
             status.sign_ins += 1;
             self.model_catalogs.retain(|catalog| catalog.account != *account);
         }
@@ -406,7 +446,30 @@ impl DomainState {
     pub fn account_signed_out(&mut self, account: &AccountKey) {
         if let Some(status) = self.accounts.iter_mut().find(|status| status.provider == account.provider && status.id == account.account && status.state != AccountState::Disabled) {
             status.state = AccountState::SignedOut;
+            if let Some(antigravity) = status.antigravity.as_mut() { antigravity.key_refused = antigravity.key_set; }
         }
+    }
+
+    /// The key `account` keeps is no longer one Google refused: the user says it works, or it did.
+    pub fn trust_key_again(&mut self, account: &AccountKey) {
+        if let Some(antigravity) = self.accounts.iter_mut().find(|status| status.provider == account.provider && status.id == account.account).and_then(|status| status.antigravity.as_mut()) {
+            antigravity.key_refused = false;
+        }
+    }
+
+    /// The tasks `account` holds, whose cards name its credential of `prior_generation`, wait from
+    /// now on for the credential it has: a key the user saved is what they waited for.
+    pub fn retie_holds(&mut self, account: &AccountKey, prior_generation: u64) {
+        let generation = self.accounts.iter().find(|status| status.provider == account.provider && status.id == account.account).map_or(1, |status| status.sign_ins + 1);
+        let (prior, now) = (credential_cause(account, prior_generation), credential_cause(account, generation));
+        let revision = self.revision + 1;
+        self.interactions.update_where(
+            |_, card| card.author == Author::System && ProviderHold::of(card).is_some() && card.card.cause.as_ref() == Some(&prior),
+            |_, card| {
+                card.card.cause = Some(now.clone());
+                card.revision = revision;
+            },
+        );
     }
 
 
@@ -486,6 +549,8 @@ pub struct WaitingTask {
     pub pinned_model: Option<alondra_core::model_selection::ModelKey>,
     /// The user turned on moving a node to another account when its own runs out.
     pub moving_on: bool,
+    /// The model it runs: an account whose pool for it ran out does not take it.
+    pub model: Option<alondra_core::model_selection::ModelSelection>,
 }
 
 /// Whether waiting for the reset keeps the task's prompt cache: it outlives the wait only when both
@@ -506,9 +571,10 @@ pub fn account_to_go_on(state: &DomainState, policy: alondra_core::accounts::Pol
     let offers = |account: &AccountId| task.pinned_model.as_ref().is_none_or(|model| state.model_catalogs.iter()
         .find(|catalog| catalog.account == AccountKey::new(provider, account.clone()))
         .is_some_and(|catalog| catalog.models.iter().any(|offered| offered.model == model.model)));
+    let spent = |account: &AccountId| task.model.as_ref().and_then(|model| state.model_pool(&AccountKey::new(provider, account.clone()), model)).is_some_and(|pool| pool.spent(now));
     let others: Vec<_> = state.accounts.iter()
         .filter(|account| account.provider == provider && account.id != task.account.account)
-        .filter(|account| offers(&account.id) && shares_conversations(&account.id))
+        .filter(|account| offers(&account.id) && shares_conversations(&account.id) && !spent(&account.id))
         .cloned().collect();
     if others.is_empty() {
         return None;
@@ -520,7 +586,7 @@ pub fn account_to_go_on(state: &DomainState, policy: alondra_core::accounts::Pol
 /// the window it ran out of comes back.
 pub fn held_resets_at(state: &DomainState, held: &ProviderHeld, now: Millis) -> Option<Millis> {
     held.resets_at.and_then(|seconds| Millis::try_from(seconds).ok()?.checked_mul(1000)).filter(|at| *at > now)
-        .or_else(|| limit_resets_at(state, &AccountKey::new(held.provider, held.account.clone()), now))
+        .or_else(|| if held.pool.is_some() { None } else { limit_resets_at(state, &AccountKey::new(held.provider, held.account.clone()), now) })
 }
 
 /// When the usage limit `account` ran out of comes back, as its meter says.
@@ -529,6 +595,15 @@ pub fn limit_resets_at(state: &DomainState, account: &AccountKey, now: Millis) -
 }
 
 impl DomainState {
+    /// When the limit that keeps `task` from going on comes back: its model's pool, where models
+    /// run out by pools, else its account's.
+    pub fn task_limit_resets_at(&self, task: &TaskId, now: Millis) -> Option<Millis> {
+        match self.task_pool(task) {
+            Some(pool) => pool.resets_at.filter(|reset| pool.spent(now) && *reset > now),
+            None => limit_resets_at(self, &self.task_account_key(task), now),
+        }
+    }
+
     /// `task` as the choice of another account sees it, waiting on its account's limit until
     /// `resets_at`, with its prompt cache gone at `cache_expires_at`, and whether the user turned on
     /// moving a node to another account (`moving_on`, from `options.toml`).
@@ -542,6 +617,7 @@ impl DomainState {
             pinned_account: selection.is_some_and(|selection| selection.account_pinned),
             pinned_model: selection.filter(|selection| !selection.allow_model_substitution).and_then(|selection| selection.requested.clone()),
             moving_on,
+            model: selection.and_then(|selection| selection.effective.clone()),
         })
     }
 }
