@@ -96,7 +96,7 @@ fn programs_after(outcome: &Waited, bring: impl FnOnce(), say: &mut dyn FnMut(St
 const PROGRAMS_WAIT: Duration = Duration::from_secs(200);
 
 fn bring_programs(check: bool) {
-    let client = Client::new(PROGRAMS_WAIT);
+    let client = Client::for_user(PROGRAMS_WAIT);
     programs::Daemon { ask: |action: serde_json::Value| client.post("/programs", &action).ok(), pause: std::thread::sleep }
         .bring(check, crate::i18n::lang(), &mut |line| println!("{line}"));
 }
