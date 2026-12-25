@@ -1644,6 +1644,31 @@ truth = ["sqlite:task_native_retries"]
 - **Concurrency**: only system commands change it (`RecordNativeCut`, `RetryNativeTurns`), each through the domain's single command path.
 - **Time**: `CUT_WINDOW`, `FIRST_WAIT` and `LONGEST_WAIT` decide state, through times the commands carry; the domain reads no clock.
 
+### M-LIFE-25 · Alondra's tools in an Antigravity node (`NodeTools`)
+
+```toml state-machine
+id = "M-LIFE-25"
+code = ["crates/domain-model/src/node_tools.rs::NodeTools", "crates/domain-model/src/node_tools.rs::ToolsState", "crates/domain-model/src/node_tools.rs::hold_on_blocked_tools", "crates/domain-model/src/node_tools.rs::record_tools_started", "crates/domain-model/src/node_tools.rs::try_tools_again"]
+truth = ["sqlite:task_node_tools"]
+states = "crates/domain-model/src/node_tools.rs::ToolsState"
+variants = ["Awaited", "Started", "StartAgain"]
+```
+
+- **Kind**: explicit, per task, beside its lifecycle (M-LIFE-1). `Task::node_tools` holds the execution's `generation` and its state; `None` for a task of another provider and for one whose host an earlier Alondra started, whose turns tell nothing of its tools.
+- **Moves**:
+
+| From | Event [guard] | To |
+|---|---|---|
+| any | a new host starts for an execution on Antigravity (`await_tools`) | Awaited, with its generation |
+| Awaited, StartAgain | Alondra's MCP server says it started: `RecordToolsStarted` [same generation] | Started; the account its absence closed takes nodes again, and the card, when it is open, leaves and the task goes on |
+| Awaited | a turn ends as usual [no pause already holds the task] (`hold_on_blocked_tools`) | Awaited: the task holds on `SystemCard::ToolsBlocked` and its account becomes `PolicyRefused` (M-PROV-12) |
+| Awaited | «Try again» on that card (`try_tools_again`) | StartAgain: the next input goes to a new host in the same session |
+
+- **No state without a way out**: the card offers «Try again» and a move to each account that can take the task, and a notice that comes late takes it away; the account also takes nodes again when it is turned off and on or its access changes. An interrupted or failed turn holds nothing.
+- **Persistence and restart**: the table `task_node_tools` (task id, JSON), written with the task (`store-sqlite/src/provider_accounts.rs`), so a host adopted after a restart keeps the notice its agent gave.
+- **Concurrency**: only system commands and the answer to the card change it; a notice of another generation is refused.
+- **Time**: none; no timer decides anything.
+
 ### M-STORE-15 · Saved tool outputs of ended tasks (`task_context_items`)
 
 ```toml state-machine
@@ -7668,10 +7693,10 @@ variants = ["Unchecked", "SignedIn", "SignedOut", "Unavailable", "Disabled", "Po
 
 - **Kind**: derived, snapshot. **Defined in**: `crates/core/src/accounts.rs::changed` (`AccountState`: `Unchecked | SignedIn | SignedOut | Unavailable | Disabled | PolicyRefused`), `changed` (`AccountsConfig::changed`); produced in `crates/daemon-engine/src/accounts.rs::observe` (Claude), `check_current` (`check_current`, Codex) and `probe_current_codex`.
 - **Source of truth**: `options.toml` (`enabled`, order, policy) plus the native probe. The domain stores the snapshot (`RecordAccounts`) and each probe replaces it whole.
-- **Transitions**: `PolicyRefused` is entered only by `RecordAccountPolicyRefused` (a provider refusing the account's native policy before any work) from `SignedIn`/`Unchecked`; `record_accounts` (`claude_access.rs`) keeps it while a probe reports `SignedIn`/`Unchecked` with the same identity and billing, and any other fact (another identity or billing, signed out, unavailable, turned off then on again) closes it; no timer does. Otherwise any state to any other on each probe; `Disabled` if `enabled=false`; `Unavailable` if the probe fails (`refused_alone`, `record_accounts`); `Unchecked` at startup or on re-enable (`claude_access.rs`).
+- **Transitions**: `PolicyRefused` is entered by `RecordAccountPolicyRefused` (a provider refusing the account's native policy before any work) and by an Antigravity turn that ended without Alondra's tools (`AntigravityStatus::tools_blocked`, M-LIFE-25), from `SignedIn`/`Unchecked`; `SignedOut` is also entered when Google refuses an Antigravity account's own key during a turn (`AntigravityStatus::key_refused`), and no probe leaves it: only another key, the user's «I signed in» or a turn the model answers does; `record_accounts` (`claude_access.rs`) keeps it while a probe reports `SignedIn`/`Unchecked` with the same identity and billing, and any other fact (another identity or billing, signed out, unavailable, turned off then on again) closes it; no timer does. Otherwise any state to any other on each probe; `Disabled` if `enabled=false`; `Unavailable` if the probe fails (`refused_alone`, `record_accounts`); `Unchecked` at startup or on re-enable (`claude_access.rs`).
 - **Concurrency (fence)**: the probe commit compares `accounts`, configuration versions and `options.toml` with the snapshot taken before (`commit_probe`, `hold_on_claude`); if they changed, `stale_probe` and it is repeated. It does not include usage (`account_usage`), on purpose: readings are ordered by measurement time in `record` (F-PROV-1, fixed).
 - **Selection over these states** (`select_for_node_with_tools`, `crates/daemon-engine/src/accounts.rs`): the distribution counts a `SignedOut` account that keeps its work (`keeps_work_signed_out`, `crates/core/src/usage.rs`: subscription billing and a last usage reading with neither the session nor the week used up; never measured or used up, it holds nothing). When the account the distribution chooses, or the preferred one (the account of the task's conversation, or of the orchestrator's), is `SignedOut`, the choice refuses with `account_signed_out` and the work waits on it, with no card and no move to another account or provider. When the chosen account was signed in again (`sign_ins > 0`) and its model catalog is not read yet (`record_accounts` clears it on that transition), the choice refuses with `account_check_in_progress` and nudges the account check, which reads accounts and catalogs together; the work starts there once the catalog is recorded. Both codes are waits in admission, auto launch and a change of role (`WAITS_FOR_ACCOUNT`), and an orchestrator tool refused with `account_signed_out` is settled with no effect (`TOOL_REFUSALS`); no timer ends them, the next probe or Claude answer does.
-- **Missing**: no native error of a node (401, "login expired") changes the state; that is the scope of the expired provider login work.
+- **Missing**: outside Antigravity, no native error of a node (401, "login expired") changes the state; that is the scope of the expired provider login work.
 
 ### M-PROV-13 · Usage and limit of each account
 

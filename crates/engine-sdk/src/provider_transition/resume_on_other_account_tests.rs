@@ -87,7 +87,7 @@ const DAY: alondra_core::Millis = 24 * 60 * 60 * 1000;
 /// The weekly reading of `account`: `used` of its week, out of it until `resets_at` when full.
 fn usage(world: &World, account: AccountId, used: f64, resets_at: Option<alondra_core::Millis>) {
     use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
-    let window = WindowReading { kind: WindowKind::Weekly, used: Share::of(used), resets_at, exhausted: used >= 1.0 };
+    let window = WindowReading { kind: WindowKind::Weekly, used: Share::of(used), resets_at, exhausted: used >= 1.0, models: vec![] };
     let now = alondra_core::now_millis();
     run(&world.domain, &Actor::System, &format!("usage-{account}-{used}-{now}"), Command::RecordAccountUsage { provider: Provider::Claude, account,
         reading: UsageReading { plan: None, complete: false, windows: vec![window] }, at: now, day: alondra_daemon_engine_model::local_day(now) }).unwrap();

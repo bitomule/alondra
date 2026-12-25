@@ -45,10 +45,14 @@ pub(crate) fn record_account_credential(domain: &mut DomainState, actor: &Actor,
         return fail("invalid_input", "This account signs in with Google and keeps no key");
     };
     antigravity.key_set = set;
+    antigravity.key_refused = false;
+    antigravity.tools_blocked = false;
+    let prior_generation = status.sign_ins + 1;
     status.sign_ins += 1;
     if status.state != AccountState::Disabled { status.state = AccountState::Unchecked; }
     domain.model_catalogs.retain(|catalog| catalog.account != *account);
     domain.account_usage.retain(|usage| !(usage.provider == account.provider && usage.account == account.account));
+    domain.retie_holds(account, prior_generation);
     Ok(())
 }
 /// Makes `change` in the recorded accounts, as the next check will see it.
@@ -63,7 +67,8 @@ pub(crate) fn change_accounts(domain: &mut DomainState, provider: Provider, chan
         AccountChange::Connect | AccountChange::Add { .. } => {}
         AccountChange::Enable { account } => {
             if let Some(at) = at(domain, account) {
-                domain.accounts[at].state = AccountState::Unchecked;
+                let key_refused = domain.accounts[at].antigravity.as_ref().is_some_and(|antigravity| antigravity.key_refused);
+                domain.accounts[at].state = if key_refused { AccountState::SignedOut } else { AccountState::Unchecked };
             }
         }
         AccountChange::Disable { account } => {
@@ -71,6 +76,7 @@ pub(crate) fn change_accounts(domain: &mut DomainState, provider: Provider, chan
                 let status = &mut domain.accounts[at];
                 status.state = AccountState::Disabled;
                 status.email = None;
+                if let Some(antigravity) = status.antigravity.as_mut() { antigravity.tools_blocked = false; }
             }
         }
         AccountChange::Remove { account } => {

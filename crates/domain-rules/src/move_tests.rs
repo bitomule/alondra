@@ -429,7 +429,7 @@ fn a_task_whose_account_used_up_its_session_is_out_of_quota_while_its_turn_still
     let t = TaskId::from("t");
     assert!(!s.out_of_quota(&t, 1_000), "no reading, no limit");
     let session = |used| alondra_core::usage::UsageReading { windows: vec![alondra_core::usage::WindowReading {
-        kind: alondra_core::usage::WindowKind::Session, used, resets_at: Some(5_000), exhausted: false }], plan: None, complete: false };
+        kind: alondra_core::usage::WindowKind::Session, used, resets_at: Some(5_000), exhausted: false, models: vec![] }], plan: None, complete: false };
     must(&mut s, Actor::System, Command::RecordAccountUsage { provider: Provider::Codex, account: AccountId::default_account(), reading: session(alondra_core::usage::Share::of(0.98)), at: 800, day: "2026-11-19".into() });
     assert!(!s.out_of_quota(&t, 1_000), "a session not yet used up leaves the task where it is");
     must(&mut s, Actor::System, Command::RecordAccountUsage { provider: Provider::Codex, account: AccountId::default_account(), reading: session(alondra_core::usage::Share::FULL), at: 900, day: "2026-11-19".into() });

@@ -56,7 +56,7 @@ impl ProbeReport {
         let (Some(limits), Some(allowed)) = (&self.rate_limits, self.ordinary_usage_allowed()) else { return Ok(None) };
         let mut reading = parse_rate_limits(limits, self.plan.clone())?;
         if !allowed {
-            reading.windows.push(WindowReading { kind: WindowKind::Other(NATIVE_LIMIT_MARKER.into()), used: Share::NONE, resets_at: None, exhausted: true });
+            reading.windows.push(WindowReading { kind: WindowKind::Other(NATIVE_LIMIT_MARKER.into()), used: Share::NONE, resets_at: None, exhausted: true, models: vec![] });
             reading.check()?;
         }
         Ok((!reading.windows.is_empty()).then_some(reading))
@@ -83,7 +83,7 @@ pub fn parse_rate_limits(value: &Value, plan: Option<String>) -> Result<UsageRea
             let duration = window["windowDurationMins"].as_u64().map_or_else(|| "unknown".into(), |minutes| minutes.to_string());
             let kind = WindowKind::Other(format!("codex:{scope}:{dimension}:{duration}"));
             windows.push(WindowReading { kind, used: Share::of(percent / 100.0),
-                resets_at: window["resetsAt"].as_i64().and_then(|seconds| seconds.checked_mul(1000)), exhausted: percent >= 100.0 });
+                resets_at: window["resetsAt"].as_i64().and_then(|seconds| seconds.checked_mul(1000)), exhausted: percent >= 100.0, models: vec![] });
         }
         Ok(())
     };

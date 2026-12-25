@@ -24,7 +24,7 @@ pub fn domain() -> (Arc<dyn Runtime>, crate::test_support::Directory) {
 /// The default account's windows as a node's events report them: `(kind, share used, reset)`.
 pub fn measure(domain: &dyn Runtime, windows: &[(WindowKind, f64, Millis)]) {
     let reading = UsageReading {
-        windows: windows.iter().map(|(kind, used, resets_at)| WindowReading { kind: kind.clone(), used: Share::of(*used), resets_at: Some(*resets_at), exhausted: false }).collect(),
+        windows: windows.iter().map(|(kind, used, resets_at)| WindowReading { kind: kind.clone(), used: Share::of(*used), resets_at: Some(*resets_at), exhausted: false, models: vec![] }).collect(),
         plan: None, complete: false,
     };
     alondra_daemon_engine::usage_probe::record(domain, &alondra_core::accounts::AccountId::default_account(), reading, now_millis());

@@ -697,13 +697,33 @@ pub struct AntigravityStatus {
     /// Why the last check could not tell whether the account is signed in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<crate::antigravity_account::Unavailable>,
+    /// Google refused the key the account keeps. agy accepts any key, so no check lifts it: only
+    /// another key, the user's «I signed in» or a turn the model answers does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub key_refused: bool,
+    /// A node's agy did not start Alondra's tools, so the account takes no nodes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tools_blocked: bool,
 }
 
 impl AntigravityStatus {
     /// What screens show of an account reaching Google with `settings`, with whether its folder
     /// keeps a key.
     pub fn of(settings: &crate::antigravity_account::Settings, key_set: bool) -> Self {
-        AntigravityStatus { access: settings.access, project: settings.project.clone(), location: settings.location.clone(), key_set: key_set && settings.access.takes_key(), unavailable: None }
+        AntigravityStatus { access: settings.access, project: settings.project.clone(), location: settings.location.clone(), key_set: key_set && settings.access.takes_key(), unavailable: None, key_refused: false, tools_blocked: false }
+    }
+
+    /// Whether the account reaches Google as `other` does.
+    pub fn same_access(&self, other: &Self) -> bool {
+        self.access == other.access && self.project == other.project && self.location == other.location
+    }
+
+    /// This status, read again, with what only a node could find out about the account in `prior`.
+    pub fn keep_refusals(&mut self, prior: &Self) {
+        if self.same_access(prior) {
+            self.key_refused = prior.key_refused && self.key_set;
+            self.tools_blocked = prior.tools_blocked;
+        }
     }
 }
 

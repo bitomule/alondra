@@ -191,10 +191,10 @@ fn another_providers_capacity_does_not_admit_a_usage_paused_node() {
     run(&domain, Actor::System, Command::RecordAccounts { accounts: vec![status(Provider::Claude), status(Provider::Codex)], reserve: alondra_core::usage::default_reserve() });
     let record = |provider, windows| alondra_daemon_engine::usage_probe::record_for_provider(&*domain, &AccountKey::new(provider, AccountId::default_account()),
         UsageReading { windows, plan: None, complete: true }, 1_000);
-    record(Provider::Claude, vec![WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: Some(9_000), exhausted: true }]);
+    record(Provider::Claude, vec![WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: Some(9_000), exhausted: true, models: vec![] }]);
     record(Provider::Codex, vec![
-        WindowReading { kind: WindowKind::Other("codex:account:primary:300".into()), used: Share::of(0.2), resets_at: Some(9_000), exhausted: false },
-        WindowReading { kind: WindowKind::Other("codex:account:secondary:10080".into()), used: Share::of(0.2), resets_at: Some(9_000), exhausted: false },
+        WindowReading { kind: WindowKind::Other("codex:account:primary:300".into()), used: Share::of(0.2), resets_at: Some(9_000), exhausted: false, models: vec![] },
+        WindowReading { kind: WindowKind::Other("codex:account:secondary:10080".into()), used: Share::of(0.2), resets_at: Some(9_000), exhausted: false, models: vec![] },
     ]);
     domain.live().usage_pause.resume(2_000);
     assert!(domain.admission().hold_back(&*domain, "agent-t1", Reason::Usage, 2_000));

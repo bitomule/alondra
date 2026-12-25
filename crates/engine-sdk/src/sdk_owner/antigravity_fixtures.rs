@@ -28,8 +28,44 @@ pub fn configured_behaving(slice: &Slice, account: &AccountId, access: Access, s
     std::fs::set_permissions(&native, std::fs::Permissions::from_mode(0o700)).unwrap();
     let mut environment = BTreeMap::from([("ALONDRA_FAKE_AGY_RECORD".to_owned(), record.display().to_string()), ("ALONDRA_FAKE_AGY_SCRIPT".to_owned(), script.to_string())]);
     environment.extend(behaviour.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())));
+    if environment.contains_key("ALONDRA_FAKE_AGY_MCP") { std::fs::write(record.join(MCP_STARTS), "").unwrap(); }
     configured_with(slice, account, access, KEY, native, environment);
     record
+}
+
+/// Where the fake agy records the MCP servers it starts, in a test that says whether it does.
+const MCP_STARTS: &str = "mcp.jsonl";
+
+/// Gives the daemon the notice Alondra's MCP server gives as agy starts it, which no server runs to
+/// give here: for every agy, or for those the fake recorded starting it in a test that sets
+/// `ALONDRA_FAKE_AGY_MCP`.
+pub fn hear_tools(domain: &DomainRuntime, record: &Path) {
+    let starts = recorded(record, "starts.jsonl").len();
+    let started = !record.join(MCP_STARTS).exists() || recorded(record, MCP_STARTS).last().is_some_and(|server| server["start"] == starts);
+    if started && domain.state().unwrap().awaits_tools(&TASK.into()) { tools_started(domain); }
+}
+
+/// Alondra's MCP server of the task's agy tells the daemon it started.
+pub fn tools_started(domain: &DomainRuntime) {
+    let state = domain.state().unwrap();
+    let generation = state.tasks[&TaskId::from(TASK)].node_tools.expect("the task waits to hear of its tools").generation;
+    domain.execute_fixture(&system(), envelope(&state, &format!("tools-started-{}", state.revision), Command::RecordToolsStarted { task_id: TASK.into(), generation })).unwrap();
+}
+
+/// Hands `driver` its next input and waits until the agy that takes it recorded that it started
+/// Alondra's tools, before anything it says is read; the daemon then hears of it.
+pub fn until_tools_start(slice: &Slice, driver: &mut Driver, record: &Path) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let before = recorded(record, MCP_STARTS).len();
+    let mut handed = false;
+    while recorded(record, MCP_STARTS).len() == before {
+        stuck_after(deadline, slice, record);
+        if driver.pending_permits() > 0 { driver.step(&|| false).unwrap(); handed = true; }
+        else if handed { std::thread::sleep(std::time::Duration::from_millis(20)); }
+        else { driver.step(&|| true).unwrap(); }
+    }
+    hear_tools(&slice.domain, record);
+    assert!(!slice.domain.state().unwrap().awaits_tools(&TASK.into()), "the daemon heard of the tools");
 }
 
 /// A node of `account` whose host starts `native` as its agy, with `environment` besides the
@@ -96,6 +132,7 @@ pub fn launch(slice: &Slice, account: &AccountId) -> Driver {
         options, model: None, account: account.clone(),
     }).unwrap();
     driver.replaced_with(slice.plugin.clone());
+    hear_tools(&slice.domain, &slice._home.join("agy-record"));
     driver
 }
 
@@ -128,6 +165,7 @@ pub fn drive_until(slice: &Slice, driver: &mut Driver, record: &Path, mut done: 
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while !done(slice, driver) {
         stuck_after(deadline, slice, record);
+        hear_tools(&slice.domain, record);
         if driver.pending_permits() > 0 { driver.step(&|| false).unwrap(); } else { driver.step(&|| true).unwrap(); }
     }
 }

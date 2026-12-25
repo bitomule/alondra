@@ -160,7 +160,7 @@ async fn a_run_that_hits_the_limit_before_working_pauses_everything_and_is_retri
         "the orchestrator's account ran out until the reset: {usage:?}");
 
     usage_probe::record(&**domain, &alondra_core::accounts::AccountId::default_account(), alondra_core::usage::UsageReading {
-        windows: vec![alondra_core::usage::WindowReading { kind: alondra_core::usage::WindowKind::Session, used: alondra_core::usage::Share::of(0.1), resets_at: None, exhausted: false }],
+        windows: vec![alondra_core::usage::WindowReading { kind: alondra_core::usage::WindowKind::Session, used: alondra_core::usage::Share::of(0.1), resets_at: None, exhausted: false, models: vec![] }],
         plan: None, complete: true,
     }, alondra_core::now_millis());
     domain.live().usage_pause.resume(alondra_core::now_millis());

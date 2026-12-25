@@ -113,7 +113,7 @@ pub(crate) fn reading(report: ProbeReport) -> Result<UsageReading, String> {
             },
             used: Share::of(window.used),
             resets_at: window.resets_at.filter(|at| at.is_finite() && *at > 0.0).map(|at| at as Millis),
-            exhausted: false,
+            exhausted: false, models: vec![]
         })
         .collect();
     let reading = UsageReading { windows, plan: report.plan.map(|plan| plan.trim().to_owned()).filter(|plan| !plan.is_empty()), complete: true };
@@ -234,7 +234,7 @@ pub(crate) fn hold(domain: &dyn Runtime, now: Millis) {
 /// readings say it ran out, so no new work starts on it, and the next probe measures the rest.
 pub fn record_limit(domain: &dyn Runtime, account: &AccountId, until: Option<Millis>, now: Millis) {
     let until = until.or_else(|| domain.live().measured.reset_after_limit(account, now)).filter(|until| *until > now);
-    let window = WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: until, exhausted: true };
+    let window = WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: until, exhausted: true, models: vec![] };
     record(domain, account, UsageReading { windows: vec![window], plan: None, complete: false }, now);
     follow(domain, now);
 }

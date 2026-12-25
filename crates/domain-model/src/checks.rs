@@ -1484,7 +1484,7 @@ impl DomainState {
             t.pending_selection = None;
         }
         let closing_cards: Vec<InteractionId> = self.interactions.values().filter(|i| {
-            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable | SystemCard::NewSessionCancelled | SystemCard::LaunchRefusedAnew { .. } | SystemCard::HandoffDoubt))
+            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable | SystemCard::NewSessionCancelled | SystemCard::LaunchRefusedAnew { .. } | SystemCard::ToolsBlocked | SystemCard::HandoffDoubt))
                 && i.scope == (Scope::Task { task_id: task_id.clone() })
                 && !i.withdrawn && matches!(&i.payload, InteractionPayload::Question { answer: None, .. })
         }).map(|i| i.id.clone()).collect();
@@ -1862,6 +1862,7 @@ impl DomainState {
             | Command::StartMcpSignIn { task_id, .. }
             | Command::ClearMcpSignIn { task_id, .. }
             | Command::RecordMcpServers { task_id, .. }
+            | Command::RecordToolsStarted { task_id, .. }
             | Command::RecordMcpSignIn { task_id, .. }
             | Command::CompleteMcpSignIn { task_id, .. }
             | Command::WaitForMcp { task_id, .. }

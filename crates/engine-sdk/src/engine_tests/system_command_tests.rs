@@ -47,7 +47,7 @@ fn a_system_command_that_loses_the_race_to_another_commit_is_still_applied() {
     super::wired();
     with_an_ended_task(|runtime| {
         let reading = UsageReading {
-            windows: vec![WindowReading { kind: WindowKind::Weekly, used: Share::of(0.3), resets_at: None, exhausted: false }],
+            windows: vec![WindowReading { kind: WindowKind::Weekly, used: Share::of(0.3), resets_at: None, exhausted: false, models: vec![] }],
             plan: Some("max".into()),
             complete: false,
         };
