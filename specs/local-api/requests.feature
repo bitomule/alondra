@@ -46,3 +46,17 @@ Feature: Which requests the local API answers
       | device                     |
       | no device                  |
       | a device that is not paired |
+
+  @id:signed-by-its-device @unit
+  Scenario Outline: A request of a paired device is answered only when its signature is valid
+    Given a paired device "iPhone"
+    When a forwarded request names "iPhone" and is <signed>
+    Then the answer is <status>
+
+    Examples:
+      | signed                                              | status |
+      | signed by "iPhone" now                              | 200    |
+      | signed with another key                             | 401    |
+      | signed by "iPhone" for another body                 | 401    |
+      | signed by "iPhone" and already answered once        | 401    |
+      | signed by "iPhone" ten minutes ago                  | 401    |
