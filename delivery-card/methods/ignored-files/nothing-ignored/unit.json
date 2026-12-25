@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "690e349d08bbbe01d44866df060d2fce",
+      "fingerprint": "17071f7c9a6c6110122405454ca2fbd9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -25,6 +25,11 @@
           "role": "implementation",
           "id": "apple/Testing/Fixtures/SpecSheetFixtures.swift",
           "digest": "49f09b1c512e5f3509738c509d78b7b5"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/MacSnapshots/Tests/MacCardTests.swift",
+          "digest": "2b392d4591216e7b58f510f6ec5e2ff0"
         },
         {
           "role": "implementation",
@@ -77,6 +82,11 @@
           "digest": "17c59cc93522989538ecc93034723f23"
         }
       ]
+    },
+    {
+      "fingerprint": "690e349d08bbbe01d44866df060d2fce",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "840206e243ca9c813342963c647c56ba",
@@ -385,11 +395,6 @@
     },
     {
       "fingerprint": "6719977a1d57734641330fce36cd0c90",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2aa9760c9e80d79316963f3d6b3c594c",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "27acd3e981ff4c457803d53804cfdd28",
+      "fingerprint": "991f0a973091b523ed0a280f15f12e00",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "8a3d1493a7fdf48cf8c5ed9f908d8fe7"
+          "digest": "15ccdaa979832d0cee1dac034dfcf649"
         },
         {
           "role": "implementation",
@@ -34,17 +34,12 @@
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "41f61f38761a84beddaf83e8fbda9cdd"
+          "digest": "f9e49087a6b063944227248a4ec37679"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/tests/fakes/programs.py",
           "digest": "0afdfcd9a3fdc98bd7db1d8cace6a3c0"
-        },
-        {
-          "role": "implementation",
-          "id": "docs/building-from-source.md#Building Alondra from source",
-          "digest": "13798fc054cf9f21acbf2eb2003af54a"
         },
         {
           "role": "implementation",
@@ -74,9 +69,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_local_release.py",
-          "digest": "a91b6d0c22d39451b6843b13e1432321"
+          "digest": "2cc3746bbb8329c84a4639e2e3a8b716"
         }
       ]
+    },
+    {
+      "fingerprint": "27acd3e981ff4c457803d53804cfdd28",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0dccc9a65448f28fc9f8ab34bb580ddb",
