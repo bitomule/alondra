@@ -147,10 +147,15 @@ fn refused_anew(accounts: Vec<AccountStatus>) -> (DomainState, String) {
 /// The headings of the content a card's detail shows, in order.
 fn content_headings(view: &impl serde::Serialize) -> Vec<String> {
     let view = serde_json::to_value(view).unwrap();
-    view["sections"].as_array().unwrap().iter().filter(|section| section["id"] == "content")
-        .flat_map(|section| section["items"].as_array().cloned().unwrap_or_default())
-        .filter_map(|item| item["text"].as_str().map(str::to_owned))
-        .flat_map(|text| text.lines().filter_map(|line| line.strip_prefix("## ").map(str::to_owned)).collect::<Vec<_>>())
+    view["sections"].as_array().unwrap().iter()
+        .flat_map(|section| match section["id"].as_str() {
+            Some("content") => section["items"].as_array().into_iter().flatten()
+                .filter_map(|item| item["text"].as_str())
+                .flat_map(|text| text.lines().filter_map(|line| line.strip_prefix("## ").map(str::to_owned)))
+                .collect(),
+            Some("technical") => section["title"].as_str().map(str::to_owned).into_iter().collect(),
+            _ => vec![],
+        })
         .collect()
 }
 

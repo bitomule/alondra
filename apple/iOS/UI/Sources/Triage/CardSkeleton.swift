@@ -13,7 +13,6 @@ struct CardSkeleton: View {
                 VStack(alignment: .leading, spacing: 14) {
                     header
                     summary
-                    contentRow
                     Spacer(minLength: 0)
                     buttons
                     reply
@@ -49,19 +48,6 @@ struct CardSkeleton: View {
             Text(verbatim: "It stopped here and needs one decision from you")
                 .font(.subheadline).lineLimit(1)
         }
-    }
-
-    private var contentRow: some View {
-        HStack(spacing: 12) {
-            Circle().fill(Palette.hairline).frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: "Command").font(.headline)
-                Text(verbatim: "A short summary of what it holds").font(.subheadline).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background(Palette.cardRaised, in: .rect(cornerRadius: 18, style: .continuous))
     }
 
     private var buttons: some View {

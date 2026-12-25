@@ -56,8 +56,10 @@ struct GlassBarRow<Primary: View, Secondary: View, Accessory: View>: View {
 struct GlassBarLabel: View {
     let title: String
     let systemImage: String?
+    let alignment: Alignment
 
-    init(_ title: String, systemImage: String? = nil) {
+    init(_ title: String, systemImage: String? = nil, alignment: Alignment = .center) {
+        self.alignment = alignment
         self.title = title
         self.systemImage = systemImage
     }
@@ -67,6 +69,6 @@ struct GlassBarLabel: View {
             if let systemImage { Label { Text(MarkdownBlock.line(title)) } icon: { Image(systemName: systemImage) } }
             Text(MarkdownBlock.line(title))
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: alignment)
     }
 }

@@ -12,6 +12,8 @@ public enum Palette {
     public static let sky = dynamic(light: 0x2F6FB0, dark: 0x7FB6F0)
     public static let sage = dynamic(light: 0x3F7D4E, dark: 0x8CCB94)
     public static let rose = dynamic(light: 0xB83A4B, dark: 0xFF8A9A)
+    public static let plum = dynamic(light: 0x8E3A86, dark: 0xE08AD4)
+    public static let plumDeep = dynamic(light: 0x8E3A86, dark: 0xA04F97)
     public static let slate = dynamic(light: 0x6B6F7A, dark: 0xA6ABB8)
     public static let gold = dynamic(light: 0x9A7414, dark: 0xD6B35A)
     public static let violet = dynamic(light: 0x6B4FB5, dark: 0xA58BD6)
@@ -99,6 +101,8 @@ public struct Kind {
     public let label: LocalizedStringKey
     public let symbol: String
     public let tint: Color
+    /// The colour of the main button of the families that have one: Problem, Permission and Done.
+    public let fill: Color?
 
     public init(_ card: AlondraContract.Card) { self.init(card.kind) }
 
@@ -106,17 +110,19 @@ public struct Kind {
         switch kind {
         case .decide: self.init("Decide", "questionmark.bubble", Palette.dawn)
         case .review: self.init("Review", "checkmark.seal", Palette.sage)
-        case .authorize: self.init("Authorize", "lock.shield", Palette.rose)
+        case .authorize: self.init("Authorize", "lock.shield", Palette.plum, fill: Palette.plumDeep)
         case .provide: self.init("Provide", "tray.and.arrow.up", Palette.violet)
         case .test: self.init("Test", "iphone.gen3", Palette.sage)
         case .do: self.init("Do", "hand.raised", Palette.sky)
-        case .problem: self.init("Problem", "exclamationmark.triangle", Palette.gold)
+        case .problem: self.init("Problem", "exclamationmark.triangle", Palette.rose, fill: Palette.risk)
         case .propose: self.init("Propose", "lightbulb", Palette.sand)
-        case .know, nil: self.init("Know", "bell", Palette.slate)
+        case .know: self.init("Know", "checkmark", Palette.sage, fill: Palette.sageDeep)
+        case nil: self.init("Know", "bell", Palette.slate)
         }
     }
 
-    private init(_ label: LocalizedStringKey, _ symbol: String, _ tint: Color) {
+    private init(_ label: LocalizedStringKey, _ symbol: String, _ tint: Color, fill: Color? = nil) {
+        self.fill = fill
         self.label = label
         self.symbol = symbol
         self.tint = tint

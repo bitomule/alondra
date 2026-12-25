@@ -207,6 +207,23 @@ fn every_card_of_the_catalog_says_its_task_under_the_title_and_its_sender_and_ma
     }
 }
 
+#[test]
+fn the_apps_get_the_raw_detail_apart_folded_and_the_terminal_keeps_it_in_the_content() {
+    let catalog = catalog();
+    let entry = catalog.iter().find(|entry| entry.name == "start_problem.launch_failed").expect("in the catalog");
+    let raw = |view: &View, id: &str| view.sections.iter().filter(|section| section.id == id).flat_map(|section| &section.items)
+        .any(|item| matches!(item, Item::Markdown(markdown) if markdown.text.contains("spawn failed")));
+    for client in [Client::Ios, Client::Mac] {
+        let view = detail(entry, client, Lang::Es);
+        let at = view.sections.iter().position(|section| section.id == "technical").expect("a section of its own");
+        assert!(view.sections[at].collapsed);
+        assert!(view.sections[at + 1..].iter().all(|section| section.id == "history"), "last before the history");
+        assert!(raw(&view, "technical") && !raw(&view, "content"), "said once");
+    }
+    let terminal = detail(entry, Client::Tui, Lang::Es);
+    assert!(raw(&terminal, "content") && !terminal.sections.iter().any(|section| section.id == "technical"));
+}
+
 /// `CARD_CATALOG_RECORD` writes the catalog to the test's outputs instead of comparing it.
 // spec: card-reading/gallery/catalog-holds-every-type [unit]
 #[test]

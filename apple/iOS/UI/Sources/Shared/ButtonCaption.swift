@@ -11,9 +11,10 @@ struct ButtonCaption: View {
     var body: some View {
         if let description = action.description {
             Text(MarkdownBlock.inline(description))
-                .font(.caption)
+                .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("card.button.caption")
         }

@@ -1,5 +1,13 @@
-import AlondraDesign
+import AlondraContract
 import Foundation
+
+public extension Card {
+    /// Where the line under the title leads: the task it names.
+    var subjectLink: AlondraContract.Link? { context.first { $0.text == meta }?.link }
+
+    /// Who sends the card and from which Mac, as the server words it.
+    var origin: String? { badges.isEmpty ? nil : badges.map(\.text).joined(separator: " · ") }
+}
 
 public func relativeSince(_ raw: String) -> String? {
     let fractional = ISO8601DateFormatter()
