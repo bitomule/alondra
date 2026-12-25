@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cfbcb399c09b0bdfc6008e2f58f050be",
+      "fingerprint": "adb824095c3fcecdd99b8497c1bf71a9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/ViewTransport.swift",
-          "digest": "cf60b254cb934be311e575af575f1fa1"
+          "digest": "46fb64fe12a0d07c9de7cef40c62d4e9"
         },
         {
           "role": "implementation",
@@ -634,7 +634,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/BUILD.bazel",
-          "digest": "a47ed29a03d8888805c0122050b52154"
+          "digest": "2e2bb1d7b6283fc4d72d3ee844884f86"
         },
         {
           "role": "runner-input",
@@ -704,7 +704,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "54b4c986f1b76bbda20827b120ccd7b2"
+          "digest": "60988d00f28b178224b5a494a65fc3c0"
         },
         {
           "role": "runner-input",
@@ -813,6 +813,16 @@
         },
         {
           "role": "runner-input",
+          "id": "crates/domain-model/src/delivery_captures.rs",
+          "digest": "70239454f758fbfa6ee2b64f3c4efc32"
+        },
+        {
+          "role": "runner-input",
+          "id": "crates/domain-model/src/delivery_captures_tests.rs",
+          "digest": "11171e0441c6f71ff022ebda57256041"
+        },
+        {
+          "role": "runner-input",
           "id": "crates/domain-model/src/delivery_validation.rs",
           "digest": "5b8c3ee008b8a7d67e0397176d345e12"
         },
@@ -869,7 +879,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "688d9dd47c73a0e58600688603d3e5c9"
+          "digest": "f447c367f7aa64af36a8d01ac5389712"
         },
         {
           "role": "runner-input",
@@ -2974,7 +2984,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/delivery_card_tests.rs",
-          "digest": "17c59cc93522989538ecc93034723f23"
+          "digest": "47ef567f914d76a7cf59b33f4f18985f"
         },
         {
           "role": "runner-input",
@@ -3324,6 +3334,11 @@
       ]
     },
     {
+      "fingerprint": "cfbcb399c09b0bdfc6008e2f58f050be",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "a4d6b05d740ae3673ba5232c088b2f97",
       "verdict": "met",
       "evidence": []
@@ -3630,11 +3645,6 @@
     },
     {
       "fingerprint": "edd3375b7323c204c07ff25f834322cc",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "f26474d65703336dd0f622550ac79823",
       "verdict": "met",
       "evidence": []
     }
