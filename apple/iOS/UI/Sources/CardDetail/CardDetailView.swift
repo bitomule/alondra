@@ -252,7 +252,7 @@ public struct CardDetailView: View {
             NoticeView(notice: notice)
         case .timeline(let timeline):
             TimelineView(timeline: timeline)
-        case .unsupported:
+        case .specMap, .unsupported:
             UnsupportedItemView()
         case .specSheet(let sheet):
             SpecSheetView(sheet: sheet).environment(\.sheetHandlers, sheetHandlers)

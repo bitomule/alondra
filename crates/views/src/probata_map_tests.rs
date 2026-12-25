@@ -611,3 +611,23 @@ fn a_requested_change_shows_on_its_probata_node() {
     assert!(map.summary.ends_with("1 cambio pedido sin enviar · s lo envía"), "{}", map.summary);
     assert_eq!(lines(node(&map, "summary"), "Cambios pedidos"), [("Two refunds at the same time", Some(element.as_str()))]);
 }
+
+/// The cards of a Probata project as the iPhone receives them when it draws the map: the goldens the
+/// Apple contract reads.
+#[test]
+fn the_cards_that_hold_a_probata_map_are_goldens() {
+    let mut plan = waiting();
+    plan.tasks.get_mut(&"t-1".into()).unwrap().specs.requested.0 = vec![RequestedChange {
+        id: "c1".into(), element: format!("scenario:{AT_ONCE}"), title: "Two refunds at the same time".into(), text: "What if a partial refund already exists?".into(), user_id: "u".into(), at: 1, orphaned: false,
+    }];
+    let delivery = delivered_state("stale");
+    for (state, lang, key, golden, expected) in [
+        (&plan, Lang::En, "card:i-1", "card-plan-spec-map.json", include_str!("../../../fixtures/views/cards/card-plan-spec-map.json")),
+        (&plan, Lang::Es, "card:i-1", "card-plan-spec-map-es.json", include_str!("../../../fixtures/views/cards/card-plan-spec-map-es.json")),
+        (&delivery, Lang::En, "card:i-3", "card-delivery-spec-map.json", include_str!("../../../fixtures/views/cards/card-delivery-spec-map.json")),
+    ] {
+        let mut view = render(state, &LiveSnapshot::default(), Client::Ios, lang, key, "2026-10-15T10:00:00Z");
+        ClientCapabilities::parse("probata_map").unwrap().adapt_view(&mut view, lang);
+        assert_golden(golden, &view, expected);
+    }
+}

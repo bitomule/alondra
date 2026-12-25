@@ -1,0 +1,1272 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:i-3",
+  "client": "ios",
+  "version": "v959ddb343f262e0f",
+  "cursor": "cursor-1",
+  "title": "Body 2",
+  "status": {
+    "version": "v67d44b9523ab58c0",
+    "summary": "2 questions · 2 to read · 0 tasks working",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      {
+        "id": "to_read",
+        "count": 2,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 4
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "in inbox",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-3",
+          "kind": "review",
+          "need": "Review the result",
+          "title_is_separate": true,
+          "meta": "Alondra",
+          "content_row": {
+            "kind": "report",
+            "icon": "notice",
+            "label": "Report",
+            "summary": "1 point"
+          },
+          "reply": {
+            "id": "reply:i-3@1",
+            "label": "Reply",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Reply to Partial refunds…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Sent",
+            "resolves_card": false
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-3"
+          },
+          "icon": "document",
+          "eyebrow": {
+            "text": "Review",
+            "tone": "accent"
+          },
+          "title": "Body 2",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Needs you",
+                "tone": "warning"
+              }
+            }
+          ],
+          "detail": "included"
+        }
+      ]
+    },
+    {
+      "id": "spec_map",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "spec_map",
+          "stage": "Delivered · commit 0123456",
+          "summary": "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new",
+          "nodes": [
+            {
+              "id": "summary",
+              "kind": "summary",
+              "title": "Summary",
+              "open": false,
+              "blocks": [
+                {
+                  "type": "lines",
+                  "label": "Components",
+                  "lines": [
+                    {
+                      "text": "billing",
+                      "mark": {
+                        "change": "changed",
+                        "symbol": "~",
+                        "word": "changed; inside: 3 new, 1 changed, 1 removed"
+                      },
+                      "node": "component:billing"
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "components",
+              "kind": "group",
+              "title": "Components",
+              "open": true,
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "component:billing",
+              "parent": "components",
+              "kind": "component",
+              "title": "billing",
+              "mark": {
+                "change": "changed",
+                "symbol": "~",
+                "word": "changed; inside: 3 new, 1 changed, 1 removed"
+              },
+              "open": true,
+              "blocks": [
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Depends on",
+                      "value": "ledger"
+                    }
+                  ]
+                },
+                {
+                  "type": "lines",
+                  "label": "Specs",
+                  "lines": [
+                    {
+                      "text": "Refunds",
+                      "mark": {
+                        "change": "changed",
+                        "symbol": "~",
+                        "word": "1 changed, 1 removed"
+                      },
+                      "node": "spec:billing/refunds"
+                    },
+                    {
+                      "text": "Receipts",
+                      "mark": {
+                        "change": "unchanged",
+                        "symbol": "·",
+                        "word": "unchanged"
+                      },
+                      "node": "spec:billing/receipts"
+                    },
+                    {
+                      "text": "Partial refunds",
+                      "mark": {
+                        "change": "new",
+                        "symbol": "+",
+                        "word": "new"
+                      },
+                      "state": {
+                        "icon": "history",
+                        "tone": "warning",
+                        "text": "out of date"
+                      },
+                      "node": "spec:billing/partial-refunds"
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "spec:billing/refunds",
+              "parent": "component:billing",
+              "kind": "spec",
+              "title": "Refunds",
+              "mark": {
+                "change": "changed",
+                "symbol": "~",
+                "word": "1 changed, 1 removed"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Reference",
+                      "value": "billing/refunds"
+                    }
+                  ]
+                },
+                {
+                  "type": "lines",
+                  "label": "Scenarios",
+                  "lines": [
+                    {
+                      "text": "Refund in full",
+                      "mark": {
+                        "change": "changed",
+                        "symbol": "~",
+                        "word": "changed"
+                      },
+                      "node": "scenario:billing/refunds/full"
+                    },
+                    {
+                      "text": "Refund in part",
+                      "mark": {
+                        "change": "removed",
+                        "symbol": "−",
+                        "word": "removed"
+                      },
+                      "node": "scenario:billing/refunds/in-part"
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "scenario:billing/refunds/full",
+              "parent": "spec:billing/refunds",
+              "kind": "scenario",
+              "title": "Refund in full",
+              "mark": {
+                "change": "changed",
+                "symbol": "~",
+                "word": "changed"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "steps",
+                  "lanes": [
+                    {
+                      "kind": "given",
+                      "label": "Given",
+                      "steps": [
+                        {
+                          "text": "a paid order of 30 EUR"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "label": "When",
+                      "steps": [
+                        {
+                          "text": "the order is refunded"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "then",
+                      "label": "Then",
+                      "steps": [
+                        {
+                          "text": "the customer receives 30 EUR and a receipt"
+                        }
+                      ],
+                      "before": {
+                        "label": "Before",
+                        "now": "Now",
+                        "steps": [
+                          {
+                            "text": "the customer receives 30 EUR"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "scenario:billing/refunds/in-part",
+              "parent": "spec:billing/refunds",
+              "kind": "scenario",
+              "title": "Refund in part",
+              "mark": {
+                "change": "removed",
+                "symbol": "−",
+                "word": "removed"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "steps",
+                  "lanes": [
+                    {
+                      "kind": "given",
+                      "label": "Given",
+                      "steps": [
+                        {
+                          "text": "a paid order of 30 EUR"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "label": "When",
+                      "steps": [
+                        {
+                          "text": "10 EUR are asked back"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "then",
+                      "label": "Then",
+                      "steps": [
+                        {
+                          "text": "the refund is refused"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "spec:billing/receipts",
+              "parent": "component:billing",
+              "kind": "spec",
+              "title": "Receipts",
+              "mark": {
+                "change": "unchanged",
+                "symbol": "·",
+                "word": "unchanged"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Reference",
+                      "value": "billing/receipts"
+                    }
+                  ]
+                },
+                {
+                  "type": "lines",
+                  "label": "Scenarios",
+                  "lines": [
+                    {
+                      "text": "Receipt by email",
+                      "mark": {
+                        "change": "unchanged",
+                        "symbol": "·",
+                        "word": "unchanged"
+                      },
+                      "node": "scenario:billing/receipts/email"
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "scenario:billing/receipts/email",
+              "parent": "spec:billing/receipts",
+              "kind": "scenario",
+              "title": "Receipt by email",
+              "mark": {
+                "change": "unchanged",
+                "symbol": "·",
+                "word": "unchanged"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "steps",
+                  "lanes": [
+                    {
+                      "kind": "given",
+                      "label": "Given",
+                      "steps": [
+                        {
+                          "text": "a paid order of 30 EUR"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "label": "When",
+                      "steps": [
+                        {
+                          "text": "the order is paid"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "then",
+                      "label": "Then",
+                      "steps": [
+                        {
+                          "text": "a receipt is sent"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "spec:billing/partial-refunds",
+              "parent": "component:billing",
+              "kind": "spec",
+              "title": "Partial refunds",
+              "mark": {
+                "change": "new",
+                "symbol": "+",
+                "word": "new"
+              },
+              "state": {
+                "icon": "history",
+                "tone": "warning",
+                "text": "out of date"
+              },
+              "open": true,
+              "blocks": [
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Reference",
+                      "value": "billing/partial-refunds"
+                    }
+                  ]
+                },
+                {
+                  "type": "lines",
+                  "label": "Rests on",
+                  "lines": [
+                    {
+                      "text": "A refund never exceeds what is left",
+                      "node": "decision:billing/never-exceeds"
+                    }
+                  ]
+                },
+                {
+                  "type": "notice",
+                  "text": "the code changed since it was checked",
+                  "tone": "info"
+                },
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Tests",
+                      "value": "tests/refund_test.rs"
+                    },
+                    {
+                      "label": "Implemented in",
+                      "value": "src/billing/refund.rs"
+                    }
+                  ]
+                },
+                {
+                  "type": "lines",
+                  "label": "Scenarios",
+                  "lines": [
+                    {
+                      "text": "Part of an order",
+                      "mark": {
+                        "change": "new",
+                        "symbol": "+",
+                        "word": "new"
+                      },
+                      "node": "scenario:billing/partial-refunds/part"
+                    },
+                    {
+                      "text": "Two refunds at the same time",
+                      "mark": {
+                        "change": "new",
+                        "symbol": "+",
+                        "word": "new"
+                      },
+                      "state": {
+                        "icon": "history",
+                        "tone": "warning",
+                        "text": "out of date"
+                      },
+                      "node": "scenario:billing/partial-refunds/at-once"
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "scenario:billing/partial-refunds/part",
+              "parent": "spec:billing/partial-refunds",
+              "kind": "scenario",
+              "title": "Part of an order",
+              "mark": {
+                "change": "new",
+                "symbol": "+",
+                "word": "new"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "lines",
+                  "label": "Rests on",
+                  "lines": [
+                    {
+                      "text": "A refund never exceeds what is left",
+                      "node": "decision:billing/never-exceeds"
+                    }
+                  ]
+                },
+                {
+                  "type": "steps",
+                  "lanes": [
+                    {
+                      "kind": "other",
+                      "label": "Background",
+                      "steps": [
+                        {
+                          "text": "the shop is open"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "given",
+                      "label": "Given",
+                      "steps": [
+                        {
+                          "text": "a paid order of 30 EUR",
+                          "table": [
+                            [
+                              "item",
+                              "price"
+                            ],
+                            [
+                              "Lamp",
+                              "30"
+                            ]
+                          ]
+                        },
+                        {
+                          "text": "nothing was refunded yet"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "label": "When",
+                      "steps": [
+                        {
+                          "text": "10 EUR are refunded"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "then",
+                      "label": "Then",
+                      "steps": [
+                        {
+                          "text": "the customer receives 10 EUR"
+                        },
+                        {
+                          "text": "20 EUR are left"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "table",
+                  "label": "Examples",
+                  "rows": [
+                    [
+                      "paid",
+                      "refunded"
+                    ],
+                    [
+                      "30",
+                      "10"
+                    ],
+                    [
+                      "20",
+                      "20"
+                    ],
+                    [
+                      "5",
+                      "1"
+                    ]
+                  ]
+                },
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Verified by",
+                      "value": "unit, look"
+                    }
+                  ]
+                },
+                {
+                  "type": "diagram",
+                  "title": "Diagram “refund-flow.mmd”",
+                  "code": "flowchart LR\n  a --> b"
+                },
+                {
+                  "type": "mockup",
+                  "part": {
+                    "id": "specs/billing/refund-sheet.png",
+                    "kind": "mockup",
+                    "name": "refund-sheet.png",
+                    "title": "Mockup “refund-sheet.png”",
+                    "alt": "Mockup “refund-sheet.png”",
+                    "picture": {
+                      "url": "/files?path=files/images/abc.png",
+                      "width": 1170,
+                      "height": 2532,
+                      "bytes": 10
+                    }
+                  }
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "scenario:billing/partial-refunds/at-once",
+              "parent": "spec:billing/partial-refunds",
+              "kind": "scenario",
+              "title": "Two refunds at the same time",
+              "mark": {
+                "change": "new",
+                "symbol": "+",
+                "word": "new"
+              },
+              "state": {
+                "icon": "history",
+                "tone": "warning",
+                "text": "out of date"
+              },
+              "open": true,
+              "blocks": [
+                {
+                  "type": "lines",
+                  "label": "Rests on",
+                  "lines": [
+                    {
+                      "text": "A refund never exceeds what is left",
+                      "node": "decision:billing/never-exceeds"
+                    }
+                  ]
+                },
+                {
+                  "type": "steps",
+                  "lanes": [
+                    {
+                      "kind": "given",
+                      "label": "Given",
+                      "steps": [
+                        {
+                          "text": "a paid order of 30 EUR"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "label": "When",
+                      "steps": [
+                        {
+                          "text": "two refunds arrive together"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "then",
+                      "label": "Then",
+                      "steps": [
+                        {
+                          "text": "only one is paid"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "notice",
+                  "text": "the code changed since it was checked",
+                  "tone": "info"
+                },
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Tests",
+                      "value": "tests/refund_test.rs"
+                    },
+                    {
+                      "label": "Implemented in",
+                      "value": "src/billing/refund.rs"
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "decisions",
+              "kind": "group",
+              "title": "Decisions",
+              "open": true,
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "decision:billing/never-exceeds",
+              "parent": "decisions",
+              "kind": "decision",
+              "title": "A refund never exceeds what is left",
+              "mark": {
+                "change": "new",
+                "symbol": "+",
+                "word": "new"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Status",
+                      "value": "accepted"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": "An order **never** pays back more than it took."
+                },
+                {
+                  "type": "lines",
+                  "label": "What rests on it",
+                  "lines": [
+                    {
+                      "text": "Partial refunds",
+                      "mark": {
+                        "change": "new",
+                        "symbol": "+",
+                        "word": "new"
+                      },
+                      "state": {
+                        "icon": "history",
+                        "tone": "warning",
+                        "text": "out of date"
+                      },
+                      "node": "spec:billing/partial-refunds"
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "files",
+              "kind": "group",
+              "title": "Files",
+              "open": false,
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "file:specs/billing/partial-refunds.feature",
+              "parent": "files",
+              "kind": "file",
+              "title": "specs/billing/partial-refunds.feature",
+              "mark": {
+                "change": "new",
+                "symbol": "+",
+                "word": "new"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "text",
+                  "text": "**Now**\n\n````\nFeature: Partial refunds\n````"
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "file:specs/billing/receipts.feature",
+              "parent": "files",
+              "kind": "file",
+              "title": "specs/billing/receipts.feature",
+              "mark": {
+                "change": "changed",
+                "symbol": "~",
+                "word": "changed"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "text",
+                  "text": "**Now**\n\n````\nFeature: Receipts\n  New words.\n````"
+                },
+                {
+                  "type": "text",
+                  "text": "**Before**\n\n````\nFeature: Receipts\n  Old words.\n````"
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "file:specs/probata.toml",
+              "parent": "files",
+              "kind": "file",
+              "title": "specs/probata.toml",
+              "mark": {
+                "change": "changed",
+                "symbol": "~",
+                "word": "changed"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "text",
+                  "text": "**Now**\n\n````\nspeed = \"new\"\n````"
+                },
+                {
+                  "type": "text",
+                  "text": "**Before**\n\n````\nspeed = \"old\"\n````"
+                }
+              ],
+              "actions": [
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
+                }
+              ]
+            }
+          ],
+          "selected": "summary",
+          "actions": [
+            {
+              "id": "requested_change:t-1@1~ask",
+              "label": "Request a change",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "text",
+                "placeholder": "What should change?",
+                "required": true,
+                "multiline": true
+              },
+              "attachments": false,
+              "enabled": true,
+              "key": "c",
+              "resolves_card": false
+            }
+          ]
+        }
+      ],
+      "tab": "specs"
+    },
+    {
+      "id": "content",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Body 2",
+          "truncated": false,
+          "commentable": false
+        }
+      ],
+      "tab": "result"
+    },
+    {
+      "id": "context",
+      "title": "Context",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Task",
+              "value": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ],
+      "tab": "result"
+    }
+  ],
+  "tabs": [
+    {
+      "id": "specs",
+      "title": "Specs"
+    },
+    {
+      "id": "result",
+      "title": "Result"
+    }
+  ]
+}

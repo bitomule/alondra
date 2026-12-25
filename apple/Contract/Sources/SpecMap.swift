@@ -1,0 +1,246 @@
+// implements: spec-map-apps
+import Foundation
+
+/// How a node changed against what the project had: a symbol and a word, never only a colour.
+public struct MapMark: Codable, Equatable, Sendable {
+    public var change: SheetChange
+    /// «+», «~», «−» or «·».
+    public var symbol: String
+    /// Already in the reader's language.
+    public var word: String
+    public init(change: SheetChange, symbol: String, word: String) { self.change = change; self.symbol = symbol; self.word = word }
+}
+
+public enum MapKind: String, Codable, Equatable, Sendable, FallbackDecodable {
+    case summary, group, component, spec, scenario, decision, reference, file, other
+    public static let fallback = MapKind.other
+}
+
+public struct MapFact: Codable, Equatable, Sendable {
+    public var label: String
+    public var value: String
+    public var mark: MapMark?
+    /// The node it leads to.
+    public var node: String?
+    public init(label: String, value: String, mark: MapMark? = nil, node: String? = nil) {
+        self.label = label; self.value = value; self.mark = mark; self.node = node
+    }
+}
+
+public struct MapLine: Codable, Equatable, Sendable {
+    public var text: String
+    public var detail: String?
+    public var mark: MapMark?
+    public var state: SheetLine?
+    /// The node it leads to.
+    public var node: String?
+    public init(text: String, detail: String? = nil, mark: MapMark? = nil, state: SheetLine? = nil, node: String? = nil) {
+        self.text = text; self.detail = detail; self.mark = mark; self.state = state; self.node = node
+    }
+}
+
+public struct MapStep: Codable, Equatable, Sendable {
+    public var text: String
+    public var mark: MapMark?
+    public var table: [[String]]
+    public init(text: String, mark: MapMark? = nil, table: [[String]] = []) { self.text = text; self.mark = mark; self.table = table }
+    private enum CodingKeys: String, CodingKey { case text, mark, table }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decode(String.self, forKey: .text)
+        mark = try c.decodeIfPresent(MapMark.self, forKey: .mark)
+        table = try c.decodeIfPresent([[String]].self, forKey: .table) ?? []
+    }
+}
+
+/// What a lane held before the change, headed by `label`; `now` heads the steps it holds today.
+public struct MapBefore: Codable, Equatable, Sendable {
+    public var label: String
+    public var now: String
+    public var steps: [MapStep]
+    public init(label: String, now: String, steps: [MapStep]) { self.label = label; self.now = now; self.steps = steps }
+}
+
+public struct MapLane: Codable, Equatable, Sendable {
+    public var kind: SheetLaneKind
+    public var label: String
+    public var steps: [MapStep]
+    public var before: MapBefore?
+    public init(kind: SheetLaneKind, label: String, steps: [MapStep], before: MapBefore? = nil) {
+        self.kind = kind; self.label = label; self.steps = steps; self.before = before
+    }
+}
+
+/// A change the user asked of the agent on a node, waiting to be sent.
+public struct MapRequestedChange: Codable, Equatable, Sendable {
+    public var label: String
+    public var text: String
+    /// The element it is about is no longer in the map.
+    public var orphaned: Bool
+    public var actions: [Action]
+    public init(label: String, text: String, orphaned: Bool = false, actions: [Action] = []) {
+        self.label = label; self.text = text; self.orphaned = orphaned; self.actions = actions
+    }
+    private enum CodingKeys: String, CodingKey { case label, text, orphaned, actions }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        label = try c.decode(String.self, forKey: .label); text = try c.decode(String.self, forKey: .text)
+        orphaned = try c.decodeIfPresent(Bool.self, forKey: .orphaned) ?? false
+        actions = try c.decodeOfferedActions(forKey: .actions)
+    }
+}
+
+public enum MapBlock: Codable, Equatable, Sendable {
+    case notice(text: String, tone: Tone, link: Link?)
+    case facts([MapFact])
+    /// Markdown a person reads as text.
+    case text(String, mark: MapMark?)
+    /// A Mermaid diagram as its text.
+    case diagram(title: String, code: String, mark: MapMark?)
+    case mockup(SheetPart)
+    case lines(label: String?, [MapLine])
+    case steps([MapLane])
+    /// The first row holds the columns.
+    case table(label: String, rows: [[String]])
+    case result(SheetResult)
+    case requested(MapRequestedChange)
+    /// A kind of block a newer daemon sent: the app asks to be updated to see it.
+    case unsupported
+
+    private enum CodingKeys: String, CodingKey { case type, text, tone, link, items, mark, title, code, part, label, lines, lanes, rows, result }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        switch try c.decode(String.self, forKey: .type) {
+        case "notice":
+            self = .notice(text: try c.decode(String.self, forKey: .text), tone: try c.decode(Tone.self, forKey: .tone), link: try c.decodeKnownIfPresent(Link.self, forKey: .link))
+        case "facts": self = .facts(try c.decode([MapFact].self, forKey: .items))
+        case "text": self = .text(try c.decode(String.self, forKey: .text), mark: try c.decodeIfPresent(MapMark.self, forKey: .mark))
+        case "diagram":
+            self = .diagram(title: try c.decode(String.self, forKey: .title), code: try c.decode(String.self, forKey: .code), mark: try c.decodeIfPresent(MapMark.self, forKey: .mark))
+        case "mockup": self = .mockup(try c.decode(SheetPart.self, forKey: .part))
+        case "lines": self = .lines(label: try c.decodeIfPresent(String.self, forKey: .label), try c.decode([MapLine].self, forKey: .lines))
+        case "steps": self = .steps(try c.decode([MapLane].self, forKey: .lanes))
+        case "table": self = .table(label: try c.decode(String.self, forKey: .label), rows: try c.decode([[String]].self, forKey: .rows))
+        case "result": self = .result(try c.decode(SheetResult.self, forKey: .result))
+        case "requested": self = .requested(try MapRequestedChange(from: decoder))
+        default: self = .unsupported
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case let .notice(text, tone, link):
+            try c.encode("notice", forKey: .type); try c.encode(text, forKey: .text); try c.encode(tone, forKey: .tone); try c.encodeIfPresent(link, forKey: .link)
+        case let .facts(items): try c.encode("facts", forKey: .type); try c.encode(items, forKey: .items)
+        case let .text(text, mark): try c.encode("text", forKey: .type); try c.encode(text, forKey: .text); try c.encodeIfPresent(mark, forKey: .mark)
+        case let .diagram(title, code, mark):
+            try c.encode("diagram", forKey: .type); try c.encode(title, forKey: .title); try c.encode(code, forKey: .code); try c.encodeIfPresent(mark, forKey: .mark)
+        case let .mockup(part): try c.encode("mockup", forKey: .type); try c.encode(part, forKey: .part)
+        case let .lines(label, lines): try c.encode("lines", forKey: .type); try c.encodeIfPresent(label, forKey: .label); try c.encode(lines, forKey: .lines)
+        case let .steps(lanes): try c.encode("steps", forKey: .type); try c.encode(lanes, forKey: .lanes)
+        case let .table(label, rows): try c.encode("table", forKey: .type); try c.encode(label, forKey: .label); try c.encode(rows, forKey: .rows)
+        case let .result(result): try c.encode("result", forKey: .type); try c.encode(result, forKey: .result)
+        case let .requested(change): try c.encode("requested", forKey: .type); try change.encode(to: encoder)
+        case .unsupported: try c.encode("unsupported", forKey: .type)
+        }
+    }
+}
+
+public struct MapNode: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var parent: String?
+    public var kind: MapKind
+    public var title: String
+    public var mark: MapMark?
+    /// «3 scenarios».
+    public var note: String?
+    /// How a delivery validated it, or how many of its scenarios are in each state.
+    public var state: SheetLine?
+    /// Drawn open until the reader closes it.
+    public var open: Bool
+    public var blocks: [MapBlock]
+    public var actions: [Action]
+
+    public init(id: String, parent: String? = nil, kind: MapKind, title: String, mark: MapMark? = nil, note: String? = nil, state: SheetLine? = nil,
+                open: Bool = false, blocks: [MapBlock] = [], actions: [Action] = []) {
+        self.id = id; self.parent = parent; self.kind = kind; self.title = title; self.mark = mark; self.note = note; self.state = state
+        self.open = open; self.blocks = blocks; self.actions = actions
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, parent, kind, title, mark, note, state, open, blocks, actions }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id); parent = try c.decodeIfPresent(String.self, forKey: .parent)
+        kind = try c.decode(MapKind.self, forKey: .kind); title = try c.decode(String.self, forKey: .title)
+        mark = try c.decodeIfPresent(MapMark.self, forKey: .mark); note = try c.decodeIfPresent(String.self, forKey: .note)
+        state = try c.decodeIfPresent(SheetLine.self, forKey: .state); open = try c.decodeIfPresent(Bool.self, forKey: .open) ?? false
+        blocks = try c.decodeIfPresent([MapBlock].self, forKey: .blocks) ?? []; actions = try c.decodeOfferedActions(forKey: .actions)
+    }
+}
+
+/// The specs of a task as one map: the daemon decides every count, word, mark, state and order; the
+/// app draws it and moves through it, never asking for a node it already holds.
+public struct SpecMap: Codable, Equatable, Sendable {
+    /// Where the specs stand: «Plan waiting for approval».
+    public var stage: String
+    /// What the specs change, in one line.
+    public var summary: String
+    /// In the order a tree lists them; a node comes after its parent.
+    public var nodes: [MapNode]
+    /// The node the map opens on.
+    public var selected: String
+    /// What the whole map allows: ask for a change on any element, and send the ones waiting.
+    public var actions: [Action]
+
+    public init(stage: String, summary: String, nodes: [MapNode], selected: String, actions: [Action] = []) {
+        self.stage = stage; self.summary = summary; self.nodes = nodes; self.selected = selected; self.actions = actions
+    }
+
+    private enum CodingKeys: String, CodingKey { case stage, summary, nodes, selected, actions }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        stage = try c.decode(String.self, forKey: .stage); summary = try c.decode(String.self, forKey: .summary)
+        nodes = try c.decode([MapNode].self, forKey: .nodes); selected = try c.decode(String.self, forKey: .selected)
+        actions = try c.decodeOfferedActions(forKey: .actions)
+    }
+}
+
+public extension SpecMap {
+    func node(_ id: String) -> MapNode? { nodes.first { $0.id == id } }
+
+    func children(of id: String) -> [MapNode] { nodes.filter { $0.parent == id } }
+
+    /// From the root down to the parent of `id`.
+    func ancestors(of id: String) -> [MapNode] {
+        var chain: [MapNode] = []
+        var seen: Set<String> = [id]
+        var next = node(id)?.parent
+        while let parent = next, seen.insert(parent).inserted, let found = node(parent) {
+            chain.append(found)
+            next = found.parent
+        }
+        return chain.reversed()
+    }
+}
+
+/// A tab a view is read in; a section with a `tab` belongs to that one, any other to all.
+public struct ViewTab: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var title: String
+    public init(id: String, title: String) { self.id = id; self.title = title }
+}
+
+public extension ViewDocument {
+    /// The sections the tab `id` shows; every one in a view without tabs.
+    func sections(inTab id: String?) -> [ViewSection] {
+        guard !tabs.isEmpty, let id else { return sections }
+        return sections.filter { $0.tab == nil || $0.tab == id }
+    }
+
+    var specMap: SpecMap? {
+        for case let .specMap(map) in sections.flatMap(\.items) { return map }
+        return nil
+    }
+}

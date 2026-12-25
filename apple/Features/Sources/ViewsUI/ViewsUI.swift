@@ -171,7 +171,7 @@ public struct ViewItemRenderer: View {
         case let .actions(value): ActionBarView(bar: value, onAction: onAction, onLink: onLink, excludingActionIDs: excludedActionIDs)
         case let .specSheet(value): EditedSpecSheet(sheet: value, onLink: onLink, onAction: onAction)
         case let .decisionSheet(value): EditedDecisionSheet(sheet: value, onLink: onLink, onAction: onAction)
-        case .unsupported: UnsupportedItemView()
+        case .specMap, .unsupported: UnsupportedItemView()
         }
     }
     public func noticeView(_ notice: Notice) -> NoticeView { NoticeView(notice: notice, onAction: onAction, onLink: onLink) }
