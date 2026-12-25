@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a1baf2d8e265e08a30d79c71e216bfcb",
+      "fingerprint": "3f7dfc54582e15758e4f79b88575b2eb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "712a43bdfe581d1a8981dc257ae6fc29"
+          "digest": "c47473467a466d19b9a858e8e1be2c5c"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "8e32ab5f715747ebc88f12328584c82a"
+          "digest": "3fd1d2dd8497e9d6ad92d423851b929f"
         },
         {
           "role": "implementation",
@@ -247,6 +247,11 @@
           "digest": "24baad9e1b8b8074dcf4faffaefa3510"
         }
       ]
+    },
+    {
+      "fingerprint": "a1baf2d8e265e08a30d79c71e216bfcb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c36bd4272542af66c88cd912557017e9",
@@ -555,11 +560,6 @@
     },
     {
       "fingerprint": "fde1e47afff20bab78e5aeed995b9ac2",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "6068eb627a4fc7da89255bf29b5c1ec7",
       "verdict": "met",
       "evidence": []
     }
