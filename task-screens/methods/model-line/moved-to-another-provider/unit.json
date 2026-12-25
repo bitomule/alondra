@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "242ba2ed80c4a84c0903d2a7fa8a4019",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/tests/screens.rs",
+          "digest": "82842547e2500da454b85449eccc3ed0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/live.rs",
+          "digest": "72a20f235fdb677413f6421d5dd57960"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/wiring/metrics_tests.rs",
+          "digest": "76b311ce41a87675d3be83be127fab10"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/node_row_equivalence_tests.rs",
+          "digest": "48c7f9299435d66b9839882b7dea22a6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/node_rows_tests.rs",
+          "digest": "b31c55acba62a3258a2be1f139590085"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-live/src/lib.rs",
+          "digest": "5ee9d307c52003444744aeea6c337b87"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-live/src/node_reports.rs",
+          "digest": "bbd2cfdfe914a80619351d746a20f344"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-live/src/port.rs",
+          "digest": "f704e1822e08c0081984b6a7d0c2989a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-live/src/sdk_live.rs",
+          "digest": "9547e093d62202278b31a99746711512"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/common.rs",
+          "digest": "70d2522f0c7bb406817fecc38e3bcd8e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/sidebar.rs",
+          "digest": "0111d74a1433309866401136809f5048"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/task_node.rs",
+          "digest": "52657c3a9a471005ddf93e1981416d60"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/task_state.rs",
+          "digest": "125644464789381b11a1a86c566ad3da"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/sdk/live.rs",
+          "digest": "5f2df786dddb7e1a2b3697fa07eafe8e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "f676a016b7a0a36eedd30a0bb121c2d5"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/task_screens_tests.rs",
+          "digest": "92804dd6d7850bd12d1a75cca0f04eb9"
+        }
+      ]
+    }
+  ]
+}
