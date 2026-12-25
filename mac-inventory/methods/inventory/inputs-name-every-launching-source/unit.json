@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "15a082483a49ec0fadffe93109d8f639",
+      "fingerprint": "6f114fafe42644d479074e82fed0182b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac",
-          "digest": "752e16bc62c50d5477f8a55f9e7a739c"
+          "digest": "f0080984f51913c4db48672890db02f1"
         },
         {
           "role": "implementation",
@@ -42,6 +42,11 @@
           "digest": "40be8848002608857b8d9f435e1a39c1"
         }
       ]
+    },
+    {
+      "fingerprint": "15a082483a49ec0fadffe93109d8f639",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a849ce275dcf108b4088836bae1cf089",

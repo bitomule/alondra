@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "96c876acc22fe36ea0e2ed468f9627cb",
+      "fingerprint": "2ccd144026436470b0319c9a0e637a59",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "BUILD.bazel",
-          "digest": "dd111baa92122ecd46e03f47f7e79f6a"
+          "digest": "91f5d46d085c35707b78e52370a5e7dd"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/shots.rs",
-          "digest": "d93d266ceff04f357ee46a6e81898260"
+          "digest": "ae914ed9a1eff82c6de2bd5a0c672761"
         },
         {
           "role": "implementation",
@@ -114,7 +114,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/github_world.rs",
-          "digest": "27e85741d99c061d4d04662bc96bb21f"
+          "digest": "08a908806e6bbe480be5b29ba3605efa"
         },
         {
           "role": "implementation",
@@ -199,12 +199,12 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/format.rs",
-          "digest": "2c7fa6aec7fdec5327ddca2fa404c760"
+          "digest": "5cd5fbdb4697a09fed32aa1f0d9470bb"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/src/runner.rs",
-          "digest": "c2a6e1cd4eb9c0f1760e4897a730c5c4"
+          "digest": "a01aabab993b79c9f1ed9ed26fbf812c"
         },
         {
           "role": "implementation",
@@ -247,6 +247,11 @@
           "digest": "7eb153ddd1eac82811f81abdb1466e30"
         }
       ]
+    },
+    {
+      "fingerprint": "96c876acc22fe36ea0e2ed468f9627cb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "765ad4faa92195a75a85ef8b95e5730d",
@@ -555,11 +560,6 @@
     },
     {
       "fingerprint": "e5356b8c21e154b0d706f178dc2d357e",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "79f87762cecfc259d334153b601ca3d9",
       "verdict": "met",
       "evidence": []
     }

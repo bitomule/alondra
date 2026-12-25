@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "364f2750e4299038a751799f429ec245",
+      "fingerprint": "567eb176e5e83e403053cbc2afedec5e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -79,9 +79,14 @@
         {
           "role": "test",
           "id": "crates/views/src/delivery_card_tests.rs",
-          "digest": "17c59cc93522989538ecc93034723f23"
+          "digest": "47ef567f914d76a7cf59b33f4f18985f"
         }
       ]
+    },
+    {
+      "fingerprint": "364f2750e4299038a751799f429ec245",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "066612e9f724361c8d8a479c5309a37a",

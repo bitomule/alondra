@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d08bafe2db9868106a3f2a8e65b6c807",
+      "fingerprint": "7f1ec1059b1d5adb00b21990cfb943b3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/BUILD.bazel",
-          "digest": "050e852d3c20b8e6ed7e3801e330f730"
+          "digest": "988cd0051639b300ef3291603ed7c3ee"
         },
         {
           "role": "implementation",
@@ -92,6 +92,11 @@
           "digest": "72919066ac9d023719e55e41267fb3b3"
         }
       ]
+    },
+    {
+      "fingerprint": "d08bafe2db9868106a3f2a8e65b6c807",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "acc67a81974c823824f204a14e934123",
