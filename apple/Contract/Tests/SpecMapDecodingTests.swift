@@ -63,6 +63,7 @@ final class SpecMapDecodingTests: XCTestCase {
         XCTAssertNil(map.node("scenario:billing/refunds/in-part")?.state)
     }
 
+    // spec: spec-map-apps/map/unknown-block [unit]
     func testWhatANewerDaemonAddsLeavesTheRestOfTheMap() throws {
         let json = #"""
         {"type":"spec_map","stage":"s","summary":"l","selected":"a","nodes":[{"id":"a","kind":"chapter","title":"A","blocks":[

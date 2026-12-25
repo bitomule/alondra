@@ -25,6 +25,10 @@ swift_test(
     copts = STRICT_SWIFT_CONCURRENCY_COPTS,
     srcs = glob(["Tests/**/*.swift"]) + ["//apple/Testing/Fixtures:sources"],
     data = [
+        ":spec_map_sources",
+        "//apple:spec_map_sources",
+        "//apple/Design:spec_map_sources",
+        "//apple/iOS/UI:spec_map_sources",
         "//apple/Testing/Samples:all",
         "//fixtures/report",
         "//fixtures/views:all",
@@ -55,6 +59,11 @@ filegroup(
 exports_files(
     ["Sources/Settings/Licenses/AppLicenses.swift"],
     visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "spec_map_sources",
+    srcs = glob(["Sources/SpecMap/*.swift"]),
 )
 
 repo_tree()

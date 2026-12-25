@@ -5,22 +5,28 @@ use super::{
     action_id::{ActionId, Verb},
     common,
     text::{t, tf},
-    Action, Confirm, Input, Lang, MapBlock, MapKind, MapLine, MapNode, Style,
+    Action, Client, Confirm, Input, Lang, MapBlock, MapKind, MapLine, MapNode, Style,
 };
 use alondra_domain_model::{RequestedChange, Task};
 
 /// The waiting map of `task`, which holds the changes asked for on it.
 pub(super) struct Requests<'a> {
     pub task: &'a Task,
+    pub client: Client,
 }
 
-fn count_words(n: usize, lang: Lang) -> String {
-    match (n, lang) {
-        (1, Lang::Es) => "1 cambio pedido sin enviar · s lo envía".to_owned(),
-        (n, Lang::Es) => format!("{n} cambios pedidos sin enviar · s los envía"),
-        (1, _) => "1 requested change not sent · s sends it".to_owned(),
-        (n, _) => format!("{n} requested changes not sent · s sends them"),
+fn count_words(n: usize, client: Client, lang: Lang) -> String {
+    let waiting = match (n, lang) {
+        (1, Lang::Es) => "1 cambio pedido sin enviar".to_owned(),
+        (n, Lang::Es) => format!("{n} cambios pedidos sin enviar"),
+        (1, _) => "1 requested change not sent".to_owned(),
+        (n, _) => format!("{n} requested changes not sent"),
+    };
+    if client == Client::Ios {
+        return waiting;
     }
+    let sends = if n == 1 { t!(lang, "s sends it", "s lo envía") } else { t!(lang, "s sends them", "s los envía") };
+    format!("{waiting} · {sends}")
 }
 
 impl Requests<'_> {
@@ -88,7 +94,7 @@ impl Requests<'_> {
             }
         }
         let n = waiting.len();
-        *summary = format!("{summary} · {}", count_words(n, lang));
+        *summary = format!("{summary} · {}", count_words(n, self.client, lang));
         map_actions.extend(self.send(n, lang));
         let Some(first) = nodes.iter_mut().find(|node| node.kind == MapKind::Summary) else { return };
         let listed = |passage: bool| -> Vec<MapLine> {

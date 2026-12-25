@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v2bf2abb3916fca1f",
+  "version": "vec17f455cba259e7",
   "cursor": "cursor-1",
   "title": "Body 0",
   "status": {
@@ -156,7 +156,6 @@
               },
               "attachments": false,
               "enabled": true,
-              "stamp": "Approved",
               "resolves_card": true
             },
             {
@@ -187,7 +186,7 @@
         {
           "type": "spec_map",
           "stage": "Plan waiting for approval",
-          "summary": "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new · 1 requested change not sent · s sends it",
+          "summary": "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new · 1 requested change not sent",
           "nodes": [
             {
               "id": "summary",

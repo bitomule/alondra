@@ -14,7 +14,6 @@ public struct CardDetailView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.mcpLinks) private var mcpLinks
     @FocusState private var replyFocused: Bool
-    @State private var methodChoice: AlondraContract.Action?
     @State private var technicalOpen = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -23,13 +22,14 @@ public struct CardDetailView: View {
     private var kind: Kind { Kind(store.subject?.card?.kind) }
 
     public var body: some View {
-        methodDialog(sheets(alerts(base)))
+        methodDialog(specDialogs(sheets(alerts(base))))
             .sensoryFeedback(.selection, trigger: store.composing?.anchor)
             .sensoryFeedback(.success, trigger: store.comments.count) { old, new in new > old }
     }
 
+    /// One container while the card loads and once it is read, so arriving never looks like leaving.
     private var base: some View {
-        Group {
+        ZStack {
             if let subject = store.subject {
                 reader(subject)
             } else {
@@ -39,19 +39,29 @@ public struct CardDetailView: View {
         .background(DawnBackground(glow: kind.tint))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .task { await store.send(.task).finish() }
-        .onDisappear { store.send(.screen(.stop)) }
+        .task { store.send(.task) }
+        .onDisappear { store.send(.disappeared) }
+    }
+
+    private var specs: StoreOf<SpecMapFeature>? { store.scope(state: \.specs, action: \.specs) }
+    /// The map takes the place of the card's own text.
+    private var readsMap: Bool { store.specs?.readsMap == true }
+
+    private func specDialogs<Content: View>(_ view: Content) -> some View {
+        let summary = readsMap ? store.specs?.map.summaryNode : nil
+        return view
+            .navigationTitle(summary?.title ?? "")
+            .toolbar { if let specs { SpecNodeMenu(store: specs, node: summary) } }
+            .specMapDialogs(specs, active: store.specs?.isCovered == false)
     }
 
     private func methodDialog<Content: View>(_ view: Content) -> some View {
         view.confirmationDialog(
-            methodChoice?.label ?? "", isPresented: Binding(get: { methodChoice != nil }, set: { if !$0 { methodChoice = nil } }),
-            titleVisibility: .visible
-        ) {
-            ForEach(methodChoice?.options ?? [], id: \.id) { option in
-                Button(option.label) {
-                    if let action = methodChoice { store.send(.menuOptionPicked(action, optionID: option.id)) }
-                }
+            store.choiceTitle, isPresented: Binding(get: { store.choosing != nil }, set: { if !$0, store.choosing != nil { store.send(.menuClosed) } }),
+            titleVisibility: .visible, presenting: store.choosing
+        ) { action in
+            ForEach(action.options, id: \.id) { option in
+                Button(option.label) { store.send(.menuOptionPicked(action, optionID: option.id)) }
             }
         }
     }
@@ -110,19 +120,12 @@ public struct CardDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header(subject)
-                Group {
-                    if let attachments = subject.card?.attachments, !attachments.isEmpty {
-                        CardAttachmentGallery(attachments: attachments)
-                    }
-                    if let form = subject.card?.form {
-                        RequestedFormView(form: form, values: Binding(get: { store.formValues }, set: { store.send(.formChanged($0)) }))
-                    }
-                    ForEach(subject.sections, id: \.id) { section in
-                        sectionView(section)
-                    }
-                    if store.canComment, store.content != nil || store.contentPending || !store.sheetAnchors.isEmpty { commentsSummary }
+                if let specs { SpecTabPicker(store: specs) }
+                if let specs, readsMap {
+                    if let summary = specs.map.summaryNode { SpecNodeContent(store: specs, node: summary, follow: follow).mutedWhileSaved() }
+                } else {
+                    ownText(subject)
                 }
-                .mutedWhileSaved()
                 if optionsScroll(subject) { options(subject).controlSize(.large).buttonBorderShape(.capsule).font(.headline) }
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
@@ -130,6 +133,24 @@ public struct CardDetailView: View {
         .accessibilityIdentifier("cardDetail.loaded")
         .scrollDismissesKeyboard(.interactively)
         .safeAreaBar(edge: .bottom) { actionBar(subject) }
+    }
+
+    /// What the card says, and its specs folded under it.
+    private func ownText(_ subject: CardDetailFeature.Subject) -> some View {
+        Group {
+            if let attachments = subject.card?.attachments, !attachments.isEmpty {
+                CardAttachmentGallery(attachments: attachments)
+            }
+            if let form = subject.card?.form {
+                RequestedFormView(form: form, values: Binding(get: { store.formValues }, set: { store.send(.formChanged($0)) }))
+            }
+            ForEach(subject.sections.filter { store.specs?.shows($0) ?? true }, id: \.id) { section in
+                sectionView(section)
+            }
+            if let specs { FoldedSpecsView(store: specs) }
+            if store.canComment, !store.requestsChanges, store.content != nil || store.contentPending || !store.sheetAnchors.isEmpty { commentsSummary }
+        }
+        .mutedWhileSaved()
     }
 
     private func header(_ subject: CardDetailFeature.Subject) -> some View {
@@ -142,7 +163,7 @@ public struct CardDetailView: View {
             }
             .mutedWhileSaved()
             SavedCardLine()
-            headerDetail(subject).mutedWhileSaved()
+            if !readsMap { headerDetail(subject).mutedWhileSaved() }
         }
     }
 
@@ -183,7 +204,10 @@ public struct CardDetailView: View {
             MarkdownView(markdown: Markdown(text: why)).fixedSize(horizontal: false, vertical: true)
         }
         BlockChips(blocks: subject.card?.blocks ?? [], blockedBy: subject.card?.blockedBy ?? [], open: follow)
-        if store.canComment, store.content != nil || !store.sheetAnchors.isEmpty {
+        if store.requestsChanges {
+            Label("Tap a block to request a change", systemImage: "hand.tap")
+                .font(.footnote.weight(.medium)).foregroundStyle(kind.tint).padding(.top, 4)
+        } else if store.canComment, store.content != nil || !store.sheetAnchors.isEmpty {
             Label("Tap a block to comment on it", systemImage: "hand.tap")
                 .font(.footnote.weight(.medium)).foregroundStyle(kind.tint).padding(.top, 4)
         }
@@ -236,6 +260,9 @@ public struct CardDetailView: View {
         case .markdown(let markdown):
             if markdown.commentable, store.canComment {
                 commentableText
+            } else if store.requestsChanges {
+                ArtifactLinks(text: markdown.text, tint: kind.tint)
+                passages(MarkdownParser.blocks(from: markdown.text))
             } else {
                 ArtifactLinks(text: markdown.text, tint: kind.tint)
                 MarkdownView(markdown: markdown)
@@ -321,25 +348,20 @@ public struct CardDetailView: View {
     private var commentableText: some View {
         VStack(alignment: .leading, spacing: 16) {
             ArtifactLinks(text: store.markdown, tint: kind.tint)
-            LazyVStack(alignment: .leading, spacing: 6) {
-                ForEach(MarkdownParser.segments(store.blocks)) { segment in
-                    if store.canComment {
-                        switch segment {
-                        case .block(let block):
-                            BlockRow(block: block, comment: store.comments[block.anchor]?.text, tint: kind.tint) {
-                                store.send(.blockTapped(anchor: block.anchor, quote: block.plainText))
-                            }
-                        case .table(let rows):
-                            TableRows(rows: rows, comments: store.comments.mapValues(\.text), tint: kind.tint) {
-                                store.send(.blockTapped(anchor: $0.anchor, quote: $0.plainText))
-                            }
-                        }
-                    } else {
-                        MarkdownSegmentView(segment: segment)
-                    }
+            if store.takesPassages {
+                passages(store.blocks)
+            } else {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(MarkdownParser.segments(store.blocks)) { MarkdownSegmentView(segment: $0) }
                 }
             }
         }
+    }
+
+    private func passages(_ blocks: [MarkdownBlock]) -> some View {
+        PassageText(blocks: blocks, tint: kind.tint, purpose: store.requestsChanges ? .change : .comment) { block in
+            store.requestsChanges ? store.specs?.request(onPassage: block.plainText)?.text : store.comments[block.anchor]?.text
+        } onTap: { store.send(.blockTapped(anchor: $0.anchor, quote: $0.plainText)) }
     }
 
     private var commentsSummary: some View {
@@ -389,6 +411,7 @@ public struct CardDetailView: View {
 
     private func actionBar(_ subject: CardDetailFeature.Subject) -> some View {
         GlassActionBar {
+            if let specs { ChangeRequestsBar(store: specs) }
             if let error = store.actions.error { Text(error).font(.caption).foregroundStyle(Palette.rose) }
             if !optionsScroll(subject) { options(subject) }
             if let reply = subject.replyAction {
@@ -442,7 +465,7 @@ public struct CardDetailView: View {
         let disabled = !store.state.isSendable(action)
         VStack(spacing: 6) {
             Button {
-                if action.presentation == .menu, !action.options.isEmpty { methodChoice = action } else { perform(action) }
+                perform(action)
             } label: {
                 GlassBarLabel(title(of: action), alignment: alignment)
                     .multilineTextAlignment(alignment == .leading ? .leading : .center)

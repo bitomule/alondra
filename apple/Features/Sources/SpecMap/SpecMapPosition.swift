@@ -65,6 +65,26 @@ public struct SpecMapPosition: Equatable, Sendable {
         ancestors = map.ancestors(of: id).map(\.id)
     }
 
+    public enum Move: Equatable, Sendable { case up, down, left, right }
+
+    /// The arrow keys: up and down go through the rows shown; right opens a node, or goes into an
+    /// open one, and left closes it, or goes to what holds it.
+    public mutating func move(_ move: Move, in map: SpecMap) {
+        let rows = rows(in: map)
+        guard let index = rows.firstIndex(where: { $0.id == selected }) else { return }
+        let row = rows[index]
+        switch move {
+        case .up: if index > 0 { select(rows[index - 1].id, in: map) }
+        case .down: if index + 1 < rows.count { select(rows[index + 1].id, in: map) }
+        case .right:
+            guard row.isExpandable else { return }
+            if row.isOpen { select(rows[index + 1].id, in: map) } else { open(row.id) }
+        case .left:
+            if row.isExpandable, row.isOpen { close(row.id, in: map) }
+            else if let parent = row.node.parent { select(parent, in: map) }
+        }
+    }
+
     /// A new version of the map arrived: the reader stays on the same node, or on the nearest one
     /// above it that the map still holds.
     public mutating func settle(on map: SpecMap) {
@@ -72,20 +92,5 @@ public struct SpecMapPosition: Equatable, Sendable {
             selected = ancestors.last { map.node($0) != nil } ?? map.node(map.selected)?.id ?? map.nodes.first?.id ?? selected
         }
         ancestors = map.ancestors(of: selected).map(\.id)
-    }
-
-    /// The screens of the iPhone from the summary to the selected node. A group is a heading of the
-    /// summary, not a screen.
-    public func screens(in map: SpecMap) -> [MapNode] {
-        let root = map.nodes.first { $0.kind == .summary }
-        return ([root] + ancestors.map(map.node) + [map.node(selected)])
-            .compactMap(\.self)
-            .filter { $0.kind != .group }
-            .reduce(into: []) { screens, node in if screens.last?.id != node.id { screens.append(node) } }
-    }
-
-    /// «billing › Partial refunds»: the titles above the selected node and its own.
-    public func path(in map: SpecMap) -> [String] {
-        (ancestors.map(map.node) + [map.node(selected)]).compactMap(\.self).filter { $0.kind != .group }.map(\.title)
     }
 }

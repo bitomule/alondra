@@ -14,7 +14,12 @@ The pictures come from three tests that run only when asked:
     python3 tools/card_gallery.py tui ios mac
 
 The TUI writes HTML pages, which Chrome draws; iPhone and Mac write PNGs. Each sheet goes to
-docs/captures/card-gallery/<client>-<appearance>-<language>.png.
+docs/captures/<gallery>/<client>-<appearance>-<language>.png.
+
+The screens of a task's specs are the gallery `spec-map-apps`, from two tests run the same way:
+`--test_filter=SpecMapSnapshotTests/test_gallery` and `--test_filter=MacSpecMapScreenTests/test_gallery`.
+
+    python3 tools/card_gallery.py --gallery spec-map-apps ios mac
 """
 
 import argparse
@@ -28,15 +33,16 @@ import tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "docs" / "captures" / "card-gallery"
+CAPTURES = ROOT / "docs" / "captures"
 TESTLOGS = ROOT / ".bazel-links" / "bazel-testlogs"
+IOS = TESTLOGS / "apple/Testing/Snapshots/AlondraScreenSnapshotTests/test.outputs"
+MAC = TESTLOGS / "apple/Testing/MacSnapshots/AlondraMacSnapshotTests/test.outputs"
 PICTURES = {
-    "tui": TESTLOGS / "crates/cli-tui/cli_tui_test/test.outputs",
-    "ios": TESTLOGS / "apple/Testing/Snapshots/AlondraScreenSnapshotTests/test.outputs/card-gallery/ios",
-    "mac": TESTLOGS / "apple/Testing/MacSnapshots/AlondraMacSnapshotTests/test.outputs/card-gallery/mac",
+    "card-gallery": {"tui": TESTLOGS / "crates/cli-tui/cli_tui_test/test.outputs", "ios": IOS / "card-gallery/ios", "mac": MAC / "card-gallery/mac"},
+    "spec-map-apps": {"ios": IOS / "spec-map-apps/ios", "mac": MAC / "spec-map-apps/mac"},
 }
-WIDTH = {"tui": 830, "ios": 393, "mac": 900}
-COLUMNS = {"tui": 4, "ios": 7, "mac": 4}
+WIDTH = {"card-gallery": {"tui": 830, "ios": 393, "mac": 900}, "spec-map-apps": {"ios": 590, "mac": 1100}}
+COLUMNS = {"card-gallery": {"tui": 4, "ios": 7, "mac": 4}, "spec-map-apps": {"ios": 6, "mac": 3}}
 NAME = re.compile(r"(?:card\.)?(en|es)-(light|dark)-(\d+)-(.+)\.(?:html|png)$")
 BACKGROUND = {"light": (246, 246, 246), "dark": (24, 24, 27)}
 INK = {"light": (40, 40, 40), "dark": (225, 225, 225)}
@@ -67,14 +73,15 @@ def draw_page(page: pathlib.Path, scratch: pathlib.Path) -> pathlib.Path:
     return png
 
 
-def sheet(client: str, theme: str, lang: str, cards: list) -> Image.Image:
+def sheet(gallery: str, client: str, theme: str, lang: str, cards: list) -> Image.Image:
     font = ImageFont.load_default(size=15)
-    columns = COLUMNS[client]
-    width = WIDTH[client]
+    columns = COLUMNS[gallery][client]
+    width = WIDTH[gallery][client]
     thumbs = []
     for index, card, path in sorted(cards):
         image = Image.open(path).convert("RGB")
-        image = image.resize((width, round(image.height * width / image.width)), Image.LANCZOS)
+        shown = min(width, image.width)
+        image = image.resize((shown, round(image.height * shown / image.width)), Image.LANCZOS)
         thumbs.append((f"{index:02d} {card}", image))
     label, gap = 24, 16
     row_heights = [max(image.height for _, image in thumbs[row:row + columns])
@@ -94,19 +101,24 @@ def sheet(client: str, theme: str, lang: str, cards: list) -> Image.Image:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("clients", nargs="+", choices=sorted(PICTURES))
+    parser.add_argument("--gallery", choices=sorted(PICTURES), default="card-gallery")
+    parser.add_argument("clients", nargs="+", choices=("tui", "ios", "mac"))
     arguments = parser.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
+    folders = PICTURES[arguments.gallery]
+    if missing := [client for client in arguments.clients if client not in folders]:
+        parser.error(f"{arguments.gallery} has no pictures of {', '.join(missing)}")
+    out = CAPTURES / arguments.gallery
+    out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as scratch:
         for client in arguments.clients:
-            found = pictures(client, PICTURES[client], pathlib.Path(scratch))
+            found = pictures(client, folders[client], pathlib.Path(scratch))
             if len(found) != 4 or len({len(cards) for cards in found.values()}) != 1:
                 print(f"{client}: expected the same cards in light, dark, English and Spanish, found "
                       f"{ {key: len(cards) for key, cards in found.items()} }", file=sys.stderr)
                 return 1
             for (theme, lang), cards in sorted(found.items()):
-                target = OUT / f"{client}-{theme}-{lang}.png"
-                sheet(client, theme, lang, cards).quantize(256).save(target, optimize=True)
+                target = out / f"{client}-{theme}-{lang}.png"
+                sheet(arguments.gallery, client, theme, lang, cards).quantize(256).save(target, optimize=True)
                 print(f"{target.relative_to(ROOT)}: {len(cards)} cards")
     return 0
 

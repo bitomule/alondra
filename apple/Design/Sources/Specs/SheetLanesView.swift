@@ -5,39 +5,50 @@ import SwiftUI
 /// daemon; the colour only repeats what the word already says.
 struct SheetLanesView: View {
     let lanes: [SheetLane]
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .caption) private var labelWidth: CGFloat = 96
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(lanes.enumerated()), id: \.offset) { _, lane in
-                if typeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 4) { label(lane); steps(lane) }
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        label(lane).frame(width: labelWidth, alignment: .leading)
-                        steps(lane)
-                    }
+                SheetLaneRow(label: lane.label, kind: lane.kind) {
+                    ForEach(Array(lane.steps.enumerated()), id: \.offset) { _, step in SheetStepView(step: step) }
                 }
             }
         }
     }
+}
 
-    private func label(_ lane: SheetLane) -> some View {
-        Text(lane.label).font(.caption.weight(.bold)).foregroundStyle(SheetStyle.color(lane.kind))
+/// A lane: its name and, beside it or under it when the text is large, what it holds.
+struct SheetLaneRow<Content: View>: View {
+    let label: String
+    let kind: SheetLaneKind
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var labelWidth: CGFloat = 96
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) { name; lane }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                name.frame(width: labelWidth, alignment: .leading)
+                lane
+            }
+        }
+    }
+
+    private var name: some View {
+        Text(label).font(.caption.weight(.bold)).foregroundStyle(SheetStyle.color(kind))
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func steps(_ lane: SheetLane) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(lane.steps.enumerated()), id: \.offset) { _, step in SheetStepView(step: step) }
-        }
-        .padding(.leading, 10)
-        .overlay(alignment: .leading) { Rectangle().fill(SheetStyle.color(lane.kind).opacity(0.5)).frame(width: 2) }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(lane.label))
+    private var lane: some View {
+        VStack(alignment: .leading, spacing: 8) { content }
+            .padding(.leading, 10)
+            .overlay(alignment: .leading) { Rectangle().fill(SheetStyle.color(kind).opacity(0.5)).frame(width: 2) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text(label))
     }
 }
 

@@ -1,0 +1,314 @@
+import AlondraContract
+import AlondraDesign
+import AlondraFeatures
+import AlondraMacWorkspace
+import AppKit
+import ComposableArchitecture
+import SnapshotTesting
+import SwiftUI
+import XCTest
+
+/// The specs of a task in the Mac window: what it says in both languages, what its keys do, and one
+/// capture per screen, in English, light and the default text size.
+@MainActor
+final class MacSpecMapScreenTests: XCTestCase {
+    private var window: NSWindow?
+
+    override func setUp() async throws {
+        _ = NSApplication.shared
+        for url in SpecMapMac.mockups {
+            if let attachment = URL(string: url).flatMap(StoredImage.attachment) { _ = try await Self.files.fetch(attachment) }
+        }
+        _ = await MermaidRenderCache.shared.rendering(.init(source: SpecMapMac.diagram, size: 14))
+    }
+
+    override func tearDown() async throws { window?.close(); window = nil }
+
+    private static let files = StoredFiles { _ in SpecSheetFixtures.mockupPNG }
+
+    private func presentation(_ mac: SpecMapMac, node: String? = nil, tab: String? = nil) throws -> StoreOf<MacPresentationFeature> {
+        let document = try mac.document()
+        var state = MacPresentationFeature.State()
+        state.selection = .viewKey(document.key)
+        state.selectedViewKey = document.key
+        let store = Store(initialState: state) { MacPresentationFeature() } withDependencies: {
+            mac.serve(&$0)
+            $0.defaultInMemoryStorage = InMemoryStorage()
+            $0.continuousClock = TestClock()
+            $0.uuid = UUIDGenerator { UUID() }
+        }
+        store.send(.viewLoaded(document.key, .document(document)))
+        if let tab { store.send(.specs(.tabSelected(tab))) }
+        if let node { store.send(.specs(.nodeOpened(node))) }
+        return store
+    }
+
+    /// Puts the view in a window of its own. Whoever reads it or types on it waits until it stops changing.
+    private func show<Content: View>(_ size: CGSize, spanish: Bool = false, dark: Bool = false, files: StoredFiles = MacSpecMapScreenTests.files, @ViewBuilder _ content: () -> Content) -> NSView {
+        window?.close()
+        let hosting = NSHostingView(rootView: content()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .environment(\.locale, Locale(identifier: spanish ? "es_ES" : "en_US"))
+            .environment(\.storedFiles, files))
+        let window = snapshotWindow(size: size, styleMask: [.titled])
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentView = hosting
+        hosting.frame = CGRect(origin: .zero, size: size)
+        window.orderFrontRegardless()
+        window.makeKey()
+        self.window = window
+        return hosting
+    }
+
+    private func detail(_ store: StoreOf<MacPresentationFeature>, _ size: CGSize = CGSize(width: 1200, height: 1000), spanish: Bool = false) -> NSView {
+        show(size, spanish: spanish) { MacServiceDetail(presentation: store) }
+    }
+
+    /// What it says of every element, as an assistive client reads it. SwiftUI builds that tree only
+    /// while the app thinks one is reading.
+    private func said(_ view: NSView, line: UInt = #line) -> [String] {
+        assistiveClient(reading: true)
+        defer { assistiveClient(reading: false) }
+        XCTAssertTrue(settle(view), "the window never stopped changing", line: line)
+        func walk(_ element: AnyObject, _ depth: Int) -> [String] {
+            guard depth < 80 else { return [] }
+            let value: Any? = element.accessibilityValue?() ?? nil
+            let own: [String] = [element.accessibilityLabel?() ?? nil, element.accessibilityTitle?() ?? nil, value as? String].compactMap { $0 }.filter { !$0.isEmpty }
+            let words = own.reduce(into: [String]()) { said, text in if !said.contains(text) { said.append(text) } }.joined(separator: ", ")
+            let children = (element.accessibilityChildren?() ?? nil) ?? []
+            return (words.isEmpty ? [] : [words]) + children.flatMap { walk($0 as AnyObject, depth + 1) }
+        }
+        let said = walk(view, 0)
+        XCTAssertFalse(said.isEmpty, "nothing is said", line: line)
+        return said
+    }
+
+    private func assistiveClient(reading: Bool) {
+        _ = NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: reading as NSNumber, with: "AXEnhancedUserInterface")
+    }
+
+    private func assertSays(_ said: [String], _ expected: [String], line: UInt = #line) {
+        var rest = said[...]
+        for text in expected {
+            guard let index = rest.firstIndex(where: { $0.contains(text) }) else { return XCTFail("does not say «\(text)» there: \(said)", line: line) }
+            rest = rest[(index + 1)...]
+        }
+    }
+
+    private func assertNeverSays(_ said: [String], _ unexpected: [String], line: UInt = #line) {
+        for text in unexpected { XCTAssertFalse(said.contains { $0.contains(text) }, "says «\(text)»: \(said)", line: line) }
+    }
+
+    /// Presses the key as the keyboard sends it.
+    private func press(_ key: Key, shift: Bool = false) throws {
+        let window = try XCTUnwrap(window)
+        let press = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: key.rawValue, keyDown: true))
+        press.flags = shift ? .maskShift : []
+        let event = try XCTUnwrap(NSEvent(cgEvent: press))
+        if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+        if let view = window.contentView { _ = settle(view) }
+    }
+
+    private enum Key: CGKeyCode { case s = 1, c = 8, n = 45, left = 123, right, down, up }
+
+    // spec: spec-map-apps/cards/plan-opens-folded [unit]
+    func test_aPlanReadsItsTextThenItsSpecsFoldedWithTheSameButtonsOnBothTabs() throws {
+        let plan = said(detail(try presentation(SpecMapMac())))
+        assertSays(plan, [SpecMapMac.passage, "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new",
+                          "billing, 3 new, 1 changed, 1 removed", "Refunds, 1 changed, 1 removed", "Partial refunds, new"])
+        assertNeverSays(plan, ["Receipts", "Refund in full"])
+        let specs = said(detail(try presentation(SpecMapMac(), tab: "specs")))
+        assertNeverSays(specs, [SpecMapMac.passage])
+        for text in [plan, specs] {
+            assertSays(text, ["Approve"])
+            assertSays(text, ["Send the reply"])
+        }
+    }
+
+    // spec: spec-map-apps/cards/delivery-opens-folded [unit]
+    func test_aDeliveryReadsTheStateOfItsSpecs() throws {
+        for spanish in [false, true] {
+            assertSays(said(detail(try presentation(SpecMapMac(.delivery, spanish: spanish)), spanish: spanish)), ["0123456"] + (spanish
+                ? ["Refunds, 1 cambiado, 1 eliminado, pasado", "Partial refunds, nueva, caducado"] : ["Refunds, 1 changed, 1 removed, passed", "Partial refunds, new, out of date"]))
+        }
+    }
+
+    // spec: spec-map-apps/map/mac-sidebar [unit]
+    func test_theTreeAndTheNodeAreSideBySideAndTheArrowsMoveThroughIt() throws {
+        let store = try presentation(SpecMapMac(), node: SpecMapMac.full)
+        assertSays(said(detail(store)), ["Summary", "Components", "billing", "Refunds", "Refund in full", "Decisions", "Files"])
+        assertSays(said(detail(store)), ["billing › Refunds › Refund in full"])
+        try press(.down)
+        XCTAssertEqual(store.specs?.position.selected, "scenario:billing/refunds/in-part")
+        try press(.up)
+        try press(.up)
+        XCTAssertEqual(store.specs?.position.selected, "spec:billing/refunds")
+        try press(.left)
+        assertNeverSays(said(try XCTUnwrap(window?.contentView)), ["Refund in part, removed, "])
+        XCTAssertEqual(store.specs.map { $0.position.rows(in: $0.map).contains { $0.id == SpecMapMac.full } }, false)
+        try press(.right)
+        XCTAssertEqual(store.specs.map { $0.position.rows(in: $0.map).contains { $0.id == SpecMapMac.full } }, true)
+    }
+
+    // spec: spec-map-apps/map/before-and-now [unit]
+    func test_aChangedScenarioReadsWhatItSaidBeforeAndWhatItSaysNow() throws {
+        for spanish in [false, true] {
+            assertSays(said(detail(try presentation(SpecMapMac(spanish: spanish), node: SpecMapMac.full), spanish: spanish)), spanish
+                ? ["Partiendo de", "Cuando", "Entonces", "Antes, the customer receives 30 EUR", "Ahora, the customer receives 30 EUR and a receipt"]
+                : ["Given", "When", "Then", "Before, the customer receives 30 EUR", "Now, the customer receives 30 EUR and a receipt"])
+        }
+    }
+
+    // spec: spec-map-apps/map/unknown-block [unit]
+    func test_aBlockTheAppDoesNotKnowAsksToUpdateIt() throws {
+        let map = SpecMap(stage: "s", summary: "l", nodes: [MapNode(id: "a", kind: .spec, title: "A", blocks: [.text("First words", mark: nil), .unsupported, .text("Last words", mark: nil)])], selected: "a")
+        let store = try XCTUnwrap(presentation(SpecMapMac()).scope(state: \.specs, action: \.specs))
+        for (spanish, words) in [(false, "Update Alondra to see this"), (true, "Actualiza Alondra para ver esto")] {
+            assertSays(said(show(CGSize(width: 600, height: 400), spanish: spanish) { SpecNodeContent(store: store, node: map.nodes[0]) { _ in } }), ["First words", words, "Last words"])
+        }
+    }
+
+    // spec: spec-map-apps/map/moving-asks-nothing [unit]
+    func test_eachMockupIsFetchedOnceHoweverManyTimesItsNodeIsOpened() throws {
+        let fetched = Fetched()
+        let files = StoredFiles { fetched.add($0.fetch); return SpecSheetFixtures.mockupPNG }
+        let mac = try SpecMapMac(illustrated: true)
+        let store = try presentation(mac, tab: "specs")
+        let view = show(CGSize(width: 800, height: 600), files: files) { MacServiceDetail(presentation: store) }
+        for _ in 0..<2 {
+            for node in try XCTUnwrap(store.specs?.map.nodes) {
+                store.send(.specs(.nodeOpened(node.id)))
+                XCTAssertTrue(settle(view), node.title)
+            }
+        }
+        XCTAssertEqual(fetched.all.count, 2, "\(fetched.all)")
+        XCTAssertEqual(Set(fetched.all).count, 2)
+        XCTAssertEqual(mac.loads, 0)
+        XCTAssertEqual(mac.sent, [])
+    }
+
+    // spec: spec-map-apps/map/actions-of-a-node [unit]
+    // spec: spec-map-apps/change-requests/request-from-a-node [unit]
+    func test_aNodeShowsItsActionsAsButtonsWithTheirKeys() throws {
+        let store = try presentation(SpecMapMac(), tab: "specs")
+        assertSays(said(detail(store)), ["Change the level", "Request a change"])
+        try press(.n, shift: true)
+        XCTAssertEqual(store.specs?.choosing?.label, "Change the level")
+        store.send(.specs(.menuClosed))
+
+        store.send(.specs(.nodeOpened(SpecMapMac.atOnce)))
+        assertNeverSays(said(detail(store)), ["Change the level", "Edit", "Add", "Take out of the plan"])
+        try press(.c)
+        XCTAssertEqual(store.specs?.draft?.subject, .node(SpecMapMac.atOnce))
+
+        let approved = try SpecMapMac()
+        approved.close()
+        assertNeverSays(said(detail(try presentation(approved, tab: "specs"))), ["Change the level", "Request a change"])
+    }
+
+    // spec: spec-map-apps/change-requests/bar-counts [unit]
+    func test_theBarCountsTheRequestsOnBothTabsAndSGoesToSendThem() throws {
+        for spanish in [false, true] {
+            for tab in ["plan", "specs"] {
+                assertSays(said(detail(try presentation(SpecMapMac(spanish: spanish, requests: SpecMapMac.three), tab: tab), spanish: spanish)),
+                           [spanish ? "3 cambios pedidos · Revisar y enviar" : "3 changes requested · Review and send"])
+            }
+        }
+        assertNeverSays(said(detail(try presentation(SpecMapMac()))), ["Review and send"])
+
+        let store = try presentation(SpecMapMac(requests: SpecMapMac.three))
+        XCTAssertTrue(settle(detail(store)))
+        try press(.s)
+        XCTAssertEqual(store.specs?.question?.title, "Send the 3 requested changes to the agent?")
+    }
+
+    // MARK: Captures
+
+    private func assertCapture<Content: View>(_ size: CGSize, testName: String = #function, line: UInt = #line, @ViewBuilder _ content: () -> Content) {
+        let view = show(size, content)
+        window?.makeFirstResponder(nil)
+        XCTAssertTrue(settle(view), "The capture never stopped changing", line: line)
+        assertAppSnapshot(of: view, as: .image(perceptualPrecision: 0.98, size: size), named: "light", testName: testName, line: line)
+    }
+
+    private func assertDetail(_ store: StoreOf<MacPresentationFeature>, height: CGFloat = 900, testName: String = #function, line: UInt = #line) {
+        assertCapture(CGSize(width: 1100, height: height), testName: testName, line: line) { MacServiceDetail(presentation: store) }
+    }
+
+    func test_planWithItsSpecsFolded() throws { assertDetail(try presentation(SpecMapMac()), height: 1000) }
+    func test_summary() throws { assertDetail(try presentation(SpecMapMac(), tab: "specs")) }
+    func test_component() throws { assertDetail(try presentation(SpecMapMac(), node: "component:billing")) }
+    func test_spec() throws { assertDetail(try presentation(SpecMapMac(), node: SpecMapMac.partial)) }
+    func test_newScenario() throws { assertDetail(try presentation(SpecMapMac(illustrated: true), node: "scenario:billing/partial-refunds/part"), height: 1900) }
+    func test_changedScenario() throws { assertDetail(try presentation(SpecMapMac(), node: SpecMapMac.full)) }
+    func test_barOverTheNodeWithARequest() throws { assertDetail(try presentation(SpecMapMac(requests: SpecMapMac.three), node: SpecMapMac.partial)) }
+    func test_delivery() throws { assertDetail(try presentation(SpecMapMac(.delivery, taking: .done))) }
+    func test_scenarioOfADelivery() throws { assertDetail(try presentation(SpecMapMac(.delivery, taking: .done), node: SpecMapMac.atOnce)) }
+
+    func test_listOfRequests() throws {
+        let store = try XCTUnwrap(presentation(SpecMapMac(requests: SpecMapMac.three)).scope(state: \.specs, action: \.specs))
+        assertCapture(CGSize(width: 520, height: 620)) { ChangeRequestsList(store: store) }
+    }
+
+    func test_aSheetOfTheMapKeepsTheNameOfTheWindow() throws {
+        let store = try XCTUnwrap(presentation(SpecMapMac(requests: SpecMapMac.three)).scope(state: \.specs, action: \.specs))
+        store.send(.actionTapped(try XCTUnwrap(store.map.action("ask")), node: SpecMapMac.atOnce))
+        let draft = try XCTUnwrap(store.draft)
+        for sheet in [AnyView(ChangeRequestsList(store: store)), AnyView(ChangeDraftSheet(store: store, draft: draft))] {
+            let window = snapshotWindow(size: CGSize(width: 520, height: 620), styleMask: [.titled])
+            defer { window.close() }
+            let hosting = NSHostingView(rootView: sheet)
+            hosting.sceneBridgingOptions = [.title]
+            window.title = "Alondra"
+            window.contentView = hosting
+            window.orderFrontRegardless()
+            XCTAssertTrue(settle(hosting), "the window never stopped changing")
+            XCTAssertEqual(window.title, "Alondra")
+        }
+    }
+
+    func test_planWithoutSpecs() throws { assertDetail(plain(try Fixtures.document("card-delivery-plan-es-mac"))) }
+
+    private func plain(_ document: ViewDocument) -> StoreOf<MacPresentationFeature> {
+        var state = MacPresentationFeature.State()
+        state.detailDocument = document
+        state.selection = .viewKey(document.key)
+        state.selectedViewKey = document.key
+        return Store(initialState: state) { MacPresentationFeature() }
+    }
+
+    /// Writes the pictures of the pull request and checks nothing: `tools/card_gallery.py` joins them into sheets.
+    func test_gallery() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["CARD_GALLERY"] == "1" else { throw XCTSkip("writes the gallery: CARD_GALLERY=1") }
+        let outputs = try XCTUnwrap(environment["TEST_UNDECLARED_OUTPUTS_DIR"])
+        for (code, spanish) in [("en", false), ("es", true)] {
+            _ = await MermaidRenderCache.shared.rendering(.init(source: SpecMapGallery.diagram(spanish: spanish), size: 14))
+            for (index, scene) in SpecMapGallery.scenes.enumerated() {
+                let store = try scene.view == nil
+                    ? plain(SpecMapGallery.planWithoutSpecs(spanish: spanish))
+                    : presentation(SpecMapGallery.mac(scene, spanish: spanish), node: scene.node, tab: scene.tab)
+                let size = scene.showsList ? CGSize(width: 520, height: 620) : CGSize(width: 1100, height: scene.macHeight)
+                for (theme, dark) in [("light", false), ("dark", true)] {
+                    let view = show(size, spanish: spanish, dark: dark) {
+                        if scene.showsList, let specs = store.scope(state: \.specs, action: \.specs) { ChangeRequestsList(store: specs) } else { MacServiceDetail(presentation: store) }
+                    }
+                    window?.makeFirstResponder(nil)
+                    XCTAssertTrue(settle(view), scene.name)
+                    _ = verifySnapshot(
+                        of: view, as: .image(size: size), named: String(format: "%@-%@-%02d-%@", code, theme, index, scene.name),
+                        record: .all, snapshotDirectory: "\(outputs)/spec-map-apps/mac", testName: "card"
+                    )
+                }
+            }
+        }
+    }
+}
+
+private final class Fetched: @unchecked Sendable {
+    private let lock = NSLock()
+    private var names: [String] = []
+    var all: [String] { lock.withLock { names } }
+    func add(_ name: String) { lock.withLock { names.append(name) } }
+}

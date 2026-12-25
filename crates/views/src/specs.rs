@@ -566,7 +566,7 @@ fn draft_probata_map(task: &Task, draft: &SpecDraft, map: &ProbataMap, editable:
         stage: waiting_stage(task, context),
         warning: blocked_warning(task, context),
         summary_actions,
-        requests: editable.then_some(Requests { task }),
+        requests: editable.then_some(Requests { task, client: context.client }),
     }, lang)
 }
 
@@ -595,7 +595,7 @@ pub(super) fn draft_map(task: &Task, draft: &SpecDraft, editable: bool, context:
         kept: &draft.check.kept,
         delivered: None,
         edit: editable.then(|| Edit { task, draft, editor: format!("{EDITOR}:{}", task.id) }),
-        requests: editable.then_some(Requests { task }),
+        requests: editable.then_some(Requests { task, client: context.client }),
     };
     spec_map::build(origin, context)
 }
@@ -623,7 +623,7 @@ pub(super) fn delivery_map(task: &Task, approved: &ApprovedSpecs, delivered: &al
     let mut changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
     changes.step_marks = true;
     let stage = t!(context.lang, "Delivered", "Entregada").into();
-    spec_map::build(Origin { stage, level: None, warning: None, changes, kept: &approved.kept, delivered: Some((delivered, task)), edit: None, requests: waiting.then_some(Requests { task }) }, context)
+    spec_map::build(Origin { stage, level: None, warning: None, changes, kept: &approved.kept, delivered: Some((delivered, task)), edit: None, requests: waiting.then_some(Requests { task, client: context.client }) }, context)
 }
 
 /// The map of a change to the approved specs, marked against what is approved.
@@ -699,7 +699,7 @@ fn delivery_card_map(interaction: &Interaction, context: &RenderContext<'_>) -> 
     }
     let map = delivered.probata.as_deref()?;
     let stage = t!(context.lang, "Delivered", "Entregada").into();
-    let requests = waiting.then_some(Requests { task });
+    let requests = waiting.then_some(Requests { task, client: context.client });
     Some(Drawn::Probata(probata_map::build(probata_map::Origin { map, stage, warning: None, summary_actions: vec![], requests }, context.lang)))
 }
 

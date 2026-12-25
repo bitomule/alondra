@@ -612,19 +612,76 @@ fn a_requested_change_shows_on_its_probata_node() {
     assert_eq!(lines(node(&map, "summary"), "Cambios pedidos"), [("Two refunds at the same time", Some(element.as_str()))]);
 }
 
+// spec: spec-map-apps/change-requests/no-key-on-the-iphone [unit]
+#[test]
+fn the_summary_line_names_the_key_that_sends_only_where_there_are_keys() {
+    let mut state = waiting();
+    let change = |id: &str| RequestedChange {
+        id: id.into(), element: format!("scenario:{AT_ONCE}"), title: "Two refunds at the same time".into(), text: "And one cancelled halfway?".into(), user_id: "u".into(), at: 1, orphaned: false,
+    };
+    for (changes, lang, words, key) in [
+        (vec![change("c1")], Lang::Es, "1 cambio pedido sin enviar", " · s lo envía"),
+        (vec![change("c1")], Lang::En, "1 requested change not sent", " · s sends it"),
+        (vec![change("c1"), change("c2")], Lang::Es, "2 cambios pedidos sin enviar", " · s los envía"),
+        (vec![change("c1"), change("c2")], Lang::En, "2 requested changes not sent", " · s sends them"),
+    ] {
+        state.tasks.get_mut(&"t-1".into()).unwrap().specs.requested.0 = changes;
+        for (client, ending) in [(Client::Ios, words.to_owned()), (Client::Mac, format!("{words}{key}")), (Client::Tui, format!("{words}{key}"))] {
+            let mut view = render(&state, &LiveSnapshot::default(), client, lang, "card:i-1", "");
+            ClientCapabilities::parse("probata_map").unwrap().adapt_view(&mut view, lang);
+            let summary = the_map(&view).summary;
+            assert!(summary.ends_with(&format!(" · {ending}")), "{client:?}: {summary}");
+        }
+    }
+}
+
+fn asked(id: &str, element: &str, title: &str, text: &str, orphaned: bool) -> RequestedChange {
+    RequestedChange { id: id.into(), element: element.into(), title: title.into(), text: text.into(), user_id: "u".into(), at: 1, orphaned }
+}
+
+/// The delivery at its commit, with the state of each spec that Probata checked there.
+fn delivered_with_states() -> DomainState {
+    let mut map = map();
+    map.commit = Some(HEAD.into());
+    let mut passed = read_at_the_commit("billing/refunds", "passed");
+    passed["change"] = json!("changed");
+    passed["why"] = json!([]);
+    map.graph = vec![passed, read_at_the_commit(PARTIAL, "stale"), read_at_the_commit(AT_ONCE, "stale")];
+    delivered_with(Some(map))
+}
+
 /// The cards of a Probata project as the iPhone receives them when it draws the map: the goldens the
-/// Apple contract reads.
+/// Apple apps read.
 #[test]
 fn the_cards_that_hold_a_probata_map_are_goldens() {
-    let mut plan = waiting();
-    plan.tasks.get_mut(&"t-1".into()).unwrap().specs.requested.0 = vec![RequestedChange {
-        id: "c1".into(), element: format!("scenario:{AT_ONCE}"), title: "Two refunds at the same time".into(), text: "What if a partial refund already exists?".into(), user_id: "u".into(), at: 1, orphaned: false,
-    }];
-    let delivery = delivered_state("stale");
-    for (state, lang, key, golden, expected) in [
-        (&plan, Lang::En, "card:i-1", "card-plan-spec-map.json", include_str!("../../../fixtures/views/cards/card-plan-spec-map.json")),
-        (&plan, Lang::Es, "card:i-1", "card-plan-spec-map-es.json", include_str!("../../../fixtures/views/cards/card-plan-spec-map-es.json")),
-        (&delivery, Lang::En, "card:i-3", "card-delivery-spec-map.json", include_str!("../../../fixtures/views/cards/card-delivery-spec-map.json")),
+    let at_once = format!("scenario:{AT_ONCE}");
+    let with = |changes: Vec<RequestedChange>| {
+        let mut plan = waiting();
+        plan.tasks.get_mut(&"t-1".into()).unwrap().specs.requested.0 = changes;
+        plan
+    };
+    let plan = with(vec![asked("c1", &at_once, "Two refunds at the same time", "What if a partial refund already exists?", false)]);
+    let several = with(vec![
+        asked("c1", &format!("spec:{PARTIAL}"), "Partial refunds", "Say who can ask for one", false),
+        asked("c2", &format!("decision:{DECISION}"), "A refund never exceeds what is left", "Name the fees too", false),
+        asked("c3", "passage:Point 2: keep the ledger in sync", "Point 2: keep the ledger in sync", "Split this point in two", false),
+        asked("c4", "scenario:billing/partial-refunds/halfway", "A refund cancelled halfway", "Cover this one again", true),
+    ]);
+    let delivery = delivered_with_states();
+    let change = changing();
+    let approved = approved_with(Some(map()));
+    macro_rules! goldens {
+        ($($state:expr, $key:literal, $name:literal;)*) => {
+            [$(($state, Lang::En, $key, concat!($name, ".json"), include_str!(concat!("../../../fixtures/views/cards/", $name, ".json"))),
+               ($state, Lang::Es, $key, concat!($name, "-es.json"), include_str!(concat!("../../../fixtures/views/cards/", $name, "-es.json"))),)*]
+        };
+    }
+    for (state, lang, key, golden, expected) in goldens![
+        &plan, "card:i-1", "card-plan-spec-map";
+        &several, "card:i-1", "card-plan-spec-map-requests";
+        &delivery, "card:i-3", "card-delivery-spec-map";
+        &change, "card:i-2", "card-change-spec-map";
+        &approved, "task_specs:t-1", "task-specs-spec-map";
     ] {
         let mut view = render(state, &LiveSnapshot::default(), Client::Ios, lang, key, "2026-10-15T10:00:00Z");
         ClientCapabilities::parse("probata_map").unwrap().adapt_view(&mut view, lang);

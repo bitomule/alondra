@@ -2084,6 +2084,8 @@ fn unsent_changes_menu(action: &mut Action, take: Take, interaction: &Interactio
         tf!(lang, "You have {unsent} requested changes not sent", "Tienes {unsent} cambios pedidos sin enviar")
     };
     action.presentation = Presentation::Menu;
+    // Only one of the two choices takes the card: a client shows the stamp before the answer comes back.
+    action.stamp = None;
     action.description = Some(match action.description.take() {
         Some(said) => format!("{asked} · {said}"),
         None => asked,

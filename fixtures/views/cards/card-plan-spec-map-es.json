@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v43bb29e7191409bc",
+  "version": "v5327487e090d2894",
   "cursor": "cursor-1",
   "title": "Body 0",
   "status": {
@@ -156,7 +156,6 @@
               },
               "attachments": false,
               "enabled": true,
-              "stamp": "Aprobado",
               "resolves_card": true
             },
             {
@@ -187,7 +186,7 @@
         {
           "type": "spec_map",
           "stage": "Plan por aprobar",
-          "summary": "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva · 1 cambio pedido sin enviar · s lo envía",
+          "summary": "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva · 1 cambio pedido sin enviar",
           "nodes": [
             {
               "id": "summary",

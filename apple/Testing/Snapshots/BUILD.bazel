@@ -136,7 +136,7 @@ TRIAGE_SUITE = "TriageSnapshotTests"
     )
     for name, test_filter, spec_tests in [
         ("AlondraDetailSnapshotTests", ",".join(DETAIL_SUITES), ["CardDetailSnapshotTests.swift"]),
-        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [TRIAGE_SUITE]]), ["DesignSnapshotTests.swift", "TasksSnapshotTests.swift"]),
+        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [TRIAGE_SUITE]]), ["DesignSnapshotTests.swift", "SpecMapScreenTests.swift", "TasksSnapshotTests.swift"]),
         ("AlondraTriageSnapshotTests", TRIAGE_SUITE, ["TriageSnapshotTests.swift"]),
     ]
 ]

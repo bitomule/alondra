@@ -21,6 +21,7 @@ final class SpecMapPositionTests: XCTestCase {
         position.rows(in: map).map { String(repeating: " ", count: $0.depth) + $0.node.title }
     }
 
+    // spec: spec-map-apps/map/mac-sidebar [unit]
     func testTheTreeStartsOpenAndClosedAsTheDaemonSentIt() {
         let position = SpecMapPosition(map: map())
         XCTAssertEqual(position.selected, "summary")
@@ -34,7 +35,7 @@ final class SpecMapPositionTests: XCTestCase {
         XCTAssertEqual(shown(position, map()), ["Summary", "Components", "Files"])
         position.select(full, in: map())
         XCTAssertEqual(shown(position, map()), ["Summary", "Components", " billing", "  Refunds", "   Full refund", "Files"])
-        XCTAssertEqual(position.path(in: map()), ["billing", "Refunds", "Full refund"])
+        XCTAssertEqual(map().path(to: position.selected), ["billing", "Refunds", "Full refund"])
     }
 
     func testClosingWhatHoldsTheSelectedNodeSelectsTheClosedOne() {
@@ -46,12 +47,14 @@ final class SpecMapPositionTests: XCTestCase {
         XCTAssertEqual(shown(position, map()), ["Summary", "Components", " billing", "  Refunds", "   Full refund", "Files"])
     }
 
+    // spec: spec-map-apps/map/iphone-stack [unit]
     func testThePhoneStacksOneScreenPerLevelOverTheSummaryAndNoneForAGroup() {
-        XCTAssertEqual(SpecMapPosition(map: map()).screens(in: map()).map(\.title), ["Summary"])
-        XCTAssertEqual(SpecMapPosition(map: map(), selecting: full).screens(in: map()).map(\.title), ["Summary", "billing", "Refunds", "Full refund"])
-        XCTAssertEqual(SpecMapPosition(map: map(), selecting: "file:specs/probata.toml").screens(in: map()).map(\.title), ["Summary", "specs/probata.toml"])
+        XCTAssertEqual(map().screens(to: "summary").map(\.title), ["Summary"])
+        XCTAssertEqual(map().screens(to: full).map(\.title), ["Summary", "billing", "Refunds", "Full refund"])
+        XCTAssertEqual(map().screens(to: "file:specs/probata.toml").map(\.title), ["Summary", "specs/probata.toml"])
     }
 
+    // spec: spec-map-apps/map/selection-survives-a-new-map [unit]
     func testANewVersionOfTheMapKeepsTheReaderWhereTheyWere() {
         for (arrived, screens) in [
             (map(titled: "Refund in full"), ["Summary", "billing", "Refunds", "Refund in full"]),
@@ -61,7 +64,7 @@ final class SpecMapPositionTests: XCTestCase {
         ] {
             var position = SpecMapPosition(map: map(), selecting: full)
             position.settle(on: arrived)
-            XCTAssertEqual(position.screens(in: arrived).map(\.title), screens)
+            XCTAssertEqual(arrived.screens(to: position.selected).map(\.title), screens)
         }
     }
 

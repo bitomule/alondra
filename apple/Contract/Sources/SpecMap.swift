@@ -210,6 +210,9 @@ public struct SpecMap: Codable, Equatable, Sendable {
 public extension SpecMap {
     func node(_ id: String) -> MapNode? { nodes.first { $0.id == id } }
 
+    /// Where the map starts.
+    var summaryNode: MapNode? { nodes.first { $0.kind == .summary } }
+
     func children(of id: String) -> [MapNode] { nodes.filter { $0.parent == id } }
 
     /// From the root down to the parent of `id`.
@@ -222,6 +225,46 @@ public extension SpecMap {
             next = found.parent
         }
         return chain.reversed()
+    }
+
+    /// From the summary down to `id`, one screen each on the iPhone. A group is a heading of the
+    /// summary, not a screen.
+    func screens(to id: String) -> [MapNode] {
+        let root = summaryNode
+        let below = (ancestors(of: id) + [node(id)].compactMap(\.self)).filter { $0.kind != .group && $0.id != root?.id }
+        return [root].compactMap(\.self) + below
+    }
+
+    /// «billing › Partial refunds»: the titles from the root down to `id`. The group of the
+    /// components is left out: a component says by itself what it is.
+    func path(to id: String) -> [String] {
+        let chain = ancestors(of: id) + [node(id)].compactMap(\.self)
+        let holdsComponent = chain.contains { $0.kind == .component }
+        return chain.filter { !($0.kind == .group && holdsComponent) }.map(\.title)
+    }
+
+    /// The components and specs that change, each under what holds it, and none of their scenarios.
+    var folded: [MapNode] {
+        nodes.filter { [.component, .spec].contains($0.kind) && $0.mark.map { $0.change != .unchanged } == true }
+    }
+
+    /// The action of the whole map its daemon names `name`: `ask` for a change, `send` the waiting ones.
+    func action(_ name: String) -> Action? { actions.first { $0.extra == name } }
+}
+
+public extension Action {
+    /// What the daemon wrote after the revision in `<verb>:<subject>@<revision>~<extra>`.
+    var extra: String? {
+        guard let id, let tilde = id.firstIndex(of: "~") else { return nil }
+        return String(id[id.index(after: tilde)...])
+    }
+
+    /// The same action whatever the revision it was offered at.
+    var standing: String? {
+        guard let id else { return nil }
+        let head = id.prefix { $0 != "~" }
+        guard let at = head.lastIndex(of: "@") else { return id }
+        return String(head[..<at] + id[head.endIndex...])
     }
 }
 

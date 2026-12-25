@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-3",
   "client": "ios",
-  "version": "v959ddb343f262e0f",
+  "version": "vdfb5b20f7dcec68b",
   "cursor": "cursor-1",
   "title": "Body 2",
   "status": {
@@ -235,6 +235,11 @@
                         "symbol": "~",
                         "word": "1 changed, 1 removed"
                       },
+                      "state": {
+                        "icon": "check",
+                        "tone": "success",
+                        "text": "passed"
+                      },
                       "node": "spec:billing/refunds"
                     },
                     {
@@ -293,6 +298,11 @@
                 "symbol": "~",
                 "word": "1 changed, 1 removed"
               },
+              "state": {
+                "icon": "check",
+                "tone": "success",
+                "text": "passed"
+              },
               "open": false,
               "blocks": [
                 {
@@ -301,6 +311,19 @@
                     {
                       "label": "Reference",
                       "value": "billing/refunds"
+                    }
+                  ]
+                },
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Tests",
+                      "value": "tests/refund_test.rs"
+                    },
+                    {
+                      "label": "Implemented in",
+                      "value": "src/billing/refund.rs"
                     }
                   ]
                 },
