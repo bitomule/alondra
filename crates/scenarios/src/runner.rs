@@ -2731,14 +2731,20 @@ impl Context<'_> {
     }
 }
 
-/// The pushes a phone is left with: every alert in the order sent, then the last retraction and
-/// the last badge, which carry the whole queue. Whether a burst of cards leaving the queue settles
-/// into one of those pushes or two, and which of the two goes last, depends on how the daemon's
-/// threads race the paused clock; what the phone ends with does not.
+/// The pushes a phone is left with: the alerts of cards in the order sent, then the daemon's own
+/// notices (no usage left, no account available) in the order sent, then the last retraction and
+/// the last badge, which carry the whole queue. The outbox sends the alerts of cards and the usage
+/// watcher its notices, each on its own: when a change raises a card and leaves no account at the
+/// same instant, which of the two alerts leaves first depends on how the daemon's threads race the
+/// paused clock, as does whether a burst of cards leaving the queue settles into one retraction or
+/// two and which of the two goes last; what the phone ends with does not.
 fn settled(sent: &[SentPush]) -> Vec<&SentPush> {
     let last_of = |delivery: &str| sent.iter().rev().find(|push| push.delivery == delivery);
-    sent.iter()
-        .filter(|push| !matches!(push.delivery, "badge" | "background"))
+    let alerts = || sent.iter().filter(|push| !matches!(push.delivery, "badge" | "background"));
+    let of_card = |push: &&SentPush| push.payload["alondra"].get("card").is_some();
+    alerts()
+        .filter(of_card)
+        .chain(alerts().filter(|push| !of_card(push)))
         .chain(last_of("background"))
         .chain(last_of("badge"))
         .collect()
