@@ -282,3 +282,4 @@ crates/spec-engine/src/ledger.rs	let name = ["adequate", "judged", REFERENCE].in
 crates/system/src/probata_reading.rs	Value::String(text) if text.contains(root) => *text = text.replace(root, ""),	display	takes the worktree folder out of the file names a screen shows
 crates/core/src/model_prices.rs	line.trim_start().strip_prefix(SWITCH).is_some_and(|rest| rest.trim_start().starts_with('='))	format	finds the switch's key in the user's TOML file, to rewrite that line and keep their comments
 crates/domain-model/src/start_problem.rs	match body.strip_prefix(&marker) {	own-grammar	takes apart the body this module writes under its own heading, only to fold the detail on screen
+crates/views/src/permission_card.rs	let title = full.strip_prefix("⚠️ destructivo · ").unwrap_or(full);	own-grammar	the destructive mark Alondra puts on a held prompt title, removed from the words shown; decides nothing

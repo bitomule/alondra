@@ -99,7 +99,7 @@ async fn health() -> impl IntoResponse {
     (StatusCode::OK, Json(json!({"ok":true})))
 }
 async fn ready(State(server): State<Arc<Server>>) -> impl IntoResponse {
-    if server.auth.jwks_ready() && !server.auth.removals_pending() {
+    if server.auth.jwks_ready() && !server.auth.accounts_unverifiable() {
         (StatusCode::OK, Json(json!({"ready":true})))
     } else {
         (
@@ -332,6 +332,7 @@ async fn revoke_mac(
         .auth
         .revoke_mac(&who)
         .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "mac_revocation_failed"))?;
+    server.operator.reread.notify_one();
     activity::after_revocation(&server).await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
@@ -433,6 +434,7 @@ async fn revoke(
             Some(auth::EnrollmentError::Limit) => account_limit_reached(),
             _ => error(StatusCode::SERVICE_UNAVAILABLE, "revocation_failed"),
         })?;
+    server.operator.reread.notify_one();
     activity::after_revocation(&server).await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
@@ -2913,7 +2915,7 @@ mod http_tests {
         server.auth.enroll_mac(second).unwrap();
         let guarded: Value =
             serde_json::from_slice(&std::fs::read(&config.device_registry_path).unwrap()).unwrap();
-        assert_eq!(guarded["schema_version"], 2);
+        assert_eq!(guarded["schema_version"], 3);
         assert_eq!(guarded["phone_macs"]["phone-pilot"], "mac-1");
         assert!(
             config
@@ -2949,7 +2951,7 @@ mod http_tests {
         );
         let upgraded_disk: Value =
             serde_json::from_slice(&std::fs::read(&legacy.device_registry_path).unwrap()).unwrap();
-        assert_eq!(upgraded_disk["schema_version"], 2);
+        assert_eq!(upgraded_disk["schema_version"], 3);
         assert_eq!(upgraded_disk["phone_macs"]["phone-old"], "mac-1");
         assert!(
             legacy
@@ -2990,8 +2992,9 @@ mod http_tests {
         drop(url);
     }
 
+    // spec: relay/device-registry/write-that-replaced-nothing [unit]
     #[tokio::test]
-    async fn enrollment_storage_failure_is_503_rolls_back_and_retry_requires_reload() {
+    async fn a_registry_write_that_replaced_nothing_is_503_and_the_retry_succeeds_without_a_restart() {
         for mac_registration in [true,false] {
             let pilot_key=SigningKey::from_slice(&[81u8;32]).unwrap();
             let new_key=SigningKey::from_slice(&[82u8;32]).unwrap();
@@ -3021,26 +3024,74 @@ mod http_tests {
             }
             assert!(!server.auth.is_mac_registered("mac-storage-test"));
             assert!(!server.auth.is_phone_registered("client-storage-test"));
-            assert!(!server.auth.jwks_ready(),"persistence poison remains fail closed");
+            assert!(server.auth.jwks_ready(),"disk and memory agree, so the relay stays usable");
             assert_eq!(std::fs::read(&config.device_registry_path).unwrap(),registry_before);
             std::fs::remove_dir(&blocked).unwrap();
+            let response = sign(&server.auth.server_epoch(),client.post(format!("{url}{path}"))
+                .bearer_auth(jwt("owner",now_ms())).body(bytes.clone()),signing,device,"POST",path,&bytes,83)
+                .send().await.unwrap();
+            assert_eq!(response.status(),StatusCode::CREATED);
             let restarted=Auth::test(config,include_bytes!("../tests/fixtures/jwks.json")).unwrap();
             if mac_registration {
-                let entry=auth::MacDevice{mac_id:"mac-storage-test".into(),owner_sub:"owner".into(),
-                    signing_key:key_bytes(&new_key),agreement_key:key_bytes(&new_key)};
-                assert!(restarted.enroll_mac(entry.clone()).unwrap());
-                assert!(!restarted.enroll_mac(entry.clone()).unwrap());
-                let mut collision=entry;collision.signing_key=key_bytes(&pilot_key);
-                assert_eq!(enrollment_error(restarted.enroll_mac(collision).unwrap_err(),"mac_enrollment_failed").0,StatusCode::CONFLICT);
+                assert!(restarted.is_mac_registered("mac-storage-test"));
             } else {
-                let identity=auth::Identity{device_id:"mac-1".into(),owner_sub:"owner".into()};
-                let entry=PhoneDevice{device_id:"client-storage-test".into(),owner_sub:"owner".into(),signing_key:key_bytes(&new_key)};
-                restarted.enroll(&identity,entry.clone()).unwrap();
-                let mut collision=entry;collision.signing_key=key_bytes(&pilot_key);
-                assert_eq!(enrollment_error(restarted.enroll(&identity,collision).unwrap_err(),"device_enrollment_failed").0,StatusCode::CONFLICT);
+                assert!(restarted.is_phone_registered("client-storage-test"));
             }
             handle.abort();
         }
+    }
+
+    // spec: relay/device-registry/previous-schema-kept [unit]
+    #[tokio::test]
+    async fn a_registry_from_the_previous_schema_keeps_its_closed_accounts_and_removals() {
+        let key = SigningKey::from_slice(&[75u8; 32]).unwrap();
+        let (_url, server, handle) = test_server(&key).await;
+        let config = server.auth.config.clone();
+        let guard = config.device_registry_path.with_extension("schema-v2");
+        server.auth.apply_removals(&[(1, auth::Removal::Owner { owner: "closed".into() })]).unwrap();
+        let mut previous: Value = serde_json::from_slice(&std::fs::read(&config.device_registry_path).unwrap()).unwrap();
+        previous["schema_version"] = json!(2);
+        previous.as_object_mut().unwrap().remove("generation");
+        let jwks = include_bytes!("../tests/fixtures/jwks.json");
+        // The second guard is what a stop between writing it and the registry leaves.
+        for stored_guard in ["alondra-relay-device-registry-v2\n", "alondra-relay-device-registry-v3\n"] {
+            std::fs::write(&config.device_registry_path, serde_json::to_vec(&previous).unwrap()).unwrap();
+            std::fs::write(&guard, stored_guard).unwrap();
+            let upgraded = Auth::test(config.clone(), jwks).unwrap();
+            assert!(upgraded.require_active_owner("closed").is_err());
+            assert_eq!(upgraded.removals_seq(), 1);
+            assert_eq!(std::fs::read(&guard).unwrap(), b"alondra-relay-device-registry-v3\n",
+                "an earlier relay accepts only its own guard");
+            let stored: Value = serde_json::from_slice(&std::fs::read(&config.device_registry_path).unwrap()).unwrap();
+            assert_eq!(stored["schema_version"], 3);
+        }
+        handle.abort();
+    }
+
+    // spec: relay/device-registry/one-relay-per-registry [unit]
+    #[tokio::test]
+    async fn only_one_relay_serves_a_registry_at_a_time() {
+        let keys = Router::new().route("/jwks", get(|| async { include_str!("../tests/fixtures/jwks.json") }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let jwks_url = format!("http://{}/jwks", listener.local_addr().unwrap());
+        let serving = tokio::spawn(async move { axum::serve(listener, keys).await.unwrap() });
+        let directory = crate::test_support::Directory::new();
+        let config = Config {
+            listen: "127.0.0.1:0".into(),
+            issuer: "https://id.example/realms/alondra".into(),
+            audience: "alondra-relay".into(),
+            jwks_url,
+            allow_internal_http_jwks: true,
+            bootstrap_mac: None,
+            device_registry_path: directory.join("registry.json"),
+            apns: None,
+        };
+        let first = Auth::open(config.clone()).await.unwrap();
+        let refused = Auth::open(config.clone()).await.err().expect("the registry is taken");
+        assert_eq!(refused.to_string(), "another relay is using this device registry");
+        drop(first);
+        assert!(Auth::open(config).await.is_ok(), "the lock goes with its relay");
+        serving.abort();
     }
 
     #[tokio::test]

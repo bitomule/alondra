@@ -1,6 +1,2 @@
 # The failures of the card catalog today, one per card, language and rule. The check fails on a
 # new one and on one fixed and still listed: remove its line when a change fixes it.
-ended_unanswered en: same words twice
-ended_unanswered es: same words twice
-request_tasks en: same words twice
-request_tasks es: same words twice
