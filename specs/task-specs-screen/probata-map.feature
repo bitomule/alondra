@@ -1,11 +1,13 @@
 @spec:task-specs-screen.probata-map
 @decision:a-probata-map-holds-only-what-probata-reads
+@decision:spec-cards-open-on-their-summary
 Feature: The map of a Probata project holds what Probata reads
-  In a project whose specs Probata reads, the plan card, the card of a change of specs, the final
-  delivery and the task's detail hold one map: a summary, the components the change touches, each
-  with its specs and their scenarios, the decisions, and the changed files as text. The tree, the
-  marks, the counts and the states are the ones Probata gave when the specs were proposed or
-  delivered; Alondra puts them in the user's language and never works out what changed.
+  In a project whose specs Probata reads, the specs opened from the plan card, from the card of a
+  change of specs, from the final delivery and from the task's detail are one map: a summary, the
+  components the change touches, each with its specs and their scenarios, the decisions, the changed
+  files as text and the rest of the project. The tree, the marks, the counts and the states are the
+  ones Probata gave when the specs were proposed or delivered; Alondra puts them in the user's
+  language and never works out what changed.
 
   Probata marks a component or a spec only for what changes in itself, never for what changes under
   it. So that the map never says "unchanged" over a change, Alondra adds up the marks Probata gave to
@@ -13,10 +15,10 @@ Feature: The map of a Probata project holds what Probata reads
 
   Probata gives no prose of a spec and no mark on a single step, so the map has none of them. What a
   change alters that Probata's views do not show, such as that prose or the settings of the methods,
-  is read in the group of files, so nothing is approved unseen.
+  is read in the group of files and in the diff of each spec, so nothing is approved unseen.
 
   Specs are never edited from this map: the user asks for a change on any of its nodes. A project of
-  the previous engine keeps the cards and the editor it had, in every client.
+  the previous engine keeps the editor it had, in every client.
 
   Background:
     Given a Probata project with the component "billing", which depends on "ledger"
@@ -25,14 +27,13 @@ Feature: The map of a Probata project holds what Probata reads
 
   @id:tree @unit
   Scenario: The map follows the tree Probata gives
-    When the plan's card is built for a client that announces "probata_map"
-    Then the nodes of its map are, in order: "Summary"; the group "Components" with "billing", which holds each of its specs with its scenarios under it, in the order Probata lists them; the group "Decisions" with "A refund never exceeds what is left"; and the group "Files" with each changed file
-    And "ledger", which the plan does not touch, has no node
-    And "Summary" is the selected node, the components and the group "Decisions" start open, and the specs and the group "Files" start closed
+    When the specs of the plan's card are opened by a client that announces "probata_map"
+    Then the nodes of its map are, in order: "Summary"; the group "Components" with "billing", which holds each of its specs with its scenarios under it, in the order Probata lists them; the group "Decisions" with "A refund never exceeds what is left"; the group "Files" with each changed file; and the group "Rest of the project" with "ledger"
+    And the first changed scenario is the selected node, the components it touches and the group "Decisions" start open, and the other specs, the group "Files" and the group "Rest of the project" start closed
 
   @id:summary @unit
   Scenario Outline: The summary says the stage and Probata's counts
-    When the plan's card is built in <language>
+    When the plan's map is built in <language>
     Then the stage of its map reads "<stage>"
     And its summary reads "<summary>", with the numbers of Probata's own count and no kind whose number is 0
 
@@ -184,18 +185,6 @@ Feature: The map of a Probata project holds what Probata reads
     And its spec holds the state Probata gives the spec, and starts open because that state is not "passed"
     And a removed scenario holds no state
 
-  @id:tabs @unit
-  Scenario Outline: Each card opens on the map and keeps its own text beside it
-    Given <card> of that project, waiting for the user
-    When it is built for a client that announces "probata_map"
-    Then its tabs are, in order, "Specs", holding the map marked against <against>, and "<tab>" in English and «<spanish>» in Spanish, holding the card's own text
-
-    Examples:
-      | card                                 | against                                                | tab    | spanish   |
-      | the plan's card                      | the commit where the task's branch left its base       | Plan   | Plan      |
-      | the card of a change to its specs    | the specs the user had approved for the task           | Change | Cambio    |
-      | the final delivery of a pull request | the commit where that pull request's branch left its base | Result | Resultado |
-
   @id:task-detail @unit
   Scenario Outline: The task's detail opens the same map
     Given a task of that project whose <state>
@@ -217,8 +206,8 @@ Feature: The map of a Probata project holds what Probata reads
   @id:stored-before @unit
   Scenario Outline: What was stored before the map shows its files as text
     Given <stored> by a version of Alondra that kept no map
-    When it is built for a client that announces "probata_map"
-    Then it holds no tab and no map, and its section "Specs" holds each file as its text, as it did before
+    When its specs are opened by a client that announces "probata_map"
+    Then it holds no map, and its section "Specs" holds each file as its text, as it did before
 
     Examples:
       | stored                                          |
@@ -228,16 +217,16 @@ Feature: The map of a Probata project holds what Probata reads
 
   @id:only-for-clients-that-draw-it @unit
   Scenario: A client that does not draw the map gets the files as text
-    When the plan's card is built for a client that does not announce "probata_map"
-    Then it holds no tab and no map, and its section "Specs" holds each file as its text, as it did before
+    When the specs of the plan's card are opened by a client that does not announce "probata_map"
+    Then it holds no map, and its section "Specs" holds each file as its text, as it did before
 
   @id:previous-engine @unit
-  Scenario Outline: A project Probata does not read keeps its cards
+  Scenario Outline: A project Probata does not read holds no Probata map
     Given a plan card of <project>
     When it is built for a client that announces "probata_map" and not "spec_map"
-    Then it holds no tab, and the same sections it held before this change
+    Then it holds no tab and no map, and <specs>
 
     Examples:
-      | project                                      |
-      | a project whose specs the previous engine reads |
-      | a project without specs                      |
+      | project                                         | specs                                                  |
+      | a project whose specs the previous engine reads | its section "Specs" holds the summary and "Edit the specs" |
+      | a project without specs                         | no section "Specs"                                     |

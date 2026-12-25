@@ -4,7 +4,7 @@ Where the user reads and edits the specs of a task. The specs under `specs/task-
 are the source of truth; where this page disagrees with one, the spec wins.
 
 ## The map of a task's specs
-<!-- section: task-specs-screen.map-overview explains: task-specs-screen.map, decision:specs-open-as-one-map, decision:a-task-keeps-the-components-its-specs-touch -->
+<!-- section: task-specs-screen.map-overview explains: task-specs-screen.map, decision:spec-cards-open-on-their-summary, decision:a-task-keeps-the-components-its-specs-touch -->
 
 The specs of a task are one map, built by the daemon and drawn the same way by every client. It
 starts with a summary: the stage (plan waiting for approval, approved, delivered) and the level,
@@ -13,26 +13,31 @@ and how many of its specs change, and a diagram of the components and what each 
 come the components, each with its boundary (what it owns, regenerates and depends on, its stored
 data and its suites) and every spec it has: the ones the task changes with their scenarios, the
 others by title and number of scenarios. Then the decisions and the reference prose the task
-proposes, the prose read as text.
+proposes, the prose read as text. Last, closed, the rest of the project: the components the task
+does not touch, with their specs.
 
 Every node says how it changed against what the project had, with a mark and a word: + new,
-~ changed, − removed, · unchanged. A changed scenario marks the steps it removes and adds. Once a
-delivery is validated, each scenario says its state as the delivery card does, and each spec and
-component counts them, the ones not validated first.
+~ changed, − removed, · unchanged. A changed scenario marks the steps it removes and adds, and a
+changed spec also holds the unified diff of its file, with three lines of context. Once a delivery
+is validated, each scenario says its state as the delivery card does, and each spec and component
+counts them, the ones not validated first. The map opens on the first thing that changes, or on a
+delivery on the first scenario not validated.
 
-The map is drawn from what Alondra kept with the task: the changed files and, for each component
-they touch, its boundary and its other specs as they were when proposed. A task proposed before
-Alondra kept them says that the boundary was not kept. A client that does not announce the
-capability `spec_map` keeps getting the screens it got before.
+The map is drawn from what Alondra kept with the task: the changed files, for each component they
+touch its boundary and its other specs, and the other components, as they were when proposed. A
+task proposed before Alondra kept them says that the boundary was not kept, and has no rest of the
+project. A client that does not announce the capability `spec_map` keeps getting the screens it got
+before.
 
-## Cards that open on their specs
+## Cards about specs
 <!-- section: task-specs-screen.from-cards-overview explains: task-specs-screen.from-cards -->
 
-A card about a task's specs holds their map as its first tab. A plan card has the tabs Specs and
-Plan; a final delivery Specs and Result; a change to approved specs Specs and Change, its map
-marked against what is approved. The card's buttons belong to the card, so approving or asking for
-changes works from either tab. In a project without specs, or for a plan whose level is none, the
-card holds no tab and opens as it always did, with nothing about specs it did not hold before.
+A card about a task's specs holds no map. A plan card shows, after the plan, one line with the
+counts of the map, the author's summary and a button to the specs: "Edit the specs" where they are
+edited by hand, "See the specs" in a project Probata reads. The card of a change to approved specs
+and of a lasting decision show their summary and "See the specs", and a final delivery offers it
+under its rows per spec. A waiting card also says how many requested changes are unsent and sends
+them. In a project without specs, or for a plan whose level is none, there is no button.
 
 ## Editing from the map
 <!-- section: task-specs-screen.editing-overview explains: task-specs-screen.editing -->
@@ -65,5 +70,4 @@ screen keeps showing what is approved until it is.
 
 The screens are drawn from the domain's state alone, never from a worktree, a program or the
 network. They declare two components with specs they depend on: the spec engine, and the
-summaries of specs, because the screen opens the card of a change to specs on its change and
-that card is defined there.
+summaries of specs, because a card about specs is drawn as that component defines it.

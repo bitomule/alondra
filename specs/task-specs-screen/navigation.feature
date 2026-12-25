@@ -1,5 +1,5 @@
 @spec:task-specs-screen.navigation
-@decision:specs-open-as-one-map
+@decision:spec-cards-open-on-their-summary
 @decision:tui-images/one-image-path-in-the-tui
 Feature: The terminal draws the map of a task's specs and moves through it
   The terminal draws the map as the daemon sends it: a header with the stage, the summary line, the
@@ -20,7 +20,7 @@ Feature: The terminal draws the map of a task's specs and moves through it
   Scenario: The map at 160 columns
     When it is drawn at 160 columns
     Then its header reads «Plan por aprobar» and the summary line is under it
-    And the left column holds «Resumen», «COMPONENTES», «DECISIONES» and «ARCHIVOS» with their nodes, and the right column holds the detail of «Resumen»
+    And the left column holds «Resumen», «COMPONENTES», «DECISIONES» and «ARCHIVOS» with their nodes, and the right column holds the detail of the selected node
     And the keys row lists the keys to move and every action of the selected node with the key the daemon gives it
 
   @id:marks-with-words @unit
@@ -119,11 +119,11 @@ Feature: The terminal draws the map of a task's specs and moves through it
     Then every node has been selected once, in the order of the tree
 
   @id:folded-in-the-card-pane @unit
-  Scenario: The Inbox shows a plan card's specs folded
+  Scenario: The Inbox shows a plan card's specs as its summary
     Given the Inbox at 160 columns with that plan's card selected
     When its detail pane is drawn
-    Then it shows the plan's text, then «Specs» with the summary line and one line per component and per spec with its mark and its word
-    And it shows no scenario and no step, and a line «⏎ abre las specs»
+    Then it shows the plan's text, then «Specs» with the count line and the summary
+    And it shows no scenario and no step, and the button to the specs
 
   @id:captures @look
   Scenario: The map reads well in a real terminal
