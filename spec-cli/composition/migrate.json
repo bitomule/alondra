@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b0d4c23ef21fee1fbe07f4a6e669e281",
+      "fingerprint": "de8fc21ea6de650f5e551a4968b27d2a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -38,6 +38,16 @@
         },
         {
           "role": "child",
+          "id": "spec-cli/migrate/doc-string-kept",
+          "digest": "7f0bd00827bfda540bfa59a3f5fe985396f30904fff1219948bfaf54d0dfd54a"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/doc-string-not-convertible",
+          "digest": "5be680a98bd6c8c1c64434eaa0852acd879b2c5d727cd013e64d79cc3538e974"
+        },
+        {
+          "role": "child",
           "id": "spec-cli/migrate/dry-run",
           "digest": "3075a15c1d136d2d036a30e837fe0509e9f76b4251d319327b9c655c310b3cd1"
         },
@@ -55,6 +65,11 @@
           "role": "child",
           "id": "spec-cli/migrate/installs-extensions",
           "digest": "bf1e681b57e12b7311ed5a89e44c8f7b0144a9f2fbad3406adf472f9747f72fa"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/migrate/judged-doc-string-in-criteria",
+          "digest": "abd5843e2a9e1b3fe04baed439de9ba9d7645b82c5833475adac9f04e09a45c7"
         },
         {
           "role": "child",
@@ -104,7 +119,7 @@
         {
           "role": "child",
           "id": "spec-cli/migrate/unread-text-rewritten",
-          "digest": "954520ee2d4abd1ccc1ac3368c8c68404c14ddbab67f6bd75f0eaff6f2826be4"
+          "digest": "97b489e096ee97914d30ec28106e0addf903e6e2c571d515e53427ead7145fde"
         },
         {
           "role": "child",
@@ -121,7 +136,12 @@
           "id": "rule",
           "digest": "1371257bab343283d4bbec6bee43ca05479b1f0bd83b4524dbeb89806f151cdc"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "b0d4c23ef21fee1fbe07f4a6e669e281",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
