@@ -1,3 +1,4 @@
+// implements: mcp-sign-in/server-names
 //! The MCP servers as the server asks for them, through the part `McpApi` of `DomainApi`. What
 //! each server is, and how it is deleted, comes from the port `McpServers` of the agent's provider.
 use crate::sdk_backend::SdkOf as _;
