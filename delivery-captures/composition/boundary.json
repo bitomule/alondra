@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "00d03d69b621d6cbf1d416fd1016aeb2",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "delivery-captures/boundary/depends-on-no-component",
+          "digest": "b4ff1607859d0b8dce9cef8751bf02d770773d1f51dfc2f7abae52d8e442fdf9"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
