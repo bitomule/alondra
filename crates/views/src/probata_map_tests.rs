@@ -613,3 +613,19 @@ fn a_probata_map_lists_the_components_the_task_does_not_touch_apart() {
     assert!(!node(&map, "rest").open && !node(&map, "component:shipping").open);
     assert_eq!(node(&map, "spec:shipping.parcels").note.as_deref(), Some("2 scenarios"));
 }
+
+// spec: task-specs-screen/requested-changes/asked-from-the-card [unit]
+#[test]
+fn a_waiting_card_asks_for_changes_and_sends_them_without_its_map() {
+    for (mut state, key) in [(waiting(), "card:i-1"), (delivered_with(Some(map())), "card:i-3")] {
+        state.tasks.get_mut(&"t-1".into()).unwrap().specs.requested.0 = ["c1", "c2"].map(|id| alondra_domain_model::RequestedChange {
+            id: id.into(), element: format!("passage:{id}"), title: id.into(), text: "Split this".into(), user_id: "u".into(), at: 1, orphaned: false,
+        }).into();
+        let shown = view(&state, Lang::Es, key, "probata_map");
+        no_map(&shown);
+        let text = serde_json::to_string(&shown).unwrap();
+        for part in [r#""label":"Pedir un cambio""#, r#""label":"Enviar los cambios pedidos""#, r#""key":"c""#, r#""key":"s""#, "2 cambios pedidos sin enviar · s los envía"] {
+            assert!(text.contains(part), "{key} lacks {part}: {text}");
+        }
+    }
+}

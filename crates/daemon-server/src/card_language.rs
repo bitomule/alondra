@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! A node declares the language of each card it sends. The declaration is compared with the user's
 //! language; the text of the card is never read.
 

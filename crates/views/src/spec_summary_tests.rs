@@ -66,4 +66,17 @@ fn the_row_that_opens_the_summary_is_labelled_in_the_users_language() {
     assert_eq!(row(Lang::Es), "Qué cambia y por qué");
 }
 
-
+// spec: spec-summaries/card/plan-card [unit]
+#[test]
+fn a_plan_card_shows_the_whole_summary_of_its_specs_and_no_path() {
+    let mut state = amended_plan(0);
+    let mut proposed = summary();
+    proposed.technical = Some("It also adjusts which files the spec covers".into());
+    proposed.blocks.push(serde_json::from_value(serde_json::json!({ "kind": "mermaid", "mermaid": "flowchart LR\n  push --> read" })).unwrap());
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().summary = Some(proposed);
+    let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
+    let shown = texts(&view, "content");
+    let parts = ["Alondra reads GitHub more often", "| 40 quiet pull requests | 4 calls an hour | 8 calls an hour |", "push --> read", "With 4 calls an hour", "It also adjusts which files the spec covers"];
+    let found: Vec<_> = parts.iter().map(|part| shown.find(part).unwrap_or_else(|| panic!("{part}: {shown}"))).collect();
+    assert!(!shown.contains("specs/billing"), "{found:?} {shown}");
+}

@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! The world a change to approved specs is photographed in: a project with specs, a task whose
 //! plan the user approved, and its implementer asking for a change that the author drafts with a
 //! plain summary. The inbox then holds the card that asks the user to approve it.

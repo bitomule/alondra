@@ -1,3 +1,4 @@
+# implements: task-specs-screen
 name = "specs with a diagram and a mockup are drawn on the plan's card, the user edits the diagram and approves them, Alondra writes both into the worktree, a delivery that holds another mockup is refused, and the validated delivery shows the capture the validator judged"
 max_virtual = "3h"
 

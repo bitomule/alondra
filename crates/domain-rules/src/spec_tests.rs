@@ -470,3 +470,26 @@ fn the_author_may_find_no_change_is_needed_and_the_implementer_carries_on() {
     assert!(told(&s).iter().any(|text| text.contains("already cover")));
     assert!(s.interactions.keys().all(|id| !id.0.starts_with(crate::spec_card::AMENDMENT_PREFIX)), "no card: nothing changes");
 }
+
+// spec: spec-summaries/summary/no-specs-need-none [unit]
+#[test]
+fn a_plan_with_no_new_specs_needs_no_summary() {
+    let mut s = running(true);
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::None, files: vec![], check: SpecCheck::default(), summary: None });
+    assert_eq!(specs_of(&s).draft.as_ref().map(|draft| (draft.level, draft.summary.is_none())), Some((SpecLevel::None, true)));
+}
+
+// spec: spec-summaries/summary/plan-keeps-it [unit]
+#[test]
+fn the_summary_stays_with_the_specs_the_user_edits_on_the_card() {
+    let mut s = running(true);
+    must(&mut s, node("a"), proposal(&[(PARTIAL_PATH, Some(PARTIAL)), ("docs/decisions/keep-refunds.md", Some(&decision("keep-refunds", "proposed")))]));
+    must(&mut s, Actor::System, plan_card());
+    let draft = specs_of(&s).draft.clone().unwrap();
+    let (level, edited) = specs::edited(&draft, &SpecEdit::RemoveDecision { path: "docs/decisions/keep-refunds.md".into() }).unwrap();
+    must(&mut s, user(), Command::ReviseSpecs { task_id: "t".into(), expected: draft.revision, level, files: edited.iter().map(|(path, text)| SpecFile::of(path.clone(), text.clone())).collect(),
+        check: specs::check(&Mem::project(), &edited, &specs::NoImages) });
+    let revised = specs_of(&s).draft.clone().unwrap();
+    assert!(revised.edited && draft.summary.is_some());
+    assert_eq!(revised.summary, draft.summary);
+}
