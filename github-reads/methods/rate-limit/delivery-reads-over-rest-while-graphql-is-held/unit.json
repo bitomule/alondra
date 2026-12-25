@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bc0de7c60abae5536be077db8b2eb39e",
+      "fingerprint": "2cd8478ef3fc1986ad17dbb7610ed686",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -53,6 +53,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/cli-report/src/report/check/schema.rs",
+          "digest": "2de5bfdc7a7d7c339cd12a345ce2d95b"
+        },
+        {
+          "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
           "digest": "8e32ab5f715747ebc88f12328584c82a"
         },
@@ -60,6 +65,11 @@
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/shots.rs",
           "digest": "d93d266ceff04f357ee46a6e81898260"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/domain_orchestrator_reads.rs",
+          "digest": "ab5f9e0371a9dba673414391b4b294ce"
         },
         {
           "role": "implementation",
@@ -250,8 +260,18 @@
           "role": "test",
           "id": "crates/github-gh/src/limit_tests.rs",
           "digest": "c344820b56341f75db4cca31cefd2704"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/a-delivery-with-a-pull-request-is-accepted-while-github-holds-graphql/scenario.toml",
+          "digest": "7959d95b2ce36e3dc5c780e6cff2a1e0"
         }
       ]
+    },
+    {
+      "fingerprint": "bc0de7c60abae5536be077db8b2eb39e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7bb029c6e1e55dd7863927ad8497b25d",
@@ -560,11 +580,6 @@
     },
     {
       "fingerprint": "54688c0e978cbdf3b56ef130d9cb2298",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "86a839ac08dc83b494ff053eeec79f02",
       "verdict": "met",
       "evidence": []
     }
