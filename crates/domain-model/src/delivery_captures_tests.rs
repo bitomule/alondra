@@ -85,7 +85,7 @@ fn an_image_from_elsewhere_is_not_a_capture() {
 fn an_attached_capture_that_is_not_an_image_is_refused() {
     let text = AttachedFile { name: "home.png".into(), bytes: 20, image: false };
     let reading = read(description(&upload("home.png", 1)), &[text], &[]);
-    assert_eq!(reading.problems, ["home.png is not a PNG or JPEG image."]);
+    assert_eq!(reading.problems, ["home.png is not a PNG or JPEG image: upload and attach it as one of those."]);
 }
 
 // spec: delivery-captures/gate/too-large [unit]
@@ -93,7 +93,7 @@ fn an_attached_capture_that_is_not_an_image_is_refused() {
 fn a_capture_over_ten_megabytes_is_refused_and_ten_megabytes_is_not() {
     let big = AttachedFile { name: "home.png".into(), bytes: BYTES_10_MB + 1, image: true };
     let reading = read(description(&upload("home.png", 1)), &[big], &[]);
-    assert_eq!(reading.problems, ["home.png is larger than 10 MB."]);
+    assert_eq!(reading.problems, ["home.png is larger than 10 MB: upload and attach a smaller file."]);
     let exact = AttachedFile { name: "home.png".into(), bytes: BYTES_10_MB, image: true };
     assert!(read(description(&upload("home.png", 1)), &[exact], &[]).problems.is_empty());
 }
@@ -101,7 +101,7 @@ fn a_capture_over_ten_megabytes_is_refused_and_ten_megabytes_is_not() {
 // spec: delivery-captures/gate/at-most-100 [unit]
 #[test]
 fn at_most_a_hundred_captures() {
-    for (count, problems) in [(MOST_CAPTURES, vec![]), (MOST_CAPTURES + 1, vec!["The delivery has 101 captures; at most 100.".to_owned()])] {
+    for (count, problems) in [(MOST_CAPTURES, vec![]), (MOST_CAPTURES + 1, vec!["The delivery has 101 captures; at most 100: remove some from the pull request and from the final result.".to_owned()])] {
         let names: Vec<String> = (0..count).map(|n| format!("shot-{n:03}.png")).collect();
         let attached: Vec<AttachedFile> = names.iter().map(|name| png(name)).collect();
         let reading = read(description(&uploads(&names)), &attached, &[]);

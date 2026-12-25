@@ -249,7 +249,7 @@ mod tests {
     async fn an_attached_capture_whose_content_is_text_is_refused() {
         let fixture = Fixture::new(Some(&upload("home.png", 1)));
         let text = fixture.attach("home.png", b"not an image at all", None);
-        assert_eq!(fixture.check(vec![text], &[]).await.unwrap_err().message, "home.png is not a PNG or JPEG image.");
+        assert_eq!(fixture.check(vec![text], &[]).await.unwrap_err().message, "home.png is not a PNG or JPEG image: upload and attach it as one of those.");
     }
 
     // spec: delivery-captures/gate/too-large [unit]
@@ -257,7 +257,7 @@ mod tests {
     async fn an_attached_capture_over_ten_megabytes_is_refused() {
         let fixture = Fixture::new(Some(&upload("home.png", 1)));
         let big = fixture.attach("home.png", PNG, Some(10 * 1024 * 1024 + 1));
-        assert_eq!(fixture.check(vec![big], &[]).await.unwrap_err().message, "home.png is larger than 10 MB.");
+        assert_eq!(fixture.check(vec![big], &[]).await.unwrap_err().message, "home.png is larger than 10 MB: upload and attach a smaller file.");
     }
 
     // spec: delivery-captures/gate/at-most-100 [unit]
@@ -271,7 +271,7 @@ mod tests {
             let outcome = fixture.check(attached, &[]).await;
             match refused {
                 false => assert_eq!(outcome.unwrap().map(|captures| captures.len()), Some(100)),
-                true => assert_eq!(outcome.unwrap_err().message, "The delivery has 101 captures; at most 100."),
+                true => assert_eq!(outcome.unwrap_err().message, "The delivery has 101 captures; at most 100: remove some from the pull request and from the final result."),
             }
         }
     }

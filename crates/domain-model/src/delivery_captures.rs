@@ -65,13 +65,13 @@ pub fn read(description: Description<'_>, attached: &[AttachedFile], evidence: &
     for name in &reading.captures {
         let Some(file) = attached.iter().find(|file| &file.name == name) else { continue };
         if !file.image {
-            reading.problems.push(format!("{name} is not a PNG or JPEG image."));
+            reading.problems.push(format!("{name} is not a PNG or JPEG image: upload and attach it as one of those."));
         } else if file.bytes > IMAGE_MAX_BYTES {
-            reading.problems.push(format!("{name} is larger than 10 MB."));
+            reading.problems.push(format!("{name} is larger than 10 MB: upload and attach a smaller file."));
         }
     }
     if reading.captures.len() > MOST_CAPTURES {
-        reading.problems.push(format!("The delivery has {} captures; at most {MOST_CAPTURES}.", reading.captures.len()));
+        reading.problems.push(format!("The delivery has {} captures; at most {MOST_CAPTURES}: remove some from the pull request and from the final result.", reading.captures.len()));
     }
     reading
 }

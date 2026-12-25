@@ -328,7 +328,7 @@ async fn an_attached_capture_whose_content_is_text_is_refused_on_arrival() {
     let world = World::new(Some(&upload("home.png", 1)));
     let before = world.cards();
     let text = world.attach("home.png", b"not an image at all");
-    world.deliver("delivery", vec![text]).await.refused("home.png is not a PNG or JPEG image.");
+    world.deliver("delivery", vec![text]).await.refused("home.png is not a PNG or JPEG image: upload and attach it as one of those.");
     assert_eq!(world.cards(), before);
 }
 
@@ -339,7 +339,7 @@ async fn a_capture_of_ten_megabytes_and_a_byte_is_refused_on_arrival_by_the_capt
     let before = world.cards();
     let mut big = world.attach("home.png", PNG);
     big.bytes = 10 * 1024 * 1024 + 1;
-    world.deliver("delivery", vec![big]).await.refused("home.png is larger than 10 MB.");
+    world.deliver("delivery", vec![big]).await.refused("home.png is larger than 10 MB: upload and attach a smaller file.");
     assert_eq!(world.cards(), before);
 }
 
@@ -354,7 +354,7 @@ async fn a_hundred_captures_arrive_and_a_hundred_and_one_are_refused() {
     let refused = World::new(Some(&uploads(&names(101))));
     let before = refused.cards();
     let attached = refused.pngs(&names(101));
-    refused.deliver("delivery", attached).await.refused("The delivery has 101 captures; at most 100.");
+    refused.deliver("delivery", attached).await.refused("The delivery has 101 captures; at most 100: remove some from the pull request and from the final result.");
     assert_eq!(refused.cards(), before);
 }
 
@@ -377,6 +377,7 @@ async fn a_provider_that_does_not_answer_refuses_the_delivery_on_arrival_and_sto
     assert_eq!(world.cards(), before);
 }
 
+// spec: delivery-captures/gate/every-problem-at-once [unit]
 #[tokio::test]
 async fn a_delivery_with_several_problems_is_refused_once_with_all_of_them_and_stores_no_card() {
     let body = format!("{}{}![a](docs/captures/a.png)\n{}", upload("home-en-dark.png", 1), upload("", 2), upload("notes.png", 3));
@@ -384,14 +385,15 @@ async fn a_delivery_with_several_problems_is_refused_once_with_all_of_them_and_s
     let before = world.cards();
     let notes = world.attach("notes.png", b"not an image at all");
     let reply = world.deliver("delivery", vec![notes]).await;
-    for problem in [
+    let problems = [
         "The pull request shows home-en-dark.png but the delivery does not attach it: attach the same file to the final result.",
         "Image 2 of the pull request has no file name: write the file's name as its alt text.",
         "Captures do not go in the repository: docs/captures/a.png is a file of the repository. Upload it as an attachment of the pull request, attach it to the final result and remove it from the commit.",
-        "notes.png is not a PNG or JPEG image.",
-    ] {
-        reply.refused(problem);
-    }
+        "notes.png is not a PNG or JPEG image: upload and attach it as one of those.",
+    ];
+    assert_ne!(reply.status, StatusCode::OK, "{}", reply.body);
+    let refusal: Vec<&str> = reply.body["message"].as_str().unwrap().lines().collect();
+    assert_eq!(refusal, problems);
     assert_eq!(world.cards(), before);
 }
 
