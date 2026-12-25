@@ -281,3 +281,4 @@ crates/spec-cli/src/migrate.rs	} else if let Some(fence) = ["---\n", "+++\n"].it
 crates/spec-engine/src/ledger.rs	let name = ["adequate", "judged", REFERENCE].into_iter().find(|name| header == format!("[{name}]"))?;	format	table header of a ledger file; only picks the message that says how to repair a repeated table
 crates/system/src/probata_reading.rs	Value::String(text) if text.contains(root) => *text = text.replace(root, ""),	display	takes the worktree folder out of the file names a screen shows
 crates/core/src/model_prices.rs	line.trim_start().strip_prefix(SWITCH).is_some_and(|rest| rest.trim_start().starts_with('='))	format	finds the switch's key in the user's TOML file, to rewrite that line and keep their comments
+crates/views/src/permission_card.rs	let title = full.strip_prefix("⚠️ destructivo · ").unwrap_or(full);	own-grammar	the destructive mark Alondra puts on a held prompt title, removed from the words shown; decides nothing
