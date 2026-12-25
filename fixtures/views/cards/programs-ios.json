@@ -1,0 +1,216 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "programs",
+  "key": "programs",
+  "client": "ios",
+  "version": "v0269aa0f55b9ea1d",
+  "cursor": "cursor-1",
+  "title": "Programs",
+  "summary": "Codex 0.180.0 available",
+  "status": {
+    "version": "v56ea7936651949be",
+    "summary": "2 questions · 2 to read · 0 tasks working",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      {
+        "id": "to_read",
+        "count": 2,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 4
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "in inbox",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    },
+    "programs": {
+      "text": "Codex 0.180.0 available",
+      "tone": "info"
+    }
+  },
+  "sections": [
+    {
+      "id": "programs",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "claude",
+          "icon": "machine",
+          "title": "Claude Code",
+          "subtitle": "Updated from 2.1.350 to 2.1.358",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "codex",
+          "icon": "machine",
+          "title": "Codex",
+          "subtitle": "0.163.0 · 0.180.0 available, with GPT-9 Nova",
+          "depth": 0,
+          "struck": false,
+          "actions": [
+            {
+              "id": "program_update:codex@0",
+              "label": "Update",
+              "style": "primary",
+              "role": "advance",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "resolves_card": false
+            }
+          ]
+        },
+        {
+          "type": "notice",
+          "text": "The last check failed: there is no network",
+          "tone": "warning"
+        },
+        {
+          "type": "row",
+          "id": "antigravity",
+          "icon": "machine",
+          "title": "Antigravity",
+          "subtitle": "Updates when 1 turn ends",
+          "depth": 0,
+          "struck": false,
+          "actions": [
+            {
+              "id": "program_cancel:antigravity@0",
+              "label": "Cancel",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "resolves_card": false
+            }
+          ]
+        }
+      ],
+      "style": "list"
+    },
+    {
+      "id": "automatic",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "automatic",
+          "icon": "machine",
+          "title": "Update programs automatically",
+          "badges": [
+            {
+              "text": "Off",
+              "tone": "neutral"
+            }
+          ],
+          "depth": 0,
+          "struck": false,
+          "actions": [
+            {
+              "id": "programs_automatic:view@0",
+              "label": "Turn on",
+              "style": "secondary",
+              "role": "neutral",
+              "option_id": "on",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "resolves_card": false
+            }
+          ]
+        },
+        {
+          "type": "notice",
+          "text": "A new version is installed 24 hours after this Mac first sees it, and never cuts a turn. Alondra's own updates are a separate switch.",
+          "tone": "neutral"
+        }
+      ],
+      "style": "list"
+    },
+    {
+      "id": "check",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "check",
+          "icon": "machine",
+          "title": "Last check",
+          "subtitle": "Checked 12 minutes ago",
+          "depth": 0,
+          "struck": false,
+          "actions": [
+            {
+              "id": "programs_check:view@0",
+              "label": "Check now",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "resolves_card": false
+            }
+          ]
+        }
+      ],
+      "style": "list"
+    }
+  ]
+}

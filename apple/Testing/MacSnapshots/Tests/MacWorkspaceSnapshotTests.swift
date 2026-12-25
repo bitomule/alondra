@@ -236,6 +236,13 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         }
     }
 
+    func test_settings_programs() throws {
+        var state = ServerSettingsFeature.State(key: .programs, client: .mac)
+        state.document = try document("programs-mac")
+        let store = Store(initialState: state) { ServerSettingsFeature() }
+        assertWindow(size: CGSize(width: 640, height: 900), variants: [.light]) { ProgramsScreen(store: store) }
+    }
+
     func test_settings_metrics() throws {
         for spanish in [false, true] {
             let document = try document(spanish ? "metrics-ios-es" : "metrics-ios", folder: "metrics")

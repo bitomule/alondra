@@ -45,7 +45,7 @@ public struct MacServiceWorkspace<AccountContent: View>: View {
 
     public var body: some View {
         NavigationSplitView {
-            MacServiceSidebar(presentation: presentation)
+            MacServiceSidebar(presentation: presentation, openSettings: { store.send(.settingsPresented(true)) })
                 .searchable(text: Binding(get: { presentation.query }, set: {
                     presentation.send(.queryChanged($0))
                     presentation.send(.searchRequested)
@@ -113,11 +113,19 @@ public struct MacServiceWorkspace<AccountContent: View>: View {
 public struct MacServiceSidebar: View {
     let presentation: StoreOf<MacPresentationFeature>
     @Environment(\.connectionState) private var connection
-    public init(presentation: StoreOf<MacPresentationFeature>) { self.presentation = presentation }
+    private let openSettings: () -> Void
+    public init(presentation: StoreOf<MacPresentationFeature>, openSettings: @escaping () -> Void = {}) {
+        self.presentation = presentation
+        self.openSettings = openSettings
+    }
     public var body: some View {
         VStack(spacing: 0) {
             // A list that goes from empty to loaded in place can leave rows drawn over each other.
             list.id(presentation.sidebarDocument == nil)
+            if let line = presentation.sidebarDocument?.status.programs {
+                ProgramsSettingsLine(line: line, open: openSettings)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+            }
             if let document = presentation.sidebarDocument, let summary = waitingSummary(document) {
                 MacSidebarSummary(summary: summary) { presentation.send(.select(.viewKey($0))) }
             }

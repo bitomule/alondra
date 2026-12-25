@@ -151,8 +151,10 @@ public struct ViewStatus: Codable, Equatable, Sendable {
     public let sessionWait: Notice?
     /// GitHub holds the daemon's reads until the time the line names: the line to show, written by the daemon.
     public let githubLimit: Notice?
+    /// There is a program to update: the one quiet line to show, written by the daemon.
+    public let programs: Notice?
     enum CodingKeys: String, CodingKey {
-        case version, summary, badge, counts, gauges, orchestrator, update
+        case version, summary, badge, counts, gauges, orchestrator, update, programs
         case summaryParts = "summary_parts"
         case usageExhausted = "usage_exhausted"
         case sessionWait = "session_wait"
@@ -429,13 +431,21 @@ public enum RequestedFieldKind: Codable, Equatable, Sendable {
 public struct Row: Codable, Equatable, Identifiable, Sendable {
     public let account: AccountPresentation?
     public let model: TaskModelPresentation?
-    public let id: String; public let link: Link?; public let icon: Icon; public let title: String; public let subtitle: String?; public let badges: [Label]
-    public let trailing: Trailing?; public let depth: UInt8; public let struck: Bool; public let children: [Row]; public let actions: [Action]
+    public let id: String; public let link: Link?; public let icon: Icon; public let title: String; public private(set) var subtitle: String?; public private(set) var badges: [Label]
+    public let trailing: Trailing?; public let depth: UInt8; public let struck: Bool; public let children: [Row]; public private(set) var actions: [Action]
     /// The kind of the card this row stands for, so a list colours it like the card.
     public let kind: CardKind?
     /// `children` start hidden behind this row; tapping it shows them.
     public let folded: Bool
     enum CodingKeys: String, CodingKey { case id, link, icon, title, subtitle, badges, trailing, depth, struck, children, actions, kind, folded, account, model }
+    /// The row while one of its actions is on its way: what it will say, with nothing left to press.
+    public func pending(subtitle: String? = nil, badges: [Label]? = nil) -> Row {
+        var row = self
+        if let subtitle { row.subtitle = subtitle }
+        if let badges { row.badges = badges }
+        for index in row.actions.indices { row.actions[index].enabled = false }
+        return row
+    }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id); link = try c.decodeKnownIfPresent(Link.self, forKey: .link); icon = try c.decode(Icon.self, forKey: .icon)
