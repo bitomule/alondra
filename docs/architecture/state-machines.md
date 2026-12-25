@@ -6887,14 +6887,15 @@ truth = ["file:orchestrator.json", "sqlite:orchestrator_session"]
   transactions, so they can diverge; `recovery.rs` exists to reconcile them.
 - **States** (a combination of fields):
 
-| State | active_run | last_error | failure | retry_at | Notes |
-|---|---|---|---|---|---|
-| Idle | None | None | None | None | `status` = idle |
-| Backoff | None | Some | Launch | Some(future) | `failed_batch` without a problem `crates/engine-orchestrator/src/domain_orchestrator/recovery.rs` |
-| Running | Some(spawned=false/true) | None | None | None | `cancel_requested` may be true |
-| Ambiguous | Some | Some | Interrupted/Denied/Cancelled | None | card `problem-orchestrator-<run>`; `status.can_retry` |
-| Limited | -> Idle | None | None | None | with `batch_handoffs` if there were effects `downtime_or_denial_never_commits_or_changes_approvals` |
-| Failed with no exit | None | Some | Launch | None/past | see F-ORCH-3; `status` = failed, no actions |
+| State | active_run | last_error | failure | Notes |
+|---|---|---|---|---|
+| Idle | None | None | None | `status` = idle |
+| Waiting | None | Some | Launch | A batch failed (`consecutive_failures` > 0): the next one needs an event (`count_failure`) |
+| Stopped | None | Some | Launch | 5 or more failures in a row: its unsplit requests say so and offer «Try again»; waiting messages do not expire; no card |
+| Running | Some(spawned=false/true) | None | None | `cancel_requested` may be true |
+| Ambiguous | Some | Some | Interrupted/Denied/Cancelled | card `problem-orchestrator-<run>`; `status.can_retry` |
+| Limited | -> Idle | None | None | with `batch_handoffs` if there were effects `downtime_or_denial_never_commits_or_changes_approvals` |
+| Failed with no exit | None | Some | Launch | see F-ORCH-3; `status` = failed, no actions |
 
 - **Events**: tick (claim -> execute -> `BatchEnd`), `handled`, `failed`, `cancel/acknowledge/retry` (HTTP and the answer to
   the card through `apply_problem_answers` `crates/cli/src/service_setup/recovery.rs`), `recover`/`startup_recovery`/`repair_incomplete`, watchdog.
@@ -6906,9 +6907,14 @@ truth = ["file:orchestrator.json", "sqlite:orchestrator_session"]
     (`the_orchestrator_waits_for_the_sign_in_of_its_conversation_account_while_another_has_a_session`).
   - Running -> `Handled` -> Idle (`handled` `external_changes_and_symlinks_fail_closed`: `finish_batch`, `settle_orchestrator_batch(Handed)`,
     `announce_request_tasks`, `rested`, `hand_replans`, `settle`).
-  - Running -> `NotStarted`/no effects -> Backoff (`crates/cli/src/service_setup/recovery.rs`, 30 s x 2^n, max 16 min).
+  - Running -> `NotStarted`/no effects -> Waiting (`count_failure`). A quota limit does not count.
+  - Running -> storage failure or watchdog restart before the end was recorded -> `repair_incomplete` -> Waiting,
+    counted the same way. A count the failing disk cannot write is kept in memory (`Orchestrator.unwritten`).
+  - Waiting/Stopped -> one more batch on an event: a message newer than the last launch saw, another account or model,
+    an account that gets its session back, a daemon restart, or «Try again». No clock starts one. One exception needs
+    no event: the provider lost the conversation, so the next batch starts a new one (below 5 failures).
   - Running -> `Denied` with no Alondra call, no admitted operation and no turn that acted (`refused_before_any_work`) -> the
-    same Backoff as `NotStarted`, no card; a Codex account that refused its native policy becomes `PolicyRefused`
+    same Waiting as `NotStarted`, no card; a Codex account that refused its native policy becomes `PolicyRefused`
     (`RecordAccountPolicyRefused`), a state apart from exhausted that no time clears, so selection skips it. `resume_stopped` treats a remembered `Denied` with no calls the same way.
   - Running -> `Interrupted`/`Denied`/`Cancelled{effects}` with doubtful effects -> Ambiguous + card (`crates/cli/src/service_setup/recovery.rs`).
   - Running -> `Interrupted` with confirmed effects -> handoff + Backoff (`external_changes_and_symlinks_fail_closed`).
@@ -6979,7 +6985,7 @@ code = ["crates/engine-orchestrator/src/engine.rs::Orchestrator", "crates/engine
 truth = ["memory"]
 ```
 
-- **Kind**: implicit. `Orchestrator { host, stop, runs }` (`crates/engine-sdk/src/engine.rs::engine`), `Watchdog { progress, since, fired,
+- **Kind**: implicit. `Orchestrator { host, stop, runs, unwritten }` (`crates/engine-sdk/src/engine.rs::engine`), `Watchdog { progress, since, fired,
   restart_pending }` (`crates/engine-orchestrator/src/domain_orchestrator/watchdog.rs::Watchdog`), `DomainRuntime.orchestrator_progress`
   (`crates/engine-kernel/src/domain_runtime.rs::note_orchestrator_progress`), `orchestrator_rests`. All of it is lost on restart. The watchdog fires
   after 5 min without progress while requests without a task exist (`crates/engine-orchestrator/src/domain_orchestrator/watchdog.rs::observe`, `waiting_requests`) and restarts the
@@ -7276,9 +7282,9 @@ happens. The model test cannot show it: its orchestrator always ends a handled t
   source; open requests without a task receive no reminder or card, and the orchestrator status command shows `failed`
   with no actions (`can_retry` and `can_cancel` false).
 - **Evidence**:
-  1. Launch failure: `failed_batch` without a problem leaves `last_error`, `retry_at`, `failure=Launch` and the attempts
+  1. Launch failure: `failed_batch` without a problem leaves `last_error`, `failure=Launch` and the attempts
      `retryable` (`crates/engine-orchestrator/src/domain_orchestrator.rs::failed_batch`).
-  2. Past `retry_at`, `tick` discards the messages older than 24 h (`tick_with_clock`, TTL `crates/engine-ports/src/journal.rs::ORCHESTRATOR_MESSAGE_TTL_MS`, SQL
+  2. On the next event, `tick` discards the messages older than 24 h (`tick_with_clock`, TTL `crates/engine-ports/src/journal.rs::ORCHESTRATOR_MESSAGE_TTL_MS`, SQL
      `crates/store-sqlite/src/lib.rs::discard_expired_orchestrator_messages`).
   3. With no pending messages or resolutions: `hand_replans` and `settle` run only `if runtime.last_error.is_none()`
      (`ReadTransaction`). `last_error` is cleared only in `handled`, `acknowledge`, `retry`, `recover` and a new claim (`add_history_step`),

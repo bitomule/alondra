@@ -89,6 +89,8 @@ const TASK_USER_INPUTS: &str = "CREATE TABLE IF NOT EXISTS task_user_inputs(task
 const TASK_CREATIONS: &str = "CREATE TABLE IF NOT EXISTS task_creations(task_id TEXT PRIMARY KEY REFERENCES tasks(id), revision INTEGER NOT NULL CHECK(revision>0));";
 /// The open Task each closed Request was folded into, kept beside it.
 const REQUEST_FOLDS: &str = "CREATE TABLE IF NOT EXISTS request_folds(request_id TEXT PRIMARY KEY REFERENCES requests(id), task_id TEXT NOT NULL REFERENCES tasks(id));";
+/// Since when the orchestrator's batches fail: the time from then on does not age its messages.
+const ORCHESTRATOR_HOLD: &str = "CREATE TABLE IF NOT EXISTS orchestrator_hold(singleton INTEGER PRIMARY KEY CHECK(singleton=1), since INTEGER NOT NULL);";
 /// The revision the orchestrator's current batch started from.
 const ORCHESTRATOR_BATCH: &str = "CREATE TABLE IF NOT EXISTS orchestrator_batch(singleton INTEGER PRIMARY KEY CHECK(singleton=1), base INTEGER NOT NULL CHECK(base>0));";
 pub(crate) const TASK_CONTINUATIONS: &str = "CREATE TABLE IF NOT EXISTS task_continuations(task_id TEXT PRIMARY KEY REFERENCES tasks(id), continues TEXT NOT NULL REFERENCES tasks(id));";
@@ -540,6 +542,11 @@ fn a_full_disk_is_told_from_other_failures_through_the_whole_chain() {
     assert!(!no_space(&anyhow::anyhow!("No space left on device")), "only the error itself counts, never its text");
 }
 
+/// `now`, or when the orchestrator's batches began to fail: what its messages age against.
+fn orchestrator_clock(tx: &rusqlite::Transaction<'_>, now: i64) -> rusqlite::Result<i64> {
+    tx.query_row("SELECT min(?1, COALESCE((SELECT since FROM orchestrator_hold), ?1))", [now], |row| row.get(0))
+}
+
 /// Whether a message is for the orchestrator itself (not a user notification) and older than its
 /// 24 hours: the outbox discards it instead of sending it, whatever its delivery says.
 fn expired_for_the_orchestrator(tx: &rusqlite::Transaction<'_>, message: i64, now: i64) -> rusqlite::Result<bool> {
@@ -547,7 +554,7 @@ fn expired_for_the_orchestrator(tx: &rusqlite::Transaction<'_>, message: i64, no
         "SELECT EXISTS(SELECT 1 FROM domain_messages m JOIN command_audit a ON a.revision=m.revision
             WHERE m.id=?1 AND m.recipient_kind='orchestrator' AND a.at<?2
             AND NOT EXISTS (SELECT 1 FROM domain_message_user_targets u WHERE u.message_id=m.id))",
-        params![message, now.saturating_sub(ORCHESTRATOR_MESSAGE_TTL_MS)],
+        params![message, orchestrator_clock(tx, now)?.saturating_sub(ORCHESTRATOR_MESSAGE_TTL_MS)],
         |row| row.get(0),
     )
 }
@@ -789,6 +796,7 @@ impl DomainStore {
         }
         tx.execute_batch(ORCHESTRATOR_SESSION)?;
         tx.execute_batch(ORCHESTRATOR_BATCH)?;
+        tx.execute_batch(ORCHESTRATOR_HOLD)?;
         tx.execute_batch(ORCHESTRATOR_DELIVERIES)?;
         tx.execute_batch(TASK_POST_MERGE_WORK)?;
         tx.execute_batch(TASK_POST_MERGE_TURNS)?;
@@ -1105,7 +1113,7 @@ fn claim_in(tx: &rusqlite::Transaction<'_>, id: i64, expire_orchestrator: bool, 
     };
     if expire_orchestrator && actual_recipient == "orchestrator" && !user_target {
         let now = test_now.unwrap_or_else(alondra_core::now_millis);
-        if created_at < now.saturating_sub(ORCHESTRATOR_MESSAGE_TTL_MS) {
+        if created_at < orchestrator_clock(tx, now)?.saturating_sub(ORCHESTRATOR_MESSAGE_TTL_MS) {
             tx.execute(
                 "UPDATE domain_outbox SET state='discarded' WHERE message_id=?1 AND state IN('pending','retryable')",
                 [id],
@@ -1779,12 +1787,25 @@ impl DomainStore {
         notices.sort();
         Ok(notices)
     }
+    /// The orchestrator's messages stop ageing at `since`; an earlier hold stays.
+    pub fn hold_orchestrator_messages(&mut self, since: i64) -> Result<()> {
+        self.conn.execute("INSERT OR IGNORE INTO orchestrator_hold(singleton, since) VALUES(1, ?1)", [since])?;
+        Ok(())
+    }
+
+    pub fn release_orchestrator_messages(&mut self) -> Result<()> {
+        self.conn.execute("DELETE FROM orchestrator_hold", [])?;
+        Ok(())
+    }
+
     /// Expire orchestrator inbox entries older than the supplied cutoff.
     /// User notifications share the `orchestrator` recipient kind but are
     /// distinguished by their user-target row and keep their own delivery policy.
     pub fn discard_expired_orchestrator_messages(&mut self, cutoff: i64) -> Result<usize> {
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         check_schema(&tx)?;
+        let held = orchestrator_clock(&tx, i64::MAX)?;
+        let cutoff = cutoff.min(held.saturating_sub(ORCHESTRATOR_MESSAGE_TTL_MS));
         let changed = tx.execute(
             "UPDATE domain_outbox SET state='discarded' WHERE state IN('pending','retryable') AND message_id IN (
                 SELECT m.id FROM domain_messages m JOIN command_audit a ON a.revision=m.revision

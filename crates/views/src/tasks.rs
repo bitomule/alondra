@@ -324,6 +324,8 @@ pub(super) fn request_state(request: &Request, tasks: &[&Task], context: &Render
         t!(context.lang, "Answered", "Respondida")
     } else if tasks.iter().all(|task| task.state.terminal()) && (request.closed || !without_tasks) {
         t!(context.lang, "Finished", "Terminada")
+    } else if without_tasks && orchestrator_stopped(context) {
+        t!(context.lang, "Stopped: Alondra's attempts keep failing", "Detenida: los intentos de Alondra fallan")
     } else if without_tasks && orchestrator_asks(context) {
         t!(context.lang, "Waiting for your decision", "Esperando tu decisión")
     } else if without_tasks && context.live.orchestrator.as_ref().is_some_and(|orchestrator| orchestrator.waits_for_sign_in) {
@@ -436,6 +438,19 @@ fn merge_order<'a>(context: &RenderContext<'a>, task: &'a Task) -> Vec<&'a Task>
         frontier = next;
     }
     order
+}
+
+fn orchestrator_stopped(context: &RenderContext<'_>) -> bool {
+    context.live.orchestrator.as_ref().is_some_and(|orchestrator| orchestrator.stopped)
+}
+
+/// The button that starts the stopped batches again, on a request they have not split.
+fn retry_stopped(context: &RenderContext<'_>) -> Option<super::Action> {
+    let run = context.live.orchestrator.as_ref().filter(|orchestrator| orchestrator.stopped)?.active_run_id.clone()?;
+    let mut action = common::action(Verb::OrchRetry, "orchestrator", context.domain.revision,
+        t!(context.lang, "Try again", "Reintentar"), Style::Primary)?;
+    action.id = super::action_id::ActionId::new(Verb::OrchRetry, "orchestrator", context.domain.revision, Some(run)).ok()?.to_string();
+    Some(action)
 }
 
 /// A request not split yet waits for the user while the orchestrator stopped and its card asking
@@ -1027,6 +1042,11 @@ pub(super) fn request(id: &str, context: &RenderContext<'_>) -> Result<View, Bui
         ));
     }
     if !request.closed && !request.withdrawn {
+        if tasks_of(&request.id, context).is_empty()
+            && let Some(action) = retry_stopped(context)
+        {
+            view.sections.push(common::section("retry", None, vec![Item::Actions(super::ActionBar { actions: vec![action] })]));
+        }
         if let Some(mut action) = common::action(
             Verb::Withdraw,
             id,

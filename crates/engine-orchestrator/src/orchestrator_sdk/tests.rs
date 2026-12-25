@@ -317,7 +317,7 @@ async fn a_batch_claude_never_answered_is_offered_again_without_a_card() {
     let f = ended("fixture:exit-before-init").await;
     let runtime = load(&f.executor.home).unwrap();
     assert_eq!(runtime.failure, Some(Failure::Launch), "{runtime:?}");
-    assert!(runtime.active_run.is_none() && runtime.retry_at.is_some());
+    assert!(runtime.active_run.is_none() && runtime.consecutive_failures > 0);
     assert_eq!(f.attempts(), ["retryable"]);
     assert!(f.cards("problem-orchestrator-").is_empty());
 }
@@ -487,7 +487,7 @@ async fn claude_batch_report_commit_failure_retries_after_reports_can_commit(){
     assert!(f.cards("problem-orchestrator-").is_empty());
     assert_eq!(db.query_row("SELECT count(*) FROM orchestrator_batch_reports",[],|row|row.get::<_,i64>(0)).unwrap(),0);
     db.execute_batch("DROP TRIGGER refuse_native_report").unwrap();
-    f.tick().await;
+    f.tick_after_restart().await;
     assert_eq!(f.attempts(),["retryable","handed"]);
     assert!(f.domain().read().state().requests[&"report-refusal".into()].closed);
     assert!(f.cards("problem-orchestrator-").is_empty());

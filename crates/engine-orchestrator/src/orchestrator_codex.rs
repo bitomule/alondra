@@ -708,13 +708,12 @@ candidates=[{model="fixture-model",reasoning_effort="high"}]
             f.tick().await;
             let runtime = crate::domain_orchestrator::load(&f.executor.home).unwrap();
             assert_eq!(runtime.failure, Some(crate::domain_orchestrator::Failure::Interrupted), "{:?}", runtime.last_error);
-            assert!(runtime.retry_at.is_none(), "a precise request rejection must never schedule another automatic attempt");
             assert!(runtime.active_run.is_some(), "the existing actionable interruption remains pending");
             assert!(runtime.batch_handoffs.is_empty(), "request rejection cannot trigger quota account rotation");
             assert_eq!(f.domain().state().accounts, accounts); assert_eq!(f.domain().state().account_usage, usage);
             let run = runtime.last_run_id.clone();
             f.tick().await;
-            let after = crate::domain_orchestrator::load(&f.executor.home).unwrap(); assert_eq!(after.last_run_id, run); assert!(after.retry_at.is_none());
+            let after = crate::domain_orchestrator::load(&f.executor.home).unwrap(); assert_eq!(after.last_run_id, run);
             let events: Vec<Value> = std::fs::read_to_string(&trace).unwrap().split_inclusive('\n').filter_map(|line|line.strip_suffix('\n')).map(|line|serde_json::from_str(line).unwrap()).collect();
             assert_eq!(events.iter().filter(|event|event["method"] == "thread/start").count(), 1);
             assert_eq!(events.iter().filter(|event|event["method"] == "turn/start").count(), 1);

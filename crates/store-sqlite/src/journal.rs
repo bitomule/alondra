@@ -115,6 +115,8 @@ impl Journal for DomainStore {
     fn delivery_evidence_page(&self, after: i64) -> Result<Vec<DeliveryEvidenceItem>> { DomainStore::delivery_evidence_page(self, after) }
     fn dequeue_launch(&mut self, task_id: &TaskId) -> Result<()> { DomainStore::dequeue_launch(self, task_id) }
     fn discard_expired_orchestrator_messages(&mut self, cutoff: i64) -> Result<usize> { DomainStore::discard_expired_orchestrator_messages(self, cutoff) }
+    fn hold_orchestrator_messages(&mut self, since: i64) -> Result<()> { DomainStore::hold_orchestrator_messages(self, since) }
+    fn release_orchestrator_messages(&mut self) -> Result<()> { DomainStore::release_orchestrator_messages(self) }
     fn ended_tasks_compacted(&self) -> Result<()> { Ok(DomainStore::ended_tasks_compacted(self)?) }
     fn enqueue_launch(&mut self, task_id: &TaskId, body: &serde_json::Value, origin: &str, now: i64) -> Result<()> { DomainStore::enqueue_launch(self, task_id, body, origin, now) }
     fn execute_authenticated(&mut self, actor: &Actor, envelope: &CommandEnvelope, transport: Option<TransportIdentity<'_>>) -> std::result::Result<Commit, StoreError> { DomainStore::execute_authenticated(self, actor, envelope, transport) }

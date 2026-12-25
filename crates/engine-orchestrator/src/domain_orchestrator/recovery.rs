@@ -313,7 +313,6 @@ impl Executor {
                     runtime.active_run = None;
                     runtime.last_error = None;
                     runtime.failure = None;
-                    runtime.retry_at = None;
                     runtime.cancel_requested = false;
                 }
                 if continuation {
@@ -369,7 +368,6 @@ impl Executor {
             runtime.active_run = None;
             runtime.last_error = None;
             runtime.failure = None;
-            runtime.retry_at = None;
             runtime.cancel_requested = false;
         }
         runtime.cut_by_shutdown = None;

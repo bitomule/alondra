@@ -25,6 +25,9 @@ pub struct Orchestrator {
     /// of the writers that change one field (the host's start, the user's cancel): one writer at
     /// a time. Recovered after panic: it guards no value, only the file.
     pub record: Mutex<()>,
+    /// The failed batches `orchestrator.json` could not be told of. Recovered after panic: one
+    /// complete value is assigned, copied or cleared.
+    pub unwritten: Mutex<u32>,
     pub injected: Injected,
 }
 
