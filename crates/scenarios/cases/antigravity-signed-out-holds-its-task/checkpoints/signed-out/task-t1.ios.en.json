@@ -75,12 +75,6 @@
               "tone": "neutral"
             }
           ],
-          "content_row": {
-            "icon": "document",
-            "kind": "document",
-            "label": "Details",
-            "summary": "Alondra could not continue this task. Try again to resume i…"
-          },
           "context": [
             {
               "icon": "task",

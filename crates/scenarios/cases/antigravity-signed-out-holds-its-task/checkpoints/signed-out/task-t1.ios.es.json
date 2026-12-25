@@ -75,12 +75,6 @@
               "tone": "neutral"
             }
           ],
-          "content_row": {
-            "icon": "document",
-            "kind": "document",
-            "label": "Detalle",
-            "summary": "Alondra no ha podido continuar esta tarea. Puedes reintenta…"
-          },
           "context": [
             {
               "icon": "task",

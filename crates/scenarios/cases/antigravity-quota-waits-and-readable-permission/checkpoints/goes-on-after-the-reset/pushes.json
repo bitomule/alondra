@@ -29,7 +29,7 @@
       },
       "aps": {
         "alert": {
-          "body": "Authorize",
+          "body": "Add the CSV export — Authorize",
           "title": "run_command: Open the pull request"
         },
         "badge": 1,

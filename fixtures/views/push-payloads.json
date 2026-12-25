@@ -213,7 +213,7 @@
         },
         "aps": {
           "alert": {
-            "body": "It rewrites a few files in core views.",
+            "body": "Split the parser — It rewrites a few files in core views.",
             "title": "Allow extracting the waiting-items helper"
           },
           "badge": 3,

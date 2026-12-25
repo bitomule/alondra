@@ -44,12 +44,12 @@
             "kind": "view"
           },
           "meta": "Add the CSV export",
-          "need": "“Add the CSV export” stopped: the Claude account refuses this request",
+          "need": "Stopped: the Claude account refuses this request",
           "state": {
             "text": "Blocks Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Claude Code cannot use the Claude API until this is fixed outside Alondra. Fix it, then tell the task to go on, or cancel it.",
+          "subtitle": "It stays like this until you fix it outside Alondra. Then tell it to go on, or cancel it.",
           "timestamps": [
             {
               "at": "2026-11-15T09:02:10.000+00:00",
@@ -57,9 +57,9 @@
               "role": "created"
             }
           ],
-          "title": "“Add the CSV export” stopped: the Claude account refuses this request",
+          "title": "Stopped: the Claude account refuses this request",
           "type": "card",
-          "why": "Claude Code cannot use the Claude API until this is fixed outside Alondra. Fix it, then tell the task to go on, or cancel it."
+          "why": "It stays like this until you fix it outside Alondra. Then tell it to go on, or cancel it."
         }
       ],
       "title": "Waiting for You"
@@ -138,7 +138,7 @@
             "kind": "view"
           },
           "meta": "Add the CSV export",
-          "need": "“Add the CSV export” stopped: the Claude account refuses this request",
+          "need": "Stopped: the Claude account refuses this request",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -161,7 +161,7 @@
             "text": "Blocks Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Claude Code cannot use the Claude API until this is fixed outside Alondra. Fix it, then tell the task to go on, or cancel it.",
+          "subtitle": "It stays like this until you fix it outside Alondra. Then tell it to go on, or cancel it.",
           "timestamps": [
             {
               "at": "2026-11-15T09:02:10.000+00:00",
@@ -169,9 +169,9 @@
               "role": "created"
             }
           ],
-          "title": "“Add the CSV export” stopped: the Claude account refuses this request",
+          "title": "Stopped: the Claude account refuses this request",
           "type": "card",
-          "why": "Claude Code cannot use the Claude API until this is fixed outside Alondra. Fix it, then tell the task to go on, or cancel it."
+          "why": "It stays like this until you fix it outside Alondra. Then tell it to go on, or cancel it."
         }
       ]
     }

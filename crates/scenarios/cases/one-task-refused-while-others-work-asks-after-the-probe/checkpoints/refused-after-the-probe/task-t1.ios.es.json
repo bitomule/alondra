@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "warning",
-              "value": "Te necesita · «Add the CSV export» se ha parado: la cuenta de Claude rechaza esta petición"
+              "value": "Te necesita · Se ha parado: la cuenta de Claude rechaza esta petición"
             },
             {
               "kind": "request",
@@ -151,12 +151,12 @@
             "kind": "view"
           },
           "meta": "Add the CSV export",
-          "need": "«Add the CSV export» se ha parado: la cuenta de Claude rechaza esta petición",
+          "need": "Se ha parado: la cuenta de Claude rechaza esta petición",
           "state": {
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Claude Code no puede usar la API de Claude hasta que se arregle fuera de Alondra. Arréglalo y dile a la tarea que siga, o cancélala.",
+          "subtitle": "No avanzará hasta que lo arregles fuera de Alondra. Después dile que siga, o cancélala.",
           "timestamps": [
             {
               "at": "2026-11-15T09:02:10.000+00:00",
@@ -164,9 +164,9 @@
               "role": "created"
             }
           ],
-          "title": "«Add the CSV export» se ha parado: la cuenta de Claude rechaza esta petición",
+          "title": "Se ha parado: la cuenta de Claude rechaza esta petición",
           "type": "card",
-          "why": "Claude Code no puede usar la API de Claude hasta que se arregle fuera de Alondra. Arréglalo y dile a la tarea que siga, o cancélala."
+          "why": "No avanzará hasta que lo arregles fuera de Alondra. Después dile que siga, o cancélala."
         }
       ],
       "title": "Te espera"
