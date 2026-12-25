@@ -1,3 +1,4 @@
+# implements: outside-world
 """Owned Python stand-ins test fixture teardown and scripts, never SDK/native behavior."""
 import fcntl
 import importlib.util
@@ -54,6 +55,44 @@ class ModelToolScripts(unittest.TestCase):
             self.assertEqual(model.task_calls(log, body, 'Unrelated prompt'), [])
             body['messages'].append({'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 'draft', 'content': 'written'}]})
             self.assertEqual(model.task_calls(log, body, 'Draft again'), [('draft', 'Write', {'content': 'draft'})])
+
+    def test_deferred_tool_is_loaded_with_tool_search_before_its_call(self):
+        with tempfile.TemporaryDirectory(dir=os.environ['TEST_TMPDIR']) as directory:
+            folder = Path(directory) / 'model-tools'
+            folder.mkdir()
+            call = {'when': 'Draft', 'id': 'draft', 'name': 'mcp__plugin_alondra_alondra__ask', 'input': {'q': 1}}
+            (folder / 'draft.json').write_text(json.dumps(call))
+            log = str(Path(directory) / 'requests.jsonl')
+            body = {'tools': [{'name': 'Read'}, {'name': 'ToolSearch'}], 'messages': []}
+            self.assertEqual(model.task_calls(log, body, 'Draft'), [('toolu_search_draft', 'ToolSearch', {'query': 'select:mcp__plugin_alondra_alondra__ask', 'max_results': 1})])
+            body['tools'].append({'name': 'mcp__plugin_alondra_alondra__ask'})
+            self.assertEqual(model.task_calls(log, body, 'Draft'), [('draft', 'mcp__plugin_alondra_alondra__ask', {'q': 1})])
+            self.assertEqual(model.task_calls(log, {'tools': [{'name': 'Read'}], 'messages': []}, 'Draft'), [])
+
+
+class OrchestratorScripts(unittest.TestCase):
+    def test_every_scripted_task_is_created_with_a_mission_the_daemon_accepts(self):
+        with tempfile.TemporaryDirectory(dir=os.environ['TEST_TMPDIR']) as directory:
+            script = {'request_id': 'req-1', 'tasks': [{'task_id': 't-1', 'title': 'Write the changelog'}]}
+            (Path(directory) / 'req-1.json').write_text(json.dumps(script))
+            calls = model.orchestrator_calls(directory, 'request req-1 (opened now) (no task of its own): Plan the changelog first\n\nThe user created Request req-1: turn it into Tasks')
+            created = [arguments for _, tool, arguments in calls if tool == 'create_task']
+            self.assertEqual(len(created), 1)
+            mission = created[0]['launch'].get('mission', '')
+            self.assertGreaterEqual(len([line for line in mission.splitlines() if line.strip()]), 2, mission)
+            self.assertIn('Write the changelog', mission)
+            self.assertIn('Plan the changelog first', mission)
+
+    def test_create_task_carries_a_two_line_mission(self):
+        with tempfile.TemporaryDirectory(dir=os.environ['TEST_TMPDIR']) as directory:
+            scripts = Path(directory) / 'fakes' / 'scripts'
+            scripts.mkdir(parents=True)
+            (scripts / 'a.json').write_text(json.dumps({'request_id': 'r1', 'tasks': [{'task_id': 't1', 'title': 'Do it'}]}))
+            calls = model.orchestrator_calls(str(scripts), 'The user created Request r1 now')
+            create = next(arguments for _, tool, arguments in calls if tool == 'create_task')
+            mission = create['launch']['mission']
+            self.assertGreaterEqual(len([line for line in mission.splitlines() if line.strip()]), 2)
+
 
 # Stands in for the Node SDK client: its Claude leaves a descendant in the leader's group, then the
 # leader ends without running its finally (crash) or exits cleanly without stopping it (exit).

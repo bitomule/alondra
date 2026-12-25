@@ -27,7 +27,7 @@ fn start(s: &mut DomainState, turn: &str) {
     let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
     let input = lifecycle.pending_inputs().first().map(|input| input.as_str().to_owned()).expect("the wake to start with");
     must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
-        RuntimeObservation::TurnStarted { turn: turn.into(), input: input.into() },
+        RuntimeObservation::TurnStarted { turn: turn.into(), input },
     ] });
 }
 fn open_case(s: &DomainState) -> InteractionId {
@@ -574,7 +574,7 @@ fn a_host_that_dies_while_its_node_cleans_up_lets_alondra_close_the_node() {
     let told = merged_from_alondras_delivery(&mut s);
     must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: told[0].clone(), from_user: false, answers: None });
     start(&mut s, "cleanup-turn");
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false, end: None });
     assert_eq!(task(&s).wrap_up.cleanup_turn, Some(CleanupTurn::Rested));
     assert_aggregate_rules(&s);
 }

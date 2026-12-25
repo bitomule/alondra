@@ -1,16 +1,11 @@
+# implements: ci/build-files
 load("//bazel/rules:tree.bzl", "repo_tree")
 
 exports_files(["pins.json"])
 
 filegroup(
     name = "scripts",
-    srcs = [
-        "BUILD.bazel",
-        "ensure.sh",
-        "foreign_tools.py",
-        "launcher.py",
-        "pins.json",
-    ],
+    srcs = glob(["BUILD.bazel", "*.sh", "*.py", "*.json"]),
     visibility = ["//tools:__pkg__"],
 )
 

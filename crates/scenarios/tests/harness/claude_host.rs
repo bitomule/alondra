@@ -16,9 +16,14 @@ fn edge() -> (tempfile::TempDir, ClaudeEdge, Arc<Mutex<Vec<String>>>) {
     (home, edge, leaks)
 }
 
-/// The bootstrap of the host `host-1`, which runs task `t1`.
 fn bootstrap() -> Vec<u8> {
+    bootstrap_at(Path::new(""))
+}
+
+/// The bootstrap of the host `host-1`, which runs task `t1` and listens on `socket`.
+pub fn bootstrap_at(socket: &Path) -> Vec<u8> {
     let bootstrap = json!({
+        "socket_path": socket,
         "host_instance_id": "host-1",
         "control_secret": "01".repeat(32),
         "fence": {"profile_id": "default", "account_id": "default", "data_epoch": "epoch", "host_id": "host"},
@@ -40,7 +45,7 @@ impl Drop for Owned {
 }
 
 fn status(edge: &ClaudeEdge, folder: Option<&Path>) -> Value {
-    let mut command = Process::new("/usr/local/bin/claude");
+    let mut command = alondra_foundation::outside::Command::new("/usr/local/bin/claude");
     command.args(["auth", "status", "--json"]);
     if let Some(folder) = folder {
         command.env("CLAUDE_CONFIG_DIR", folder);
@@ -64,7 +69,7 @@ fn an_expired_sign_in_is_seen_only_on_its_own_account() {
 #[test]
 fn a_run_the_edge_does_not_answer_is_a_leak() {
     let (_home, edge, leaks) = edge();
-    let command = Process::new("/usr/bin/git");
+    let command = alondra_foundation::outside::Command::new("/usr/bin/git");
     assert!(edge.run(ProbeRun { command, input: Vec::new(), timeout: None }).is_err());
     assert_eq!(leaks.lock().unwrap().len(), 1, "{:?}", leaks.lock().unwrap());
 }

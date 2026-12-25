@@ -33,21 +33,21 @@ Feature: A running task always says what it is doing or what it waits for
     Given task "t-a" whose turn ended on its account's usage limit
     When the host of "t-a" rests with nothing in it
     Then "t-a" reads as running with the reason "usage"
-    And the task list line of "t-a" says "Running · waits for its account's usage limit"
+    And the task list line of "t-a" says "Queued · waits for its account's usage limit"
 
   @id:rests-on-other-tasks @unit
   Scenario: A task whose host rested while it waits for another task
     Given task "t-a" whose node declared with wait_for_tasks that it waits for task "t-b" titled "Fix refunds"
     When the host of "t-a" rests with nothing in it
     Then "t-a" reads as running with the reason "tasks"
-    And the task list line of "t-a" says "Running · waits for «Fix refunds»"
+    And the task list line of "t-a" says "Queued · waits for «Fix refunds»"
 
   @id:held-for-the-disk @unit
   Scenario: A task whose next turn the disk holds
     Given task "t-a" whose next turn the admission gate holds because the disk is under its floor
     When the host of "t-a" rests with nothing in it
     Then "t-a" reads as running with the reason "disk"
-    And the task list line of "t-a" says "Running · waits for room on the disk"
+    And the task list line of "t-a" says "Queued · waits for room on the disk"
 
   @id:held-for-memory @unit
   Scenario: A task whose next turn memory holds
@@ -55,21 +55,21 @@ Feature: A running task always says what it is doing or what it waits for
     And memory has no room for one more node
     When the admission gate holds the turn of "t-a"
     Then "t-a" reads as running with the reason "memory"
-    And the task list line of "t-a" says "Running · waits for free memory"
+    And the task list line of "t-a" says "Queued · waits for free memory"
 
   @id:waits-for-its-turn @unit
   Scenario: A task that waits for a free slot
     Given 3 of 3 slots are working and task "t-a" has a message waiting for it
     When the admission gate puts "t-a" in its queue
     Then "t-a" reads as running with the reason "turn"
-    And the task list line of "t-a" says "Running · waits for its turn"
+    And the task list line of "t-a" says "Queued · waits for its turn"
 
   @id:paused-by-the-user @unit
   Scenario: A task the user paused
     Given running task "t-a" whose node works
     When the user pauses "t-a"
     Then "t-a" reads as running with the reason "paused"
-    And the task list line of "t-a" says "Running · paused by you"
+    And the task list line of "t-a" says "Queued · paused by you"
 
   @id:working @unit
   Scenario: A task whose node is in a turn

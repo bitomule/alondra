@@ -1,3 +1,4 @@
+// implements: app-resend
 import Foundation
 
 /// The stage and machine-readable reason survive all the way to the settings screen.
@@ -69,10 +70,6 @@ public struct RegistrationFailure: Error, Equatable, Sendable {
         case .local: String(localized: "Update Alondra on this iPhone. If it still fails, run alondra report on your Mac.")
         }
         return "\(subject): \(action)"
-    }
-
-    public static func retryDelay(attempt: Int) -> Duration {
-        .seconds(min(5 * (1 << min(max(0, attempt), 6)), 300))
     }
 
     public static func response(status: Int, body: Data, operation: Operation) -> Self {

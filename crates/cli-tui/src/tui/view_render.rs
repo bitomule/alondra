@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! Text rendering for daemon-built views. The component switch lives here so new view
 //! components have one deliberate TUI representation.
 
@@ -710,7 +711,7 @@ pub fn more_menu(card: &Card) -> Menu {
 
 pub fn option_menu(action: &Action) -> Menu {
     Menu {
-        title: super::md::inline_text(&action.label),
+        title: super::md::inline_text(action.description.as_deref().unwrap_or(&action.label)),
         entries: action.options.iter().map(|option| (action.clone(), Some(option.clone()))).collect(),
         sel: 0,
     }
@@ -807,6 +808,7 @@ pub fn document_lines(view: &View, width: usize, open_checks: bool, open_folds: 
 
 pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_folds: bool, mut art: Option<&mut Art>) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
+    let mut folded = None;
     if let Some(title) = view.title.as_ref().filter(|_| view.view != "card" || typed_card(view).is_none()) {
         lines.push(Line::from(Span::styled(
             title.clone(),
@@ -954,9 +956,16 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
                 ))),
                 Item::SpecSheet(sheet) => lines.extend(super::md::render(&super::sheet::spec_blocks(sheet, &BTreeSet::new()), width).lines),
                 Item::DecisionSheet(sheet) => lines.extend(super::md::render(&super::sheet::decision_blocks(sheet), width).lines),
-                Item::Actions(_) | Item::SpecMap(_) | Item::Unknown => {}
+                Item::SpecMap(found) => folded = Some(found),
+                Item::Actions(_) | Item::Unknown => {}
             }
         }
+    }
+    if let Some(map) = folded {
+        if !lines.is_empty() {
+            lines.push(Line::default());
+        }
+        lines.extend(super::spec_map::folded_lines(map, width));
     }
     lines
 }
@@ -1004,6 +1013,7 @@ fn unknown_row(n: usize) -> Row {
         folded: false,
         actions: vec![],
         worktrees: vec![],
+        listed_in: None,
     }
 }
 

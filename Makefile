@@ -25,7 +25,7 @@ BETA_GROUP := Internal Pilot,Private Pilot
 APPLE_VERSION = $(shell sed -n 's/^ *version = "\(.*\)".*/\1/p' tools/shared.bzl)
 APPLE_BUILD = $(shell sed -n 's/^ *build_number = "\(.*\)".*/\1/p' tools/shared.bzl)
 
-.PHONY: tools ledger-merge-driver clean-incremental action-outcomes worktree-volume-bench connection-measurements reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-snooze-clock e2e-ios-offline soak load-bench views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals
+.PHONY: tools beta beta-status ledger-merge-driver clean-incremental action-outcomes worktree-volume-bench connection-measurements reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-snooze-clock e2e-ios-offline views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals
 
 build:
 	bazelisk build //crates/... //apple:AlondraMac
@@ -210,8 +210,8 @@ mac:
 # MACS=n daemons in service mode with a loopback relay and a synthetic phone (tools/e2e-sandbox.sh).
 # Every Mac runs its tasks through the Agent SDK host with the sandbox's scripted Claude; SDK=1
 # FAKES=1 gives Mac 1 the pinned native Claude instead (tools/e2e_sdk_backend.py).
-SDK_HOST_TARGETS = //agent-host:pinned_node //agent-host:persistent.cjs //agent-host:antigravity.cjs
-SDK_HOST_ENV = SDK_NODE=$(call bazel_artifact,//agent-host:pinned_node) SDK_HOST=$(call bazel_artifact,//agent-host:persistent.cjs) SDK_ANTIGRAVITY_HOST=$(call bazel_artifact,//agent-host:antigravity.cjs)
+SDK_HOST_TARGETS = //agent-host:pinned_node //agent-host:persistent.cjs //agent-host:antigravity.cjs //agent-host:codex.cjs
+SDK_HOST_ENV = SDK_NODE=$(call bazel_artifact,//agent-host:pinned_node) SDK_HOST=$(call bazel_artifact,//agent-host:persistent.cjs) SDK_ANTIGRAVITY_HOST=$(call bazel_artifact,//agent-host:antigravity.cjs) SDK_CODEX_HOST=$(call bazel_artifact,//agent-host:codex.cjs)
 e2e-sandbox:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS) \
 		$(if $(filter 1,$(SDK)),@claude_native_test//:archive)
@@ -446,16 +446,15 @@ e2e-sandbox-logs:
 	@dir=$${SANDBOX_DIR:-$$(git rev-parse --show-toplevel)/.scratch/sandbox}; \
 	if [ "$(MAC)" = relay ]; then tail -F $$dir/relay.log; else tail -F $$dir/mac-$${MAC:-1}/alondrad.log; fi
 
-# The previous published release must restart into this build on copies of the live HOME, and its
-# claude --bg nodes move to the Agent SDK with their sessions, also with the daemon killed after each
-# step (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version
-# names the release to upgrade from; by default the newest published one.
+# The previous published release must restart into this build on homes the two releases write
+# (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version names
+# the release to upgrade from; by default the newest published one.
 REHEARSAL_TARGETS = //crates/alondrad //crates/alondrad:alondrad-launcher //crates/alondra //tools/sandbox:alondra-sandbox \
 	//agent-host:release_host
 upgrade-rehearsal:
 	bazelisk build $(REHEARSAL_TARGETS)
 	python3 deploy/brew/upgrade-rehearsal.py --new $(call exe,//crates/alondrad) --cli $(call exe,//crates/alondra) \
-		--host $$(bazelisk cquery --output=files //agent-host:release_host 2>/dev/null | grep 'alondra-host$$') \
+		--host "$(CURDIR)/.bazel-links/$$(bazelisk cquery --output=files //agent-host:release_host 2>/dev/null | grep 'alondra-host$$')" \
 		--sdk-fixtures agent-host --sandbox-tool $(call exe,//tools/sandbox:alondra-sandbox) --from $(or $(FROM),latest)
 
 # Where each view's time and CPU go on a copy of a real domain:
@@ -478,16 +477,6 @@ worktree-volume-bench:
 	@test -n "$(ROOT)" || { echo "ROOT=<folder for the throwaway worktrees> is required"; exit 1; }
 	python3 tools/worktree_volume_bench.py --root "$(ROOT)" --commit "$(COMMIT)" $(if $(BENCH_JSON),--json "$(BENCH_JSON)")
 
-# Latency of /v1/health, views and hooks plus alondrad's CPU under N simulated nodes (tools/load_bench.py).
-load-bench:
-	bazelisk build $(OPTIMIZED_RUST) //crates/alondrad //crates/alondra //crates/store-sqlite:store_sqlite_test
-	python3 tools/load_bench.py --daemon .bazel-links/bazel-bin/crates/alondrad/alondrad \
-		--cli .bazel-links/bazel-bin/crates/alondra/alondra --seed .bazel-links/bazel-bin/crates/store-sqlite/store_sqlite_test $(LOAD_BENCH_ARGS)
-
-soak:
-	bazelisk build $(OPTIMIZED_RUST) //crates/alondrad
-	taskpolicy -b python3 tools/soak.py --binary $(call exe,//crates/alondrad) $(SOAK_ARGS)
-
 # The TUI's Tasks tab for the running alondrad's overview, at 130x33, as text (SCREEN=path keeps it).
 tasks-screen:
 	curl -sf http://127.0.0.1:47800/v1/overview -o /tmp/alondra-overview.json
@@ -498,19 +487,27 @@ tasks-screen:
 version-guard:
 	python3 deploy/apple/version_guard.py
 
+increment-version: NEW_BUILD ?= $(shell echo $$(( $(APPLE_BUILD) + 1 )))
 increment-version:
 	@set -e; \
-	NEW_BUILD=$$(( $(APPLE_BUILD) + 1 )); \
-	sed -i '' 's/build_number = "$(APPLE_BUILD)"/build_number = "'$$NEW_BUILD'"/' tools/shared.bzl; \
+	sed -i '' 's/build_number = "$(APPLE_BUILD)"/build_number = "$(NEW_BUILD)"/' tools/shared.bzl; \
 	python3 deploy/apple/version_guard.py || { git checkout -- tools/shared.bzl; exit 1; }; \
 	git add tools/shared.bzl; \
-	git commit -m "🔖 Release $(APPLE_VERSION) ($$NEW_BUILD)"; \
-	git tag -a "v$(APPLE_VERSION)-$$NEW_BUILD" -m "Release $(APPLE_VERSION) build $$NEW_BUILD"
+	git commit -m "🔖 Release $(APPLE_VERSION) ($(NEW_BUILD))"; \
+	git tag -a "v$(APPLE_VERSION)-$(NEW_BUILD)" -m "Release $(APPLE_VERSION) build $(NEW_BUILD)"
 
 # Signed, verified IPA and PKG at IPA_PATH and PKG_PATH; uploads nothing.
 build-release: version-guard
 	python3 deploy/apple/prepare.py ios --output .beta-build/ios
 	python3 deploy/apple/prepare.py macos --output .beta-build/macos
+
+# The TestFlight beta of the iPhone and Mac apps, when they changed since the last one; NOTES=<file> has its notes.
+beta:
+	python3 deploy/apple/beta.py publish $(if $(NOTES),--notes "$(NOTES)")
+
+# Whether a beta is due and what it would bring; changes nothing.
+beta-status:
+	python3 deploy/apple/beta.py status
 
 # Ends the Alondra hosts that cut tests left running. DRY_RUN=1 lists them and ends nothing.
 reap-test-hosts:

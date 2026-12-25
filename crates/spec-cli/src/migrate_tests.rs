@@ -572,6 +572,24 @@ fn a_dry_run_prints_each_error_probata_finds_in_the_migrated_specs() {
     }
 }
 
+// spec: spec-cli/migrate/dry-run [unit]
+#[test]
+fn a_dry_run_keeps_its_extensions_while_another_one_ends() {
+    let (migration, _) = migrated(&project());
+    assert!(!migration.report.installed.is_empty(), "the fixture must install extensions");
+    let root = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&*root).expect("root");
+    let checkout = crate::Checkout { root: root.canonicalize().expect("root"), paths: vec![], remembered: crate::digests::Remembered::none() };
+
+    let kept = crate::with_extensions(&checkout, &migration, |outer| {
+        crate::with_extensions(&checkout, &migration, |_| ()).expect("the other dry run");
+        outer.join("extensions/bazel/probata-bazel").exists()
+    })
+    .expect("the dry run");
+
+    assert!(kept, "the extensions of a dry run vanished when another dry run of the process ended");
+}
+
 // spec: spec-cli/migrate/waits-for-clean-specs [unit]
 #[test]
 fn the_migration_waits_for_specs_with_nothing_left_to_validate() {

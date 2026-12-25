@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! Local HTTP bootstrap: the routes are the shared domain handlers.
 #[cfg(test)]
 use alondra_daemon_engine::live::LiveOf as _;
@@ -141,7 +142,6 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/metrics", get(metrics))
         .route("/metrics/specs", get(metrics_specs))
         .route("/cleanup", post(cleanup))
-        .route("/sdk-handover", get(sdk_handover))
         .route("/files-sweep", get(files_sweep))
         .route("/devices/{id}", axum::routing::delete(revoke_device))
         .route("/service/bootstrap", get(service_bootstrap))
@@ -162,7 +162,6 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/orchestrator/launch-plan/update", post(orchestrator_update_launch_plan))
         .route("/orchestrator/send", post(orchestrator_send))
         .route("/orchestrator/interrupt", post(orchestrator_interrupt))
-        .route("/sandbox/interrupt/{session}", post(sandbox_interrupt))
         .route("/orchestrator/machine", get(orchestrator_machine))
         .route("/orchestrator/log", get(orchestrator_log))
         .route("/orchestrator/outcomes", post(orchestrator_outcomes))
@@ -175,6 +174,7 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/agents/spec-views", post(read_spec_views))
         .route("/agents/plan-mode",post(request_plan_mode))
         .route("/agents/waiting-machine", post(agent_waiting_machine))
+        .route("/agents/worktree", post(crate::subagent_worktrees::route))
         .route("/cards/open", get(open_cards))
         .route(crate::settings::PATH, get(settings_read).put(settings_write))
         .route(crate::settings::FOLDERS, get(settings_folders))
@@ -538,12 +538,23 @@ async fn daemon(
         "update":crate::updates::status(&state.home),
         "preflight_rejected": crate::relaunch::rejected(), "supervised": crate::relaunch::under_launchd(),
         "machine": machine, "usage": usage,
+        "open_worktrees": open_worktrees(&state.domain.state()),
         "claude": crate::claude_check::status(),
         "direct": state.service.get().filter(|_| state.direct.get().is_some()).map(|service| json!({
             "port": service.direct_config().port, "bonjour": crate::direct::bonjour::status()})),
         "iroh": state.service.get().filter(|service| service.iroh_config().enabled).map(|_| crate::iroh_endpoint::status())}),
     )
     .into_response()
+}
+
+/// The folders of the worktrees each open task holds, its own and its subagents', for the doctor.
+fn open_worktrees(state: &alondra_domain_model::DomainState) -> Vec<Value> {
+    state.tasks.values().filter(|task| !task.state.terminal())
+        .filter_map(|task| {
+            let folders: Vec<&String> = task.open_worktrees().map(|(folder, _)| folder).collect();
+            (!folders.is_empty()).then(|| json!({"task": task.id.0, "title": task.title, "worktrees": folders}))
+        })
+        .collect()
 }
 
 /// The challenge `alondra device invite` signs to approve a phone through the service; local only.
@@ -735,23 +746,6 @@ async fn metrics_specs(
     match alondra_core::clock::spawn_blocking(move || api.runtime.metrics_inputs(&*domain, alondra_core::now_millis())).await {
         Ok(Ok(inputs)) => Json(alondra_core::metrics::sdd::report(&inputs.sdd_records, period, inputs.now)).into_response(),
         _ => crate::domain_api::domain_error(DomainError::new("storage_unavailable", "the records could not be read")),
-    }
-}
-
-/// What the move to the Agent SDK does with each task in progress, for `alondra handover
-/// --dry-run`: local, and it changes nothing.
-async fn sdk_handover(
-    State(state): State<Arc<DomainDaemon>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-) -> Response {
-    if let Some(refused) = local_only(&peer, &headers) {
-        return refused;
-    }
-    let (domain, api) = (state.domain(), state.api.clone());
-    match alondra_core::clock::spawn_blocking(move || api.sdk.handover_rows(&*domain).map(|rows| (api.runtime.sdk_enabled(&*domain), rows))).await {
-        Ok(Ok((backend, rows))) => Json(json!({"sdk_backend": backend, "tasks": rows})).into_response(),
-        _ => crate::domain_api::domain_error(DomainError::new("storage_unavailable", "the tasks in progress could not be read")),
     }
 }
 
@@ -1153,26 +1147,6 @@ async fn orchestrator_send(
     let Ok(Json(request)) = body else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid message")); };
     let Ok(work) = state.api.tools.send(state.domain(), state.home.clone(), actor, &request) else { return crate::domain_api::domain_error(DomainError::new("invalid_input","Invalid message")) };
     tool_answer(tracked_tool(&state,&headers,"send",request,work).await)
-}
-
-/// Lets a sandbox's operator interrupt a probe node, which has no orchestrator to ask.
-async fn sandbox_interrupt(
-    State(state): State<Arc<DomainDaemon>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-    axum::extract::Path(session): axum::extract::Path<String>,
-) -> Response {
-    if !state.api.live.sandbox(&*state.domain) {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    if let Some(refused) = local_only(&peer, &headers) {
-        return refused;
-    }
-    if state.api.live.interrupt(&*state.domain, &session) {
-        Json(json!({"interrupted": session})).into_response()
-    } else {
-        crate::domain_api::domain_error(DomainError::new("session_unreachable", "no connection from that session"))
-    }
 }
 
 async fn orchestrator_interrupt(
@@ -3170,6 +3144,46 @@ mod tests {
             "must not create an empty authority on missing stage"
         );
         std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn the_daemon_starts_on_a_database_that_still_has_the_stop_blocks_table() {
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&home).unwrap();
+        drop(crate::engine_tests::open(&home).unwrap());
+        let path = home.join("domain.db");
+        let table = |conn: &rusqlite::Connection| conn.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='stop_blocks'", [], |row| row.get::<_, i64>(0)).unwrap();
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE TABLE stop_blocks(task_id TEXT PRIMARY KEY, blocks INTEGER NOT NULL CHECK(blocks>=0), marker INTEGER NOT NULL);\
+            INSERT INTO stop_blocks VALUES('t-old', 3, 42);").unwrap();
+        drop(conn);
+        for _ in 0..2 {
+            drop(DomainDaemon::open(&home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules)).unwrap());
+            assert_eq!(table(&rusqlite::Connection::open(&path).unwrap()), 0);
+        }
+    }
+
+    #[test]
+    fn the_daemon_starts_on_a_database_that_still_has_the_sdk_handover_table() {
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&home).unwrap();
+        drop(crate::engine_tests::open(&home).unwrap());
+        let path = home.join("domain.db");
+        let table = |conn: &rusqlite::Connection| conn.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='sdk_handover_steps'", [], |row| row.get::<_, i64>(0)).unwrap();
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=OFF;\
+            CREATE TABLE sdk_handover_steps(node TEXT NOT NULL, step TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES tasks(id), \
+                at INTEGER NOT NULL, facts TEXT NOT NULL, PRIMARY KEY(node,step));\
+            CREATE TRIGGER sdk_handover_steps_retained BEFORE DELETE ON sdk_handover_steps \
+                BEGIN SELECT RAISE(ABORT,'an SDK handover step is never removed'); END;\
+            INSERT INTO sdk_handover_steps VALUES('node-old', 'planned', 't-old', 42, '{}');").unwrap();
+        drop(conn);
+        for _ in 0..2 {
+            drop(DomainDaemon::open(&home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules)).unwrap());
+            assert_eq!(table(&rusqlite::Connection::open(&path).unwrap()), 0);
+        }
     }
 }
 

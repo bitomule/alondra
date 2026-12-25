@@ -5,7 +5,8 @@
 //! how new work is spread, and adding one, whose sign-in runs on this screen. Then MCP servers, one
 //! row with how many there are, that opens their own screen (`:mcp` opens it directly): per
 //! project, each server its nodes use with how it is, and the projects no node runs in, each checked
-//! on demand. Then Metrics, one row that opens that screen (`M` and `:metrics` open it directly).
+//! on demand. Then Models and prices, one row that opens their own screen. Then Metrics, one row
+//! that opens that screen (`M` and `:metrics` open it directly).
 //! General and Accounts are there from the first frame, loading or saying why they could not be
 //! read; a failed one is read again only when something happens, never by a clock.
 //! Its buttons are the view's: Connect opens the sign-in as a card's does, Reconnect,
@@ -18,7 +19,7 @@ use std::time::Duration;
 use alondra_view_model::{Action, Icon, Item, Row, View};
 use alondra_core::accounts::AccountKey;
 use serde_json::json;
-use ratatui::style::{Color, Modifier, Style, Stylize};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::keys::Motion;
@@ -27,12 +28,37 @@ use super::{App, Client, Flow, Key, Msg};
 
 pub const VIEW: &str = alondra_view_model::mcp::SERVERS_KEY;
 pub const GENERAL: &str = "machine";
+pub const MODELS: &str = alondra_view_model::models::MODELS_KEY;
 pub const ACCOUNTS: &str = alondra_view_model::accounts::KEY;
 const GENERAL_SECTION: &str = "settings";
 const SERVERS_ROW: &str = "mcp_servers";
 const REPORT_ROW: &str = "crash_report";
 const METRICS_ROW: &str = "metrics";
+const MODELS_ROW: &str = "models";
 const RETRY_ROW: &str = "retry";
+
+/// A screen of its own that a row of Settings opens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Detail {
+    Servers,
+    Models,
+}
+
+impl Detail {
+    pub(super) fn row(self) -> &'static str {
+        match self {
+            Detail::Servers => SERVERS_ROW,
+            Detail::Models => MODELS_ROW,
+        }
+    }
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Detail::Servers => tr!("MCP servers", "Servidores MCP"),
+            Detail::Models => tr!("Models and prices", "Modelos y precios"),
+        }
+    }
+}
 
 /// The two parts of Settings each read apart.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -96,7 +122,7 @@ impl PartRead {
 fn plain_row(id: &str, icon: Icon, title: String, subtitle: Option<String>) -> Row {
     Row {
         id: id.into(), link: None, icon, title, subtitle, badges: vec![], trailing: None, depth: 0,
-        struck: false, kind: None, children: vec![], folded: false, actions: vec![], account: None, model: None, worktrees: vec![],
+        struck: false, kind: None, children: vec![], folded: false, actions: vec![], account: None, model: None, worktrees: vec![], listed_in: None,
     }
 }
 
@@ -115,14 +141,16 @@ pub struct McpServers {
     general_read: PartRead,
     accounts_read: PartRead,
     pub view: Option<View>,
+    pub models: Option<View>,
     pub failed: Option<String>,
     pub sel: usize,
     pub scroll: usize,
-    /// The MCP servers' own screen, instead of Settings.
-    pub detail: bool,
+    /// The screen open instead of Settings.
+    pub detail: Option<Detail>,
     pub account_detail: Option<Row>,
     pub order: Option<AccountOrderDraft>,
     servers: Option<Row>,
+    models_row: Option<Row>,
     report: Option<Row>,
     metrics: Option<Row>,
     /// What the user just picked on a General row, by the action's id: the row says it at once,
@@ -161,7 +189,15 @@ impl AccountOrderDraft {
 
 impl McpServers {
     pub fn title(&self) -> Option<&str> {
-        self.view.as_ref()?.title.as_deref()
+        self.shown_view()?.title.as_deref()
+    }
+
+    /// The view of the screen open: the MCP servers' one while on Settings.
+    pub fn shown_view(&self) -> Option<&View> {
+        match self.detail {
+            Some(Detail::Models) => self.models.as_ref(),
+            Some(Detail::Servers) | None => self.view.as_ref(),
+        }
     }
 
     pub fn entries(&self) -> Vec<Entry<'_>> {
@@ -174,8 +210,8 @@ impl McpServers {
             return entries;
         }
         if let Some(row) = &self.account_detail { return vec![Entry::Row(row)]; }
-        if self.detail {
-            return sections(self.view.as_ref());
+        if self.detail.is_some() {
+            return sections(self.shown_view());
         }
         let mut entries = vec![Entry::Group(tr!("General", "General"))];
         entries.extend(self.general.iter().flat_map(|view| &view.sections)
@@ -193,6 +229,10 @@ impl McpServers {
             entries.push(Entry::Group(tr!("MCP servers", "Servidores MCP")));
             entries.push(Entry::Row(servers));
         }
+        if let Some(models) = &self.models_row {
+            entries.push(Entry::Group(tr!("Models", "Modelos")));
+            entries.push(Entry::Row(models));
+        }
         if let Some(metrics) = &self.metrics {
             entries.push(Entry::Group(tr!("Metrics", "Métricas")));
             entries.push(Entry::Row(metrics));
@@ -206,7 +246,7 @@ impl McpServers {
 
     /// Whether the selected row is the one that opens a new crash report.
     pub fn on_report_row(&self) -> bool {
-        !self.detail && self.selected().is_some_and(|row| row.id == REPORT_ROW)
+        self.detail.is_none() && self.selected().is_some_and(|row| row.id == REPORT_ROW)
     }
 
     fn report_row() -> Row {
@@ -218,7 +258,7 @@ impl McpServers {
 
     /// The part whose Retry the selected row is.
     pub fn on_retry_row(&self) -> Option<Part> {
-        let selected = self.selected().filter(|_| !self.detail)?;
+        let selected = self.selected().filter(|_| self.detail.is_none())?;
         [(Part::General, &self.general_read), (Part::Accounts, &self.accounts_read)].into_iter()
             .find_map(|(part, read)| read.retry.as_ref().is_some_and(|retry| std::ptr::eq(retry, selected)).then_some(part))
     }
@@ -240,22 +280,31 @@ impl McpServers {
 
     /// Whether the selected row is the one that opens Metrics.
     pub fn on_metrics_row(&self) -> bool {
-        !self.detail && self.selected().is_some_and(|row| row.id == METRICS_ROW)
+        self.detail.is_none() && self.selected().is_some_and(|row| row.id == METRICS_ROW)
     }
 
     /// Whether the selected row is the one that opens the MCP servers' screen.
     pub fn on_servers_row(&self) -> bool {
-        !self.detail && self.selected().is_some_and(|row| row.id == SERVERS_ROW)
+        self.detail.is_none() && self.selected().is_some_and(|row| row.id == SERVERS_ROW)
     }
 
-    /// Opens the MCP servers' screen, or goes back from it to Settings, on its row.
-    pub fn show_detail(&mut self, detail: bool) {
+    /// The screen the selected row of Settings opens.
+    pub fn opens(&self) -> Option<Detail> {
+        let selected = self.selected().filter(|_| self.detail.is_none())?;
+        [Detail::Servers, Detail::Models].into_iter().find(|detail| selected.id == detail.row())
+    }
+
+    /// Opens a screen of its own, or goes back from it to Settings, on its row.
+    pub fn show_detail(&mut self, detail: Option<Detail>) {
+        let from = self.detail;
         self.detail = detail;
         self.scroll = 0;
-        self.sel = match detail {
-            true => 0,
-            false => self.rows().iter().position(|row| row.id == SERVERS_ROW).unwrap_or(0),
-        };
+        self.sel = from.filter(|_| detail.is_none())
+            .and_then(|from| self.rows().iter().position(|row| row.id == from.row())).unwrap_or(0);
+    }
+
+    fn models_row() -> Row {
+        plain_row(MODELS_ROW, Icon::Node, Detail::Models.name().to_owned(), None)
     }
 
     /// The row Settings leads to the MCP servers with: what their view says of itself.
@@ -319,7 +368,7 @@ impl McpServers {
 
     /// The data epoch the screen's buttons act on.
     pub fn epoch(&self) -> Option<String> {
-        self.view.as_ref().or(self.accounts.as_ref()).or(self.general.as_ref()).map(|view| view.data_epoch.clone())
+        self.shown_view().or(self.accounts.as_ref()).or(self.general.as_ref()).map(|view| view.data_epoch.clone())
     }
 
     /// The row the user moved to; none while the selection is still where Settings opened it, so
@@ -370,6 +419,13 @@ pub fn button_label<'a>(row: &Row, action: &'a Action) -> &'a str {
     }
 }
 
+fn trailing(row: &Row) -> Option<Span<'static>> {
+    match &row.trailing {
+        Some(alondra_view_model::Trailing::Text { text }) => Some(Span::styled(format!("  {text}"), Style::new().fg(TEXT))),
+        _ => None,
+    }
+}
+
 fn badge(row: &Row) -> Option<Span<'static>> {
     let label = row.badges.first()?;
     let color = match label.tone {
@@ -390,6 +446,7 @@ pub fn row_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> 
     let lead = vec![bar.clone(), Span::raw(" ")];
     let mut title = vec![Span::styled(row.title.clone(), if selected { Style::new().add_modifier(Modifier::BOLD) } else { Style::new() })];
     title.extend(badge(row));
+    title.extend(trailing(row));
     let mut lines = super::md::wrap(title, text_width, lead.clone(), lead.clone());
     for line in row.subtitle.iter().flat_map(|subtitle| subtitle.lines()).filter(|line| !line.is_empty()) {
         lines.extend(super::md::wrap(vec![Span::styled(line.to_owned(), Style::new().fg(TEXT))], text_width, lead.clone(), lead.clone()));
@@ -421,12 +478,12 @@ pub fn row_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> 
 }
 
 impl App {
-    pub(super) fn open_mcp_servers(&mut self, detail: bool) {
+    pub(super) fn open_mcp_servers(&mut self, detail: Option<Detail>) {
         self.mcp_servers = Some(McpServers {
-            detail, servers: Some(McpServers::servers_row(None)), report: Some(McpServers::report_row()),
+            detail, servers: Some(McpServers::servers_row(None)), models_row: Some(McpServers::models_row()), report: Some(McpServers::report_row()),
             metrics: Some(McpServers::metrics_row()), ..McpServers::default()
         });
-        self.load_mcp_servers();
+        self.load_screen(VIEW);
         self.load_part(Part::General);
         self.load_part(Part::Accounts);
     }
@@ -528,7 +585,10 @@ impl App {
     pub(super) fn restore_settings_after_view(&mut self) {
         if !self.settings_after_view.as_ref().is_some_and(|(_, depth)| self.view_navigation.len() <= *depth) { return; }
         self.mcp_servers = self.settings_after_view.take().map(|(settings, _)| settings);
-        self.load_mcp_servers();
+        self.load_screen(VIEW);
+        if self.mcp_servers.as_ref().is_some_and(|screen| screen.detail == Some(Detail::Models)) {
+            self.load_screen(MODELS);
+        }
         self.load_part(Part::General);
         self.load_part(Part::Accounts);
     }
@@ -538,7 +598,7 @@ impl App {
             Some(screen) if screen.order.as_ref().is_some_and(|order| order.command.is_some()) => {},
             Some(screen) if screen.order.is_some() => { screen.order = None; screen.sel = 0; },
             Some(screen) if screen.account_detail.is_some() => { screen.account_detail = None; screen.sel = 0; },
-            Some(screen) if screen.detail => screen.show_detail(false),
+            Some(screen) if screen.detail.is_some() => screen.show_detail(None),
             _ => {
                 self.mcp_servers = None;
                 self.sync_open_views();
@@ -595,19 +655,36 @@ impl App {
         else if let Some(order) = &mut screen.order { order.command = None; order.conflict = true; }
     }
 
-    pub(super) fn open_mcp_detail(&mut self) {
-        if let Some(screen) = self.mcp_servers.as_mut() {
-            screen.show_detail(true);
+    pub(super) fn open_settings_detail(&mut self) {
+        if let Some(screen) = self.mcp_servers.as_mut() && let Some(detail) = screen.opens() {
+            screen.show_detail(Some(detail));
+            if detail == Detail::Models {
+                self.load_screen(MODELS);
+            }
         }
     }
 
-    fn load_mcp_servers(&mut self) {
-        self.spawn(|tx, target| {
+    fn load_screen(&mut self, key: &'static str) {
+        self.spawn(move |tx, target| {
             let result = Client::for_target(target, Duration::from_secs(25))
-                .views(VIEW, None)
+                .views(key, None)
                 .map_err(|e| format!("{e:#}"));
-            let _ = tx.send(Msg::ViewCard { key: VIEW.into(), result });
+            let _ = tx.send(Msg::ViewCard { key: key.into(), result });
         });
+    }
+
+    pub(super) fn models_loaded(&mut self, result: Result<&View, &str>) {
+        let Some(screen) = self.mcp_servers.as_mut() else { return };
+        match result {
+            Ok(view) => {
+                screen.models = Some(view.clone());
+                screen.failed = None;
+                screen.clamp();
+                self.sync_open_views();
+            }
+            Err(error) if screen.models.is_none() && screen.detail == Some(Detail::Models) => screen.failed = Some(error.to_owned()),
+            Err(_) => {}
+        }
     }
 
     pub(super) fn mcp_servers_loaded(&mut self, result: Result<&View, &str>) {
@@ -633,7 +710,13 @@ impl App {
         let Some((row, action)) = screen.selected().and_then(|row| Some((row.id.clone(), (*actions(row).get(index)?).clone()))) else {
             return Flow::Go;
         };
-        self.press_card_action(action, None, &Key(row), epoch)
+        let label = button_label(screen.selected().expect("selected above"), &action).to_owned();
+        let (sending, flashed) = (self.optimistic.unconfirmed_count(), self.flash.as_ref().map(|flash| flash.at));
+        let flow = self.press_card_action(action, None, &Key(row), epoch);
+        if self.optimistic.unconfirmed_count() > sending && self.flash.as_ref().map(|flash| flash.at) == flashed {
+            self.pending(format!("{label}…"));
+        }
+        flow
     }
 }
 

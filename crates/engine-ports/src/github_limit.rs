@@ -294,6 +294,8 @@ pub enum Origin {
     Verdicts,
     Signal,
     Deliveries,
+    PushGate,
+    Sizes,
     Sweep,
     Other,
 }
@@ -307,6 +309,8 @@ impl Origin {
             Self::Verdicts => "merge verdicts",
             Self::Signal => "change signal",
             Self::Deliveries => "deliveries",
+            Self::PushGate => "push checks",
+            Self::Sizes => "pull request sizes",
             Self::Sweep => "open PR sweep",
             Self::Other => "other",
         }

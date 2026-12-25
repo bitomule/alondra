@@ -1,0 +1,6 @@
+Free disk space for the builds
+Codex's automatic approval reviewer stopped your previous turn
+Codex cut your previous turn by itself
+docker system prune -af
+rm -rf /Users/ana/Library/Caches/builds
+sudo purge

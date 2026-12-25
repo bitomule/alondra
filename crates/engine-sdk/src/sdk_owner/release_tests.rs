@@ -1,3 +1,4 @@
+// implements: task-close
 // implements: task-flow
 //! A node that rests holds no process, its session goes on when its task has something to do, and a
 //! node with anything of the task in its host keeps it.
@@ -204,8 +205,8 @@ async fn a_finished_task_whose_closed_host_is_taken_over_twice_at_once_resumes_o
 // ended with the merge and a host took its closed session over; the closer, which ends the host of
 // a task that owes nothing, reserved the next owner in the middle of that takeover, was fenced by
 // it («reading the provider state: StaleOwner») and tried again 10 s later. Ending a host no owner
-// holds reserves an owner as a takeover does: it waits for the one under way, and the host that
-// takeover started is closed by its owner, at the first pass.
+// holds reserves an owner as a takeover does: it waits for the one under way, which starts no host
+// once the task is cancelled, and the task closes at the first pass.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_closer_ending_a_host_waits_for_a_takeover_under_way_and_closes_at_its_first_pass() {
     use std::sync::mpsc::channel;
@@ -246,7 +247,7 @@ async fn the_closer_ending_a_host_waits_for_a_takeover_under_way_and_closes_at_i
     assert!(task.wrap_up.node.is_some(), "the task closes at the first pass");
     assert!(slice.domain.store.lock().unwrap().task_closings().unwrap().is_empty(), "the close finished with no failure to try again");
     assert_eq!(slice.starts().len(), 1, "no Claude starts only to be closed: {:?}", slice.starts());
-    assert!(!slice.domain.owns_sdk_host(&agent), "the host the takeover started is closed");
+    assert!(!slice.domain.owns_sdk_host(&agent), "the takeover left no host behind");
     slice.domain.stop_sdk_owners();
 }
 
@@ -1075,8 +1076,8 @@ fn a_session_whose_history_is_missing_that_never_started_a_turn_is_not_replaced(
     }, capabilities(), None, None).unwrap();
     let host_directory = driver.worker.state_directory().to_path_buf();
     let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
-    let refused = slice.domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, slice.domain.home(), &TASK.into(), host_directory,
-        crate::provider_transition::Anew::Fresh(alondra_domain_model::FreshSessionCause::TranscriptDeleted)));
+    let refused = slice.domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, &*slice.domain, &TASK.into(), host_directory,
+        crate::provider_transition::Anew::Fresh { cause: alondra_domain_model::FreshSessionCause::TranscriptDeleted, directory: None }));
     let Err(crate::domain_store::StoreError::Domain(refusal)) = refused else { panic!("a session that never started a turn was replaced") };
     assert!(refusal.message.contains("never started a turn"), "{}", refusal.message);
     let task = &slice.domain.state().unwrap().tasks[&TaskId::from(TASK)];
@@ -1085,4 +1086,4 @@ fn a_session_whose_history_is_missing_that_never_started_a_turn_is_not_replaced(
 }
 
 #[path = "session_recovery_tests.rs"]
-mod session_recovery_tests;
+pub(super) mod session_recovery_tests;

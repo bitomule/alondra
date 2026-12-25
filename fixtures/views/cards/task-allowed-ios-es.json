@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "ios",
-  "version": "v535a1d5312a21153",
+  "version": "v4bef95f8657e795d",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
-    "version": "v4f87a53dfa44f524",
+    "version": "va457b8eb0a5958d1",
     "summary": "3 preguntas · 2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],
@@ -268,8 +263,7 @@
           "type": "card",
           "id": "cc2d034b-249e-4487-a89b-57de38c26372",
           "kind": "authorize",
-          "need": "Autoriza esta acción",
-          "title_is_separate": true,
+          "need": "Run `git reset --hard origin/main`",
           "meta": "Restore the native review experience · Demo Garden",
           "content_row": {
             "kind": "command",
@@ -287,6 +281,12 @@
             "tone": "warning"
           },
           "title": "Run `git reset --hard origin/main`",
+          "badges": [
+            {
+              "text": "Nodo",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",

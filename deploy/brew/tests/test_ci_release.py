@@ -34,7 +34,9 @@ ARCHIVE = f'alondra-0.4.0-{release.TARGETS[0]}.tar.gz'
 SECRETS = {'ALONDRA_SIGNING_P12': 'aWRlbnRpdHk=', 'ALONDRA_SIGNING_P12_PASSWORD': 'p12-password',
            'ALONDRA_NOTARY_KEY': '-----BEGIN {0}-----\nkey\n-----END {0}-----\n'.format('PRIVATE KEY'),
            'ALONDRA_NOTARY_KEY_ID': 'KEYID00001', 'ALONDRA_NOTARY_ISSUER': '00000000-0000-0000-0000-0000000000aa'}
-EVERY_SECRET = (*SECRETS, 'GH_TOKEN')
+TOKENS = {'GH_TOKEN': 'tap-token', 'ALONDRA_SOURCE_TOKEN': 'source-token'}
+CACHE_KEY = {'BUILDBUDDY_API_KEY': 'cache-key'}
+EVERY_SECRET = (*SECRETS, *TOKENS, *CACHE_KEY)
 
 
 class Job(unittest.TestCase):
@@ -59,16 +61,21 @@ class Job(unittest.TestCase):
         for name in EVERY_SECRET:
             os.environ.pop(name, None)
         patch.object(local, 'smoke', side_effect=lambda ver, target, archive: self.smoked.append(archive.name)).start()
-        patch.object(local, 'UPLOAD_CONFIG', local.UPLOAD_CONFIG).start()
+        patch.object(local, 'CACHE', local.CACHE).start()
         self.addCleanup(patch.stopall)
+        self.given = {'GH_TOKEN': 'read-token'}
 
     def with_secrets(self):
-        os.environ.update(SECRETS)
+        self.given = {**SECRETS, **TOKENS}
 
-    def job(self, *arguments, version='0.4.0'):
+    def job(self, *arguments, version='0.4.0', quiet=True):
         self.runs += 1
+        for name in EVERY_SECRET:
+            os.environ.pop(name, None)
+        os.environ.update(self.given)
         os.environ['ALONDRA_RELEASE_DIR'] = str(self.root / f'release-{self.runs}')
-        with patch.object(sys, 'argv', ['ci-release.py', version, *arguments]), contextlib.redirect_stdout(io.StringIO()):
+        with patch.object(sys, 'argv', ['ci-release.py', version, *arguments]), \
+             contextlib.redirect_stdout(io.StringIO()) if quiet else contextlib.nullcontext():
             ci.main()
         return pathlib.Path(os.environ['ALONDRA_RELEASE_DIR'])
 
@@ -77,35 +84,148 @@ class Job(unittest.TestCase):
             self.job(*arguments)
 
     def shipped(self):
-        labels = set(local.RELEASE_TARGETS.values()) - {ci.SPEC_VALIDATOR}
+        labels = set(local.RELEASE_TARGETS.values()) - {local.SPEC_VALIDATOR}
         return [call for call in self.world.commands('bazelisk') if labels & set(call)]
 
     def assert_nothing_built_or_sent(self):
         self.assertEqual(self.shipped(), [])
         self.assertEqual(self.world.signed, [])
+        self.assert_only_reads()
+
+    def assert_only_reads(self):
         self.assertEqual(self.world.tap.mutations(), [])
-        self.assertEqual(self.world.tags, set())
+        self.assertEqual(self.world.repository.requests, [])
+        self.assertEqual(self.world.tags, {})
+
+    def seconds(self):
+        return json.loads((self.root / f'release-{self.runs}' / ci.TIMINGS).read_text())
 
     def manifest(self):
         return json.loads(self.world.tap.asset_files(TAG)[release.MANIFEST])
 
 
 class CiReleaseTests(Job):
-    # spec: ci/release-from-ci/ci-leaves-a-draft [unit]
-    def test_a_release_job_leaves_a_draft_with_signed_notarized_archives(self):
+    # spec: ci/release-from-ci/ci-publishes-the-release [unit]
+    def test_a_release_job_publishes_signed_notarized_and_rehearsed_archives(self):
         self.with_secrets()
-        self.job()
-        tap = self.world.tap
-        self.assertTrue(tap.draft(TAG)['draft'])
+        entered = []
+        step = ci.Timings.step
+        with patch.object(ci.Timings, 'step', lambda timings, name: entered.append(name) or step(timings, name)):
+            self.job()
+        self.assertEqual(entered, ['checks', 'build', 'sign', 'notarize', 'package', 'smoke', 'tests', 'rehearsal', 'upload', 'tag', 'publish'])
+        world, tap = self.world, self.world.tap
+        self.assertEqual(world.tags, {TAG: 'c0ffee'})
+        self.assertEqual(list(world.repository.objects.values()), [{'tag': TAG, 'message': 'Alondra 0.4.0', 'object': 'c0ffee', 'type': 'commit'}])
+        self.assertIs(tap.draft(TAG)['draft'], False)
         files = tap.asset_files(TAG)
         self.assertEqual(set(files), {ARCHIVE, release.MANIFEST})
+        digest = release.hashlib.sha256(files[ARCHIVE]).hexdigest()
         manifest = self.manifest()
-        self.assertEqual((manifest['source'], manifest['notarized']), ('c0ffee', True))
-        self.assertEqual(manifest['archives'], {ARCHIVE: release.hashlib.sha256(files[ARCHIVE]).hexdigest()})
-        self.assertEqual({method for method, _ in tap.mutations()}, {'POST'})
-        self.assertIsNone(tap.formula)
-        self.assertEqual(self.world.tags, set())
-        self.assertFalse([call for call in self.world.commands('git') if call[1] == 'push' or call[:3] == ('git', 'tag', '-a')])
+        self.assertEqual((manifest['source'], manifest['notarized'], manifest['archives']), ('c0ffee', True, {ARCHIVE: digest}))
+        formula = base64.b64decode(tap.formula['content']).decode()
+        self.assertIn('version "0.4.0"', formula)
+        self.assertIn(f'sha256 "{digest}"', formula)
+        self.assertEqual([call for call in world.commands('git') if call[1] in ('push', 'tag')], [], 'the tag goes through the API')
+        tested = [label for call in world.commands('bazelisk') if 'test' in call for label in call if label in local.RELEASE_ONLY_TESTS]
+        self.assertEqual(tested, list(local.RELEASE_ONLY_TESTS))
+
+    # spec: ci/release-from-ci/ci-publishes-the-release [unit]
+    def test_only_the_tag_is_written_with_the_token_of_the_source_repository(self):
+        self.with_secrets()
+        self.job()
+        used = {(argv[4], environment['GH_TOKEN']) for argv, environment in self.world.environments if argv[0] == 'gh' and '--method' in argv}
+        source = f'repos/{programs.SOURCE}/'
+        self.assertEqual({endpoint for endpoint, token in used if token == 'source-token'}, {f'{source}git/tags', f'{source}git/refs'})
+        self.assertEqual({token for endpoint, token in used if not endpoint.startswith(source)}, {'tap-token'})
+        for argv in self.world.calls:
+            self.assertFalse([value for value in TOKENS.values() if any(value in argument for argument in argv)], argv)
+
+    # spec: ci/release-from-ci/nothing-leaves-before-the-rehearsal [unit]
+    def test_a_release_that_fails_its_tests_or_its_rehearsal_leaves_nothing_behind(self):
+        failing = local.RELEASE_ONLY_TESTS[1]
+        self.assertEqual(failing, '//crates/engine-sdk:engine_sdk_host_test')
+
+        def without_fresh_sdk(record):
+            del record['cases']['fresh-sdk']
+            return record
+
+        def of_other_bytes(record):
+            record['archive']['sha256'] = '0' * 64
+            return record
+        same = self.world.rehearsed
+        cases = {
+            failing: {'failing_tests': {failing}},
+            'case sdk-upgrade': {'failing_case': 'sdk-upgrade'},
+            'lacks fresh-sdk': {'rehearsed': without_fresh_sdk},
+            'ran on other bytes than the prepared archive': {'rehearsed': of_other_bytes},
+        }
+        self.with_secrets()
+        for message, world in cases.items():
+            with self.subTest(message):
+                self.world.failing_tests, self.world.failing_case, self.world.rehearsed = set(), None, same
+                for name, value in world.items():
+                    setattr(self.world, name, value)
+                self.refused(RuntimeError, message)
+                self.assert_only_reads()
+                self.assertTrue(self.world.signed, 'the archives were made before their tests')
+
+    # spec: ci/release-from-ci/tests-hold-no-secret [unit]
+    def test_the_tests_and_the_rehearsal_run_without_the_secrets_of_the_job(self):
+        self.with_secrets()
+        self.given |= CACHE_KEY
+        self.job()
+        held = lambda environment: {name for name in EVERY_SECRET if name in environment}
+        tests = [environment for argv, environment in self.world.environments if argv[0] == 'bazelisk' and 'test' in argv]
+        self.assertEqual(len(tests), 1 + len(local.RELEASE_ONLY_TESTS))
+        [rehearsal] = [environment for argv, environment in self.world.environments if argv[0] == sys.executable]
+        self.assertEqual([held(environment) for environment in tests], [set()] * len(tests))
+        self.assertEqual(held(rehearsal), {'GH_TOKEN'})
+        self.assertEqual(rehearsal['GH_TOKEN'], 'tap-token')
+        server = [held(environment) for argv, environment in self.world.environments if argv[0] == 'bazelisk']
+        self.assertEqual(server, [set()] * len(server), 'the Bazel server a test runs under was started without them')
+
+    # spec: ci/release-from-ci/build-reads-the-cache [unit]
+    def test_with_the_key_every_bazel_call_reads_the_cache_and_never_writes_to_it(self):
+        self.with_secrets()
+        self.given |= CACHE_KEY
+        seen = []
+        real = self.world.bazel
+
+        def bazel(args):
+            [rc] = [pathlib.Path(arg.removeprefix('--bazelrc=')) for arg in args if arg.startswith('--bazelrc=')]
+            seen.append((rc, rc.stat().st_mode & 0o777, rc.read_text(), args))
+            return real(args)
+        for status in ('Accepted', 'Invalid'):
+            self.world.notary_status = status
+            seen.clear()
+            with self.subTest(status), patch.object(self.world, 'bazel', bazel):
+                if status == 'Accepted':
+                    self.job()
+                else:
+                    self.world.tap.releases.clear()
+                    self.world.tags.clear()
+                    self.refused(RuntimeError, 'Notarization was not accepted')
+                self.assertTrue(seen)
+                for rc, mode, text, args in seen:
+                    self.assertTrue(rc.is_relative_to(self.runner))
+                    self.assertEqual((mode, text), (0o600, 'common --remote_header=x-buildbuddy-api-key=cache-key\n'))
+                    self.assertLess(args.index('--config=ci'), args.index('--config=buildbuddy'))
+                    self.assertLess(args.index('--config=ci'), args.index('--jobs=48'), 'the last --jobs wins')
+                    self.assertIn('--local_resources=cpu=2', args)
+                    self.assertEqual(args[-1], '--noremote_upload_local_results')
+                    self.assertFalse(rc.exists())
+        self.assertEqual(list(self.runner.iterdir()), [])
+        self.assertFalse([call for call in self.world.calls if any('cache-key' in argument for argument in call)])
+
+    # spec: ci/release-from-ci/build-reads-the-cache [unit]
+    def test_without_the_key_every_bazel_call_compiles_from_scratch(self):
+        self.with_secrets()
+        self.job()
+        calls = self.world.commands('bazelisk')
+        self.assertTrue(calls)
+        for call in calls:
+            self.assertEqual([argument for argument in call if 'config' in argument or 'remote' in argument or 'bazelrc' in argument],
+                             ['--config=release', '--config=ci'])
 
     # spec: ci/release-from-ci/ci-needs-the-ledger [unit]
     def test_a_commit_whose_suites_were_not_validated_is_refused_before_building(self):
@@ -114,13 +234,80 @@ class CiReleaseTests(Job):
         self.refused(RuntimeError, 'The spec ledger does not validate this commit: legacy/all-tests')
         self.assert_nothing_built_or_sent()
 
+    # spec: ci/changed-files/release-refuses-uncovered [unit]
+    def test_a_changed_file_without_a_spec_is_refused_before_building(self):
+        self.with_secrets()
+        self.world.without_spec = ['tools/report.py']
+        self.refused(RuntimeError, 'These changed files have no spec: tools/report.py')
+        self.assert_nothing_built_or_sent()
+
+    # spec: ci/changed-files/release-base [unit]
+    def test_a_checkout_of_one_commit_brings_its_history_before_it_compares(self):
+        self.with_secrets()
+        self.world.shallow = True
+        self.job()
+        self.assertEqual(self.world.compared_with, 'ru1e')
+
+    def test_a_history_that_cannot_be_read_stops_the_job_before_building(self):
+        self.with_secrets()
+        self.world.shallow = self.world.history_unreadable = True
+        self.refused(RuntimeError, 'The history of this commit could not be read')
+        self.assert_nothing_built_or_sent()
+
+    def test_a_dry_run_names_the_files_without_a_spec_and_goes_on(self):
+        self.world.without_spec = ['tools/report.py']
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            self.job('--dry-run')
+        self.assertIn('These changed files have no spec: tools/report.py. A release would stop here.', said.getvalue())
+        self.assertNotIn('ledger does not validate', said.getvalue())
+
+    def test_specs_or_a_base_that_cannot_be_read_never_pass_as_nothing_left(self):
+        self.with_secrets()
+        self.world.unreadable = [{'code': 'unreadable_base', 'path': '.', 'line': 0, 'message': 'git finds no commit `ru1e`'}]
+        self.refused(RuntimeError, 'The specs of this commit cannot be read: git finds no commit `ru1e`')
+        self.assert_nothing_built_or_sent()
+
+    # spec: ci/changed-files/release-base [unit]
+    def test_a_release_compares_with_the_later_of_the_previous_release_and_the_rule(self):
+        for released, base in ((False, 'ru1e'), (True, 'alondra-v0.3.105')):
+            with self.subTest(released):
+                self.world.rule_released = released
+                self.assertEqual(local.changed_since(), base)
+                local.spec_listing()
+                self.assertEqual(self.world.compared_with, base)
+
+    def test_a_dry_run_says_what_the_ledger_lacks_and_goes_on(self):
+        self.world.ledger = ['legacy/all-tests']
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            self.job('--dry-run')
+        self.assertIn('does not validate this commit: legacy/all-tests. A release would stop here.', said.getvalue())
+        self.assertIsNotNone(self.seconds()['rehearsal'])
+
+    # spec: ci/release-from-ci/ci-brings-the-ledger [unit]
+    def test_the_job_fetches_the_ledger_before_it_reads_it(self):
+        self.with_secrets()
+        self.job()
+        fetch = ('git', 'fetch', '--no-tags', 'origin', '+refs/probata/ledger:refs/probata/ledger',
+                 '+refs/probata/ledger:refs/probata/remotes/origin/ledger')
+        [validate] = [index for index, call in enumerate(self.world.calls) if call[0].endswith('alondra-spec')]
+        self.assertLess(self.world.calls.index(fetch), validate)
+
+    # spec: ci/release-from-ci/ci-brings-the-ledger [unit]
+    def test_a_ledger_that_cannot_be_read_stops_the_job_before_building(self):
+        self.with_secrets()
+        self.world.ledger_unreadable = True
+        self.refused(RuntimeError, 'The validation ledger of origin could not be read')
+        self.assert_nothing_built_or_sent()
+
     # spec: ci/release-from-ci/ci-refuses-other-sources [unit]
     def test_a_source_that_is_not_the_reviewed_version_on_main_is_refused(self):
         self.with_secrets()
         cases = {
             'Bump Cargo version in a reviewed PR first': lambda: (self.world.checkout / 'Cargo.toml').write_text('[workspace.package]\nversion = "0.3.102"\n'),
             'Release source must be a commit already on origin/main': lambda: setattr(self.world, 'on_main', False),
-            'Tag exists; release a new version': lambda: self.world.tags.add(TAG),
+            'Tag exists; release a new version': lambda: self.world.tags.update({TAG: 'another-commit'}),
         }
         for message, setup in cases.items():
             with self.subTest(message):
@@ -128,43 +315,119 @@ class CiReleaseTests(Job):
                 self.refused(RuntimeError, message)
                 self.assertEqual(self.shipped(), [])
                 self.assertEqual(self.world.tap.mutations(), [])
+                self.assertEqual(self.world.repository.requests, [])
                 self.world.on_main = True
                 self.world.tags.clear()
                 (self.world.checkout / 'Cargo.toml').write_text('[workspace.package]\nversion = "0.4.0"\n')
 
-    # spec: ci/release-from-ci/same-draft-again [unit]
-    def test_a_job_run_again_keeps_a_draft_with_the_same_archives(self):
+    def cut_job(self, at):
+        """A job whose runner went away right before the first request `at` picks."""
+        self.with_secrets()
+        self.world.cut_at = at
+        self.refused(programs.Cut, '')
+        self.world.cut_at = None
+
+    # spec: ci/release-from-ci/run-again-goes-on [unit]
+    def test_a_job_run_again_goes_on_from_where_the_one_before_was_cut(self):
+        tag_request = f'repos/{programs.SOURCE}/git/tags'
+        formula = f'repos/{programs.TAP}/contents/Formula/alondra.rb'
+        older = {'content': base64.b64encode(b'  version "0.3.104"\n').decode(), 'sha': 'blob'}
+        cases = {
+            'a draft and no tag': (lambda method, endpoint: endpoint == tag_request, True, {}, ['tag', 'publish']),
+            'a draft and the tag': (lambda method, endpoint: method == 'PATCH', True, {TAG: 'c0ffee'}, ['publish']),
+            'a public release and the old formula': (lambda method, endpoint: (method, endpoint) == ('PUT', formula), False, {TAG: 'c0ffee'}, ['publish']),
+        }
+        for name, (at, draft, tags, left) in cases.items():
+            with self.subTest(name):
+                world = self.world
+                world.tap.releases.clear()
+                world.tap.assets.clear()
+                world.tags.clear()
+                world.tap.formula = dict(older)
+                self.cut_job(at)
+                self.assertEqual((world.tap.draft(TAG)['draft'], world.tags, world.tap.formula), (draft, tags, older))
+                uploaded = world.tap.asset_files(TAG)
+                asked, called, signed, notarized = len(world.tap.requests), len(world.calls), len(world.signed), len(world.notarized)
+                self.job()
+                calls = world.calls[called:]
+                self.assertEqual((len(world.signed), len(world.notarized)), (signed, notarized))
+                self.assertEqual([call for call in calls if call[0] in ('bash', 'xcrun', 'codesign', 'security')], [])
+                self.assertEqual([call for call in calls if call[0] == 'bazelisk' and set(call) & (set(local.RELEASE_TARGETS.values()) - {local.SPEC_VALIDATOR})], [])
+                self.assertEqual([label for call in calls if 'test' in call for label in call if label in local.RELEASE_ONLY_TESTS], list(local.RELEASE_ONLY_TESTS))
+                [rehearsal] = [call for call in calls if call[0] == sys.executable]
+                rehearsed = pathlib.Path(rehearsal[rehearsal.index('--new') + 1])
+                self.assertEqual(rehearsed.read_bytes(), uploaded[ARCHIVE])
+                self.assertEqual({step for step, seconds in self.seconds().items() if seconds is not None}, {'checks', 'tests', 'rehearsal', *left})
+                self.assertEqual(world.tap.asset_files(TAG), uploaded)
+                self.assertNotIn('POST', {method for method, _ in world.tap.requests[asked:]})
+                self.assertEqual((world.tap.draft(TAG)['draft'], world.tags), (False, {TAG: 'c0ffee'}))
+                self.assertIn(release.hashlib.sha256(uploaded[ARCHIVE]).hexdigest(), base64.b64decode(world.tap.formula['content']).decode())
+
+    # spec: ci/release-from-ci/run-again-when-done [unit]
+    def test_a_job_run_again_after_the_release_is_complete_changes_nothing(self):
         self.with_secrets()
         self.job()
-        before = {name: asset['id'] for name, asset in self.world.tap.assets[42].items()}
-        uploads = len([request for request in self.world.tap.requests if request[0] == 'POST'])
-        self.job()
-        self.assertEqual({name: asset['id'] for name, asset in self.world.tap.assets[42].items()}, before)
-        self.assertEqual(len([request for request in self.world.tap.requests if request[0] == 'POST']), uploads)
-        self.assertTrue(self.world.tap.draft(TAG)['draft'])
+        world = self.world
+        asked, written, called = len(world.tap.requests), len(world.repository.requests), len(world.calls)
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            self.job(quiet=False)
+        self.assertIn('alondra-v0.4.0 is already published', said.getvalue())
+        self.assertEqual({method for method, _ in world.tap.requests[asked:]}, {'GET'})
+        self.assertEqual(len(world.repository.requests), written)
+        self.assertEqual([call for call in world.calls[called:] if call[0] not in ('git', 'gh')], [], 'nothing is built, tested or signed')
 
-    # spec: ci/release-from-ci/same-draft-again [unit]
-    def test_a_job_run_again_never_replaces_an_archive_of_other_bytes(self):
-        self.with_secrets()
-        self.world.tap.seed(TAG, {ARCHIVE: b'other bytes'})
-        self.refused(ValueError, 'Immutable asset differs')
-        self.assertEqual(self.world.tap.asset_files(TAG), {ARCHIVE: b'other bytes'})
-        self.assertEqual(self.world.tap.mutations(), [])
+    def uploaded(self, **changes):
+        """A tap that holds the release a cut job of this commit left, with these manifest fields changed."""
+        self.cut_job(lambda method, endpoint: endpoint == f'repos/{programs.SOURCE}/git/tags')
+        assets = self.world.tap.assets[42]
+        assets[release.MANIFEST]['data'] = json.dumps({**json.loads(assets[release.MANIFEST]['data']), **changes}).encode()
+        return assets
 
-    # spec: ci/release-from-ci/same-draft-again [unit]
-    def test_a_job_never_touches_a_published_release(self):
-        self.with_secrets()
-        self.world.tap.seed(TAG, {ARCHIVE: b'published'}, draft=False)
-        self.refused(RuntimeError, 'Published release is immutable; release a new version')
-        self.assertEqual(self.world.tap.mutations(), [])
-        self.assertEqual(self.shipped(), [])
+    # spec: ci/release-from-ci/uploaded-mismatch-refused [unit]
+    def test_an_uploaded_release_that_does_not_match_is_refused_and_left_as_it_was(self):
+        def tampered(assets):
+            assets[ARCHIVE]['data'] = b'tampered'
+
+        def without(name):
+            return lambda assets: assets.pop(name)
+        cases = [
+            ('Uploaded archive differs from its manifest', {}, tampered),
+            ('The release was prepared from another commit', {'source': 'another-commit'}, None),
+            ('The uploaded release is not notarized', {'notarized': False}, None),
+            ('The uploaded release has no manifest', {}, without(release.MANIFEST)),
+            ('The uploaded release is incomplete', {}, without(ARCHIVE)),
+            ('The uploaded release is incomplete', {'archives': {'alondra-0.4.0-x86_64-apple-darwin.tar.gz': '0' * 64}}, None),
+        ]
+        for message, changes, damage in cases:
+            with self.subTest(message, changes=changes):
+                world = self.world
+                world.tap.releases.clear()
+                world.tap.assets.clear()
+                assets = self.uploaded(**changes)
+                if damage:
+                    damage(assets)
+                before = (dict(world.tap.releases[42]), world.tap.asset_files(TAG))
+                built, mutations, writes = len(self.shipped()), len(world.tap.mutations()), len(world.repository.requests)
+                self.refused(RuntimeError, message)
+                self.assertEqual((dict(world.tap.releases[42]), world.tap.asset_files(TAG)), before)
+                self.assertEqual((len(self.shipped()), len(world.tap.mutations()), len(world.repository.requests)), (built, mutations, writes))
+                self.assertEqual(world.tags, {})
 
     # spec: ci/release-from-ci/ci-needs-the-key [unit]
     def test_a_release_job_refuses_to_run_without_the_notary_key(self):
         self.with_secrets()
-        del os.environ['ALONDRA_NOTARY_KEY']
+        del self.given['ALONDRA_NOTARY_KEY']
         self.refused(RuntimeError, 'A release in GitHub Actions needs ALONDRA_NOTARY_KEY, ALONDRA_NOTARY_KEY_ID and ALONDRA_NOTARY_ISSUER')
         self.assert_nothing_built_or_sent()
+
+    def test_a_release_job_refuses_to_run_without_the_tokens_it_publishes_with(self):
+        for name in TOKENS:
+            with self.subTest(name):
+                self.with_secrets()
+                del self.given[name]
+                self.refused(RuntimeError, f'A release in GitHub Actions needs {name}')
+                self.assert_nothing_built_or_sent()
 
     def test_the_release_job_runs_only_inside_github_actions(self):
         os.environ['GITHUB_ACTIONS'] = 'false'
@@ -222,8 +485,7 @@ class CiReleaseTests(Job):
         self.world.notary_status = 'Invalid'
         self.refused(RuntimeError, 'Notarization was not accepted: Invalid \\(submission 00000000-0000-0000-0000-000000000001\\)')
         self.assertEqual(self.world.commands('bash'), [])
-        self.assertEqual(self.world.tap.requests, [('GET', f'repos/{programs.TAP}'), ('GET', f'repos/{programs.TAP}/releases?per_page=100&page=1')])
-        self.assertEqual(self.world.tags, set())
+        self.assert_only_reads()
 
     # spec: ci/release-from-ci/dry-run-without-secrets [unit]
     def test_a_dry_run_without_secrets_signs_ad_hoc_and_publishes_nothing(self):
@@ -233,14 +495,17 @@ class CiReleaseTests(Job):
         self.assertEqual({(entry['identity'], entry['keychain'], entry['timestamp']) for entry in world.signed}, {('-', None, False)})
         self.assertEqual(world.commands('xcrun'), [])
         self.assertEqual(world.commands('security'), [])
-        self.assertEqual(world.tap.requests, [])
-        self.assertEqual(world.tags, set())
+        self.assertEqual(world.tap.requests, [('GET', f'the published release {programs.PREVIOUS}')])
+        self.assert_only_reads()
         self.assertEqual(self.smoked, [ARCHIVE])
+        [rehearsal] = world.commands(sys.executable)
+        self.assertIn('--ad-hoc', rehearsal)
+        self.assertEqual([label for call in world.calls if 'test' in call for label in call if label in local.RELEASE_ONLY_TESTS], list(local.RELEASE_ONLY_TESTS))
         self.assertTrue((output / ARCHIVE).is_file())
         self.assertFalse(json.loads((output / release.MANIFEST).read_text())['notarized'])
         seconds = json.loads((output / ci.TIMINGS).read_text())
-        self.assertEqual(list(seconds), ['checks', 'build', 'sign', 'notarize', 'package', 'smoke', 'upload'])
-        self.assertEqual({name for name, value in seconds.items() if value is None}, {'notarize', 'upload'})
+        self.assertEqual(list(seconds), ['checks', 'build', 'sign', 'notarize', 'package', 'smoke', 'tests', 'rehearsal', 'upload', 'tag', 'publish'])
+        self.assertEqual({name for name, value in seconds.items() if value is None}, {'notarize', 'upload', 'tag', 'publish'})
         table = self.summary.read_text()
         for name in seconds:
             self.assertIn(f'| {name} |', table)
@@ -253,15 +518,17 @@ class CiReleaseTests(Job):
         world = self.world
         self.assertEqual({entry['identity'] for entry in world.signed}, {local.IDENTITY})
         self.assertEqual(len(world.notarized), 1)
-        self.assertEqual(world.tap.requests, [])
-        self.assertEqual(world.tags, set())
+        self.assertEqual(world.tap.requests, [('GET', f'the published release {programs.PREVIOUS}')])
+        self.assert_only_reads()
+        [rehearsal] = world.commands(sys.executable)
+        self.assertNotIn('--ad-hoc', rehearsal)
         self.assertTrue(json.loads((output / release.MANIFEST).read_text())['notarized'])
         seconds = json.loads((output / ci.TIMINGS).read_text())
-        self.assertEqual({name for name, value in seconds.items() if value is None}, {'upload'})
-        self.assertTrue(all(isinstance(value, (int, float)) for name, value in seconds.items() if name != 'upload'))
+        self.assertEqual({name for name, value in seconds.items() if value is None}, {'upload', 'tag', 'publish'})
+        self.assertTrue(all(isinstance(value, (int, float)) for value in seconds.values() if value is not None))
 
     def test_a_dry_run_with_only_part_of_the_secrets_is_refused(self):
-        os.environ['ALONDRA_SIGNING_P12'] = SECRETS['ALONDRA_SIGNING_P12']
+        self.given['ALONDRA_SIGNING_P12'] = SECRETS['ALONDRA_SIGNING_P12']
         self.refused(RuntimeError, 'needs ALONDRA_NOTARY_KEY', '--dry-run')
         self.assertEqual(self.shipped(), [])
 
@@ -276,7 +543,27 @@ class CiReleaseTests(Job):
         self.assertIsNone(timings.seconds['upload'])
 
 
-class LocalReleaseTests(Job):
+class Beta:
+    """What deploy/apple/beta.py answers a release, and what the tap held when it was asked."""
+
+    def __init__(self, tap, answer='Beta 0.3.0 (72) is on TestFlight for iPhone and Mac'):
+        self.tap, self.answer = tap, answer
+        self.asked = []
+        self.read_notes = local.apple_beta().read_notes
+
+    def publish(self, notes):
+        self.asked.append({'notes': notes, 'public': self.tap.draft(TAG)['draft'] is False,
+                           'formula': base64.b64decode(self.tap.formula['content']).decode() if self.tap.formula else ''})
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+class MacRelease(Job):
+    def setUp(self):
+        super().setUp()
+        self.beta = Beta(self.world.tap)
+
     def local_release(self, *arguments):
         os.environ['GITHUB_ACTIONS'] = 'false'
         os.environ['ALONDRA_RELEASE_DIR'] = str(self.root / 'local-release')
@@ -286,9 +573,15 @@ class LocalReleaseTests(Job):
         for item in self.environment_patches:
             item.start()
             self.addCleanup(item.stop)
-        with patch.object(sys, 'argv', ['local-release.py', '0.4.0', *arguments]), contextlib.redirect_stdout(io.StringIO()):
-            local.main()
+        said = io.StringIO()
+        with patch.object(sys, 'argv', ['local-release.py', '0.4.0', *arguments]), contextlib.redirect_stdout(said), \
+             patch.object(local, 'apple_beta', return_value=self.beta):
+            self.exit = local.main()
+        self.said = said.getvalue()
         return self.root / 'local-release'
+
+
+class LocalReleaseTests(MacRelease):
 
     # spec: ci/release-from-ci/local-without-key-signs-only [unit]
     def test_a_local_release_without_an_api_key_signs_and_does_not_notarize(self):
@@ -310,88 +603,102 @@ class LocalReleaseTests(Job):
         self.assertEqual(self.shipped(), [])
 
 
-class FromDraftTests(Job):
-    def draft(self):
-        self.with_secrets()
-        self.job()
-        for name in EVERY_SECRET:
-            os.environ.pop(name, None)
-        self.after_ci = len(self.world.tap.requests)
+    # spec: ci/release-from-ci/mac-is-the-reserve [unit]
+    def test_a_release_made_whole_on_the_mac_still_works(self):
+        output = self.local_release()
+        world, tap = self.world, self.world.tap
+        self.assertEqual({entry['identity'] for entry in world.signed}, {local.IDENTITY})
+        built = world.calls.index(self.shipped()[0])
+        [rehearsal] = [index for index, call in enumerate(world.calls) if call[0] == sys.executable]
+        tag = world.calls.index(('git', 'tag', '-a', TAG, 'c0ffee', '-m', 'Alondra 0.4.0'))
+        pushed = world.calls.index(('git', 'push', 'origin', f'refs/tags/{TAG}'))
+        self.assertEqual(sorted((built, rehearsal, tag, pushed)), [built, rehearsal, tag, pushed])
+        self.assertEqual(world.tags, {TAG: 'c0ffee'})
+        self.assertIs(tap.draft(TAG)['draft'], False)
+        self.assertEqual(tap.asset_files(TAG)[ARCHIVE], (output / ARCHIVE).read_bytes())
+        self.assertIn(release.sha(output / ARCHIVE), base64.b64decode(tap.formula['content']).decode())
 
-    def mac(self):
-        os.environ['GITHUB_ACTIONS'] = 'false'
-        os.environ['ALONDRA_RELEASE_DIR'] = str(self.root / 'mac-release')
-        for item in (patch.object(platform, 'system', return_value='Darwin'), patch.object(platform, 'machine', return_value='arm64')):
-            item.start()
-            self.addCleanup(item.stop)
-        with patch.object(sys, 'argv', ['local-release.py', '0.4.0', '--from-draft']), contextlib.redirect_stdout(io.StringIO()):
-            local.main()
+    # spec: ci/release-from-ci/mac-is-the-reserve [unit]
+    def test_the_mac_no_longer_publishes_what_github_prepared(self):
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said), self.assertRaises(SystemExit) as refusal:
+            self.local_release('--from-draft')
+        self.assertEqual(refusal.exception.code, 2)
+        self.assertIn('unrecognized arguments: --from-draft', said.getvalue())
+        self.assertEqual(self.world.calls, [])
 
-    def replace_manifest(self, **changes):
-        tap = self.world.tap
-        asset = tap.assets[42][release.MANIFEST]
-        asset['data'] = json.dumps({**json.loads(asset['data']), **changes}).encode()
 
-    def assert_refused(self, message):
-        calls_before = len(self.world.calls)
-        with self.assertRaisesRegex(RuntimeError, message):
-            self.mac()
-        self.assertEqual(self.world.tags, set())
-        self.assertFalse([call for call in self.world.calls[calls_before:] if call[:2] in (('git', 'push'),) or call[:3] == ('git', 'tag', '-a')])
-        self.assertTrue(self.world.tap.draft(TAG)['draft'])
-        self.assertEqual(len(self.world.tap.mutations()), len([r for r in self.world.tap.requests[:self.after_ci] if r[0] != 'GET']))
+class BetaOfTheReleaseTests(MacRelease):
+    def complete(self):
+        return self.world.tap.draft(TAG)['draft'] is False and \
+            'version "0.4.0"' in base64.b64decode(self.world.tap.formula['content']).decode()
+
+    # spec: apple-beta/with-each-release/published-after-the-release [unit]
+    def test_the_beta_is_asked_for_once_the_release_is_public_and_the_formula_names_it(self):
+        self.local_release()
+        [asked] = self.beta.asked
+        self.assertTrue(asked['public'])
+        self.assertIn('version "0.4.0"', asked['formula'])
+        self.assertEqual(self.exit, 0)
+        self.assertIn('Beta 0.3.0 (72)', self.said.splitlines()[-1])
+
+    # spec: apple-beta/with-each-release/nothing-changed [unit]
+    def test_without_changes_in_the_apps_the_release_ends_well_and_says_it(self):
+        self.beta.answer = 'The apps have not changed since beta 0.3.0 (71)'
+        self.local_release()
+        self.assertEqual((self.exit, self.said.splitlines()[-1]), (0, self.beta.answer))
+
+    # spec: apple-beta/with-each-release/only-a-complete-release [unit]
+    def test_a_prepared_or_failed_release_asks_for_no_beta(self):
+        self.local_release('--prepare')
+        self.assertEqual((self.exit, self.beta.asked), (0, []))
+        self.world.cut_at = lambda method, endpoint: method == 'PUT' or 'contents/Formula' in endpoint and method != 'GET'
+        with self.assertRaises(programs.Cut):
+            self.local_release()
         self.assertIsNone(self.world.tap.formula)
+        self.assertEqual(self.beta.asked, [])
 
-    # spec: ci/release-from-ci/mac-publishes-the-draft [unit]
-    def test_the_mac_publishes_the_bytes_the_draft_holds(self):
-        self.draft()
-        world = self.world
-        signed_by_ci, notarized_by_ci = len(world.signed), len(world.notarized)
-        calls_before = len(world.calls)
-        self.mac()
-        calls = world.calls[calls_before:]
-        published = world.tap.asset_files(TAG)
-        self.assertEqual((self.root / 'mac-release' / ARCHIVE).read_bytes(), published[ARCHIVE])
-        self.assertEqual(world.tags, {TAG})
-        self.assertIn(('git', 'tag', '-a', TAG, 'c0ffee', '-m', 'Alondra 0.4.0'), calls)
-        self.assertFalse(world.tap.draft(TAG)['draft'])
-        formula = base64.b64decode(world.tap.formula['content']).decode()
-        self.assertIn(release.hashlib.sha256(published[ARCHIVE]).hexdigest(), formula)
-        tests = [call for call in calls if call[:2] == ('bazelisk', 'test')]
-        self.assertEqual(len(tests), 1)
-        self.assertTrue(set(local.RELEASE_ONLY_TESTS) <= set(tests[0]))
-        rehearsals = [call for call in calls if call[0] == sys.executable]
-        self.assertEqual(len(rehearsals), 1)
-        self.assertLess(calls.index(tests[0]), calls.index(rehearsals[0]))
-        self.assertLess(calls.index(rehearsals[0]), calls.index(('git', 'tag', '-a', TAG, 'c0ffee', '-m', 'Alondra 0.4.0')))
-        self.assertEqual((len(world.signed), len(world.notarized)), (signed_by_ci, notarized_by_ci))
-        self.assertEqual([call for call in calls if call[0] in ('codesign', 'xcrun', 'bash') and '--sign' in call or call[0] == 'xcrun'], [])
-        self.assertEqual([call for call in calls if call[0] == 'bazelisk' and set(call) & set(local.RELEASE_TARGETS.values())], [])
-        self.assertEqual(self.world.commands('bash')[1:], [])
+    # spec: apple-beta/with-each-release/notes-from-the-releaser [unit]
+    def test_the_notes_given_to_the_release_reach_the_beta(self):
+        notes = self.root / 'notes'
+        notes.write_text('[en-US]\n- Faster inbox\n')
+        self.local_release('--beta-notes', str(notes))
+        self.assertEqual(self.beta.asked[0]['notes'], notes.read_text())
 
-    # spec: ci/release-from-ci/draft-mismatch-refused [unit]
-    def test_an_archive_that_differs_from_the_manifest_is_refused(self):
-        self.draft()
-        self.world.tap.assets[42][ARCHIVE]['data'] = b'tampered'
-        self.assert_refused('Draft archive differs from its manifest')
+    # spec: apple-beta/with-each-release/notes-from-the-releaser [unit]
+    def test_unusable_notes_stop_the_release_before_it_runs_anything(self):
+        empty = self.root / 'empty'
+        empty.write_text('[en-US]\n')
+        for path in (empty, self.root / 'nowhere'):
+            with self.assertRaisesRegex(RuntimeError, path.name):
+                self.local_release('--beta-notes', str(path))
+        self.assertEqual(self.world.calls, [])
 
-    # spec: ci/release-from-ci/draft-mismatch-refused [unit]
-    def test_a_draft_prepared_from_another_commit_is_refused(self):
-        self.draft()
-        self.replace_manifest(source='another-commit')
-        self.assert_refused('The draft was prepared from another commit')
+    # spec: apple-beta/with-each-release/failed-beta-keeps-the-release [unit]
+    def test_a_beta_that_fails_leaves_the_release_complete_and_says_so(self):
+        for reason in ('the build failed', 'the Mac app did not reach its groups'):
+            with self.subTest(reason):
+                self.world.tap.__init__()
+                self.world.tags.clear()
+                self.beta.answer = RuntimeError(reason)
+                self.fails_with(reason)
 
-    # spec: ci/release-from-ci/draft-mismatch-refused [unit]
-    def test_a_draft_that_is_not_notarized_is_refused(self):
-        self.draft()
-        self.replace_manifest(notarized=False)
-        self.assert_refused('The draft is not notarized')
+    # spec: apple-beta/with-each-release/failed-beta-keeps-the-release [unit]
+    def test_the_real_beta_without_app_store_connect_leaves_the_release_complete(self):
+        self.beta = local.apple_beta()
+        self.beta.LOCK = self.root / 'beta.lock'
+        with patch.object(self.beta, 'clone_of_main', lambda: contextlib.nullcontext(self.root)):
+            self.fails_with('App Store Connect could not be read')
 
-    # spec: ci/release-from-ci/draft-mismatch-refused [unit]
-    def test_a_draft_without_a_manifest_is_refused(self):
-        self.draft()
-        del self.world.tap.assets[42][release.MANIFEST]
-        self.assert_refused('The draft has no manifest')
+    def fails_with(self, reason):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            self.local_release()
+        self.assertTrue(self.complete())
+        self.assertEqual(self.exit, 3)
+        self.assertEqual(errors.getvalue().splitlines()[-1],
+                         f'Alondra 0.4.0 is published, but its TestFlight beta is not: {reason}. Retry with: make beta')
+        self.assertEqual(self.world.notifications[-1], reason)
 
 
 class WorkflowTests(unittest.TestCase):
@@ -425,21 +732,32 @@ class WorkflowTests(unittest.TestCase):
         holders = {name: job for name, job in self.jobs.items() if 'secrets.' in json.dumps(job)}
         [(name, job)] = holders.items()
         self.assertEqual(job['environment'], 'release')
-        self.assertEqual(job['if'].split(' && ')[0], "github.event_name == 'workflow_dispatch'")
-        self.assertNotIn('pull_request', job['if'])
-        text = json.dumps(job)
-        for secret in ('ALONDRA_SIGNING_P12', 'ALONDRA_NOTARY_KEY', 'ALONDRA_TAP_TOKEN'):
-            self.assertIn(f'secrets.{secret}', text)
+        self.assertEqual(job['if'], "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'")
+        given = {}
+        for step in job['steps']:
+            given |= step.get('env', {})
+        for secret in (*SECRETS, *CACHE_KEY):
+            self.assertEqual(given[secret], f'${{{{ secrets.{secret} }}}}')
+        self.assertEqual(given['GH_TOKEN'], '${{ secrets.ALONDRA_TAP_TOKEN }}')
+        self.assertEqual(given[ci.SOURCE_TOKEN], '${{ github.token }}')
         self.assertNotIn('secrets.', json.dumps({**self.workflow, 'jobs': {}}))
 
     # spec: ci/release-from-ci/workflow-shape [unit]
-    def test_every_job_grants_the_token_read_only_contents_and_runs_of_a_version_queue(self):
+    def test_only_the_release_job_may_write_and_runs_of_a_version_queue(self):
         self.assertEqual(self.workflow['permissions'], {'contents': 'read'})
-        for job in self.jobs.values():
-            self.assertEqual(job['permissions'], {'contents': 'read'})
+        [dry_run], [release_job] = self.triggered_by('pull_request'), self.triggered_by('workflow_dispatch')
+        self.assertEqual(dry_run['permissions'], {'contents': 'read'})
+        self.assertEqual(release_job['permissions'], {'contents': 'write'})
+        self.assertEqual(len(self.jobs), 2)
         concurrency = self.workflow['concurrency']
         self.assertIs(concurrency['cancel-in-progress'], False)
         self.assertIn('inputs.version', concurrency['group'])
+
+    # spec: ci/release-from-ci/workflow-shape [unit]
+    def test_both_jobs_check_out_one_commit_and_keep_no_credential(self):
+        for name, job in self.jobs.items():
+            [checkout] = [step for step in job['steps'] if step.get('uses', '').startswith('actions/checkout@')]
+            self.assertEqual(checkout['with'], {'fetch-depth': 1, 'persist-credentials': False}, name)
 
 
 if __name__ == '__main__':

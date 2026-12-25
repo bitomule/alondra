@@ -1,0 +1,8 @@
+# implements: task-flow
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a29192c1d62a97abb2857a3ccb5c8d213cb97617422eda68ac354a87adfff96c # shrinks to builds = [(0, 6, 1), (0, 5, 2), (1, 6, 2), (0, 7, 3), (0, 5, 1), (0, 5, 1)], extra = [0, 0, 0], usable = 37, stays = [true, false, false, true, true]

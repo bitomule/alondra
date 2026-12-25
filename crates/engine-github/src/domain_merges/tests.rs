@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 
 pub(crate) const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 
-pub(crate) struct Home(crate::test_support::Directory);
+pub(crate) struct Home(pub(crate) crate::test_support::Directory);
 impl Drop for Home {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -121,7 +121,7 @@ pub(crate) fn accepted(domain: &DomainRuntime) -> bool {
 }
 
 pub(crate) fn problems(domain: &DomainRuntime) -> Vec<Interaction> {
-    domain.state().unwrap().interactions.values().cloned().filter(|card| card.card.kind == CardKind::Problem).collect()
+    domain.state().unwrap().interactions.values().filter(|&card| card.card.kind == CardKind::Problem).cloned().collect()
 }
 
 #[tokio::test]
@@ -187,6 +187,44 @@ async fn auto_merge_uses_the_method_set_in_settings_or_the_first_the_repository_
         now().merge_due(&*domain, &github).await.unwrap();
         assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), merged)], "preferred {preferred:?}, allowed squash and merge");
     }
+}
+
+fn ask_a_change(domain: &DomainRuntime) {
+    command(domain, user(), "ask", Command::AskRequestedChange { task_id: "t".into(), change_id: "c1".into(),
+        element: "billing/partial/at-once".into(), title: "Two refunds at the same time".into(), text: "Keep the ledger in sync".into(), at: 1 });
+}
+
+fn waiting_changes(domain: &DomainRuntime) -> usize {
+    domain.state().unwrap().tasks[&TaskId::from("t")].specs.requested.len()
+}
+
+// spec: task-flow/requested-changes/auto-merge-waits [unit]
+#[tokio::test]
+async fn alondra_does_not_merge_on_its_own_while_requested_changes_wait() {
+    for already_authorized in [false, true] {
+        let (_home, domain, github) = presented("auto-waits", true);
+        if already_authorized {
+            command(&domain, Actor::System, "auto", Command::AuthorizeMerge { authorization_id: "auto".into(), presentation_id: "d".into(),
+                pr_id: "pr".into(), expected_head: HEAD.into(), method: MergeMethod::Squash, despite_pending_message: false });
+        }
+        ask_a_change(&domain);
+        now().merge_due(&*domain, &github).await.unwrap();
+        assert!(github.merged.lock().unwrap().is_empty(), "already authorized: {already_authorized}");
+        assert_eq!(waiting_changes(&domain), 1);
+    }
+}
+
+// spec: task-flow/requested-changes/auto-merge-goes-on [unit]
+#[tokio::test]
+async fn removing_the_last_requested_change_lets_alondra_merge_on_its_own_again() {
+    let (_home, domain, github) = presented("auto-goes-on", true);
+    ask_a_change(&domain);
+    let mut merger = now();
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert!(github.merged.lock().unwrap().is_empty());
+    command(&domain, user(), "remove", Command::RemoveRequestedChange { task_id: "t".into(), change_id: "c1".into() });
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
 }
 
 #[tokio::test]
@@ -1082,6 +1120,45 @@ pub(crate) fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
     }
     assert_eq!(github.statuses.lock().unwrap()[&8].as_ref().unwrap().head, head);
     (home, domain, github)
+}
+
+fn feedback_bodies(domain: &DomainRuntime, delivery: &str) -> Vec<String> {
+    let InteractionPayload::Delivery { feedback, .. } = &domain.state().unwrap().interactions[&InteractionId::from(delivery)].payload else { panic!("a delivery") };
+    feedback.iter().map(|f| f.body.clone()).collect()
+}
+
+// spec: task-flow/stacked-delivery/accepted-above-waits-in-line [unit]
+#[tokio::test]
+async fn a_pull_request_accepted_above_an_open_one_waits_without_going_back_and_merges_after_it() {
+    let (_home, domain, github) = stacked_open("main");
+    let mut merger = now();
+    merger.merge_due(&*domain, &github).await.unwrap();
+    assert!(github.merged.lock().unwrap().is_empty(), "nothing merges while the one below is open");
+    assert!(feedback_bodies(&domain, "d-down").is_empty(), "and the node is told nothing");
+    assert!(domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].valid, "the user's word stands");
+    command(&domain, Actor::System, "parent-merged", Command::ObservePrState {
+        pr_id: "pr".into(), head: HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(HEAD.into()),
+    });
+    if let Some(Ok(parent)) = github.statuses.lock().unwrap().get_mut(&7) {
+        parent.base = "main".into();
+        parent.state = PrState::Merged;
+    }
+    now().merge_due(&*domain, &github).await.unwrap();
+    assert_eq!(*github.merged.lock().unwrap(), vec![(8, "2".repeat(40), MergeMethod::Squash)], "it merges once everything below has");
+}
+
+// spec: task-flow/stacked-delivery/closed-below-holds-above [unit]
+#[tokio::test]
+async fn a_pull_request_above_one_closed_without_merging_is_never_merged_and_its_node_is_told() {
+    let (_home, domain, github) = stacked_open("main");
+    if let Some(Ok(parent)) = github.statuses.lock().unwrap().get_mut(&7) {
+        parent.state = PrState::Closed;
+    }
+    now().merge_due(&*domain, &github).await.unwrap();
+    assert!(github.merged.lock().unwrap().is_empty());
+    let told = feedback_bodies(&domain, "d-down");
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("#7") && told[0].contains("closed without merging"), "{}", told[0]);
 }
 
 #[tokio::test]

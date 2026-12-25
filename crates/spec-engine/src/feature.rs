@@ -240,12 +240,11 @@ impl<'p> Reader<'p> {
     fn row(&mut self, number: usize, trimmed: &str) {
         self.reject_pending();
         let cells = row_cells(trimmed);
-        if self.block == Block::Examples {
-            if let Some(draft) = self.drafts.last_mut() {
+        if self.block == Block::Examples
+            && let Some(draft) = self.drafts.last_mut() {
                 draft.scenario.examples.push(cells);
                 return;
             }
-        }
         match self.steps_mut().and_then(|steps| steps.last_mut()) {
             Some(step) => step.table.push(cells),
             None => self.unsupported(number),

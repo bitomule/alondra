@@ -5,7 +5,6 @@
 use super::lifecycle_tests::{assert_aggregate_rules, exec, must, node, user};
 use super::spec_tests::{admit, answer, begin, implementing, told};
 use super::*;
-use crate::delivery_validation::LedgerEntry;
 use crate::spec_card::{SpecCard, CANCEL, CHANGE_SPECS, STRONGER, VALIDATE_AGAIN};
 use crate::validation::MAX_VALIDATION_ROUNDS;
 
@@ -44,7 +43,7 @@ pub(super) fn handover(s: &DomainState) -> Option<StageHandover> {
 /// The change of role the task owes runs: the current execution ends and `agent` takes over.
 pub(super) fn hand_over(s: &mut DomainState, agent: &str, generation: u64) {
     begin(s, &format!("stage-{generation}")).unwrap();
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(s, agent, generation);
 }
 /// `implementing`, with the implementer's work ready and a validator at work on round 1.
@@ -95,10 +94,8 @@ fn the_implementer_hands_its_ready_work_to_a_new_validator_that_owes_every_liste
 const EVERY_CHECK_OF_A_LARGE_PROJECT: usize = 2100;
 
 #[test]
-fn a_round_of_every_check_of_a_large_project_is_validated_whole_and_its_delivery_finds_every_record() {
+fn a_round_of_every_check_of_a_large_project_is_validated_whole_and_holds_every_record() {
     let round: Vec<ValidationItem> = (0..EVERY_CHECK_OF_A_LARGE_PROJECT).map(|n| item(&format!("billing/suite-{n}"), ValidationKind::Suite)).collect();
-    let ledger: Vec<LedgerEntry> = round.iter()
-        .map(|item| LedgerEntry { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), verdict: ValidationVerdict::Met }).collect();
     let mut s = implementing();
     must(&mut s, node("b"), ready(round.clone()));
     assert_eq!(validation(&s).current().unwrap().items.len(), round.len(), "the round lists every check");
@@ -109,7 +106,8 @@ fn a_round_of_every_check_of_a_large_project_is_validated_whole_and_its_delivery
     }
 
     assert_eq!(validation(&s).current().unwrap().owed().count(), 0);
-    assert_eq!(s.unrecorded(&"t".into(), &ledger), [], "the delivery finds what the validator recorded of every entry of the ledger");
+    let held = validation(&s);
+    assert!(round.iter().all(|item| held.record(&item.subject, item.kind, &item.inputs).is_some_and(|record| record.verdict == ValidationVerdict::Met)), "every check of the round holds its record");
 }
 
 #[test]
@@ -219,7 +217,7 @@ fn after_three_failed_rounds_the_user_may_change_the_specs_instead() {
 }
 
 #[test]
-fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
+fn what_could_not_run_goes_to_one_new_validator_then_to_an_implementer() {
     let mut s = validating();
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Incomplete));
     must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is not installed".into() });
@@ -231,7 +229,20 @@ fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
     let round = validation(&s).current().unwrap();
     assert_eq!((round.state, round.generation), (RoundState::Validating, Some(4)));
     assert!(round.items.iter().all(|item| item.state == ValidationState::Running), "what could not run is owed again");
-    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
+    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "the done-check glob misses the captures".into() });
+    assert_eq!(validation(&s).exhausted, None, "the user is not asked: an implementer can fix what blocks the run");
+    let back = handover(&s).unwrap();
+    assert_eq!((back.to, back.cause.clone()), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+    assert_eq!((validation(&s).current().unwrap().state, validation(&s).failed), (RoundState::Blocked, 0));
+    assert_aggregate_rules(&s);
+}
+
+#[test]
+fn what_could_not_run_after_an_implementer_took_it_back_asks_the_user() {
+    let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().retried = true;
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
     let card = validation(&s).exhausted.clone().expect("the stuck task asks the user");
     assert_eq!(SpecCard::from_body(&s.interactions[&card].body), Some(SpecCard::ValidationStuck { task: "t".into(), round: 1 }));
     answer(&mut s, card, VALIDATE_AGAIN, None).unwrap();
@@ -240,10 +251,28 @@ fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
 }
 
 #[test]
+fn the_card_of_a_round_that_could_not_run_says_a_shared_explanation_once() {
+    let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().retried = true;
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
+    let shared = "The simulator never boots on this machine";
+    for item in items() {
+        let Command::RecordValidation { task_id, subject, check, verdict, nearest_wrong, output, evidence, inputs, listed, head, .. } = record(&item.subject, item.kind, ValidationVerdict::Incomplete) else { unreachable!() };
+        must(&mut s, node("c"), Command::RecordValidation { task_id, subject, check, verdict, reasoning: Some(shared.into()), nearest_wrong, output, evidence, inputs, listed, head });
+    }
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "Nothing ran".into() });
+    assert!(validation(&s).exhausted.is_some(), "the stuck task asks the user");
+    let said = crate::spec_card::failing_named(&s.tasks[&TaskId::from("t")], 1, alondra_core::text::Lang::En);
+    assert_eq!(said.matches(shared).count(), 1, "{said}");
+    assert_eq!(said.matches("could not be run").count(), items().len(), "every check is named: {said}");
+    assert!(said.contains("Nothing ran"), "{said}");
+}
+
+#[test]
 fn a_lost_validator_keeps_what_it_recorded_and_owes_the_rest_once_taken_over() {
     let mut s = validating();
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "The host stopped".into(), quiet: false, signed_out: false, node: None, cause: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Its account is not signed in".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
     let round = validation(&s).current().unwrap();
     assert_eq!(round.state, RoundState::Interrupted);
     assert_eq!(round.items.iter().map(|item| item.state).collect::<Vec<_>>(), [ValidationState::Met, ValidationState::Incomplete]);
@@ -296,9 +325,8 @@ fn delivered_then_moved() -> DomainState {
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 3, facts: vec![RuntimeObservation::TurnStarted { turn: "turn-v".into(), input }] });
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));
     must(&mut s, node("c"), record("billing.partial/part", ValidationKind::Adequate, ValidationVerdict::Met));
-    let ledger = items().into_iter().map(|item| crate::LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: crate::CommitReading {
-        commit: HEAD1.into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger, stray: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
+        commit: HEAD1.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![], base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
     let mut delivery = present_command("r1");
     if let Command::PresentResult { targets, .. } = &mut delivery { *targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD1.into() }]; }
     must(&mut s, node("c"), delivery);

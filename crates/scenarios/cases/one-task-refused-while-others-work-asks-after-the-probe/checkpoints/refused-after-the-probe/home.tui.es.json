@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -37,13 +43,13 @@
             "key": "card:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Elige una opción",
+          "meta": "Add the CSV export",
+          "need": "Se ha parado: la cuenta de Claude rechaza esta petición",
           "state": {
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Claude Code no puede usar la API de Claude hasta que se arregle fuera de Alondra. Arréglalo y dile a la tarea que siga, o cancélala.",
+          "subtitle": "No avanzará hasta que lo arregles fuera de Alondra. Después dile que siga, o cancélala.",
           "timestamps": [
             {
               "at": "2026-11-15T09:02:10.000+00:00",
@@ -51,10 +57,9 @@
               "role": "created"
             }
           ],
-          "title": "«Add the CSV export» se ha parado: la cuenta de Claude rechaza esta petición",
-          "title_is_separate": true,
+          "title": "Se ha parado: la cuenta de Claude rechaza esta petición",
           "type": "card",
-          "why": "Claude Code no puede usar la API de Claude hasta que se arregle fuera de Alondra. Arréglalo y dile a la tarea que siga, o cancélala."
+          "why": "No avanzará hasta que lo arregles fuera de Alondra. Después dile que siga, o cancélala."
         }
       ],
       "title": "Te espera"
@@ -67,6 +72,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "Sigue con su tarea y te pregunta con una tarjeta cuando te necesite",
               "enabled": true,
               "id": "ans:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010@<revision>",
               "input": {
@@ -83,6 +89,7 @@
             },
             {
               "attachments": false,
+              "description": "La tarea termina y se cierra su ejecución",
               "enabled": true,
               "id": "ans:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010@<revision>",
               "input": {
@@ -96,6 +103,12 @@
               "role": "neutral",
               "stamp": "Respondida",
               "style": "secondary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "context": [
@@ -124,8 +137,8 @@
             "key": "card:turn-ended-t1-1-claude-run-00000000-0000-4000-9000-000000000010",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Elige una opción",
+          "meta": "Add the CSV export",
+          "need": "Se ha parado: la cuenta de Claude rechaza esta petición",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -148,7 +161,7 @@
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Claude Code no puede usar la API de Claude hasta que se arregle fuera de Alondra. Arréglalo y dile a la tarea que siga, o cancélala.",
+          "subtitle": "No avanzará hasta que lo arregles fuera de Alondra. Después dile que siga, o cancélala.",
           "timestamps": [
             {
               "at": "2026-11-15T09:02:10.000+00:00",
@@ -156,10 +169,9 @@
               "role": "created"
             }
           ],
-          "title": "«Add the CSV export» se ha parado: la cuenta de Claude rechaza esta petición",
-          "title_is_separate": true,
+          "title": "Se ha parado: la cuenta de Claude rechaza esta petición",
           "type": "card",
-          "why": "Claude Code no puede usar la API de Claude hasta que se arregle fuera de Alondra. Arréglalo y dile a la tarea que siga, o cancélala."
+          "why": "No avanzará hasta que lo arregles fuera de Alondra. Después dile que siga, o cancélala."
         }
       ]
     }
@@ -168,6 +180,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -198,17 +211,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

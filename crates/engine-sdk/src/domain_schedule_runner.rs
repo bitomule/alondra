@@ -1,4 +1,5 @@
 // implements: task-flow
+// implements: worktree-volume
 //! Schedule v2's local-calendar and launch preparation adapter. The command
 //! carrying this intent must be committed with its Run, Request, and Task before
 //! a technical launch claim can call Claude.
@@ -212,7 +213,9 @@ async fn prepare_claimed(
         return Err(alondra_domain_model::DomainError::new("workspace_untrusted", alondra_daemon_engine_model::claude_trust::instructions(&repository)));
     }
     let file = options_at(home).map_err(|why| alondra_domain_model::DomainError::new("invalid_input", why.to_string()))?;
-    let root = recorded.map(|record| record.root).or(file.worktrees_root);
+    let root = alondra_engine_ports::worktrees::root_for(&*domain.ports().worktrees(), home, recorded.map(|record| record.root).or(file.worktrees_root))
+        .await
+        .map_err(|why| alondra_domain_model::DomainError::new("worktrees_unavailable", why.to_string()))?;
     let workplace = domain.ports().worktrees().isolate(Path::new(&launch.cwd), &alondra_engine_ports::worktrees::slug(&task.0), known.as_deref().map(Path::new), None, root.as_ref())
         .await
         .map_err(|why| {
@@ -273,7 +276,7 @@ fn request_task(snapshot: &ScheduleDefinitionSnapshot, at: i64) -> Result<(Reque
     let request_id: RequestId = format!("r-{}", alondra_foundation::random_hex(16)).into();
     let request = Request::new(request_id.clone(), snapshot.text.clone());
     let task = Task {
-        provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None,
+        provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None,
         id: scheduled_task_name(&snapshot.title, at)?.into(),
         request_id,
         agent_id: None,
@@ -291,7 +294,7 @@ fn request_task(snapshot: &ScheduleDefinitionSnapshot, at: i64) -> Result<(Reque
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, allowed: Default::default(), project: None,
     };
     Ok((request, task))
 }
@@ -441,7 +444,14 @@ async fn dispatch_pending(
         Some(path) => domain.store().lock_or_exit("the domain store").worktree_storage(path)?,
         None => None,
     };
-    let root = retained.as_ref().map(|record| record.root.clone()).or(root);
+    let root = match alondra_engine_ports::worktrees::root_for(&*domain.ports().worktrees(), home, retained.as_ref().map(|record| record.root.clone()).or(root)).await {
+        Ok(root) => root,
+        Err(_) => {
+            domain.gate().not_started(&key);
+            domain.store().lock_or_exit("the domain store").set_launch_refusal(&task, Some(("worktrees_unavailable", None)), now)?;
+            return Ok(());
+        }
+    };
     let configured = root.is_some() || retained.is_some();
     if configured {
         if let Some(path) = &known {
@@ -913,6 +923,16 @@ mod tests {
         assert!(prompt.contains("`present_result` and is_final true") && prompt.contains("`ask`")
             && prompt.contains("is not a delivery"), "{prompt}");
         assert!(!prompt.contains("`report`"), "the old tool does not exist for this session: {prompt}");
+    }
+
+    // spec: node-calls/agent-texts/start-text-names-usable-tools [unit]
+    #[test]
+    fn the_text_a_node_starts_with_names_only_tools_a_node_can_use() {
+        let resolved = OptionsFile::default().resolve(None, &BTreeMap::new()).unwrap();
+        let prompt = producer_prompt("Analyse the mods", MissionAuthor::Orchestrator, &resolved, &TaskId::from("t-mods"), alondra_core::options::Approach::Solo);
+        let named: std::collections::BTreeSet<&str> = prompt.split('`').skip(1).step_by(2).collect();
+        assert_eq!(named, std::collections::BTreeSet::from(["EnterPlanMode", "ExitPlanMode", "ask", "present_result", "request_action"]), "{prompt}");
+        assert!(prompt.contains("the answer and your findings in body"), "{prompt}");
     }
 
     /// Task t-web-single-source-plan: the orchestrator's mission said «Decisión previa de David»
@@ -1661,6 +1681,58 @@ mod tests {
         assert_eq!(fixture.launches(), 1);
         assert_eq!(fixture.domain.state().unwrap().schedule.runs[&ScheduleRunId::from("settings-run")].launch.as_ref().unwrap().state, ScheduleLaunchState::Handed);
         assert!(fixture.domain.store().lock_or_exit("the domain store").launch_refusals().unwrap().iter().all(|(id, ..)| *id != task));
+    }
+
+    // spec: worktree-volume/placement/volume-is-used-without-a-setting [unit]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_task_launched_with_the_volume_present_and_no_setting_works_in_the_volume() {
+        let fixture = Fixture::new();
+        let sdk = SdkLaunches::enable(&fixture.domain, &fixture.home);
+        let project = fixture.in_project("App");
+        let volume = fixture.root.join("volume/worktrees");
+        std::fs::create_dir_all(&volume).unwrap();
+        std::fs::write(fixture.home.join(alondra_engine_doubles::worktrees::FAKE_VOLUME), volume.to_string_lossy().as_bytes()).unwrap();
+        assert!(options_at(&fixture.home).unwrap().worktrees_root.is_none());
+        fixture.claim("run-1");
+        run_cycle(&*fixture.domain, &fixture.home, false).await.unwrap();
+        let task = fixture.domain.state().unwrap().schedule.runs[&ScheduleRunId::from("run-1")].task_id.clone().unwrap();
+        sdk.until_answered(&task.0).await;
+        let cwd = PathBuf::from(sdk.starts()[0]["cwd"].as_str().unwrap());
+        assert!(cwd.starts_with(volume.canonicalize().unwrap()), "{} is outside the volume", cwd.display());
+        assert!(!project.join(".claude/worktrees").exists(), "nothing was made in the repository");
+        assert_eq!(options_at(&fixture.home).unwrap().worktrees_root.map(|root| root.path), Some(volume.canonicalize().unwrap()), "the volume is saved as the setting");
+    }
+
+    // spec: worktree-volume/placement/unusable-volume-makes-the-task-wait [unit]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_task_launched_with_a_volume_that_cannot_be_used_waits_and_leaves_the_repository_alone() {
+        let fixture = Fixture::new();
+        let _sdk = SdkLaunches::enable(&fixture.domain, &fixture.home);
+        let project = fixture.in_project("App");
+        let missing = fixture.root.join("volume/worktrees");
+        std::fs::write(fixture.home.join(alondra_engine_doubles::worktrees::FAKE_VOLUME), missing.to_string_lossy().as_bytes()).unwrap();
+        fixture.claim("run-1");
+        run_cycle(&*fixture.domain, &fixture.home, false).await.unwrap();
+        let task = fixture.domain.state().unwrap().schedule.runs[&ScheduleRunId::from("run-1")].task_id.clone().unwrap();
+        let refusals = fixture.domain.store().lock_or_exit("the domain store").launch_refusals().unwrap();
+        assert!(refusals.iter().any(|(id, reason, _)| *id == task && reason == "worktrees_unavailable"), "{refusals:?}");
+        assert_eq!(fixture.launches(), 0);
+        assert!(!project.join(".claude/worktrees").exists(), "nothing was made in the repository");
+    }
+
+    // spec: worktree-volume/placement/no-volume-keeps-the-repository [unit]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_task_launched_without_a_volume_keeps_its_worktree_in_the_repository() {
+        let fixture = Fixture::new();
+        let sdk = SdkLaunches::enable(&fixture.domain, &fixture.home);
+        let project = fixture.in_project("App");
+        fixture.claim("run-1");
+        run_cycle(&*fixture.domain, &fixture.home, false).await.unwrap();
+        let task = fixture.domain.state().unwrap().schedule.runs[&ScheduleRunId::from("run-1")].task_id.clone().unwrap();
+        sdk.until_answered(&task.0).await;
+        let cwd = PathBuf::from(sdk.starts()[0]["cwd"].as_str().unwrap());
+        assert!(cwd.starts_with(project.join(".claude/worktrees").canonicalize().unwrap()));
+        assert!(options_at(&fixture.home).unwrap().worktrees_root.is_none());
     }
 
     #[tokio::test(flavor = "multi_thread")]

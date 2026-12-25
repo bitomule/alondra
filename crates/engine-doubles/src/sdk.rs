@@ -1,10 +1,11 @@
+// implements: worktree-volume
 //! What the SDK hosts' owners and the launching of tasks ask of the rest of the engine, for tests
 //! that do not run that engine: the account and model a launch takes, whether a worktree is ready
 //! and the last request the daemon timed come from a script the test writes; what the hosts report
 //! about a node is taken and dropped. Every other question fails and names itself: a test that asks it needs the whole
 //! engine (`engine_sdk_engine_test`).
 use alondra_core::Millis;
-use alondra_core::accounts::{AccountId, Provider};
+use alondra_core::accounts::{AccountId, AccountKey, Provider};
 use alondra_core::model_selection::{SelectionDecision, TaskSelection};
 use alondra_domain_model::{AgentId, DomainError, DomainState, StartFacts, Task, TaskId};
 use alondra_engine_ports::hosts::Launched;
@@ -33,6 +34,8 @@ pub struct Script {
     pub unready: BTreeMap<String, String>,
     /// The last request of each task the daemon timed: none unless the test says so.
     pub last_requests: BTreeMap<TaskId, LastRequest>,
+    /// The window a session reported for each model of an account: none unless the test says so.
+    pub reported_windows: BTreeMap<(AccountKey, String), u64>,
 
     pub calls: Vec<&'static str>,
 }
@@ -46,6 +49,7 @@ impl Default for Script {
             checking_accounts: None,
             unready: BTreeMap::new(),
             last_requests: BTreeMap::new(),
+            reported_windows: BTreeMap::new(),
             calls: vec![],
         }
     }
@@ -145,10 +149,6 @@ impl SdkEngine for Engine {
         whole_engine("node")
     }
 
-    fn node_removed(&self, _: &dyn Runtime, _: &str) {
-        whole_engine("node_removed")
-    }
-
     fn close_interrupted_at(&self, _: &dyn Runtime, _: &str) -> Option<Millis> {
         whole_engine("close_interrupted_at")
     }
@@ -173,16 +173,8 @@ impl SdkEngine for Engine {
         whole_engine("launched_by_alondra")
     }
 
-    fn forget_ended_session(&self, _: &dyn Runtime, _: &str) -> anyhow::Result<()> {
-        whole_engine("forget_ended_session")
-    }
-
     fn user_closed(&self, _: &dyn Runtime, _: &str) -> anyhow::Result<()> {
         whole_engine("user_closed")
-    }
-
-    fn session_ended(&self, _: &dyn Runtime, _: &AgentId) -> anyhow::Result<()> {
-        whole_engine("session_ended")
     }
 
     fn feed(&self, _: &dyn Runtime, _: Provider, _: &AgentId, _: &OrderedObservation) {
@@ -221,6 +213,10 @@ impl SdkEngine for Engine {
     fn last_request(&self, _: &dyn Runtime, task: &TaskId) -> Option<LastRequest> {
         self.asked("last_request").last_requests.get(task).copied()
     }
+
+    fn reported_window(&self, _: &dyn Runtime, account: &AccountKey, model: &str) -> Option<u64> {
+        self.asked("reported_window").reported_windows.get(&(account.clone(), model.to_owned())).copied()
+    }
 }
 
 impl TaskWorktrees for Engine {
@@ -250,6 +246,12 @@ impl TaskWorktrees for Engine {
     }
     fn release_idle<'a>(&'a self, _: &'a dyn Runtime, _: &'a TaskId) -> Work<'a, anyhow::Result<(usize, u64)>> {
         whole_engine("release_idle")
+    }
+    fn relocate<'a>(&'a self, _: &'a dyn Runtime, _: &'a TaskId, _: &'a alondra_core::options::WorktreesRoot) -> Work<'a, anyhow::Result<usize>> {
+        whole_engine("relocate")
+    }
+    fn finish_relocations<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        whole_engine("finish_relocations")
     }
     fn restore_idle<'a>(&'a self, _: &'a dyn Runtime, _: &'a TaskId) -> Work<'a, anyhow::Result<Option<String>>> {
         Box::pin(async { Ok(None) })

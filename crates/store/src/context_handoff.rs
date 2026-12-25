@@ -6,9 +6,8 @@ use sha2::{Digest, Sha256};
 
 /// What the earlier public conversation may add to the task's records in a handoff.
 pub const HANDOFF_TOKEN_CAP: u64 = 16_000;
-/// What a handoff may take when the destination model's window is unknown, as it is for Claude,
-/// Codex and Antigravity: well under the smallest window of the models Alondra runs, 200,000
-/// tokens.
+/// What a handoff may take when neither its account's catalog nor any session gave the destination
+/// model's window: well under the smallest window of the models Alondra runs, 200,000 tokens.
 pub const UNKNOWN_WINDOW_TOKENS: u64 = 100_000;
 /// What a handoff leaves free in the destination's window for its answer.
 pub const HANDOFF_RESERVED_TOKENS: u64 = 4_096;
@@ -32,6 +31,9 @@ pub struct PreparedHandoff {
     pub omitted_items: usize,
     pub estimated_context_tokens: u64,
     pub destination_window_known: bool,
+    /// The window it was prepared for; none when it was unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination_window: Option<u64>,
 }
 
 /// What the context and the message that continues the task may take together in the destination:
@@ -54,16 +56,11 @@ pub fn prepare_context_handoff(canonical: &str, new_input: &str, entries: &[Cont
     if entries.windows(2).any(|pair| pair[0].reference.task != pair[1].reference.task || pair[0].reference.sequence >= pair[1].reference.sequence) {
         return Err(HandoffError::IncompleteHistory("Context items are not one ordered task history".into()));
     }
-    if let Some(after) = after {
-        if !entries.iter().any(|entry| &entry.reference == after) {
+    if let Some(after) = after
+        && !entries.iter().any(|entry| &entry.reference == after) {
             return Err(HandoffError::IncompleteHistory("The continuation cursor is not an exact retained context reference".into()));
         }
-    }
-    let input_tokens = estimated_tokens(new_input);
-    let window = match budget.destination_context_tokens {
-        Some(_) => handoff_capacity(budget).and_then(|tokens| tokens.checked_sub(input_tokens)).ok_or(HandoffError::NewInputTooLarge)?,
-        None => UNKNOWN_WINDOW_TOKENS,
-    };
+    let window = context_capacity(new_input, budget)?;
     let header = format!("Alondra task context (public records)\n{canonical}\n");
     let records = estimated_tokens(&header);
     if records > window { return Err(HandoffError::CriticalContextTooLarge { needed: records, available: window }); }
@@ -90,13 +87,36 @@ pub fn prepare_context_handoff(canonical: &str, new_input: &str, entries: &[Cont
     let references = chosen.iter().map(|(entry, _)| entry.reference.clone()).collect();
     for (_, content) in chosen { context.push_str(&content); }
     if estimated_tokens(&context) > available { return Err(HandoffError::CriticalContextTooLarge { needed: estimated_tokens(&context), available }); }
+    let mut coverage = coverage.clone();
+    coverage.through = relevant.last().map(|entry| entry.reference.clone()).or_else(|| after.cloned());
+    Ok(PreparedHandoff { estimated_context_tokens: estimated_tokens(&context), digest: digest(&context, new_input), context, new_input: new_input.into(), references, coverage, omitted_items,
+        destination_window_known: budget.destination_context_tokens.is_some(), destination_window: budget.destination_context_tokens })
+}
+
+/// What the context alone may take beside `new_input`.
+fn context_capacity(new_input: &str, budget: HandoffBudget) -> std::result::Result<u64, HandoffError> {
+    match budget.destination_context_tokens {
+        Some(_) => handoff_capacity(budget).and_then(|tokens| tokens.checked_sub(estimated_tokens(new_input))).ok_or(HandoffError::NewInputTooLarge),
+        None => Ok(UNKNOWN_WINDOW_TOKENS),
+    }
+}
+
+fn digest(context: &str, new_input: &str) -> Vec<u8> {
     let mut hash = Sha256::new();
     hash.update((context.len() as u64).to_be_bytes());
     hash.update(context.as_bytes());
     hash.update(new_input.as_bytes());
-    let mut coverage = coverage.clone();
-    coverage.through = relevant.last().map(|entry| entry.reference.clone()).or_else(|| after.cloned());
-    Ok(PreparedHandoff { estimated_context_tokens: estimated_tokens(&context), context, new_input: new_input.into(), digest: hash.finalize().to_vec(), references, coverage, omitted_items, destination_window_known: budget.destination_context_tokens.is_some() })
+    hash.finalize().to_vec()
+}
+
+/// The handoff of a role's packet: the packet whole, with nothing of the task's record or of its
+/// conversation beside it.
+pub fn prepare_packet_handoff(packet: &str, new_input: &str, budget: HandoffBudget) -> std::result::Result<PreparedHandoff, HandoffError> {
+    let available = context_capacity(new_input, budget)?;
+    let needed = estimated_tokens(packet);
+    if needed > available { return Err(HandoffError::CriticalContextTooLarge { needed, available }); }
+    Ok(PreparedHandoff { estimated_context_tokens: needed, context: packet.into(), new_input: new_input.into(), digest: digest(packet, new_input), references: vec![],
+        coverage: HistoryCoverage::default(), omitted_items: 0, destination_window_known: budget.destination_context_tokens.is_some(), destination_window: budget.destination_context_tokens })
 }
 
 /// What a new session of the same model and account starts from, in a few thousand tokens: the rest
@@ -116,6 +136,8 @@ pub struct RefreshParts {
     /// Delivered work came back: the session starts a new round, and the message that follows
     /// says what came back.
     pub returned: bool,
+    /// The task moved to another account and its record did not fit the model it moved to.
+    pub moved: bool,
 }
 
 /// What an approved plan may take inside the handoff before it goes to its file.
@@ -150,6 +172,8 @@ fn refresh_context(parts: &RefreshParts, plan_inline: bool, last_message: Option
 Do not read it whole: it is reference material. Each of its turns starts with a line `## Turn N`: find the one you need with `grep -n '## Turn' {conversation}` and read only that turn.\n")),
         None if parts.returned => text.push_str("Work you delivered came back, so this round starts in a new session: the conversation of the session that delivered it is not carried over. \
 The message that follows says what came back; go on from it, what is here, the worktree and the task's records.\n"),
+        None if parts.moved => text.push_str("The task moved to another account or model, so the conversation of the session before this one is not carried over: \
+go on from what is here, the worktree and the task's records.\n"),
         None => text.push_str("Claude no longer has the conversation of the session before this one: go on from what is here, the worktree and the task's records.\n"),
     }
     text.push_str(&format!("The task's complete records (cards, reports, decisions, every input) are in {records}: search it with grep and read only the part you need, never the whole file.\n\
@@ -157,7 +181,7 @@ Go on with the message that follows.\n", records = parts.records_file));
     text
 }
 
-/// The short handoff of a refresh. It always fits: the plan goes to its file when it is long or
+/// The short handoff that names files: of a refresh, or of a move whose record does not fit. It always fits: the plan goes to its file when it is long or
 /// when the whole does not fit, then the assistant's last message is cut; only the fixed lines
 /// (paths, worktree, branch) can still not fit.
 pub fn prepare_refresh_handoff(parts: &RefreshParts, new_input: &str, through: Option<ContextRef>, budget: HandoffBudget) -> std::result::Result<PreparedHandoff, HandoffError> {
@@ -169,12 +193,9 @@ pub fn prepare_refresh_handoff(parts: &RefreshParts, new_input: &str, through: O
     if estimated_tokens(&context) > available { context = refresh_context(parts, false, message.as_deref()); }
     if estimated_tokens(&context) > available { context = refresh_context(parts, false, None); }
     if estimated_tokens(&context) > available { return Err(HandoffError::CriticalContextTooLarge { needed: estimated_tokens(&context), available }); }
-    let mut hash = Sha256::new();
-    hash.update((context.len() as u64).to_be_bytes());
-    hash.update(context.as_bytes());
-    hash.update(new_input.as_bytes());
     let coverage = HistoryCoverage { through, ..Default::default() };
-    Ok(PreparedHandoff { estimated_context_tokens: estimated_tokens(&context), context, new_input: new_input.into(), digest: hash.finalize().to_vec(), references: vec![], coverage, omitted_items: 0, destination_window_known: budget.destination_context_tokens.is_some() })
+    Ok(PreparedHandoff { estimated_context_tokens: estimated_tokens(&context), digest: digest(&context, new_input), context, new_input: new_input.into(), references: vec![], coverage, omitted_items: 0,
+        destination_window_known: budget.destination_context_tokens.is_some(), destination_window: budget.destination_context_tokens })
 }
 
 #[cfg(test)]
@@ -273,10 +294,10 @@ mod tests {
 
     // spec: stage-handover/budget/unknown-window-refuses-beyond [unit]
     #[test]
-    fn a_context_beyond_100000_tokens_does_not_fit_a_model_with_no_known_window() {
-        let records = records_of(100_001);
+    fn a_packet_beyond_100000_tokens_does_not_fit_a_model_with_no_known_window() {
+        let packet = "p".repeat(3 * 100_000 + 1);
         let unknown = HandoffBudget { destination_context_tokens: None, reserved_tokens: HANDOFF_RESERVED_TOKENS };
-        assert_eq!(prepare_context_handoff(&records, "Continue", &[], &HistoryCoverage::default(), None, unknown),
+        assert_eq!(prepare_packet_handoff(&packet, "Continue", unknown),
             Err(HandoffError::CriticalContextTooLarge { needed: 100_001, available: 100_000 }));
     }
 
@@ -289,12 +310,14 @@ mod tests {
         assert_eq!(prepared.estimated_context_tokens, 5_901);
         assert!(prepared.context.contains(&fits), "the context goes whole");
         assert!(prepared.destination_window_known);
-        assert_eq!(prepare_context_handoff(&records_of(5_902), "Continue", &[], &HistoryCoverage::default(), None, known),
+        let exact = "p".repeat(3 * 5_901);
+        assert_eq!(prepare_packet_handoff(&exact, "Continue", known).unwrap().context, exact, "a packet goes whole, with nothing beside it");
+        assert_eq!(prepare_packet_handoff(&"p".repeat(3 * 5_902), "Continue", known),
             Err(HandoffError::CriticalContextTooLarge { needed: 5_902, available: 5_901 }));
     }
 
     fn parts(plan: &str, message: &str) -> RefreshParts {
-        RefreshParts { worktree: "/work/tree".into(), branch: Some("feature".into()), pull_requests: vec!["https://github.com/o/r/pull/1".into()], plan: Some(plan.into()), plan_file: Some("/files/plan.md".into()), last_assistant_message: Some(message.into()), records_file: "/files/records.md".into(), conversation_file: Some("/files/conversation.md".into()), returned: false }
+        RefreshParts { worktree: "/work/tree".into(), branch: Some("feature".into()), pull_requests: vec!["https://github.com/o/r/pull/1".into()], plan: Some(plan.into()), plan_file: Some("/files/plan.md".into()), last_assistant_message: Some(message.into()), records_file: "/files/records.md".into(), conversation_file: Some("/files/conversation.md".into()), returned: false, moved: false }
     }
     fn unknown() -> HandoffBudget { HandoffBudget { destination_context_tokens: None, reserved_tokens: 4_096 } }
 
@@ -325,6 +348,23 @@ mod tests {
             assert!(prepared.context.contains(wanted), "{wanted}: {}", prepared.context);
         }
         assert!(!prepared.context.contains("no longer has the conversation"), "{}", prepared.context);
+    }
+
+    #[test]
+    fn a_moved_task_whose_record_did_not_fit_says_where_it_is() {
+        let parts = RefreshParts { conversation_file: None, moved: true, ..parts("Approved plan", "Last words") };
+        let prepared = prepare_refresh_handoff(&parts, "Go on", None, unknown()).unwrap();
+        for wanted in ["The task moved to another account or model", "/files/records.md"] {
+            assert!(prepared.context.contains(wanted), "{wanted}: {}", prepared.context);
+        }
+        assert!(!prepared.context.contains("no longer has the conversation"), "{}", prepared.context);
+    }
+
+    #[test]
+    fn a_handoff_kept_before_its_window_was_recorded_still_reads() {
+        let stored = serde_json::to_value(prepare_packet_handoff("Packet", "Go on", unknown()).unwrap()).unwrap();
+        assert_eq!(stored.get("destination_window"), None, "an unknown window is not written");
+        assert_eq!(serde_json::from_value::<PreparedHandoff>(stored).unwrap().destination_window, None);
     }
 
     #[test]

@@ -1,3 +1,4 @@
+// implements: metrics-report
 //! What Claude says it spent and did, read into the metrics' own terms, and recorded as each turn
 //! ends. A `result` carries `modelUsage`: per model, the running totals of the whole call,
 //! subagents included, and of the session's earlier calls when it resumed one. Each step is one
@@ -6,7 +7,7 @@ use crate::Runtime;
 use crate::domain_runtime::RuntimeRecords as _;
 use crate::domain_store::metrics_fold::Spent;
 use alondra_core::Millis;
-use alondra_domain_model::AgentId;
+use alondra_domain_model::{AgentId, Command};
 use alondra_core::metrics::steps::{StepCounts, Tool};
 use alondra_core::metrics::{Role, Usage, micros};
 use serde_json::Value;
@@ -43,6 +44,25 @@ pub fn claude_tools(message: &Value) -> Vec<Tool> {
 /// The model call an assistant message belongs to.
 pub fn claude_step(message: &Value) -> Option<&str> {
     message["message"]["id"].as_str().or_else(|| message["uuid"].as_str()).filter(|id| !id.is_empty())
+}
+
+/// A node's main thread said it runs on `model`: the task's execution keeps its exact version.
+pub fn node_model(domain: &dyn Runtime, agent: &AgentId, model: &str) {
+    let model = model.split('[').next().unwrap_or(model);
+    if model.is_empty() || model.starts_with('<') {
+        return;
+    }
+    let snapshot = domain.read();
+    let Some(task_id) = snapshot.index().task_of_node(agent).cloned() else { return };
+    let state = domain.state();
+    let run = state.tasks.get(&task_id).and_then(|task| task.stages.runs.iter().rev().find(|run| run.agent == *agent));
+    if run.is_none_or(|run| run.reported.as_deref() == Some(model)) {
+        return;
+    }
+    let command = Command::RecordRunModel { task_id, agent: agent.clone(), model: model.to_owned() };
+    if let Err(error) = domain.execute_system_command(command) {
+        log!("could not record the model session {} runs on: {error:?}", agent.0);
+    }
 }
 
 /// A node's turn ended with `result`: what it spent, for the task the node works on.

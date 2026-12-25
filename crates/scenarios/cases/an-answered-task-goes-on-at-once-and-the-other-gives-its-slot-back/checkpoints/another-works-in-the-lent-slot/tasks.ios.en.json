@@ -25,7 +25,7 @@
     },
     {
       "collapsed": false,
-      "count": 2,
+      "count": 3,
       "id": "active",
       "items": [
         {
@@ -71,9 +71,9 @@
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:for-you",
+          "id": "block:inbox",
           "struck": false,
-          "title": "Waiting for you",
+          "title": "Inbox",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -152,6 +152,74 @@
             "text": "1"
           },
           "type": "row"
+        },
+        {
+          "children": [
+            {
+              "actions": [
+                {
+                  "attachments": false,
+                  "enabled": true,
+                  "id": "pause:<node>@<revision>",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "label": "Pause",
+                  "presentation": "button",
+                  "resolves_card": false,
+                  "role": "neutral",
+                  "stamp": "Paused",
+                  "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Waiting",
+                  "tone": "neutral"
+                },
+                {
+                  "elapsed": {
+                    "since": "2026-11-15T09:01:13.000+00:00"
+                  },
+                  "text": "since 09:01",
+                  "tone": "neutral"
+                }
+              ],
+              "children": [
+                {
+                  "depth": 0,
+                  "icon": "notice",
+                  "id": "activity",
+                  "struck": false,
+                  "title": "Queued · waits for its turn · 1st of 1 · 1 of 1 slots taken · Store the validated checks"
+                }
+              ],
+              "depth": 1,
+              "icon": "task",
+              "id": "t3",
+              "link": {
+                "key": "task:t3",
+                "kind": "view"
+              },
+              "struck": false,
+              "subtitle": "Waiting",
+              "title": "Check the links of the guide",
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              }
+            }
+          ],
+          "depth": 0,
+          "icon": "task",
+          "id": "block:queued",
+          "struck": false,
+          "title": "Queued",
+          "trailing": {
+            "kind": "text",
+            "text": "1"
+          },
+          "type": "row"
         }
       ],
       "title": "Active"
@@ -161,13 +229,21 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completed"
+      "title": "Delivered"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Cancelled"
     }
   ],
   "service": {
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -189,7 +265,7 @@
       {
         "id": "tasks",
         "label": "Tasks",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -198,18 +274,13 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
-        "value": 0
+        "id": "queued",
+        "label": "queued",
+        "value": 1
       }
     ],
     "gauges": [

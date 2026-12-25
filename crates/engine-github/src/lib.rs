@@ -13,7 +13,7 @@ extern crate alondra_foundation;
 
 use alondra_daemon_engine_model::options;
 #[cfg(not(test))]
-use alondra_engine_kernel_api::{domain_runtime, domain_store};
+use alondra_engine_kernel_api::domain_store;
 #[cfg(test)]
 use alondra_engine_kernel::{domain_runtime, domain_store};
 
@@ -39,6 +39,9 @@ pub mod domain_merges;
 pub mod domain_verdicts;
 pub mod github_calls;
 pub mod github_world;
+pub mod merge_queue;
+#[cfg(test)]
+mod merge_queue_tests;
 pub mod open_pr_sweep;
 pub mod pr_identity;
 pub mod pr_snapshots;

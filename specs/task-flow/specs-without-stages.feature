@@ -114,6 +114,40 @@ Feature: A task without stages proposes and validates its own specs
     When its agent calls "ready_for_validation"
     Then a validation round opens on that commit with that agent as its validator
 
+  @id:validates-before-its-first-delivery @unit
+  Scenario: A task without approved specs validates what its change left stale before it first delivers
+    Given a task without stages in a project with specs whose branch changes no spec, boundary or decision
+    And the task has no approved specs and has presented no result yet
+    And its commit changes a file that validated judgments and tests read, so the engine lists them as not validated
+    When its agent calls "ready_for_validation"
+    Then a validation round opens on that commit with that agent as its validator
+    And "record_validation" from that agent is recorded in the round
+    And once the ledger is committed and pushed its final result is presented
+
+  @id:nothing-listed-delivers @unit
+  Scenario: A commit that lists nothing opens no round
+    Given a task without stages in a project with specs and no approved specs
+    And the engine lists nothing as not validated on its commit
+    When its agent calls "ready_for_validation"
+    Then it is refused with "nothing_to_validate"
+    And the refusal tells the agent to deliver with "present_result"
+    And the task has no validation round
+
+  @id:record-before-round-names-the-way-in @unit
+  Scenario: Recording before a round tells the agent to open its own
+    Given a task without stages in a project with specs that has no round of validation
+    When its agent calls "record_validation"
+    Then it is refused with "no_validation"
+    And the refusal tells the agent to call "ready_for_validation" first, which opens a round the agent of a task without stages validates itself
+
+  @id:staged-only-implementer @unit
+  Scenario: In a task in stages only the implementer asks for validation
+    Given a task in stages whose author is at work
+    When the author calls "ready_for_validation" on a commit the engine lists as not validated
+    Then it is refused with "role_forbids_tool"
+    And the refusal says the author plans the task and a new agent implements it
+    And the task has no validation round
+
   @id:project-without-specs-unchanged @unit
   Scenario: A project without specs delivers as before
     Given a task without stages in a project whose "alondra.toml" leaves specs off

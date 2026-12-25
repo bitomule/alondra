@@ -16,7 +16,7 @@ const WEEKLY: &str = "Parcel · mejora semanal";
 fn open_finished(app: &mut App, domain: &DomainState, live: &LiveSnapshot) {
     app.open_sections.insert("finished".into());
     app.on_msg(Msg::ViewSection {
-        section: "finished".into(),
+        section: "finished".into(), key: "tasks?section=finished&after=0".into(),
         result: Ok(build(domain, live, "tasks?section=finished&after=0")),
     });
 }
@@ -24,6 +24,11 @@ fn open_finished(app: &mut App, domain: &DomainState, live: &LiveSnapshot) {
 pub(super) fn task_screen(domain: &DomainState, live: &LiveSnapshot, request: &str, task: &str) -> App {
     let mut app = app_on(Screen::Tasks, build(domain, live, "tasks"));
     open_finished(&mut app, domain, live);
+    app.open_sections.insert("cancelled".into());
+    app.on_msg(Msg::ViewSection {
+        section: "cancelled".into(), key: "tasks?section=cancelled&after=0".into(),
+        result: Ok(build(domain, live, "tasks?section=cancelled&after=0")),
+    });
     let shown = app.shown_home().unwrap();
     let entries = view_render::entries(&shown, &app.open_sections, &app.open_rows);
     let row = entries.iter().find(|(_, _, link)| matches!(link,
@@ -67,7 +72,7 @@ pub(super) fn minutes_ago(minutes: i64) -> String {
     iso(alondra_core::now_millis() - minutes * 60_000)
 }
 
-fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskState) -> Task {
+pub(super) fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskState) -> Task {
     Task {
         id: id.into(),
         request_id: request.into(),
@@ -86,7 +91,7 @@ fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskSt
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     }
 }
 
@@ -266,7 +271,7 @@ fn split_group_navigation_reaches_waiting_in_both_directions() {
         assert_eq!(keys.len(), titles.len());
         drop(shown);
         let first = rendered(&mut app, 120, 45);
-        assert!(!first.contains("EN ESPERA"), "the list must exceed the viewport: {first}");
+        assert!(!first.contains("EN COLA"), "the list must exceed the viewport: {first}");
         for index in (0..keys.len()).chain((0..keys.len() - 1).rev()) {
             if index != 0 || app.sel_idx != 0 {
                 let direction = if index > app.sel_idx { down } else { up };
@@ -283,7 +288,7 @@ fn split_group_navigation_reaches_waiting_in_both_directions() {
                 "one contiguous selected row at {index}: {screen}");
             assert!(selected[0].1.contains(&titles[index]), "selected row at {index}: {screen}");
             if index == keys.len() - 1 {
-                assert!(screen.contains("EN ESPERA") && screen.contains("t-waiting"), "{screen}");
+                assert!(screen.contains("EN COLA") && screen.contains("t-waiting"), "{screen}");
                 assert!(app.list_scroll > 0);
             }
             let selected = app.sel.clone();
@@ -392,21 +397,22 @@ fn tasks_list_one_row_per_single_task_request_with_people_times() {
 }
 
 #[test]
-fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_waiting_and_leaves_requests_still_being_prepared_to_the_new_request_form() {
+fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_queued_and_leaves_requests_still_being_prepared_to_the_new_request_form() {
     let mut app = app_on(Screen::Tasks, fixture_view("tasks-tui.json"));
     let screen = rendered(&mut app, 120, 44);
     dump("tasks (blocks)", &screen);
     let lines: Vec<&str> = screen.lines().collect();
     let at = |needle: &str| lines.iter().position(|line| line.contains(needle)).unwrap_or_else(|| panic!("{needle}: {screen}"));
-    let blocks = ["WAITING FOR YOU 1", "WORKING 2", "PAUSED 1", "WAITING 5"];
+    let blocks = ["INBOX 1", "WORKING 2", "QUEUED 6"];
     assert!(blocks.windows(2).all(|pair| at(pair[0]) < at(pair[1])), "{screen}");
     assert!(!screen.contains("IN PROGRESS"), "only what works is called by that name: {screen}");
-    assert!(lines[0].contains("2 working · 1 waiting for you · 1 paused · 5 waiting"), "the header says the same as the blocks: {screen}");
+    assert!(lines[0].contains("1 in inbox · 2 working · 6 queued"), "the header says the same as the blocks: {screen}");
+    assert!(!screen.contains("PAUSED") && !screen.contains("WAITING"), "{screen}");
     assert!(!screen.contains("ACTIVE"), "the blocks replace the Active title: {screen}");
-    assert_eq!(at("New starts wait: the Mac is short of memory"), at("WAITING 5") + 1, "said once, under the header: {screen}");
+    assert_eq!(at("New starts wait: the Mac is short of memory"), at("QUEUED 6") + 1, "said once, under the header: {screen}");
     assert!(!screen.contains("% free") && screen.matches("memory").count() == 1, "{screen}");
     let waiting = at("Decrement the badge on retraction");
-    assert!(waiting > at("WAITING 5"), "{screen}");
+    assert!(waiting > at("QUEUED 6"), "{screen}");
     assert!(lines[waiting..waiting + 2].iter().any(|line| line.contains("Waits for")), "it says what it waits for: {screen}");
     assert!(!screen.contains("waiting for this") && !screen.contains("from: "), "{screen}");
     for loose in ["Review the schedule editor", "Write the release notes"] {
@@ -429,7 +435,7 @@ fn a_task_in_review_without_a_card_is_not_for_you_in_tasks() {
     let mut tasks = app_on(Screen::Tasks, build(&domain, &live, "tasks"));
     let screen = rendered(&mut tasks, 120, 30);
     dump("tasks (in review, no card)", &screen);
-    assert!(!screen.contains("ESPERANDO POR TI"), "{screen}");
+    assert!(!screen.contains("BANDEJA"), "{screen}");
     assert!(screen.contains(ODD_STATE) && screen.contains("Entregada"), "{screen}");
 }
 
@@ -440,7 +446,7 @@ fn completed_starts_folded_and_enter_on_the_header_opens_and_folds_it() {
     let mut app = app_on(Screen::Tasks, build(&domain, &live, "tasks"));
     let folded = rendered(&mut app, 100, 30);
     dump("tasks (finished folded)", &folded);
-    assert!(folded.contains("▸ COMPLETADAS"), "{folded}");
+    assert!(folded.contains("▸ ENTREGADAS"), "{folded}");
     assert!(!folded.contains(WEEKLY), "{folded}");
     let finished = app.home_view.as_ref().unwrap().sections.iter().find(|section| section.id == "finished").unwrap();
     assert!(finished.items.is_empty(), "the list view only says how many finished requests there are");
@@ -449,16 +455,16 @@ fn completed_starts_folded_and_enter_on_the_header_opens_and_folds_it() {
     app.move_inbox(header as isize);
     press(&mut app, KeyCode::Enter);
     app.on_msg(Msg::ViewSection {
-        section: "finished".into(),
+        section: "finished".into(), key: "tasks?section=finished&after=0".into(),
         result: Ok(build(&domain, &live, "tasks?section=finished&after=0")),
     });
     let open = rendered(&mut app, 100, 30);
     dump("tasks (finished open)", &open);
-    assert!(open.contains("▾ COMPLETADAS") && open.contains(WEEKLY), "{open}");
+    assert!(open.contains("▾ ENTREGADAS") && open.contains(WEEKLY), "{open}");
 
     press(&mut app, KeyCode::Char('o'));
     let again = rendered(&mut app, 100, 30);
-    assert!(again.contains("▸ COMPLETADAS") && !again.contains(WEEKLY), "{again}");
+    assert!(again.contains("▸ ENTREGADAS") && !again.contains(WEEKLY), "{again}");
 }
 
 /// A task whose node kept stopping closes without a delivery: the terminal says so, with what
@@ -534,8 +540,8 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     open_finished(&mut app, &domain, &live);
     let before = rendered(&mut app, 100, 30);
     dump("tasks (completed, before clearing)", &before);
-    let header = lines_with(&before, "COMPLETADAS");
-    assert!(header.len() == 1 && header[0].contains(" A  Limpiar completadas │") && header[0].contains("COMPLETADAS 3"), "{before}");
+    let header = lines_with(&before, "ENTREGADAS");
+    assert!(header.len() == 1 && header[0].contains(" A  Limpiar completadas │") && header[0].contains("ENTREGADAS 3"), "{before}");
     assert!(before.contains(NIGHTLY), "{before}");
 
     app.on_key(KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT));
@@ -545,7 +551,7 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     let cleared = rendered(&mut app, 100, 30);
     dump("tasks (completed, just cleared)", &cleared);
     assert!(!cleared.contains(NIGHTLY) && !cleared.contains("Limpiar completadas"), "{cleared}");
-    assert!(!cleared.contains("COMPLETADAS"), "an empty section is not drawn: {cleared}");
+    assert!(!cleared.contains("ENTREGADAS"), "an empty section is not drawn: {cleared}");
     app.on_key(KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT));
     assert_eq!(app.posted.borrow().len(), 1, "an emptied section offers nothing to clear");
 
@@ -565,7 +571,7 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     app.on_msg(Msg::home(Ok(build(&cleared, &live, "tasks"))));
     let after = rendered(&mut app, 100, 30);
     dump("tasks (completed, cleared and confirmed)", &after);
-    assert!(!after.contains(NIGHTLY) && !after.contains("COMPLETADAS"), "the page opened before clearing does not stay: {after}");
+    assert!(!after.contains(NIGHTLY) && !after.contains("ENTREGADAS"), "the page opened before clearing does not stay: {after}");
 }
 
 /// `task` waits on a plan card that proposes one spec file, the state in which its screen offers the editor.

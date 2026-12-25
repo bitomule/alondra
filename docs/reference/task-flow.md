@@ -27,11 +27,16 @@ says that the agent that did the work validated it; a task in stages says a sepa
 A task without stages that has no approved specs is checked too, in a project with specs: when the spec engine
 lists scenarios as not validated on its pull request's commit, its delivery is refused with
 validation_required naming them, and the same agent calls ready_for_validation and validates them
-itself, as the repository's own check of specs requires. When the engine lists nothing, or the project
-does not use specs, it is delivered as before.
+itself, as the repository's own check of specs requires. It need not wait for that refusal: when its
+change leaves judgments or tests of the repository stale (they read a file it changed), the agent calls
+ready_for_validation before its first delivery, and Alondra opens its round as soon as it reads the
+task's commit as one of a project with specs. Recording before any round is refused with no_validation,
+which says to call ready_for_validation first. When the engine lists nothing, ready_for_validation is
+refused with nothing_to_validate and the task is delivered as before, as it is when the project does
+not use specs.
 
 ## When a validator cannot deliver validated work
-<!-- section: task-flow.blocked-delivery-overview explains: task-flow.blocked-delivery, decision:a-validator-judges-only-the-code-against-its-specs -->
+<!-- section: task-flow.blocked-delivery-overview explains: task-flow.blocked-delivery, decision:a-validator-judges-only-the-code-against-its-specs, decision:a-delivery-answers-for-the-ledger-of-its-commit -->
 
 A validator judges the code against its specs and nothing else: not the pull request, not the
 hosting service, not the repository's other checks. Sometimes every validation of its round is
@@ -50,14 +55,11 @@ implementer resolves what blocked the delivery, it asks for validation again. If
 listed, a new validator checks only that; if nothing is, the implementer delivers.
 
 What asking for validation lists on a commit is exactly what the delivery of that commit needs,
-so the two never disagree. It lists what the spec engine finds not valid there, and also every
-ledger entry the branch changed that no validator recorded in Alondra with that fingerprint and
-verdict: an entry written with alondra spec run or alondra spec record outside a round, or at a
-commit other than the one its round validated. The spec engine alone finds such an entry valid,
-so alondra spec validate does not show it, but the delivery refuses it as unrecorded. Listing it
-lets a validator judge it and record it, and the delivery then goes through without removing
-anything from the ledger. When a delivery is refused for such an entry and no round is open,
-the refusal says to ask for validation.
+so the two never disagree: what the spec engine finds not valid there, the same that
+alondra spec validate shows. The question is the same for any branch, does this commit pass every
+spec, so Alondra never compares the ledger with the base. A result the ledger holds valid counts
+whoever recorded it: a validator of this task, another task, or alondra spec run and
+alondra spec record outside any round. A ledger file no check explains blocks nothing.
 
 In a task without stages the agent that validates is the one that did the work, so it is told
 to fix what blocks the delivery and go on, with no new agent. That includes work it had to change
@@ -66,8 +68,13 @@ with end_validation saying what changed and why, and asks for validation on its 
 opens a new round there. While the round is open, asking for validation is refused, and the
 refusal names that way out.
 
+When what the validators could not run is the reason (a suite the repository's own red checks keep
+from running), two validators in a row ending the same round hand the work to an implementer with
+their findings, once per task, and the user is not asked. If a later round ends the same way, the
+user decides.
+
 ## A task that continues another
-<!-- section: task-flow.continuation-overview explains: task-flow.continuation, decision:a-continuation-owns-the-open-pull-requests, decision:validations-carry-over-to-a-continuation -->
+<!-- section: task-flow.continuation-overview explains: task-flow.continuation, decision:a-continuation-owns-the-open-pull-requests, decision:a-delivery-answers-for-the-ledger-of-its-commit -->
 
 The orchestrator may create a task that continues another when the first cannot finish its work.
 The new task takes the original's open worktrees, its checklist and its open pull requests in the
@@ -78,15 +85,10 @@ orchestrator launches nor the next stage of a task in stages. The sweep that loo
 requests nobody owns counts the continuing task as the owner of the branch it inherited. A
 continuation is refused while the original's delivery waits for the user.
 
-The validations come along too. When the ledger of the continuing task's commit holds an entry
-that a validator of the original recorded, or of any task before it in the chain of
-continuations, with the same subject, fingerprint and verdict, that entry counts as recorded for
-the continuing task. Work already validated on that commit is then delivered without validating it
-again: asking for validation answers that there is nothing to validate, and presenting the result
-is accepted. An entry whose verdict or fingerprint differs from what was recorded, or that only an
-unrelated task recorded, is still refused. The check reads the original's records when the
-delivery is checked and stores nothing new, so a continuation refused before this change delivers
-once Alondra is updated.
+The validations come along too, as for any task: the continuing task answers for the ledger of its
+commit, and a valid result there counts whoever recorded it. Work already validated on that commit
+is delivered without validating it again: asking for validation answers that there is nothing to
+validate, and presenting the result is accepted.
 
 ## What a delivery keeps of its specs
 <!-- section: task-flow.delivery-evidence-overview explains: task-flow.delivery-evidence -->
@@ -112,10 +114,9 @@ the worktree is gone; a task stored before this reads with none.
 <!-- section: task-flow.round-readings-overview explains: task-flow.round-readings -->
 
 Each validation recorded in a round needs the fingerprint of its subject on the round's commit and
-what the spec engine lists there against the branch's base. Alondra computes both itself from
-git's objects, never from what the agent sends. A commit never changes, so Alondra reads each one
-once and reuses that reading for every call that needs it: a round of any number of judgments
-reads its commit once and its base once. Two calls that need the same commit at the same time share
+what the spec engine lists there. Alondra computes both itself from git's objects, never from what
+the agent sends. A commit never changes, so Alondra reads each one once and reuses that reading for
+every call that needs it: a round of any number of judgments reads each of its commits once. Two calls that need the same commit at the same time share
 one reading. A reading git could not finish is not kept, so the next call tries again. Alondra
 keeps the readings of the last 8 commits it read.
 
@@ -240,10 +241,10 @@ reading it.
 
 The orchestrator's interrupt stops the turn the agent of a task is running. An agent that runs
 through the Agent SDK, as every stage of a task in stages does, is interrupted through Alondra
-itself; a Claude Code session is interrupted through Alondra's mod, and refused with
-session_unreachable when its mod is not connected. Naming an agent whose stage already ended is
-refused with agent_ended, naming the agent the task runs now; an agent of the Agent SDK with no
-turn running is refused because there is nothing to interrupt.
+itself. Naming an agent whose stage already ended is refused with agent_ended, naming the agent
+the task runs now; an agent of the Agent SDK with no turn running is refused because there is
+nothing to interrupt. Any other agent (one with no task, or with no session of the Agent SDK, such
+as a `claude --bg` session left by an older release) is refused with session_unreachable.
 
 ## What the rules may reach
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
@@ -259,8 +260,8 @@ views and reading suites, the stalls, contradictions, host states and lost signa
 store's codec, the suites of Claude's and Codex's hosts for the state they report (and the one that
 reports it when an owner attaches), the stages, disk
 pauses, contradiction owner and wake-on-idle suites of the Agent SDK's owner, the orchestrator tools suite of the
-whole engine, the adapter suite for the pull request identity code, and the scenarios suite, runs
-of the whole system for what the user sees when changes are requested on a delivery, when a node
+whole engine, the adapter suite for the pull request identity code and for merging stacked pull requests (one accepted above an open one waits and merges after it, one above a closed one is never merged and its node is told), the rules suite for the cards of a stack and a stacked task's card coming at once, and the scenarios suite, runs
+of the whole system for what the user sees when a delivery of a stack gives one card per pull request at once, in stack order, when changes are requested on a delivery, when a node
 is told that the task it waited for was cancelled, and for each
 contradiction: a turn end Claude or Codex reports in a way Alondra cannot read, one the domain
 refuses, three in a row that wake the node, give it a new host and open the orchestrator's case,
@@ -286,8 +287,10 @@ files, boundaries, decisions, settings and reference pages.
 Alondra knows what the task changed because it keeps, with every approved file, what the file
 held before the proposal. At delivery it merges three versions of the file the way git merges
 text: that earlier text, the approved one and what the base branch holds now. When the merge is
-clean, the delivered file must be exactly its result; any other difference is a change nobody
-approved, and the delivery is refused naming the file and the lines. When the base branch
+clean, a delivered file that carries the change must be exactly its result; any other difference
+from the base branch's file is a change nobody approved, and the delivery is refused naming the
+file, the lines and the pull request. A file exactly as its base has it carries no change, and
+[the pull requests a task delivers](delivered-pull-requests.md) says when it is asked for. When the base branch
 already holds the approved change, or already removed a file the task removes, the merge is
 clean and the delivery is accepted. It happens once the task's first pull request with the file
 merges, or when the task below a stacked task merges.

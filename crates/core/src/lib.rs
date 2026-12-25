@@ -1,4 +1,5 @@
 // implements: antigravity/key-file/same-credential-variables
+// implements: worktree-volume
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
@@ -27,7 +28,9 @@ pub mod issues;
 pub mod machine_incident;
 pub mod markdown;
 pub mod model;
+pub mod model_catalog;
 pub mod model_label;
+pub mod model_prices;
 pub mod model_decider;
 pub mod model_selection;
 pub mod model_sheets;
@@ -35,6 +38,7 @@ pub mod model_table;
 pub mod selection_transition;
 pub mod claude_account;
 pub mod options;
+pub mod worktree_volume;
 pub mod projects_folder;
 pub mod orchestrator;
 pub mod pr;
@@ -51,6 +55,7 @@ pub mod task_tags;
 pub mod metrics;
 pub mod update;
 pub mod user_language;
+pub mod unrecorded_worktrees;
 pub mod upkeep;
 pub mod usage;
 pub mod view;

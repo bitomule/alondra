@@ -14,6 +14,7 @@
 
 use crate::Server;
 use crate::auth::write_atomic;
+use crate::off_worker;
 use crate::push::ApnsRejection;
 use alondra_e2e::Envelope;
 use anyhow::{Result, bail};
@@ -41,6 +42,7 @@ pub const GROUP_WINDOW_MS: u64 = 2_000;
 pub const UPDATE_SPACING_MS: u64 = 60_000;
 /// A real envelope takes about 800 bytes, so this many fit in Apple's 4 KB.
 pub const MAX_MACS: usize = 4;
+pub(crate) const MAX_ACCOUNT_UNPAIRED_PHONES: usize = 16;
 const APNS_MAX_BYTES: usize = 4096;
 /// The `ActivityAttributes` type of the iOS app, which iOS decodes a push-to-start into.
 pub const ATTRIBUTES_TYPE: &str = "AlondraActivityAttributes";
@@ -380,6 +382,22 @@ fn fits(push: &Send, content_state: &Value, now_ms: u64) -> bool {
     serde_json::to_vec(&payload(push, content_state, now_ms)).is_ok_and(|bytes| bytes.len() <= APNS_MAX_BYTES)
 }
 
+/// Phones no pairing reaches that an account keeps while their activities wait for an end: past
+/// the limit the oldest are forgotten.
+fn forget_surplus_unpaired(state: &mut State, owner_sub: &str, registering: &str) {
+    let mut unpaired: Vec<(u64, String)> = state
+        .phones
+        .iter()
+        .filter(|(id, phone)| phone.owner_sub == owner_sub && phone.pairings.is_empty() && *id != registering)
+        .map(|(id, phone)| (phone.live.as_ref().map_or(0, |live| live.started_at_ms), id.clone()))
+        .collect();
+    unpaired.sort();
+    let surplus = unpaired.len().saturating_sub(MAX_ACCOUNT_UNPAIRED_PHONES);
+    for (_, id) in unpaired.into_iter().take(surplus) {
+        state.phones.remove(&id);
+    }
+}
+
 pub struct Store {
     path: PathBuf,
     state: Mutex<State>,
@@ -429,22 +447,24 @@ impl Store {
 
     #[cfg(test)]
     pub fn phone(&self, phone_id: &str) -> Option<Phone> {
-        self.state.lock().unwrap().phones.get(phone_id).cloned()
+        off_worker::lock(&self.state).phones.get(phone_id).cloned()
     }
 
     /// Changes the state and writes it; on a failed write the change is undone.
     fn change<T>(&self, change: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
-        let mut state = self.state.lock().unwrap();
-        let before = serde_json::to_vec(&*state)?;
-        let result = change(&mut state)?;
-        let after = serde_json::to_vec(&*state)?;
-        if after != before
-            && let Err(failure) = write_atomic(&self.path, &after)
-        {
-            *state = serde_json::from_slice(&before)?;
-            return Err(failure);
-        }
-        Ok(result)
+        let mut state = off_worker::lock(&self.state);
+        off_worker::run(|| {
+            let before = serde_json::to_vec(&*state)?;
+            let result = change(&mut state)?;
+            let after = serde_json::to_vec(&*state)?;
+            if after != before
+                && let Err(failure) = write_atomic(&self.path, &after)
+            {
+                *state = serde_json::from_slice(&before)?;
+                return Err(failure);
+            }
+            Ok(result)
+        })
     }
 
     /// Returns the phone, which owes its Live Activity a push when [`Store::owes`] says so.
@@ -460,6 +480,7 @@ impl Store {
                 }
             }
             state.phones.retain(|id, phone| *id == registration.phone_id || phone.worth_keeping());
+            forget_surplus_unpaired(state, owner_sub, &registration.phone_id);
             state.ended.remove(device_id);
             let phone = state.phones.entry(registration.phone_id.clone()).or_insert_with(|| Phone {
                 owner_sub: owner_sub.to_owned(),
@@ -539,19 +560,23 @@ impl Store {
     /// last one.
     pub fn due_at(&self, phone_id: &str) -> Option<u64> {
         let now = self.now_ms();
-        let state = self.state.lock().unwrap();
+        let state = off_worker::lock(&self.state);
         let phone = state.phones.get(phone_id)?;
         let due = phone.last_sent_ms?.saturating_add(phone.spacing(now));
         (now < due).then_some(due)
     }
 
+    fn owner(&self, phone_id: &str) -> Option<String> {
+        off_worker::lock(&self.state).phones.get(phone_id).map(|phone| phone.owner_sub.clone())
+    }
+
     pub fn owes(&self, phone_id: &str) -> bool {
-        self.state.lock().unwrap().phones.get(phone_id).is_some_and(|phone| phone.unsent)
+        off_worker::lock(&self.state).phones.get(phone_id).is_some_and(|phone| phone.unsent)
     }
 
     /// The phones with a change no push carried, or an activity whose end APNs has not taken.
     fn owing(&self) -> Vec<String> {
-        let state = self.state.lock().unwrap();
+        let state = off_worker::lock(&self.state);
         state.phones.iter().filter(|(_, phone)| phone.unsent || phone.can_only_end()).map(|(id, _)| id.clone()).collect()
     }
 
@@ -722,14 +747,22 @@ pub(crate) async fn retry_round(server: &Arc<Server>) {
 /// [`retry_owed`] sends the state of then.
 async fn flush(server: &Server, phone_id: &str) {
     let Some(apns) = &server.apns else { return };
+    let Some(owner) = server.activity.owner(phone_id) else { return };
+    let now = server.activity.now_ms();
+    // Out of budget the phone stays owed, and `retry_owed` comes back to it.
+    if !server.budgets.pushes.take(&owner, now) {
+        return;
+    }
     let outgoing = match server.activity.take(phone_id) {
         Ok(Some(outgoing)) => outgoing,
-        Ok(None) => return,
+        Ok(None) => return server.budgets.pushes.refund(&owner),
         Err(failure) => {
+            server.budgets.pushes.refund(&owner);
             eprintln!("alondra-relay: could not record a Live Activity push: {failure:#}");
             return;
         }
     };
+    server.budgets.pushes.spend(&owner, now, outgoing.pushes.len() as u64 - 1);
     let mut answers = Vec::new();
     for (push, token, payload) in outgoing.pushes {
         let expires_s = (server.activity.now_ms() + STALE_AFTER_MS) / 1000;
@@ -1222,5 +1255,23 @@ mod tests {
         Store::open(&registry).unwrap();
         let written: Value = serde_json::from_slice(&std::fs::read(store.path()).unwrap()).unwrap();
         assert_eq!(written["phones"], json!({}));
+    }
+
+    // spec: relay/account-limits/unpaired-phones [unit]
+    #[test]
+    fn an_account_keeps_a_bounded_number_of_phones_no_pairing_reaches() {
+        let directory = crate::test_support::Directory::new();
+        let store = Store::open(&directory.join("devices.json")).unwrap();
+        for n in 0..40u64 {
+            let registration = serde_json::from_value(json!({
+                "phone_id": format!("phone-install-{n:016}"), "environment": "sandbox", "frequent_updates": true,
+                "update_token": "ab".repeat(80), "started_at_ms": n,
+            }))
+            .unwrap();
+            store.register("owner", "client-a", "mac-1", registration).unwrap();
+        }
+        let state = store.state.lock().unwrap();
+        assert_eq!(state.phones.len(), MAX_ACCOUNT_UNPAIRED_PHONES + 1);
+        assert!(!state.phones.contains_key(&format!("phone-install-{:016}", 0)), "the oldest go first");
     }
 }

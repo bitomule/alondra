@@ -36,12 +36,17 @@ Read this before you plan a change to this repository. The core rules are in
 - `.github/CODEOWNERS` gives the files that control CI and releases one owner, so a pull request
   that changes them waits for that owner and is never merged automatically.
 - Never export signing keys or copy them anywhere but the `release` environment.
-- The workflow `Release` (`.github/workflows/release.yml`, `deploy/brew/ci-release.py`) builds, signs
-  and notarizes in the `release` environment and leaves a draft in the tap; the maintainer's Mac then
-  runs `deploy/brew/release.sh <version> --from-draft`, which tags and publishes those bytes. The
-  publisher still refuses to run inside GitHub Actions: tag, public release and formula never come
-  from there. `docs/releasing.md` has the flow, the secrets and their rotation.
-- `ci-release.py --dry-run` goes through every step but the upload and reports its seconds; a pull
-  request that changes the release files runs it with no secret.
+- The workflow `Release` (`.github/workflows/release.yml`, `deploy/brew/ci-release.py`) makes the whole
+  release in the `release` environment: it builds, signs, notarizes, tests and rehearses, and only then
+  uploads, tags, publishes and writes the formula. A run that was cut goes on with **Re-run jobs**, on the
+  bytes it had uploaded. `deploy/brew/release.sh <version>` makes a whole release on the maintainer's
+  Mac, only in reserve, and refuses to run inside GitHub Actions. `docs/releasing.md` has the flow, the
+  secrets and their rotation.
+- A release made on the Mac also publishes the TestFlight beta of the apps when they changed. Before it, run
+  `make beta-status` and, when a beta is due, write its notes for `--beta-notes`. **Exit 3 means the release is
+  published and the beta is not**: tell the maintainer with a card that has the reason `release.sh` printed,
+  never only in your last message.
+- `ci-release.py --dry-run` goes through every step but the upload, the tag and the publication and
+  reports its seconds; a pull request that changes the release files runs it with no secret.
 - A maintainer may manually dispatch the same read-only checks to probe runners and timings.
 - Tags are never moved and published bytes are never rebuilt or replaced; release a new version.

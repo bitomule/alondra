@@ -1,7 +1,8 @@
 # Pull request checks
 
 GitHub Actions runs one job, `CI`, on every pull request to `main`. It certifies that the
-validation recorded with the specs covers the pull request's tree. It runs no test. Whether `CI`
+validation recorded with the specs covers the pull request's tree. The one test it runs is the
+prose-decision guard. Whether `CI`
 is required to merge is a branch-protection setting the maintainer decides; this workflow does not
 configure it, and it does not change Alondra's merge behavior.
 
@@ -34,16 +35,26 @@ simulator), need no special handling: they run locally and CI only reads their r
 
 ## What runs
 
+<!-- implements: spec-cli/probata-projects/validate-brings-the-remote-ledger -->
+
 The job runs on `ubuntu-24.04`, checks out the pull request's merge commit and:
 
-1. Builds `//crates/alondra:alondra-spec` with bazelisk and the `ci` configuration, from the pull
+1. Runs `tools/tests/test_prose_decisions.py` (the test behind `//tools:prose_decisions_test`). It
+   reads every source file, so no suite of the ledger is re-opened by a new line elsewhere and
+   `validate` alone would let it reach `main` failing.
+2. Builds `//crates/alondra:alondra-spec` with bazelisk and the `ci` configuration, from the pull
    request's tree.
-2. Runs `alondra-spec validate`, which runs no test and writes nothing.
+3. Runs `alondra-spec validate --base HEAD^1`, which runs no test and writes no file of the checkout.
+   It fetches the validation ledger itself, the ref `refs/probata/ledger`, into
+   `refs/probata/remotes/origin/ledger` before it lists, because a checkout brings branches only. It
+   also fails on each file the pull request changes that no spec covers, the same answer as Alondra's
+   delivery; the checkout brings two levels of history so it can compare with `main`.
 
 `workflow_dispatch` runs the same job on a chosen branch. A new commit cancels the older run of
 the same pull request.
 
 ## Credentials and releases
+<!-- implements: ci/release-from-ci -->
 
 The workflow grants `GITHUB_TOKEN` only `contents: read`. Checkout does not persist its credential. No repository secrets are referenced,
 and there is no `pull_request_target`, deployment environment, self-hosted runner or publication
@@ -54,12 +65,12 @@ First-time fork contributors still need a maintainer to inspect the changes and 
 workflow; see [approving runs from forks](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks).
 A fork's ledger is its own claim, so review its diff before trusting a green `CI`.
 
-Releases are published from the maintainer's Mac. `deploy/brew/release.sh`, the local release entry
-points and the underlying publisher refuse execution when `GITHUB_ACTIONS=true`. The workflow
-`.github/workflows/release.yml` only prepares them: its dispatch job runs in the `release`
-environment, the only place the signing identity, the notary key and the tap token exist, and leaves a
-draft in the tap; a pull request that changes the release files runs its dry run with no secret at all.
-See [releasing](releasing.md).
+The workflow `.github/workflows/release.yml` makes the releases: its dispatch job runs in the `release`
+environment, which waits for the maintainer's approval and is the only place the signing identity, the
+notary key and the tap token exist, and only `deploy/brew/ci-release.py` publishes there. A pull request
+that changes the release files runs its dry run with no secret at all. `deploy/brew/release.sh` makes a
+whole release on the maintainer's Mac in reserve, and it and the underlying publisher refuse execution
+when `GITHUB_ACTIONS=true`. See [releasing](releasing.md).
 
 ## Cost
 

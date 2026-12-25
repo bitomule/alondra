@@ -7,7 +7,7 @@ use alondra_domain_model::specs::{self, SpecMode};
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::process::Command;
+use alondra_foundation::outside::AsyncCommand as Command;
 
 const DRIVER_KEY: &str = "merge.alondra-ledger.driver";
 const LIMIT: Duration = Duration::from_secs(30);

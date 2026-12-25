@@ -1,3 +1,5 @@
+// implements: github-reads
+// implements: task-lists
 import AlondraDesign
 import AlondraFeatures
 import ComposableArchitecture
@@ -67,7 +69,11 @@ public struct MacServiceWorkspace<AccountContent: View>: View {
                         .frame(maxWidth: 640)
                         .padding(.horizontal, 16).padding(.top, 10)
                     }
-                    UsageExhaustedWindowBanner(usage: presentation.sidebarDocument?.status.usageExhausted, sessionWait: presentation.sidebarDocument?.status.sessionWait)
+                    UsageExhaustedWindowBanner(
+                        usage: presentation.sidebarDocument?.status.usageExhausted,
+                        sessionWait: presentation.sidebarDocument?.status.sessionWait,
+                        githubLimit: presentation.sidebarDocument?.status.githubLimit
+                    )
                 }
             }
             .overlay(alignment: .bottom) { MacNoticeToast(store: store) }
@@ -289,7 +295,7 @@ public struct MacServiceDetail: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
                             if let title = document.title, !showsCard(document) { Text(title).font(.title2.weight(.semibold)) }
-                            ForEach(document.sections.filter { !presentation.optimistic.hides($0.id, undelivered: presentation.undelivered) && $0.id != "diff" }, id: \.id) { section in
+                            ForEach(document.sections.filter { !presentation.state.hidesSection($0.id) && $0.id != "diff" }, id: \.id) { section in
                                 MacSectionView(section: section,
                                                returnReasons: presentation.returnReasons,
                                                onAction: perform,

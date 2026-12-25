@@ -98,6 +98,8 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     };
     if app.crash_report.is_some() {
         draw_crash_report(f, app, body);
+    } else if app.shell.is_some() {
+        super::spec_map::draw_shell(f, app, body);
     } else if app.reader.is_some() {
         draw_reader(f, app, body);
     } else if app.rules.is_some() {
@@ -442,7 +444,7 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
             .collect()
     };
     let working = tallies(&["working"]);
-    let tasks = tallies(&["working", "needs_you", "paused", "other_waiting"]);
+    let tasks = tallies(&["needs_you", "working", "queued"]);
     let fits = |spans: &[Span]| {
         lw + spans.iter().map(Span::width).sum::<usize>() + 2 <= area.width as usize
     };
@@ -640,6 +642,19 @@ fn empty_list(app: &App) -> Vec<Line<'static>> {
     }
 }
 
+/// What is typed in the search, and under three letters why nothing is searched yet.
+fn search_line(search: &super::Search, width: usize) -> Line<'static> {
+    let mut spans = vec![
+        Span::styled(" / ", Style::new().fg(ACCENT).bold()),
+        Span::raw(search.input.text()),
+        Span::styled("▏", Style::new().fg(ACCENT)),
+    ];
+    if let Some(hint) = search.waiting_for_letters() {
+        spans.push(Span::styled(format!(" {hint}"), Style::new().fg(DIM)));
+    }
+    fit(spans, width)
+}
+
 fn draw_views_inbox_list(
     f: &mut Frame,
     app: &mut App,
@@ -647,7 +662,12 @@ fn draw_views_inbox_list(
     area: Rect,
 ) {
     let focused = app.focus == Pane::List || !app.detail_view.shown;
-    let inner = pane_frame(f, area, Line::from(list_title(app).bold()), focused, None);
+    let mut inner = pane_frame(f, area, Line::from(list_title(app).bold()), focused, None);
+    if let Some(search) = app.search.as_ref().filter(|_| app.screen == Screen::Tasks) {
+        let [line, rest] = Layout::vertical([Constraint::Length(2), Constraint::Min(0)]).areas(inner);
+        f.render_widget(Paragraph::new(search_line(search, line.width as usize)), line);
+        inner = rest;
+    }
     let mut lines: Vec<Line> = Vec::new();
     let mut selected_range = None;
     for section in super::view_render::sections(home) {
@@ -669,7 +689,8 @@ fn draw_views_inbox_list(
                 ]);
             }
             spans.push(Span::raw(" "));
-            spans.extend(section_label(title, Some(count)));
+            // The heading of the search results already says how many there are.
+            spans.extend(section_label(title, (home.view != "search").then_some(count)));
             spans.extend(header_actions(section, &spans, inner.width as usize));
             if selected {
                 selected_range = Some((lines.len(), lines.len() + 1));
@@ -728,7 +749,11 @@ fn draw_views_inbox_list(
     }
     app.note_list_empty(lines.is_empty());
     if lines.is_empty() {
-        centered_lines(f, inner, empty_list(app));
+        let message = match &home.empty {
+            Some(notice) if home.view == "search" => vec![Line::from(notice.text.clone().fg(DIM))],
+            _ => empty_list(app),
+        };
+        centered_lines(f, inner, message);
         return;
     }
     if let Some(range) = selected_range {
@@ -769,14 +794,7 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
             return;
         }
         let message = if app.card_view_asked.is_some() {
-            if selected
-                .as_deref()
-                .is_some_and(|key| key.starts_with("search"))
-            {
-                tr!("Searching…", "Buscando…")
-            } else {
-                tr!("Loading…", "Cargando…")
-            }
+            tr!("Loading…", "Cargando…")
         } else {
             tr!("Select an item", "Elige un elemento")
         };
@@ -958,9 +976,9 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
     let Some(screen) = app.mcp_servers.as_mut() else { return };
     let title = if screen.order.is_some() { tr!("Settings › Account order", "Ajustes › Orden de cuentas").to_owned() }
         else if let Some(row) = &screen.account_detail { format!("{} › {}", tr!("Settings", "Ajustes"), row.title) }
-        else { match !screen.detail {
-        true => tr!("Settings", "Ajustes").to_owned(),
-        false => format!("{} › {}", tr!("Settings", "Ajustes"), screen.title().unwrap_or(tr!("MCP servers", "Servidores MCP"))),
+        else { match screen.detail {
+        None => tr!("Settings", "Ajustes").to_owned(),
+        Some(detail) => format!("{} › {}", tr!("Settings", "Ajustes"), screen.title().unwrap_or(detail.name())),
     }};
     let block = panel(Line::from(format!(" {title} ").bold()), true);
     let inner = block.inner(area);
@@ -999,7 +1017,7 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
         }
     }
     if lines.is_empty() {
-        let message = match (&screen.view, &screen.failed) {
+        let message = match (screen.shown_view(), &screen.failed) {
             (Some(view), _) => view.empty.as_ref().map_or_else(String::new, |notice| notice.text.clone()),
             (None, Some(error)) => error.clone(),
             (None, None) => tr!("Loading…", "Cargando…").to_owned(),
@@ -1029,7 +1047,7 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
 
 const PREVIEW_ROWS: u16 = 6;
 
-fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
+pub(super) fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     let still_there = app.reader.as_ref().is_some_and(|r| {
         app.card_view
             .as_ref()
@@ -1729,9 +1747,9 @@ pub(super) fn footer_keys(app: &App) -> Vec<(String, String)> {
         return vec![k("⏎", tr!("find", "buscar")), k("Esc", tr!("cancel", "cancela"))];
     }
     if app.screen == Screen::Tasks && app.reader.is_none() && !app.schedules_open
-        && app.search.as_ref().is_some_and(|search| search.editing)
+        && app.search.is_some()
     {
-        return vec![k("⏎/↑/↓", tr!("go to the results", "ir a los resultados")), k("Esc", tr!("cancel", "cancela"))];
+        return vec![k("↑/↓", tr!("walk the results", "recorre los resultados")), k("⏎", tr!("chooses", "elige")), k("Esc", tr!("leaves", "sale"))];
     }
     bar_keys(&app.bindings())
 }

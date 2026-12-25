@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "tui",
-  "version": "vb2788d07f3f39ddb",
+  "version": "v9a31719faee74102",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "v606bfb2f143ae81e",
+    "version": "vce77f188d9d4ebd1",
     "summary": "2 preguntas · 3 por leer · 3 tareas trabajando",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 2
       }
     ],
@@ -111,9 +106,9 @@
       "items": [
         {
           "type": "row",
-          "id": "block:for-you",
+          "id": "block:inbox",
           "icon": "task",
-          "title": "Esperando por ti",
+          "title": "Bandeja",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -290,9 +285,9 @@
         },
         {
           "type": "row",
-          "id": "block:waiting",
+          "id": "block:queued",
           "icon": "task",
-          "title": "En espera",
+          "title": "En cola",
           "trailing": {
             "kind": "text",
             "text": "2"
@@ -368,7 +363,7 @@
     },
     {
       "id": "finished",
-      "title": "Completadas",
+      "title": "Entregadas",
       "count": 1,
       "collapsed": true,
       "items": [],
@@ -392,6 +387,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Canceladas",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

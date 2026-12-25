@@ -14,7 +14,7 @@ No component owns the rest of the repository and no suite runs every test. Every
 
 ## Consequences
 
-Code that no rule marks is covered only by the result of the test targets that build on it. A new test target is covered as soon as it exists.
+The result of a test target does not stand in for a spec: a changed file no spec covers is refused by the delivery, by continuous integration and by a release, as `every-changed-file-has-a-spec` says.
 
 ## Confirmation
 

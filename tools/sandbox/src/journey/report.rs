@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The run's evidence: each case and step with what it expected and saw, the views at each
 //! milestone, every fake call, and the daemons' logs when something failed.
 use std::{fmt::Write as _, fs, path::PathBuf};
@@ -129,14 +130,6 @@ impl Report {
             let from = fakes.dir.join(name);
             if from.exists() {
                 fs::copy(&from, fakes_out.join(name.replace('/', "-")))?;
-            }
-        }
-        for node in fakes.all_nodes()? {
-            let dir = fakes.dir.join("nodes").join(&node.short);
-            for name in ["node.json", "pushed.jsonl", "steps.jsonl", "hooks.jsonl", "node.log"] {
-                if dir.join(name).exists() {
-                    fs::copy(dir.join(name), fakes_out.join(format!("node-{}-{name}", node.short)))?;
-                }
             }
         }
         for (name, from) in fakes.session_files()? {

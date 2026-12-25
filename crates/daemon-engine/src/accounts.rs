@@ -108,7 +108,7 @@ impl Codex {
         Some(Self { accounts: domain.ports().port::<dyn Accounts>()?, hosts: domain.ports().port::<dyn AgentHost>()?, executable, environment: backend.native_environment.clone(), user_home, path, username: alondra_host::user::effective_username()? })
     }
 
-    pub(crate) fn command(&self, profile: Option<&Path>) -> std::process::Command {
+    pub(crate) fn command(&self, profile: Option<&Path>) -> alondra_foundation::outside::Command {
         alondra_core::codex_account::command(&self.executable, &self.environment, &self.user_home, &self.path, &self.username, profile)
     }
 
@@ -509,8 +509,13 @@ pub fn refresh_models(domain: &dyn Runtime, home: &Path, key: &AccountKey) -> Re
 }
 
 fn refresh_models_current(domain: &dyn Runtime, home: &Path, key: &AccountKey) -> Result<(), crate::domain_store::StoreError> {
+    let version = (key.provider == Provider::Claude).then(|| crate::model_reads::claude_version(domain, home)).flatten();
     let (fence, catalog) = read_models(domain, home, key).map_err(|why| crate::domain_store::StoreError::Storage(anyhow::anyhow!(why)))?;
-    publish_current_probe(domain, home, fence, vec![Command::RecordModelCatalog { catalog }])
+    publish_current_probe(domain, home, fence, vec![Command::RecordModelCatalog { catalog }])?;
+    if let Some(version) = version {
+        crate::model_reads::record(home, &key.account, &version);
+    }
+    Ok(())
 }
 
 fn read_models(domain: &dyn Runtime, home: &Path, key: &AccountKey) -> Result<(ProbeFence, alondra_core::model_selection::AccountModelCatalog), String> {
@@ -627,11 +632,15 @@ pub fn check_current(domain: &dyn Runtime, home: &Path) -> alondra_engine_ports:
                 domain.gate().poke();
                 if config.is_connected(Provider::Antigravity) { domain.live().account_check.notify_one(); }
             }
+            let claude_signed_in = domain.read().state().accounts.iter().any(|account| account.provider == Provider::Claude && account.state == AccountState::SignedIn);
+            let version = claude_signed_in.then(|| crate::model_reads::claude_version(domain, home)).flatten();
+            let read_with = crate::model_reads::read_with(home);
             let refresh: Vec<_> = domain.read().state().accounts.iter().filter(|account| account.provider == Provider::Claude && account.state == AccountState::SignedIn)
                 .filter(|account| {
                     let key = AccountKey::new(account.provider, account.id.clone());
                     prior_generations.iter().find(|(prior, _)| prior == &key).is_none_or(|(_, generation)| *generation != account.sign_ins)
                         || !domain.read().state().model_catalogs.iter().any(|catalog| catalog.account == key)
+                        || version.as_ref().is_some_and(|version| read_with.get(&account.id) != Some(version))
                 }).map(|account| AccountKey::new(account.provider, account.id.clone())).collect();
             for key in refresh {
                 if let Err(why) = refresh_models_current(domain, home, &key) {
@@ -804,8 +813,17 @@ pub fn change_for_provider_authorized(domain: &dyn Runtime, home: &Path, actor: 
     drop(state);
     let next = current.changed(provider, change).map_err(|why| ChangeRefused::Store(Refused::Invalid(why)))?;
     replace_configuration_authorized(domain, home, actor, &version(&current), &next, authorize)?;
-    check(domain, home);
+    if reads_a_sign_in(change) { check(domain, home); } else { domain.live().account_check.notify_one(); }
     Ok(())
+}
+
+/// Whether the answer to `change` waits for the accounts to be checked: only a change that brings
+/// an account in or back on needs what the checks read. Turning one off, moving, renaming or
+/// weighting an account is already recorded when the settings are, and the next check, which
+/// the daemon runs on its own at once, tells the rest: the probes can take half a minute, and the
+/// screen that asked would wait all that time for nothing.
+fn reads_a_sign_in(change: &AccountChange) -> bool {
+    matches!(change, AccountChange::Enable { .. } | AccountChange::Add { .. } | AccountChange::Connect)
 }
 
 /// Connects `provider` with the session the user signed in to on this Mac with the provider's own

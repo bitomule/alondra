@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@build_bazel_rules_apple//apple:ios.bzl", "ios_application", "ios_unit_test")
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
@@ -100,7 +101,9 @@ DETAIL_SUITES = [
 TRIAGE_SUITE = "TriageSnapshotTests"
 
 # The suites take about 200 seconds in one simulator, so three targets run them side by side, each
-# on its own simulator slot. The last one skips what the others run: a new suite always runs.
+# on its own simulator slot. The screen one skips what the others run: a new suite always runs.
+# `spec_tests` is the file whose spec marks the target proves: Probata finds a test through the
+# sources of its own rule, and these live in the library.
 [
     ios_unit_test(
         name = name,
@@ -112,10 +115,12 @@ TRIAGE_SUITE = "TriageSnapshotTests"
             "Fixtures/triage-native-button-label.png",
             "//apple:iOS/Resources/Localizable.xcstrings",
             "//apple/Testing/Samples:all",
+            "//fixtures/views:card_catalog",
             "//fixtures/views:all",
             "//fixtures/views:cards",
             "//fixtures/views:metrics",
             "//fixtures/views:newer_daemon",
+            "Tests/" + spec_tests,
         ],
         # A test action has no PATH, so the runner finds the pinned simpool through SIMPOOL_BIN.
         env = SIMPOOL_TEST_ENV | {
@@ -125,15 +130,16 @@ TRIAGE_SUITE = "TriageSnapshotTests"
         },
         minimum_os_version = "26.0",
         runner = ":iphone_17_pro_runner",
+        tags = ["probata-data-tests"],
         test_filter = test_filter,
         test_host = ":SnapshotTestHost",
         deps = [":AlondraSnapshotTestsLib"],
     )
-    for name, test_filter in {
-        "AlondraDetailSnapshotTests": ",".join(DETAIL_SUITES),
-        "AlondraScreenSnapshotTests": ",".join(["-" + suite for suite in DETAIL_SUITES + [TRIAGE_SUITE]]),
-        "AlondraTriageSnapshotTests": TRIAGE_SUITE,
-    }.items()
+    for name, test_filter, spec_tests in [
+        ("AlondraDetailSnapshotTests", ",".join(DETAIL_SUITES), "CardDetailSnapshotTests.swift"),
+        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [TRIAGE_SUITE]]), "TasksSnapshotTests.swift"),
+        ("AlondraTriageSnapshotTests", TRIAGE_SUITE, "TriageSnapshotTests.swift"),
+    ]
 ]
 
 test_suite(
@@ -144,13 +150,6 @@ test_suite(
         ":AlondraTriageSnapshotTests",
     ],
     visibility = ["//visibility:public"],
-)
-
-# What the component delivery-card owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "delivery_card_files",
-    srcs = ["Tests/SpecSheetSnapshotTests.swift"] + glob(["Tests/__Snapshots__/SpecSheetSnapshotTests/**"]),
-    visibility = ["//:__pkg__"],
 )
 
 repo_tree()

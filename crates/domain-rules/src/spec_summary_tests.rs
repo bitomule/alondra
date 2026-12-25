@@ -2,7 +2,6 @@
 //! and how the cards of a change, a decision and a failed validation read.
 use super::lifecycle_tests::{exec, must, node};
 use super::spec_tests::{amendment_of, decision_proposal, drafted_with, ready_to_draft, running, specs_of};
-use super::*;
 use crate::spec_card::{SpecCard, APPROVE, REJECT};
 use crate::spec_summary::SpecSummary;
 use alondra_core::text::Lang;

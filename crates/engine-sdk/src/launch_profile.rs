@@ -33,13 +33,12 @@ pub(crate) fn configuration(domain: &dyn Runtime, backend: &SdkBackend, binding:
         native_environment.insert("ALONDRA_PROVIDER".into(), provider.as_str().into());
         if backend.installed_native && let (Some(alondra_home), Some(user_home)) = (backend.state_root.parent(), backend.native_environment.get("HOME")) {
             let daemon = |name: &str| std::env::var(name).ok();
-            native_environment.extend(node_environment::granted(alondra_home, std::path::Path::new(user_home), std::path::Path::new(directory), provider, &daemon));
+            node_environment::add_granted(&mut native_environment, alondra_home, std::path::Path::new(user_home), std::path::Path::new(directory), provider, &daemon);
         }
     }
-    if binding.driver() == "codex-app-server" {
-        if let Some(plugin) = worker.as_ref().and_then(|profile| profile.plugins.first()) {
-            native_environment.insert("ALONDRA_NODE_PLUGIN".into(), plugin.display().to_string());
-        }
+    if binding.driver() == "codex-app-server"
+        && let Some(plugin) = worker.as_ref().and_then(|profile| profile.plugins.first()) {
+        native_environment.insert("ALONDRA_NODE_PLUGIN".into(), plugin.display().to_string());
     }
     let mut worker = worker;
     if Provider::from_driver(binding.driver()) == Some(Provider::Antigravity) && let Some(profile) = worker.as_mut() {
@@ -52,6 +51,7 @@ pub(crate) fn configuration(domain: &dyn Runtime, backend: &SdkBackend, binding:
         host_environment: backend.host_environment.clone(),
         native_executable: backend.native.clone(),
         native_directory: directory.into(),
+        earlier_directories: vec![],
         native_environment,
         profile_id: "alondra".into(),
         account_id: binding.credential().into(),
@@ -141,10 +141,9 @@ fn antigravity_account(home: &std::path::Path, account: &alondra_core::accounts:
 /// rule cannot spell literally gets no rule, and edits there ask as before.
 pub(crate) fn own_worktree_edits(worktree: &std::path::Path) -> Vec<String> {
     let mut paths = vec![worktree.to_path_buf()];
-    if let Ok(real) = worktree.canonicalize() {
-        if real != worktree {
-            paths.push(real);
-        }
+    if let Ok(real) = worktree.canonicalize()
+        && real != worktree {
+        paths.push(real);
     }
     paths
         .iter()
@@ -155,8 +154,8 @@ pub(crate) fn own_worktree_edits(worktree: &std::path::Path) -> Vec<String> {
 }
 
 /// How the task's Claude reaches Alondra through the node plugin's MCP server: as its node, with
-/// the capability issued to it, by the daemon's own address. The plugin's hooks stay inert: the
-/// host reports what Claude does. Outside a terminal Claude Code offers no task list unless
+/// the capability issued to it, by the daemon's own address. The plugin's only hooks make and remove
+/// the worktrees Claude Code asks for, with that same capability. Outside a terminal Claude Code offers no task list unless
 /// `CLAUDE_CODE_ENABLE_TODO_TOOLS` asks for it; with it the node plans in steps, as it did as a
 /// `claude --bg` session, and the task's detail shows them.
 ///

@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "ve34f170a89380d3c",
+  "version": "vddd8081457d4805b",
   "cursor": "cursor-1",
-  "title": "“Publish the r…” stopped: its work folder was deleted and could not be recreated",
+  "title": "Its work folder was deleted and could not be recreated",
   "status": {
-    "version": "v06ba2f0ffd2d446d",
+    "version": "v1baf4185ab201621",
     "summary": "1 question · 1 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],
@@ -78,10 +73,9 @@
           "type": "card",
           "id": "host-lost-t-9",
           "kind": "problem",
-          "need": "Resolve the problem",
-          "title_is_separate": true,
-          "why": "Git could not make the task's work folder again; the details say what it said.",
-          "meta": "Alondra",
+          "need": "Its work folder was deleted and could not be recreated",
+          "why": "Without it the task cannot go on. The technical detail holds what Git answered.",
+          "meta": "Publish the release",
           "content_row": {
             "kind": "diagnosis",
             "icon": "warning",
@@ -115,8 +109,14 @@
             "text": "Problem",
             "tone": "critical"
           },
-          "title": "“Publish the r…” stopped: its work folder was deleted and could not be recreated",
-          "subtitle": "Git could not make the task's work folder again; the details say what it said.",
+          "title": "Its work folder was deleted and could not be recreated",
+          "subtitle": "Without it the task cannot go on. The technical detail holds what Git answered.",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -143,6 +143,7 @@
               "style": "primary",
               "role": "advance",
               "option_id": "cancel_task",
+              "description": "The task ends and its execution is closed",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -163,7 +164,7 @@
       "items": [
         {
           "type": "markdown",
-          "text": "Fatal: invalid reference: worktree-publish-release",
+          "text": "## Technical detail\n\nFatal: invalid reference: worktree-publish-release",
           "truncated": false,
           "commentable": false
         },
@@ -172,26 +173,6 @@
           "text": "Cancel the task\n\nThe task ends and its execution is closed",
           "truncated": false,
           "commentable": false
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Context",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Task",
-              "value": "Publish the release",
-              "link": {
-                "kind": "view",
-                "key": "task:t"
-              }
-            }
-          ]
         }
       ]
     }

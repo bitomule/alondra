@@ -44,10 +44,11 @@ pub fn stage_input(role: ExecutionRole) -> String {
 }
 
 /// What the agent of a task without stages is told when it starts in a project with specs: it
-/// may change specs, and the user approves them on its plan before it validates its work itself.
+/// may change specs, and the user approves them on its plan before it validates its work itself,
+/// as it validates whatever its change leaves not validated.
 pub const SPECS_WITHOUT_STAGES: &str = "## Specs in this project
 
-This project keeps specs (its alondra.toml turns them on), and this task goes without stages: you plan, build and check it yourself. A spec, boundary or decision changes only with the user's approval: write the files, send them with propose_specs and present a plan through plan mode; approving the plan approves those exact files, and you go on in this same task. Without that approval a delivery that changes them is refused with specs_differ. Once specs are approved, validate your work against them yourself before delivering: commit, call ready_for_validation, run and judge what it lists and record the results of each spec or suite together in one call of record_validation with `results`, commit only the ledger and deliver. A change the approved specs need goes through request_spec_change.";
+This project keeps specs (its alondra.toml turns them on), and this task goes without stages: you plan, build and check it yourself. A spec, boundary or decision changes only with the user's approval: send the files with propose_specs and present a plan through plan mode; approving the plan approves those exact files, Alondra writes them into your worktree for you to commit, and you go on in this same task. Without that approval a delivery that changes them is refused with specs_differ. Once specs are approved, validate your work against them yourself before delivering: commit, call ready_for_validation, run and judge what it lists and record the results of each spec or suite together in one call of record_validation with `results`, commit the ledger if this project keeps it in the branch, and deliver. The same goes, approved specs or not, for what your change leaves not validated elsewhere in the repository (a judgment or a test that reads a file you changed): when alondra spec validate lists anything on your commit, validate it that way before your first delivery. A change the approved specs need goes through request_spec_change.";
 
 /// The input an agent of a task starts from, for a task that has no stages: its mission, and when
 /// it is the task's first agent in a project whose alondra.toml (`settings`, its bytes) turns
@@ -73,6 +74,7 @@ pub enum RoleTool {
     ReadyForValidation,
     RecordValidation,
     EndValidation,
+    TaskContext,
 }
 
 impl RoleTool {
@@ -91,6 +93,7 @@ impl RoleTool {
             Self::ReadyForValidation => "ready_for_validation",
             Self::RecordValidation => "record_validation",
             Self::EndValidation => "end_validation",
+            Self::TaskContext => "task_context",
         }
     }
 }
@@ -98,17 +101,19 @@ impl RoleTool {
 impl ExecutionRole {
     /// Whether an execution of this role may use `tool`. The author plans, writes the specs and
     /// their changes, and never delivers code; the implementer builds and delivers, and asks for a
-    /// change of spec instead of writing one; the validator checks and delivers, never plans.
+    /// change of spec instead of writing one; the validator checks and delivers, never plans, and
+    /// never reads what the others said.
     pub fn allows(self, tool: RoleTool) -> bool {
         match (self, tool) {
-            (Self::Author, RoleTool::RequestPlanMode | RoleTool::Plan | RoleTool::ProposeSpecs | RoleTool::ProposeAmendment | RoleTool::ProposeDecision) => true,
+            (Self::Author, RoleTool::RequestPlanMode | RoleTool::Plan | RoleTool::ProposeSpecs | RoleTool::ProposeAmendment | RoleTool::ProposeDecision
+                | RoleTool::TaskContext) => true,
             (Self::Author, _) => false,
             (Self::Implementer, RoleTool::RecordVerdict | RoleTool::ProposeSpecs | RoleTool::ProposeAmendment | RoleTool::ProposeDecision
                 | RoleTool::RecordValidation | RoleTool::EndValidation) => false,
             (Self::Implementer, _) => true,
             (Self::Validator, RoleTool::RequestPlanMode | RoleTool::Plan | RoleTool::RegisterPr | RoleTool::RecordVerdict
                 | RoleTool::ProposeSpecs | RoleTool::ProposeAmendment | RoleTool::ProposeDecision | RoleTool::RequestSpecChange
-                | RoleTool::ReadyForValidation) => false,
+                | RoleTool::ReadyForValidation | RoleTool::TaskContext) => false,
             (Self::Validator, _) => true,
         }
     }
@@ -118,7 +123,7 @@ impl ExecutionRole {
         let instead = match self {
             Self::Author => "You are the author of this task: you plan it and write its specs, and once the user approves the plan a new agent implements it. Present the plan through plan mode, or ask the user; never register or deliver a pull request.",
             Self::Implementer => "You are the implementer of this task: build the approved plan and deliver it, or say it is ready with ready_for_validation when its specs need validating. Never write a spec or a decision: ask for the change with request_spec_change. Only the validator records validations.",
-            Self::Validator => "You are the validator of this task: run its checks, record the results of each spec or suite together in one call of record_validation with `results`, and deliver their result, or send the work back with end_validation. Never plan, write a spec, change its code or tests, or open a pull request.",
+            Self::Validator => "You are the validator of this task: run its checks, record the results of each spec or suite together in one call of record_validation with `results`, and deliver their result, or send the work back with end_validation. Judge from the commit and the approved specs alone. Never plan, write a spec, change its code or tests, or open a pull request.",
         };
         format!("{} is not available to the {} of a task. {instead}", tool.name(), self.as_str())
     }
@@ -224,6 +229,9 @@ pub struct TaskRun {
     pub account: Option<AccountId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<TaskModel>,
+    /// The exact id its node last reported running on; none until it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported: Option<String>,
 }
 
 /// The most executions a task keeps for its detail; the oldest go first.

@@ -22,4 +22,5 @@ Feature: The implementer is told when to stop trying and ask
   Scenario: The packet says to pass the suites before asking for validation
     Given a task in stages whose validator ended round 1 as failed
     When the task hands over to its implementer
-    Then the packet says to run "alondra spec run" for every component the work changed and "alondra spec run legacy" last, on the final commit, and to commit the entries before "ready_for_validation"
+    Then the packet says to run "alondra spec run" without a component on the final commit, and to commit the entries before "ready_for_validation"
+    And no line of it tells the implementer to run "alondra spec run legacy" or a list of components one by one

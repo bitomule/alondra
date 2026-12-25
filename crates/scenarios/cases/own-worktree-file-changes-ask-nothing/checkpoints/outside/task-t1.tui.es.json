@@ -113,6 +113,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Nodo · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "action",
             "kind": "command",
@@ -146,7 +152,7 @@
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
-          "need": "Autoriza esta acción",
+          "need": "⚠️ destructivo · Bash: rm shared/secret",
           "state": {
             "text": "Bloquea a Clean up and resolve the merge",
             "tone": "warning"
@@ -159,7 +165,6 @@
             }
           ],
           "title": "⚠️ destructivo · Bash: rm shared/secret",
-          "title_is_separate": true,
           "type": "card"
         }
       ],
@@ -351,6 +356,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -381,17 +387,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

@@ -19,6 +19,13 @@ time is unknown, the task waits for the next usage reading. The account is held 
 every group ran out. Accounts billed per use (`api_key`, `cloud_project`) are never held for quota.
 The decision is made on a typed signal, never on the text of the turn.
 
+The user decided on 2026-12-21 which signal: a turn `agy` ends `end_turn`
+without any usage of the model, and, in the steps that turn added to the session's log on disk
+(`conversations/<session id>.db`), Google's error `google.rpc.ErrorInfo` with the reason
+`QUOTA_EXHAUSTED` and its `quotaResetTimeStamp`. A Gemini Enterprise account has no usage reading
+(`agy` has no quota summary for it) and one pool for every model, so it is held as a whole until that
+reset. A turn without usage whose log names no used-up quota is tried again 30 minutes later.
+
 ## Consequences
 
 Usage is read while nodes on the account run, not only in the daily check. The task's waiting state
@@ -26,5 +33,5 @@ says which group it waits for and when it resets.
 
 ## Confirmation
 
-Not built yet. The change that builds it adds its scenarios to `antigravity.usage`: a used-up quota
-holds its group until its reset, and one spent group never holds the account.
+`antigravity.quota`, `antigravity.conformance/usage-limit-reset-is-a-divergence`. Holding one group
+while the others keep working, for a Google-signed-in account with a usage reading, is not built yet.

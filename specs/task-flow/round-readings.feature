@@ -2,16 +2,16 @@
 @decision:node-calls/a-validation-call-is-answered-within-the-wait
 Feature: A round reads each of its commits once
   Every validation recorded in a round needs the fingerprint of its subject on the round's commit,
-  and what the spec engine lists there against the branch's base. Alondra still computes both from
+  and what the spec engine lists there. Alondra still computes both from
   git's objects of those commits, never from what the agent sends. But a commit never changes, so
   Alondra reads each one once and reuses that reading for every call that needs it, instead of
   reading two whole commits for each judgment. It keeps the readings of the last 8 commits it read.
 
   @id:one-reading-per-round @unit
-  Scenario: A round of five records reads its commit and its base once
+  Scenario: A round of five records reads each of its commits once
     Given commit "c2" of a task whose branch leaves its base at "c0"
     When the agent calls ready_for_validation on "c2" and then records 5 validations of the round it opened
-    Then git read the files of "c2" once and those of "c0" once
+    Then git read the files of "c2" once and those of "c0" at most once
     And each record holds the fingerprint the spec engine computes for its subject on "c2"
 
   @id:simultaneous-calls-share-a-reading @unit

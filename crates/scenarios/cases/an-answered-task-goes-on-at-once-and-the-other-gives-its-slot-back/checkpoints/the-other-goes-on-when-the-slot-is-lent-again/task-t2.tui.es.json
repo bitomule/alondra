@@ -80,11 +80,11 @@
         {
           "depth": 0,
           "icon": "history",
-          "id": "2026-11-15T09:02:43.000+00:00",
+          "id": "2026-11-15T09:03:46.000+00:00",
           "struck": false,
           "title": "Trabajando",
           "trailing": {
-            "at": "2026-11-15T09:02:43.000+00:00",
+            "at": "2026-11-15T09:03:46.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -110,7 +110,7 @@
           "struck": false,
           "title": "Último mensaje",
           "trailing": {
-            "at": "2026-11-15T09:02:43.000+00:00",
+            "at": "2026-11-15T09:03:46.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -305,6 +305,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -316,17 +317,17 @@
     }
   },
   "status": {
-    "badge": 1,
+    "badge": 2,
     "counts": [
       {
         "id": "inbox",
         "label": "Bandeja",
-        "value": 1
+        "value": 2
       },
       {
         "id": "tasks",
         "label": "Tareas",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -335,17 +336,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
-        "value": 1
+        "label": "en bandeja",
+        "value": 2
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],
@@ -397,10 +393,10 @@
       "text": "inactivo",
       "tone": "neutral"
     },
-    "summary": "1 pregunta · 1 tarea trabajando",
+    "summary": "2 preguntas · 1 tarea trabajando",
     "summary_parts": [
       {
-        "count": 1,
+        "count": 2,
         "id": "questions",
         "one": "{count} pregunta",
         "other": "{count} preguntas"

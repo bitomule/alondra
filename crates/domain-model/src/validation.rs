@@ -292,6 +292,10 @@ pub struct ValidationRound {
     /// A validator already ended before finishing it once: the next end is the stuck task's path.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retried: bool,
+    /// The second validator could not run it either, and the work went back to an implementer
+    /// instead of to the user: the task does that once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub returned: bool,
 }
 
 impl ValidationRound {
@@ -427,6 +431,9 @@ pub struct DeliveredValidation {
     pub ignored: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<DeliveredSection>,
+    /// What Probata read of the delivered commit, with the state of each scenario.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata: Option<Box<crate::ProbataMap>>,
 }
 
 /// Everything a task knows of its validation.

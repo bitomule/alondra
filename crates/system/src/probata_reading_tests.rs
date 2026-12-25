@@ -25,29 +25,29 @@ case "$request" in
 esac
 "#;
 
-fn git(dir: &Path, args: &[&str]) -> String {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let output = Command::new("git").current_dir(dir).args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "maintenance.auto=false"]).args(args)
         .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").output().expect("git runs");
     assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
-fn write(root: &Path, path: &str, text: &str) {
+pub(crate) fn write(root: &Path, path: &str, text: &str) {
     let file = root.join(path);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
 }
 
-fn commit(root: &Path, message: &str) -> String {
+pub(crate) fn commit(root: &Path, message: &str) -> String {
     git(root, &["add", "-A"]);
     git(root, &["commit", "-q", "-m", message]);
     git(root, &["rev-parse", "HEAD"])
 }
 
 /// A repository with an `origin` and, on its branch `work`, the worktree of a task.
-struct Project {
-    dir: Directory,
-    root: PathBuf,
+pub(crate) struct Project {
+    pub(crate) dir: Directory,
+    pub(crate) root: PathBuf,
     base: String,
 }
 
@@ -56,7 +56,7 @@ impl Project {
         Self::with_runner(RUNNER)
     }
 
-    fn with_runner(runner: &str) -> Self {
+    pub(crate) fn with_runner(runner: &str) -> Self {
         use std::os::unix::fs::PermissionsExt;
         let dir = Directory::new();
         std::fs::create_dir_all(dir.join("home")).unwrap();
@@ -78,7 +78,7 @@ impl Project {
         Self { dir, root, base }
     }
 
-    fn head(&self) -> String {
+    pub(crate) fn head(&self) -> String {
         git(&self.root, &["rev-parse", "HEAD"])
     }
 
@@ -104,7 +104,7 @@ fn found(reading: &ProbataReading) -> ProbataCheck {
 }
 
 /// Records `verdict` for the check of the fixture in the clone at `root`, at its fingerprint there.
-fn record(root: &Path, verdict: &str) {
+pub(crate) fn record(root: &Path, verdict: &str) {
     let workspace = probata::read(&Source::Folder, &[root.join("specs")], root).unwrap();
     let check = workspace.checks(root).unwrap().into_iter().find(|check| named(check) == CHECK).unwrap();
     let address = ledger::address(root, ENTRY);
@@ -197,53 +197,6 @@ fn reads_in_a_process_of_its_own() {
     std::process::exit(READ_IN_A_CHILD);
 }
 
-// spec: spec-reading/probata-commits/what-the-branch-changed [unit]
-#[test]
-fn a_check_is_of_the_branch_when_it_rests_on_something_the_branch_changed() {
-    type Change = fn(&Path);
-    let cases: [(&str, Change, bool); 5] = [
-        ("its test", |root| write(root, "tests/refund_test.rs", &format!("{TEST_MARK}fn more() {{}}\n")), true),
-        ("its rule", |root| write(root, "specs/billing/billing.feature", &BILLING.replace("receives 10 EUR", "receives the 10 EUR")), true),
-        ("its runner", |root| write(root, "specs/probata.toml", &format!("{METHODS}timeout = \"10min\"\n")), true),
-        ("another rule of its feature", |root| write(root, "specs/billing/billing.feature", &format!("{BILLING}{REFUND_TWICE}")), false),
-        ("a file no check reads", |root| write(root, "README.md", "Refunds and more\n"), false),
-    ];
-    for (what, change, counts) in cases {
-        let project = Project::new();
-        record(&project.root, "met");
-        assert!(!project.check().of_branch, "the branch has changed nothing yet");
-        change(&project.root);
-        commit(&project.root, "Change");
-        record(&project.root, "met");
-        let check = project.check();
-        assert_eq!((check.state, check.of_branch), (ProbataState::Valid, counts), "{what}");
-    }
-}
-
-#[test]
-fn a_check_is_of_the_branch_when_the_branch_took_away_something_it_rested_on() {
-    for (path, text) in [("tests/whole_refund_test.rs", TEST_MARK), ("src/rest.rs", CODE_MARK), ("state/limits.txt", "30\n")] {
-        let mut project = Project::new();
-        write(&project.root, path, text);
-        project.base = commit(&project.root, "One more file");
-        std::fs::remove_file(project.root.join(path)).unwrap();
-        commit(&project.root, "Remove it");
-        record(&project.root, "met");
-        let check = project.check();
-        assert_eq!((check.state, check.of_branch), (ProbataState::Valid, true), "{path}");
-    }
-}
-
-#[test]
-fn every_check_is_of_a_branch_whose_base_probata_does_not_read() {
-    let mut project = Project::new();
-    write(&project.root, "alondra.toml", "format = 2\n\n[specs]\nenabled = true\n");
-    project.base = commit(&project.root, "Alondra reads them");
-    write(&project.root, "alondra.toml", SETTINGS);
-    commit(&project.root, "Probata reads them");
-    assert!(project.check().of_branch);
-}
-
 #[test]
 fn a_changed_file_is_uncovered_when_the_project_says_nothing_of_it() {
     let project = Project::new();
@@ -255,6 +208,28 @@ fn a_changed_file_is_uncovered_when_the_project_says_nothing_of_it() {
     let reading = project.read();
     assert_eq!(reading.problems, []);
     assert_eq!(reading.uncovered, ["tools/report.py"]);
+}
+
+// spec: spec-cli/changed-files/same-answer-as-the-delivery [unit]
+#[test]
+fn the_command_ci_runs_and_the_delivery_name_the_same_files() {
+    let mut project = Project::new();
+    write(&project.root, "tools/old.py", "print('old')\n");
+    project.base = commit(&project.root, "A file no spec covers");
+    for (path, text) in [("tools/old.py", "print('older')\n"), ("tools/report.py", "print()\n"), ("src/tax.rs", CODE_MARK), ("Cargo.lock", "version = 4\n"), ("state/limits.txt", "30\n")] {
+        write(&project.root, path, text);
+    }
+    commit(&project.root, "Changes with and without a spec");
+
+    let mut out = vec![];
+    let command = ["alondra-spec", "validate", "--json", "--base", &project.base].map(std::ffi::OsString::from);
+    let code = alondra_spec_cli::standalone_in(command, &project.root, vec![], &mut out).unwrap();
+    ledger::store::close(&project.root);
+    let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let named: Vec<&str> = report["items"].as_array().unwrap().iter().filter(|item| item["kind"] == "file").map(|item| item["subject"].as_str().unwrap()).collect();
+
+    assert_eq!((code, named), (1, vec!["tools/old.py", "tools/report.py"]));
+    assert_eq!(project.read().uncovered, ["tools/old.py", "tools/report.py"]);
 }
 
 // spec: spec-reading/probata-commits/says-what-origin-lacks [unit]
@@ -380,6 +355,33 @@ fn a_proposal_is_read_over_the_commit_and_nothing_is_written() {
     assert_eq!(propose(&[("specs/returns/returns.feature", returns), depends]), []);
     assert_eq!(propose(&[("specs/returns/returns.feature", returns), ("specs/returns/returns.toml", "depends = ['shipping']\n")]).iter().map(|problem| problem.path.as_str()).collect::<Vec<_>>(), ["specs/returns/returns.toml"]);
     assert_eq!(propose(&[("specs/notes.txt", "notes")]).iter().map(|problem| problem.path.as_str()).collect::<Vec<_>>(), ["specs/notes.txt"]);
+    let drawn = returns.replace("  Scenario: Return a parcel\n", "  Scenario: Return a parcel\n    Assets: specs/returns/flow.mmd\n\n");
+    let flow = ("specs/returns/flow.mmd", "flowchart LR\n  Parcel --> Refund\n");
+    assert_eq!(propose(&[("specs/returns/returns.feature", &drawn), depends, flow]), [], "a diagram a scenario cites is part of the proposal");
+    assert_eq!(tree(&project.dir), files);
+}
+
+// spec: spec-summaries/spec-view/marked-views [unit]
+// spec: spec-summaries/spec-view/problems [unit]
+#[test]
+fn the_views_of_a_draft_come_marked_against_the_commit_and_name_its_errors() {
+    let project = Project::new();
+    let rev = project.head();
+    let views_of = |text: &str| views(&project.root, &rev, &[("specs/billing/billing.feature".to_owned(), Some(text.to_owned()))], Some("billing")).unwrap();
+    let files = tree(&project.dir);
+
+    let answer = views_of(&BILLING.replace("receives 10 EUR", "receives 9 EUR"));
+    assert_eq!(answer["problems"], serde_json::json!([]), "{answer}");
+    let refund = answer["views"].as_array().unwrap().iter()
+        .find(|view| view["ref"].as_str().is_some_and(|reference| reference.ends_with("refund-what-is-left")))
+        .unwrap_or_else(|| panic!("{answer}"));
+    assert_eq!(refund["change"], "changed", "{refund}");
+    assert!(refund["was"].to_string().contains("receives 10 EUR"), "{refund}");
+    assert!(!answer.to_string().contains(&project.root.display().to_string()), "files are named from the worktree: {answer}");
+
+    let broken = views_of(&BILLING.replace("    Then the customer receives 10 EUR\n", ""));
+    assert_eq!(broken["views"], serde_json::json!([]), "{broken}");
+    assert!(broken["problems"].as_array().unwrap().iter().any(|problem| problem["file"] == "specs/billing/billing.feature" && problem["line"].as_u64() > Some(0)), "{broken}");
     assert_eq!(tree(&project.dir), files);
 }
 
@@ -389,10 +391,10 @@ fn an_updated_branch_gives_back_the_checks_the_base_reopened() {
     let project = Project::new();
     project.run();
     let expired = || crate::branch_refresh::GitBranchRefresher.expired(&project.root, &project.head()).unwrap();
-    assert_eq!(expired(), Vec::<String>::new());
+    assert_eq!(expired(), Default::default());
     write(&project.root, "src/refund.rs", &format!("{CODE_MARK}fn rates() {{}}\n"));
     commit(&project.root, "What the base changed");
-    assert_eq!(expired(), [CHECK]);
+    assert_eq!(expired().tests, [CHECK]);
 }
 
 fn computed_for(root: &Path) -> usize {
@@ -512,16 +514,52 @@ fn a_ledger_the_clone_already_holds_is_not_fetched_again() {
 }
 
 #[test]
-fn the_base_is_listed_only_when_the_branch_changes_what_its_specs_say() {
-    for (path, text, listings) in [
-        ("tests/refund_test.rs", format!("{TEST_MARK}fn more() {{}}\n"), 1),
-        ("specs/billing/billing.feature", format!("{BILLING}{REFUND_TWICE}"), 2),
+fn a_reading_lists_the_checks_of_its_commit_and_never_those_of_its_base() {
+    for (path, text) in [
+        ("tests/refund_test.rs", format!("{TEST_MARK}fn more() {{}}\n")),
+        ("specs/billing/billing.feature", format!("{BILLING}{REFUND_TWICE}")),
     ] {
         let project = Project::new();
         write(&project.root, path, &text);
         commit(&project.root, "Change");
         project.read();
         let listed = LISTED.lock().unwrap().iter().filter(|listed| **listed == project.root).count();
-        assert_eq!(listed, listings, "{path}");
+        assert_eq!(listed, 1, "{path}");
+    }
+}
+
+// spec: merge-queue/queue/component-of-a-changed-file [unit]
+#[test]
+fn the_component_of_a_changed_file_comes_from_what_the_project_says_of_it() {
+    let project = Project::new();
+    let code = |reference: &str| format!("// {}{reference}\nfn code() {{}}\n", "implements: ");
+    for (path, text) in [
+        ("specs/shipping/shipping.feature", "Feature: Shipping\n\n  @unit\n  Scenario: Label carries the address\n    When the label is printed\n    Then it carries the address\n".to_owned()),
+        ("specs/invoices/invoices.feature", "Feature: Invoices\n\n  @unit\n  Scenario: Totals add up\n    When the invoice is totalled\n    Then the lines add up\n".to_owned()),
+        ("src/old.rs", code("billing")),
+    ] {
+        write(&project.root, path, &text);
+    }
+    let base = commit(&project.root, "Three components");
+    let label_test = format!("// {}shipping/label-carries-the-address [unit]\nfn label() {{}}\n", "spec: ");
+    let cases: [(&str, Option<String>, &[&str], bool); 8] = [
+        ("src/tax.rs", Some(code("billing/refund-what-is-left")), &["billing"], false),
+        ("tests/label_test.rs", Some(label_test), &["shipping"], false),
+        ("src/old.rs", None, &["billing"], false),
+        ("specs/invoices/totals.md", Some("Totals\n".into()), &["invoices"], false),
+        ("state/rates.txt", Some("2.0\n".into()), &["billing"], false),
+        ("Cargo.lock", Some("version = 4\n".into()), &[], false),
+        ("specs/probata.toml", Some(format!("{METHODS}\n")), &[], true),
+        ("tools/report.py", Some("print()\n".into()), &[], true),
+    ];
+    for (path, text, components, unplaced) in cases {
+        git(&project.root, &["reset", "-q", "--hard", &base]);
+        match text {
+            Some(text) => write(&project.root, path, &text),
+            None => std::fs::remove_file(project.root.join(path)).unwrap(),
+        }
+        let head = commit(&project.root, path);
+        let found = changes(&project.root, &head, &base).expect("the changes are read");
+        assert_eq!((found.changed.iter().map(String::as_str).collect::<Vec<_>>(), found.unplaced), (components.to_vec(), unplaced), "{path}");
     }
 }

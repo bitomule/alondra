@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "vd701e026e07252d9",
+  "version": "v6bf520e68ae48e66",
   "cursor": "cursor-1",
-  "title": "«Publish the release» se paró: Claude no arranca ni en una sesión nueva",
+  "title": "Claude no arranca ni en una sesión nueva",
   "status": {
-    "version": "vf15279786b13f197",
+    "version": "v0f540eae96c07a9f",
     "summary": "1 pregunta · 1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],
@@ -78,10 +73,9 @@
           "type": "card",
           "id": "host-lost-t-9",
           "kind": "problem",
-          "need": "Resuelve el problema",
-          "title_is_separate": true,
-          "why": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Work».",
-          "meta": "Alondra",
+          "need": "Claude no arranca ni en una sesión nueva",
+          "why": "Falló 4 veces seguidas en la cuenta «Work», con todo su contexto, así que la tarea no avanza.",
+          "meta": "Publish the release",
           "content_row": {
             "kind": "diagnosis",
             "icon": "warning",
@@ -115,8 +109,14 @@
             "text": "Problema",
             "tone": "critical"
           },
-          "title": "«Publish the release» se paró: Claude no arranca ni en una sesión nueva",
-          "subtitle": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Work».",
+          "title": "Claude no arranca ni en una sesión nueva",
+          "subtitle": "Falló 4 veces seguidas en la cuenta «Work», con todo su contexto, así que la tarea no avanza.",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -143,6 +143,7 @@
               "style": "primary",
               "role": "advance",
               "option_id": "move_to:claude/personal",
+              "description": "La tarea sigue en esa cuenta sin perder lo hecho",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -159,6 +160,7 @@
               "style": "secondary",
               "role": "neutral",
               "option_id": "cancel_task",
+              "description": "La tarea termina y se cierra su ejecución",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -185,7 +187,7 @@
         },
         {
           "type": "markdown",
-          "text": "Pasar a «Personal»\n\nLa tarea sigue en una sesión nueva en esa cuenta, con todo su contexto",
+          "text": "Pasar a «Personal»\n\nLa tarea sigue en esa cuenta sin perder lo hecho",
           "truncated": false,
           "commentable": false
         },
@@ -194,26 +196,6 @@
           "text": "Cancelar la tarea\n\nLa tarea termina y se cierra su ejecución",
           "truncated": false,
           "commentable": false
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Contexto",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Publish the release",
-              "link": {
-                "kind": "view",
-                "key": "task:t"
-              }
-            }
-          ]
         }
       ]
     }

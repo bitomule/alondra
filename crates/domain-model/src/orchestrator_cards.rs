@@ -99,10 +99,18 @@ impl UnsplitProblem {
         serde_json::from_str(body).ok()
     }
 
+    fn named(title: &str, lang: Lang) -> String {
+        tf!(lang, "“{title}” was not turned into tasks", "«{title}» no se ha convertido en tareas", title = title)
+    }
+
+    /// The card's title for the user, who reads the request under it.
+    pub fn headline(&self, lang: Lang) -> String {
+        t!(lang, "Your request was not turned into tasks", "Tu petición no se ha convertido en tareas").into()
+    }
+
     pub fn text(&self, lang: Lang) -> (String, String) {
-        let title: String = self.title.chars().take(48).collect();
         (
-            tf!(lang, "“{title}” was not turned into tasks", "«{title}» no se ha convertido en tareas", title = title),
+            Self::named(&self.title.chars().take(48).collect::<String>(), lang),
             t!(lang,
                 "Alondra worked on it twice and ended with no task, no answer and no question for you.",
                 "Alondra la procesó dos veces y no salió ninguna tarea, ni una respuesta, ni una pregunta para ti.").into(),
@@ -127,11 +135,19 @@ impl UnansweredProblem {
         serde_json::from_str(body).ok()
     }
 
+    fn named(title: &str, lang: Lang) -> String {
+        tf!(lang, "“{title}” still has no answer", "«{title}» sigue sin respuesta", title = title)
+    }
+
+    /// The card's title for the user, who reads the task under it.
+    pub fn headline(&self, lang: Lang) -> String {
+        t!(lang, "A question still has no answer", "Una pregunta sigue sin respuesta").into()
+    }
+
     pub fn text(&self, lang: Lang) -> (String, String) {
-        let title: String = self.task_title.chars().take(48).collect();
         let question: String = self.question.chars().take(QUESTION_SHOWN).collect();
         (
-            tf!(lang, "“{title}” still has no answer", "«{title}» sigue sin respuesta", title = title),
+            Self::named(&self.task_title.chars().take(48).collect::<String>(), lang),
             tf!(lang,
                 "Alondra handed its question over twice and got no answer. It asked: {question}",
                 "Alondra pasó su pregunta dos veces y no hubo respuesta. Preguntó: {question}",
@@ -143,8 +159,16 @@ impl UnansweredProblem {
 /// The tasks that start after one the user decided on, still held because the orchestrator was
 /// handed the decision twice and reviewed none of their plans.
 impl crate::PlanReviewProblem {
+    fn named(title: &str, lang: Lang) -> String {
+        tf!(lang, "Tasks after “{title}” wait for a plan review", "Las tareas tras «{title}» esperan revisión de plan", title = title)
+    }
+
+    /// The card's title for the user, who reads the task under it.
+    pub fn headline(&self, lang: Lang) -> String {
+        t!(lang, "Some plans wait to be reviewed", "Unos planes esperan que se revisen").into()
+    }
+
     pub fn text(&self, lang: Lang) -> (String, String) {
-        let title: String = self.task_title.chars().take(36).collect();
         let named: Vec<String> = self.dependents.iter().take(PLAN_REVIEW_NAMED).map(|title| {
             let title: String = title.chars().take(28).collect();
             match lang {
@@ -158,7 +182,7 @@ impl crate::PlanReviewProblem {
             more => tf!(lang, "{named} and {more} more", "{named} y {more} más", named = named.join(", "), more = more),
         };
         (
-            tf!(lang, "Tasks after “{title}” wait for a plan review", "Las tareas tras «{title}» esperan revisión de plan", title = title),
+            Self::named(&self.task_title.chars().take(36).collect::<String>(), lang),
             tf!(lang,
                 "The orchestrator got your decision twice and has not reviewed whether these plans still hold: {tasks}. They wait until then.",
                 "El orquestador recibió tu decisión dos veces y no ha revisado si estos planes siguen valiendo: {tasks}. Esperan hasta entonces.",

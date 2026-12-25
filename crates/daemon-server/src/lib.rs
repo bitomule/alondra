@@ -1,5 +1,7 @@
+// implements: worktree-volume
 //! The daemon's input adapter: the HTTP routes, the iroh and direct transports, the pushes and the
 //! screens' cache the clients read. `alondrad` assembles it with the engine and the screens.
+// implements: model-catalog
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 pub mod test_support;
@@ -51,6 +53,7 @@ pub mod scoped_reads;
 pub mod service_files;
 pub mod start_guard;
 pub mod updates;
+pub mod model_data;
 pub mod workflow_state;
 #[cfg(test)]
 pub use alondra_engine_ports::disk;
@@ -79,13 +82,12 @@ pub use alondra_daemon_engine::{
     obligation_watch,
     options,
     runtime_api,
-    sdk_handover,
     task_context,
     usage_pause,
     usage_probe,
 };
 #[cfg(test)]
-pub use alondra_engine_sdk::{account_move, auto_launch, bg_handover, domain_schedule_api, domain_schedule_runner, idle_release, provider_transition, sdk_owner, task_closer};
+pub use alondra_engine_sdk::{account_move, auto_launch, domain_schedule_api, domain_schedule_runner, idle_release, provider_transition, sdk_owner, task_closer};
 #[cfg(test)]
 pub use alondra_engine_github::{domain_github, domain_merges, pr_identity, pr_images};
 #[cfg(test)]
@@ -124,6 +126,7 @@ pub mod push_retract;
 pub mod service;
 pub use service::scenario_phone;
 pub mod settings;
+mod subagent_worktrees;
 pub(crate) mod spec_checks;
 pub(crate) mod spec_views;
 #[cfg(test)]

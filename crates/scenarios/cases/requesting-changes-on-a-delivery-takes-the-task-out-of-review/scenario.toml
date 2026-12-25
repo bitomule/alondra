@@ -106,10 +106,16 @@ present = false
 [[step.expect]]
 check = "view_shows"
 screen = "tasks"
-text = "For review"
-present = false
+text = "Working"
 
 [[step.expect]]
 check = "view_shows"
 screen = "tasks"
-text = "Working"
+# The section of delivered work is always listed: no task is in it.
+text = "\"count\": 0,\n      \"id\": \"finished\""
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "For review"
+present = false

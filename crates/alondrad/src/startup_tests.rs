@@ -1,6 +1,5 @@
-use alondra_engine_admission::AdmissionOf as _;
 use super::*;
-use std::{future::Future, sync::{Mutex, atomic::{AtomicBool, Ordering}}, task::{Context as TaskContext, Waker}};
+use std::{future::Future, sync::{atomic::{AtomicBool, Ordering}}, task::{Context as TaskContext, Waker}};
 use tokio::sync::oneshot;
 
 #[tokio::test]
@@ -14,6 +13,27 @@ async fn workers_receive_the_configured_admission_gate() {
     config.fast_timing = true;
     let PreparedWorkers(ready) = prepare_workers(&config, domain.clone(), None).await;
     assert_eq!(ready.admission().snapshot(&*ready, 0).unwrap().limit, admission::UNPACED);
+}
+
+/// The daemon serves while the takeover of its hosts waits to be polled: what it is told by then must
+/// find that it has a host, not that the installation lacks one.
+#[tokio::test]
+async fn the_host_is_announced_before_the_takeover_of_the_hosts_begins() {
+    let home = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&home).unwrap();
+    let domain = Arc::new(crate::engine::open(&home).unwrap());
+    let mut config = Config::defaults();
+    config.home = home.to_path_buf();
+    config.sandbox = true;
+    let backend: sdk_owner::backend::SdkBackend = serde_json::from_value(serde_json::json!({
+        "node": home.join("node"), "node_sha256": "", "host": home.join("host"), "host_sha256": "", "native": home.join("claude"), "native_sha256": "",
+        "host_environment": {}, "native_environment": {}, "state_root": home.join("hosts"), "io_timeout_seconds": 1,
+    })).unwrap();
+    assert!(!sdk_owner::backend::still_starting(&*domain), "a daemon with no host announces none");
+    let recovery = prepare_workers(&config, domain.clone(), Some(backend));
+    assert!(sdk_owner::backend::still_starting(&*domain), "the host is announced before anything polls the takeover");
+    recovery.await;
+    assert!(!sdk_owner::backend::still_starting(&*domain), "the hosts were taken over");
 }
 
 #[tokio::test]
@@ -202,6 +222,8 @@ fn the_daemons_wiring_alone_implements_every_port() {
     assert_eq!(registry.missing(), Vec::<&str>::new(), "a port the daemon's wiring leaves to nothing");
 }
 
+// Shared with other test crates, each of which uses a subset.
+#[allow(dead_code)]
 #[path = "../../engine-sdk/src/engine_assembly.rs"]
 mod engine_assembly;
 

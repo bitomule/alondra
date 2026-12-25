@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! What the owners of the SDK hosts and the launching of tasks ask of the rest of the engine,
 //! through the ports the daemon wires, each bound to the runtime they run in: `SdkEngine`, and what
 //! they share with the gate (`AdmissionEngine`), the orchestrator (`OrchestratorEngine`) and the task
@@ -117,10 +118,6 @@ impl<'a> Engine<'a> {
         self.port.node(self.runtime, session)
     }
 
-    pub fn node_removed(&self, session: &str) {
-        self.port.node_removed(self.runtime, session);
-    }
-
     pub fn close_interrupted_at(&self, session: &str) -> Option<Millis> {
         self.port.close_interrupted_at(self.runtime, session)
     }
@@ -137,10 +134,6 @@ impl<'a> Engine<'a> {
         self.port.end_watch(self.runtime, session);
     }
 
-    pub fn interrupt(&self, session: &str) -> bool {
-        self.admission().interrupt(self.runtime, session)
-    }
-
     pub async fn close_node(&self, sessions: &dyn Sessions, agent: &AgentId, leave_if_not_listed: bool) -> anyhow::Result<CloseOutcome> {
         self.port.close_node(self.runtime, sessions, agent, leave_if_not_listed).await
     }
@@ -149,16 +142,8 @@ impl<'a> Engine<'a> {
         self.port.launched_by_alondra(self.runtime, agent)
     }
 
-    pub fn forget_ended_session(&self, session: &str) -> anyhow::Result<()> {
-        self.port.forget_ended_session(self.runtime, session)
-    }
-
     pub fn user_closed(&self, session: &str) -> anyhow::Result<()> {
         self.port.user_closed(self.runtime, session)
-    }
-
-    pub fn session_ended(&self, agent: &AgentId) -> anyhow::Result<()> {
-        self.port.session_ended(self.runtime, agent)
     }
 
     pub fn node_event(&self, agent: &AgentId, event: NodeEvent) -> Result<bool, String> {
@@ -167,10 +152,6 @@ impl<'a> Engine<'a> {
 
     pub fn tell_node(&self, task: &TaskId, text: &str, command: &str) -> Result<(), String> {
         self.admission().tell_node(self.runtime, task, text, command)
-    }
-
-    pub fn tell_session(&self, session: &str, text: &str, as_user: bool) -> bool {
-        self.admission().tell_session(self.runtime, session, text, as_user)
     }
 
     pub fn feed(&self, provider: Provider, agent: &AgentId, observation: &OrderedObservation) {
@@ -209,6 +190,10 @@ impl<'a> Engine<'a> {
         self.port.last_request(self.runtime, task)
     }
 
+    pub fn reported_window(&self, account: &AccountKey, model: &str) -> Option<u64> {
+        self.port.reported_window(self.runtime, account, model)
+    }
+
     pub async fn worktree_ready(&self, path: &str) -> anyhow::Result<()> {
         self.worktrees().ready(self.runtime, path).await
     }
@@ -231,6 +216,14 @@ impl<'a> Engine<'a> {
 
     pub async fn release_idle_worktrees(&self, task: &TaskId) -> anyhow::Result<(usize, u64)> {
         self.worktrees().release_idle(self.runtime, task).await
+    }
+
+    pub async fn relocate_worktrees(&self, task: &TaskId, root: &alondra_core::options::WorktreesRoot) -> anyhow::Result<usize> {
+        self.worktrees().relocate(self.runtime, task, root).await
+    }
+
+    pub async fn finish_worktree_relocations(&self) -> anyhow::Result<()> {
+        self.worktrees().finish_relocations(self.runtime).await
     }
 
     pub async fn restore_idle_worktrees(&self, task: &TaskId) -> anyhow::Result<Option<String>> {

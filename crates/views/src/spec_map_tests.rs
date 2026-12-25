@@ -28,7 +28,6 @@ const REFERENCE_AFTER: &str = "# Billing\n\n## How refunds work\n<!-- section: b
 
 fn refunds_after() -> String {
     REFUNDS_BEFORE.replace("    Then the customer receives 30 EUR\n", "    Then the customer receives 30 EUR\n    And the sheet says \"Refunded\"\n    And nothing is left to refund\n")
-        .replace("And the sheet", "And the sheet")
 }
 
 pub(super) fn dirs() -> SpecDirs {
@@ -229,7 +228,7 @@ pub(super) fn delivery() -> DomainState {
             spec("billing.refunds", REFUNDS_PATH, &refunds, Some(&refunds), vec![
                 scenario("billing.refunds", "full", "valid", None), scenario("billing.refunds", "refused", "valid", None), scenario("billing.refunds", "third", "valid", None)]),
         ],
-        suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+        suites: vec![], outside: vec![], ignored: 0, sections: vec![], probata: None,
     });
     state
 }
@@ -338,7 +337,7 @@ fn a_task_proposed_before_components_were_kept_says_so() {
         let map = the_map(&with_map(&planned_with((files.clone(), check.clone())), lang, "task_specs:t-1"));
         let billing = node(&map, "component:billing");
         assert!(billing.blocks.iter().any(|block| matches!(block, MapBlock::Notice { text, .. } if text == notice)), "{billing:?}");
-        let names: Vec<&str> = lines(billing, if lang == Lang::En { "Specs" } else { "Specs" }).iter().map(|line| line.text.as_str()).collect();
+        let names: Vec<&str> = lines(billing, "Specs").iter().map(|line| line.text.as_str()).collect();
         assert_eq!(names, ["Partial refunds", "Refunds"]);
     }
 }

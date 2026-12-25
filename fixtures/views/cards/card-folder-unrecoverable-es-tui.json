@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "v24437f0433a43f93",
+  "version": "v0881939c9d0c877a",
   "cursor": "cursor-1",
-  "title": "«Publish the rele…» se paró: su carpeta de trabajo se borró y no se pudo recrear",
+  "title": "Su carpeta de trabajo se borró y no se pudo recrear",
   "status": {
-    "version": "vf15279786b13f197",
+    "version": "v0f540eae96c07a9f",
     "summary": "1 pregunta · 1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],
@@ -78,10 +73,9 @@
           "type": "card",
           "id": "host-lost-t-9",
           "kind": "problem",
-          "need": "Resuelve el problema",
-          "title_is_separate": true,
-          "why": "Git no pudo volver a crear la carpeta de trabajo de la tarea; el detalle dice lo que respondió.",
-          "meta": "Alondra",
+          "need": "Su carpeta de trabajo se borró y no se pudo recrear",
+          "why": "Sin esa carpeta la tarea no puede seguir. El detalle técnico dice lo que respondió Git.",
+          "meta": "Publish the release",
           "content_row": {
             "kind": "diagnosis",
             "icon": "warning",
@@ -115,8 +109,14 @@
             "text": "Problema",
             "tone": "critical"
           },
-          "title": "«Publish the rele…» se paró: su carpeta de trabajo se borró y no se pudo recrear",
-          "subtitle": "Git no pudo volver a crear la carpeta de trabajo de la tarea; el detalle dice lo que respondió.",
+          "title": "Su carpeta de trabajo se borró y no se pudo recrear",
+          "subtitle": "Sin esa carpeta la tarea no puede seguir. El detalle técnico dice lo que respondió Git.",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -143,6 +143,7 @@
               "style": "primary",
               "role": "advance",
               "option_id": "cancel_task",
+              "description": "La tarea termina y se cierra su ejecución",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -163,7 +164,7 @@
       "items": [
         {
           "type": "markdown",
-          "text": "Fatal: invalid reference: worktree-publish-release",
+          "text": "## Detalle técnico\n\nFatal: invalid reference: worktree-publish-release",
           "truncated": false,
           "commentable": false
         },
@@ -172,26 +173,6 @@
           "text": "Cancelar la tarea\n\nLa tarea termina y se cierra su ejecución",
           "truncated": false,
           "commentable": false
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Contexto",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Publish the release",
-              "link": {
-                "kind": "view",
-                "key": "task:t"
-              }
-            }
-          ]
         }
       ]
     }

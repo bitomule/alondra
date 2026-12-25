@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:mcp-sign-in-t-18",
   "client": "ios",
-  "version": "v12224ed7fc5ed80a",
+  "version": "vfbea13eaffd88fc8",
   "cursor": "cursor-1",
   "title": "Sign in to linear: 2 tasks wait for it",
   "status": {
-    "version": "vb5dcc4ed9db3a7eb",
+    "version": "v693c697defaf5209",
     "summary": "1 question · 1 task working",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 2
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],
@@ -72,10 +67,9 @@
           "type": "card",
           "id": "mcp-sign-in-t-18",
           "kind": "problem",
-          "need": "Resolve the problem",
-          "title_is_separate": true,
+          "need": "Sign in to linear: 2 tasks wait for it",
           "why": "Claude cannot use the MCP server linear until you sign in. Connect opens the sign-in; once it is done, every waiting task goes on by itself. Waiting: “Task t” and “Task u”.",
-          "meta": "Alondra",
+          "meta": "Task t",
           "link": {
             "kind": "view",
             "key": "card:mcp-sign-in-t-18"
@@ -87,6 +81,12 @@
           },
           "title": "Sign in to linear: 2 tasks wait for it",
           "subtitle": "Claude cannot use the MCP server linear until you sign in. Connect opens the sign-in; once it is done, every waiting task goes on by itself. Waiting: “Task t” and “Task u”.",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -135,6 +135,7 @@
               "style": "primary",
               "role": "advance",
               "option_id": "go_on_without",
+              "description": "Every task that waits for it goes on without it",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -164,38 +165,6 @@
                 }
               },
               "resolves_card": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "content",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "markdown",
-          "text": "Go on without linear\n\nEvery task that waits for it goes on without it",
-          "truncated": false,
-          "commentable": false
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Context",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Task",
-              "value": "Task t",
-              "link": {
-                "kind": "view",
-                "key": "task:t"
-              }
             }
           ]
         }

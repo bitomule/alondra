@@ -8,7 +8,8 @@ import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
 BUILD = "bazelisk build --config=ci //crates/alondra:alondra-spec"
-VALIDATE = ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate"
+PROSE_GUARD = "python3 tools/tests/test_prose_decisions.py"
+VALIDATE = ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate --base HEAD^1"
 
 
 def workflow_text():
@@ -50,11 +51,12 @@ class WorkflowContract(unittest.TestCase):
         workflow = json.loads(workflow_text())
         self.assertEqual(workflow["on"], {"pull_request": {"branches": ["main"]}, "workflow_dispatch": {}})
 
+    # spec: ci/changed-files/pull-request-compares-with-main [unit]
     # spec: ci/pull-request-check/builds-the-validator-from-the-pull-request [unit]
     def test_the_validator_is_built_from_the_checked_out_tree_and_run_last(self):
         steps = ci_job()["steps"]
         self.assertEqual(steps[0]["uses"].split("@")[0], "actions/checkout")
-        self.assertEqual(steps[0]["with"], {"persist-credentials": False})
+        self.assertEqual(steps[0]["with"], {"fetch-depth": 2, "persist-credentials": False})
         for node in [ci_job(), *steps]:
             self.assertNotIn("if", node)
             self.assertNotIn("continue-on-error", node)
@@ -68,6 +70,9 @@ class WorkflowContract(unittest.TestCase):
         self.assertEqual(steps[-1]["run"], VALIDATE)
         self.assertIn("common --symlink_prefix=.bazel-links/bazel-", (ROOT / ".bazelrc").read_text().splitlines())
         self.assertGreater(len(steps) - 1, builds[0])
+
+    def test_the_prose_decision_guard_runs_because_no_suite_of_the_ledger_covers_the_whole_tree(self):
+        self.assertIn(PROSE_GUARD, [step.get("run") for step in ci_job()["steps"]])
 
     # spec: ci/pull-request-check/pinned-rust [unit]
     def test_the_rust_version_comes_from_the_bazel_configuration_and_not_from_the_workflow(self):
@@ -131,6 +136,55 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn("common:ci --noremote_upload_local_results", ci_flags)
         self.assertIn("common:ci --bes_backend=", ci_flags)
         self.assertFalse(any("--config=" in line or "buildbuddy" in line for line in ci_flags))
+
+
+CLIPPY_FLAGS = "--@rules_rust//rust/settings:clippy_flags="
+CLIPPY_ASPECT = "--aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect"
+CLIPPY_OUTPUTS = "--output_groups=+clippy_checks"
+
+
+class ForbiddenMethods(unittest.TestCase):
+    def setUp(self):
+        self.lines = (ROOT / ".bazelrc").read_text().splitlines()
+
+    def flags(self, command):
+        return [line.split(None, 1)[1] for line in self.lines if line.startswith(command + " ")]
+
+    # spec: ci/forbidden-methods/a-build-runs-clippy [unit]
+    def test_an_ordinary_build_runs_clippy(self):
+        build = self.flags("build")
+        self.assertIn(CLIPPY_ASPECT, build)
+        self.assertIn(CLIPPY_OUTPUTS, build)
+
+    # spec: ci/forbidden-methods/a-test-runs-clippy [unit]
+    def test_a_test_run_keeps_clippy(self):
+        for line in self.lines:
+            if line.startswith(("test ", "test:")):
+                self.assertNotRegex(line, "--(no)?aspects|clippy|--output_groups|--config=clippy")
+
+    # spec: ci/forbidden-methods/only-the-forbidden-methods-are-required [unit]
+    def test_the_required_lint_is_the_forbidden_methods_alone(self):
+        build = self.flags("build")
+        self.assertEqual([flag for flag in build if flag.startswith(CLIPPY_FLAGS)],
+                         [CLIPPY_FLAGS + "-Aclippy::all,-Dclippy::disallowed_methods"])
+        self.assertIn("--@rules_rust//rust/settings:clippy.toml=//:clippy.toml", build)
+
+    # spec: ci/forbidden-methods/clippy-results-are-cached [unit]
+    def test_what_clippy_looked_at_may_come_from_a_cache(self):
+        rules = [rule for flag in self.flags("common") if flag.startswith("--modify_execution_info=")
+                 for rule in flag.split("=", 1)[1].split(",")]
+        self.assertIn("^Clippy$=-no-cache", rules)
+        for flag in self.flags("common") + self.flags("build"):
+            self.assertNotIn("incremental=../", flag)
+            self.assertNotRegex(flag, "clippy.*incremental")
+
+    # spec: ci/forbidden-methods/the-full-lint-stays-informative [unit]
+    def test_the_full_lint_is_required_nowhere(self):
+        full = self.flags("build:clippy")
+        self.assertTrue(any(flag.startswith(CLIPPY_FLAGS + "-Dwarnings,-Dclippy::all,") for flag in full))
+        for command in ("common", "build", "test", "common:ci", "build:ci", "test:ci",
+                        "common:release", "build:release"):
+            self.assertNotIn("--config=clippy", self.flags(command))
 
 
 if __name__ == "__main__":

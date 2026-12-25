@@ -2,8 +2,9 @@
 //! What the Probata library reads of a commit of a task, in words of Alondra's own: the engine
 //! that links the library answers with these, and nothing else of Alondra knows it.
 
-use alondra_domain_model::delivery_validation::{LedgerEntry, SharedLedger};
-use alondra_domain_model::{ValidationItem, ValidationKind, ValidationVerdict};
+use alondra_domain_model::delivery_validation::SharedLedger;
+use alondra_domain_model::{ValidationItem, ValidationKind};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What Probata reads of one commit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -24,19 +25,6 @@ impl ProbataReading {
     /// for, because no test names it or nothing runs it, has no fingerprint.
     pub fn owed(&self) -> Vec<ValidationItem> {
         self.checks.iter().filter(|check| check.owed()).filter_map(ProbataCheck::item).collect()
-    }
-
-    /// The results the ledger holds of the checks of the branch, at the fingerprints of the commit.
-    pub fn ledger(&self) -> Vec<LedgerEntry> {
-        self.checks.iter().filter(|check| check.of_branch && check.fingerprint.is_some()).filter_map(|check| {
-            let verdict = match check.state {
-                ProbataState::Valid => ValidationVerdict::Met,
-                ProbataState::Unmet => ValidationVerdict::Unmet,
-                ProbataState::Pending => return None,
-            };
-            let item = check.item()?;
-            Some(LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict })
-        }).collect()
     }
 
     /// The fingerprint of the check `subject` when a result of `kind` can be recorded for it.
@@ -79,6 +67,16 @@ impl ProbataReading {
     }
 }
 
+/// Which components the files a commit changed belong to.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProbataChanges {
+    pub changed: BTreeSet<String>,
+    /// What each component of the project depends on.
+    pub depends: BTreeMap<String, Vec<String>>,
+    /// Some changed file that nothing places in a component.
+    pub unplaced: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProbataCheck {
     /// `component/rule [method]`, or `component/rule` for the composition of a parent rule.
@@ -93,8 +91,6 @@ pub struct ProbataCheck {
     pub by_person: bool,
     /// The files of the commit a judgment looks at.
     pub evidence: Vec<String>,
-    /// It rests on something the branch changed.
-    pub of_branch: bool,
     /// Whether the ledger of `origin` holds a result at the fingerprint; none without `origin`.
     pub shared: Option<bool>,
 }
@@ -167,6 +163,32 @@ pub struct ProbataRule {
     pub criteria: Option<String>,
     /// The tests that name it, each a path and a line.
     pub tests: Vec<(String, usize)>,
+}
+
+/// Spec files over a commit: each path from the root, with its text or `None` to remove it.
+pub type ProbataOver = Vec<(String, Option<String>)>;
+
+/// What to read to keep a task's Probata map.
+#[derive(Clone, Debug, Default)]
+pub struct ProbataMapAsk {
+    /// The commit whose specs, with `proposed` over them, the map shows.
+    pub head: String,
+    pub proposed: ProbataOver,
+    /// The commit they are compared with, with `base_over` over it.
+    pub base: String,
+    pub base_over: ProbataOver,
+    /// Whether to read the states of `head`, which the worktree then has to be at.
+    pub states: bool,
+}
+
+/// What Probata reads of the components a change touches.
+#[derive(Clone, Debug, Default)]
+pub struct ProbataMapRead {
+    pub views: serde_json::Value,
+    pub graph: Vec<serde_json::Value>,
+    /// Each diagram or mockup the scenarios list, with its bytes when `head` or `proposed` hold it.
+    pub assets: Vec<(String, Option<Vec<u8>>)>,
+    pub files: Vec<alondra_domain_model::ProbataFile>,
 }
 
 /// Why a commit was not read: nothing of it is known.

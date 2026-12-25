@@ -176,7 +176,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "En marcha · espera su turno · 1.º de 1 · 2 de 2 huecos ocupados · Speed up the core build"
+                  "title": "En cola · espera su turno · 1.º de 1 · 2 de 2 huecos ocupados · Speed up the core build"
                 }
               ],
               "depth": 1,
@@ -197,9 +197,9 @@
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:waiting",
+          "id": "block:queued",
           "struck": false,
-          "title": "En espera",
+          "title": "En cola",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -214,13 +214,21 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completadas"
+      "title": "Entregadas"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Canceladas"
     }
   ],
   "service": {
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -251,17 +259,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 1
       }
     ],

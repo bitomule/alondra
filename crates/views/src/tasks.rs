@@ -1,9 +1,11 @@
+// implements: session-recovery/refused-launch
 use super::{
     task_state::{self, Block, StateLabel},
-    BuildError, Confirm, Fact, FactKind, Facts, Icon, Item, Markdown, Notice, RenderContext,
+    task_lists::{Bucket, bucket_of},
+    BuildError, Confirm, Fact, FactKind, Facts, Icon, Item, Markdown, RenderContext,
     Style, Tone, Trailing, View, action_id::Verb, common, text::{t, t as tr, tf},
 };
-use alondra_domain_model::{DomainState, NodeEnd, PullRequest, Request, RequestId, Tally, Task, TaskId, TaskState};
+use alondra_domain_model::{DomainState, NodeEnd, PullRequest, Request, RequestId, Task,TaskId, TaskState};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A task's own screen says its state with the fact that explains it, unless what it does now has its own lines.
@@ -120,64 +122,6 @@ fn tasks_of<'a>(request: &RequestId, context: &RenderContext<'a>) -> Vec<&'a Tas
     context.index.tasks_of_request(request).iter().filter_map(|id| context.domain.tasks.get(id)).collect()
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Bucket {
-    Active,
-    Finished,
-    Cleared,
-}
-
-fn bucket(request: &Request, tasks: &[&Task]) -> Bucket {
-    if tasks.iter().any(|task| !task.state.terminal()) {
-        Bucket::Active
-    } else if request.cleared || (!tasks.is_empty() && tasks.iter().all(|task| task.archived)) {
-        Bucket::Cleared
-    } else if request.closed || !tasks.is_empty() {
-        Bucket::Finished
-    } else {
-        Bucket::Active
-    }
-}
-
-/// Where one task is listed. A task that has not ended is always in the active list, whatever its request
-/// says or whether it still has one: the list is total over open work. Ended tasks go with their whole request
-/// when it is completed, otherwise they fold away at the bottom, and a cleared one is in no list.
-fn task_bucket(task: &Task, request: Option<Bucket>) -> Bucket {
-    if !task.state.terminal() {
-        Bucket::Active
-    } else if task.archived || request == Some(Bucket::Cleared) {
-        Bucket::Cleared
-    } else {
-        Bucket::Finished
-    }
-}
-
-fn bucket_of(task: &Task, buckets: &BTreeMap<&RequestId, Bucket>) -> Bucket {
-    task_bucket(task, buckets.get(&task.request_id).copied())
-}
-
-/// A message to the orchestrator is listed only once it made tasks: until then, and if it never does, it is
-/// in no section. A request answered without tasks is in none either: its card in the inbox holds the answer.
-/// A task whose request is missing still gets one, so its bucket never depends on a lookup that can fail.
-fn request_buckets(domain: &DomainState) -> BTreeMap<&RequestId, Bucket> {
-    let mut tasks: BTreeMap<&RequestId, Vec<&Task>> = BTreeMap::new();
-    for task in domain.tasks.values() {
-        tasks.entry(&task.request_id).or_default().push(task);
-    }
-    let mut buckets: BTreeMap<&RequestId, Bucket> = domain.requests.values()
-        .filter_map(|request| {
-            let own = tasks.get(&request.id).map_or(&[][..], Vec::as_slice);
-            (!own.is_empty() || !(request.message || request.answered())).then(|| (&request.id, bucket(request, own)))
-        })
-        .collect();
-    for (id, own) in &tasks {
-        if !domain.requests.contains_key(*id) {
-            buckets.insert(id, if own.iter().any(|task| !task.state.terminal()) { Bucket::Active } else { Bucket::Finished });
-        }
-    }
-    buckets
-}
-
 const TITLE_LIMIT: usize = 60;
 
 /// What the user wrote, short enough to read as a title: its first sentence, cut at a word.
@@ -197,7 +141,7 @@ pub(super) fn summary(body: &str) -> String {
 
 /// How the Tasks list places Tasks: under the Task they follow in their own Request, or, when that Task belongs
 /// to another Request still in the active list, under it there.
-struct Forest<'a> {
+pub(super) struct Forest<'a> {
     domain: &'a DomainState,
     by_request: BTreeMap<&'a RequestId, Vec<&'a Task>>,
     same_parent: BTreeMap<&'a TaskId, &'a Task>,
@@ -209,7 +153,7 @@ struct Forest<'a> {
 
 impl<'a> Forest<'a> {
     /// The tasks one section lists, each request's tree made only of its tasks in that section.
-    fn new(domain: &'a DomainState, section: Bucket, buckets: &BTreeMap<&'a RequestId, Bucket>) -> Self {
+    pub(super) fn new(domain: &'a DomainState, section: Bucket, buckets: &BTreeMap<&'a RequestId, Bucket>) -> Self {
         let mut by_request: BTreeMap<&RequestId, Vec<&Task>> = BTreeMap::new();
         for task in domain.tasks.values()
             .filter(|task| bucket_of(task, buckets) == section)
@@ -263,7 +207,7 @@ impl<'a> Forest<'a> {
         false
     }
 
-    fn tasks_of(&self, request: &RequestId) -> &[&'a Task] {
+    pub(super) fn tasks_of(&self, request: &RequestId) -> &[&'a Task] {
         self.by_request.get(request).map_or(&[], Vec::as_slice)
     }
 
@@ -390,7 +334,7 @@ pub(super) fn request_state(request: &Request, tasks: &[&Task], context: &Render
     }
 }
 
-fn request_items(request: &Request, forest: &Forest<'_>, context: &RenderContext<'_>) -> Vec<Item> {
+pub(super) fn request_items(request: &Request, forest: &Forest<'_>, context: &RenderContext<'_>) -> Vec<Item> {
     let tasks = forest.tasks_of(&request.id);
     if request.title.is_none() && tasks.len() > 1 {
         return task_tree(tasks, forest, context).into_iter().map(Item::Row).collect();
@@ -493,122 +437,6 @@ fn merge_order<'a>(context: &RenderContext<'a>, task: &'a Task) -> Vec<&'a Task>
     order
 }
 
-/// One entry of the active list: a task alone, or a request with a real title and several tasks under its header.
-enum Entry<'a> {
-    Task(&'a Task),
-    Group(&'a Request, Vec<&'a Task>),
-}
-
-/// The list has one block for every task that waits, whether for room to start or for something else.
-fn listed_block(tally: Tally) -> Tally {
-    match tally {
-        Tally::Queued => Tally::Waiting,
-        other => other,
-    }
-}
-
-/// The active list in three blocks, For you, In progress and Waiting: one row per task, a header only for a
-/// request that is not a message to the orchestrator and has several tasks here. A task that waits on another
-/// is in Waiting, saying what it waits for, and a block counts only tasks: the blocks add up to the Tasks tab.
-fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<'_>) -> (Vec<Item>, u32) {
-    let domain = context.domain;
-    let listed = listed_active(domain, buckets);
-    let shown: BTreeMap<&TaskId, task_state::Presentation> = listed.iter()
-        .map(|task| (&task.id, task_state::present(task, context))).collect();
-    let mut by_request: BTreeMap<&RequestId, Vec<&Task>> = BTreeMap::new();
-    for task in &listed {
-        by_request.entry(&task.request_id).or_default().push(task);
-    }
-    let grouped = |task: &Task| by_request.get(&task.request_id).filter(|tasks| tasks.len() > 1)
-        .and_then(|_| domain.requests.get(&task.request_id))
-        .filter(|request| !request.message && request.title.is_some());
-    let mut entries: Vec<Entry<'_>> = Vec::new();
-    let mut placed = BTreeSet::new();
-    for task in &listed {
-        match grouped(task) {
-            Some(request) if placed.insert(&request.id) => entries.push(Entry::Group(request, by_request[&request.id].clone())),
-            Some(_) => {}
-            None => entries.push(Entry::Task(task)),
-        }
-    }
-    let lead = |entry: &Entry<'_>| -> (Tally, Order) {
-        let tasks = match entry {
-            Entry::Task(task) => vec![*task],
-            Entry::Group(_, tasks) => tasks.clone(),
-        };
-        tasks.iter().map(|task| {
-            let presentation = &shown[&task.id];
-            (listed_block(presentation.tally()), order_of(presentation))
-        }).min().expect("an entry has a task")
-    };
-    let mut blocks: BTreeMap<Tally, Vec<(Entry<'_>, Order)>> = BTreeMap::new();
-    for entry in entries {
-        let Entry::Group(request, tasks) = entry else {
-            let (block, key) = lead(&entry);
-            blocks.entry(block).or_default().push((entry, key));
-            continue;
-        };
-        let mut by_block: BTreeMap<Tally, Vec<&Task>> = BTreeMap::new();
-        for task in tasks {
-            by_block.entry(listed_block(shown[&task.id].tally())).or_default().push(task);
-        }
-        for (block, tasks) in by_block {
-            if tasks.len() > 1 && matches!(block, Tally::NeedsYou | Tally::Working) {
-                let entry = Entry::Group(request, tasks);
-                let (_, key) = lead(&entry);
-                blocks.entry(block).or_default().push((entry, key));
-            } else {
-                for task in tasks { blocks.entry(block).or_default().push((Entry::Task(task), order_of(&shown[&task.id]))); }
-            }
-        }
-    }
-    let mut items = Vec::new();
-    for (block, mut entries) in blocks {
-        entries.sort_by(|(_, left), (_, right)| left.cmp(right));
-        let (id, title) = match block {
-            Tally::NeedsYou => ("block:for-you", t!(context.lang, "Waiting for you", "Esperando por ti")),
-            Tally::Working => ("block:working", t!(context.lang, "Working", "Trabajando")),
-            Tally::Paused => ("block:paused", t!(context.lang, "Paused", "En pausa")),
-            Tally::Queued | Tally::Waiting => ("block:waiting", t!(context.lang, "Waiting", "En espera")),
-        };
-        let mut row = common::row(id, "", Icon::Task, title.into(), None);
-        row.link = None;
-        if block == Tally::Waiting {
-            row.subtitle = task_state::start_hold(&listed, context);
-        }
-        let mut count = 0;
-        for (entry, _) in entries {
-            match entry {
-                Entry::Task(task) => {
-                    count += 1;
-                    let mut line = entry_row(task, 1, &shown, context);
-                    if let Some(name) = grouped(task).map(request_name) {
-                        append_fact(&mut line, &name, context);
-                    }
-                    row.children.push(line);
-                }
-                Entry::Group(request, tasks) => {
-                    let mut header = group_row(request, &tasks, context);
-                    for task in &tasks {
-                        count += 1;
-                        header.children.push(entry_row(task, 2, &shown, context));
-                    }
-                    row.children.push(header);
-                }
-            }
-        }
-        row.trailing = Some(Trailing::Text { text: count.to_string() });
-        items.push(Item::Row(row));
-    }
-    (items, listed.len() as u32)
-}
-
-fn listed_active<'a>(domain: &'a DomainState, buckets: &BTreeMap<&RequestId, Bucket>) -> Vec<&'a Task> {
-    domain.tasks.values()
-        .filter(|task| bucket_of(task, buckets) == Bucket::Active)
-        .collect()
-}
-
 /// A request not split yet waits for the user while the orchestrator stopped and its card asking
 /// whether to retry is in the inbox; without that card nothing says it waits for the user.
 fn orchestrator_asks(context: &RenderContext<'_>) -> bool {
@@ -616,29 +444,12 @@ fn orchestrator_asks(context: &RenderContext<'_>) -> bool {
         && context.index.asks_outside_tasks()
 }
 
-/// Where a task goes inside its block: what needs the user longest waiting first; what works most recently active
-/// first; the queue by its place, then the rest most recent first.
-fn order_of(presentation: &task_state::Presentation) -> Order {
-    order(presentation.block(), presentation.queue(), presentation.since().map(str::to_owned))
-}
-
-fn order(block: Block, queue: Option<usize>, at: Option<String>) -> Order {
-    match (block, queue) {
-        (Block::ForYou, _) => (0, 0, at.unwrap_or_else(|| "~".into()), std::cmp::Reverse(String::new())),
-        (Block::Waiting, Some(place)) => (0, place, String::new(), std::cmp::Reverse(String::new())),
-        _ => (1, 0, String::new(), std::cmp::Reverse(at.unwrap_or_default())),
-    }
-}
-
-/// Local ISO times of one Mac compare as text.
-type Order = (u8, usize, String, std::cmp::Reverse<String>);
-
 pub(super) fn request_name(request: &Request) -> String {
     request.title.clone().unwrap_or_else(|| summary(request.body.trim_start_matches("[Alondra] ")))
 }
 
 /// A waiting line of a group without header names the group after its fact.
-fn append_fact(row: &mut super::Row, name: &str, context: &RenderContext<'_>) {
+pub(super) fn append_fact(row: &mut super::Row, name: &str, context: &RenderContext<'_>) {
     match context.client {
         super::Client::Ios => match row.children.iter_mut().find(|child| child.id == "activity") {
             Some(line) => line.title = format!("{} · {name}", line.title),
@@ -655,7 +466,7 @@ fn append_fact(row: &mut super::Row, name: &str, context: &RenderContext<'_>) {
     }
 }
 
-fn group_row(request: &Request, tasks: &[&Task], context: &RenderContext<'_>) -> super::Row {
+pub(super) fn group_row(request: &Request, tasks: &[&Task], context: &RenderContext<'_>) -> super::Row {
     let mut row = common::row(&format!("group:{}", request.id), &format!("request:{}", request.id), Icon::Mission,
         request_name(request), None);
     row.depth = 1;
@@ -675,125 +486,11 @@ fn group_row(request: &Request, tasks: &[&Task], context: &RenderContext<'_>) ->
     row
 }
 
-fn entry_row(task: &Task, depth: u8, shown: &BTreeMap<&TaskId, task_state::Presentation>, context: &RenderContext<'_>) -> super::Row {
+pub(super) fn entry_row(task: &Task, depth: u8, shown: &BTreeMap<&TaskId, task_state::Presentation>, context: &RenderContext<'_>) -> super::Row {
     let mut row = presented_row(task, &shown[&task.id], context);
     row.model = task_model_presentation(&task.id, context);
     row.depth = depth;
     row
-}
-
-pub(super) fn list(key: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
-    let page = if key == "tasks" {
-        None
-    } else {
-        let tail = key
-            .strip_prefix("tasks?section=")
-            .ok_or(BuildError::InvalidKey)?;
-        let (section, after) = tail.split_once("&after=").ok_or(BuildError::InvalidKey)?;
-        if !matches!(section, "active" | "finished") || after.parse::<usize>().is_err() {
-            return Err(BuildError::InvalidKey);
-        }
-        Some((
-            section,
-            after.parse::<usize>().map_err(|_| BuildError::InvalidKey)?,
-        ))
-    };
-    let mut view = common::view(
-        "tasks",
-        key,
-        Some(t!(context.lang, "Tasks", "Tareas").into()),
-        context,
-        vec![],
-    );
-    let mut scheduled = common::section(
-        "scheduled",
-        None,
-        vec![Item::Row(common::row(
-            "schedules",
-            "schedules",
-            Icon::Schedule,
-            t!(context.lang, "Scheduled Tasks", "Tareas programadas").into(),
-            None,
-        ))],
-    );
-    let scheduled_count = context.domain.schedule.schedules.values()
-        .filter(|schedule| schedule.deleted_at.is_none()).count() as u32;
-    scheduled.count = (scheduled_count > 0).then_some(scheduled_count);
-    view.sections.push(scheduled);
-    let buckets = request_buckets(context.domain);
-    for (id, title, section) in [
-        ("active", t!(context.lang, "Active", "Activas"), Bucket::Active),
-        ("finished", t!(context.lang, "Completed", "Completadas"), Bucket::Finished),
-    ] {
-        if section == Bucket::Active {
-            let (items, count) = active_items(&buckets, context);
-            let mut active = common::section(id, Some(title.into()), items);
-            active.count = Some(count);
-            view.sections.push(active);
-            continue;
-        }
-        let forest = Forest::new(context.domain, section, &buckets);
-        let requests: Vec<_> = context
-            .domain
-            .requests
-            .values()
-            .filter(|request| buckets.get(&request.id) == Some(&section) || !forest.tasks_of(&request.id).is_empty())
-            .collect();
-        let asked = page.filter(|(part, _)| *part == id);
-        let after = asked.map_or(0, |(_, after)| after);
-        // Ended work is folded: only its title and count travel, and its rows come when it is opened.
-        let folded = id != "active" && asked.is_none();
-        let shown: Vec<_> = if folded {
-            Vec::new()
-        } else {
-            requests.iter().skip(after).take(20)
-                .flat_map(|request| request_items(request, &forest, context))
-                .collect()
-        };
-        let mut section = common::section(id, Some(title.into()), shown);
-        section.count = Some(requests.len() as u32);
-        section.collapsed = folded;
-        if !requests.is_empty() {
-            section.actions.extend(clear_completed(context));
-        }
-        if folded && !requests.is_empty() {
-            section.more = Some(super::More {
-                key: format!("tasks?section={id}&after=0"),
-                remaining: requests.len() as u32,
-            });
-        } else if requests.len() > after + 20 {
-            section.more = Some(super::More {
-                key: format!("tasks?section={id}&after={}", after + 20),
-                remaining: (requests.len() - after - 20) as u32,
-            });
-        }
-        view.sections.push(section);
-    }
-    if context.domain.tasks.is_empty() {
-        view.empty = Some(Notice {
-            text: t!(context.lang, "No tasks yet", "Aún no hay tareas").into(),
-            tone: Tone::Neutral,
-            action: None,
-        });
-    }
-    Ok(view)
-}
-
-/// The header control that hides everything Completed lists, judged by the rule clearing runs.
-fn clear_completed(context: &RenderContext<'_>) -> Option<super::Action> {
-    if !context.domain.clear_completed_action().enabled {
-        return None;
-    }
-    let mut action = common::action(
-        Verb::ClearCompleted,
-        "view",
-        context.domain.revision,
-        t!(context.lang, "Clear Completed", "Limpiar completadas"),
-        Style::Secondary,
-    )?;
-    action.resolves_card = super::resolves::always_resolves(Verb::ClearCompleted);
-    action.key = (context.client == super::Client::Tui).then(|| "A".into());
-    Some(action)
 }
 
 /// What a task that has no card waits for, as a sentence.
@@ -805,7 +502,6 @@ fn wait_text(reason: &alondra_domain_model::WaitReason, context: &RenderContext<
             let title = context.domain.tasks.get(task).map_or(task.0.as_str(), |t| t.title.as_str());
             tf!(lang, "Waits for “{title}”", "Espera a «{title}»", title = title)
         }
-        W::UpstreamPr { number } => tf!(lang, "Waits for PR #{number} to merge", "Espera al merge de la PR #{number}", number = number),
         W::Answer { card, need } => {
             let need = context.domain.interactions.get(card).map_or_else(|| need.clone(), |card| super::card::shown_need(card, context.domain, lang));
             tf!(lang, "Waits for your answer to “{need}”", "Espera tu respuesta a «{need}»", need = need)
@@ -832,7 +528,7 @@ fn now_line(task: &Task, context: &RenderContext<'_>) -> Option<super::Row> {
         _ => None,
     };
     if let Some(reason) = wait.as_ref().filter(|reason| matches!(reason,
-        WaitReason::BlockedBy { .. } | WaitReason::UpstreamPr { .. } | WaitReason::Answer { .. } | WaitReason::NodeFixing { .. }))
+        WaitReason::BlockedBy { .. } | WaitReason::Answer { .. } | WaitReason::NodeFixing { .. }))
     {
         return line(wait_text(reason, context), None);
     }
@@ -875,7 +571,7 @@ fn now_line(task: &Task, context: &RenderContext<'_>) -> Option<super::Row> {
             NodeEnd::KeptByUser => Some(t!(lang, "node left open: you chose to keep it", "nodo abierto: elegiste dejarlo")),
             NodeEnd::UsersOwn => Some(t!(lang, "node left open: it is your own session", "nodo abierto: es tu propia sesión")),
         }).and_then(|text| line(text.into(), None)),
-        Situation::Working(Doing::Turn | Doing::OwnWork | Doing::AfterMerge | Doing::Commands) | Situation::Paused | Situation::Waiting(_) => None,
+        Situation::Working(Doing::Turn | Doing::OwnWork | Doing::AfterMerge | Doing::Commands | Doing::Step(_)) | Situation::Paused | Situation::Waiting(_) => None,
     }
 }
 
@@ -964,8 +660,9 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         vec![Item::Facts(Facts { items: facts })],
     ));
     model_readings.extend(live.map(|node| super::task_node::node_readings(node, context)).unwrap_or_default());
-    if let Some(&cents) = context.live.task_costs.get(&task.id.0) {
-        model_readings.push(Fact { kind: None, label: t!(context.lang, "Cost", "Coste").into(), value: super::task_node::cost(cents, context.lang), tone: None, link: None });
+    let given = context.live.task_costs.get(&task.id.0).copied();
+    if let Some(value) = super::task_node::task_cost(given, context.live.task_estimates.get(&task.id.0), context.lang) {
+        model_readings.push(Fact { kind: None, label: t!(context.lang, "Cost", "Coste").into(), value, tone: None, link: None });
     }
     let readings = model_readings;
     if !readings.is_empty() {
@@ -1231,7 +928,7 @@ fn move_action(task: &Task, context: &RenderContext<'_>) -> Option<super::Action
         || matches!(read.situation, alondra_domain_model::Situation::Waiting(alondra_domain_model::WaitsFor::Usage | alondra_domain_model::WaitsFor::ProviderApi))
         || read.waiting.iter().filter_map(|id| context.domain.interactions.get(id)).any(|card| {
             card.author == alondra_domain_model::Author::System && matches!(card.system_card,
-                Some(alondra_domain_model::SystemCard::HostLost { .. } | alondra_domain_model::SystemCard::SessionNeverStarts { .. } | alondra_domain_model::SystemCard::WorktreeUnrecoverable | alondra_domain_model::SystemCard::NewSessionCancelled | alondra_domain_model::SystemCard::SessionEnded
+                Some(alondra_domain_model::SystemCard::HostLost { .. } | alondra_domain_model::SystemCard::SessionNeverStarts { .. } | alondra_domain_model::SystemCard::WorktreeUnrecoverable | alondra_domain_model::SystemCard::NewSessionCancelled | alondra_domain_model::SystemCard::LaunchRefusedAnew { .. } | alondra_domain_model::SystemCard::SessionEnded
                     | alondra_domain_model::SystemCard::StartProblem | alondra_domain_model::SystemCard::Stalled
                     | alondra_domain_model::SystemCard::ClaudeUsage { .. } | alondra_domain_model::SystemCard::ClaudeSignedOut
                     | alondra_domain_model::SystemCard::ClaudeOutage { .. }))
@@ -1439,15 +1136,17 @@ fn selection_sentence(selection: &alondra_core::model_selection::TaskSelection, 
     }
 }
 
-/// The one line about the task's model: the one in use, its node's while it runs and the launch's
-/// otherwise, by name, with the effort in the reader's language.
+/// The one line about the task's model: the one in use, what its node reports or last reported and
+/// the launch's before that, by name and version, with the effort in the reader's language.
 fn model_fact(task: &Task, running: Option<&str>, context: &RenderContext<'_>) -> Option<Fact> {
     let lang = context.lang;
     let effective = context.index.task_selection(&task.id).and_then(|selection| selection.effective.as_ref());
+    let ran = task.stages.runs.last().and_then(|run| run.reported.clone());
     let model = running.map(str::to_owned)
+        .or(ran)
         .or_else(|| effective.map(|selection| selection.model.model.clone()))
         .or_else(|| task.model.as_ref().map(|launched| launched.model.clone()))
-        .map(|model| model_name(&model));
+        .map(|model| alondra_core::model_label::model_name(&model));
     let effort = context.live.task_options.get(&task.id.0).and_then(|options| options.effort.as_deref())
         .or_else(|| effective.and_then(|selection| selection.reasoning_effort.as_deref()))
         .map(|effort| effort_label(effort, lang));
@@ -1470,18 +1169,6 @@ fn unavailable_provider_fact(task: &Task, context: &RenderContext<'_>) -> Option
     let provider = super::accounts::provider_name(task.provider);
     let value = selection_sentence(selection, Some(provider), &task.id, context)?;
     Some(Fact { kind: None, label: t!(context.lang, "Reason", "Motivo").into(), value, tone: None, link: None })
-}
-
-/// A Claude model by its family, «Opus»; a GPT one as «GPT-5.5 Codex»; any other id is its name.
-fn model_name(model: &str) -> String {
-    use alondra_core::model_label::{launched_model_label, model_family};
-    if model.starts_with("claude-") || !model.contains(['-', '.']) {
-        return launched_model_label(&model_family(model));
-    }
-    let Some(rest) = model.strip_prefix("gpt-") else { return model.to_owned() };
-    let mut parts = rest.split('-');
-    let version = format!("GPT-{}", parts.next().unwrap_or_default());
-    parts.fold(version, |name, part| format!("{name} {}", launched_model_label(part)))
 }
 
 fn task_model_presentation(task: &TaskId, context: &RenderContext<'_>) -> Option<super::TaskModelPresentation> {
@@ -1549,11 +1236,12 @@ fn stage_facts(task: &Task, context: &RenderContext<'_>) -> Vec<Fact> {
         facts.push(fact(t!(lang, "Next", "Siguiente").into(), value, tone));
     }
     let costs = context.live.run_costs.get(&task.id.0);
+    let estimates = context.live.run_estimates.get(&task.id.0);
     let first = stages.runs.len().saturating_sub(MAX_SHOWN_RUNS);
     for (n, run) in stages.runs.iter().enumerate().skip(first) {
         let mut parts = vec![];
-        if let Some(model) = &run.model {
-            parts.push(alondra_core::model_label::launched_model_label(&model.model));
+        if let Some(model) = run.reported.as_ref().or(run.model.as_ref().map(|model| &model.model)) {
+            parts.push(alondra_core::model_label::model_name(model));
         }
         let provider = super::accounts::provider_name(run.provider);
         parts.push(match &run.account {
@@ -1563,9 +1251,8 @@ fn stage_facts(task: &Task, context: &RenderContext<'_>) -> Vec<Fact> {
             }
             None => provider.to_owned(),
         });
-        if let Some(&cents) = costs.and_then(|costs| costs.get(&run.agent.0)) {
-            parts.push(super::task_node::cost(cents, lang));
-        }
+        let given = costs.and_then(|costs| costs.get(&run.agent.0)).copied();
+        parts.extend(super::task_node::run_cost(given, estimates.and_then(|estimates| estimates.get(&run.agent.0)), lang));
         if parts.is_empty() {
             parts.push(t!(lang, "Model not recorded", "Modelo sin registrar").into());
         }
@@ -1588,5 +1275,6 @@ fn fresh_session(cause: &alondra_domain_model::FreshSessionCause, lang: super::L
         Cause::WorktreeRecreatedFromBranch => t!(lang, "New session: its work folder was deleted and Alondra recreated it from its branch", "Sesión nueva: su carpeta de trabajo se borró y Alondra la recreó desde su rama").into(),
         Cause::WorktreeRecreatedFromBase { base } => tf!(lang, "New session: its work folder and its branch were deleted; Alondra recreated it from {base}", "Sesión nueva: su carpeta de trabajo y su rama se borraron; Alondra la recreó desde {base}"),
         Cause::ResumedSessionNeverStarted => t!(lang, "New session: Claude did not start in the earlier one", "Sesión nueva: Claude no arrancaba en la anterior").into(),
+        Cause::HostLaunchRefused { .. } => t!(lang, "New session: its host could not start with the earlier one", "Sesión nueva: su host no podía arrancar con la anterior").into(),
     }
 }

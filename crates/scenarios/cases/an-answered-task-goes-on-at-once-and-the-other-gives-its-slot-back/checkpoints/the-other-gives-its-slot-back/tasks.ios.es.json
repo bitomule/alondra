@@ -25,7 +25,7 @@
     },
     {
       "collapsed": false,
-      "count": 2,
+      "count": 3,
       "id": "active",
       "items": [
         {
@@ -59,9 +59,9 @@
                 },
                 {
                   "elapsed": {
-                    "since": "2026-11-15T09:01:43.000+00:00"
+                    "since": "2026-11-15T09:02:13.000+00:00"
                   },
-                  "text": "desde las 09:01",
+                  "text": "desde las 09:02",
                   "tone": "neutral"
                 }
               ],
@@ -139,7 +139,61 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "En marcha · espera su turno · 1.º de 1 · 1 de 1 huecos ocupados · Store the validated checks"
+                  "title": "En cola · espera su turno · 1.º de 2 · 1 de 1 huecos ocupados · Store the validated checks"
+                }
+              ],
+              "depth": 1,
+              "icon": "task",
+              "id": "t3",
+              "link": {
+                "key": "task:t3",
+                "kind": "view"
+              },
+              "struck": false,
+              "subtitle": "En espera",
+              "title": "Check the links of the guide",
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              }
+            },
+            {
+              "actions": [
+                {
+                  "attachments": false,
+                  "enabled": true,
+                  "id": "pause:<node>@<revision>",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "label": "Pausar",
+                  "presentation": "button",
+                  "resolves_card": false,
+                  "role": "neutral",
+                  "stamp": "En pausa",
+                  "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "En espera",
+                  "tone": "neutral"
+                },
+                {
+                  "elapsed": {
+                    "since": "2026-11-15T09:01:13.000+00:00"
+                  },
+                  "text": "desde las 09:01",
+                  "tone": "neutral"
+                }
+              ],
+              "children": [
+                {
+                  "depth": 0,
+                  "icon": "notice",
+                  "id": "activity",
+                  "struck": false,
+                  "title": "En cola · espera su turno · 2.º de 2 · 1 de 1 huecos ocupados · Store the validated checks"
                 }
               ],
               "depth": 1,
@@ -160,12 +214,12 @@
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:waiting",
+          "id": "block:queued",
           "struck": false,
-          "title": "En espera",
+          "title": "En cola",
           "trailing": {
             "kind": "text",
-            "text": "1"
+            "text": "2"
           },
           "type": "row"
         }
@@ -177,13 +231,21 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completadas"
+      "title": "Entregadas"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Canceladas"
     }
   ],
   "service": {
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -205,7 +267,7 @@
       {
         "id": "tasks",
         "label": "Tareas",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -214,18 +276,13 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 1
+        "id": "queued",
+        "label": "en cola",
+        "value": 2
       }
     ],
     "gauges": [

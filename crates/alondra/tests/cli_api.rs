@@ -492,3 +492,63 @@ fn status_json_lists_each_card_once_and_keeps_grouped_task_ids() {
         }
     }
 }
+
+// spec: task-screens/waiting-group/status-command [unit]
+#[cfg(target_os = "macos")]
+#[test]
+fn status_prints_the_three_task_counts_of_the_header() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+    use p256::pkcs8::{EncodePrivateKey, LineEnding};
+    use serde_json::json;
+
+    for json_output in [true, false] {
+        let mut mac = Mac::new();
+        let key = p256::ecdsa::SigningKey::from_slice(&[9; 32]).unwrap();
+        std::fs::write(mac.root.join("home/tui-key.pem"), key.to_pkcs8_pem(LineEnding::LF).unwrap().as_bytes()).unwrap();
+        std::fs::write(mac.root.join("home/tui-device"), "test-terminal").unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        mac.port = address.port();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let done = stopped.clone();
+        let server = std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                if done.load(Ordering::SeqCst) { break; }
+                stream.set_read_timeout(Some(std::time::Duration::from_secs(30))).unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                reader.read_line(&mut request).unwrap();
+                loop {
+                    let mut line = String::new();
+                    assert!(reader.read_line(&mut line).unwrap() > 0);
+                    if line.trim().is_empty() { break; }
+                }
+                let home = request.starts_with("GET /views/home?");
+                let count = |id: &str, label: &str, value: u32| json!({"id":id,"label":label,"value":value});
+                let response = json!({"protocol":1,"data_epoch":"epoch","view":if home {"home"} else {"tasks"},
+                    "key":if home {"home"} else {"tasks"},"client":"tui","version":"v1","cursor":"c1",
+                    "status":{"version":"s1","summary":"3 tasks working","badge":2,"counts":[
+                        count("inbox", "Inbox", 2), count("tasks", "Tasks", 9), count("working", "working", 3),
+                        count("needs_you", "in inbox", 2), count("queued", "queued", 4)],
+                        "gauges":[],"orchestrator":{"text":"Ready","tone":"success"}},"sections":[]}).to_string();
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}", response.len()).unwrap();
+            }
+        });
+        let args: &[&str] = if json_output { &["status", "--json"] } else { &["status"] };
+        let output = mac.run(args);
+        stopped.store(true, Ordering::SeqCst);
+        let _ = TcpStream::connect(address);
+        server.join().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        if json_output {
+            let doc = document(&output);
+            assert_eq!(doc["counts"], json!({"needs_you": 2, "working": 3, "queued": 4}));
+            assert!(doc["counts"].get("paused").is_none() && doc["counts"].get("other_waiting").is_none());
+        } else {
+            let text = String::from_utf8_lossy(&output.stdout);
+            assert!(text.lines().any(|line| line == "2 in inbox · 3 working · 4 queued"), "{text}");
+        }
+    }
+}

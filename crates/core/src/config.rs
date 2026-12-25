@@ -166,8 +166,8 @@ pub struct Config {
     pub service_label: String,
     /// A throwaway instance for probes and end-to-end runs: only it takes reports and questions from `test/` nodes.
     pub sandbox: bool,
-    /// Only in a sandbox (`ALONDRA_SANDBOX_TIMING=fast`): node revival, pull request polling and the
-    /// spacing between node starts take seconds instead of minutes, and the Mac never holds a start,
+    /// Only in a sandbox (`ALONDRA_SANDBOX_TIMING=fast`): the release of idle nodes, the task closer,
+    /// pull request polling and the spacing between node starts take seconds instead of minutes, and the Mac never holds a start,
     /// so an end-to-end run sees them happen on a busy Mac.
     pub fast_timing: bool,
     /// `ALONDRA_IGNORE_MAC_LOAD=1`: the admission gate starts nodes whatever the Mac's memory and load,
@@ -279,8 +279,7 @@ impl Config {
 
 /// First word of the macOS account's full name, then the login name.
 pub fn system_name() -> Option<String> {
-    let full = std::process::Command::new("/usr/bin/id").arg("-F").output().ok().filter(|o| o.status.success());
-    full.and_then(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().next().map(str::to_string))
+    alondra_foundation::outside::account_name().and_then(|full| full.split_whitespace().next().map(str::to_string))
         .or_else(|| std::env::var("USER").ok().filter(|u| !u.is_empty()))
 }
 

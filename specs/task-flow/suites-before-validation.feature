@@ -1,14 +1,16 @@
 @spec:task-flow.suites-before-validation
 @decision:spec-engine/suites-pass-before-validation
 Feature: Work reaches a validator only with its suites passed on its commit
-  A round of validation costs a new agent that runs every suite and judges every scenario. A suite
+  A round of validation costs a new agent that judges what is not valid on the commit. A suite
   that fails is something the implementer can see alone, so Alondra opens a round only when every
   suite the spec engine reports on the commit holds a pass at its current fingerprint: the
   implementer ran "alondra spec run" on that commit and committed the entry it wrote. A run that
   fails writes nothing, so a missing or stale entry means the suite failed, was not run, or its
   files changed after the run. Alondra never runs a suite itself; it only reads the commit.
-  Judgments (adequate, judged, reference) stay the validator's, and the validator still runs every
-  suite again. The same holds for the agent of a task without stages that validates its own work.
+  A suite with a pass at its current fingerprint is valid, so the round does not list it again: the
+  validator judges what the spec engine still lists, the judgments (adequate, judged, reference)
+  that have no valid result. The same holds for the agent of a task without stages that validates
+  its own work.
 
   @id:refused-while-a-suite-has-no-pass @unit
   Scenario: A suite without a pass on the commit holds the round back
@@ -31,12 +33,12 @@ Feature: Work reaches a validator only with its suites passed on its commit
     And its message says to run it on this commit, that it runs every suite not validated and a command several suites share only once, to commit the ledger entries it writes, and that a suite that fails writes no entry
 
   @id:accepted-with-every-suite-passed @unit
-  Scenario: With every suite passed the round opens and the validator still runs them
+  Scenario: With every suite passed the round opens with only what is not valid
     Given a task in stages whose commit "c3" holds a pass of every suite the spec engine reports at its current fingerprint
     And the adequacy of "billing.refunds/full" has no record
     When the implementer calls "ready_for_validation"
     Then the call is accepted and round 1 opens at "c3"
-    And the round lists "billing.refunds/full" as "adequate" and "billing/unit" as "suite"
+    And the round lists exactly "billing.refunds/full" as "adequate"
 
   @id:task-without-stages-too @unit
   Scenario: An agent that validates its own work is held back the same way

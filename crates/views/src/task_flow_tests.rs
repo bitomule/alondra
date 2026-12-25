@@ -27,7 +27,7 @@ fn delivered(staged: bool) -> DomainState {
             scenarios: vec![DeliveredScenario { id: "billing.refunds/full".into(), title: "Full refund".into(), steps: vec![], states: vec![("passes".into(), "valid".into())],
                 tests: vec![], judged: None, verdicts: vec![] }],
             source: None, base: None, parts: Default::default(), base_parts: Default::default(), decisions: Default::default() }],
-        suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+        suites: vec![], outside: vec![], ignored: 0, sections: vec![], probata: None,
     });
     state
 }
@@ -116,12 +116,12 @@ fn line(state: &DomainState, client: Client, lang: Lang) -> String {
 fn the_line_of_a_task_in_progress_says_the_reason_it_runs_with() {
     for (reason, english, spanish) in [
         (RunningReason::Working, "Running · working", "En marcha · trabajando"),
-        (RunningReason::Usage, "Running · waits for its account's usage limit", "En marcha · espera el límite de uso de su cuenta"),
-        (RunningReason::Disk, "Running · waits for room on the disk", "En marcha · espera sitio en disco"),
-        (RunningReason::Memory, "Running · waits for free memory", "En marcha · espera memoria libre"),
-        (RunningReason::Turn, "Running · waits for its turn", "En marcha · espera su turno"),
-        (RunningReason::ProviderApi, "Running · waits for its provider's API", "En marcha · espera a la API de su proveedor"),
-        (RunningReason::Paused, "Running · paused by you", "En marcha · la pausaste"),
+        (RunningReason::Usage, "Queued · waits for its account's usage limit", "En cola · espera el límite de uso de su cuenta"),
+        (RunningReason::Disk, "Queued · waits for room on the disk", "En cola · espera sitio en disco"),
+        (RunningReason::Memory, "Queued · waits for free memory", "En cola · espera memoria libre"),
+        (RunningReason::Turn, "Queued · waits for its turn", "En cola · espera su turno"),
+        (RunningReason::ProviderApi, "Queued · waits for its provider's API", "En cola · espera a la API de su proveedor"),
+        (RunningReason::Paused, "Queued · paused by you", "En cola · la pausaste"),
     ] {
         let state = running(reason);
         for (lang, expected) in [(Lang::En, english), (Lang::Es, spanish)] {
@@ -186,7 +186,7 @@ fn the_line_of_a_task_that_waits_for_another_names_it() {
     awaited.running_reason = Some(RunningReason::Working);
     state.tasks.insert(awaited.id.clone(), awaited);
     state.tasks.get_mut(&"t-1".into()).unwrap().waiting_for_tasks.insert("t-2".into());
-    assert_eq!(line(&state, Client::Tui, Lang::En), "Running · waits for «Fix refunds»");
+    assert_eq!(line(&state, Client::Tui, Lang::En), "Queued · waits for «Fix refunds»");
 }
 
 // spec: task-flow/declared-wait/reason-reaches-every-screen [unit]
@@ -195,7 +195,7 @@ fn every_client_reads_the_same_reason() {
     let state = running(RunningReason::Disk);
     for client in [Client::Tui, Client::Ios, Client::Mac] {
         let line = line(&state, client, Lang::En);
-        assert!(line.starts_with("Running · waits for room on the disk"), "{client:?}: {line:?}");
+        assert!(line.starts_with("Queued · waits for room on the disk"), "{client:?}: {line:?}");
     }
 }
 
@@ -268,5 +268,68 @@ fn the_plan_of_a_probata_project_shows_each_file_whole_and_no_way_to_edit_it() {
         assert!(shown(&opened, "specs").contains(BILLING.trim_end()), "{opened:?}");
         assert!(opened.sections.iter().filter(|section| section.id == "specs").flat_map(|section| &section.items).all(|item| !matches!(item, Item::Actions(_) | Item::SpecSheet(_))), "its files are only read: {opened:?}");
         assert!(whole.contains(approve) && whole.contains(changes), "{whole}");
+    }
+}
+
+/// Task t-1 in progress for `reason`, whose node was told that the checks of `numbers` failed.
+fn told_its_checks_failed(numbers: &[u64], reason: RunningReason) -> DomainState {
+    use alondra_domain_model::{ChecksNews, ChecksRun, ObservedChecks, PrId};
+    let mut state = running(reason);
+    let pr = pr_fixture().pull_requests.into_values().next().unwrap();
+    for number in numbers {
+        let id = PrId::from(format!("example/repo#{number}").as_str());
+        let of = alondra_domain_model::PullRequest { id: id.clone(), number: *number, ..pr.clone() };
+        let run = ChecksRun::Finished { failed: vec!["lint".into()], optional: vec![] };
+        state.pr_checks.insert(id.clone(), ObservedChecks { head: of.head.clone(), run, news: ChecksNews::Told });
+        state.pull_requests.insert(id, of);
+    }
+    state
+}
+
+// spec: task-flow/finished-checks/row-says-the-failure [unit]
+#[test]
+fn the_row_says_that_the_checks_failed_and_who_fixes_them() {
+    for (numbers, reason, spanish, english) in [
+        (&[7][..], RunningReason::Working, "CI en rojo en #7 · el nodo lo arregla", "CI failing on #7 · its node is fixing it"),
+        (&[7, 8], RunningReason::Working, "CI en rojo en 2 PR · el nodo lo arregla", "CI failing on 2 PRs · its node is fixing it"),
+        (&[7], RunningReason::Turn, "CI en rojo en #7 · espera su turno", "CI failing on #7 · waits for its turn"),
+    ] {
+        let state = told_its_checks_failed(numbers, reason);
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            assert_eq!(line(&state, client, Lang::Es), spanish, "{client:?}");
+            assert_eq!(line(&state, client, Lang::En), english, "{client:?}");
+        }
+    }
+}
+
+// spec: task-flow/finished-checks/row-stops-saying-it [unit]
+#[test]
+fn the_row_stops_saying_that_the_checks_failed_once_it_is_no_longer_so() {
+    use alondra_domain_model::{ChecksNews, ChecksRun};
+    let seven = || alondra_domain_model::PrId::from("example/repo#7");
+    let changes: [(&str, &dyn Fn(&mut DomainState)); 5] = [
+        ("a push", &|state| state.pull_requests.get_mut(&seven()).unwrap().head = "5d6e7f80".into()),
+        ("the checks passed again", &|state| {
+            let checks = state.pr_checks.get_mut(&seven()).unwrap();
+            checks.run = ChecksRun::Finished { failed: vec![], optional: vec![] };
+            checks.news = ChecksNews::Told;
+        }),
+        ("the delivery", &|state| {
+            state.interactions = fixture().interactions;
+            deliver_pr(state, "example/repo#7");
+            state.tasks.get_mut(&"t-1".into()).unwrap().final_presentation = Some("i-3".into());
+        }),
+        ("a merge", &|state| state.pull_requests.get_mut(&seven()).unwrap().state = PrState::Merged),
+        ("a close", &|state| state.pull_requests.get_mut(&seven()).unwrap().state = PrState::Closed),
+    ];
+    for (name, change) in changes {
+        let mut state = told_its_checks_failed(&[7], RunningReason::Working);
+        assert_eq!(line(&state, Client::Tui, Lang::Es), "CI en rojo en #7 · el nodo lo arregla");
+        change(&mut state);
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            let line = active_rows(&state, &LiveSnapshot::default(), client, Lang::Es).into_iter()
+                .map(|(_, row)| format!("{} {}", row.title, row.subtitle.unwrap_or_default())).collect::<Vec<_>>().join("\n");
+            assert!(!line.contains("CI en rojo"), "after {name} {client:?} shows: {line}");
+        }
     }
 }

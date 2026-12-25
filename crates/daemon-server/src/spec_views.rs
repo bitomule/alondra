@@ -47,11 +47,19 @@ pub fn read(domain: &dyn Runtime, bearer: &str, query: SpecViewQuery) -> Result<
     let unreadable = |error: String| refusal("worktree_unreadable", format!("Alondra could not read the task's worktree with git: {error}"));
     let head = port.head(&root).map_err(unreadable)?;
     let rev = port.head_commit(&root).map_err(unreadable)?;
-    views(&*head, &query.files, query.reference.as_deref(), &rev)
+    let only = query.reference.as_deref();
+    views(&*head, &query.files, only, &rev, |draft| port.probata_views(&root, &rev, draft, only))
 }
 
-/// The views of the specs `head` holds with `draft` over them, marked against `head`.
-pub fn views(head: &dyn Files, draft: &[SpecFile], only: Option<&str>, rev: &str) -> Result<Value, DomainError> {
+/// The views of the specs `head` holds with `draft` over them, marked against `head`. A project
+/// whose specs Probata reads is answered by `probata`, which reads the whole worktree.
+pub fn views(
+    head: &dyn Files,
+    draft: &[SpecFile],
+    only: Option<&str>,
+    rev: &str,
+    probata: impl FnOnce(&[(String, Option<String>)]) -> Result<Value, String>,
+) -> Result<Value, DomainError> {
     let dirs = match specs::mode(head) {
         Ok((SpecMode::Off, _)) => return Err(refusal("specs_off", "This project does not use specs: its alondra.toml does not enable them")),
         Ok((_, dirs)) => dirs,
@@ -64,6 +72,13 @@ pub fn views(head: &dyn Files, draft: &[SpecFile], only: Option<&str>, rev: &str
         let mut refused = refusal("invalid_input", why);
         refused.subject = Some(format!("files[{index}].path"));
         return Err(refused);
+    }
+    if dirs.probata {
+        let texts: Vec<(String, Option<String>)> = draft.iter()
+            .filter(|file| file.source.is_none() && file.mockup.is_none())
+            .map(|file| (file.path.clone(), file.text.clone()))
+            .collect();
+        return probata(&texts).map_err(|error| refusal("worktree_unreadable", format!("Probata could not read the specs of the task's worktree: {error}")));
     }
     let committed = features(head, &dirs);
     let proposed = overlay(&committed, draft, &dirs);

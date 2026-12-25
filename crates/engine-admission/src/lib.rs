@@ -13,7 +13,6 @@ pub mod test_support;
 extern crate alondra_foundation;
 
 use alondra_daemon_support::{locks, node_cost, runtime_mutex, save};
-pub mod process_watch;
 
 pub mod disk_peaks;
 #[cfg(test)]
@@ -34,7 +33,7 @@ use admission::{Admission, Hold, Key, Waiting};
 use alondra_core::Millis;
 use alondra_domain_model::{DomainState, TaskId};
 use alondra_engine_ports::admission::AdmissionGate;
-use alondra_engine_ports::{AsRuntime as _, Registry, Runtime};
+use alondra_engine_ports::{Registry, Runtime};
 use machine_watch::MachineWatch;
 use pauses::{Paused, Pauses, Reason};
 use std::path::Path;

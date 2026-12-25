@@ -18,6 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "Se ejecuta esta vez; la próxima vuelve a preguntar",
                   "enabled": true,
                   "id": "ans:decision-t1-1-12@<revision>",
                   "input": {
@@ -33,7 +34,7 @@
                 },
                 {
                   "attachments": false,
-                  "description": "Solo `rm shared/secret`, lanzado desde el worktree de la tarea, hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
+                  "description": "Este comando, lanzado desde el worktree de la tarea, no vuelve a preguntar hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
                   "enabled": true,
                   "id": "ans:decision-t1-1-12@<revision>",
                   "input": {
@@ -49,6 +50,7 @@
                 },
                 {
                   "attachments": false,
+                  "description": "No se ejecuta; el nodo busca otra forma",
                   "enabled": true,
                   "id": "ans:decision-t1-1-12@<revision>",
                   "input": {
@@ -61,6 +63,12 @@
                   "role": "neutral",
                   "stamp": "Respondida",
                   "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Nodo · Ana's Mac",
+                  "tone": "neutral"
                 }
               ],
               "content_row": {
@@ -96,7 +104,7 @@
                 "kind": "view"
               },
               "meta": "Clean up and resolve the merge",
-              "need": "Autoriza esta acción",
+              "need": "⚠️ destructivo · Bash: rm shared/secret",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -126,7 +134,6 @@
                 }
               ],
               "title": "⚠️ destructivo · Bash: rm shared/secret",
-              "title_is_separate": true,
               "type": "card"
             }
           ]
@@ -137,7 +144,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n- `rm` / `clean`: borra ficheros sin pasar por la papelera\n\n```\nrm shared/secret\n```\n````",
+              "text": "```\n- `rm` / `clean`: borra ficheros sin pasar por la papelera\n\nrm shared/secret\n```",
               "truncated": false,
               "type": "markdown"
             },
@@ -148,26 +155,6 @@
               "type": "markdown"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t1",
-                    "kind": "view"
-                  },
-                  "value": "Clean up and resolve the merge"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Contexto"
         }
       ],
       "status": {
@@ -190,17 +177,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 2
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -288,6 +270,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "Se ejecuta esta vez; la próxima vuelve a preguntar",
                   "enabled": true,
                   "id": "ans:decision-t2-1-6@<revision>",
                   "input": {
@@ -303,7 +286,7 @@
                 },
                 {
                   "attachments": false,
-                  "description": "Solo `rm src/a.rs`, lanzado desde el worktree de la tarea, hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
+                  "description": "Este comando, lanzado desde el worktree de la tarea, no vuelve a preguntar hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
                   "enabled": true,
                   "id": "ans:decision-t2-1-6@<revision>",
                   "input": {
@@ -319,6 +302,7 @@
                 },
                 {
                   "attachments": false,
+                  "description": "No se ejecuta; el nodo busca otra forma",
                   "enabled": true,
                   "id": "ans:decision-t2-1-6@<revision>",
                   "input": {
@@ -331,6 +315,12 @@
                   "role": "neutral",
                   "stamp": "Respondida",
                   "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Nodo · Ana's Mac",
+                  "tone": "neutral"
                 }
               ],
               "content_row": {
@@ -366,7 +356,7 @@
                 "kind": "view"
               },
               "meta": "Review the merge",
-              "need": "Autoriza esta acción",
+              "need": "⚠️ destructivo · Bash: rm src/a.rs",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -396,7 +386,6 @@
                 }
               ],
               "title": "⚠️ destructivo · Bash: rm src/a.rs",
-              "title_is_separate": true,
               "type": "card"
             }
           ]
@@ -407,7 +396,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n- `rm` / `clean`: borra ficheros sin pasar por la papelera\n\n```\nrm src/a.rs\n```\n````",
+              "text": "```\n- `rm` / `clean`: borra ficheros sin pasar por la papelera\n\nrm src/a.rs\n```",
               "truncated": false,
               "type": "markdown"
             },
@@ -418,26 +407,6 @@
               "type": "markdown"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t2",
-                    "kind": "view"
-                  },
-                  "value": "Review the merge"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Contexto"
         }
       ],
       "status": {
@@ -460,17 +429,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 2
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -567,6 +531,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -597,17 +562,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 2
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

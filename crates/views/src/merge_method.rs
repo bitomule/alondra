@@ -11,9 +11,9 @@ use alondra_domain_model::{MergeMethod, PullRequest};
 /// What the merge button says: GitHub's own words, so the card reads like the web.
 fn button_label(method: MergeMethod, lang: Lang) -> &'static str {
     match method {
-        MergeMethod::Squash => t!(lang, "Squash and merge", "Squash and merge"),
+        MergeMethod::Squash => t!(lang, "Squash and merge", "Squash y merge"),
         MergeMethod::Merge => t!(lang, "Merge", "Hacer merge"),
-        MergeMethod::Rebase => t!(lang, "Rebase and merge", "Rebase and merge"),
+        MergeMethod::Rebase => t!(lang, "Rebase and merge", "Rebase y merge"),
     }
 }
 

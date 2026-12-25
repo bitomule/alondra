@@ -2,6 +2,25 @@
 
 What the relay, the service that connects phones to Macs away from home, promises.
 
+## What one account may ask of the relay
+<!-- section: relay.account-limits-overview explains: relay.account-limits -->
+
+Every account shares the relay, so each one has limits: how many Macs, paired devices and ids it
+holds, how many phones it keeps without a pairing, and how often it may change stored state or
+send a push to Apple. Past a limit only what is new is refused. An account keeps what it has and
+can always remove a device or a Mac it holds. Writing state to disk does not stop the relay from
+answering other requests.
+
+## Room for signed requests
+<!-- section: relay.request-capacity-overview explains: relay.request-capacity -->
+
+The relay is the server between the phone and the Mac. It remembers each signed request it accepted
+for as long as that request could be sent again, and refuses a second copy. Each account has room for
+4096 of them, shared by its devices, so an account that fills its room leaves the others theirs. The
+time and the signature of a request are checked before the record that all accounts share is touched,
+so a forged request never holds it. A time far outside any real clock is refused as a clock out of
+step, like any other time too far from the relay's.
+
 ## Changing devices
 <!-- section: relay.device-gate-overview explains: relay.device-gate -->
 

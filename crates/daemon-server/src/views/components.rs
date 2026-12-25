@@ -189,6 +189,7 @@ components! {
     orchestrator: Option<LiveOrchestrator> => scalar, present;
     update: Option<Notice> => scalar, present;
     gauges: Vec<Gauge> => gauges, present;
+    mac_name: Option<String> => scalar, some;
     inbox_times: Vec<InboxTime> => rows, present;
     request_times: BTreeMap<String, String> => entries, present;
     projects: Vec<ProjectEntry> => rows, present;
@@ -218,6 +219,9 @@ components! {
     allow_always_missing: Vec<String> => rows, present;
     mcp_probes: BTreeMap<String, LiveMcpProbe> => entries, nonempty_map;
     mcp_removed: Vec<LiveMcpRemoval> => rows, nonempty_rows;
+    model_prices: Option<alondra_view_model::models::ModelsSnapshot> => scalar, some;
+    task_estimates: BTreeMap<String, alondra_core::model_prices::Estimate> => entries, nonempty_map;
+    run_estimates: BTreeMap<String, BTreeMap<String, alondra_core::model_prices::Estimate>> => entries, nonempty_map;
     metrics: Option<alondra_core::metrics::report::MetricsInputs> => scalar, some;
 }
 

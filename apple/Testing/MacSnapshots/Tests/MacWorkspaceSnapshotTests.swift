@@ -1,3 +1,4 @@
+// implements: metrics-report
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -224,6 +225,17 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         }
     }
 
+    func test_settings_modelPrices() throws {
+        for spanish in [false, true] {
+            var state = ServerSettingsFeature.State(key: .modelPrices, client: .mac)
+            state.document = try document(spanish ? "model-prices-mac-es" : "model-prices-mac")
+            let store = Store(initialState: state) { ServerSettingsFeature() }
+            assertWindow(size: CGSize(width: 640, height: 1400), spanish: spanish, variants: Appearance.allCases) {
+                ModelPricesScreen(store: store)
+            }
+        }
+    }
+
     func test_settings_metrics() throws {
         for spanish in [false, true] {
             let document = try document(spanish ? "metrics-ios-es" : "metrics-ios", folder: "metrics")
@@ -232,6 +244,19 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             state.offered = true
             let store = Store(initialState: state) { EmptyReducer<MetricsFeature.State, MetricsFeature.Action>() }
             assertWindow(size: CGSize(width: 640, height: 2000), spanish: spanish, variants: Appearance.allCases) {
+                NavigationStack { MetricsScreen(store: store) }
+            }
+        }
+    }
+
+    func test_settings_metricsModel() throws {
+        for spanish in [false, true] {
+            let document = try document(spanish ? "metrics-model-ios-es" : "metrics-model-ios", folder: "metrics")
+            var state = MetricsFeature.State(key: ViewKey(rawValue: document.key))
+            state.document = document
+            state.offered = true
+            let store = Store(initialState: state) { EmptyReducer<MetricsFeature.State, MetricsFeature.Action>() }
+            assertWindow(size: CGSize(width: 640, height: 1600), spanish: spanish, variants: Appearance.allCases) {
                 NavigationStack { MetricsScreen(store: store) }
             }
         }
@@ -634,6 +659,15 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 820), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
     }
 
+    func test_card_stackCard1_spanish() throws { try assertStackCard("card-stack-1-es-mac") }
+    func test_card_stackCard2_spanish() throws { try assertStackCard("card-stack-2-es-mac") }
+    func test_card_stackCard3_spanish() throws { try assertStackCard("card-stack-3-es-mac") }
+
+    private func assertStackCard(_ detail: String, testName: String = #function, line: UInt = #line) throws {
+        let store = try presentation(detail: detail)
+        assertWindow(size: CGSize(width: 900, height: 700), spanish: true, alignTop: true, variants: [.light], testName: testName, line: line) { MacServiceDetail(presentation: store) }
+    }
+
     func test_card_deliveryWithItsSpecs() throws {
         let store = try presentation(detail: "card-delivery-specs-mac")
         assertWindow(size: CGSize(width: 900, height: 4400), alignTop: true) { MacServiceDetail(presentation: store) }
@@ -713,6 +747,16 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
 
     func test_card_outcomeTasks_es() throws {
         let store = try presentation(detail: "card-outcome-tasks-es-mac", spanish: true)
+        assertWindow(size: CGSize(width: 900, height: 560), spanish: true) { MacServiceDetail(presentation: store) }
+    }
+
+    func test_card_codexCutTheTurnThreeTimes() throws {
+        let store = try presentation(detail: "card-codex-cut-mac")
+        assertWindow(size: CGSize(width: 900, height: 560)) { MacServiceDetail(presentation: store) }
+    }
+
+    func test_card_codexCutTheTurnThreeTimes_es() throws {
+        let store = try presentation(detail: "card-codex-cut-es-mac", spanish: true)
         assertWindow(size: CGSize(width: 900, height: 560), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
@@ -937,6 +981,51 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     func test_tasks_board_aDeliveryOnceItsTurnEnded_spanish() throws {
         let store = try presentation(detail: "delivered-review-tasks-mac-es", spanish: true)
         assertWindow(size: CGSize(width: 900, height: 900), spanish: true) { MacServiceDetail(presentation: store) }
+    }
+
+    func test_tasks_board_deliveredAndCancelled() throws {
+        try assertEndedGroups(detail: "delivered-review-tasks-mac", state: "Finished",
+                              titles: ["Fix the crash on first launch", "Rename the settings screen", "Export the logs"])
+    }
+
+    func test_tasks_board_deliveredAndCancelled_spanish() throws {
+        try assertEndedGroups(detail: "delivered-review-tasks-mac-es", state: "Terminada",
+                              titles: ["Arreglar el cierre en el primer inicio", "Renombrar la pantalla de ajustes", "Exportar los registros"],
+                              spanish: true)
+    }
+
+    private func assertEndedGroups(detail: String, state ended: String, titles: [String], spanish: Bool = false,
+                                   file: StaticString = #filePath, testName: String = #function, line: UInt = #line) throws {
+        let times = ["2026-09-30T09:20:00Z", "2026-09-28T10:00:00Z", "2026-09-12T10:00:00Z"]
+        let rows: [[String: Any]] = zip(titles, times).enumerated().map { index, row in
+            ["type": "row", "id": "r-ended-\(index)", "icon": "check", "title": row.0, "subtitle": ended, "depth": 0, "struck": false,
+             "trailing": ["kind": "time", "at": row.1, "format": "relative"]]
+        }
+        let items = try ContractCodec.decode([ViewItem].self, from: JSONSerialization.data(withJSONObject: rows))
+        let board = try withCancelledWork(try document(detail))
+        let store = try presentation(detail: detail, spanish: spanish) { state in
+            state.detailDocument = board
+            state.openSections = ["finished"]
+            state.sectionPages["finished"] = SectionPage(items: items, more: nil)
+        }
+        assertWindow(size: CGSize(width: 900, height: 900), spanish: spanish, file: file, testName: testName, line: line) {
+            MacServiceDetail(presentation: store)
+        }
+    }
+
+    /// The board with three cancelled requests and a delivered one, both groups folded with their counts.
+    private func withCancelledWork(_ document: ViewDocument) throws -> ViewDocument {
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: ContractCodec.encode(document)) as? [String: Any])
+        var sections = try XCTUnwrap(object["sections"] as? [[String: Any]])
+        for (id, count) in [("finished", 3), ("cancelled", 3)] {
+            let index = try XCTUnwrap(sections.firstIndex { $0["id"] as? String == id })
+            sections[index]["count"] = count
+            sections[index]["collapsed"] = true
+            sections[index]["items"] = [Any]()
+            sections[index]["more"] = ["key": "tasks?section=\(id)&after=0", "remaining": count]
+        }
+        object["sections"] = sections
+        return try ContractCodec.decode(ViewDocument.self, from: JSONSerialization.data(withJSONObject: object))
     }
 
     func test_tasks_board_finishedOpen() throws {
