@@ -46,7 +46,8 @@ private final class ClientInput: Sendable {
         let store = try await ViewActionIntentStore(directory: directory.appending(path: "intents"),
             keyMaterial: setup.material, scope: setup.scope)
         let api = setup.api
-        let sender = ViewActionSender(transport: api, intents: store)
+        let sender = ViewActionSender(transport: api, intents: store,
+            retirementBatch: config.measure == true ? 16 : 1)
         // What the app's events would wake: here nothing else tells the sender to try again.
         let pace: Duration = config.measure == true ? .seconds(1) : .milliseconds(50)
         let events = Task {
