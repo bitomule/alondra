@@ -98,8 +98,8 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    /// Runs scripted end-to-end journeys (FAKES=1): task-cycle, session, local, or all; `seed`, `demo` and `spec-change`
-    /// instead leaves a varied world for a person or the tester agent to explore.
+    /// Runs scripted end-to-end journeys (FAKES=1): task-cycle, session, local, or all; `seed`, `demo`,
+    /// `spec-change` and `codex-cut` instead leave a world for a person or the tester agent to explore.
     Journey { names: Vec<String> },
     /// Moves a fake node (FAKES=1): what its session does next.
     Fake {
@@ -242,6 +242,7 @@ fn main() -> Result<()> {
         Command::Journey { names } if names == ["stack"] => journey::seed::stack(&sandbox::Sandbox::open(&dir)?),
         Command::Journey { names } if names == ["demo"] => journey::demo::run(&sandbox::Sandbox::open(&dir)?),
         Command::Journey { names } if names == ["spec-change"] => journey::spec_change::run(&sandbox::Sandbox::open(&dir)?),
+        Command::Journey { names } if names == ["codex-cut"] => journey::codex_cut::run(&sandbox::Sandbox::open(&dir)?),
         Command::Journey { names } => journey::run(&sandbox::Sandbox::open(&dir)?, &names),
         Command::Fake { action } => fake::native::command(&fake::Fakes::open(&dir)?, action.into()),
     }
