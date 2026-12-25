@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e2b3d6bcdfc0fa3e8140c39666e1e850",
+      "fingerprint": "8b30538c6d4d2b557d38f96a702e5adf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "code",
           "id": "crates/daemon-server/src/domain_delivery.rs",
-          "digest": "ab5e26e15e0a04162e3aac0b7895a5d9"
+          "digest": "291313ca2ef0982a9d17a6c8b87b5c3b"
         },
         {
           "role": "code",
@@ -449,6 +449,11 @@
       ]
     },
     {
+      "fingerprint": "e2b3d6bcdfc0fa3e8140c39666e1e850",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "743837b33928380ea1e326ff90d95071",
       "verdict": "met",
       "evidence": []
@@ -766,11 +771,6 @@
       "verdict": "met",
       "evidence": [],
       "model": "claude-sonnet-5-6"
-    },
-    {
-      "fingerprint": "de0bd53fe5acd90476f9da48ea8ca55d",
-      "verdict": "met",
-      "evidence": []
     }
   ]
 }
