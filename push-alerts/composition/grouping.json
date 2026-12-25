@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b7d1fa4412c7114acde4e40e144c3368",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "push-alerts/grouping/own-id-per-card-mac-phone",
+          "digest": "ccd43b1ede9e0fca3465accdaa46f6570a8023c1d07aad78832508eda26e6fa8"
+        },
+        {
+          "role": "child",
+          "id": "push-alerts/grouping/same-card-replaces",
+          "digest": "987918fcef8df545a419b2b5423a7da7a0fc0c56e054c0c436730c13628eba92"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
