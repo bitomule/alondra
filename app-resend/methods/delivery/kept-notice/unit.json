@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "04f530755fb70f7ce4ceb076bd9df469",
+      "fingerprint": "0eb14613bf9ec05c959f956729d9c527",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "apple/Data/Feed/ProcessFixtures/ActionJournalProcessClient.swift",
-          "digest": "b08d0531c1b0249557d921b427894bdd"
+          "digest": "42a8cd97b07d9f2e75c25fe38f2b45c2"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/ViewTransport.swift",
-          "digest": "46fb64fe12a0d07c9de7cef40c62d4e9"
+          "digest": "cf60b254cb934be311e575af575f1fa1"
         },
         {
           "role": "implementation",
@@ -204,7 +204,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/AppScene.swift",
-          "digest": "8402ba0b7378adf8f5526804683b6531"
+          "digest": "13d8a26be5218b9bc7747fd5a87cc2b3"
         },
         {
           "role": "implementation",
@@ -242,6 +242,11 @@
           "digest": "473981b76616c35a47a1f6d1e0877876"
         }
       ]
+    },
+    {
+      "fingerprint": "04f530755fb70f7ce4ceb076bd9df469",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a585b155bf09b445dfd181764deceec8",
