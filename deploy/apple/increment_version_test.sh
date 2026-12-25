@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# implements: apple-beta/build-number
 # `make increment-version` in a throwaway repo: a refused commit must leave no release tag.
 set -euo pipefail
 # The exec guard allows only the absolute programs the target declares, so resolve them from the system directories.
@@ -30,6 +31,7 @@ build=$(sed -n 's/^ *build_number = "\(.*\)".*/\1/p' "$shared")
 version=$(sed -n 's/^ *version = "\(.*\)".*/\1/p' "$shared")
 tag="v$version-$((build + 1))"
 
+# spec: apple-beta/build-number/raised-with-its-tag [unit]
 accepted=$(repo accepted)
 make -s -C "$accepted" increment-version >/dev/null
 git -C "$accepted" rev-parse -q --verify "refs/tags/$tag" >/dev/null \
