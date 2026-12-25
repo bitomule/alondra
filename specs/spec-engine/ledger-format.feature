@@ -23,7 +23,10 @@ Feature: The ledger is written in the format the project reads
   Scenario: A scenario recorded in a project of format 1
     Given a project whose "alondra.toml" has "format = 1" and the scenario "billing.refunds/full"
     When its adequacy is recorded as "met"
-    Then its bytes are exactly
+    Then its bytes are exactly 3 lines, each ending in a line break
+    And line 1 is `[adequate]`
+    And line 2 is `inputs = "<the adequacy fingerprint>"`
+    And line 3 is `verdict = "met"`
 
   @id:format-1-rewrites-a-longer-entry @unit
   Scenario: Recording in a project of format 1 onto an entry of format 2

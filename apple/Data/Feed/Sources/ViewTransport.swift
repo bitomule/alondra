@@ -393,13 +393,17 @@ public actor ViewActionSender {
     private var stopped = false
     private var retirementDeferred = false
     private var retirementRequested = false
+    private var unretiredCompletions = 0
+    private let retirementBatch: Int
     private var retirementTask: Task<Void, Never>?
     private var lastRetirement: ActionJournalAcknowledgment?
     private var journalEpoch: String?
     private var journalDescriptor: ActionJournalState?
 
-    public init(transport: any ViewTransport, intents: ViewActionIntentStore? = nil, setAside: SetAsideNotice = SetAsideNotice()) {
+    public init(transport: any ViewTransport, intents: ViewActionIntentStore? = nil, setAside: SetAsideNotice = SetAsideNotice(),
+                retirementBatch: Int = 16) {
         self.transport = transport; self.intents = intents; self.setAside = setAside
+        self.retirementBatch = retirementBatch
         pending = Dictionary(uniqueKeysWithValues: (intents?.restored ?? []).map {
             ($0.request.commandId, Pending(request: $0.restoredRequest, body: $0.body))
         })
@@ -440,7 +444,7 @@ public actor ViewActionSender {
         let record: ViewActionIntentStore.Record
         do { record = try await intents.prepareNew(request, generation: descriptor.generation) }
         catch ViewActionIntentError.capacityExceeded {
-            scheduleRetirement()
+            scheduleRetirement(flush: true)
             await drainRetirement()
             try Task.checkCancellation()
             record = try await intents.prepareNew(request, generation: descriptor.generation)
@@ -703,6 +707,7 @@ public actor ViewActionSender {
     private func discard(_ value: Pending) async {
         try? await intents?.discard(.init(request: value.request, body: value.body))
         pending.removeValue(forKey: value.request.commandId)
+        unretiredCompletions += 1
         scheduleRetirement()
     }
 
@@ -732,10 +737,14 @@ public actor ViewActionSender {
     private func applied(_ value: Pending, response: ActionResponse) async throws {
         try await intents?.complete(.init(request: value.request, body: value.body), response: response)
         pending.removeValue(forKey: value.request.commandId)
-        if ActionOperationID(rawValue: value.request.commandId) != nil { scheduleRetirement() }
+        if ActionOperationID(rawValue: value.request.commandId) != nil {
+            unretiredCompletions += 1
+            scheduleRetirement()
+        }
     }
 
-    private func scheduleRetirement() {
+    private func scheduleRetirement(flush: Bool = false) {
+        guard flush || retirementDeferred || unretiredCompletions >= retirementBatch else { return }
         retirementRequested = true
         guard retirementTask == nil else { return }
         retirementTask = Task { [weak self] in await self?.runRetirement() }
@@ -756,6 +765,7 @@ public actor ViewActionSender {
 
     private func retireCompleted() async {
         guard let intents else { return }
+        unretiredCompletions = 0
         do {
             let acknowledgment = try await intents.acknowledgmentRanges()
             guard acknowledgment.generation > 0, !acknowledgment.ranges.isEmpty else { return }
@@ -786,7 +796,7 @@ public actor ViewActionSender {
             await drainRetirement()
             return
         }
-        scheduleRetirement()
+        scheduleRetirement(flush: true)
         await drainRetirement()
         let candidates = pending.keys.sorted().compactMap { pending[$0] }.filter { $0.request.dataEpoch == dataEpoch }
         for value in candidates {

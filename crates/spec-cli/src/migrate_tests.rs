@@ -96,8 +96,7 @@ Feature: Scenarios Probata reads differently
       \"\"\"
       Refund: 30 EUR
 
-      @id:inside
-      Scenario: Not a scenario of this spec
+        Paid: 50 EUR
       \"\"\"
 
   @id:ledger-text
@@ -454,12 +453,96 @@ fn what_probata_does_not_read_is_rewritten_and_reported() {
     let (migration, after) = migrated(&project());
 
     let oddities = text(&after, "specs/billing/oddities.feature");
-    assert!(oddities.contains("    Then the receipt is\n\n"), "{oddities}");
-    assert!(!oddities.contains("Refund: 30 EUR"), "{oddities}");
     assert!(oddities.contains("an \"[ [adequate] ]\" record at \"sha256:{A}\"\n    When it is read as <format>\n"), "{oddities}");
-    let edits: Vec<&str> = migration.report.edited.iter().filter(|edit| edit["rule"].as_str().is_some_and(|rule| rule.starts_with("billing.oddities/"))).filter_map(|edit| edit["edit"].as_str()).collect();
-    assert!(edits.iter().any(|edit| edit.starts_with("doc string dropped: Refund: 30 EUR")), "{edits:?}");
+    let edits = edits_of(&migration, "billing.oddities/ledger-text");
     assert!(edits.iter().any(|edit| edit.starts_with("text rewritten: Given an entry with an \"[[adequate]]\" record at \"sha256:<A>\" -> Given an entry with an \"[ [adequate] ]\" record at \"sha256:{A}\"")), "{edits:?}");
+}
+
+fn edits_of<'a>(migration: &'a Migration, rule: &str) -> Vec<&'a str> {
+    migration.report.edited.iter().filter(|edit| edit["rule"] == rule).filter_map(|edit| edit["edit"].as_str()).collect()
+}
+
+fn replaced(path: &str, from: &str, to: &str) -> Memory {
+    let mut files = project();
+    let before = text(&files, path);
+    assert!(before.contains(from), "{path} must hold {from}");
+    files.0.insert(path.to_owned(), before.replacen(from, to, 1).into_bytes());
+    files
+}
+
+// spec: spec-cli/migrate/doc-string-kept [unit]
+#[test]
+fn the_text_of_a_doc_string_stays_as_one_step_per_line() {
+    let (migration, after) = migrated(&project());
+
+    let oddities = text(&after, "specs/billing/oddities.feature");
+    assert!(oddities.contains("    Then the receipt is\n    And line 1 is `Refund: 30 EUR`\n    And line 2 is empty\n    And line 3 is `  Paid: 50 EUR`\n\n"), "{oddities}");
+    assert_eq!(edits_of(&migration, "billing.oddities/printed"), vec!["doc string written in 3 steps"]);
+    assert_eq!(migration.report.unconverted, vec![]);
+    assert_eq!(probata_errors(&after), Vec::<String>::new());
+}
+
+// spec: spec-cli/migrate/doc-string-kept [unit]
+#[test]
+fn a_doc_string_that_quotes_a_scenario_stays_in_its_own() {
+    let (_, after) = migrated(&replaced("specs/billing/oddities.feature", "        Paid: 50 EUR\n", "      @id:inside\n      Scenario: Not a scenario of this spec\n"));
+
+    let oddities = text(&after, "specs/billing/oddities.feature");
+    assert!(oddities.contains("    And line 3 is `@id:inside`\n    And line 4 is `Scenario: Not a scenario of this spec`\n\n"), "{oddities}");
+}
+
+// spec: spec-cli/migrate/doc-string-kept [unit]
+#[test]
+fn the_doc_string_of_a_given_that_becomes_the_action_keeps_its_lines_after_it() {
+    let (_, after) = migrated(&replaced("specs/billing/oddities.feature", "    And the order was refunded\n", "    And the order was refunded\n      \"\"\"\n      in cash\n      \"\"\"\n"));
+
+    let oddities = text(&after, "specs/billing/oddities.feature");
+    assert!(oddities.contains("    When the order was refunded\n    And line 1 is `in cash`\n    Then the order is closed\n"), "{oddities}");
+}
+
+// spec: spec-cli/migrate/judged-doc-string-in-criteria [unit]
+#[test]
+fn the_criteria_of_a_judged_scenario_hold_the_text_of_its_doc_string() {
+    let step = "    Then its receipt names the order and the amount\n";
+    let (_, after) = migrated(&replaced("specs/billing/refunds.feature", step, &format!("{step}      \"\"\"\n      Refund: 30 EUR\n      \"\"\"\n")));
+
+    let refunds = text(&after, "specs/billing/refunds.feature");
+    let criteria: Vec<&str> = refunds.lines().filter_map(|line| line.trim().strip_prefix("Criteria: ")).collect();
+    assert_eq!(criteria, vec!["its receipt names the order and the amount", "line 1 is `Refund: 30 EUR`"]);
+}
+
+// spec: spec-cli/migrate/doc-string-not-convertible [unit]
+#[test]
+fn a_doc_string_that_cannot_be_kept_exactly_stops_the_migration() {
+    let path = "specs/billing/oddities.feature";
+    let brackets = replaced(path, "      Refund: 30 EUR\n", "      [[adequate]]\n");
+    let mut placeholder = replaced(path, "      Refund: 30 EUR\n", "      Refund: <A>\n");
+    let outline = text(&placeholder, path)
+        .replace("Scenario: The receipt is printed exactly", "Scenario Outline: The receipt is printed exactly")
+        .replace("        Paid: 50 EUR\n      \"\"\"\n", "        Paid: 50 EUR\n      \"\"\"\n\n    Examples:\n      | amount |\n      | 30     |\n");
+    placeholder.0.insert(path.to_owned(), outline.into_bytes());
+    let background = replaced(path, "  @id:no-action\n", "  Background:\n    Given a shop that sells\n      \"\"\"\n      shoes\n      \"\"\"\n\n  @id:no-action\n");
+    let line_of = |files: &Memory, head: &str| text(files, path).lines().position(|line| line.trim_start().starts_with(head)).expect("the head") + 1;
+    let printed = "billing.oddities/printed";
+
+    for (files, dry_run, head, name, why) in [
+        (&brackets, false, "Scenario: The receipt is printed", printed, "line 1 is `[[adequate]]`"),
+        (&brackets, true, "Scenario: The receipt is printed", printed, "line 1 is `[[adequate]]`"),
+        (&placeholder, false, "Scenario Outline: The receipt is printed", printed, "line 1 is `Refund: <A>`"),
+        (&background, false, "Background:", "billing.oddities", "its Background has a doc string"),
+    ] {
+        let (root, paths) = on_disk(files);
+
+        let (code, out) = migrate_command(&root, &paths, dry_run, !dry_run);
+
+        assert_eq!(code, crate::PENDING, "{out}");
+        let named = format!("{path}:{}: {name}: ", line_of(files, head));
+        assert!(out.lines().any(|line| line.starts_with(&named) && line.ends_with(why)), "{named} … {why}: {out}");
+        assert!(!root.join("specs/probata.toml").exists());
+        for (path, bytes) in &files.0 {
+            assert_eq!(&std::fs::read(root.join(path)).expect("still there"), bytes, "{path}");
+        }
+    }
 }
 
 const SHOTS: &str = "@spec:billing.shots
