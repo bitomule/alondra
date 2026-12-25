@@ -1,6 +1,14 @@
 # The relay
 
-What the relay, the service that connects phones to Macs away from home, promises.
+How the relay keeps the devices of the accounts it serves.
+
+## The device registry
+<!-- section: relay.device-registry-overview explains: relay.device-registry -->
+
+The relay keeps the devices of its accounts in one registry file and counts its writes in a
+generation. The account source keeps the highest generation it was told, so a registry restored
+from a copy is noticed and held until the operator accepts it. One relay serves a registry, and a
+write that changed nothing on disk can be retried.
 
 ## What one account may ask of the relay
 <!-- section: relay.account-limits-overview explains: relay.account-limits -->

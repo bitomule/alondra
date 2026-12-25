@@ -11,6 +11,7 @@
 //! A phone registers once per pairing with its own `phone_id`, so the relay knows which pairings
 //! feed the same Live Activity. Everything lives in `live-activity.json`, beside the device
 //! registry and apart from it: a relay from before this file starts on the same registry.
+// implements: relay
 
 use crate::Server;
 use crate::auth::write_atomic;
@@ -461,7 +462,7 @@ impl Store {
                 && let Err(failure) = write_atomic(&self.path, &after)
             {
                 *state = serde_json::from_slice(&before)?;
-                return Err(failure);
+                return Err(failure.into());
             }
             Ok(result)
         })

@@ -2975,7 +2975,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Ya no espera tu respuesta: Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+              "need": "Ya no hace falta que contestes",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -2997,10 +2997,10 @@
                 "text": "No bloquea",
                 "tone": "neutral"
               },
-              "subtitle": "El trabajo se terminó antes de que respondieras",
-              "title": "Ya no espera tu respuesta: Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+              "subtitle": "El trabajo terminó antes de que respondieras a «¿Qué base de datos usamos?».",
+              "title": "Ya no hace falta que contestes",
               "type": "card",
-              "why": "El trabajo se terminó antes de que respondieras"
+              "why": "El trabajo terminó antes de que respondieras a «¿Qué base de datos usamos?»."
             }
           ]
         }
@@ -3062,8 +3062,8 @@
         ],
         "version": "v20e166b9ddf54eec"
       },
-      "title": "Ya no espera tu respuesta: Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-      "version": "v78ea0385ee16b98a",
+      "title": "Ya no hace falta que contestes",
+      "version": "v7c8e2e8625912f2c",
       "view": "card"
     }
   },
@@ -5827,7 +5827,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Hecho",
+              "need": "Subida la versión 1.2 a TestFlight",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -5849,10 +5849,10 @@
                 "text": "No bloquea",
                 "tone": "neutral"
               },
-              "subtitle": "Publicada la versión 1.2, build 34, en TestFlight",
-              "title": "Hecho",
+              "subtitle": "Los cambios ya están fusionados: PR #12.",
+              "title": "Subida la versión 1.2 a TestFlight",
               "type": "card",
-              "why": "Publicada la versión 1.2, build 34, en TestFlight"
+              "why": "Los cambios ya están fusionados: PR #12."
             }
           ]
         },
@@ -5861,8 +5861,10 @@
           "id": "content",
           "items": [
             {
-              "items": [],
-              "type": "facts"
+              "commentable": false,
+              "text": "La 1.2, build 34, ya está en TestFlight.",
+              "truncated": false,
+              "type": "markdown"
             }
           ]
         }
@@ -5918,8 +5920,8 @@
         ],
         "version": "v30f6c6b272e0f87c"
       },
-      "title": "Hecho",
-      "version": "ve232a277222b5ecf",
+      "title": "Subida la versión 1.2 a TestFlight",
+      "version": "v4606d4eea84d55d8",
       "view": "card"
     }
   },
@@ -5986,7 +5988,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "He creado la tarea «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública»",
+              "need": "He creado la tarea de tu petición",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -6009,28 +6011,9 @@
                 "tone": "neutral"
               },
               "subtitle": "Empieza en cuanto haya hueco.",
-              "title": "He creado la tarea «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública»",
+              "title": "He creado la tarea de tu petición",
               "type": "card",
               "why": "Empieza en cuanto haya hueco."
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "1.",
-                  "link": {
-                    "key": "task:t-1",
-                    "kind": "view"
-                  },
-                  "value": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública"
-                }
-              ],
-              "type": "facts"
             }
           ]
         }
@@ -6086,8 +6069,8 @@
         ],
         "version": "v30f6c6b272e0f87c"
       },
-      "title": "He creado la tarea «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública»",
-      "version": "v44d8d8f00e05f75a",
+      "title": "He creado la tarea de tu petición",
+      "version": "v6304f4cd617ec9da",
       "view": "card"
     }
   },
@@ -6986,7 +6969,7 @@
                 "icon": "action",
                 "kind": "command",
                 "label": "Comando",
-                "summary": "```"
+                "summary": "bazelisk test //apple:AlondraiOSTests"
               },
               "context": [
                 {
@@ -7015,7 +6998,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Bash: Run the tests of the app",
+              "need": "Ejecutar bazelisk test",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -7037,8 +7020,10 @@
                 "text": "Bloquea a Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "title": "Bash: Run the tests of the app",
-              "type": "card"
+              "subtitle": "En palabras del nodo: «Run the tests of the app».",
+              "title": "Ejecutar bazelisk test",
+              "type": "card",
+              "why": "En palabras del nodo: «Run the tests of the app»."
             }
           ]
         },
@@ -7048,7 +7033,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n```\nbazelisk test //apple:AlondraiOSTests\n```\n````",
+              "text": "```\nbazelisk test //apple:AlondraiOSTests\n```",
               "truncated": false,
               "type": "markdown"
             }
@@ -7112,8 +7097,8 @@
         ],
         "version": "vdeb0f87f1ac7ca66"
       },
-      "title": "Bash: Run the tests of the app",
-      "version": "v41ce7fdc4ab75394",
+      "title": "Ejecutar bazelisk test",
+      "version": "vf724ac7f572abd8a",
       "view": "card"
     }
   },
@@ -7191,7 +7176,7 @@
                 "icon": "action",
                 "kind": "command",
                 "label": "Comando",
-                "summary": "- Borra los cambios sin commit del worktree"
+                "summary": "git reset --hard origin/main"
               },
               "context": [
                 {
@@ -7220,7 +7205,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "⚠️ destructivo · Bash: Reset the branch to origin/main",
+              "need": "Borrar los cambios sin guardar de su carpeta",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -7242,8 +7227,10 @@
                 "text": "Bloquea a Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "title": "⚠️ destructivo · Bash: Reset the branch to origin/main",
-              "type": "card"
+              "subtitle": "Lo que no esté en un commit se pierde. En palabras del nodo: «Reset the branch to origin/main».",
+              "title": "Borrar los cambios sin guardar de su carpeta",
+              "type": "card",
+              "why": "Lo que no esté en un commit se pierde. En palabras del nodo: «Reset the branch to origin/main»."
             }
           ]
         },
@@ -7253,7 +7240,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n- Borra los cambios sin commit del worktree\n\n```\ngit reset --hard origin/main\n```\n````",
+              "text": "```\ngit reset --hard origin/main\n```",
               "truncated": false,
               "type": "markdown"
             }
@@ -7317,8 +7304,8 @@
         ],
         "version": "vdeb0f87f1ac7ca66"
       },
-      "title": "⚠️ destructivo · Bash: Reset the branch to origin/main",
-      "version": "v824070de1b296752",
+      "title": "Borrar los cambios sin guardar de su carpeta",
+      "version": "v54e92aa457409eb1",
       "view": "card"
     }
   }
