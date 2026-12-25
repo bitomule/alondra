@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-1",
   "client": "mac",
-  "version": "v5af621a279293474",
+  "version": "vd426dd08b1bcaf90",
   "cursor": "cursor-1",
   "title": "Build a feature",
   "status": {
@@ -409,7 +409,7 @@
             },
             {
               "label": "Model",
-              "value": "Opus 5.5"
+              "value": "Claude · Opus 5.5"
             }
           ]
         }

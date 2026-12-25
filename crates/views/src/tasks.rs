@@ -5,6 +5,7 @@ use super::{
     BuildError, Confirm, Fact, FactKind, Facts, Icon, Item, Markdown, RenderContext,
     Style, Tone, Trailing, View, action_id::Verb, common, text::{t, t as tr, tf},
 };
+use alondra_core::accounts::Provider;
 use alondra_domain_model::{DomainState, NodeEnd, PullRequest, Request, RequestId, Task,TaskId, TaskState};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -769,7 +770,6 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
     let deps: Vec<_> = task
         .dependencies
         .iter()
-        .chain(task.waiting_for_tasks.iter().filter(|id| !task.ended_task_waits.contains_key(*id)))
         .filter(|id| listed_dependencies.insert(*id))
         .filter_map(|id| context.domain.tasks.get(id))
         .map(|dep| Item::Row(task_row(dep, context)))
@@ -1136,27 +1136,51 @@ fn selection_sentence(selection: &alondra_core::model_selection::TaskSelection, 
     }
 }
 
-/// The one line about the task's model: the one in use, what its node reports or last reported and
-/// the launch's before that, by name and version, with the effort in the reader's language.
+/// The one line about the task's model: the provider it works on, then the model in use, what its
+/// node reports or last reported and the launch's before that, by name and version, with the effort
+/// in the reader's language. A model of another provider, left behind by a move, is never shown.
 fn model_fact(task: &Task, running: Option<&str>, context: &RenderContext<'_>) -> Option<Fact> {
     let lang = context.lang;
-    let effective = context.index.task_selection(&task.id).and_then(|selection| selection.effective.as_ref());
-    let ran = task.stages.runs.last().and_then(|run| run.reported.clone());
-    let model = running.map(str::to_owned)
+    let effective = context.index.task_selection(&task.id).and_then(|selection| selection.effective.as_ref())
+        .filter(|selection| selection.model.provider == task.provider);
+    let ran = task.stages.runs.last().filter(|run| run.provider == task.provider).and_then(|run| run.reported.clone());
+    let model = running.filter(|model| !names_other_provider(model, task.provider)).map(str::to_owned)
         .or(ran)
         .or_else(|| effective.map(|selection| selection.model.model.clone()))
-        .or_else(|| task.model.as_ref().map(|launched| launched.model.clone()))
-        .map(|model| alondra_core::model_label::model_name(&model));
+        .or_else(|| task.model.as_ref().map(|launched| launched.model.clone()).filter(|model| !names_other_provider(model, task.provider)))
+        .map(|model| if is_recommended(&model, task.provider) {
+            t!(lang, "recommended model", "modelo recomendado").into()
+        } else {
+            alondra_core::model_label::model_name(&model)
+        });
     let effort = context.live.task_options.get(&task.id.0).and_then(|options| options.effort.as_deref())
         .or_else(|| effective.and_then(|selection| selection.reasoning_effort.as_deref()))
-        .map(|effort| effort_label(effort, lang));
-    let (label, value) = match (model, effort) {
-        (Some(model), Some(effort)) => (t!(lang, "Model", "Modelo"), format!("{model} · {}", effort.to_lowercase())),
-        (Some(model), None) => (t!(lang, "Model", "Modelo"), model),
-        (None, Some(effort)) => (t!(lang, "Effort", "Esfuerzo"), effort),
-        (None, None) => return None,
-    };
-    Some(Fact { kind: None, label: label.into(), value, tone: None, link: None })
+        .map(|effort| if effort == "auto" {
+            t!(lang, "automatic effort", "esfuerzo automático").into()
+        } else {
+            effort_label(effort, lang).to_lowercase()
+        });
+    let value = [Some(task.provider.display_name().to_owned()), model, effort].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    Some(Fact { kind: None, label: t!(lang, "Model", "Modelo").into(), value, tone: None, link: None })
+}
+
+/// Claude's own pick for the account, which it names "default".
+fn is_recommended(model: &str, provider: Provider) -> bool {
+    provider == Provider::Claude && model.strip_prefix("claude/").unwrap_or(model) == "default"
+}
+
+/// Whether a model id, which carries no provider of its own, can only be another provider's.
+fn names_other_provider(model: &str, provider: Provider) -> bool {
+    if let Some((named, _)) = model.split_once('/').and_then(|(prefix, bare)| Some((Provider::parse(prefix).ok()?, bare))) {
+        return named != provider;
+    }
+    let claude_alias = matches!(alondra_core::model_label::model_family(model).as_str(), "default" | "opus" | "sonnet" | "haiku" | "fable")
+        && !model.starts_with("claude-");
+    match provider {
+        Provider::Claude => model.starts_with("gpt-") || model.starts_with("gemini-"),
+        Provider::Codex => claude_alias || model.starts_with("claude-") || model.starts_with("gemini-"),
+        Provider::Antigravity => claude_alias,
+    }
 }
 
 /// Why the provider asked for could not take the task, the one reason the detail keeps beside the model.

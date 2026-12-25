@@ -15,8 +15,11 @@ use std::io::Read as _;
 
 const QUERY: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){body}}}";
 
+/// The code of a delivery refused because a description could not be read.
+pub(crate) const UNREADABLE: &str = "pr_description_unreadable";
+
 fn unreadable() -> DomainError {
-    DomainError::new("pr_description_unreadable", "The pull request's description could not be read: deliver again in a moment.")
+    DomainError::new(UNREADABLE, "The pull request's description could not be read: deliver again in a moment.")
 }
 
 async fn description(gh: &dyn Gh, pr: &PullRequest) -> Result<String, DomainError> {

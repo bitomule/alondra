@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "mac",
-  "version": "v547ac83c2cfa2e8f",
+  "version": "ve0d7230ae35a17b8",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
@@ -480,6 +480,10 @@
             {
               "label": "Proyecto",
               "value": "Demo Garden"
+            },
+            {
+              "label": "Modelo",
+              "value": "Claude"
             },
             {
               "label": "Cuenta de Claude",

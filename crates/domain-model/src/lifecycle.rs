@@ -241,6 +241,7 @@ pub enum TurnAwait {
     Machine,
     Tasks { tasks: Vec<TaskId> },
     Commands,
+    Github,
 }
 impl TurnAwait {
     pub fn of(awaits: &Await) -> Self {
@@ -251,6 +252,7 @@ impl TurnAwait {
             Await::Machine => Self::Machine,
             Await::Tasks(tasks) => Self::Tasks { tasks: tasks.iter().cloned().collect() },
             Await::Commands => Self::Commands,
+            Await::Github => Self::Github,
         }
     }
     fn awaits(&self, task: &TaskId) -> Result<Await> {
@@ -261,6 +263,7 @@ impl TurnAwait {
             Self::Machine => Await::Machine,
             Self::Tasks { tasks } => Await::Tasks(Several::new(tasks.iter().cloned()).ok_or_else(|| corrupt(task, "a turn that awaits no task"))?),
             Self::Commands => Await::Commands,
+            Self::Github => Await::Github,
         })
     }
 }
@@ -275,6 +278,7 @@ pub enum PauseOwner {
     Disk,
     Usage,
     ClaudeApi,
+    Github,
     Orchestrator,
 }
 impl From<Owner> for PauseOwner {
@@ -286,6 +290,7 @@ impl From<Owner> for PauseOwner {
             Owner::Capacity(Capacity::Disk) => Self::Disk,
             Owner::Capacity(Capacity::Usage) => Self::Usage,
             Owner::Capacity(Capacity::ClaudeApi) => Self::ClaudeApi,
+            Owner::Capacity(Capacity::Github) => Self::Github,
             Owner::Orchestrator => Self::Orchestrator,
         }
     }
@@ -299,6 +304,7 @@ impl From<PauseOwner> for Owner {
             PauseOwner::Disk => Self::Capacity(Capacity::Disk),
             PauseOwner::Usage => Self::Capacity(Capacity::Usage),
             PauseOwner::ClaudeApi => Self::Capacity(Capacity::ClaudeApi),
+            PauseOwner::Github => Self::Capacity(Capacity::Github),
             PauseOwner::Orchestrator => Self::Orchestrator,
         }
     }
@@ -1921,7 +1927,8 @@ impl DomainState {
 
     /// What the node of `task` waits for as its turn ends, as Alondra recorded it: its question or
     /// request to the user still open, a pause that holds it (`wait_for_machine`), its question or
-    /// message to the orchestrator still open, or the tasks its task depends on that are not done.
+    /// message to the orchestrator still open, the tasks its task depends on that are not done, the
+    /// commands it handed Alondra, or GitHub answering again after its limit held back its delivery.
     /// A suggestion is no wait: the node goes on without its answer. The input that ends the wait
     /// reaches the node and moves the task on.
     pub(crate) fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
@@ -1939,7 +1946,11 @@ impl DomainState {
         if !unmet.is_empty() {
             return Some(TurnAwait::Tasks { tasks: unmet });
         }
-        self.tasks.get(task)?.command_runs.iter().any(|run| run.running() > 0).then_some(TurnAwait::Commands)
+        let own = self.tasks.get(task)?;
+        if own.command_runs.iter().any(|run| run.running() > 0) {
+            return Some(TurnAwait::Commands);
+        }
+        own.github_wait.as_ref().map(|_| TurnAwait::Github)
     }
 
     /// Whether a command the node of `task` handed to Alondra runs in its worktree, or ended and the
@@ -2201,21 +2212,19 @@ impl DomainState {
             }),
             Await::Machine => true,
             Await::Instruction | Await::Commands => false,
+            Await::Github => self.tasks.get(task).is_some_and(|t| t.github_wait.is_none() && !t.closing() && t.ending.is_none()),
             Await::Tasks(tasks) => self.tasks.get(task).is_none_or(|t| self.unmet_dependency_ids(t).is_empty()
                 && !tasks.iter().any(|waited| Self::wait_end_told(t, waited))),
         }
     }
 
     /// Whether the node of `t` was told, or is to be told by what still holds it, the end of its
-    /// wait for `waited`: a dependency, a relation or a declared wait still listed, a recorded end
-    /// its node was told, or a cancelled task Alondra took out, whose end goes with the rest. A
-    /// declared wait whose end was recorded and never told holds nothing.
+    /// wait for `waited`: a dependency or a relation still listed, a recorded end its node was
+    /// told, or one still to be told while the task waits. A recorded end nobody told of a task no
+    /// longer listed, in a task that waits for nothing, holds nothing.
     fn wait_end_told(t: &Task, waited: &TaskId) -> bool {
         let related = t.dependencies.contains(waited) || t.delivered_dependencies.contains(waited) || t.stack.iter().any(|s| s.upstream_task == *waited);
-        match t.ended_task_waits.get(waited) {
-            Some(ended) => ended.told || related || !t.waiting_for_tasks.contains(waited),
-            None => related || t.waiting_for_tasks.contains(waited),
-        }
+        related || t.ended_task_waits.get(waited).is_some_and(|ended| ended.told || t.state == TaskState::WaitingDependency)
     }
 
     /// Why a turn that ended waiting for `waited` is empty: nothing holds that wait any more.
@@ -2261,12 +2270,12 @@ impl DomainState {
 
     /// The node's question or request to `recipient` (a message too) about `task` that waits for an
     /// answer: still open, or answered after `revision`, so the answer is on its way to the node. One
-    /// that blocks the task until the user answers counts whichever session of the task asked it. A
+    /// that blocks the task until it is answered counts whichever session of the task asked it. A
     /// suggestion never waits.
     fn node_waits_on(&self, task: &TaskId, node: &AgentId, recipient: &Recipient, revision: u64) -> Option<&InteractionId> {
         self.interactions.values().find(|i| {
             matches!(&i.scope, Scope::Task { task_id } if task_id == task)
-                && matches!(&i.author, Author::Agent { agent_id } if agent_id == node || i.blocking && i.recipient == Recipient::User)
+                && matches!(&i.author, Author::Agent { agent_id } if agent_id == node || i.blocking)
                 && i.recipient == *recipient
                 && i.card.kind != CardKind::Propose
                 && !i.withdrawn
@@ -2296,8 +2305,7 @@ impl DomainState {
         } else if waits_on(&Recipient::Orchestrator) {
             Some(RecordedWait::Orchestrator)
         } else if self.tasks.get(task).is_some_and(|t| !self.unmet_dependencies(t).is_empty()
-            || t.dependencies.iter().filter_map(|dep| self.tasks.get(dep)).any(|dep| self.landed(dep) && dep.revision > revision)
-            || t.waiting_for_tasks.iter().filter_map(|dep| self.tasks.get(dep)).any(|dep| Self::task_wait_finished(dep) && dep.revision > revision)) {
+            || t.dependencies.iter().filter_map(|dep| self.tasks.get(dep)).any(|dep| self.landed(dep) && dep.revision > revision)) {
             Some(RecordedWait::Tasks)
         } else {
             None

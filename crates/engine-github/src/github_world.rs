@@ -671,6 +671,9 @@ impl PrMerger for GithubWorld {
     }
 
     fn default_branch<'a>(&'a self, _pr: &'a PullRequest) -> Pending<'a, String> {
+        if let Some(refused) = self.refused() {
+            return refused;
+        }
         let base = self.world().default_branch.clone();
         Box::pin(async move { Ok(base) })
     }
@@ -854,7 +857,13 @@ impl Gh for GithubWorld {
         Box::pin(async move { self.viewed(url) })
     }
     fn view_over_rest<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
+        if self.rest_refused() {
+            return Box::pin(std::future::ready(None));
+        }
         Box::pin(async move { self.viewed(url) })
+    }
+    fn limited(&self) -> Option<RateLimit> {
+        self.limit()
     }
     fn authored_open_prs(&self) -> Read<'_, Result<Vec<AuthoredPr>, GhFailure>> {
         let mut world = self.world();

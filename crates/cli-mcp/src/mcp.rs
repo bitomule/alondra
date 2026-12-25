@@ -433,7 +433,7 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "wait_for_tasks",
             "wait_for_tasks",
-            "Declare that your task waits for other Alondra tasks by id. End your turn when the response says tasks remain open; if all have ended, continue working. No question or review card is created. Alondra resumes you when every named task finishes or is cancelled, with their results. Already ended tasks do not hold the wait. Use this instead of asking the user or orchestrator to arrange the wait.",
+            "Declare that your task waits for other Alondra tasks by id. End your turn when the response says tasks remain open; if all have ended, continue working. No question or review card is created. Alondra resumes you when every named task finishes or is cancelled, with their results. Already ended tasks do not hold the wait. The named tasks join your task's dependencies: calling it again only adds, and only the orchestrator or the user takes one out: ask the orchestrator to. Use this instead of asking the user or orchestrator to arrange the wait.",
             json!({"task_id":{"type":"string"},"tasks":{"type":"array","minItems":1,"items":{"type":"string"}}}),
             vec!["task_id", "tasks"],
         ),

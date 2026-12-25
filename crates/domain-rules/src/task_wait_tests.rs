@@ -75,11 +75,10 @@ fn waiting_for_fix_b(dependency: bool, declared: bool) -> DomainState {
     let mut s = world();
     titled(&mut s, "b", "Fix B", None, None);
     sdk_turn(&mut s, "t", "a");
-    if dependency {
-        depend(&mut s, &["b"], None);
-    }
     if declared {
         declare(&mut s, &["b"]);
+    } else if dependency {
+        depend(&mut s, &["b"], None);
     }
     end_turn(&mut s, "turn-1");
     assert_eq!(t(&s).state, TaskState::WaitingDependency);
@@ -114,7 +113,7 @@ fn woken_with(s: &DomainState) -> String {
 fn a_cancelled_task_is_taken_out_of_the_waits_of_a_started_task_and_its_node_is_told() {
     let mut s = waiting_for_fix_b(true, true);
     let cancelled = must(&mut s, orchestrator(), Command::CancelTask { task_id: "b".into(), reason: Some("Replaced by a smaller fix".into()) });
-    assert!(!t(&s).dependencies.contains(&TaskId::from("b")) && !t(&s).waiting_for_tasks.contains(&TaskId::from("b")));
+    assert!(!t(&s).dependencies.contains(&TaskId::from("b")));
     let message = the_message(&cancelled);
     assert_eq!(message.lines().next(), Some("What you were waiting for is over: “Fix B”."), "{message}");
     assert!(has_line(&message, "### “Fix B”"), "{message}");
@@ -188,7 +187,6 @@ fn the_wait_moves_to_the_task_that_continues_the_cancelled_one() {
     titled(&mut s, "d", "Fix B again", Some("b"), Some("b"));
     let cancelled = must(&mut s, orchestrator(), Command::CancelTask { task_id: "b".into(), reason: None });
     assert_eq!(t(&s).dependencies, ids(&["d"]));
-    assert_eq!(t(&s).waiting_for_tasks, ids(&["d"]));
     assert_eq!(t(&s).state, TaskState::WaitingDependency);
     assert_eq!(the_message(&cancelled),
         "“Fix B” was cancelled and “Fix B again” continues it: your task now waits for “Fix B again”. End your turn; Alondra tells you when that wait is over.");
@@ -207,7 +205,7 @@ fn the_wait_ends_with_the_result_of_a_continuation_already_over() {
     titled(&mut s, "d", "Fix B again", Some("b"), Some("b"));
     finish(&mut s, "d", "b", "Fixed B");
     let cancelled = must(&mut s, orchestrator(), Command::CancelTask { task_id: "b".into(), reason: None });
-    assert!(t(&s).dependencies.is_empty() && t(&s).waiting_for_tasks.is_empty());
+    assert!(t(&s).dependencies.is_empty());
     let message = the_message(&cancelled);
     assert_eq!(message.lines().next(), Some("What you were waiting for is over: “Fix B again”."), "{message}");
     assert!(message.contains("Fixed B"));
@@ -268,7 +266,6 @@ fn a_turn_that_waits_for_what_nothing_can_end_is_an_empty_turn() {
     must(&mut s, orchestrator(), Command::CancelTask { task_id: "b".into(), reason: None });
     let ended = t(&s).ended_task_waits[&TaskId::from("b")].clone();
     let cancelled = stored(&s, |t| {
-        t.waiting_for_tasks = ids(&["b"]);
         t.ended_task_waits.insert("b".into(), Landed { told: false, ..ended });
     });
     // "b" done, its declared wait recorded as ended and never told.
@@ -278,7 +275,10 @@ fn a_turn_that_waits_for_what_nothing_can_end_is_an_empty_turn() {
     declare(&mut s, &["b"]);
     end_turn(&mut s, "turn-1");
     finish(&mut s, "b", "b", "Fixed B");
-    let over = stored(&s, |t| t.ended_task_waits.values_mut().for_each(|ended| ended.told = false));
+    let over = stored(&s, |t| {
+        t.dependencies.clear();
+        t.ended_task_waits.insert("b".into(), Landed { title: "Fix B".into(), cancelled: false, result: None, merged_pr: None, reason: None, told: false });
+    });
     // "b" still open, but no longer a dependency, and nobody said so.
     let s = waiting_for_fix_b(true, false);
     let taken = stored(&s, |t| t.dependencies.clear());
@@ -327,7 +327,7 @@ fn a_wait_the_node_only_wrote_is_no_wait() {
     sdk_turn(&mut s, "t", "a");
     // The node wrote that it waits for “Fix B”; nothing it writes reaches the domain as a wait.
     end_turn(&mut s, "turn-1");
-    assert!(t(&s).dependencies.is_empty() && t(&s).waiting_for_tasks.is_empty());
+    assert!(t(&s).dependencies.is_empty());
     let LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), .. } = last(&s, "t") else { panic!("woken: {:?}", last(&s, "t")) };
     assert_eq!(text, WAKE_INSTRUCTION);
 }
@@ -341,7 +341,6 @@ fn a_node_a_stored_state_left_waiting_for_nothing_is_woken() {
     assert_eq!((older.reason.as_deref(), older.told), (None, false), "what 0.3.81 stored decodes as never told");
     let mut s = stored(&s, |t| {
         t.dependencies.clear();
-        t.waiting_for_tasks = ids(&["b"]);
         t.ended_task_waits = [(TaskId::from("b"), older)].into();
     });
     assert_eq!(t(&s).state, TaskState::Running);
@@ -378,5 +377,45 @@ fn the_node_is_told_once_also_across_a_restart() {
     assert!(told(&review).is_empty(), "a restart tells nothing again");
     let error = super::lifecycle_tests::exec(&mut s, orchestrator(), Command::CancelTask { task_id: "b".into(), reason: None }).unwrap_err();
     assert_eq!(error.code, "task_not_active");
+    not_woken(&mut s);
+}
+
+// spec: task-flow/wait-is-a-dependency/recorded-as-dependency [unit]
+#[test]
+fn a_declared_wait_is_a_dependency_of_the_task() {
+    let s = waiting_for_fix_b(false, true);
+    assert_eq!(t(&s).dependencies, ids(&["b"]));
+    assert_eq!(s.waited_tasks(&"t".into()), vec!["Fix B".to_owned()]);
+}
+
+// spec: task-flow/wait-is-a-dependency/second-wait-adds [unit]
+#[test]
+fn a_node_cannot_drop_its_own_wait_by_naming_another_task() {
+    let mut s = waiting_for_fix_b(false, true);
+    titled(&mut s, "c", "Fix C", Some("b"), None);
+    finish(&mut s, "c", "b", "Fixed C");
+    declare(&mut s, &["c"]);
+    assert!(t(&s).dependencies.contains(&TaskId::from("b")));
+    assert_eq!(t(&s).state, TaskState::WaitingDependency);
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow/wait-is-a-dependency/released-when-it-lands [unit]
+#[test]
+fn a_declared_wait_ends_when_the_other_tasks_pull_request_merges() {
+    let mut s = world();
+    titled(&mut s, "b", "Fix B", Some("b"), None);
+    must(&mut s, node("b"), Command::RegisterPr {
+        task_id: "b".into(), pr_id: "pr-9".into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
+    });
+    sdk_turn(&mut s, "t", "a");
+    declare(&mut s, &["b"]);
+    end_turn(&mut s, "turn-1");
+    let merged = must(&mut s, Actor::System, Command::ObservePrState {
+        pr_id: "pr-9".into(), head: "head1".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head1".into()),
+    });
+    assert_eq!(t(&s).state, TaskState::Running);
+    assert_eq!(the_message(&merged).lines().next(), Some("What you were waiting for is over: “Fix B”."));
     not_woken(&mut s);
 }

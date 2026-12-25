@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-1",
   "client": "tui",
-  "version": "v375616f4b7510f16",
+  "version": "v8dd20873a50d0bc3",
   "cursor": "cursor-1",
   "title": "Build a feature",
   "status": {
@@ -400,7 +400,7 @@
             },
             {
               "label": "Model",
-              "value": "Opus 5.5"
+              "value": "Claude · Opus 5.5"
             }
           ]
         }

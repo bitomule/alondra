@@ -526,11 +526,11 @@ fn run_commands_notice(command: &Command) -> Option<String> {
 }
 
 fn task_wait_notice(domain: &dyn Runtime, command: &Command) -> Option<String> {
-    let Command::WaitForTasks { task_id, .. } = command else { return None };
+    let Command::WaitForTasks { task_id, tasks } = command else { return None };
     let state = domain.state();
     let task = state.tasks.get(task_id)?;
-    Some(if task.waiting_for_tasks.iter().all(|id| task.ended_task_waits.contains_key(id)) {
-        let results: Vec<Landed> = task.ended_task_waits.values().cloned().collect();
+    Some(if tasks.iter().all(|id| task.ended_task_waits.contains_key(id)) {
+        let results: Vec<Landed> = tasks.iter().filter_map(|id| task.ended_task_waits.get(id).cloned()).collect();
         format!("Every task you named has already ended. Go on with your task; there is nothing to wait for.\n\n{}",
             dependencies_done_notice(&results, state.branch_update))
     } else {
@@ -1082,9 +1082,9 @@ async fn checked_producer_command<H: DomainHost>(
     }
     let git_within = host.delivery_reviews().limits().git_within;
     if let Some(client) = host.new_work_client().filter(|_| !stored) {
-        if matches!(principal, Principal::Agent { .. }) {
+        if let Principal::Agent { session_id, .. } = &principal {
             steps.step("reading the task's pull requests on GitHub", async {
-                delivering(client.catch_up_task(&envelope.command)).await?;
+                delivering(client.catch_up_task(&session_id.as_str().into(), &envelope.command)).await?;
                 delivering(client.catch_up_heads(&envelope.command)).await;
                 Ok::<(), DomainError>(())
             }).await?;
@@ -1104,12 +1104,16 @@ async fn checked_producer_command<H: DomainHost>(
         }
     }
     let mut delivered = None;
-    if let (Principal::Agent { .. }, Command::PresentResult { task_id, interaction_id, targets, is_final: true, .. }) = (&principal, &envelope.command)
+    if let (Principal::Agent { session_id, .. }, Command::PresentResult { task_id, interaction_id, targets, is_final: true, .. }) = (&principal, &envelope.command)
         && !host.domain().state().interactions.contains_key(interaction_id)
     {
-        let tips = match host.new_work_client() {
+        let tips: std::collections::BTreeMap<_, _> = match host.new_work_client() {
             Some(client) => steps.step("reading the base branches of the task's pull requests on GitHub", async { Ok::<_, DomainError>(delivering(client.base_heads(task_id)).await) }).await?,
             None => Default::default(),
+        };
+        let base_unread = {
+            let state = host.domain().state();
+            state.tasks.get(task_id).is_some_and(|task| state.open_prs(task).any(|pr| !tips.contains_key(&pr.id)))
         };
         let (checking, task, delivery, targets) = (host.clone(), task_id.clone(), interaction_id.clone(), targets.clone());
         let read = alondra_core::clock::spawn_blocking(move || {
@@ -1125,7 +1129,12 @@ async fn checked_producer_command<H: DomainHost>(
                 delivered = shown;
                 readings
             }
-            Ok(Ok(Err(why))) => return Err(crate::validation_checks::delivery_not_read(&why)),
+            Ok(Ok(Err(why))) => {
+                let held = matches!(why, alondra_engine_ports::spec_reading::DeliveryUnread::Commit(_)) && base_unread;
+                return Err(host.new_work_client().filter(|_| held)
+                    .and_then(|client| client.held_back(&session_id.as_str().into(), &envelope.command))
+                    .unwrap_or_else(|| crate::validation_checks::delivery_not_read(&why)));
+            }
             Ok(Err(_)) => return Err(crate::validation_checks::delivery_unreadable("the check stopped before it finished")),
             Err(_) => return Err(crate::validation_checks::delivery_read_timed_out(git_within)),
         };
@@ -1173,7 +1182,12 @@ async fn checked_producer_command<H: DomainHost>(
         let state = host.domain().state();
         let github = host.domain().ports().github();
         let merger = host.new_work_client().map_or_else(|| github.merger.clone(), crate::client_routes::Client::pr_merger);
-        steps.step("the public content review", delivering(final_delivery_review(host.api(), host.home(), merger, github.reads.clone(), state, &envelope.command))).await?
+        steps.step("the public content review", delivering(final_delivery_review(host.api(), host.home(), merger, github.reads.clone(), state, &envelope.command))).await
+            .map_err(|refusal| match (&principal, host.new_work_client()) {
+                (Principal::Agent { session_id, .. }, Some(client)) if refusal.code == crate::public_content::UNAVAILABLE =>
+                    client.held_back(&session_id.as_str().into(), &envelope.command).unwrap_or(refusal),
+                _ => refusal,
+            })?
     } else { None };
     let captures = if matches!(principal, Principal::Agent { .. }) && !stored {
         let state = host.domain().state();
@@ -1182,7 +1196,12 @@ async fn checked_producer_command<H: DomainHost>(
             _ => vec![],
         };
         let gh = host.domain().ports().github().reads.clone();
-        steps.step("checking the captures the pull request shows", crate::delivery_captures::check(host.home(), &state, &envelope.command, &gh, &evidence)).await?
+        steps.step("checking the captures the pull request shows", crate::delivery_captures::check(host.home(), &state, &envelope.command, &gh, &evidence)).await
+            .map_err(|refusal| match (&principal, host.new_work_client()) {
+                (Principal::Agent { session_id, .. }, Some(client)) if refusal.code == crate::delivery_captures::UNREADABLE =>
+                    client.held_back(&session_id.as_str().into(), &envelope.command).unwrap_or(refusal),
+                _ => refusal,
+            })?
     } else { None };
     let tips = match (&envelope.command, host.new_work_client()) {
         (Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. } | Command::RecordValidations { task_id, .. }

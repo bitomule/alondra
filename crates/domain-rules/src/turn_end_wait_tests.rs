@@ -504,10 +504,8 @@ fn tasks_saved_before_task_waits_decode_without_a_wait() {
     let mut s = world();
     task(&mut s, "d", None);
     let mut value = serde_json::to_value(&s.tasks[&TaskId::from("d")]).unwrap();
-    value.as_object_mut().unwrap().remove("waiting_for_tasks");
     value.as_object_mut().unwrap().remove("ended_task_waits");
     let task: Task = serde_json::from_value(value).unwrap();
-    assert!(task.waiting_for_tasks.is_empty());
     assert!(task.ended_task_waits.is_empty());
 }
 

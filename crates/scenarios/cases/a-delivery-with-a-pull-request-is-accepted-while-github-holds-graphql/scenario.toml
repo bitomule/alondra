@@ -1,4 +1,4 @@
-# spec: github-reads.rate-limit/delivery-reads-over-rest-while-graphql-is-held
+# spec: github-reads/rate-limit/delivery-reads-over-rest-while-graphql-is-held [unit]
 name = "A final delivery with a pull request is accepted while GitHub holds its GraphQL reads"
 max_virtual = "1h"
 
@@ -30,7 +30,7 @@ max = "5m"
 
 [[step]]
 do = "github"
-event = "rate_limit"
+event = "hold_graphql"
 lasts = "40m"
 
 [[step]]

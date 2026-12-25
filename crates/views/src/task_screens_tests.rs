@@ -345,6 +345,7 @@ fn a_task_the_user_paused_or_resumed_while_it_waits_for_a_slot_is_queued() {
 fn a_task_that_waits_for_room_to_start_is_queued_and_its_row_says_for_what() {
     for (in_state, said) in [
         (LiveState::WaitingCapacity(Capacity::Disk), Some("Espacio en disco · se reanuda sola")),
+        (LiveState::WaitingCapacity(Capacity::Github), Some("GitHub · se reanuda sola")),
         (LiveState::WaitingCapacity(Capacity::Machine), None),
         (LiveState::WaitingCapacity(Capacity::Usage), None),
         (LiveState::WaitingCapacity(Capacity::ClaudeApi), None),
@@ -827,14 +828,14 @@ fn model_lines(view: &View, label: &str) -> Vec<String> {
 #[test]
 fn the_detail_has_one_model_line_with_the_model_in_use_its_version_and_its_effort() {
     let (state, live) = running_opus();
-    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), ["Opus 5.5 · alto"]);
+    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), ["Claude · Opus 5.5 · alto"]);
 }
 
 // spec: task-screens/model-line/english [unit]
 #[test]
 fn the_model_line_reads_in_english() {
     let (state, live) = running_opus();
-    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::En), "Model"), ["Opus 5.5 · high"]);
+    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::En), "Model"), ["Claude · Opus 5.5 · high"]);
 }
 
 // spec: task-screens/model-line/before-it-runs [unit]
@@ -843,23 +844,60 @@ fn a_task_that_has_not_run_shows_the_model_it_was_launched_with() {
     let mut state = quiet();
     set_state(&mut state, "t-1", TaskState::NotStarted);
     state.tasks.get_mut(&"t-1".into()).unwrap().model = launched("sonnet");
-    assert_eq!(model_lines(&detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es), "Modelo"), ["Sonnet"]);
+    assert_eq!(model_lines(&detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es), "Modelo"), ["Claude · Sonnet"]);
 }
 
 // spec: task-screens/model-line/exact-version [unit]
 #[test]
 fn the_model_line_says_the_version_the_node_reports() {
     for (launch, reported, shown) in [
-        ("opus", "claude-opus-5-5", "Opus 5.5 · alto"),
-        ("opus", "claude-opus-5-6", "Opus 5.6 · alto"),
-        ("sonnet", "claude-sonnet-5-6[1m]", "Sonnet 5.6 · alto"),
-        ("haiku", "claude-haiku-4-5-20251001", "Haiku 4.5 · alto"),
+        ("opus", "claude-opus-5-5", "Claude · Opus 5.5 · alto"),
+        ("opus", "claude-opus-5-6", "Claude · Opus 5.6 · alto"),
+        ("sonnet", "claude-sonnet-5-6[1m]", "Claude · Sonnet 5.6 · alto"),
+        ("haiku", "claude-haiku-4-5-20251001", "Claude · Haiku 4.5 · alto"),
     ] {
         let (mut state, mut live) = running_opus();
         state.tasks.get_mut(&"t-1".into()).unwrap().model = launched(launch);
         live.nodes[0].model = Some(reported.into());
         assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), [shown], "{reported}");
     }
+}
+
+// spec: task-screens/model-line/recommended-model [unit]
+#[test]
+fn claudes_recommended_model_and_an_automatic_effort_read_in_words() {
+    let (state, mut live) = running_opus();
+    live.nodes[0].model = Some("default".into());
+    live.task_options.insert("t-1".into(), LiveTaskOptions { effort: Some("auto".into()) });
+    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), ["Claude · modelo recomendado · esfuerzo automático"]);
+    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::En), "Model"), ["Claude · recommended model · automatic effort"]);
+}
+
+// spec: task-screens/model-line/moved-to-another-provider [unit]
+#[test]
+fn a_task_moved_from_codex_to_claude_never_shows_the_codex_model() {
+    use alondra_domain_model::TaskRun;
+    let mut state = quiet();
+    let run = |generation: u64, provider, reported: Option<&str>| TaskRun { generation, agent: format!("agent-{generation}").as_str().into(),
+        role: None, provider, account: None, model: None, reported: reported.map(Into::into) };
+    let mut selection = TaskSelection::automatic(ModelProfile::Implementation);
+    selection.effective = Some(ModelSelection { model: ModelKey { provider: Provider::Codex, model: "gpt-5.5-codex".into() },
+        reasoning_effort: Some("high".into()), catalog_revision: "catalog-one".into() });
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    task.provider = Provider::Claude;
+    task.model = launched("gpt-5.5-codex");
+    task.selection = Some(selection);
+    for runs in [vec![run(1, Provider::Codex, Some("gpt-5.5-codex"))],
+        vec![run(1, Provider::Codex, Some("gpt-5.5-codex")), run(2, Provider::Claude, None)]] {
+        state.tasks.get_mut(&"t-1".into()).unwrap().stages.runs = runs;
+        let view = detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es);
+        assert_eq!(model_lines(&view, "Modelo"), ["Claude"]);
+        assert!(section_facts(&view, "options").iter().all(|(_, value)| !value.contains("GPT")));
+    }
+    let (state, mut live) = running_opus();
+    live.nodes[0].model = Some("gpt-5.5-codex".into());
+    let view = detail(&state, &live, Client::Tui, Lang::Es);
+    assert!(section_facts(&view, "options").iter().all(|(_, value)| !value.contains("GPT")), "a node's stale report");
 }
 
 // spec: task-screens/model-line/executions-say-their-version [unit]
@@ -943,8 +981,8 @@ fn a_task_its_requested_provider_could_not_take_keeps_the_reason_beside_the_mode
             }
         }
         for ((state, live), model, account, spanish, english) in [
-            (codex_could_not, "Opus 5.5", "Claude 2", "Codex desactivado", "Codex is disabled"),
-            (claude_could_not, "GPT-5.5 Codex", "Codex 1", "Claude sin margen, vuelve en 2 d", "Claude has no room, back in 2 d"),
+            (codex_could_not, "Claude · Opus 5.5", "Claude 2", "Codex desactivado", "Codex is disabled"),
+            (claude_could_not, "Codex · GPT-5.5 Codex", "Codex 1", "Claude sin margen, vuelve en 2 d", "Claude has no room, back in 2 d"),
         ] {
             let es = detail(&state, &live, Client::Tui, Lang::Es);
             let en = detail(&state, &live, Client::Tui, Lang::En);
@@ -973,7 +1011,7 @@ fn a_reason_for_a_task_on_the_only_default_account_names_its_provider_never_the_
 fn a_model_changed_for_any_other_reason_shows_no_reason_line() {
     let (state, live) = routed_with("needs a stronger model", "claude-opus-5-5", on_claude_2());
     let view = detail(&state, &live, Client::Tui, Lang::Es);
-    assert_eq!(model_lines(&view, "Modelo"), ["Opus 5.5 · alto"]);
+    assert_eq!(model_lines(&view, "Modelo"), ["Claude · Opus 5.5 · alto"]);
     assert!(facts(&view).iter().all(|(name, _)| name != "Motivo" && name != "Modelo solicitado"), "{:?}", facts(&view));
 }
 

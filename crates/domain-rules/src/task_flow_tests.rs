@@ -3650,14 +3650,20 @@ fn toolchain_ask(id: &str, task: &str, title: &str, blocking: bool, replaces: Op
         body: title.into(), blocking, options, card,
     }
 }
-/// Task `t` without stages whose session `a` asked the user `TOOLCHAIN` as card "old"; then `a`
-/// ended without resuming and a new session `b` holds `t` now. Task `t2` is at work in session `c`.
-fn taken_over(blocking: bool) -> DomainState {
+/// Task `t` without stages whose session `a` sent `ask`; then `a` ended without resuming and a new
+/// session `b` holds `t` now.
+fn continued_in_a_new_session(ask: Command) -> DomainState {
     let mut s = unstaged();
-    must(&mut s, node("a"), toolchain_ask("old", "t", TOOLCHAIN, blocking, None));
+    must(&mut s, node("a"), ask);
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     must(&mut s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: "t".into(), agent_id: "b".into(),
         conversation: "conversation-2".into(), instance: "instance-2".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
+    s
+}
+/// `continued_in_a_new_session` after `a` asked the user `TOOLCHAIN` as card "old". Task `t2` is at
+/// work in session `c`.
+fn taken_over(blocking: bool) -> DomainState {
+    let mut s = continued_in_a_new_session(toolchain_ask("old", "t", TOOLCHAIN, blocking, None));
     assert_eq!(the(&s, "t").agent_id, Some(AgentId::from("b")), "session b holds the task now");
     task(&mut s, "t2", None);
     must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
@@ -3739,6 +3745,41 @@ fn only_the_node_of_the_cards_task_acts_on_a_nodes_card() {
         assert_eq!(super::lifecycle_tests::refused_unchanged(&mut s, who, what), "forbidden", "{shown}");
         assert!(!s.interactions[&InteractionId::from(card)].withdrawn, "{card} stays open");
     }
+}
+
+// spec: task-flow/card-owner/waits-on-the-orchestrator [unit]
+#[test]
+fn the_session_that_holds_the_task_now_waits_on_the_question_an_earlier_session_asked_the_orchestrator() {
+    let rests_after = |blocking: bool| {
+        let mut ask = toolchain_ask("old", "t", TOOLCHAIN, blocking, None);
+        let Command::AskQuestion { recipient, .. } = &mut ask else { unreachable!() };
+        *recipient = Recipient::Orchestrator;
+        let mut s = continued_in_a_new_session(ask);
+        let input = s.lifecycle_of(&"t".into()).unwrap().pending_inputs().first().expect("session b has an input to take").as_str().to_owned();
+        must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 2, facts: vec![
+            RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-b".into(), input },
+        ] });
+        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 2, turn: "turn-b".into(), failure: None, failed: None });
+        s
+    };
+    assert_eq!(rests_after(false).lifecycle_of(&"t".into()).unwrap().awaits(), None, "a question that blocks nothing holds nobody");
+
+    let mut s = rests_after(true);
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    assert_eq!(lifecycle.awaits(), Some(&alondra_domain::Await::Orchestrator("old".into())), "the task waits on the question of session a");
+    assert!(lifecycle.pending_inputs().is_empty(), "session b is told nothing");
+
+    let answered = must(&mut s, orchestrator(), Command::AnswerQuestion { attachments: vec![], interaction_id: "old".into(), option_id: "yes".into(), inputs: BTreeMap::new() });
+    let notified: Vec<&str> = answered.effects.iter().filter_map(|effect| match effect {
+        DomainEffect::NotifyAgent { agent_id, interaction_id: Some(card), .. } if card.0 == "old" => Some(agent_id.0.as_str()),
+        _ => None,
+    }).collect();
+    assert_eq!(notified, ["b"], "the answer goes to session b alone, once");
+    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Go back".into(), from_user: false, answers: Some("old".into()) });
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    assert_eq!(lifecycle.awaits(), None, "the answer ends the wait");
+    assert_eq!(lifecycle.pending_inputs().len(), 1, "it is all session b has to take");
+    assert_aggregate_rules(&s);
 }
 
 // ---- A task whose delivered work is merged is never left in review unseen ----

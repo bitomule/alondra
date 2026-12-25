@@ -20,6 +20,7 @@ mod cited_files;
 mod cited_prs;
 mod command;
 pub mod command_runs;
+pub mod github_wait;
 mod crash_report;
 mod model;
 mod api_failure;

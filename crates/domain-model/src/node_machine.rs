@@ -254,6 +254,7 @@ impl TaskActivity {
             Self::Live(LiveState::WaitingCapacity(Capacity::Disk)) => "waiting_disk",
             Self::Live(LiveState::WaitingCapacity(Capacity::Usage)) => "waiting_usage",
             Self::Live(LiveState::WaitingCapacity(Capacity::ClaudeApi)) => "waiting_claude_api",
+            Self::Live(LiveState::WaitingCapacity(Capacity::Github)) => "waiting_github",
             Self::Live(LiveState::WaitingTask(_)) => "waiting_dependency",
             Self::Live(LiveState::RunningCommands) => "running_commands",
             Self::Live(LiveState::Paused) => "paused",

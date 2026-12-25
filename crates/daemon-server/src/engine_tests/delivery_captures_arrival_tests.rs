@@ -73,7 +73,7 @@ impl Files for Tree {
     }
 }
 
-/// One worktree whose last commit holds `tree`; nothing else of git is answered.
+/// One worktree whose last commit holds `tree`, as its base branch does; nothing else of git is answered.
 struct Worktree(Tree);
 
 impl SpecWorktrees for Worktree {
@@ -81,7 +81,7 @@ impl SpecWorktrees for Worktree {
     fn repository(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> { Some("/repository".into()) }
     fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { vec!["/worktree".into()] }
     fn head(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.0.clone())) }
-    fn base(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(Tree(BTreeMap::new()))) }
+    fn base(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.0.clone())) }
     fn head_commit(&self, _: &Path) -> Result<String, String> { Ok(HEAD.into()) }
     fn commit(&self, _: &Path, _: &str) -> Result<SpecSource, String> { Ok(Box::new(self.0.clone())) }
     fn base_commit(&self, _: &Path, _: &str) -> Result<String, String> { Ok(HEAD.into()) }
@@ -98,8 +98,7 @@ struct World {
     daemon: Arc<crate::domain_bootstrap::DomainDaemon>,
     provider: Arc<Provider>,
     headers: HeaderMap,
-    /// The times a delivery reached the command path, a node's resend after a stale revision included.
-    sent: Mutex<usize>,
+    view: Arc<crate::client_routes::FakePrView>,
 }
 
 /// What came back of a delivery: its HTTP status and the JSON it answered.
@@ -121,8 +120,8 @@ impl World {
         daemon.domain().ports().provide(Arc::new(GitHub { observer: offline.clone(), merger: offline, images: provider.clone(), reads: provider.clone() }));
         let view = Arc::new(crate::client_routes::FakePrView::default());
         view.answer(Some(json!({"state": "OPEN", "headRefOid": HEAD, "baseRefName": "main", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN"})));
-        daemon.client().use_pr_view(view);
-        let world = Self { home, daemon, provider, headers: HeaderMap::new(), sent: Mutex::new(0) };
+        daemon.client().use_pr_view(view.clone());
+        let world = Self { home, daemon, provider, headers: HeaderMap::new(), view };
         world.seed();
         let token = world.daemon.domain().kernel().issue(Principal::Agent { session_id: "node".into(), task_binding: None, provider_agent_id: None }).unwrap();
         let mut world = world;
@@ -164,21 +163,29 @@ impl World {
         names.iter().map(|name| self.attach(name, PNG)).collect()
     }
 
+    fn delivery(id: &str, attachments: Vec<AttachmentRef>) -> Command {
+        Command::PresentResult {
+            task_id: "task".into(), interaction_id: id.into(), body: "Done".into(), is_final: true, nothing_to_review: false,
+            attachments, checklist: vec![], card: CardSpec::delivery("Review changes", &[], true),
+            targets: vec![DeliveryTarget::PullRequest { pr_id: "pr-1".into(), head: HEAD.into() }],
+        }
+    }
+
+    /// Alondra already knows what GitHub reports of the pull request, so a delivery arrives once.
+    async fn pull_request_known(&self) {
+        self.daemon.client().catch_up_task(&"node".into(), &Self::delivery("not-sent", vec![])).await.unwrap();
+    }
+
     /// The delivery as a node sends it; when the daemon's own reads of the pull request moved the
     /// revision meanwhile, it answers `stale_revision` and the node sends the same command again.
     async fn deliver(&self, id: &str, attachments: Vec<AttachmentRef>) -> Reply {
-        let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr-1".into(), head: HEAD.into() }];
-        let command = Command::PresentResult {
-            task_id: "task".into(), interaction_id: id.into(), body: "Done".into(), is_final: true, nothing_to_review: false,
-            attachments, checklist: vec![], card: CardSpec::delivery("Review changes", &[], true), targets,
-        };
+        let command = Self::delivery(id, attachments);
         let mut revision = self.daemon.domain().state().revision;
         loop {
             let envelope = CommandEnvelope {
                 protocol_version: PROTOCOL_VERSION, data_epoch: self.daemon.domain().state().data_epoch.clone(),
                 command_id: format!("deliver-{id}-{revision}").into(), expected_revision: revision, command: command.clone(),
             };
-            *self.sent.lock().unwrap() += 1;
             let reply = execute_command(self.daemon.clone(), "127.0.0.1:12345".parse().unwrap(), None, self.headers.clone(), envelope).await;
             let status = reply.status();
             let bytes = axum::body::to_bytes(reply.into_body(), usize::MAX).await.unwrap();
@@ -293,12 +300,17 @@ async fn the_evidence_a_spec_probata_reads_keeps_may_stay_in_the_repository() {
     let settings = "format = 1\n\n[specs]\nengine = \"probata\"\nenabled = true\n";
     let feature = "@spec:billing.captures\nFeature: Refunds\n\n  @id:refund @look\n  Scenario: The sheet shows the refund\n    Evidence: specs/billing/captures/*.png\n    Criteria: it shows 20 EUR\n    Given a refund\n    When the sheet is drawn\n    Then it shows 20 EUR\n";
     let world = World::new(Some("![refund](specs/billing/captures/refund-en.png)"));
+    let before = world.cards();
+    world.deliver("refused", vec![]).await.refused("Captures do not go in the repository");
+    assert_eq!(world.cards(), before, "without the spec the file of the repository is refused");
     let tree = Tree(BTreeMap::from([
         ("alondra.toml".to_owned(), settings.as_bytes().to_vec()),
         ("specs/billing/refund.feature".to_owned(), feature.as_bytes().to_vec()),
     ]));
     world.daemon.domain().ports().provide::<dyn SpecWorktrees>(Arc::new(Worktree(tree)));
     assert_eq!(crate::delivery_captures::evidence(&*world.daemon.domain(), &world.daemon.domain().state(), &"task".into()), ["specs/billing/captures/*.png"]);
+    let reply = world.deliver("accepted", vec![]).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
 }
 
 // spec: delivery-captures/gate/other-images-ignored [unit]
@@ -365,12 +377,47 @@ async fn a_provider_that_does_not_answer_refuses_the_delivery_on_arrival_and_sto
     assert_eq!(world.cards(), before);
 }
 
+#[tokio::test]
+async fn a_delivery_with_several_problems_is_refused_once_with_all_of_them_and_stores_no_card() {
+    let body = format!("{}{}![a](docs/captures/a.png)\n{}", upload("home-en-dark.png", 1), upload("", 2), upload("notes.png", 3));
+    let world = World::new(Some(&body));
+    let before = world.cards();
+    let notes = world.attach("notes.png", b"not an image at all");
+    let reply = world.deliver("delivery", vec![notes]).await;
+    for problem in [
+        "The pull request shows home-en-dark.png but the delivery does not attach it: attach the same file to the final result.",
+        "Image 2 of the pull request has no file name: write the file's name as its alt text.",
+        "Captures do not go in the repository: docs/captures/a.png is a file of the repository. Upload it as an attachment of the pull request, attach it to the final result and remove it from the commit.",
+        "notes.png is not a PNG or JPEG image.",
+    ] {
+        reply.refused(problem);
+    }
+    assert_eq!(world.cards(), before);
+}
+
+// spec: github-reads/delivery-wait/held-delivery-waits [unit]
+#[tokio::test]
+async fn a_description_githubs_limit_holds_back_makes_the_task_wait_for_github() {
+    let world = World::new(None);
+    world.pull_request_known().await;
+    world.view.limit(alondra_engine_ports::github_limit::RateLimit {
+        resumes: Some(alondra_core::clock::now_millis() + 107_000),
+        ..alondra_engine_ports::github_limit::RateLimit::primary("API rate limit already exceeded for user ID 1.")
+    });
+    let reply = world.deliver("delivery", vec![]).await;
+    assert_eq!(reply.body["code"], "github_unreachable", "{}", reply.body);
+    reply.refused("end your turn, and Alondra tells you when GitHub answers");
+    let state = world.daemon.domain().state();
+    assert_eq!(state.tasks[&"task".into()].github_wait.as_ref().map(|wait| wait.delivery.0.as_str()), Some("delivery"));
+}
+
 // spec: delivery-captures/gate/reads-once [unit]
 #[tokio::test]
 async fn the_description_is_read_once_and_drawing_the_card_asks_the_provider_for_nothing() {
     use alondra_views::{Client, RenderContext, Transport, build, live::LiveSnapshot, text::Lang};
     let shots = names(39);
     let world = World::new(Some(&uploads(&shots)));
+    world.pull_request_known().await;
     let attached = world.pngs(&shots);
     let reply = world.deliver("delivery", attached).await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
@@ -382,6 +429,6 @@ async fn the_description_is_read_once_and_drawing_the_card_asks_the_provider_for
             transport: Transport::Loopback, cursor: "test", rendered_at: "",
         }).unwrap();
     }
-    assert_eq!(*world.provider.reads.lock().unwrap(), *world.sent.lock().unwrap(), "one read of the description for each time the delivery arrived");
+    assert_eq!(*world.provider.reads.lock().unwrap(), 1);
     assert_eq!(*world.provider.image_fetches.lock().unwrap(), 0);
 }

@@ -16,6 +16,8 @@ pub enum RunningReason {
     Turn,
     Usage,
     ProviderApi,
+    /// GitHub answering again after its rate limit held back the task's delivery.
+    Github,
     Tasks,
     AlondraStep,
     /// The user paused it, or interrupted its turn.
@@ -23,8 +25,8 @@ pub enum RunningReason {
 }
 
 impl RunningReason {
-    pub const ALL: [Self; 10] = [Self::Working, Self::Commands, Self::Disk, Self::Memory, Self::Turn,
-        Self::Usage, Self::ProviderApi, Self::Tasks, Self::AlondraStep, Self::Paused];
+    pub const ALL: [Self; 11] = [Self::Working, Self::Commands, Self::Disk, Self::Memory, Self::Turn,
+        Self::Usage, Self::ProviderApi, Self::Github, Self::Tasks, Self::AlondraStep, Self::Paused];
 }
 
 /// What the admission gate holds a turn that waits for, as its last look found it.
@@ -106,6 +108,7 @@ impl DomainState {
             Some(LiveState::WaitingCapacity(Capacity::Disk)) => RunningReason::Disk,
             Some(LiveState::WaitingCapacity(Capacity::Usage)) => RunningReason::Usage,
             Some(LiveState::WaitingCapacity(Capacity::ClaudeApi)) => RunningReason::ProviderApi,
+            Some(LiveState::WaitingCapacity(Capacity::Github)) => RunningReason::Github,
             Some(LiveState::WaitingTask(_)) => RunningReason::Tasks,
             Some(LiveState::RunningCommands) => RunningReason::Commands,
         }

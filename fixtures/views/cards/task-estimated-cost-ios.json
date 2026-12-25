@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-1",
   "client": "ios",
-  "version": "v9f6c62156addf933",
+  "version": "v50154179759aa247",
   "cursor": "cursor-1",
   "title": "Build a feature",
   "status": {
@@ -405,7 +405,7 @@
             },
             {
               "label": "Model",
-              "value": "GPT-5.6 Terra"
+              "value": "Codex · GPT-5.6 Terra"
             }
           ]
         }
