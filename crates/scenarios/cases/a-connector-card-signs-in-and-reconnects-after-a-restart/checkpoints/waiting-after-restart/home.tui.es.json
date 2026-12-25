@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -37,13 +43,13 @@
             "key": "card:mcp-sign-in-t1-17",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "meta": "Check the signup funnel",
+          "need": "Inicia sesión en claude.ai Gmail: espera una tarea",
           "state": {
             "text": "Bloquea a Check the signup funnel",
             "tone": "warning"
           },
-          "subtitle": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen. Espera: «Check the signup funnel».",
+          "subtitle": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:05.000+00:00",
@@ -52,9 +58,8 @@
             }
           ],
           "title": "Inicia sesión en claude.ai Gmail: espera una tarea",
-          "title_is_separate": true,
           "type": "card",
-          "why": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen. Espera: «Check the signup funnel»."
+          "why": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen."
         }
       ],
       "title": "Te espera"
@@ -89,6 +94,7 @@
             },
             {
               "attachments": false,
+              "description": "Las tareas que lo esperan siguen sin él",
               "enabled": true,
               "id": "ans:mcp-sign-in-t1-17@<revision>",
               "input": {
@@ -125,6 +131,12 @@
               "style": "plain"
             }
           ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -151,13 +163,13 @@
             "key": "card:mcp-sign-in-t1-17",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "meta": "Check the signup funnel",
+          "need": "Inicia sesión en claude.ai Gmail: espera una tarea",
           "state": {
             "text": "Bloquea a Check the signup funnel",
             "tone": "warning"
           },
-          "subtitle": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen. Espera: «Check the signup funnel».",
+          "subtitle": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:05.000+00:00",
@@ -166,9 +178,8 @@
             }
           ],
           "title": "Inicia sesión en claude.ai Gmail: espera una tarea",
-          "title_is_separate": true,
           "type": "card",
-          "why": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen. Espera: «Check the signup funnel»."
+          "why": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen."
         }
       ]
     }
@@ -177,6 +188,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

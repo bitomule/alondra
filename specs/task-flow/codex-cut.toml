@@ -1,0 +1,6 @@
+# A recorded conversation of Codex, JSON lines that cannot carry a comment, and the list of its
+# invented texts. The scenario that plays them names its rule.
+exempt = [
+  "crates/scenarios/cases/codex-turn-cut-by-codex/transcripts/codex-cuts-its-turns.ndjson",
+  "crates/scenarios/cases/codex-turn-cut-by-codex/transcripts/synthetic.txt",
+]

@@ -93,3 +93,62 @@ fn a_task_added_into_its_week_keeps_its_version_and_an_earlier_week_says_it_was_
     let all = report(&inputs, &Query::parse("period=all").unwrap());
     assert_eq!(model_rows(&all), [("claude-opus-5-6", 1, 1), ("opus", 1, 0)]);
 }
+
+/// Records `command` on the daemon as `actor`.
+fn command(runtime: &crate::domain_runtime::DomainRuntime, actor: Actor, id: &str, command: Command) {
+    let state = runtime.state().unwrap();
+    runtime.execute(&actor, &CommandEnvelope {
+        protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: id.into(), expected_revision: state.revision, command,
+    }, None, || Ok(())).unwrap();
+}
+
+/// The generation of the execution task-1 runs.
+fn generation(runtime: &crate::domain_runtime::DomainRuntime) -> u64 {
+    runtime.state().unwrap().lifecycle_of(&"task-1".into()).unwrap().execution().unwrap().generation()
+}
+
+/// task-1's node takes up what waits for it in the turn `turn`.
+fn turn_starts(runtime: &crate::domain_runtime::DomainRuntime, turn: &str) {
+    let input = runtime.state().unwrap().lifecycle_of(&"task-1".into()).unwrap().pending_inputs()[0].as_str().to_owned();
+    command(runtime, Actor::System, turn, Command::RecordRuntimeFacts { task_id: "task-1".into(), generation: generation(runtime), facts: vec![
+        RuntimeObservation::ResourceAvailable,
+        RuntimeObservation::TurnStarted { turn: turn.into(), input },
+    ] });
+}
+
+#[test]
+fn an_answer_keeps_when_the_next_turn_started_and_what_its_first_request_wrote_and_read() {
+    use crate::locks::Poisonable as _;
+    use alondra_engine_ports::Runtime as _;
+    crate::domain_store::metrics_fold::tests::with_a_running_task(|runtime| {
+        let agent = || Actor::Agent { agent_id: "agent-1".into() };
+        let answers = || runtime.metrics_inputs(alondra_core::now_millis()).unwrap().answers;
+        let first_request = |written, read| runtime.store().lock_or_exit("the domain store").record_answer_request("task-1", written, read).unwrap();
+        crate::domain_store::admit_through_sdk(runtime, &"task-1".into(), "agent-1");
+        turn_starts(runtime, "turn-1");
+        command(runtime, agent(), "ask", Command::AskQuestion {
+            attachments: vec![], interaction_id: "ask-1".into(), scope: Scope::Task { task_id: "task-1".into() }, recipient: Recipient::User,
+            body: "Which table goes first?".into(), blocking: true,
+            options: vec![QuestionOption { id: "cards".into(), label: "Cards".into(), description: None }, QuestionOption { id: "inputs".into(), label: "Inputs".into(), description: None }],
+            card: CardSpec::new(CardKind::Decide, "Choose the table to compact first").why("The cards weigh most"),
+        });
+        command(runtime, Actor::System, "end-1", Command::RecordTurnBoundary { task_id: "task-1".into(), generation: generation(runtime), turn: "turn-1".into(), failure: None, failed: None });
+        command(runtime, Actor::User { user_id: "user-1".into() }, "answer", Command::AnswerQuestion {
+            attachments: vec![], interaction_id: "ask-1".into(), option_id: "cards".into(), inputs: Default::default(),
+        });
+        command(runtime, Actor::System, "told", Command::TellNode {
+            task_id: "task-1".into(), text: "Answer to your card ask-1: Cards.".into(), from_user: true, answers: Some("ask-1".into()),
+        });
+        first_request(1, 1);
+        let waiting = answers();
+        assert_eq!(waiting.len(), 1);
+        assert_eq!((waiting[0].started_at, waiting[0].written, waiting[0].read), (None, None, None));
+
+        turn_starts(runtime, "turn-2");
+        first_request(10_000, 140_000);
+        first_request(5, 5);
+        let resumed = answers();
+        assert!(resumed[0].started_at.is_some_and(|started| started >= resumed[0].answered_at));
+        assert_eq!((resumed[0].written, resumed[0].read), (Some(10_000), Some(140_000)));
+    });
+}

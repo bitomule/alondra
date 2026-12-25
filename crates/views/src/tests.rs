@@ -45,6 +45,10 @@ mod task_screens_tests;
 mod task_specs_screen_tests;
 #[path = "spec_map_tests.rs"]
 mod spec_map_tests;
+#[path = "probata_map_tests.rs"]
+mod probata_map_tests;
+#[path = "spec_requests_tests.rs"]
+mod spec_requests_tests;
 #[path = "usage_hold_tests.rs"]
 mod usage_hold_tests;
 #[path = "github_limit_tests.rs"]
@@ -100,7 +104,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -3311,7 +3315,7 @@ fn unheard_card_views_match_goldens() {
     for (filename, client, expected) in UNHEARD_GOLDENS {
         let actual = render(&state, &live, client, Lang::Es, &format!("card:{id}"), "2026-09-30T10:00:00Z");
         let shown = serde_json::to_string(&actual).unwrap();
-        assert!(shown.contains("se ha parado y te escribe") && shown.contains("Que siga"), "{filename}: {shown}");
+        assert!(shown.contains("Se ha parado y te escribe") && shown.contains("Que siga"), "{filename}: {shown}");
         assert_golden(filename, &actual, expected);
     }
 }
@@ -5269,6 +5273,8 @@ fn every_content_kind_has_a_one_line_row_and_the_card_has_no_body() {
     assert_eq!(summary(row(Some((Content::Steps, "1. a\n2. b\n3. c\n4. d")), 0, 2)), Some(("steps".into(), "4 steps".into(), 0)));
     assert_eq!(summary(row(Some((Content::Options, "why")), 0, 3)), Some(("options".into(), "3 options".into(), 0)));
     assert_eq!(summary(row(Some((Content::Diagnosis, "Build failed\nlog")), 0, 2)), Some(("diagnosis".into(), "Build failed".into(), 0)));
+    assert_eq!(summary(row(Some((Content::Diagnosis, "## Technical detail\n\nspawn failed")), 0, 2)), Some(("diagnosis".into(), "spawn failed".into(), 0)),
+        "the preview shows the error, not the heading above it");
     assert_eq!(summary(row(Some((Content::Attachments, "")), 3, 2)), Some(("attachments".into(), "3 attachments".into(), 0)));
     assert_eq!(summary(row(Some((Content::Report, "- a\n- b")), 2, 2)), Some(("report".into(), "2 points".into(), 2)),
         "a report with two screenshots behind it shows the report and +2");
@@ -5571,7 +5577,8 @@ fn a_permission_card_without_allow_always_says_why_in_one_line() {
     let card = card_of(&view);
     assert_eq!(answers(card).iter().map(|a| a.option_id.as_deref().unwrap()).collect::<Vec<_>>(), ["allow", "deny"],
         "no disabled third option");
-    assert!(answers(card).iter().all(|a| a.description.is_none()));
+    assert_eq!(answers(card).iter().map(|a| a.description.as_deref().unwrap()).collect::<Vec<_>>(),
+        ["Se ejecuta esta vez; la próxima vuelve a preguntar", "No se ejecuta; el nodo busca otra forma"]);
     let text = serde_json::to_string(&view).unwrap();
     assert!(text.contains("No se puede permitir siempre: `rm -rf out` borra o sobrescribe ficheros y siempre pregunta."), "{text}");
     let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
@@ -5604,8 +5611,8 @@ fn a_permission_card_offers_allow_in_this_task_saying_exactly_what_stays_allowed
     let card = card_of(&view);
     assert_eq!(answers(card).iter().map(|a| (a.option_id.as_deref().unwrap(), a.label.as_str())).collect::<Vec<_>>(),
         [("allow", "Permitir"), ("task", "Permitir en esta tarea"), ("deny", "Denegar")]);
-    assert_eq!(answers(card)[1].description.as_deref(), Some("Solo `git reset --hard origin/main`, lanzado desde el worktree de la tarea, \
-        hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar."));
+    assert_eq!(answers(card)[1].description.as_deref(), Some("Este comando, lanzado desde el worktree de la tarea, \
+        no vuelve a preguntar hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar."));
     let option = QuestionOption { id: Hold::FOR_TASK.into(), label: "Allow in this task".into(), description: None };
     assert_eq!(answer_label(&exact, &exact.interactions[&"i-1".into()], &option, Lang::Es), "Permitido en esta tarea: `git reset --hard origin/main`");
     let inside = held_for_task(AllowForTask::Exact { command: "rm -rf out".into(), cwd: "/repo/.claude/worktrees/t-1/crates/core".into() });
@@ -7117,6 +7124,52 @@ fn know_command_state() -> DomainState {
     state
 }
 
+const CODEX_CUT_CARD: &str = "a98d034b-249e-4487-a89b-57de38c26372";
+const CODEX_CUT_CASES: [(&str, Client, Lang); 6] = [
+    ("card-codex-cut.json", Client::Ios, Lang::En),
+    ("card-codex-cut-es.json", Client::Ios, Lang::Es),
+    ("card-codex-cut-mac.json", Client::Mac, Lang::En),
+    ("card-codex-cut-es-mac.json", Client::Mac, Lang::Es),
+    ("card-codex-cut-tui.json", Client::Tui, Lang::En),
+    ("card-codex-cut-es-tui.json", Client::Tui, Lang::Es),
+];
+
+/// The card a task shows once Codex cut its turn a third time in ten minutes, with a Claude
+/// account that can take the task over.
+fn codex_cut_state() -> DomainState {
+    use alondra_domain_model::{CODEX_AGAIN, CODEX_AGAIN_LABEL, CODEX_AGAIN_MEANS, MOVE_TO_CLAUDE, MOVE_TO_CLAUDE_LABEL, MOVE_TO_CLAUDE_MEANS, NATIVE_CUT_AGAIN_WHY};
+    let mut state = golden_fixture();
+    let interaction = state.interactions.get_mut(&CODEX_CUT_CARD.into()).unwrap();
+    interaction.author = Author::System;
+    interaction.system_card = Some(alondra_domain_model::SystemCard::TurnEnded);
+    interaction.card = spec(alondra_domain_model::CardKind::Decide, "Codex cut the turn 3 times", NATIVE_CUT_AGAIN_WHY);
+    interaction.body = "Codex cut the turn 3 times".into();
+    interaction.payload = InteractionPayload::Question {
+        options: vec![
+            QuestionOption { id: CODEX_AGAIN.into(), label: CODEX_AGAIN_LABEL.into(), description: Some(CODEX_AGAIN_MEANS.into()) },
+            QuestionOption { id: MOVE_TO_CLAUDE.into(), label: MOVE_TO_CLAUDE_LABEL.into(), description: Some(MOVE_TO_CLAUDE_MEANS.into()) },
+        ],
+        answer: None,
+    };
+    state
+}
+
+#[test]
+fn codex_cut_cards_match_goldens() {
+    let state = codex_cut_state();
+    for ((filename, client, lang), expected) in CODEX_CUT_CASES.into_iter().zip([
+        include_str!("../../../fixtures/views/cards/card-codex-cut.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-es.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-mac.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-es-mac.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-tui.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-es-tui.json"),
+    ]) {
+        let actual = render(&state, &golden_live(), client, lang, &format!("card:{CODEX_CUT_CARD}"), "2026-09-30T10:00:00Z");
+        assert_golden(filename, &actual, expected);
+    }
+}
+
 #[test]
 fn know_command_cards_match_goldens() {
     let state = know_command_state();
@@ -7685,7 +7738,7 @@ fn an_untrusted_folder_card_speaks_the_users_language_and_offers_no_reply() {
     let id = state.interactions.keys().find(|id| id.0.starts_with(alondra_domain_model::START_PROBLEM_PREFIX)).unwrap().0.clone();
 
     let spanish = decidable_card(&state, Lang::Es, &id);
-    assert_eq!(spanish.title, "Confía en indie-apps para que «Build a feature» arranque");
+    assert_eq!(spanish.title, "Confía en indie-apps para que arranque");
     assert_eq!(spanish.why.as_deref(), Some("Claude Code solo arranca sesiones en carpetas de confianza, y aún no confía en esta."));
     let labels: Vec<&str> = spanish.actions.iter().chain(&spanish.more).map(|action| action.label.as_str()).collect();
     assert!(labels.contains(&"Confiar y arrancarla") && labels.contains(&"Cancelar la tarea"), "{labels:?}");
@@ -7694,7 +7747,7 @@ fn an_untrusted_folder_card_speaks_the_users_language_and_offers_no_reply() {
     assert!(detail.contains("Carpeta: /Users/someone/Projects/indie-apps") && detail.contains("acepta el aviso"), "{detail}");
 
     let english = decidable_card(&state, Lang::En, &id);
-    assert_eq!(english.title, "Trust indie-apps so “Build a feature” can start");
+    assert_eq!(english.title, "Trust indie-apps so it can start");
     assert!(english.actions.iter().chain(&english.more).any(|action| action.label.contains("Trust it and start it")));
     assert!(english.reply.is_none());
 }
@@ -7973,7 +8026,9 @@ fn every_card_button_leaves_the_server_ready_to_paint() {
                         assert_eq!(role == Role::Risk, action.style == Style::Destructive, "{id}: {} is {role:?} as {:?}", action.label, action.style);
                         if action.description.is_some() {
                             let claudes = state.holds.get(&id.as_str().into()) == Some(&Hold::Question);
-                            assert!(claudes || action.option_id.as_deref() == Some(Hold::ALWAYS), "{id}: words under {}", action.label);
+                            let interaction = &state.interactions[&id.as_str().into()];
+                            let ordered = interaction.system_card.is_some() || state.holds.get(&interaction.id) == Some(&Hold::Permission);
+                            assert!(claudes || ordered && action.option_id.is_some(), "{id}: words under {}", action.label);
                             captions += 1;
                         }
                     }
@@ -10937,7 +10992,7 @@ fn host_recovery_cards_use_plain_localized_content_in_the_list_and_detail() {
                     let view = render(&state, &live, client, lang, &key, "");
                     let shown = serde_json::to_string(&view).unwrap();
                     assert!(!shown.contains("StaleOwner") && !shown.contains("execution token"), "{client:?} {key}: {shown}");
-                    let localized = if lang == Lang::Es { "Alondra no ha podido continuar" } else { "Alondra could not continue" };
+                    let localized = if lang == Lang::Es { "Alondra no pudo retomar su sesión" } else { "Alondra could not resume its session" };
                     assert!(shown.contains(localized), "{client:?} {key}: {shown}");
                 }
             }

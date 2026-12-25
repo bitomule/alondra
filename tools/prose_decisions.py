@@ -21,7 +21,7 @@ FINDING = re.compile(r"^finding:[A-Z]-\d{2}$|^finding:codex-mcp-denial$")
 
 SCANNED = {
     "rust": ["crates"],
-    "ts": ["agent-host", "plugin/hooks"],
+    "ts": ["agent-host"],
     "swift": ["apple"],
 }
 EXTENSIONS = {"rust": (".rs",), "ts": (".ts", ".tsx", ".mts", ".mjs"), "swift": (".swift",)}

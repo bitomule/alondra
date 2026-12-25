@@ -18,6 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "La tarea sigue en esa cuenta sin perder lo hecho",
                   "enabled": true,
                   "id": "ans:host-lost-t2-<revision>@<revision>",
                   "input": {
@@ -33,6 +34,7 @@
                 },
                 {
                   "attachments": false,
+                  "description": "La tarea termina y se cierra su ejecución",
                   "enabled": true,
                   "id": "ans:host-lost-t2-<revision>@<revision>",
                   "input": {
@@ -45,6 +47,12 @@
                   "role": "neutral",
                   "stamp": "Respondida",
                   "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Alondra · Ana's Mac",
+                  "tone": "neutral"
                 }
               ],
               "content_row": {
@@ -79,8 +87,8 @@
                 "key": "card:host-lost-t2-<revision>",
                 "kind": "view"
               },
-              "meta": "Alondra",
-              "need": "Resuelve el problema",
+              "meta": "Write the release notes",
+              "need": "No arranca ni en una sesión nueva",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -102,7 +110,7 @@
                 "text": "Bloquea a Write the release notes",
                 "tone": "warning"
               },
-              "subtitle": "Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló.",
+              "subtitle": "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló.",
               "timestamps": [
                 {
                   "at": "2026-11-15T09:02:16.000+00:00",
@@ -110,56 +118,24 @@
                   "role": "created"
                 }
               ],
-              "title": "«Write the release notes» se paró: su host no arranca ni en una sesión nueva",
-              "title_is_separate": true,
+              "title": "No arranca ni en una sesión nueva",
               "type": "card",
-              "why": "Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló."
+              "why": "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."
             }
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\nAlondra did not launch its host: its startup data exceeds 64 KiB, and its session ran no turn to start a new one from",
+              "text": "Alondra did not launch its host: its startup data exceeds 64 KiB, and its session ran no turn to start a new one from",
               "truncated": false,
               "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Pasar a «Personal»\n\nLa tarea sigue en una sesión nueva en esa cuenta, con todo su contexto",
-              "truncated": false,
-              "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Cancelar la tarea\n\nLa tarea termina y se cierra su ejecución",
-              "truncated": false,
-              "type": "markdown"
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t2",
-                    "kind": "view"
-                  },
-                  "value": "Write the release notes"
-                }
-              ],
-              "type": "facts"
             }
           ],
-          "title": "Contexto"
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -273,7 +249,7 @@
         ],
         "version": "<version>"
       },
-      "title": "«Write the release notes» se paró: su host no arranca ni en una sesión nueva",
+      "title": "No arranca ni en una sesión nueva",
       "version": "<version>",
       "view": "card"
     },
@@ -832,6 +808,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

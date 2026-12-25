@@ -1,8 +1,7 @@
 //! What Claude Code itself says a background session is doing. This reads Claude Code's
 //! undocumented job state (`~/.claude/jobs/<short id>/state.json`), as observed in 2.1.284: the
 //! file Claude Code's own agent list renders from. It may change between versions, so anything
-//! missing or unparsable is simply "no job state" and the node mod's events and the session
-//! process's CPU decide instead.
+//! missing or unparsable is simply "no job state", and what reads it goes on without it.
 use alondra_core::Millis;
 use std::path::{Path, PathBuf};
 

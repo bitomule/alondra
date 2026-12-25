@@ -273,7 +273,7 @@ fn delivered_specs_fixture(state: &mut DomainState) {
         source: None, base: None, parts: BTreeMap::new(), base_parts: BTreeMap::new(), decisions: BTreeMap::new(),
     };
     state.tasks.get_mut(&task_id).expect("the delivery's task").validation.delivered.push(DeliveredValidation {
-        delivery, head: "0123456789abcdef0123456789abcdef01234567".into(), specs: vec![spec], suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+        delivery, head: "0123456789abcdef0123456789abcdef01234567".into(), specs: vec![spec], suites: vec![], outside: vec![], ignored: 0, sections: vec![], probata: None,
     });
 }
 
@@ -444,7 +444,7 @@ fn metrics_inputs() -> MetricsInputs {
         }
     }
     let releases = (0..30).map(|n: i64| Release { version: format!("0.3.{n}"), first_seen_at: now - (30 - n) * 6 * DAY }).collect();
-    MetricsInputs { now, tasks, weeks, days, releases, sdd_records: vec![] }
+    MetricsInputs { now, tasks, weeks, days, releases, sdd_records: vec![], answers: vec![] }
 }
 
 /// The card of the tasks that wait for the MCP server: one for all of them.

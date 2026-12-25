@@ -19,7 +19,7 @@ time is unknown, the task waits for the next usage reading. The account is held 
 every group ran out. Accounts billed per use (`api_key`, `cloud_project`) are never held for quota.
 The decision is made on a typed signal, never on the text of the turn.
 
-The user decided on 2026-12-21 which signal, the one T3 Code reads: a turn `agy` ends `end_turn`
+The user decided on 2026-12-21 which signal: a turn `agy` ends `end_turn`
 without any usage of the model, and, in the steps that turn added to the session's log on disk
 (`conversations/<session id>.db`), Google's error `google.rpc.ErrorInfo` with the reason
 `QUOTA_EXHAUSTED` and its `quotaResetTimeStamp`. A Gemini Enterprise account has no usage reading

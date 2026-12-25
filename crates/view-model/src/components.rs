@@ -340,6 +340,10 @@ pub enum Only {
     SpecMap,
     /// Clients that do not.
     NoSpecMap,
+    /// Clients that draw the map of the specs Probata reads.
+    ProbataMap,
+    /// Clients that do not.
+    NoProbataMap,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tab {

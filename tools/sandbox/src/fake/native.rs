@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The native Claude Code the Agent SDK host spawns (`claude --output-format stream-json --verbose
 //! --input-format stream-json …`), scripted. It speaks the host's stream-json protocol, as
 //! `agent-host/persistent-fake-claude.py` does, and follows its task's script: every input opens or
@@ -19,11 +20,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
-    Fakes, append, mcp, node::VERSION, orchestrator, read_lines,
+    Fakes, append, mcp, orchestrator, read_lines,
     script::{Step, TaskScript},
     work, write_json,
 };
 use crate::sandbox::{hex, now_ms, random};
+
+/// What `claude --version` answers.
+pub const VERSION: &str = "2.1.321";
 
 /// The arguments the Agent SDK starts the native executable with, before its options.
 const SPAWN: [&str; 5] = ["--output-format", "stream-json", "--verbose", "--input-format", "stream-json"];
@@ -61,7 +65,7 @@ fn usage_of(fakes: &Fakes, account: &str) -> Result<Value> {
     match fs::read(folder.join(format!("{account}.json"))) {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let at = |hours: u64| super::node::rfc3339(now_ms() + hours * 3_600_000);
+            let at = |hours: u64| rfc3339(now_ms() + hours * 3_600_000);
             Ok(json!({
                 "five_hour": {"utilization": 10.0, "resets_at": at(3)},
                 "seven_day": {"utilization": 30.0, "resets_at": at(4 * 24)},
@@ -192,7 +196,14 @@ pub struct Order {
     pub end_turn: bool,
 }
 
-pub use super::node::Outcome;
+/// What a step did.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Outcome {
+    pub at: u64,
+    pub step: Step,
+    pub ok: bool,
+    pub text: String,
+}
 
 impl Fakes {
     fn sessions(&self) -> PathBuf {
@@ -754,7 +765,7 @@ impl Native<'_> {
         }))?;
         if error == "rate_limit" {
             let mut info = json!({"status": "rejected", "rateLimitType": "five_hour", "utilization": 1.0});
-            if let Some(resets) = usage_of(self.fakes, &self.session.account).ok().and_then(|usage| super::node::parse_rfc3339(usage["five_hour"]["resets_at"].as_str()?)) {
+            if let Some(resets) = usage_of(self.fakes, &self.session.account).ok().and_then(|usage| parse_rfc3339(usage["five_hour"]["resets_at"].as_str()?)) {
                 info["resetsAt"] = json!(resets / 1000);
             }
             self.rate_limit(info)?;
@@ -1109,8 +1120,34 @@ fn suggestions(command: &str) -> Value {
     json!([{"type": "addRules", "rules": rules, "behavior": "allow", "destination": "localSettings"}])
 }
 
+/// What `alondra-sandbox fake …` asks of the native sessions.
+pub enum ByHand {
+    List,
+    Act { node: String, verb: String, step: Option<String> },
+}
+
+pub fn command(fakes: &Fakes, asked: ByHand) -> Result<()> {
+    match asked {
+        ByHand::List => {
+            for session in fakes.all_sessions()? {
+                let state = format!("{:?}", session.state).to_lowercase();
+                println!("{}  {:<14} {:<8} {}", session.short, session.task_id.as_deref().unwrap_or("-"), state, session.session_id);
+            }
+            Ok(())
+        }
+        ByHand::Act { node, verb, step } => {
+            let session = match fakes.session(&node) {
+                Ok(found) => Some(found),
+                Err(_) => fakes.session_of(&node)?,
+            };
+            let session = session.filter(|session| session.running()).ok_or_else(|| anyhow!("no running fake node for {node}"))?;
+            act(fakes, &session, &verb, step)
+        }
+    }
+}
+
 /// What `alondra-sandbox fake node` asks of a native session.
-pub fn command(fakes: &Fakes, session: &Session, verb: &str, step: Option<String>) -> Result<()> {
+fn act(fakes: &Fakes, session: &Session, verb: &str, step: Option<String>) -> Result<()> {
     let steps = match step {
         Some(json) => Step::parse_all(&json).context("--step is one step, or a list of steps, as JSON")?,
         None => match verb {
@@ -1138,6 +1175,42 @@ pub fn current_pr(fakes: &Fakes, dir: &Path, short: &str) -> Result<u64> {
     let branch = super::git(dir, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     fakes.prs()?.values().find(|pr| pr.branch == branch).map(|pr| pr.number).ok_or_else(|| anyhow!("{short} has no PR yet; use work"))
 }
+
+pub(crate) fn rfc3339(ms: u64) -> String {
+    let secs = ms / 1000;
+    let (days, rest) = (secs / 86_400, secs % 86_400);
+    let (y, m, d) = civil(days as i64);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z", rest / 3600, rest % 3600 / 60, rest % 60, ms % 1000)
+}
+
+/// The milliseconds of a UTC time as `rfc3339` writes it.
+pub(super) fn parse_rfc3339(text: &str) -> Option<u64> {
+    let number = |range: std::ops::Range<usize>| text.get(range)?.parse::<i64>().ok();
+    let (y, m, d) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    let (h, min, s) = (number(11..13)?, number(14..16)?, number(17..19)?);
+    let ms = if text.as_bytes().get(19) == Some(&b'.') { number(20..23)? } else { 0 };
+    let (yy, mm) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * mm + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    u64::try_from(((days * 86_400 + h * 3600 + min * 60 + s) * 1000) + ms).ok()
+}
+
+/// Days since 1970-01-01 as a calendar date (Howard Hinnant's algorithm).
+fn civil(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
+}
+
+/// Alondra writes the bearer into the settings file once it bound the session.
 
 #[cfg(test)]
 mod tests {

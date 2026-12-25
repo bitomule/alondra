@@ -68,7 +68,7 @@ offer is refused before any host starts, saying which level the model does not o
 
 `agy` says a quota ran out only as the text of a turn that ends `end_turn`, but such a turn carries
 no usage of the model. After a turn without usage, the host reads the steps that turn added to the
-log `agy` keeps of the session on disk, read only, as T3 Code does, and never calls Google. When it
+log `agy` keeps of the session on disk, read only, and never calls Google. When it
 holds Google's error with the reason `QUOTA_EXHAUSTED`, the turn ends as a rate limit with its
 `quotaResetTimeStamp`: the task waits until then and goes on by itself with the same input, and a
 Gemini Enterprise account, which has no usage reading, takes no new node until then. A turn without

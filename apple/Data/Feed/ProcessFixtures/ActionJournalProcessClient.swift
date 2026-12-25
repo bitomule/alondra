@@ -1,4 +1,5 @@
 // implements: app-resend
+// implements: phone-connection
 @testable import AlondraFeed
 import AlondraContract
 import AlondraIroh
@@ -376,7 +377,7 @@ private final class FixtureIrohDialer: IrohDialer {
         return FixtureIrohLink(link, network: network)
     }
 
-    func networkMoved() async { await dialer.networkMoved() }
+    func renew() { dialer.renew() }
 
     func shutdown() async { await dialer.shutdown() }
 }

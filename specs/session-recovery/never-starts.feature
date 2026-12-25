@@ -11,6 +11,9 @@ Feature: A session Claude never starts in is replaced by a new one, and then Alo
   the queue, and the orchestrator owns a case with the last errors of each host. It tries again
   once on each event that may have changed the cause, at once and in the slot it owns. The user gets
   no card for any of this; a signed-out account and a full disk keep their own way out.
+  A new session cannot be prepared while the account no longer offers the task's model or effort:
+  asking again would not help, so the task goes to "cannot_start" at the first refusal and keeps
+  its model, and a reading of the catalog that offers it again is one of those events.
 
   @id:resumed-never-starts-goes-anew @unit
   Scenario: A resumed session Claude never starts in is replaced by a new session without a card
@@ -64,6 +67,25 @@ Feature: A session Claude never starts in is replaced by a new one, and then Alo
       | the account of "t1" changes                   |
       | the user writes "Sigue" to "t1"               |
       | the orchestrator asks "t1" to try again       |
+
+  @id:stopped-on-changed-catalog-recovers @unit
+  Scenario: A task version 0.3.112 stopped on a changed catalog starts by itself after the update
+    Given task "t1" in the state "cannot_start" after 6 starts that failed with "The native model catalog changed; refresh the requested model"
+    When Alondra starts after an update
+    Then a new session of "t1" starts with its model from the latest reading of the catalog and the user has no card
+
+  @id:model-gone-cannot-start-at-once @unit
+  Scenario: A model the account no longer offers stops the new session at once and is kept
+    Given task "t1" resting with model "m1", whose account's catalog no longer offers "m1", and the transcript of its session is missing
+    When the user tells "t1" "Now the changelog."
+    Then "t1" is in the state "cannot_start" after 1 failed start whose error holds "m1 is not advertised by this account"
+    And no host starts with another model, "t1" keeps "m1" and the user has no card about "t1"
+
+  @id:model-offered-again-tries-again @unit
+  Scenario: A task stopped for a model its account offers again tries once more by itself
+    Given task "t1" in the state "cannot_start" because its account no longer offered "m1"
+    When a reading of the account's catalog offers "m1" again
+    Then exactly one new session starts for "t1" with "m1", without the user or the orchestrator doing anything
 
   @id:full-disk-waits @unit
   Scenario: A folder that cannot be recreated because the disk is full waits for the disk without a card

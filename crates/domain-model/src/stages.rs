@@ -74,6 +74,7 @@ pub enum RoleTool {
     ReadyForValidation,
     RecordValidation,
     EndValidation,
+    TaskContext,
 }
 
 impl RoleTool {
@@ -92,6 +93,7 @@ impl RoleTool {
             Self::ReadyForValidation => "ready_for_validation",
             Self::RecordValidation => "record_validation",
             Self::EndValidation => "end_validation",
+            Self::TaskContext => "task_context",
         }
     }
 }
@@ -99,17 +101,19 @@ impl RoleTool {
 impl ExecutionRole {
     /// Whether an execution of this role may use `tool`. The author plans, writes the specs and
     /// their changes, and never delivers code; the implementer builds and delivers, and asks for a
-    /// change of spec instead of writing one; the validator checks and delivers, never plans.
+    /// change of spec instead of writing one; the validator checks and delivers, never plans, and
+    /// never reads what the others said.
     pub fn allows(self, tool: RoleTool) -> bool {
         match (self, tool) {
-            (Self::Author, RoleTool::RequestPlanMode | RoleTool::Plan | RoleTool::ProposeSpecs | RoleTool::ProposeAmendment | RoleTool::ProposeDecision) => true,
+            (Self::Author, RoleTool::RequestPlanMode | RoleTool::Plan | RoleTool::ProposeSpecs | RoleTool::ProposeAmendment | RoleTool::ProposeDecision
+                | RoleTool::TaskContext) => true,
             (Self::Author, _) => false,
             (Self::Implementer, RoleTool::RecordVerdict | RoleTool::ProposeSpecs | RoleTool::ProposeAmendment | RoleTool::ProposeDecision
                 | RoleTool::RecordValidation | RoleTool::EndValidation) => false,
             (Self::Implementer, _) => true,
             (Self::Validator, RoleTool::RequestPlanMode | RoleTool::Plan | RoleTool::RegisterPr | RoleTool::RecordVerdict
                 | RoleTool::ProposeSpecs | RoleTool::ProposeAmendment | RoleTool::ProposeDecision | RoleTool::RequestSpecChange
-                | RoleTool::ReadyForValidation) => false,
+                | RoleTool::ReadyForValidation | RoleTool::TaskContext) => false,
             (Self::Validator, _) => true,
         }
     }
@@ -119,7 +123,7 @@ impl ExecutionRole {
         let instead = match self {
             Self::Author => "You are the author of this task: you plan it and write its specs, and once the user approves the plan a new agent implements it. Present the plan through plan mode, or ask the user; never register or deliver a pull request.",
             Self::Implementer => "You are the implementer of this task: build the approved plan and deliver it, or say it is ready with ready_for_validation when its specs need validating. Never write a spec or a decision: ask for the change with request_spec_change. Only the validator records validations.",
-            Self::Validator => "You are the validator of this task: run its checks, record the results of each spec or suite together in one call of record_validation with `results`, and deliver their result, or send the work back with end_validation. Never plan, write a spec, change its code or tests, or open a pull request.",
+            Self::Validator => "You are the validator of this task: run its checks, record the results of each spec or suite together in one call of record_validation with `results`, and deliver their result, or send the work back with end_validation. Judge from the commit and the approved specs alone. Never plan, write a spec, change its code or tests, or open a pull request.",
         };
         format!("{} is not available to the {} of a task. {instead}", tool.name(), self.as_str())
     }

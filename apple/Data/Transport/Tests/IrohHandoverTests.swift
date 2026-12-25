@@ -1,3 +1,4 @@
+// implements: phone-connection
 @testable import AlondraTransport
 import AlondraContract
 import CryptoKit
@@ -122,7 +123,7 @@ private actor HandoverDialer: IrohDialer {
         waiting?.resume()
     }
 
-    func networkMoved() async {}
+    nonisolated func renew() {}
 
     func shutdown() async {
         releaseDial()

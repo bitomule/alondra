@@ -431,6 +431,9 @@ pub struct DeliveredValidation {
     pub ignored: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<DeliveredSection>,
+    /// What Probata read of the delivered commit, with the state of each scenario.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata: Option<Box<crate::ProbataMap>>,
 }
 
 /// Everything a task knows of its validation.

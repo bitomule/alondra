@@ -4,7 +4,7 @@
   "view": "metrics",
   "key": "metrics?period=7d&compare=previous",
   "client": "ios",
-  "version": "vdda52c4ccf907428",
+  "version": "v6aae1f781290e426",
   "cursor": "metrics-cursor",
   "title": "Métricas",
   "status": {
@@ -233,6 +233,18 @@
             },
             {
               "label": "Sesiones de más de 300 turnos",
+              "value": "—"
+            },
+            {
+              "label": "Respuestas",
+              "value": "0 · antes 0"
+            },
+            {
+              "label": "Espera tras una respuesta (mediana)",
+              "value": "—"
+            },
+            {
+              "label": "Reanudaciones en frío tras una respuesta",
               "value": "—"
             }
           ]

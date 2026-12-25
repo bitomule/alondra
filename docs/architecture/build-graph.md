@@ -1,4 +1,5 @@
 # Build graph
+<!-- implements: ci/build-files -->
 
 Bazel only rebuilds and retests what an edit reaches, so the shape of the crate graph decides what
 an edit costs. Rust has no early cutoff: a change to a private function body, or a test file that is
@@ -58,8 +59,8 @@ one.
   the command that made it. An observer may also carry out a command in place of the store, as
   `daemon-engine` does with Resume on the card of a pause the admission gate holds, which it hands to
   the gate.
-- `engine-sdk/src/wiring.rs` puts the engine together: `wiring::open` opens the runtime with the
-  decisions of the cards a node's mod holds and the observers of the admission gate's pauses, the
+- `engine-sdk/src/engine_assembly.rs` puts the engine together: `open_engine_at` opens the runtime
+  with how the card of a decision a node's SDK host asks for is built (`HeldCards`) and the observers of the admission gate's pauses, the
   SDK nodes' waits, the task closer, «Allow always» and the SDK owners, in that order, and gives it
   the ports the crates of the engine ask each other through. The kernel's own constructor,
   `open_observed`, takes them as arguments; its tests open it with none. `daemon-engine/src/wiring.rs`
@@ -241,9 +242,8 @@ and only `alondrad`, the machine model and the scenarios see it (Bazel visibilit
 ## The SDK and the launching of tasks
 
 `engine-sdk` is the top of the engine. It holds the owners of the Agent SDK hosts (`sdk_owner`), the
-moves of a task to another provider or account (`provider_transition`, `account_move`) and of the
-`claude --bg` nodes an earlier release left (`bg_handover`), the automatic launch and its retries
-(`auto_launch`, `start_retries`), the scheduled runs (`domain_schedule_runner`,
+moves of a task to another provider or account (`provider_transition`, `account_move`), the
+automatic launch and its retries (`auto_launch`, `start_retries`), the scheduled runs (`domain_schedule_runner`,
 `domain_schedule_api`), the closing of tasks and the release of resting hosts (`task_closer`,
 `idle_release`) and its own wiring, which provides `SdkHosts`. Its code asks the rest of the engine
 only through the port `SdkEngine` (see "`engine-sdk` asks the engine through `SdkEngine`"); only
@@ -258,8 +258,6 @@ only through the port `SdkEngine` (see "`engine-sdk` asks the engine through `Sd
   (`hosts::Launch`), which tasks run through the SDK (`sdk_live::runs_through_sdk`), which tasks the
   automatic launch may start (`launch_plans::candidate`), the text a node starts with, the wake of a
   node whose input was not taken (`untaken`) and the record of a failed start (`start_failures`).
-- `sdk_handover` keeps in the engine what reaches a `claude --bg` node that is moving and how Alondra
-  stops one; the moves themselves are `bg_handover`.
 - The SDK's tests run in four targets of the same sources, split by the features `whole-engine`,
   `codex` and `real-hosts` (see "`engine-sdk`'s tests without the engine"):
   `//crates/engine-sdk:engine_sdk_test` runs the crate's own pieces on the doubles of the rest of
@@ -300,8 +298,8 @@ observers; a test that needs another subsystem runs with the engine.
   `//crates/engine-github:engine_github_test`.
 - `engine-mcp`: what a node waits for while an MCP server signs in (`mcp_waits`, `mcp_sign_in`)
   and the checks and deletions of the MCP servers screen (`mcp_probe`, `mcp_remove`).
-- `engine-live`: what each node's mod reports or its Agent SDK or Codex host observes
-  (`node_reports`, `node_work`, `sdk_live`, `codex_live`) and what each SDK task measured of its
+- `engine-live`: what each node's Agent SDK, Codex or Antigravity host observes
+  (`node_reports`, `node_work`, `sdk_live`, `codex_live`, `antigravity_live`) and what each SDK task measured of its
   conversation (`contexts`). The feeds take the node reports they write as an argument instead
   of reaching them through the engine's live state.
 - `engine-worktrees`: each task's worktree (`task_worktrees`), those of cancelled tasks
@@ -579,7 +577,7 @@ needs. No test runs on the double yet.
   orchestrator's launch tools (110) and the scheduler (29) use it and start no process.
 - `engine_sdk_test` and `engine_sdk_host_test` are the same sources; the feature `real-hosts`
   compiles the tests that need the real Node or Codex host or a fake native Claude or Codex
-  (`sdk_owner`'s tests, Codex's among them, `account_move`, `bg_handover`, the engine's pause and
+  (`sdk_owner`'s tests, Codex's among them, `account_move`, the engine's pause and
   account tests) and leaves the rest out, and without it the engine's test runtime wires the
   doubled hosts in place of `agent-runtime`. The fixtures other crates' tests use
   (`engine_fixtures`: the owner's slice, the automatic launches, the orchestrator's tools) are in no
@@ -837,13 +835,6 @@ targets), none lost.
 `engine_sdk_host_test` kept 40 tests on real hosts, 32.2 s inside the binary on the shared Mac, its
 longest test 27.6 s. Now:
 
-- **The move from `claude --bg`.** `bg_handover`'s tests ran on the pinned Node host and a real
-  `/bin/sleep` standing for the node's `claude --bg` process. The move sees that process only
-  through `BgSessions`, so the double `Bg` is now an identity and a flag, and the world takes its
-  hosts from `crate::engine_tests::SliceHosts`. The Claude host model learnt a session another
-  Claude Code ran before any host (`ClaudeModel::ran_elsewhere`, `Hosts::ran_elsewhere`), which a
-  host that resumes it starts on. 4 of the 5 run on the model (1.3 s together, about 44 s before);
-  the one on a release's installed Claude Code, which runs a real `claude --version`, stays.
 - **Three of the owner's tests** pass on the model as they are (a compacted journal, a doubtful
   answer resumed, a live host that refuses its adoption).
 - **`a_long_node_keeps_its_host_past_tens_of_mib_and_hundreds_of_inputs` is gone.** Its three
@@ -2359,7 +2350,7 @@ left with #751. No test of a target this change touches moved or stopped running
 ## The engine without engine-live, and the list empty (phase 8 of emptying the exceptions, 2026-11-30, measured at ba62e64b6 on main a529ef743)
 
 `daemon-engine` no longer depends on `engine-live`, the last entry of `LAYER_EXCEPTIONS`: the list is
-empty and its ceiling 0 ([layers.md](layers.md)). What a node's mod reports and its host observes
+empty and its ceiling 0 ([layers.md](layers.md)). What a node's host observes
 (`Reported` with its readings, `NodeWork`) are values of `engine-ports`; the node reports are an
 extension `engine-live` keeps on the runtime, and the engine reads them, and the contexts, through
 the port `LiveReports`, which `alondrad` wires.

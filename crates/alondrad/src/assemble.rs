@@ -398,7 +398,6 @@ pub(crate) async fn assemble_with(
     if real && accounts::config(&config.home).is_ok_and(|accounts| accounts.connected_providers().contains(&alondra_core::accounts::Provider::Claude)) {
         tasks.spawn(claude_check::run(alondra_system::plugins::node()));
     }
-    tasks.spawn(bg_handover::run(state_domain.clone()));
     tasks.spawn(account_move::run(state_domain.clone()));
     tasks.spawn(provider_transition::run(state_domain.clone()));
     tasks.spawn(obligation_watch::run(state_domain.clone()));

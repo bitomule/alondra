@@ -53,25 +53,26 @@ impl MergedUnproven {
         }
     }
 
+    fn named(title: &str, lang: Lang) -> String {
+        tf!(lang, "Close or resume “{title}”: its work is merged", "Cierra o retoma «{title}»: su trabajo está fusionado", title = title)
+    }
+
+    /// The card's title for the user, who reads the task under it.
+    pub fn headline(&self, lang: Lang) -> String {
+        t!(lang, "Its work is merged: close it or resume it?", "Su trabajo está fusionado: ¿la cierras o la retomas?").into()
+    }
+
     /// What the card says it needs and why, in `lang`.
     pub fn text(&self, lang: Lang) -> (String, String) {
-        let need = tf!(lang, "Close or resume “{title}”: its work is merged", "Cierra o retoma «{title}»: su trabajo está fusionado",
-            title = clip(&self.title, TITLE_SHOWN));
+        let need = Self::named(&clip(&self.title, TITLE_SHOWN), lang);
         let why = tf!(lang, "Its pull requests are merged, but {points} of its approved plan still lack evidence.",
             "Sus PR están fusionadas, pero faltan pruebas de {points} de su plan aprobado.", points = self.points_text(lang));
         (clip(&need, CardSpec::NEED_MAX), clip(&why, CardSpec::WHY_MAX))
     }
 
-    /// The card's detail: what merged, what lacks evidence and what each option does.
+    /// The card's detail: where its work merged.
     pub fn detail(&self, lang: Lang) -> String {
-        tf!(lang,
-            "The work of “{title}” is merged in {prs}, and {points} of its approved plan have no evidence.\n\n\
-**Close the task:** it ends as delivered and its worktrees are removed.\n\n\
-**Resume the task:** its agent goes on and is told the pull request is merged.",
-            "El trabajo de «{title}» está fusionado en {prs}, y faltan pruebas de {points} de su plan aprobado.\n\n\
-**Cerrar la tarea:** se da por entregada y se borran sus worktrees.\n\n\
-**Retomar la tarea:** su agente sigue y recibe el aviso de que la PR está fusionada.",
-            title = self.title, prs = self.pull_requests.join(", "), points = self.points_text(lang))
+        tf!(lang, "Merged in {prs}.", "Fusionado en {prs}.", prs = self.pull_requests.join(", "))
     }
 }
 
@@ -129,9 +130,18 @@ impl CloseProblem {
         (vec![option(CLOSE_NOW, retry), option(LEAVE_OPEN, LEAVE_OPEN_LABEL)], recommended)
     }
 
+    /// The card's title for the user, who reads the task under it.
+    pub fn headline(&self, lang: Lang) -> String {
+        t!(lang, "Alondra can't close its session", "Alondra no puede cerrar su sesión").into()
+    }
+
+    fn named(&self, lang: Lang) -> String {
+        tf!(lang, "Alondra can't close the session of “{title}”", "Alondra no puede cerrar la sesión de «{title}»", title = self.title)
+    }
+
     /// What the card says it needs and why, in `lang`.
     pub fn text(&self, lang: Lang) -> (String, String) {
-        let need = tf!(lang, "Alondra can't close the session of “{title}”", "Alondra no puede cerrar la sesión de «{title}»", title = self.title);
+        let need = self.named(lang);
         let why = if self.cancelled {
             t!(lang,
                 "It tried 3 times and failed. The task is already cancelled; only its session is still open.",
@@ -144,40 +154,22 @@ impl CloseProblem {
         (clip(&need, CardSpec::NEED_MAX), why.into())
     }
 
-    /// The card's detail: what stops the close and what each option does.
+    /// The card's detail: what stops the close.
     pub fn detail(&self, lang: Lang) -> String {
         let detail = self.detail.trim();
         let mut text = match self.stop {
             CloseStop::Working => t!(lang,
-                "**What stops it:** the node keeps working even after Alondra cut its turn.\n\n\
-**Close it now:** Alondra cuts its turn again and closes the session; whatever it was running stops. What it saved in git stays.",
-                "**Qué lo impide:** el nodo sigue trabajando aunque Alondra le cortó el turno.\n\n\
-**Cerrarla ahora:** Alondra le vuelve a cortar el turno y cierra la sesión; lo que estuviera ejecutando se detiene. Lo que guardó en git se queda.").to_owned(),
+                "The node keeps working even after Alondra cut its turn. What it saved in git stays.",
+                "El nodo sigue trabajando aunque Alondra le cortó el turno. Lo que guardó en git se queda.").to_owned(),
             CloseStop::Unsaved => tf!(lang,
-                "**What stops it:** its worktree has work that git has nowhere else: {detail}. Closing it would lose that work.\n\n\
-**Try again:** choose it once that work is pushed or discarded; Alondra then closes the session.",
-                "**Qué lo impide:** su worktree tiene trabajo que git no tiene en ningún otro sitio: {detail}. Cerrarla lo perdería.\n\n\
-**Reintentar:** elígelo cuando ese trabajo esté subido o descartado; entonces Alondra cierra la sesión.",
+                "Its folder has work that git has nowhere else: {detail}. Closing it would lose that work, so push or discard it first.",
+                "Su carpeta tiene trabajo que git no tiene en ningún otro sitio: {detail}. Cerrarla lo perdería: súbelo o descártalo antes.",
                 detail = detail),
-            CloseStop::Error => t!(lang,
-                "**What stops it:** Claude Code failed to close it (the error is below).\n\n\
-**Try again:** Alondra tries to close it again now.",
-                "**Qué lo impide:** Claude Code falló al cerrarla (el error está abajo).\n\n\
-**Reintentar:** Alondra vuelve a intentar cerrarla ahora.").to_owned(),
+            CloseStop::Error => t!(lang, "Claude Code failed to close it.", "Claude Code falló al cerrarla.").to_owned(),
         };
-        text.push_str(if self.cancelled {
-            t!(lang,
-                "\n\n**Leave it open:** Alondra stops trying, the session stays open and the task's worktrees are removed.",
-                "\n\n**Dejarla abierta:** Alondra deja de intentarlo, la sesión se queda abierta y los worktrees de la tarea se borran.")
-        } else {
-            t!(lang,
-                "\n\n**Leave it open:** the task is marked finished, the session stays open and the task's worktrees are removed.",
-                "\n\n**Dejarla abierta:** la tarea se da por terminada, la sesión se queda abierta y los worktrees de la tarea se borran.")
-        });
         if self.stop == CloseStop::Error && !detail.is_empty() {
             let shown: String = detail.chars().take(ERROR_SHOWN).collect();
-            text.push_str(t!(lang, "\n\nError:\n", "\n\nError:\n"));
-            text.push_str(&format!("```\n{shown}\n```"));
+            text.push_str(&format!("\n\n## {}\n\n```\n{shown}\n```", t!(lang, "Technical detail", "Detalle técnico")));
         }
         text
     }
@@ -217,8 +209,8 @@ mod tests {
         assert_eq!(need, "Alondra no puede cerrar la sesión de «Make the editor readable»");
         assert!(why.starts_with("Lo intentó 3 veces y falló. La tarea no termina"), "{why}");
         let detail = card.detail(Lang::Es);
-        assert!(detail.contains("**Qué lo impide:** su worktree tiene trabajo que git no tiene en ningún otro sitio: a.txt is not committed."), "{detail}");
-        assert!(detail.contains("**Reintentar:**") && detail.contains("**Dejarla abierta:** la tarea se da por terminada"), "{detail}");
+        assert!(detail.contains("Su carpeta tiene trabajo que git no tiene en ningún otro sitio: a.txt is not committed."), "{detail}");
+        assert!(!detail.contains("Reintentar") && !detail.contains("Dejarla abierta"), "the buttons say what they do: {detail}");
         assert_eq!(CloseProblem::from_body(&card.to_body()), Some(card));
     }
 
@@ -231,7 +223,7 @@ mod tests {
         assert_eq!(recommended, CLOSE_NOW);
         assert_eq!(option_text(CLOSE_NOW, CLOSE_NOW_LABEL, Lang::Es).unwrap().0, "Cerrarla ahora");
         assert!(card.text(Lang::Es).1.contains("La tarea ya está cancelada"));
-        assert!(card.detail(Lang::Es).contains("**Cerrarla ahora:**"));
+        assert!(card.detail(Lang::Es).starts_with("El nodo sigue trabajando aunque Alondra le cortó el turno."));
     }
 
     #[test]

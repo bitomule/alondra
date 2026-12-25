@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! What keeps every open task in someone's hands once its start goes wrong: the failures are
 //! recorded in the kernel (`alondra_engine_kernel_api::start_failures`); the engine adds what it knows
 //! of how each open task gets going.
@@ -41,8 +42,7 @@ pub fn facts(domain: &dyn Runtime, state: &DomainState) -> Result<BTreeMap<TaskI
             (None, None) => Start::Ready,
         };
         let node = match task.agent_id.as_ref().and_then(|id| state.agents.get(id)) {
-            Some(agent) if agent.phase.live() => crate::domain_transport::stopped_without_delivering(domain, state, &agent.id,
-                |task| store.stop_blocks(task).ok().flatten()).map_or(NodeFact::Alive, |sent_back| NodeFact::Stopped { sent_back }),
+            Some(agent) if agent.phase.live() => NodeFact::Alive,
             Some(_) | None => NodeFact::Gone,
         };
         out.insert(task.id.clone(), StartFacts {

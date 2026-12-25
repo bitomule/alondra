@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::Rect;
@@ -52,6 +53,8 @@ pub enum Kind {
     Toned(Color),
     /// Mermaid text, drawn.
     Diagram,
+    /// An option of a card: its key and what choosing it does, then what happens.
+    Choice { key: String, color: Color },
 }
 
 /// How an image shows, as `pictures` decided for the pane it is in.
@@ -128,6 +131,8 @@ pub enum TargetKind {
     Stored,
     /// A path on this Mac written in the text, opened only if it is a file or folder that exists.
     Path,
+    /// Another screen of Alondra, by its view key.
+    View,
 }
 
 /// Something a block lets the user open: a link, an image, or the file it stands for.
@@ -154,7 +159,7 @@ impl Target {
         match self.kind {
             TargetKind::Stored => Some(&self.url),
             TargetKind::Image => crate::doc_images::stored_image(&self.url).map(|_| self.url.as_str()),
-            TargetKind::Link | TargetKind::Path => None,
+            TargetKind::Link | TargetKind::Path | TargetKind::View => None,
         }
     }
 }
@@ -284,6 +289,15 @@ impl Block {
 
     pub fn label(text: &str) -> Self {
         Block::plain_text(Kind::Label, text)
+    }
+
+    pub fn toned(text: &str, color: Color) -> Self {
+        Block::of_sheet(Kind::Toned(color), 0, text)
+    }
+
+    pub fn choice(key: &str, color: Color, label: &str, description: Option<&str>) -> Self {
+        let text = std::iter::once(label).chain(description).collect::<Vec<_>>().join("\n");
+        Block::of_sheet(Kind::Choice { key: key.to_owned(), color }, 0, &text)
     }
 
     pub fn para(text: &str) -> Self {
@@ -1813,6 +1827,17 @@ fn render_block(b: &Block, width: usize, table: &Table) -> Vec<Line<'static>> {
             wrap_text(b, Style::new(), width, first, rest)
         }
         Kind::Toned(color) => wrap_text(b, Style::new().fg(*color), width, vec![], vec![]),
+        Kind::Choice { key, color } => {
+            let cap = Span::styled(format!(" {key} "), Style::new().fg(Color::Black).bg(*color).add_modifier(Modifier::BOLD));
+            let hang = vec![Span::raw("    ")];
+            let mut lines = b.lines.iter().map(|line| one_line(&plain(line)));
+            let label = lines.next().unwrap_or_default();
+            let mut out = wrap(inline(&label, Style::new().add_modifier(Modifier::BOLD)), width, vec![cap, Span::raw(" ")], hang.clone());
+            for description in lines {
+                out.extend(wrap(inline(&description, Style::new().fg(DIM)), width, hang.clone(), hang.clone()));
+            }
+            out
+        }
         Kind::Diagram => {
             let source = b.lines.iter().map(|l| plain(l)).collect::<Vec<_>>();
             let prefix = Span::styled("│ ", Style::new().fg(DIM));
@@ -1946,6 +1971,15 @@ fn frame_line(title: &str, right: Option<&str>, width: usize) -> Line<'static> {
         return Line::styled(format!("└{}┘", "─".repeat(width.saturating_sub(2))), edge);
     };
     let right = truncate(right, width.saturating_sub(12));
+    if right.is_empty() {
+        let title = truncate(title, width.saturating_sub(6).max(4));
+        let fill = width.saturating_sub(str_width(&title) + 4);
+        return Line::from(vec![
+            Span::styled("┌ ", edge),
+            Span::styled(title, Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(format!(" {}┐", "─".repeat(fill)), edge),
+        ]);
+    }
     let room = width.saturating_sub(str_width(&right) + 7).max(4);
     let title = truncate(title, room);
     let fill = width.saturating_sub(str_width(&title) + str_width(&right) + 6);

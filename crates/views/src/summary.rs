@@ -84,6 +84,9 @@ fn headings(body: &str) -> usize {
 fn paragraphs(body: &str) -> usize {
     body.split("\n\n").filter(|paragraph| !paragraph.trim().is_empty()).count()
 }
+fn without_headings(body: &str) -> String {
+    body.lines().filter(|line| !line.trim_start().starts_with('#')).collect::<Vec<_>>().join("\n")
+}
 fn first_line(body: &str) -> String {
     body.lines().map(str::trim).find(|line| !line.is_empty()).map(|line| clip(line, 60)).unwrap_or_default()
 }
@@ -109,7 +112,7 @@ pub(super) fn of_content(lang: Lang, content: &CardContent) -> Option<String> {
         ContentKind::Diff => diff_stats(body).map(|(files, added, removed)| changes(lang, files, added, removed)),
         ContentKind::Command => Some(first_line(body)).filter(|line| !line.is_empty()),
         ContentKind::Report => Some(points(lang, if counted > 0 { counted } else { paragraphs(body).max(1) })),
-        ContentKind::Diagnosis => Some(first_line(body)).filter(|line| !line.is_empty()),
+        ContentKind::Diagnosis => Some(first_line(&without_headings(body))).filter(|line| !line.is_empty()),
         ContentKind::Options | ContentKind::Attachments => None,
     }
 }

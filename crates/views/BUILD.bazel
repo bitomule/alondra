@@ -60,7 +60,7 @@ low_opt_rust_test(
 )
 
 # The domain and the screens never read what hooks deduced of a node: that deduction is kept only
-# for the `claude --bg` nodes still handed over to the Agent SDK.
+# for the `claude --bg` nodes an earlier release stored.
 low_opt_rust_test(
     name = "hook_deduction_boundary_test",
     size = "small",

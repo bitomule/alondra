@@ -60,6 +60,27 @@ refuses to run inside GitHub Actions. It notarizes when `ALONDRA_NOTARY_KEY`, `A
 `ALONDRA_NOTARY_ISSUER` are set in the environment and otherwise signs only, with `"notarized": false` in
 the manifest. `--retry-publish` publishes the archives already prepared, without building them again.
 
+### The TestFlight beta that goes with it
+<!-- implements: apple-beta/with-each-release -->
+
+Once the release is public and the formula names it, `release.sh` publishes a TestFlight beta of the iPhone and
+Mac apps if they changed since the last one ([how it decides](reference/apple-beta.md)). A release GitHub
+makes has no beta: run `make beta` on the Mac afterwards.
+
+1. `make beta-status` says whether a beta is due and which changes it would bring. It changes nothing.
+2. Write what testers should try in a file outside the checkout, with the sections `[en-US]`, `[de-DE]` and
+   `[es-MX]` ([format](../deploy/apple/README.md#release-notes)), and pass it: `release.sh <version> --beta-notes <file>`.
+   Without it the beta carries the English titles of the changes that touched the apps.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | The release is complete, and so is its beta when one was due |
+| 1 | The release stopped |
+| 3 | The release is complete and its beta is not. The last line says why, and the Mac shows a notification |
+
+After an exit 3, never release again for the beta. Fix the reason and run `make beta` (`NOTES=<file>` for the
+notes), or leave it: the next release tries again. An agent that made the release tells the maintainer with a card.
+
 ## Dry run
 
 `ci-release.py <version> --dry-run` goes through every step but `upload`, `tag` and `publish`. It writes

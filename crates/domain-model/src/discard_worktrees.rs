@@ -141,12 +141,29 @@ impl DiscardWorktrees {
 
     /// What the card says it needs and why, in `lang`.
     pub fn text(&self, lang: Lang) -> (String, String) {
+        let (need, why) = self.worded(lang, TITLE_SHOWN);
+        (clip(&need, CardSpec::NEED_MAX), why)
+    }
+
+    /// The card's title for the user, who reads the task under it.
+    pub fn headline(&self, lang: Lang) -> String {
+        if self.ended().is_some() {
+            return t!(lang, "Discard or keep the unsaved work?", "¿Descartas o conservas el trabajo sin guardar?").into();
+        }
+        match self.tasks.as_slice() {
+            [only] => tf!(lang, "It has unsaved changes in {files}: delete them?", "Tiene cambios sin guardar en {files}: ¿los borro?",
+                files = files_text(lang, only.files)),
+            _ => self.worded(lang, usize::MAX).0,
+        }
+    }
+
+    fn worded(&self, lang: Lang, shown: usize) -> (String, String) {
         if let Some(task) = self.ended() {
             let need = tf!(lang, "Discard or keep the unsaved work of “{title}”", "Descarta o conserva el trabajo sin guardar de «{title}»",
-                title = clip(&task.title, TITLE_SHOWN));
+                title = clip(&task.title, shown));
             let why = t!(lang, "The task ended and its worktrees hold work that is nowhere else. Alondra keeps no copy of what you discard.",
                 "La tarea terminó y sus worktrees tienen trabajo que no está en ningún otro sitio. Alondra no guarda copia de lo que descartes.");
-            return (clip(&need, CardSpec::NEED_MAX), why.into());
+            return (need, why.into());
         }
         let need = match self.tasks.as_slice() {
             [only] => tf!(lang,
@@ -161,53 +178,33 @@ impl DiscardWorktrees {
         let why = t!(lang,
             "The tasks are cancelled. Their changes are in no commit and Alondra keeps no copy: once deleted they cannot be recovered.",
             "Las tareas están canceladas. Sus cambios no están en ningún commit y Alondra no guarda copia: al borrarlos no se pueden recuperar.");
-        (clip(&need, CardSpec::NEED_MAX), why.into())
+        (need, why.into())
     }
 
-    /// The card's detail: each task with its files, and what each option does.
+    /// The card's detail: each task with its files.
     pub fn detail(&self, lang: Lang) -> String {
         if let Some(task) = self.ended() {
             let list: String = task.holds.iter().map(|holding| format!("- `{}`: {}\n", holding.path, holding.text(lang))).collect();
-            return tf!(lang,
-                "**Unsaved work:**\n\n{list}\n**Discard the work:** deletes these worktrees with that work; there is no copy to recover it from.\n\n\
-**Keep the worktrees:** leaves them on disk and Alondra does not ask again.",
-                "**Trabajo sin guardar:**\n\n{list}\n**Descartar el trabajo:** borra estos worktrees con ese trabajo; no hay copia para recuperarlo.\n\n\
-**Conservar los worktrees:** se quedan en el disco y Alondra no vuelve a preguntar.",
-                list = list);
+            return format!("{}\n\n{list}", t!(lang, "**Unsaved work:**", "**Trabajo sin guardar:**"));
+        }
+        if let [only] = self.tasks.as_slice() {
+            let paths: Vec<String> = only.paths.iter().map(|path| format!("- `{path}`")).collect();
+            return format!("## {}\n\n{}", t!(lang, "Technical detail", "Detalle técnico"), paths.join("\n"));
         }
         let list: String = self.tasks.iter()
             .map(|task| format!("- **{}**: {}\n", task.title, files_text(lang, task.files)))
             .collect();
-        let (discard, keep) = if self.several() {
-            (t!(lang, "Delete all", "Borrar todas"), t!(lang, "Keep all", "Conservar todas"))
-        } else {
-            (t!(lang, "Delete", "Borrar"), t!(lang, "Keep", "Conservar"))
-        };
-        let (discards, keeps) = (
-            t!(lang, "deletes the worktrees with those changes; there is no copy to recover them from.", "borra los worktrees con esos cambios; no hay copia para recuperarlos."),
-            t!(lang, "touches nothing and Alondra does not ask again.", "no toca nada y Alondra no vuelve a preguntar."),
-        );
-        let heading = t!(lang, "**Unsaved changes:**", "**Cambios sin guardar:**");
-        let ticked = if self.several() {
-            let (label, says) = (
-                t!(lang, "Delete the ticked", "Borrar las marcadas"),
-                t!(lang, "deletes only the worktrees you tick above and keeps the rest.", "borra solo las carpetas que marques arriba y conserva las demás."),
-            );
-            format!("**{label}:** {says}\n\n")
-        } else {
-            String::new()
-        };
-        format!("{heading}\n\n{list}\n{ticked}**{discard}:** {discards}\n\n**{keep}:** {keeps}")
+        format!("{}\n\n{list}", t!(lang, "**Unsaved changes:**", "**Cambios sin guardar:**"))
     }
 }
 
 /// The words of this card's options in `lang`, keyed by the id and English label they were built with.
 pub fn option_text(id: &str, label: &str, lang: Lang) -> Option<(&'static str, &'static str)> {
-    let deletes = t!(lang, "Deletes the worktree and its unsaved changes for good", "Borra el worktree y sus cambios sin guardar para siempre");
+    let deletes = t!(lang, "Deletes the folder and its unsaved changes for good", "Borra la carpeta y sus cambios sin guardar para siempre");
     let keeps = t!(lang, "Leaves everything as it is and does not ask again", "Lo deja todo como está y no vuelve a preguntar");
     Some(match (id, label) {
         (DISCARD, DISCARD_WORK_LABEL) => (t!(lang, "Discard the work", "Descartar el trabajo"), deletes),
-        (KEEP, KEEP_WORKTREES_LABEL) => (t!(lang, "Keep the worktrees", "Conservar los worktrees"), keeps),
+        (KEEP, KEEP_WORKTREES_LABEL) => (t!(lang, "Keep the folders", "Conservar las carpetas"), keeps),
         (DISCARD_TICKED, DISCARD_TICKED_LABEL) => (
             t!(lang, "Delete the ticked", "Borrar las marcadas"),
             t!(lang, "Deletes the worktrees ticked above for good and keeps the rest", "Borra para siempre las carpetas marcadas arriba y conserva las demás"),

@@ -1,5 +1,5 @@
-//! What the server reads of the live view the engine keeps beside the domain: the nodes its hooks
-//! deduced, what each node's mod reported, the context each task used and the wait a node reported.
+//! What the server reads of the live view the engine keeps beside the domain: its nodes, what each
+//! node's host reported, the context each task used and the wait a node reported.
 use alondra_core::{BackgroundItem, Millis, Node};
 use alondra_view_model::RunOutcome;
 use serde::Deserialize;
@@ -13,7 +13,7 @@ pub struct Answer {
     pub aborted: bool,
 }
 
-/// What a node's mod last reported, as the screens read it.
+/// What a node's host last reported, as the screens read it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SessionReading {
     pub started_at: Option<Millis>,

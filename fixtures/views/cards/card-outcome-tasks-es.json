@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:request-tasks-r-sync-1",
   "client": "ios",
-  "version": "v0d1b7725ed8e90b1",
+  "version": "v8d036015560e7cef",
   "cursor": "cursor-1",
   "title": "He creado 3 tareas",
   "status": {
@@ -67,8 +67,7 @@
           "type": "card",
           "id": "request-tasks-r-sync-1",
           "kind": "know",
-          "need": "Lee esta novedad",
-          "title_is_separate": true,
+          "need": "He creado 3 tareas",
           "why": "Primero «Guardar las notas con su versión»; «Sincronizar desde el iPhone» y «Sincronizar desde el Mac» después, en paralelo.",
           "meta": "Sincronizar notas",
           "reply": {
@@ -99,6 +98,12 @@
           },
           "title": "He creado 3 tareas",
           "subtitle": "Primero «Guardar las notas con su versión»; «Sincronizar desde el iPhone» y «Sincronizar desde el Mac» después, en paralelo.",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "state": {
             "text": "No bloquea",
             "tone": "neutral"

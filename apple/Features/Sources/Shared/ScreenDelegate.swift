@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -50,10 +51,17 @@ extension ViewsClient {
         return nil
     }
 
-    /// Returns true once the connection says the Mac is out of reach, which it only does after the
-    /// Mac has gone `ConnectionMachine.noticeAfter` without answering; false if nothing ever says so.
-    func waitUntilUnreachable() async -> Bool {
-        for await state in await connection() where state.isUnreachable { return true }
+    /// Returns true once something sent now has gone `ConnectionMachine.noticeAfter` on its way and
+    /// the connection says the Mac is out of reach; false if nothing ever says so. The Mac may have
+    /// been out of reach since before it was sent, which says nothing about how long this has waited.
+    func waitUntilOverdue() async -> Bool {
+        @Dependency(\.continuousClock) var clock
+        async let retried: Void? = try? clock.sleep(for: ConnectionMachine.noticeAfter)
+        for await state in await connection() where state.isUnreachable {
+            _ = await retried
+            guard !Task.isCancelled else { return false }
+            if await currentConnection()?.isUnreachable == true { return true }
+        }
         return false
     }
 

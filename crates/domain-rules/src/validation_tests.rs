@@ -251,6 +251,24 @@ fn what_could_not_run_after_an_implementer_took_it_back_asks_the_user() {
 }
 
 #[test]
+fn the_card_of_a_round_that_could_not_run_says_a_shared_explanation_once() {
+    let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().retried = true;
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
+    let shared = "The simulator never boots on this machine";
+    for item in items() {
+        let Command::RecordValidation { task_id, subject, check, verdict, nearest_wrong, output, evidence, inputs, listed, head, .. } = record(&item.subject, item.kind, ValidationVerdict::Incomplete) else { unreachable!() };
+        must(&mut s, node("c"), Command::RecordValidation { task_id, subject, check, verdict, reasoning: Some(shared.into()), nearest_wrong, output, evidence, inputs, listed, head });
+    }
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "Nothing ran".into() });
+    assert!(validation(&s).exhausted.is_some(), "the stuck task asks the user");
+    let said = crate::spec_card::failing_named(&s.tasks[&TaskId::from("t")], 1, alondra_core::text::Lang::En);
+    assert_eq!(said.matches(shared).count(), 1, "{said}");
+    assert_eq!(said.matches("could not be run").count(), items().len(), "every check is named: {said}");
+    assert!(said.contains("Nothing ran"), "{said}");
+}
+
+#[test]
 fn a_lost_validator_keeps_what_it_recorded_and_owes_the_rest_once_taken_over() {
     let mut s = validating();
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met));

@@ -4,7 +4,7 @@
 //! own language from the task's record.
 
 use crate::specs::{self, SpecContent, SpecDirs, SpecFileKind, SpecFiles};
-use crate::validation::{TaskValidation, ValidationState};
+use crate::validation::{RoundItem, TaskValidation, ValidationRound, ValidationState};
 use crate::{CardKind, CardSpec, ContentKind, QuestionOption, Task, TaskSpecs, clip};
 use alondra_core::text::Lang;
 use alondra_core::text::{t, tf};
@@ -156,7 +156,34 @@ impl SpecCard {
 /// What a round left failing or not run, each with what the validator said of it, then its findings.
 pub fn failing(validation: &TaskValidation, number: u32, lang: Lang) -> String {
     let Some(round) = validation.rounds.iter().find(|round| round.number == number) else { return String::new() };
-    let mut out = vec![];
+    with_findings(round, left_failing(validation, number, lang), lang)
+}
+
+/// What a round left failing or not run, without its findings: an explanation that repeats them
+/// is not said, so whoever shows this shows the findings too.
+pub fn left_failing(validation: &TaskValidation, number: u32, lang: Lang) -> String {
+    failures(validation, number, lang, |item, what| format!("`{}` ({}) {what}", item.subject, kind_name(item.kind, lang)))
+}
+
+fn findings(round: &ValidationRound) -> Option<&str> {
+    round.findings.as_deref().map(str::trim).filter(|findings| !findings.is_empty())
+}
+
+fn with_findings(round: &ValidationRound, failures: String, lang: Lang) -> String {
+    let Some(findings) = findings(round) else { return failures };
+    let label = t!(lang, "The validator's findings", "Hallazgos del validador");
+    let gap = if failures.is_empty() { "" } else { "\n" };
+    format!("{failures}{gap}\n**{label}**\n\n{findings}")
+}
+
+/// What a round left failing or not run, one line each as `line` writes it with what became of it.
+/// An explanation several of them share is said once under all of them, and one that repeats the
+/// round's findings is left to the findings.
+fn failures(validation: &TaskValidation, number: u32, lang: Lang, line: impl Fn(&RoundItem, &str) -> String) -> String {
+    let Some(round) = validation.rounds.iter().find(|round| round.number == number) else { return String::new() };
+    let findings = findings(round);
+    let mut groups: Vec<(Option<&str>, Vec<String>)> = vec![];
+    let mut by_said: std::collections::HashMap<&str, usize> = Default::default();
     for item in round.items.iter().filter(|item| matches!(item.state, ValidationState::Unmet | ValidationState::Incomplete | ValidationState::Running)) {
         let what = match item.state {
             ValidationState::Unmet => t!(lang, "fails", "falla"),
@@ -165,14 +192,22 @@ pub fn failing(validation: &TaskValidation, number: u32, lang: Lang) -> String {
         let said = validation.record(&item.subject, item.kind, &item.inputs)
             .and_then(|record| record.reasoning.as_deref().or(record.output.as_deref()))
             .or(item.reason.as_deref())
-            .map(|said| format!(": {}", said.trim()))
-            .unwrap_or_default();
-        out.push(format!("- `{}` ({}) {what}{said}", item.subject, kind_name(item.kind, lang)));
+            .map(str::trim)
+            .filter(|said| !said.is_empty() && Some(*said) != findings);
+        let group = match said {
+            Some(said) => *by_said.entry(said).or_insert(groups.len()),
+            None => groups.len(),
+        };
+        if group == groups.len() {
+            groups.push((said, vec![]));
+        }
+        groups[group].1.push(format!("- {}", line(item, what)));
     }
-    if let Some(findings) = round.findings.as_deref().filter(|findings| !findings.trim().is_empty()) {
-        out.push(format!("\n**{}**\n\n{}", t!(lang, "The validator's findings", "Hallazgos del validador"), findings.trim()));
-    }
-    out.join("\n")
+    groups.into_iter().map(|(said, lines)| match (said, lines.as_slice()) {
+        (Some(said), [only]) => format!("{only}: {said}"),
+        (Some(said), several) => format!("{}\n\n{} {said}\n", several.join("\n"), tf!(lang, "The same explanation for these {count}:", "La misma explicación para estas {count}:", count = several.len())),
+        (None, lines) => lines.join("\n"),
+    }).collect::<Vec<_>>().join("\n")
 }
 
 /// A kind of validation in plain words.
@@ -217,30 +252,16 @@ fn touched_specs(files: &SpecFiles, dirs: &SpecDirs, lang: Lang) -> Option<Strin
 /// What a round left failing or not run as the user reads it: each scenario by its title and the
 /// title of its spec, never by its identifier.
 pub fn failing_named(task: &Task, number: u32, lang: Lang) -> String {
+    let Some(round) = task.validation.rounds.iter().find(|round| round.number == number) else { return String::new() };
     let titles = scenario_titles(&task.specs);
-    let validation = &task.validation;
-    let Some(round) = validation.rounds.iter().find(|round| round.number == number) else { return String::new() };
-    let mut out = vec![];
-    for item in round.items.iter().filter(|item| matches!(item.state, ValidationState::Unmet | ValidationState::Incomplete | ValidationState::Running)) {
-        let what = match item.state {
-            ValidationState::Unmet => t!(lang, "fails", "falla"),
-            _ => t!(lang, "could not be run", "no se pudo ejecutar"),
-        };
-        let said = validation.record(&item.subject, item.kind, &item.inputs)
-            .and_then(|record| record.reasoning.as_deref().or(record.output.as_deref()))
-            .or(item.reason.as_deref())
-            .map(|said| format!(": {}", said.trim()))
-            .unwrap_or_default();
+    let failures = failures(&task.validation, number, lang, |item, what| {
         let name = match titles.get(&item.subject) {
             Some((scenario, spec)) => tf!(lang, "“{scenario}”, in “{spec}”", "«{scenario}», en «{spec}»"),
             None => tf!(lang, "{what} ({kind})", "{what} ({kind})", what = item.subject, kind = kind_name(item.kind, lang)),
         };
-        out.push(format!("- {name}: {what}{said}"));
-    }
-    if let Some(findings) = round.findings.as_deref().filter(|findings| !findings.trim().is_empty()) {
-        out.push(format!("\n**{}**\n\n{}", t!(lang, "The validator's findings", "Hallazgos del validador"), findings.trim()));
-    }
-    out.join("\n")
+        format!("{name}: {what}")
+    });
+    with_findings(round, failures, lang)
 }
 
 /// The title of each scenario of the approved specs and of its spec, by `<spec>/<scenario>`.

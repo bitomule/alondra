@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraDesign
 import AlondraFeed
@@ -355,6 +356,9 @@ struct MacAnsweringTests {
         #expect(store.state.hides("a"), "nothing shows while it retries")
 
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter - .milliseconds(1))
+        #expect(store.state.hides("a"), "out of reach, but not yet for long enough")
+        await clock.advance(by: .milliseconds(1))
         await store.receive(\.answerOverdue, "a")
         await store.receive(\.answerNotConfirmed, "Your Mac hasn’t confirmed your answer to “Card a”.")
         #expect(!store.state.hides("a"), "the unconfirmed card waits again")
@@ -383,6 +387,7 @@ struct MacAnsweringTests {
         #expect(store.state.returnReasons["a"] == "Alondra couldn’t prepare this request.")
 
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter)
         await store.skipReceivedActions(strict: false)
         #expect(!store.state.optimistic.isOverdue("a"), "no notice says the Mac has not confirmed what never left")
     }
@@ -676,6 +681,10 @@ struct MacAnsweringTests {
         #expect(store.state.actionFeature.error == nil, "no error while it is still going")
 
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter - .milliseconds(1))
+        await store.skipReceivedActions(strict: false)
+        #expect(store.state.optimistic.hides("a"), "out of reach, but not yet for long enough")
+        await clock.advance(by: .milliseconds(1))
         await store.skipReceivedActions(strict: false)
         #expect(!store.state.hides("a"), "unconfirmed after the timeout, it waits again")
         #expect(daemon.requests.count == 1)

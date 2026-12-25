@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraDesign
 import SwiftUI
 
@@ -16,6 +17,7 @@ struct StackedCardShape: View {
                     .frame(height: 180)
             }
         }
+        .mutedSurfaceWhileSaved()
         .clipShape(.rect(cornerRadius: 34, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 34, style: .continuous).strokeBorder(Palette.hairline) }
         .shadow(color: .black.opacity(0.08), radius: 8, y: 4)

@@ -18,6 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "Se ejecuta esta vez; la próxima vuelve a preguntar",
                   "enabled": true,
                   "id": "ans:decision-t1-1-6@<revision>",
                   "input": {
@@ -33,7 +34,7 @@
                 },
                 {
                   "attachments": false,
-                  "description": "Solo `rm shared/secret`, lanzado desde el worktree de la tarea, hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
+                  "description": "Este comando, lanzado desde el worktree de la tarea, no vuelve a preguntar hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
                   "enabled": true,
                   "id": "ans:decision-t1-1-6@<revision>",
                   "input": {
@@ -49,6 +50,7 @@
                 },
                 {
                   "attachments": false,
+                  "description": "No se ejecuta; el nodo busca otra forma",
                   "enabled": true,
                   "id": "ans:decision-t1-1-6@<revision>",
                   "input": {
@@ -63,11 +65,17 @@
                   "style": "secondary"
                 }
               ],
+              "badges": [
+                {
+                  "text": "Nodo · Ana's Mac",
+                  "tone": "neutral"
+                }
+              ],
               "content_row": {
                 "icon": "action",
                 "kind": "command",
                 "label": "Comando",
-                "summary": "- `rm` / `clean`: borra ficheros sin pasar por la papelera"
+                "summary": "rm shared/secret"
               },
               "context": [
                 {
@@ -96,7 +104,7 @@
                 "kind": "view"
               },
               "meta": "Remove the old secrets",
-              "need": "Autoriza esta acción",
+              "need": "Borrar ficheros sin vuelta atrás",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -118,6 +126,7 @@
                 "text": "Bloquea a Remove the old secrets",
                 "tone": "warning"
               },
+              "subtitle": "No pasan por la papelera.",
               "timestamps": [
                 {
                   "at": "2026-11-15T09:00:40.000+00:00",
@@ -125,9 +134,9 @@
                   "role": "created"
                 }
               ],
-              "title": "⚠️ destructivo · Bash: rm shared/secret",
-              "title_is_separate": true,
-              "type": "card"
+              "title": "Borrar ficheros sin vuelta atrás",
+              "type": "card",
+              "why": "No pasan por la papelera."
             }
           ]
         },
@@ -137,7 +146,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "```\n- `rm` / `clean`: borra ficheros sin pasar por la papelera\n\nrm shared/secret\n```",
+              "text": "```\nrm shared/secret\n```",
               "truncated": false,
               "type": "markdown"
             },
@@ -148,26 +157,6 @@
               "type": "markdown"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t1",
-                    "kind": "view"
-                  },
-                  "value": "Remove the old secrets"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Contexto"
         }
       ],
       "status": {
@@ -264,7 +253,7 @@
         ],
         "version": "<version>"
       },
-      "title": "⚠️ destructivo · Bash: rm shared/secret",
+      "title": "Borrar ficheros sin vuelta atrás",
       "version": "<version>",
       "view": "card"
     }
@@ -290,6 +279,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

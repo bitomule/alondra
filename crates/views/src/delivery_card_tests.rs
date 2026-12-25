@@ -46,7 +46,7 @@ fn delivered(body: &str, scenarios: Vec<DeliveredScenario>, ignored: u32, outsid
         suites: vec![],
         outside,
         ignored,
-        sections: vec![],
+        sections: vec![], probata: None,
     });
     state
 }
@@ -396,7 +396,7 @@ fn delivered_specs(specs: Vec<DeliveredSpec>) -> DomainState {
     let mut state = fixture();
     state.interactions.get_mut(&"i-3".into()).unwrap().body = "Summary".into();
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered.push(DeliveredValidation {
-        delivery: "i-3".into(), head: HEAD.into(), specs, suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+        delivery: "i-3".into(), head: HEAD.into(), specs, suites: vec![], outside: vec![], ignored: 0, sections: vec![], probata: None,
     });
     state
 }

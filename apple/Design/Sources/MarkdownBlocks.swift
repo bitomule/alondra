@@ -47,7 +47,7 @@ public struct MarkdownBlock: Identifiable, Hashable, Sendable {
 
     public static func inline(_ source: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
-        return (try? AttributedString(markdown: source, options: options)) ?? AttributedString(source)
+        return MarkdownParser.withoutForeignLinks((try? AttributedString(markdown: source, options: options)) ?? AttributedString(source))
     }
 
     /// Markdown flattened to one line for a field that never grows into blocks: each block's text,
@@ -111,7 +111,7 @@ public enum MarkdownParser {
     static func parse(_ markdown: String) -> [MarkdownBlock] {
         let source = InlineHTML.markdown(from: markdown)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
-        guard let document = try? AttributedString(markdown: source, options: options) else {
+        guard let document = (try? AttributedString(markdown: source, options: options)).map(withoutForeignLinks) else {
             var builder = Builder()
             builder.append(.paragraph, depth: 0, content: AttributedString(source))
             return builder.blocks
@@ -202,6 +202,20 @@ public enum MarkdownParser {
     /// What Foundation leaves for an image without alt text.
     static func withoutPlaceholder(_ text: String) -> String {
         text.replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .whitespaces)
+    }
+
+    // implements: node-content/apps/links
+    /// Only the web and mail open from a document: anything else would hand the system whatever
+    /// file or app an agent named.
+    public static func opens(_ url: URL) -> Bool {
+        ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "")
+    }
+
+    static func withoutForeignLinks(_ text: AttributedString) -> AttributedString {
+        var text = text
+        let foreign = text.runs[\.link].compactMap { link, range in link.map(opens) == false ? range : nil }
+        for range in foreign { text[range].link = nil }
+        return text
     }
 
     public static func isWeb(_ url: URL) -> Bool {

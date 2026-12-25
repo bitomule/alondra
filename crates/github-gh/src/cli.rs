@@ -48,16 +48,20 @@ pub(crate) struct Reads {
     pub required: Memo<String, Vec<String>>,
     pub bypassable: Memo<String, Vec<String>>,
     pub reviews: Memo<String, Vec<crate::verdict::ReviewRuleset>>,
+    pub rules: Memo<String, HttpAnswer>,
     pub permissions: Memo<(), bool>,
     /// The ETag GitHub gave each conditional request last, by the path it asked.
     pub etags: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    /// What each listing and base branch said last, by the path it was asked at.
+    pub seen: std::sync::Mutex<std::collections::HashMap<String, String>>,
 }
 
 impl Reads {
     fn new(changes: &Arc<Changes>) -> Self {
         Self { batches: Memo::new(changes.clone()), statuses: Memo::new(changes.clone()), drafts: Memo::new(changes.clone()),
             default_branches: Memo::new(changes.clone()), required: Memo::new(changes.clone()), bypassable: Memo::new(changes.clone()),
-            reviews: Memo::new(changes.clone()), permissions: Memo::new(changes.clone()), etags: Default::default() }
+            reviews: Memo::new(changes.clone()), permissions: Memo::new(changes.clone()),
+            rules: Memo::new(changes.clone()), etags: Default::default(), seen: Default::default() }
     }
 }
 
@@ -135,15 +139,61 @@ impl GhCli {
             return Ok(read);
         }
         let mut wanted = numbers.to_vec();
-        for (number, _) in known.iter().flat_map(|known| &known.prs) {
-            if !wanted.contains(number) {
-                wanted.push(*number);
+        if let Some(last) = self.reads.batches.latest(host, repository, &()) {
+            for number in last.open() {
+                if !wanted.contains(&number) {
+                    wanted.push(number);
+                }
             }
         }
         let generation = self.reads.batches.generation(host, repository);
         let batch = self.read_prs_now(host, repository, &wanted).await?;
         self.reads.batches.keep(host, repository, generation, (), batch.clone());
         batch.of(numbers).ok_or_else(|| GhFailure::Unreadable(format!("GitHub did not report every pull request of {repository}")))
+    }
+
+    /// What the current grouped read of `repository` says of the repository, when the work running
+    /// may be answered from what was read.
+    pub(crate) fn read_repository(&self, host: &str, repository: &str) -> Option<Value> {
+        if !may_reuse() {
+            return None;
+        }
+        self.reads.batches.recall(host, repository, &()).map(|read| read.repository)
+    }
+
+    /// The same of pull request `number`, when that read holds it.
+    pub(crate) fn read_pull_request(&self, host: &str, repository: &str, number: u64) -> Option<Value> {
+        if !may_reuse() {
+            return None;
+        }
+        self.reads.batches.recall(host, repository, &())?.of(&[number])?.prs.pop()?.1.ok()
+    }
+
+    /// A branch rule of `repository` at `path`. Rules rarely change, so once something did change
+    /// they are asked with the ETag of the last answer: unchanged ones cost no rate limit.
+    pub(crate) async fn rule(&self, host: &str, repository: &str, path: &str) -> Result<HttpAnswer, GhFailure> {
+        let host = alondra_domain_model::normalize_pr_host(host);
+        let key = path.to_owned();
+        if may_reuse() && let Some(answer) = self.reads.rules.recall(&host, repository, &key) {
+            return Ok(answer);
+        }
+        let generation = self.reads.rules.generation(&host, repository);
+        let known = self.reads.rules.latest(&host, repository, &key).and_then(|answer| Some((answer.headers.get("etag")?.clone(), answer)));
+        let header = known.as_ref().map(|(etag, _)| format!("If-None-Match: {etag}"));
+        let mut args = vec!["--hostname", host.as_str()];
+        if let Some(header) = &header {
+            args.extend(["-H", header.as_str()]);
+        }
+        args.push(path);
+        let mut answer = self.api(&args, Duration::from_secs(30)).await?;
+        if answer.status == 304 && let Some((_, last)) = known {
+            self.not_modified();
+            answer = last;
+        }
+        if answer.success() || answer.status == 404 {
+            self.reads.rules.keep(&host, repository, generation, key, answer.clone());
+        }
+        Ok(answer)
     }
 
     async fn read_prs_now(&self, host: &str, repository: &str, numbers: &[u64]) -> Result<crate::batch::Batch, GhFailure> {
@@ -175,6 +225,9 @@ impl GhCli {
 impl PrObserver for GhCli {
     fn default_branch_of<'a>(&'a self, host: &'a str, repository: &'a str) -> alondra_engine_ports::github::Pending<'a, String> {
         Box::pin(self.remembered(&self.reads.default_branches, host, repository, (), async move {
+            if let Some(name) = self.read_repository(host, repository).and_then(|read| read["defaultBranchRef"]["name"].as_str().map(str::to_owned)) {
+                return Ok(name);
+            }
             let url = format!("https://{}/{repository}", alondra_domain_model::normalize_pr_host(host));
             let out = self.run(&["repo", "view", &url, "--json", "defaultBranchRef"], None, Duration::from_secs(30)).await?;
             let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;

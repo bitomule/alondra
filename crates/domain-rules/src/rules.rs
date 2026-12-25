@@ -32,6 +32,7 @@ mod open_pr;
 mod branch_refresh_rules;
 mod plan_review;
 mod pr_identity;
+mod requested_changes;
 mod scheduled_launch;
 mod snooze;
 mod spec_rules;
@@ -41,7 +42,7 @@ mod command_run_rules;
 mod stage_rules;
 mod stall;
 
-pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, merged_work::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
+pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, merged_work::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, requested_changes::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
 
 type Result<T, E = DomainError> = std::result::Result<T, E>;
 
@@ -582,7 +583,7 @@ pub(crate) fn tell_it_is_done(domain: &mut DomainState, request: &RequestId, _su
         .map(|i| i.id.clone()).collect();
     for id in previous { domain.retire(&id); }
     let (need, why) = done.text(alondra_core::text::Lang::En);
-    let card = CardSpec::new(CardKind::Know, need).why(why);
+    let card = CardSpec::new(CardKind::Know, clip(&need, CardSpec::NEED_MAX)).why(why);
     retire_unread_tasks_cards(domain, request);
     tell_the_user(domain, alondra_domain_model::request_outcome::DoneCard::id(&request.0), request, done.to_body(), card, Some(SystemCard::RequestDone), created, effects)
 }
@@ -1581,7 +1582,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     let mut effects = vec![];
     let mut created = vec![];
     let mut lifecycles = Lifecycles::new();
-    count_progress(&mut next, actor, &envelope.command);
+    count_progress(&mut next, actor, envelope.command.taken());
     apply(&mut next, actor, &envelope.command, &mut effects, &mut created, &mut lifecycles)?;
     let told = tell_changed_dependencies(&mut next, domain, &envelope.command, &mut effects);
     take_cancelled_out_of_waits(&mut next, &envelope.command, &mut effects);
@@ -1621,6 +1622,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     retire_cards_of_ended_tasks(&mut next, domain, &mut effects)?;
     reconcile_snoozed_cards(&mut next, domain, &mut effects);
     forget_what_ended_tasks_allowed(&mut next);
+    drop_requested_changes_of_ended_tasks(&mut next);
     reopen_requests_with_open_tasks(&mut next);
     close_finished_messages(&mut next);
     close_delivered_plans(&mut next, domain, &mut created, &mut effects)?;
@@ -2075,7 +2077,8 @@ pub(crate) fn apply(
             }
             if let Some(at) = domain.model_catalogs.iter().position(|known| known.account == catalog.account) {
                 if domain.model_catalogs[at].measured_at > catalog.measured_at { return fail("stale_revision", "A newer model catalog is already recorded"); }
-                domain.model_catalogs[at] = catalog.clone();
+                let known = std::mem::replace(&mut domain.model_catalogs[at], catalog.clone());
+                domain.retry_offered_again(&known, catalog, lifecycles)?;
             } else { domain.model_catalogs.push(catalog.clone()); }
             domain.model_catalogs.sort_by(|left, right| left.account.cmp(&right.account));
         }
@@ -2402,7 +2405,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -3173,6 +3176,7 @@ pub(crate) fn apply(
             {
                 plan_waits(domain, task_id)?;
                 plan_specs_refusal(domain, task_id)?;
+                requested_changes_refusal(domain, task_id)?;
             }
             let a = Answer {
                 attachments: attachments.clone(),
@@ -3867,6 +3871,7 @@ pub(crate) fn apply(
             targets,
         } => {
             let u = domain.accept_delivery_guard(actor, presentation_id, targets, domain)?;
+            requested_changes_refusal(domain, &domain.presentation(presentation_id)?.1.id)?;
             for (pr_id, head, method) in domain.accepted_merges(presentation_id, targets)? {
                 let authorization = domain.acceptance_authorization(pr_id);
                 authorize_merge(domain, &authorization, presentation_id, pr_id, head, method, false, &u, true)?;
@@ -3877,6 +3882,7 @@ pub(crate) fn apply(
         Command::DecideProposedPlan { presentation_id, targets, choice } => {
             let (u, plan) = domain.decide_plan_guard(actor, presentation_id, targets, *choice, domain)?;
             let source = domain.presentation(presentation_id)?.1.clone();
+            requested_changes_refusal(domain, &source.id)?;
             accept(domain, presentation_id, &u)?;
             if *choice == PlanChoice::Implement {
                 let request_id = guards::implementation_request(presentation_id);
@@ -3900,6 +3906,7 @@ pub(crate) fn apply(
                     authorize_merge(domain, authorization_id, presentation_id, pr_id, expected_head, *method, false, Feedback::ALONDRA, false)?;
                 }
                 Some(u) => {
+                    requested_changes_refusal(domain, &domain.presentation(presentation_id)?.1.id)?;
                     authorize_merge(domain, authorization_id, presentation_id, pr_id, expected_head, *method, *despite_pending_message, &u, true)?;
                     settle(domain, presentation_id, &u);
                 }
@@ -3922,6 +3929,9 @@ pub(crate) fn apply(
             }
             system(actor)?;
             domain.active(&a.task_id)?;
+            if a.user_id == Feedback::ALONDRA {
+                requested_changes_refusal(domain, &a.task_id)?;
+            }
             let (presentation, _, _) = domain.presentation(&a.presentation_id)?;
             let target = FeedbackTarget::PullRequest { pr_id: a.pr_id.clone(), head: a.head.clone() };
             let held = domain.authorized_merge_held(presentation, &a.user_id, &target);
@@ -4413,6 +4423,16 @@ pub(crate) fn apply(
             }
             domain.record_turn_boundary(task_id, *generation, turn, failure.as_ref(), failed.as_deref(), effects, lifecycles)?;
         }
+        Command::RecordNativeCut { task_id, generation, turn, cut, at } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            nonempty(turn)?;
+            domain.record_native_cut(task_id, *generation, turn, cut, *at, effects, lifecycles)?;
+        }
+        Command::RetryNativeTurns { now } => {
+            system(actor)?;
+            domain.retry_due_native_turns(*now, lifecycles)?;
+        }
         Command::RecordClaudeHold { task_id, generation, failure } => {
             system(actor)?;
             domain.task(task_id)?;
@@ -4456,6 +4476,7 @@ pub(crate) fn apply(
             system(actor)?;
             domain.not_ending(task_id)?;
             domain.active(task_id)?;
+            domain.may_start_anew(task_id)?;
             let task = domain.tasks.get_mut(task_id).expect("checked above");
             task.fresh_session = Some(cause.clone());
             task.cancelled_new_session = None;
@@ -4465,6 +4486,7 @@ pub(crate) fn apply(
             system(actor)?;
             domain.task(task_id)?;
             let task = domain.tasks.get_mut(task_id).expect("checked above");
+            task.host_failures.new_session_cancelled();
             task.cancelled_new_session = task.fresh_session.clone().map(|cause| alondra_domain_model::CancelledNewSession { conversation: conversation.clone(), cause });
         }
         Command::RecordHostReleased { task_id, generation } => {
@@ -4534,6 +4556,21 @@ pub(crate) fn apply(
         }
         Command::ReviseSpecs { task_id, expected, level, files, check } => {
             revise_specs(domain, actor, task_id, *expected, *level, files, check)?;
+        }
+        Command::AskRequestedChange { task_id, change_id, element, title, text, at } => {
+            ask_requested_change(domain, actor, task_id, change_id, element, title, text, *at)?;
+        }
+        Command::EditRequestedChange { task_id, change_id, text } => {
+            edit_requested_change(domain, actor, task_id, change_id, text)?;
+        }
+        Command::RemoveRequestedChange { task_id, change_id } => {
+            remove_requested_change(domain, actor, task_id, change_id)?;
+        }
+        Command::SendRequestedChanges { task_id, change_ids } => {
+            send_requested_changes(domain, actor, task_id, change_ids, effects, created, lifecycles)?;
+        }
+        Command::DroppingRequestedChanges { take } => {
+            take_dropping_requested_changes(domain, actor, take, effects, created, lifecycles)?;
         }
         Command::RecordSpecSettings { task_id, problem } => {
             record_spec_settings(domain, actor, task_id, problem.as_ref())?;

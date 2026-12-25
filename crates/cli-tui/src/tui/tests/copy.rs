@@ -116,30 +116,69 @@ fn the_reader_uses_the_whole_width_and_has_no_panel_of_keys() {
     assert!(!screen.contains("None yet.") && !screen.contains("Comments"), "{screen}");
 }
 
-// spec: tui-copy/reader/o-opens-a-path [unit]
-#[test]
-fn o_opens_a_path_written_in_the_text_and_does_not_leave_the_reader() {
-    let mut app = english(reading("The notes are in /etc/hosts for now."));
+fn opened() -> Vec<String> {
+    OPENED.with(|opened| std::mem::take(&mut *opened.borrow_mut()))
+}
+
+/// Reads a card whose text names `path`, and presses o on it.
+fn o_on_the_path(path: &str) -> App {
+    let mut app = english(reading(&format!("Look at {path} please.")));
     app.open_reader();
     rendered(&mut app, 120, 30);
-    on_block_with(&mut app, "The notes are in");
+    on_block_with(&mut app, "Look at");
+    opened();
     press(&mut app, KeyCode::Char('o'));
-    assert!(app.reader.is_some(), "o no longer closes the reader");
-    assert_eq!(OPENED.with(|opened| opened.borrow().clone()), vec!["/etc/hosts".to_owned()]);
+    app
+}
+
+// spec: tui-copy/reader/o-opens-a-path [unit]
+#[test]
+fn o_opens_a_path_that_is_only_viewed_and_shows_any_other_in_the_finder() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let root = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&*root).unwrap();
+    let dir = root.canonicalize().unwrap();
+    for name in ["shot.png", "notes.TXT", "page.html", "setup.mobileconfig", "main.rs", "no-extension", "run.command", "runs.txt"] {
+        std::fs::write(dir.join(name), "x").unwrap();
+    }
+    std::fs::set_permissions(dir.join("runs.txt"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::create_dir(dir.join("Tool.app")).unwrap();
+    std::fs::create_dir(dir.join("folder.pdf")).unwrap();
+    symlink(dir.join("Tool.app"), dir.join("app-link.txt")).unwrap();
+    symlink(dir.join("shot.png"), dir.join("shot-link")).unwrap();
+
+    for (written, leads_to, opens) in [
+        ("shot.png", "shot.png", true),
+        ("notes.TXT", "notes.TXT", true),
+        ("shot-link", "shot.png", true),
+        ("page.html", "page.html", false),
+        ("setup.mobileconfig", "setup.mobileconfig", false),
+        ("main.rs", "main.rs", false),
+        ("no-extension", "no-extension", false),
+        ("run.command", "run.command", false),
+        ("runs.txt", "runs.txt", false),
+        ("Tool.app", "Tool.app", false),
+        ("folder.pdf", "folder.pdf", false),
+        ("app-link.txt", "Tool.app", false),
+    ] {
+        let mut app = o_on_the_path(&dir.join(written).to_string_lossy());
+        let path = dir.join(leads_to).to_string_lossy().into_owned();
+        assert_eq!(opened(), vec![if opens { path } else { format!("-R {path}") }], "{written}");
+        assert!(app.reader.is_some(), "o closed the reader on {written}");
+        let flash = app.flash.take().unwrap().text;
+        assert!(flash.starts_with(if opens { "Opened" } else { "Shown in the Finder" }), "{written}: {flash}");
+    }
+
+    let mut app = o_on_the_path(&dir.join("gone.png").to_string_lossy());
+    assert_eq!(opened(), Vec::<String>::new());
+    assert!(app.flash.take().unwrap().text.ends_with("does not exist on this Mac"));
 }
 
 // spec: tui-copy/reader/a-program-is-never-opened [unit]
 #[test]
-fn a_path_that_is_a_program_is_never_opened_from_a_document() {
-    let mut app = english(reading("Run /usr/bin/true or /Applications/Notes.app please."));
-    app.open_reader();
-    rendered(&mut app, 120, 30);
-    on_block_with(&mut app, "Run /usr/bin/true");
-    press(&mut app, KeyCode::Char('o'));
-    press(&mut app, KeyCode::Char('1'));
-    press(&mut app, KeyCode::Char('o'));
-    press(&mut app, KeyCode::Char('2'));
-    assert_eq!(OPENED.with(|opened| opened.borrow().clone()), Vec::<String>::new());
+fn a_program_named_in_a_document_is_shown_in_the_finder_and_never_opened() {
+    let _app = o_on_the_path("/usr/bin/true");
+    assert_eq!(opened(), vec!["-R /usr/bin/true".to_owned()]);
 }
 
 // spec: tui-copy/selection/keys-copy-the-block-and-its-link [unit]

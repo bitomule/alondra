@@ -4,7 +4,7 @@
   "view": "metrics",
   "key": "metrics?period=30d&compare=model:claude-opus-5-5&model=claude-opus-5-6",
   "client": "ios",
-  "version": "v391b326f92c17949",
+  "version": "va2b47abf39f58a6d",
   "cursor": "metrics-cursor",
   "title": "Métricas",
   "status": {
@@ -261,6 +261,18 @@
             },
             {
               "label": "Sesiones de más de 300 turnos",
+              "value": "—"
+            },
+            {
+              "label": "Respuestas",
+              "value": "—"
+            },
+            {
+              "label": "Espera tras una respuesta (mediana)",
+              "value": "—"
+            },
+            {
+              "label": "Reanudaciones en frío tras una respuesta",
               "value": "—"
             }
           ]

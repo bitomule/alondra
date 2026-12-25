@@ -88,11 +88,11 @@ pub(crate) async fn deliver_from_runtime(
     let to_sdk_node = message.recipient_kind == "agent" && Some(domain.state()).is_some_and(|state| {
         message.agent_id.as_ref().is_some_and(|agent| {
             let agent = AgentId(agent.clone());
-            alondra_engine_ports::hosts::runs_through_sdk(&state, &agent) || client.api.messages.successor(domain, &agent).is_some()
+            alondra_engine_ports::hosts::runs_through_sdk(&state, &agent)
         })
     });
-    // A node of `claude --bg` takes its messages through its mod's connection, and the orchestrator
-    // through its own delivery.
+    // Only a node of the Agent SDK can be told, and the orchestrator takes its messages through
+    // its own delivery.
     if matches!(message.recipient_kind.as_str(), "agent" | "orchestrator") && !to_sdk_node {
         return Ok(None);
     }
@@ -143,7 +143,6 @@ fn tell_sdk_node(domain: &dyn Runtime, message: &OutboxMessage) -> std::result::
     let agent = message.agent_id.clone().ok_or((State::Discarded, "no_agent"))?;
     let task = message.task_id.clone().map(TaskId::from)
         .or_else(|| state.tasks.values().find(|t| t.agent_id.as_ref().is_some_and(|node| node.0 == agent) && !t.state.terminal()).map(|t| t.id.clone()))
-        .or_else(|| messages.successor(domain, &AgentId(agent.clone())).map(|(task, _)| task))
         .ok_or((State::Discarded, "no_task"))?;
     let text = messages.render(domain.home(), &state, message);
     let from_user = messages.from_user(&state, message);
@@ -222,7 +221,8 @@ async fn deliver_user_runtime(
     // The read index's Waiting for You is the durable user inbox. APNs is only a generic wake
     // hint; the receipt never means a person read or accepted this interaction.
     let read = domain.read();
-    match crate::push_gate::check(&read, client, message.interaction_id.as_deref(), waited).await {
+    let gate = crate::push_gate::check(&read, client, message.interaction_id.as_deref(), waited);
+    match alondra_engine_ports::github_limit::counted_as(alondra_engine_ports::github_limit::Origin::PushGate, gate).await {
         crate::push_gate::Gate::Send => {}
         crate::push_gate::Gate::Wait(reason) => return Err((State::Retryable, reason)),
         crate::push_gate::Gate::Drop(reason) => return Err((State::Discarded, reason)),
@@ -939,7 +939,7 @@ mod tests {
             started: true, review_prs: false, created_revision: 0, pending_user_inputs: Default::default(), final_presentation: None, pr_id: None,
             later_prs: vec![],
             opened_prs: Default::default(),
-            dependencies: BTreeSet::new(), stack: None, documents: Default::default(), archived: false, model: None, waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, allowed: Default::default(), project: None,
+            dependencies: BTreeSet::new(), stack: None, documents: Default::default(), archived: false, model: None, waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, allowed: Default::default(), project: None,
         });
         let options = vec![
             QuestionOption {

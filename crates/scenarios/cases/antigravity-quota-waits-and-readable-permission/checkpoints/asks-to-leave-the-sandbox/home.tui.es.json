@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Nodo · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "action",
             "kind": "command",
@@ -44,7 +50,7 @@
             "kind": "view"
           },
           "meta": "Add the CSV export",
-          "need": "Autoriza esta acción",
+          "need": "run_command: Open the pull request",
           "state": {
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
@@ -57,7 +63,6 @@
             }
           ],
           "title": "run_command: Open the pull request",
-          "title_is_separate": true,
           "type": "card"
         }
       ],
@@ -71,6 +76,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "Se ejecuta esta vez; la próxima vuelve a preguntar",
               "enabled": true,
               "id": "ans:decision-t1-1-5@<revision>",
               "input": {
@@ -87,6 +93,7 @@
             },
             {
               "attachments": false,
+              "description": "No se ejecuta; el nodo busca otra forma",
               "enabled": true,
               "id": "ans:decision-t1-1-5@<revision>",
               "input": {
@@ -100,6 +107,12 @@
               "role": "neutral",
               "stamp": "Respondida",
               "style": "secondary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Nodo · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "content_row": {
@@ -135,7 +148,7 @@
             "kind": "view"
           },
           "meta": "Add the CSV export",
-          "need": "Autoriza esta acción",
+          "need": "run_command: Open the pull request",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -166,7 +179,6 @@
             }
           ],
           "title": "run_command: Open the pull request",
-          "title_is_separate": true,
           "type": "card"
         }
       ]
@@ -176,6 +188,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

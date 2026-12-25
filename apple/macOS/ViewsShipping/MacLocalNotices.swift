@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraAccount
 import AlondraFeatures
 import AlondraNotifications
@@ -81,7 +82,10 @@ final class MacLocalNotices {
         let (ticks, tick) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         await withTaskGroup { group in
             group.addTask {
-                for await _ in changes { tick.yield() }
+                for await change in changes {
+                    if case .current = change { continue }
+                    tick.yield()
+                }
             }
             group.addTask { [safetyInterval] in
                 while !Task.isCancelled {

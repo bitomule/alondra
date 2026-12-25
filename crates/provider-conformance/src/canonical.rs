@@ -1,3 +1,4 @@
+// implements: task-flow/codex-cut
 //! The provider-neutral form of what an adapter told the domain. Native identities become their
 //! order of first appearance (turns T1, T2…, work W1…, continuations C1…, decision requests D1…,
 //! and the cursors they were asked at E1…); Alondra's own input ids stay as the transcript names
@@ -100,6 +101,8 @@ fn outcome_text(outcome: &TurnOutcome) -> String {
     match outcome {
         TurnOutcome::Completed => "Completed".into(),
         TurnOutcome::Interrupted => "Interrupted".into(),
+        TurnOutcome::ReviewerStopped { denied } => format!("ReviewerStopped({})", denied.join("|")),
+        TurnOutcome::Transient { code } => format!("Transient({code})"),
         TurnOutcome::Failed { code } => format!("Failed({code})"),
         TurnOutcome::ApiFailed(failure) => format!(
             "ApiFailed({}, status={}, resets={})",

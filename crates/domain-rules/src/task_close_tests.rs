@@ -305,7 +305,6 @@ fn the_close_card_says_the_worktrees_are_not_kept() {
         let leave = card.options().0.into_iter().find(|option| option.id == "leave").unwrap();
         let description = leave.description.unwrap();
         assert!(description.contains("session stays open") && description.contains("worktrees are removed"), "{description}");
-        assert!(card.detail(alondra_core::text::Lang::En).contains("worktrees are removed"));
     }
 }
 

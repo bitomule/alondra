@@ -1,3 +1,4 @@
+// implements: session-recovery/bounded-recovery
 //! The one clock over what every live task is owed. It measures how long each step lasts, logs
 //! the steps past their deadline, and acts on those whose deadline `obligation_policy` enforces:
 //! an input handed to a process that then wrote nothing for too long is given to a host that
@@ -188,9 +189,23 @@ struct GateWorld<'a> {
     state: &'a DomainState,
 }
 
+impl GateWorld<'_> {
+    /// Whether the host of `task` was given something it has not taken, as a message that arrived
+    /// during a turn that then ended on a question: the gate keeps back only what comes after it.
+    fn host_was_given(&self, task: &TaskId) -> bool {
+        let Ok(lifecycle) = self.state.lifecycle_of(task) else { return false };
+        let Some(execution) = lifecycle.execution() else { return false };
+        let inputs: Vec<String> = lifecycle.pending_inputs().iter().map(|input| input.as_str().to_owned()).collect();
+        self.domain.live_read().any_input_offered(task, execution.generation(), &inputs).unwrap_or_else(|error| {
+            log!("{task} has a message the gate keeps back and Alondra could not read whether its host has it: {error:#}");
+            false
+        })
+    }
+}
+
 impl World for GateWorld<'_> {
     fn waits_for_slot(&self, task: &TaskId) -> bool {
-        self.domain.gate().waits_for_slot(self.state, task)
+        self.domain.gate().waits_for_slot(self.state, task) && !(self.state.turn_kept_back(task) && self.host_was_given(task))
     }
 
     fn last_output(&self, task: &TaskId) -> Option<Millis> {

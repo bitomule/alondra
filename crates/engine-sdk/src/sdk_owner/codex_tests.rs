@@ -2452,6 +2452,61 @@ async fn a_moved_task_refused_on_its_new_account_waits_for_the_user_instead_of_s
     slice.domain.stop_sdk_owners();
 }
 
+/// A Codex task whose request is `tokens` long moved to Claude, whose catalog gives `catalog` as
+/// its window and whose sessions reported `reported`: what the new node started from.
+#[cfg(not(feature = "real-hosts"))]
+async fn moved_with_a_record_of(tokens:usize,catalog:Option<u64>,reported:Option<u64>)->(Slice,String,String){
+    use crate::contexts::ContextsOf as _;
+    let told="Keep every refund in the ledger. ";
+    let request=told.repeat(3*tokens/told.len()+1);
+    let slice=<Slice>::with_request_body(Default::default(),"domain.sqlite",&request);
+    working_on_codex(&slice);
+    claude_window(&slice,catalog,2);
+    if let Some(window)=reported{slice.domain.contexts().report_window(&AccountKey::native(Provider::Claude),"claude-fixture",window);}
+    request_move(&slice);
+    assert_eq!(settled_move(&slice).await,"done");
+    let state=slice.domain.state().unwrap();let task=&state.tasks[&TaskId::from(TASK)];
+    assert_eq!(task.account_key(),AccountKey::native(Provider::Claude));
+    assert!(state.open_start_problem(&TASK.into()).is_none(),"no start problem is raised");
+    let prompt=slice.prompts().pop().expect("the new node is told how to go on");
+    assert!(prompt.contains("The user moved this task to claude/default")||prompt.contains("The task moved to another account or model"),"{}",prompt.chars().take(3_000).collect::<String>());
+    (slice,request,prompt)
+}
+
+// spec: stage-handover/budget/reported-window-used [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test]
+async fn a_moved_task_takes_its_whole_record_when_a_session_reported_a_window_that_holds_it(){
+    let(slice,request,prompt)=moved_with_a_record_of(150_000,None,Some(1_000_000)).await;
+    assert!(prompt.contains(&request),"the whole record goes in what the new node starts from: {} bytes",prompt.len());
+    slice.domain.stop_sdk_owners();
+}
+
+/// The new node starts from a short text that names the file with the whole record of 215,893 tokens.
+#[cfg(not(feature = "real-hosts"))]
+async fn starts_from_a_file_with_its_record(catalog:Option<u64>,reported:Option<u64>){
+    let(slice,request,prompt)=moved_with_a_record_of(215_893,catalog,reported).await;
+    let record=slice.domain.home().join("files/tasks").join(TASK).join("task-records.md");
+    assert!(std::fs::read_to_string(&record).expect("the record is in the task's folder").contains(&request),"the file holds the whole record");
+    assert!(prompt.contains(&record.display().to_string()),"the new node is told where its record is: {prompt}");
+    assert!(alondra_store::estimated_tokens(&prompt)<=16_000,"{} bytes",prompt.len());
+    slice.domain.stop_sdk_owners();
+}
+
+// spec: stage-handover/budget/record-that-does-not-fit [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test]
+async fn a_moved_task_whose_record_does_not_fit_finds_it_whole_in_a_file(){
+    starts_from_a_file_with_its_record(Some(200_000),None).await;
+}
+
+// spec: stage-handover/budget/record-over-one-message [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test]
+async fn a_moved_task_whose_record_is_too_long_for_one_message_finds_it_whole_in_a_file(){
+    starts_from_a_file_with_its_record(None,Some(1_000_000)).await;
+}
+
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_delivery_moved_while_reviewed_waits_for_the_user_and_starts_on_the_new_account_once_sent_back(){
@@ -2576,4 +2631,17 @@ async fn a_moved_task_waiting_for_its_start_gets_no_relaunch_card(){
     facts.get_mut(&task).unwrap().held=false;
     assert!(!state.react(&facts).contains(&alondra_domain_model::Reaction::Ask(task.clone(),alondra_domain_model::StartProblem::NodeClosed)),"{:?}",facts[&task]);
     slice.domain.stop_sdk_owners();
+}
+
+/// Taking over a host that says its native process was lost ended it and looked again by calling
+/// itself, with no limit, until the stack of the daemon overflowed.
+// spec: session-recovery/bounded-recovery/adopted-host-lost-again [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_host_that_always_says_its_native_process_was_lost_leaves_the_task_unable_to_start() {
+    let slice = Slice::new();
+    configured(&slice, "hold");
+    let mut driver = launch(&slice);
+    slice.until_working(&mut driver);
+    super::step_fixtures::haunted_host_ends_in_cannot_start(&slice, driver, "its host says its native process was lost");
 }

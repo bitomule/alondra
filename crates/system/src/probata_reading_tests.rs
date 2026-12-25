@@ -355,6 +355,33 @@ fn a_proposal_is_read_over_the_commit_and_nothing_is_written() {
     assert_eq!(propose(&[("specs/returns/returns.feature", returns), depends]), []);
     assert_eq!(propose(&[("specs/returns/returns.feature", returns), ("specs/returns/returns.toml", "depends = ['shipping']\n")]).iter().map(|problem| problem.path.as_str()).collect::<Vec<_>>(), ["specs/returns/returns.toml"]);
     assert_eq!(propose(&[("specs/notes.txt", "notes")]).iter().map(|problem| problem.path.as_str()).collect::<Vec<_>>(), ["specs/notes.txt"]);
+    let drawn = returns.replace("  Scenario: Return a parcel\n", "  Scenario: Return a parcel\n    Assets: specs/returns/flow.mmd\n\n");
+    let flow = ("specs/returns/flow.mmd", "flowchart LR\n  Parcel --> Refund\n");
+    assert_eq!(propose(&[("specs/returns/returns.feature", &drawn), depends, flow]), [], "a diagram a scenario cites is part of the proposal");
+    assert_eq!(tree(&project.dir), files);
+}
+
+// spec: spec-summaries/spec-view/marked-views [unit]
+// spec: spec-summaries/spec-view/problems [unit]
+#[test]
+fn the_views_of_a_draft_come_marked_against_the_commit_and_name_its_errors() {
+    let project = Project::new();
+    let rev = project.head();
+    let views_of = |text: &str| views(&project.root, &rev, &[("specs/billing/billing.feature".to_owned(), Some(text.to_owned()))], Some("billing")).unwrap();
+    let files = tree(&project.dir);
+
+    let answer = views_of(&BILLING.replace("receives 10 EUR", "receives 9 EUR"));
+    assert_eq!(answer["problems"], serde_json::json!([]), "{answer}");
+    let refund = answer["views"].as_array().unwrap().iter()
+        .find(|view| view["ref"].as_str().is_some_and(|reference| reference.ends_with("refund-what-is-left")))
+        .unwrap_or_else(|| panic!("{answer}"));
+    assert_eq!(refund["change"], "changed", "{refund}");
+    assert!(refund["was"].to_string().contains("receives 10 EUR"), "{refund}");
+    assert!(!answer.to_string().contains(&project.root.display().to_string()), "files are named from the worktree: {answer}");
+
+    let broken = views_of(&BILLING.replace("    Then the customer receives 10 EUR\n", ""));
+    assert_eq!(broken["views"], serde_json::json!([]), "{broken}");
+    assert!(broken["problems"].as_array().unwrap().iter().any(|problem| problem["file"] == "specs/billing/billing.feature" && problem["line"].as_u64() > Some(0)), "{broken}");
     assert_eq!(tree(&project.dir), files);
 }
 

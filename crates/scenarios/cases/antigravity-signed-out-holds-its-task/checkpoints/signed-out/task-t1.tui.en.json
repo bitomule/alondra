@@ -64,12 +64,12 @@
       "id": "waiting",
       "items": [
         {
-          "content_row": {
-            "icon": "document",
-            "kind": "document",
-            "label": "Details",
-            "summary": "Alondra could not continue this task. Try again to resume i…"
-          },
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -96,8 +96,8 @@
             "key": "card:host-lost-t1-<revision>",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Add the CSV export",
+          "need": "Sign in to Antigravity outside Alondra",
           "state": {
             "text": "Blocks Add the CSV export",
             "tone": "warning"
@@ -111,7 +111,6 @@
             }
           ],
           "title": "Sign in to Antigravity outside Alondra",
-          "title_is_separate": true,
           "type": "card",
           "why": "Antigravity refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press Try again."
         }
@@ -286,6 +285,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

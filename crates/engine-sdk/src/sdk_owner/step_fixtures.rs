@@ -1,3 +1,4 @@
+// implements: session-recovery/bounded-recovery
 //! What the owner's tests (`tests`) and its Codex cases (`codex_tests`) both do: settle a node's
 //! case, tell it something, close the hosts that rest, and watch a test process that holds a host.
 use super::*;
@@ -164,4 +165,32 @@ pub mod release {
         crate::domain_messages::tell_sdk_node(&*slice.domain, &task.into(), crate::node_push::ALONDRA, text, &format!("tell-{task}-{text}"), false).unwrap();
         gate_look(slice).await;
     }
+}
+
+/// A daemon that starts again finds the host of `driver` lost however often it ends it: each takeover
+/// fails with `why`, and after six in a row the task cannot start.
+#[cfg(not(feature = "real-hosts"))]
+pub fn haunted_host_ends_in_cannot_start(slice: &Slice, driver: Driver, why: &str) {
+    alondra_core::clock::VirtualRuntime::new(1_766_620_800_000).unwrap().block_on(async {
+        let log = alondra_foundation::log::record_run();
+        let group = driver.worker.host_group().unwrap();
+        let folder = driver.worker.state_directory().to_owned();
+        drop(driver);
+        slice.hosts.hosts.haunt(&folder, true);
+        let restarted = slice.restart();
+        restarted.enable_sdk(slice.backend.clone());
+        adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+        restarted.join_retakes();
+        let case = cannot_start(&restarted).unwrap_or_else(|| panic!("the takeovers go on: {:?}", log.lines()));
+        assert!(case.contains(why), "{case}");
+        assert!(restarted.state().unwrap().open_user_card(&TASK.into()).is_none());
+        let failed: Vec<String> = log.lines().into_iter().filter(|line| line.contains("no host took")).collect();
+        assert_eq!(failed.len(), 6, "{failed:?}");
+        for (line, number) in failed.iter().zip(1..) {
+            assert!(line.contains(&format!("failure {number} in a row")) && line.contains(why), "{line}");
+        }
+        slice.hosts.hosts.haunt(&folder, false);
+        slice.hosts.kill(group);
+        restarted.stop_sdk_owners();
+    });
 }
