@@ -1,3 +1,5 @@
+use crate::model_catalog::Catalog;
+
 pub fn model_label(id: &str) -> String {
     let base = id.split('[').next().unwrap_or(id);
     let Some(rest) = base.strip_prefix("claude-") else {
@@ -32,7 +34,11 @@ pub fn model_family(id: &str) -> String {
 
 /// A model as the user reads it: a full id as `model_label` shows it, an alias capitalised.
 pub fn launched_model_label(model: &str) -> String {
-    if let Some(name) = crate::model_catalog::special_name(model) {
+    launched_model_label_in(&crate::model_catalog::current(), model)
+}
+
+fn launched_model_label_in(catalog: &Catalog, model: &str) -> String {
+    if let Some(name) = catalog.special_name(model) {
         return name;
     }
     if model.starts_with("claude-") {
@@ -48,17 +54,22 @@ pub fn launched_model_label(model: &str) -> String {
 /// A model of any provider as a task names it: `Opus 5.6`, `Opus` while no version is known,
 /// `GPT-5.5 Codex`.
 pub fn model_name(model: &str) -> String {
-    if let Some(name) = crate::model_catalog::special_name(model) {
+    model_name_in(&crate::model_catalog::current(), model)
+}
+
+/// [`model_name`] with the special names of `catalog`, whichever one the process has in use.
+pub fn model_name_in(catalog: &Catalog, model: &str) -> String {
+    if let Some(name) = catalog.special_name(model) {
         return name;
     }
     let model = model.split_once('/').filter(|(provider, _)| matches!(*provider, "claude" | "codex" | "antigravity")).map_or(model, |(_, bare)| bare);
     if model.starts_with("claude-") || !model.contains(['-', '.']) {
-        return launched_model_label(model);
+        return launched_model_label_in(catalog, model);
     }
     let Some(rest) = model.strip_prefix("gpt-") else { return model.to_owned() };
     let mut parts = rest.split('-');
     let version = format!("GPT-{}", parts.next().unwrap_or_default());
-    parts.fold(version, |name, part| format!("{name} {}", launched_model_label(part)))
+    parts.fold(version, |name, part| format!("{name} {}", launched_model_label_in(catalog, part)))
 }
 
 /// The key a model is counted under: its id without the context suffix or the release date, and a
