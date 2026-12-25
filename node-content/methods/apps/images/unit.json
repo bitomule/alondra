@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4c7c1d9e79b72947888cf750b8d20add",
+      "fingerprint": "f1c8f33afd15b90958f2e7d6e9ac4b7f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,11 +10,6 @@
           "role": "implementation",
           "id": "apple/Design/Sources/Markdown/MarkdownImage.swift",
           "digest": "7fc2546ec060939ac682acfa3c850b2e"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Testing/Snapshots/BUILD.bazel",
-          "digest": "0e1f978e5c9ed117fec66a6ae54783eb"
         },
         {
           "role": "meaning",
@@ -42,6 +37,11 @@
           "digest": "9db43bddcb336044b0214717b2b8600c"
         }
       ]
+    },
+    {
+      "fingerprint": "4c7c1d9e79b72947888cf750b8d20add",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
