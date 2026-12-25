@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "31bbd9adc2bcd1af744e959468492d6a",
-      "verdict": "met",
+      "fingerprint": "e1fb0ef0b2d894f35f674ccc66e14534",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_delivery.rs",
-          "digest": "5d67821c40c04833174aa4ecf32f85b5"
+          "digest": "cf32e4035a3b56d19016a90a6c807892"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "dd732a5624ed2b94402478579e4c6968"
+          "digest": "9ca98b15f6ef6bb96c3e9016e34d36ed"
         },
         {
           "role": "implementation",
@@ -129,7 +129,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/read_index.rs",
-          "digest": "4cddbe587e9082ec8863787836ffff93"
+          "digest": "3fae3f222e1701a3a3ebbb75319e4e74"
         },
         {
           "role": "implementation",
@@ -149,7 +149,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/specs.rs",
-          "digest": "e4b2110165130cebb0f3652c742d9d2c"
+          "digest": "5bdae4711da6d9c97a3cf111ac73bff5"
         },
         {
           "role": "implementation",
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/ownership_tests.rs",
-          "digest": "ed0343360c536d0e131df1285574afaf"
+          "digest": "d0fd01b6178ed1e7e09633440c9e6585"
         },
         {
           "role": "implementation",
@@ -194,7 +194,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/spec_rules.rs",
-          "digest": "ed51fee00aec5427c674c28602b911fb"
+          "digest": "68b14c435182cbd74c04fcb5939bbb93"
         },
         {
           "role": "implementation",
@@ -214,7 +214,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/situation_tests.rs",
-          "digest": "b8cf671fb1e4af699e7c4b8908f2aa36"
+          "digest": "498523a8f200e691cad8952ccf5b650b"
         },
         {
           "role": "implementation",
@@ -299,7 +299,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/auto_launch/tests.rs",
-          "digest": "fb54b6f2125411dac3917735756bd3cb"
+          "digest": "b4e271330749762dd70653d254408513"
         },
         {
           "role": "implementation",
@@ -309,7 +309,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "2a5e10139d106731ba954ffb55842652"
+          "digest": "178c05bee487d50331a9be624ac60b25"
         },
         {
           "role": "implementation",
@@ -359,7 +359,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml",
-          "digest": "6eae50e2272f93543abfd8bb237a873d"
+          "digest": "bde1242c5a66586130dbb3741ed94e2f"
         },
         {
           "role": "implementation",
@@ -394,22 +394,22 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "376fa7ebaf89e8c0e97e03ccdc5ff5ff"
+          "digest": "6664fde3184463c5b3928afdf84f53a4"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/repository.rs",
-          "digest": "3d5fd5e3d6efe321b03bb8caafb1404b"
+          "digest": "4cca78336947cd7f44b30c316ce675bf"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/repository/schedule_tests.rs",
-          "digest": "36114d36c6d5c9ef2fb91ec161a2c0ef"
+          "digest": "b8e7392ccc6eda68af09818a50a68170"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/schedule_acceptance_tests.rs",
-          "digest": "67cf13e13b35444ffaf6266e6278152e"
+          "digest": "4cfa6d19d8037524758320aadd9a5766"
         },
         {
           "role": "implementation",
@@ -514,9 +514,14 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/validation_checks.rs",
-          "digest": "227333286b6db2baf4a4030cff2a87c7"
+          "digest": "2a7b5387e63ace651aa4815cad7057dc"
         }
       ]
+    },
+    {
+      "fingerprint": "31bbd9adc2bcd1af744e959468492d6a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9ab553c175b7a748db87bd442a659099",
@@ -825,11 +830,6 @@
     },
     {
       "fingerprint": "58e4586dd0000561632947b49854224d",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "81e83b25230fce2d34c19a536b33acf4",
       "verdict": "met",
       "evidence": []
     }
