@@ -143,6 +143,9 @@ pub enum HostLostCause {
     /// Alondra refused to launch the host of the new session too, for `cause`, as it refused the
     /// host of the session that new one replaced.
     LaunchRefusedAnew { cause: RefusedLaunchCause },
+    /// The account no longer offers the model or effort of the task, so no new session can be
+    /// prepared until its catalog, the task's account or its model changes.
+    ModelUnavailable,
 }
 
 /// The option of the card of a session that never starts that moves the task to the account the

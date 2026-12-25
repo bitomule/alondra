@@ -2077,7 +2077,8 @@ pub(crate) fn apply(
             }
             if let Some(at) = domain.model_catalogs.iter().position(|known| known.account == catalog.account) {
                 if domain.model_catalogs[at].measured_at > catalog.measured_at { return fail("stale_revision", "A newer model catalog is already recorded"); }
-                domain.model_catalogs[at] = catalog.clone();
+                let known = std::mem::replace(&mut domain.model_catalogs[at], catalog.clone());
+                domain.retry_offered_again(&known, catalog, lifecycles)?;
             } else { domain.model_catalogs.push(catalog.clone()); }
             domain.model_catalogs.sort_by(|left, right| left.account.cmp(&right.account));
         }
