@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6a9a3657daa9bda83480323762c65afe",
+      "fingerprint": "9eadc66b0e1ae8774a853ba6b1993356",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "child",
           "id": "session-recovery/refused-launch/refused-new-session-card",
-          "digest": "cabf9b89ebdd9eea3b8558f9cf1392978f9e4d7cf7ac17025448c278e4227638"
+          "digest": "06f938e44ac35c991f371afaa01a0f6c64fe46ade68d5af2d18f5cbe7fedf0ba"
         },
         {
           "role": "child",
@@ -61,7 +61,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "6a9a3657daa9bda83480323762c65afe",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-opus-5-6"
     },
     {
