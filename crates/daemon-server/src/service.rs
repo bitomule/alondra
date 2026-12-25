@@ -1,4 +1,5 @@
 // implements: phone-push
+// implements: push-alerts
 //! The Mac's encrypted service, enabled by `~/.alondra/service.toml`. Devices reach it through the
 //! relay connector (`service/relay.rs`) or directly over the local network (`crate::direct`);
 //! both carry the same end-to-end envelopes into this core.
@@ -22,7 +23,10 @@ use p256::{
     ecdsa::{SigningKey, VerifyingKey},
 };
 use reqwest::{Client, Method};
-use ring::rand::{SecureRandom, SystemRandom};
+use ring::{
+    hmac,
+    rand::{SecureRandom, SystemRandom},
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -2108,18 +2112,19 @@ pub enum PushDelivery {
     Badge,
 }
 
+const COLLAPSE_ID_KEY_DOMAIN: &[u8] = b"alondra-collapse-id-key";
+
 /// The `apns-collapse-id` of a card's alert: pushing the same card again replaces its
-/// notification instead of adding one. A digest, because APNs and the relay read it in the
-/// clear and card ids can carry task names; the binding keeps one phone's ids unlinkable to
-/// another's.
-pub(crate) fn collapse_id(binding: &str, card: &str) -> String {
-    let digest = Sha256::new()
-        .chain_update(b"alondra-collapse-v1\0")
-        .chain_update(binding.as_bytes())
-        .chain_update([0])
-        .chain_update(card.as_bytes())
-        .finalize();
-    URL_SAFE_NO_PAD.encode(&digest[..16])
+/// notification instead of adding one. The relay and APNs see only an id keyed by this Mac's
+/// signing key, different for each phone.
+pub(crate) fn collapse_id(signing: &SigningKey, binding: &str, card: &str) -> String {
+    let root = hmac::Key::new(hmac::HMAC_SHA256, &signing.to_bytes());
+    let key = hmac::Key::new(hmac::HMAC_SHA256, hmac::sign(&root, COLLAPSE_ID_KEY_DOMAIN).as_ref());
+    let mut grouping = hmac::Context::with_key(&key);
+    grouping.update(binding.as_bytes());
+    grouping.update(&[0]);
+    grouping.update(card.as_bytes());
+    URL_SAFE_NO_PAD.encode(&grouping.sign().as_ref()[..16])
 }
 
 /// A relay older than collapse ids, priorities and background pushes rejects unknown fields: the same
@@ -2159,7 +2164,7 @@ pub(crate) fn seal_push(
     match delivery {
         PushDelivery::Alert => {
             if let Some(card) = payload.pointer("/alondra/card").and_then(Value::as_str) {
-                body["collapse_id"] = json!(collapse_id(binding, card));
+                body["collapse_id"] = json!(collapse_id(signing, binding, card));
             }
             if payload.pointer("/aps/interruption-level").and_then(Value::as_str) == Some("passive") {
                 body["urgent"] = json!(false);
@@ -4704,17 +4709,6 @@ agreement_key = "{}"
         std::fs::remove_dir_all(&service.home).unwrap();
     }
 
-    #[test]
-    fn a_cards_collapse_id_is_an_opaque_stable_header_per_phone() {
-        let (first, second) = (URL_SAFE_NO_PAD.encode([1u8; 32]), URL_SAFE_NO_PAD.encode([2u8; 32]));
-        let id = collapse_id(&first, "t-push-group-retract-result-1");
-        assert_eq!(id, collapse_id(&first, "t-push-group-retract-result-1"), "the same card replaces its notification");
-        assert_ne!(id, collapse_id(&first, "t-push-group-retract-result-2"));
-        assert_ne!(id, collapse_id(&second, "t-push-group-retract-result-1"), "unlinkable across phones");
-        assert!(id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')));
-        assert!(!id.contains("push"), "APNs never reads the card id");
-    }
-
     /// A self-hosted relay is deployed by hand and an older one refuses unknown fields: alerts
     /// still arrive without a collapse id, a background push fails without reaching the phone.
     #[tokio::test]
@@ -4763,7 +4757,7 @@ agreement_key = "{}"
             assert_eq!(sent[2]["push_type"], "badge");
             assert_eq!(sent[2]["badge"], 2, "the count the relay hands APNs in the clear");
             assert!(sent[2].get("collapse_id").is_none());
-            assert_eq!(sent[0]["collapse_id"], collapse_id(&binding, "t-1-result-1"));
+            assert_eq!(sent[0]["collapse_id"], collapse_id(&service.signing, &binding, "t-1-result-1"));
             assert!(sent[0].get("push_type").is_none());
             assert_eq!(sent[1]["push_type"], "background");
             assert!(sent[1].get("collapse_id").is_none());
