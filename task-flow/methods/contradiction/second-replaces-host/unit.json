@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "363fbe3a94aa84d11256ab3caa320964",
+      "fingerprint": "f3cdadebbea56c16e28fc1c45e4d4fce",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -394,7 +394,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "d1dbde73aeab553aabd1341d36e327de"
+          "digest": "73fde8df434680496fbb3a8cae36a031"
         },
         {
           "role": "implementation",
@@ -522,6 +522,11 @@
           "digest": "230fd343ff30aa6486bca8c8fef68918"
         }
       ]
+    },
+    {
+      "fingerprint": "363fbe3a94aa84d11256ab3caa320964",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0a201112cd2f54fe01980e25f2ba9a1f",
@@ -830,11 +835,6 @@
     },
     {
       "fingerprint": "4cf5a67fd01c4e0e2a27e8d23b0bb096",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "01bf86acc59ff4003f0070c6548ae3de",
       "verdict": "met",
       "evidence": []
     }

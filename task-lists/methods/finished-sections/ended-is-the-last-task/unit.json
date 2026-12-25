@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "68f6036c58fb99d1c71e66fc42ba8548",
+      "fingerprint": "55e8fb4e9f441afdcd08f394fdb1ae87",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Data/Transport/Sources/OperationAPI.swift",
-          "digest": "4ce72cc9bdac186bf266e841433eebe6"
+          "digest": "c62cb67558987acf79d7793f0667b8b2"
         },
         {
           "role": "implementation",
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Tasks/TasksView.swift",
-          "digest": "0bf58af0dbcf8d9d2019526cc7ea6282"
+          "digest": "558c83d2edd94ae501f7412e77682eb6"
         },
         {
           "role": "implementation",
@@ -54,12 +54,12 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "2924960c2a6e45dd4da35804d42ba234"
+          "digest": "c47473467a466d19b9a858e8e1be2c5c"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/routes.rs",
-          "digest": "5e7dca2b7553978712b8e0322d1f51e4"
+          "digest": "12410b5590b0acde938c21c00fb5e26f"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/task_lists.rs",
-          "digest": "636900d917c3ef76c456ad3a24208f4f"
+          "digest": "b6aaf5d31c238c30cab00a7e53e1dcfc"
         },
         {
           "role": "meaning",
@@ -92,6 +92,11 @@
           "digest": "fb960a7d37b9b15bf2b54672e1780b87"
         }
       ]
+    },
+    {
+      "fingerprint": "68f6036c58fb99d1c71e66fc42ba8548",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "781f159b08911a46b2a81bc5cedf24fc",
