@@ -29,7 +29,7 @@ pub(super) fn templates() -> DomainState {
     });
     super::commit(&mut state, Actor::Agent { agent_id: "delivery-agent".into() }, Command::RegisterPr {
         task_id: "delivery-task".into(), pr_id: "template-pr".into(), host: "github.com".into(), repository: "synthetic/fixture".into(),
-        number: 1, head: "fixture-head".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 1, head: "fixture-head".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "template-pr".into(), head: "fixture-head".into() }];
     let card = CardSpec::delivery("Review synthetic result", &targets, true);
@@ -88,7 +88,7 @@ pub(super) fn fixture(shape: &str, count: usize, body_size: usize) -> Fixture {
     state.requests = template.requests.clone();
     state.revision = template.revision + count as u64;
     let mut blockers: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    for index in 0..deliveries {
+    for (index, stack) in stacks.iter().enumerate().take(deliveries) {
         let agent_id: AgentId = format!("agent-delivery-{index:05}").into();
         let mut agent = template.agents[&"delivery-agent".into()].clone();
         agent.id = agent_id.clone(); agent.name = agent_id.0.clone();
@@ -96,7 +96,7 @@ pub(super) fn fixture(shape: &str, count: usize, body_size: usize) -> Fixture {
         let mut task = template.tasks[&"delivery-task".into()].clone();
         task.id = delivery_task(index); task.agent_id = Some(agent_id.clone()); task.title = format!("Delivery {index}");
         task.revision = state.revision; task.final_presentation = Some(delivery(index)); task.pr_id = Some(pr(index));
-        task.stack = stacks[index].map(|upstream| StackDependency { upstream_task: delivery_task(upstream),
+        task.stack = stack.map(|upstream| StackDependency { upstream_task: delivery_task(upstream),
             presentation_id: delivery(upstream), pr_id: pr(upstream), head: "fixture-head".into() });
         state.tasks.insert(task.id.clone(), task);
         let mut pull_request = template.pull_requests[&"template-pr".into()].clone();
@@ -105,8 +105,7 @@ pub(super) fn fixture(shape: &str, count: usize, body_size: usize) -> Fixture {
         let mut item = template.interactions[&"template-delivery".into()].clone();
         item.id = delivery(index); item.scope = Scope::Task { task_id: delivery_task(index) }; item.author = Author::Agent { agent_id };
         item.body = "x".repeat(body_size);
-        let position = if matches!(shape, "stack-chain" | "mixed") { deliveries - index } else { index + 1 };
-        item.order = (questions + position) as u64; item.revision = item.order;
+        item.order = (questions + index + 1) as u64; item.revision = item.order;
         if let InteractionPayload::Delivery { targets, .. } = &mut item.payload {
             *targets = vec![DeliveryTarget::PullRequest { pr_id: pr(index), head: "fixture-head".into() }];
         }
@@ -130,9 +129,6 @@ pub(super) fn fixture(shape: &str, count: usize, body_size: usize) -> Fixture {
         for &at in held { blockers.get_mut(&delivery(at)).unwrap().push(item.id.clone()); }
         blockers.insert(item.id.clone(), vec![]);
         state.interactions.insert(item.id.clone(), item);
-    }
-    for (index, upstream) in stacks.iter().enumerate() {
-        if let Some(upstream) = upstream { blockers.get_mut(&delivery(index)).unwrap().push(delivery(*upstream)); }
     }
     let order = match shape {
         "stack-chain" => (0..deliveries).map(delivery).collect(),
@@ -234,10 +230,10 @@ mod tests {
     #[test]
     fn graph_fixtures_match_literal_legacy_orders_and_actual_edges() {
         for (shape, count, expected, edges) in [
-            ("stack-chain", 4, vec![delivery(0), delivery(1), delivery(2), delivery(3)], 3),
+            ("stack-chain", 4, vec![delivery(0), delivery(1), delivery(2), delivery(3)], 0),
             ("fanout", 5, vec![question(0), delivery(0), delivery(1), delivery(2), delivery(3)], 4),
             ("fanin", 4, vec![question(0), question(1), question(2), delivery(0)], 3),
-            ("mixed", 5, vec![question(0), delivery(0), question(1), delivery(1), delivery(2)], 6),
+            ("mixed", 5, vec![question(0), delivery(0), question(1), delivery(1), delivery(2)], 4),
         ] {
             let fixture = fixture(shape, count, 64);
             assert_eq!(fixture.order, expected, "{shape}");

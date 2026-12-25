@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What the gate asks of the rest of the engine, through the ports the daemon wires: the owner of
 //! the SDK hosts (`SdkHosts`) and the engine (`AdmissionEngine`), each bound to the runtime the gate
 //! runs in.
@@ -39,6 +40,10 @@ impl Hosts<'_> {
         self.port.node_footprints(self.runtime)
     }
 
+    pub fn node_groups(&self) -> std::collections::BTreeMap<AgentId, i32> {
+        self.port.node_groups(self.runtime)
+    }
+
     pub fn halt(&self, task: TaskId, agent: AgentId) {
         self.port.halt(self.runtime, task, agent);
     }
@@ -70,10 +75,6 @@ impl<'a> Engine<'a> {
         self.port.turn(self.runtime, session)
     }
 
-    pub fn interrupt(&self, session: &str) -> bool {
-        self.port.interrupt(self.runtime, session)
-    }
-
     pub fn is_closed(&self, session: &str) -> bool {
         self.port.is_closed(self.runtime, session)
     }
@@ -96,10 +97,6 @@ impl<'a> Engine<'a> {
 
     pub fn tell_node(&self, task: &TaskId, text: &str, command: &str) -> bool {
         self.port.tell_node(self.runtime, task, text, command).is_ok()
-    }
-
-    pub fn tell_session(&self, session: &str, text: &str) -> bool {
-        self.port.tell_session(self.runtime, session, text, true)
     }
 
     pub fn node_event(&self, agent: &AgentId, event: NodeEvent) -> Result<bool, String> {

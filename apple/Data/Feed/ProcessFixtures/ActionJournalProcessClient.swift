@@ -1,3 +1,5 @@
+// implements: app-resend
+// implements: phone-connection
 @testable import AlondraFeed
 import AlondraContract
 import AlondraIroh
@@ -45,9 +47,16 @@ private final class ClientInput: Sendable {
             keyMaterial: setup.material, scope: setup.scope)
         let api = setup.api
         let sender = ViewActionSender(transport: api, intents: store,
-            retryPolicy: config.measure == true ? .live
-                : ActionRetryPolicy(delay: { _ in .milliseconds(50) }, sleep: { try await Task.sleep(for: $0) }),
             retirementBatch: config.measure == true ? 16 : 1)
+        // What the app's events would wake: here nothing else tells the sender to try again.
+        let pace: Duration = config.measure == true ? .seconds(1) : .milliseconds(50)
+        let events = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: pace)
+                await sender.retryNow()
+            }
+        }
+        defer { events.cancel() }
         try emit(.init(event: "ready", pid: ProcessInfo.processInfo.processIdentifier,
             pendingIDs: store.restored.map(\.request.commandId), pendingPhases: store.restored.map { $0.phase.rawValue },
             undelivered: sender.undelivered.current.sorted()))
@@ -369,7 +378,7 @@ private final class FixtureIrohDialer: IrohDialer {
         return FixtureIrohLink(link, network: network)
     }
 
-    func networkMoved() async { await dialer.networkMoved() }
+    func renew() { dialer.renew() }
 
     func shutdown() async { await dialer.shutdown() }
 }

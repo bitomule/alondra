@@ -7,7 +7,7 @@ Feature: A task whose work is merged ends by itself
   timer. A task whose agent is in the middle of a turn only gets the merged notice, as
   before, and a task that still owes work after the merge does not end by itself.
 
-  @id:waiting-task-ends
+  @id:waiting-task-ends @unit
   Scenario Outline: A paused or waiting task ends when its last pull request is merged
     Given task "t-a" <state>, with pull request "example/repo#7" open and no final result
     When Alondra observes "example/repo#7" merged
@@ -24,28 +24,34 @@ Feature: A task whose work is merged ends by itself
       | waiting for the user's answer to its question |
       | queued with no agent                          |
 
-  @id:waits-for-the-last-pull-request
+  @id:waits-for-the-last-pull-request @unit
   Scenario: A task with several pull requests ends only when none is open
     Given task "t-a" paused by the user, with pull requests "example/repo#7" and "example/other#3" open
     When Alondra observes "example/repo#7" merged
     Then "t-a" is paused
+
+  @id:waits-for-the-last-pull-request-2 @unit
+  Scenario: A task with several pull requests ends only when none is open (2)
+    Given task "t-a" paused by the user, with pull requests "example/repo#7" and "example/other#3" open
+    And Alondra observes "example/repo#7" merged
+    And "t-a" is paused
     When Alondra observes "example/other#3" closed without merging
     Then "t-a" is done
 
-  @id:nothing-merged-stays
+  @id:nothing-merged-stays @unit
   Scenario: A task whose pull requests were all closed without merging does not end
     Given task "t-a" paused by the user, with pull request "example/repo#7" open
     When Alondra observes "example/repo#7" closed without merging
     Then "t-a" is paused
 
-  @id:running-turn-gets-the-notice
+  @id:running-turn-gets-the-notice @unit
   Scenario: A task whose agent is in a turn is only told
     Given task "t-a" whose agent is in a turn, with pull request "example/repo#7" open
     When Alondra observes "example/repo#7" merged
     Then "t-a" is running
     And its agent receives the notice that "example/repo#7" was merged
 
-  @id:post-merge-work-keeps-it
+  @id:post-merge-work-keeps-it @unit
   Scenario: A task that declared work after the merge keeps waiting for it
     Given task "t-a" waiting for task "t-b", which declared post-merge work that waits for "t-b"
     And its pull request "example/repo#7" is merged
@@ -53,14 +59,14 @@ Feature: A task whose work is merged ends by itself
     Then "t-a" is waiting for "t-b"
     And no card is raised for "t-a"
 
-  @id:unanswered-message-keeps-it
+  @id:unanswered-message-keeps-it @unit
   Scenario: A task with a message of the user not yet answered does not end
     Given task "t-a" paused by the user, with pull request "example/repo#7" open and a message of the user not yet delivered to its agent
     When Alondra observes "example/repo#7" merged
     Then "t-a" is paused
     And no card is raised for "t-a"
 
-  @id:unproven-checklist-asks
+  @id:unproven-checklist-asks @unit
   Scenario: A task with points of its approved plan still unproven asks the user
     Given task "t-a" paused by the user, whose approved plan has points 2 and 3 without evidence
     When Alondra observes its only pull request "example/repo#7" merged
@@ -68,7 +74,7 @@ Feature: A task whose work is merged ends by itself
     And the user gets one card saying the work of "t-a" is merged and points 2 and 3 have no evidence
     And the card offers "Close the task" and "Resume the task"
 
-  @id:unproven-checklist-answers
+  @id:unproven-checklist-answers @unit
   Scenario Outline: The answer to the unproven checklist card
     Given the card about the unproven points of "t-a" after "example/repo#7" was merged
     When the user answers "<answer>"
@@ -79,14 +85,14 @@ Feature: A task whose work is merged ends by itself
       | Close the task  | "t-a" is done and its worktrees are released                                        |
       | Resume the task | "t-a" is resumed and its agent receives the notice that "example/repo#7" was merged |
 
-  @id:stored-task-ends-at-start @boundary:data
+  @id:stored-task-ends-at-start @unit
   Scenario: A task stored by an older version ends when the daemon starts
     Given the state stored by version 0.3.75 holds task "t-a" paused by the user, whose only pull request "example/repo#7" is merged
     When the daemon starts
     Then "t-a" is done
     And the history of "t-a" says it ended because its work was merged in "example/repo#7"
 
-  @id:merge-observed-twice
+  @id:merge-observed-twice @unit
   Scenario: A merge observed twice ends the task once
     Given task "t-a" paused by the user, with pull request "example/repo#7" open
     When Alondra observes "example/repo#7" merged twice
@@ -94,7 +100,7 @@ Feature: A task whose work is merged ends by itself
     And its history holds exactly one end
     And its worktrees are released exactly once
 
-  @id:no-work-no-end
+  @id:no-work-no-end @unit
   Scenario: A task with no pull request does not end, even if its branch has no commits of its own
     Given task "t-a" paused by the user, with no pull request, a branch whose tip is a commit of the base branch and the untracked file "notes.md" in its worktree
     When the daemon starts

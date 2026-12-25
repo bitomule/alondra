@@ -25,7 +25,7 @@ pub struct Antigravity;
 impl NativeProvider for Antigravity {
     const PROVIDER: Provider = Provider::Antigravity;
     const HOST: HostSpec = HostSpec {
-        sdk: SdkRelease { name: "Antigravity host protocol", version: "antigravity-acp-1", adoptable: &["antigravity-acp-1"], oldest_host_release: "0.3.65" },
+        sdk: SdkRelease { name: "Antigravity host protocol", version: "antigravity-acp-1", adoptable: &["antigravity-acp-1"], oldest_host_release: "0.3.105" },
         task_capabilities: &["streaming_input", "owner_attach", "commit_ack", "exact_decisions"],
         orchestrator_capabilities: None,
         watches_native_child: true,
@@ -43,6 +43,9 @@ impl NativeProvider for Antigravity {
     }
     fn answer(kind: DecisionKind, asked: &Value, decision: &Decision) -> Result<WireDecision, AdapterError> {
         crate::decisions::answer(kind, asked, decision)
+    }
+    fn antigravity_message(batch: &OrderedObservation) -> Option<Value> {
+        crate::context::native_message(batch)
     }
     /// The exit of its `agy acp`, or the transport failure after which the host ends it.
     fn ends_native(observation: &WireObservation) -> bool {
@@ -106,7 +109,7 @@ mod tests {
     use alondra_agent_protocol::{Body, Error, Frame, Hello, HostExpectation};
     use alondra_provider_host::NativeProvider;
 
-    // spec: antigravity.turns/task-host-needs-decisions-and-no-orchestrator-host
+    // spec: antigravity/turns/task-host-needs-decisions-and-no-orchestrator-host [unit]
     #[test]
     fn a_task_host_must_carry_decisions_and_no_orchestrator_host_is_attached() {
         let spec = Antigravity::HOST;

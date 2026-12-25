@@ -1,9 +1,10 @@
+// implements: delivery-card
 //! One card per interaction: what the user must do (`need`), why, one line of content, at most
 //! three buttons and a reply. The detail adds the whole content, its context and its history.
 
 use super::{
     CardAction,
-    Action, Attachment, AttachmentKind, BlockChip, BuildError, Card, Check, CheckState,
+    Action, ActionOption, Presentation, Attachment, AttachmentKind, BlockChip, BuildError, Card, Check, CheckState,
     Checks, Client, CommentSpec, ContentRow, ContextLine, Detail, Fact, Facts, Icon, Input, Item,
     Label, Lang, Link, LocalLink, Markdown, Notice, RenderContext, Role, Row, SETTLED_VIEW, Settled, Stamp, Style,
     TimeFormat, Tone, VIEWS_PROTOCOL, View,
@@ -14,11 +15,55 @@ use super::{
 use alondra_domain_model::{CardType, InboxCard, Need, SystemCard,
     AvailableAction, Author, CardKind, CardSpec, ContentKind as DomainContent,
     DeliveryTarget, DocumentRevisionId, FeedbackTarget, DomainState, EvidenceKind, Hold, InboxItem, InboxSubject, Instruction, Interaction, InteractionId,
-    InteractionPayload, InteractionSubject, PrId, PrIdentity, PrState, PullRequest, UnresolvableReason, QuestionGroup, QuestionOption, Recipient, Scope, Task, clip, fit_title,
+    InteractionPayload, InteractionSubject, PrId, PrIdentity, PrState, PullRequest, UnresolvableReason, QuestionGroup, QuestionOption, Recipient, Scope, Task, clip,
     included_files, without_included_files,
 };
 
 const VISIBLE_ACTIONS: usize = 3;
+
+/// Whether `interaction` is a Done, Problem or Permission card, or the card of a stopped node,
+/// whose detail says each thing once (card-reading).
+pub(super) fn reads_in_order(interaction: &Interaction, domain: &DomainState) -> bool {
+    use alondra_domain_model::SystemCardKind as K;
+    domain.holds.get(&interaction.id) == Some(&Hold::Permission)
+        || interaction.system_card.as_ref().is_some_and(|card| !matches!(card.kind(),
+            K::NodePause | K::OverPace | K::PaceResume | K::OpenPrDelivery | K::SpecChange | K::Stalled | K::RefusedCards | K::Unknown))
+}
+
+/// The line under an ordered card's title: its task or request whole, then the project.
+fn subject_line(item: &InboxItem, interaction: &Interaction, context: &RenderContext<'_>) -> Option<String> {
+    let task = item.task_id.as_ref().and_then(|id| context.domain.tasks.get(id));
+    let request = || match &interaction.scope {
+        Scope::Orchestrator { request_id: Some(request) } => context.domain.requests.get(request).map(|request| request.title.clone()
+            .unwrap_or_else(|| request.body.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default().to_owned())),
+        _ => None,
+    };
+    let name = task.map(|task| task.title.clone()).or_else(request)?;
+    let project = task.and_then(|task| task.project.clone());
+    let position = interaction.card.group.as_ref().filter(|_| context.client == Client::Ios)
+        .map(|group| group_position(group, context.lang));
+    Some(std::iter::once(name).chain(project).chain(position).collect::<Vec<_>>().join(" · "))
+}
+
+/// Whether the line under the card's title already names `title`, so a list of only that task says
+/// it twice.
+fn names_the_subject(interaction: &Interaction, domain: &DomainState, title: &str) -> bool {
+    match &interaction.scope {
+        Scope::Task { task_id } => domain.tasks.get(task_id).is_some_and(|task| task.title == title),
+        Scope::Orchestrator { request_id } => request_id.as_ref().and_then(|id| domain.requests.get(id))
+            .is_some_and(|request| request.title.as_deref() == Some(title)),
+    }
+}
+
+/// Who sends an ordered card and from which Mac, for its header.
+fn origin(interaction: &Interaction, context: &RenderContext<'_>) -> Label {
+    let sender = match interaction.author {
+        Author::Agent { .. } => t!(context.lang, "Node", "Nodo"),
+        _ => "Alondra",
+    };
+    let text = std::iter::once(sender).chain(context.live.mac_name.as_deref()).collect::<Vec<_>>().join(" · ");
+    Label { text, tone: Tone::Neutral, elapsed: None }
+}
 
 pub(super) fn plain_id(id: &str) -> bool {
     alondra_core::id::valid(id)
@@ -128,10 +173,14 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     let card = from_item(item, context, true)?;
     let title = card.title.clone();
     let mut sections = vec![super::common::section("card", None, vec![Item::Card(card)])];
+    let mut technical = None;
     match pr_sections(item, context) {
         Some(pr_sections) => sections.extend(pr_sections),
         None => {
-            let content = content_items(item, context);
+            let mut content = content_items(item, context);
+            if context.client != Client::Tui {
+                technical = take_technical_detail(item, context, &mut content);
+            }
             if !content.is_empty() {
                 sections.push(super::common::section("content", None, content));
             }
@@ -143,7 +192,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     if let Some((title, points)) = plan_points(item, context) {
         sections.push(super::common::section("plan", Some(title), points));
     }
-    if let Some(specs) = super::specs::plan_section(found, context).or_else(|| super::specs::change_section(found, context)) {
+    if let Some(specs) = super::specs::plan_section(found, context) {
         sections.push(specs);
     }
     if let Some(destination) = &found.card.secret_destination {
@@ -155,6 +204,11 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     }
     if let Some(documents) = documents_section(item, context) {
         sections.push(documents);
+    }
+    if let Some(detail) = technical {
+        let title = alondra_domain_model::start_problem::technical_heading(context.lang);
+        sections.push(super::Section { collapsed: true,
+            ..super::common::section("technical", Some(title.into()), vec![markdown(detail)]) });
     }
     let around = context_items(item, context);
     if !around.is_empty() {
@@ -493,6 +547,41 @@ fn context_lines(item: &InboxItem, context: &RenderContext<'_>) -> Vec<ContextLi
     lines
 }
 
+/// Where the pull request of a card sits in its stack and what it waits for, then whether GitHub
+/// checked anything: information only, nothing the user has to do.
+fn stack_notices(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
+    let domain = context.domain;
+    let lang = context.lang;
+    let Some(interaction) = interaction_of(item, domain) else { return vec![] };
+    let Some(pr) = card_pr(item, interaction, domain) else { return vec![] };
+    let notice = |text: String, tone: Tone| Item::Notice(Notice { text, tone, action: None });
+    let mut notices = vec![];
+    let chain = domain.stack_of(pr);
+    if let Some(at) = chain.iter().position(|member| member.id == pr.id).filter(|_| chain.len() > 1) {
+        let below = domain.stack_below(pr);
+        if let Some(below) = below {
+            let title = live_pr(below, context).and_then(|detail| detail.title.as_deref());
+            notices.push(notice(match title {
+                Some(title) => tf!(lang, "Depends on #{number} · {title}", "Depende de #{number} · {title}", number = below.number, title = title),
+                None => tf!(lang, "Depends on #{number}", "Depende de #{number}", number = below.number),
+            }, Tone::Neutral));
+        }
+        notices.push(notice(tf!(lang, "{place} of {total} in the stack", "{place} de {total} en la pila", place = at + 1, total = chain.len()), Tone::Neutral));
+        if let Some(below) = below.filter(|_| merge_accepted(domain, pr)) {
+            notices.push(notice(tf!(lang, "Queued: merges after #{number}", "En cola: se fusiona después de #{number}", number = below.number), Tone::Info));
+        }
+    }
+    if live_pr(pr, context).is_some_and(|detail| detail.fetched && detail.checks.is_empty() && !detail.blocked && !detail.mergeability_unknown) {
+        notices.push(notice(t!(lang, "This repository has no CI: GitHub checked nothing", "Este repositorio no tiene CI: GitHub no comprobó nada").into(), Tone::Neutral));
+    }
+    notices
+}
+
+/// Whether the user already asked to merge `pr` at the commit it is at.
+fn merge_accepted(domain: &DomainState, pr: &PullRequest) -> bool {
+    domain.merge_authorizations.values().any(|authorization| authorization.valid && authorization.pr_id == pr.id && authorization.head == pr.head)
+}
+
 /// The pull request of a card Alondra cannot check: which one it is is unknown, so the card says
 /// why and offers only to take it out of Alondra (`detach_action`).
 fn uncheckable_pr<'a>(item: &InboxItem, context: &RenderContext<'a>) -> Option<&'a PullRequest> {
@@ -536,7 +625,7 @@ fn merge_unavailable(item: &InboxItem, context: &RenderContext<'_>) -> Option<St
         return Some(super::messages::refusal_text(&alondra_domain_model::Refusal::PrNotCheckedYet, context.lang));
     }
     let live = live_pr(pr, context);
-    if blocked_reason(item, context).is_some() || live.is_some_and(|detail| detail.conflicts || detail.stacked_on.is_some()) {
+    if blocked_reason(item, context).is_some() || live.is_some_and(|detail| detail.conflicts) {
         return None;
     }
     let merge = item.available_actions.iter().find(|action| action.kind == "authorize_merge" && !action.enabled)?;
@@ -634,6 +723,7 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
         .map(|at| vec![Stamp { role: "created".into(), at: at.into(), format: TimeFormat::Relative }])
         .unwrap_or_default();
     let (blocks, blocked_by) = chips(item, context);
+    let ordered = interaction.filter(|interaction| reads_in_order(interaction, domain));
     let own = interaction.and_then(|i| own_text(i, domain, lang));
     let automatic = own.is_some() || interaction.is_some_and(|i| i.author == Author::System);
     let title = match (&spec.title, &own) {
@@ -672,13 +762,19 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
             _ => short_request(spec.kind, lang).into(),
         };
     }
+    if ordered.is_some() {
+        need = title.clone();
+    }
     let mut card = Card {
         id: public_id(item).into(),
         kind: Some(spec.kind),
         need: Some(need.clone()),
-        title_is_separate: spec.title.is_some(),
+        title_is_separate: spec.title.is_some() && ordered.is_none(),
         why: why.clone(),
-        meta: meta_line(item, interaction, context),
+        meta: match ordered {
+            Some(interaction) => subject_line(item, interaction, context),
+            None => meta_line(item, interaction, context),
+        },
         content_row: content_row(item, interaction, context),
         blocks,
         blocked_by,
@@ -689,7 +785,7 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
         eyebrow: Some(Label { text: eyebrow_text, tone: kind_tone(spec.kind, item.pending), elapsed: None }),
         title,
         subtitle: why,
-        badges: vec![],
+        badges: ordered.map(|interaction| origin(interaction, context)).into_iter().collect(),
         context: context_lines(item, context),
         timestamps,
         state: state_label(item, interaction, context),
@@ -701,6 +797,9 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     };
     if !included {
         return Ok(card);
+    }
+    if context.client == Client::Mac && ordered.is_some_and(|interaction| domain.holds.get(&interaction.id) == Some(&Hold::Permission)) {
+        card.content_row = None;
     }
     card.attachments = attachment_refs(interaction, &context.live.image_digests);
     if interaction.is_some_and(|i| !i.withdrawn && matches!(i.payload, InteractionPayload::Question { answer: None, .. })) {
@@ -758,6 +857,12 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     }
     let settles = |mut action: Action| {
         action.resolves_card = ActionId::parse(&action.id).is_ok_and(|id| super::resolves_card(context.domain, &id));
+        if ordered.is_some() && action.option_id.is_some() {
+            let description = action.description.take();
+            let mut action = painted(action, false);
+            action.description = description;
+            return action;
+        }
         painted(action, item.card.kind == CardKind::Authorize)
     };
     card.reply = reply.map(settles).and_then(CardAction::usable);
@@ -768,15 +873,17 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
 
 /// How a card's button reads is settled here, once, for every client: red only when its style is
 /// destructive, and words under it only for «Allow always» and «Allow in this task», which say
-/// exactly what stops asking, and for a merge whose repository does not allow the method set in Settings.
+/// exactly what stops asking, for the menu that asks before taking a card as good with requested changes not sent, and for a merge whose repository does not allow the method set in Settings.
 fn painted(mut action: Action, authorization: bool) -> Action {
     action.role = Some(match (action.style, action.role) {
         (Style::Destructive, _) => Role::Risk,
         (_, Some(Role::Advance)) | (Style::Primary, _) => Role::Advance,
         _ => Role::Neutral,
     });
-    let merge = ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::Merge);
-    if !merge && !(authorization && action.option_id.as_deref().is_some_and(|id| id == Hold::ALWAYS || id == Hold::FOR_TASK)) {
+    let verb = ActionId::parse(&action.id).ok().map(|id| id.verb);
+    let merge = verb == Some(Verb::Merge);
+    let asks_before_taking = verb == Some(Verb::Accept) && action.presentation == Presentation::Menu;
+    if !merge && !asks_before_taking && !(authorization && action.option_id.as_deref().is_some_and(|id| id == Hold::ALWAYS || id == Hold::FOR_TASK)) {
         action.description = None;
     }
     action
@@ -832,9 +939,8 @@ fn content_row(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
     let lang = context.lang;
     let domain = context.domain;
     let interaction = interaction?;
-    if let Some(content) = recovery_content(interaction, lang) {
-        return Some(ContentRow { kind: "document".into(), icon: Icon::Document,
-            label: t!(lang, "Details", "Detalle").into(), summary: clip(&content, 60), more_count: 0 });
+    if says_it_all(interaction) {
+        return None;
     }
     if let Some(destination) = &interaction.card.secret_destination {
         return Some(ContentRow {
@@ -846,13 +952,18 @@ fn content_row(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
             more_count: 0,
         });
     }
+    if let Some(command) = super::permission_card::command(interaction, domain) {
+        return Some(ContentRow { kind: "command".into(), icon: Icon::Action,
+            label: t!(lang, "Command", "Comando").into(), summary: clip(command, 60), more_count: 0 });
+    }
     let attachments = interaction.attachments.len();
     let pr = card_pr(item, interaction, domain);
     let live = pr.and_then(|pr| context.live.pull_requests.iter().find(|detail| detail.id == pr.id.0));
     let shown = front_content(interaction);
     let (kind, summary_text, others) = match shown.as_deref() {
         Some(content) => {
-            let agent = content.summary.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(|text| clip(text, 60));
+            let worded = spec_change_card(interaction, domain, lang).and_then(|card| card.content).and_then(|own| own.summary).or_else(|| content.summary.clone());
+            let agent = worded.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(|text| clip(text, 60));
             let derived = match content.kind {
                 DomainContent::Diff if pr.is_some() => return None,
                 DomainContent::Document if reviewed_revision(interaction).is_some() => {
@@ -1027,6 +1138,18 @@ fn start_problem_of(interaction: &Interaction) -> Option<alondra_domain_model::S
         .flatten()
 }
 
+fn start_problem_headline(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
+    let problem = start_problem_of(interaction)?;
+    let Scope::Task { task_id } = &interaction.scope else { return None };
+    domain.tasks.get(task_id)?;
+    let dependency = match &problem {
+        alondra_domain_model::StartProblem::DependencyCancelled { dependency } => domain.tasks.get(dependency).map(|task| task.title.as_str()),
+        _ => None,
+    };
+    let why = start_problem_card(interaction, domain, lang)?.why;
+    Some((alondra_domain_model::start_problem::headline(&problem, dependency, lang), why))
+}
+
 fn start_problem_card(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<CardSpec> {
     let problem = start_problem_of(interaction)?;
     let Scope::Task { task_id } = &interaction.scope else { return None };
@@ -1039,13 +1162,14 @@ fn start_problem_card(interaction: &Interaction, domain: &DomainState, lang: Lan
 }
 
 fn start_problem_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
-    start_problem_card(interaction, domain, lang).map(|card| (card.effective_title().to_owned(), card.why))
+    start_problem_headline(interaction, domain, lang)
 }
 
 /// What one of Alondra's own cards asks and why, in the viewer's language; `None` for a card
 /// someone worded.
 pub(super) fn own_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
-    recovery_text(interaction, domain, lang)
+    super::permission_card::text(interaction, domain, lang)
+        .or_else(|| recovery_text(interaction, domain, lang))
         .or_else(|| model_change_not_applied_text(interaction, lang))
         .or_else(|| host_lost_text(interaction, domain, lang))
         .or_else(|| start_problem_text(interaction, domain, lang))
@@ -1062,16 +1186,15 @@ pub(super) fn own_text(interaction: &Interaction, domain: &DomainState, lang: La
 fn recovery_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
     if interaction.author != Author::System { return None; }
     let Scope::Task { task_id } = &interaction.scope else { return None };
-    let title = domain.tasks.get(task_id)?.title.as_str();
+    domain.tasks.get(task_id)?;
     match interaction.system_card.as_ref()? {
         SystemCard::LaunchProblem { .. } => Some((
-            fit_title(title, CardSpec::TITLE_MAX, |title| tf!(lang, "Scheduled task “{title}” could not start", "La tarea programada «{title}» no pudo arrancar")),
-            t!(lang, "Try again, or skip this run and keep the next scheduled time.", "Vuelve a intentarlo, o salta esta ejecución y conserva la próxima fecha programada.").into(),
+            t!(lang, "Its scheduled run did not start", "No arrancó su ejecución programada").into(),
+            t!(lang, "The next scheduled time is kept either way. Choose whether this run is tried again.", "La próxima fecha programada se conserva. Elige si esta ejecución se vuelve a intentar.").into(),
         )),
         SystemCard::PostMergeProblem => Some((
-            fit_title(title, CardSpec::TITLE_MAX, |title| tf!(lang, "Confirm whether “{title}” finished its work after the merge", "Confirma si «{title}» terminó su trabajo tras el merge")),
-            t!(lang, "Its PR is merged. Decide whether its remaining work is finished before closing the task.",
-                "Su PR ya tiene el merge hecho. Decide si ha terminado el trabajo pendiente antes de cerrar la tarea.").into(),
+            t!(lang, "Is what was left after the merge done?", "¿Ha terminado lo que quedaba tras el merge?").into(),
+            t!(lang, "Its PR is merged. It is not closed until you say.", "Su PR ya tiene el merge hecho. No se cierra hasta que lo digas.").into(),
         )),
         _ => None,
     }
@@ -1081,8 +1204,8 @@ fn model_change_not_applied_text(interaction: &Interaction, lang: Lang) -> Optio
     if interaction.author != Author::System || !interaction.id.0.starts_with("native-model-change-selection-")
         || !matches!(interaction.payload, InteractionPayload::Information { .. }) { return None }
     let why = match interaction.body.as_str() {
-        "native_code_cells_active" => t!(lang, "The current model will finish its running native code cells. Your requested model is retained; choose it again after those cells finish. The account and native session are unchanged.", "El modelo actual terminará las celdas nativas que siguen en ejecución. Se conserva el modelo solicitado; vuelve a elegirlo cuando terminen las celdas. La cuenta y la sesión nativa no han cambiado."),
-        "native_model_control_rejected" => t!(lang, "The native runtime refused this change before applying it. Your requested model is retained and the previous model is still active. Finish running native cells or refresh available models, then try again. The account and native session are unchanged.", "El entorno nativo rechazó el cambio antes de aplicarlo. Se conserva el modelo solicitado y sigue activo el anterior. Termina las celdas nativas o actualiza los modelos disponibles y vuelve a intentarlo. La cuenta y la sesión nativa no han cambiado."),
+        "native_code_cells_active" => t!(lang, "The current model is still running native code cells, so it stays. Choose your requested model again once they finish; account and session are unchanged.", "El modelo actual sigue ejecutando celdas nativas, así que se queda. Vuelve a elegir el modelo solicitado cuando terminen; la cuenta y la sesión no cambian."),
+        "native_model_control_rejected" => t!(lang, "The native runtime refused the change, so the previous model is still active. Finish running cells or refresh the models, then choose your requested model again.", "El entorno nativo rechazó el cambio y sigue activo el modelo anterior. Termina las celdas o actualiza los modelos y vuelve a elegir el modelo solicitado."),
         _ => return None,
     };
     Some((t!(lang, "The model change was not applied", "No se aplicó el cambio de modelo").into(), why.into()))
@@ -1137,11 +1260,7 @@ fn mcp_wait_text(interaction: &Interaction, domain: &DomainState, lang: Lang) ->
     };
     let titles = |list: &[&str]| list.iter().map(|title| tf!(lang, "“{title}”", "«{title}»")).collect::<Vec<_>>();
     let who = match tasks.as_slice() {
-        [] => String::new(),
-        [one] => {
-            let one = titles(&[*one]).concat();
-            tf!(lang, " Waiting: {one}.", " Espera: {one}.")
-        }
+        [] | [_] => String::new(),
         [first @ .., last] if tasks.len() <= 3 => {
             let (first, last) = (titles(first).join(", "), titles(&[*last]).concat());
             tf!(lang, " Waiting: {first} and {last}.", " Esperan: {first} y {last}.")
@@ -1280,16 +1399,15 @@ fn unheard_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> 
         return None;
     }
     let Scope::Task { task_id } = &interaction.scope else { return None };
-    let title = domain.tasks.get(task_id)?.title.as_str();
+    domain.tasks.get(task_id)?;
     let silent = interaction.body.trim() == interaction.card.need.trim();
     if !silent {
-        let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped and wrote to you", "«{title}» se ha parado y te escribe"));
+        let need = t!(lang, "Stopped and wrote to you", "Se ha parado y te escribe").into();
         return Some((need, interaction.card.why.clone()));
     }
-    let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped without a word", "«{title}» se ha parado sin decir nada"));
-    Some((need, t!(lang,
-        "Its turn ended without a result or a question for you. Answer it, or write to it, and it goes on.",
-        "Terminó su turno sin un resultado ni una pregunta para ti. Respóndele o escríbele y sigue.").into()))
+    Some((t!(lang, "Stopped without a word", "Se ha parado sin decir nada").into(), t!(lang,
+        "It ended without delivering anything or asking you. Answer it, or write to it, and it goes on.",
+        "Terminó sin entregar nada ni preguntarte. Respóndele o escríbele y sigue.").into()))
 }
 
 /// The card that asks how a task goes on when Claude stopped waiting for the decision it asked
@@ -1299,11 +1417,10 @@ fn decision_cancelled_text(interaction: &Interaction, domain: &DomainState, lang
         return None;
     }
     let Scope::Task { task_id } = &interaction.scope else { return None };
-    let title = domain.tasks.get(task_id)?.title.as_str();
-    let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped waiting for your decision: tell it how to go on", "«{title}» dejó de esperar tu decisión: dile cómo seguir"));
-    Some((need, t!(lang,
-        "Claude Code stopped waiting for the decision it asked you for. Tell it to go on, write to it what to do, or cancel the task.",
-        "Claude Code dejó de esperar la decisión que te pidió. Dile que siga, escríbele qué hacer o cancela la tarea.").into()))
+    domain.tasks.get(task_id)?;
+    Some((t!(lang, "Stopped waiting for your decision: tell it how to go on", "Dejó de esperar tu decisión: dile cómo seguir").into(), t!(lang,
+        "Claude Code closed the question it had put to you, so the task does not move. Write what to do, let it carry on or cancel it.",
+        "Claude Code cerró la pregunta que te había hecho, así que la tarea no avanza. Escríbele qué hacer, que siga o cancélala.").into()))
 }
 
 /// The card that asks how a task goes on when its SDK turn ended with nothing that explains its
@@ -1313,71 +1430,75 @@ fn turn_ended_text(interaction: &Interaction, domain: &DomainState, lang: Lang) 
         return None;
     }
     let Scope::Task { task_id } = &interaction.scope else { return None };
-    let title = domain.tasks.get(task_id)?.title.as_str();
+    domain.tasks.get(task_id)?;
+    if alondra_domain_model::is_stopped_card(interaction) {
+        return Some((t!(lang, "Stopped several times and waits for your choice", "Se ha parado varias veces y espera que elijas").into(), t!(lang,
+            "Its turn kept ending without a result or a question, so Alondra stopped it. Nothing is cancelled or delivered until you choose.",
+            "Terminó su turno sin resultado ni pregunta una y otra vez, y Alondra la ha detenido. No se cancela ni se entrega nada hasta que elijas.").into()));
+    }
     if interaction.card.why == alondra_domain_model::REFUSED_WHY {
         let refusal = alondra_domain_model::REFUSALS.into_iter().find(|error| interaction.card.effective_title().ends_with(alondra_domain_model::api_refusal(error)))
             .map_or(t!(lang, "Claude Code cannot use the Claude API", "Claude Code no puede usar la API de Claude"), |error| api_refusal_text(error, lang));
-        let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: {refusal}", "«{title}» se ha parado: {refusal}"));
+        let need = tf!(lang, "Stopped: {refusal}", "Se ha parado: {refusal}");
         return Some((need, t!(lang,
-            "Claude Code cannot use the Claude API until this is fixed outside Alondra. Fix it, then tell the task to go on, or cancel it.",
-            "Claude Code no puede usar la API de Claude hasta que se arregle fuera de Alondra. Arréglalo y dile a la tarea que siga, o cancélala.").into()));
+            "It stays like this until you fix it outside Alondra. Then tell it to go on, or cancel it.",
+            "No avanzará hasta que lo arregles fuera de Alondra. Después dile que siga, o cancélala.").into()));
     }
     if interaction.card.why == alondra_domain_model::INTERRUPTED_WHY {
-        return Some(interrupted_text(title, lang));
+        return Some(interrupted_text(lang));
     }
     if interaction.card.why == alondra_domain_model::NATIVE_REQUEST_REJECTED_WHY {
         return Some((t!(lang, "Codex rejected this task's request: check it before continuing", "Codex rechazó la solicitud de esta tarea: revísala antes de continuar").into(), t!(lang,
-            "Codex rejected this task's request. Check the selected model, reasoning effort and input before explicitly continuing on this account or cancelling. A listed model is not proof that this request will be accepted.",
-            "Codex rechazó la solicitud de esta tarea. Revisa el modelo, el esfuerzo de razonamiento y la entrada antes de continuar expresamente con esta cuenta o cancelar. Que un modelo figure en la lista no demuestra que esta solicitud vaya a aceptarse.").into()));
+            "Check the selected model, reasoning effort and input before explicitly continuing on this account or cancelling. A listed model is not proof that this request will be accepted.",
+            "Revisa el modelo, el esfuerzo de razonamiento y la entrada antes de continuar expresamente con esta cuenta o cancelar. Que un modelo figure en la lista no demuestra que esta solicitud vaya a aceptarse.").into()));
     }
     if interaction.card.why == alondra_domain_model::NATIVE_CONTEXT_EXCEEDED_WHY {
         return Some((t!(lang, "This request exceeds the Codex model's context window", "Esta solicitud supera la ventana de contexto del modelo de Codex").into(), t!(lang,
-            "Codex reports that this request exceeds the model's context window. Compact this session or reduce the next input before explicitly continuing. Model changes use this node's supported controls on the same account.",
-            "Codex indica que esta solicitud supera la ventana de contexto del modelo. Compacta esta sesión o reduce la siguiente entrada antes de continuar expresamente. Los cambios de modelo usan los controles compatibles de este nodo con la misma cuenta.").into()));
+            "Compact this session or reduce the next input before explicitly continuing. Model changes use this node's supported controls on the same account.",
+            "Compacta esta sesión o reduce la siguiente entrada antes de continuar expresamente. Los cambios de modelo usan los controles compatibles de este nodo con la misma cuenta.").into()));
+    }
+    if interaction.card.why == alondra_domain_model::NATIVE_CUT_AGAIN_WHY {
+        return Some((t!(lang, "Codex cut the turn 3 times", "Codex ha cortado el turno 3 veces").into(), t!(lang,
+            "Codex stopped this task's turn by itself 3 times in 10 minutes without saying why, after Alondra sent it on twice.",
+            "Codex ha parado el turno de esta tarea por su cuenta 3 veces en 10 minutos sin decir por qué, después de que Alondra lo reanudara dos veces.").into()));
+    }
+    if interaction.card.why == alondra_domain_model::NATIVE_KEEPS_FAILING_WHY {
+        return Some((t!(lang, "Codex keeps failing", "Codex sigue fallando").into(), t!(lang,
+            "Codex's servers or the connection to them kept failing, after Alondra tried this task's turn again 5 times.",
+            "Los servidores de Codex o la conexión con ellos han seguido fallando, después de que Alondra reintentara el turno de esta tarea 5 veces.").into()));
     }
     if interaction.card.why == alondra_domain_model::NATIVE_FAILED_WHY {
         let code = interaction.card.effective_title().split('`').nth(1)?;
         let need = tf!(lang, "Codex's turn ended with an error (`{code}`): tell it how to go on",
             "El turno de Codex terminó con un error (`{code}`): dile cómo seguir");
         return Some((clip(&need, CardSpec::NEED_MAX), t!(lang,
-            "Codex ended its turn with an error. Tell it how to continue, write what to do next, or cancel the task.",
-            "El turno de Codex terminó con un error. Dile cómo seguir, escríbele qué hacer después o cancela la tarea.").into()));
+            "The task does not move until you answer. Write what to do next, or cancel it.",
+            "La tarea no avanza hasta que respondas. Escríbele qué hacer después o cancélala.").into()));
     }
     if interaction.card.why == alondra_domain_model::FAILED_WHY {
         let code = interaction.card.effective_title().split('`').nth(1)?;
         let need = tf!(lang, "Claude's turn ended with an error (`{code}`): tell it how to go on",
             "El turno de Claude terminó con un error (`{code}`): dile cómo seguir");
         return Some((clip(&need, CardSpec::NEED_MAX), t!(lang,
-            "Claude Code ended its turn as failed. Tell it how to go on, write to it what to do, or cancel the task.",
-            "Claude Code terminó su turno como fallido. Dile cómo seguir, escríbele qué hacer o cancela la tarea.").into()));
+            "The task does not move until you answer. Write what to do next, or cancel it.",
+            "La tarea no avanza hasta que respondas. Escríbele qué hacer después o cancélala.").into()));
     }
     if interaction.card.why == alondra_domain_model::TURN_ENDED_TWICE_WHY {
-        let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” ended two turns without delivering or asking: what next?",
-            "«{title}» acabó dos turnos sin entregar ni preguntar: ¿cómo sigue?"));
-        return Some((need, t!(lang,
-            "A turn of it ended without a result, a question or work of its own, Alondra told it so, and its next turn ended the same way. Tell it to go on, write to it what to do, or cancel the task.",
-            "Un turno acabó sin resultado, sin pregunta y sin trabajo propio en marcha, Alondra se lo dijo y el siguiente acabó igual. Dile que siga, escríbele qué hacer o cancela la tarea.").into()));
+        return Some((t!(lang, "Ended two turns without delivering or asking: what next?", "Acabó dos turnos sin entregar ni preguntar: ¿cómo sigue?").into(), t!(lang,
+            "Alondra warned it after the first one and the next ended the same way. Tell it what to do, or cancel the task.",
+            "Alondra le avisó tras el primero y el siguiente acabó igual. Dile qué hacer o cancela la tarea.").into()));
     }
-    let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped without delivering or asking: tell it how to go on", "«{title}» paró sin entregar ni preguntar: dile cómo seguir"));
-    Some((need, t!(lang,
-        "Its turn ended with nothing that explains its next step. Tell it to go on, write to it what to do, or cancel the task.",
-        "Su turno terminó sin nada que explique qué hace después. Dile que siga, escríbele qué hacer o cancela la tarea.").into()))
+    Some((t!(lang, "Stopped without delivering or asking: tell it how to go on", "Paró sin entregar ni preguntar: dile cómo seguir").into(), t!(lang,
+        "Nothing says what it does next, so the task does not move until you tell it.",
+        "Terminó sin decir qué hace después. La tarea no avanza hasta que decidas.").into()))
 }
 
-/// The card of a task whose SDK execution Alondra could not take over, with the reason, in the
-/// viewer's language: the card it waited on becomes this one, so the task has one.
-fn recovery_content(interaction: &Interaction, lang: Lang) -> Option<String> {
-    if interaction.author != Author::System { return None; }
-    let retake = matches!(&interaction.payload, InteractionPayload::Question { options, .. }
-        if options.iter().any(|option| option.id == alondra_domain_model::RETAKE));
-    if retake {
-        return Some(t!(lang,
-            "Alondra could not continue this task. Try again to resume it, or cancel the task.",
-            "Alondra no ha podido continuar esta tarea. Puedes reintentarlo para retomarla o cancelar la tarea.").into());
-    }
-    matches!(interaction.system_card, Some(SystemCard::StuckProblem)).then(||
-        t!(lang, "Alondra will try again automatically. Your requests are kept.",
-            "Alondra volverá a intentarlo automáticamente. Tus peticiones siguen guardadas.").into())
+/// Whether the card's message already says all of it: the stored detail would say it again.
+fn says_it_all(interaction: &Interaction) -> bool {
+    interaction.author == Author::System
+        && (matches!(&interaction.payload, InteractionPayload::Question { options, .. }
+            if options.iter().any(|option| option.id == alondra_domain_model::RETAKE))
+            || matches!(interaction.system_card, Some(SystemCard::StuckProblem)))
 }
 
 /// The cards of a task Alondra cannot give a host by trying again: the cause, in the viewer's
@@ -1387,12 +1508,12 @@ fn unretryable_text(interaction: &Interaction, domain: &DomainState, lang: Lang)
         return None;
     }
     let Scope::Task { task_id } = &interaction.scope else { return None };
-    let title = domain.tasks.get(task_id)?.title.as_str();
+    domain.tasks.get(task_id)?;
     match &interaction.system_card {
         Some(SystemCard::SessionNeverStarts { account }) => {
-            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: Claude does not start even in a new session", "«{title}» se paró: Claude no arranca ni en una sesión nueva"));
-            let mut why = tf!(lang, "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “{account}”.",
-                "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «{account}».");
+            let need = t!(lang, "Claude does not start even in a new session", "Claude no arranca ni en una sesión nueva").into();
+            let mut why = tf!(lang, "It failed 4 times in a row on the account “{account}”, with all its context, so the task does not move.",
+                "Falló 4 veces seguidas en la cuenta «{account}», con todo su contexto, así que la tarea no avanza.");
             let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));
             if !can_move {
                 why.push(' ');
@@ -1401,9 +1522,9 @@ fn unretryable_text(interaction: &Interaction, domain: &DomainState, lang: Lang)
             Some((need, why))
         }
         Some(SystemCard::NewSessionCancelled) => {
-            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: a new session could not be started", "«{title}» se paró: no se pudo empezar una sesión nueva"));
-            let mut why = t!(lang, "Alondra asked for a new session with all its context because the earlier one cannot open, and it was cancelled before it started; the details say why.",
-                "Alondra pidió una sesión nueva con todo su contexto porque la anterior no se puede abrir, y se canceló antes de empezar; el detalle dice por qué.").to_owned();
+            let need = t!(lang, "A new session could not be started", "No se pudo empezar una sesión nueva").into();
+            let mut why = t!(lang, "The earlier one cannot open and the new one was cancelled before it began; the technical detail says why.",
+                "La anterior no se puede abrir y la nueva se canceló antes de empezar; el porqué está en el detalle técnico.").to_owned();
             let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));
             if !can_move {
                 why.push(' ');
@@ -1411,9 +1532,27 @@ fn unretryable_text(interaction: &Interaction, domain: &DomainState, lang: Lang)
             }
             Some((need, why))
         }
+        Some(SystemCard::LaunchRefusedAnew { cause }) => {
+            let need = t!(lang, "It does not start even in a new session", "No arranca ni en una sesión nueva").into();
+            let mut why = match cause {
+                alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge => t!(lang,
+                    "The data it starts with is over the 64 KB limit, and starting a new session did not fix it.",
+                    "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."),
+                alondra_domain_model::RefusedLaunchCause::StartupDataEmpty => t!(lang,
+                    "The data it starts with is empty, and starting a new session did not fix it.",
+                    "Los datos con los que arranca están vacíos, y empezar una sesión nueva no lo arregló."),
+            }.to_owned();
+            let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));
+            if !can_move {
+                let provider = crate::accounts::provider_name(domain.tasks.get(task_id)?.provider);
+                why.push(' ');
+                why.push_str(&tf!(lang, "Sign in to another {provider} account to be able to move it to it.", "Inicia sesión en otra cuenta de {provider} para poder pasarla a ella."));
+            }
+            Some((need, why))
+        }
         Some(SystemCard::WorktreeUnrecoverable) => {
-            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: its work folder was deleted and could not be recreated", "«{title}» se paró: su carpeta de trabajo se borró y no se pudo recrear"));
-            Some((need, t!(lang, "Git could not make the task's work folder again; the details say what it said.", "Git no pudo volver a crear la carpeta de trabajo de la tarea; el detalle dice lo que respondió.").into()))
+            let need = t!(lang, "Its work folder was deleted and could not be recreated", "Su carpeta de trabajo se borró y no se pudo recrear").into();
+            Some((need, t!(lang, "Without it the task cannot go on. The technical detail holds what Git answered.", "Sin esa carpeta la tarea no puede seguir. El detalle técnico dice lo que respondió Git.").into()))
         }
         _ => None,
     }
@@ -1435,11 +1574,9 @@ fn host_lost_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -
             "{provider} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press Try again.",
             "{provider} rechazó la cuenta de esta tarea antes de recibir su entrada: no tiene la sesión iniciada o rechazó su clave. Inicia sesión con el comando que muestra Cuentas o pon su clave, y pulsa Reintentar.")));
     }
-    let title = task.title.as_str();
-    let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: Alondra could not resume its session", "«{title}» se paró: Alondra no pudo retomar su sesión"));
-    Some((need, t!(lang,
-        "Alondra could not resume this task. Try again, or cancel the task.",
-        "Alondra no pudo retomar esta tarea. Puedes reintentarlo o cancelar la tarea.").into()))
+    Some((t!(lang, "Alondra could not resume its session", "Alondra no pudo retomar su sesión").into(), t!(lang,
+        "Its session was cut and could not be opened again. Until you choose, the task does not move.",
+        "Su sesión se cortó y no se pudo abrir otra vez. Mientras no elijas, la tarea no avanza.").into()))
 }
 
 /// The card about a message Claude will never read, in the viewer's language.
@@ -1453,11 +1590,10 @@ fn dropped_text(interaction: &Interaction, lang: Lang) -> Option<(String, String
 }
 
 /// The card of a turn the user stopped, by interrupting it or forcing it to stop.
-fn interrupted_text(title: &str, lang: Lang) -> (String, String) {
-    let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "You interrupted “{title}”: tell it how to go on", "Lo interrumpiste: dile a «{title}» cómo seguir"));
-    (need, t!(lang,
-        "You stopped its turn. Tell it to carry on, write what to do, or cancel the task.",
-        "Paraste su turno. Dile que siga, escríbele qué hacer o cancela la tarea.").into())
+fn interrupted_text(lang: Lang) -> (String, String) {
+    (t!(lang, "You interrupted it: tell it how to go on", "La interrumpiste: dile cómo seguir").into(), t!(lang,
+        "You stopped its turn, and nothing moves until you say: let it carry on, write what to do, or cancel the task.",
+        "Paraste su turno y no avanza hasta que decidas: que siga, escríbele qué hacer o cancela la tarea.").into())
 }
 
 /// The cards about a task whose SDK session closed mid-way: how it goes on, and whether a message
@@ -1467,40 +1603,35 @@ fn session_ended_text(interaction: &Interaction, domain: &DomainState, lang: Lan
         return None;
     }
     let Scope::Task { task_id } = &interaction.scope else { return None };
-    let title = domain.tasks.get(task_id)?.title.as_str();
+    domain.tasks.get(task_id)?;
     if matches!(interaction.system_card, Some(SystemCard::SessionEnded)) && interaction.card.why == alondra_domain_model::POST_MERGE_STOPPED_WHY {
-        let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "You stopped “{title}” during its work after the merge: tell it how to go on",
-            "Paraste «{title}» durante su trabajo tras el merge: dile cómo seguir"));
-        return Some((need, t!(lang,
-            "Its PR is merged and you stopped what it ran after the merge. Tell it to go on, with all its context, or close the task if that work is done.",
-            "Su PR ya tiene el merge hecho y paraste lo que hacía tras el merge. Dile que siga, con todo su contexto, o cierra la tarea si ese trabajo ya está hecho.").into()));
+        return Some((t!(lang, "You stopped its work after the merge: tell it how to go on", "Paraste su trabajo tras el merge: dile cómo seguir").into(), t!(lang,
+            "The pull request is already merged; only what came next is left. Let it carry on with all its context, or close the task if that is done.",
+            "La PR ya tiene el merge hecho y solo falta lo que venía después. Que siga con todo su contexto, o cierra la tarea si ya está hecho.").into()));
     }
     if matches!(interaction.system_card, Some(SystemCard::SessionEnded)) && interaction.card.why == alondra_domain_model::POST_MERGE_ENDED_WHY {
-        let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped its work after the merge when its session closed: tell it how to go on",
-            "«{title}» dejó a medias su trabajo tras el merge al cerrarse su sesión: dile cómo seguir"));
-        return Some((need, t!(lang,
-            "Its PR is merged. Its session closed while it ran what it said comes after the merge, and whatever ran in the background stopped. Tell it to go on, with all its context, or close the task if that work is done.",
-            "Su PR ya tiene el merge hecho. Su sesión se cerró mientras hacía lo que dijo que venía tras el merge, y lo que corría en segundo plano se paró. Dile que siga, con todo su contexto, o cierra la tarea si ese trabajo ya está hecho.").into()));
+        return Some((t!(lang, "Its work after the merge was cut off: tell it how to go on", "El trabajo tras el merge quedó a medias: dile cómo seguir").into(), t!(lang,
+            "The pull request is already merged. Its session closed while it ran what came next, and whatever ran in the background stopped.",
+            "La PR ya tiene el merge hecho. Su sesión se cerró mientras hacía lo que venía después, y lo que corría en segundo plano se paró.").into()));
     }
     if matches!(interaction.system_card, Some(SystemCard::SessionEnded)) && interaction.card.why == alondra_domain_model::INTERRUPTED_WHY {
-        return Some(interrupted_text(title, lang));
+        return Some(interrupted_text(lang));
     }
     if matches!(interaction.system_card, Some(SystemCard::SessionEnded)) {
-        let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” was interrupted when its session closed: tell it how to go on",
-            "«{title}» se interrumpió al cerrarse su sesión: dile cómo seguir"));
+        let need = t!(lang, "Interrupted when its session closed: tell it how to go on", "Se interrumpió al cerrarse su sesión: dile cómo seguir").into();
         let why = if interaction.card.why == alondra_domain_model::SESSION_ENDED_AGAIN_WHY {
-            t!(lang, "Alondra resumed its session after it closed, and it closed again before it could finish a turn. It resumes with all its context if you tell it to go on.",
-                "Alondra retomó su sesión después de cerrarse, y se volvió a cerrar antes de terminar un turno. Retoma con todo su contexto si le dices que siga.")
+            t!(lang, "Alondra reopened it and it closed again before finishing a turn. Tell it to go on and it resumes with all its context.",
+                "Alondra la volvió a abrir y se cerró otra vez antes de terminar un turno. Si le dices que siga, retoma con todo su contexto.")
         } else {
-            t!(lang, "Its session closed mid-way, as when the Mac shuts down. It resumes with all its context; whatever ran in the background stopped.",
-                "Su sesión se cerró a medias, como al apagar el Mac. Retoma con todo su contexto; lo que corría en segundo plano se paró.")
+            t!(lang, "It was cut mid-way, as when the Mac shuts down. It resumes with all its context; whatever ran in the background stopped.",
+                "Se cortó a medias, como al apagar el Mac. Retoma con todo su contexto; lo que corría en segundo plano se paró.")
         };
         return Some((need, why.into()));
     }
     if !matches!(interaction.system_card, Some(SystemCard::HandoffDoubt)) {
         return None;
     }
-    let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” closed before confirming it read your message: send it again?", "«{title}» se cerró sin confirmar que leyó tu mensaje: ¿se lo reenvío?"));
+    let need = t!(lang, "It may not have read your message: send it again?", "Quizá no leyó tu mensaje: ¿se lo reenvío?").into();
     let launch = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id == alondra_domain_model::CANCEL_TASK));
     let why = if launch {
         t!(lang, "Its session closed before it started on the task, right after the message was handed over. Nothing is sent until you decide.",
@@ -1523,8 +1654,8 @@ fn pace_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Opt
         let question = domain.interactions.get(question)?;
         let need = shown_need(question, domain, lang);
         return Some((
-            clip(&tf!(lang, "No longer waits for your answer: {need}", "Ya no espera tu respuesta: {need}", need = need), CardSpec::NEED_MAX),
-            t!(lang, "The work was finished before you answered", "El trabajo se terminó antes de que respondieras").into(),
+            t!(lang, "You no longer need to answer", "Ya no hace falta que contestes").into(),
+            tf!(lang, "The work finished before you answered “{need}”.", "El trabajo terminó antes de que respondieras a «{need}».", need = need),
         ));
     }
     if let Some(card) = spec_change_card(interaction, domain, lang) {
@@ -1549,34 +1680,34 @@ fn pace_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Opt
         return alondra_domain_model::orchestrator_cards::StuckProblem::from_body(&interaction.body).map(|card| card.text(lang));
     }
     if matches!(interaction.system_card, Some(SystemCard::Inbox { about: InboxCard::UnsplitProblem, .. })) {
-        return alondra_domain_model::orchestrator_cards::UnsplitProblem::from_body(&interaction.body).map(|card| card.text(lang));
+        return alondra_domain_model::orchestrator_cards::UnsplitProblem::from_body(&interaction.body).map(|card| (card.headline(lang), card.text(lang).1));
     }
     if matches!(interaction.system_card, Some(SystemCard::RequestDone)) {
         return alondra_domain_model::request_outcome::DoneCard::from_body(&interaction.body).map(|card| card.text(lang));
     }
     if matches!(interaction.system_card, Some(SystemCard::RequestTasks)) {
-        return alondra_domain_model::request_outcome::TasksCard::from_body(&interaction.body).map(|card| card.text(lang));
+        return alondra_domain_model::request_outcome::TasksCard::from_body(&interaction.body).map(|card| (card.headline(lang), card.text(lang).1));
     }
     if matches!(interaction.system_card, Some(SystemCard::Inbox { about: InboxCard::UnansweredProblem, .. })) {
-        return alondra_domain_model::orchestrator_cards::UnansweredProblem::from_body(&interaction.body).map(|card| card.text(lang));
+        return alondra_domain_model::orchestrator_cards::UnansweredProblem::from_body(&interaction.body).map(|card| (card.headline(lang), card.text(lang).1));
     }
     if matches!(interaction.system_card, Some(SystemCard::Inbox { about: InboxCard::PlanReviewProblem, .. })) {
-        return alondra_domain_model::PlanReviewProblem::from_body(&interaction.body).map(|card| card.text(lang));
+        return alondra_domain_model::PlanReviewProblem::from_body(&interaction.body).map(|card| (card.headline(lang), card.text(lang).1));
     }
     if matches!(interaction.system_card, Some(SystemCard::CloseProblem))
         && let Some(card) = alondra_domain_model::close_problem::CloseProblem::from_body(&interaction.body)
     {
-        return Some(card.text(lang));
+        return Some((card.headline(lang), card.text(lang).1));
     }
     if matches!(interaction.system_card, Some(SystemCard::MergedUnproven))
         && let Some(card) = alondra_domain_model::close_problem::MergedUnproven::from_body(&interaction.body)
     {
-        return Some(card.text(lang));
+        return Some((card.headline(lang), card.text(lang).1));
     }
     if matches!(interaction.system_card, Some(SystemCard::DiscardWorktrees))
         && let Some(card) = alondra_domain_model::discard_worktrees::DiscardWorktrees::from_body(&interaction.body)
     {
-        return Some(card.text(lang));
+        return Some((card.headline(lang), card.text(lang).1));
     }
     if matches!(interaction.system_card, Some(SystemCard::OpenPrDelivery))
         && let Some(card) = alondra_domain_model::open_pr_delivery::OpenPrDelivery::from_body(&interaction.body)
@@ -1594,6 +1725,18 @@ fn pace_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Opt
         t!(lang, "Resume Claude work now?", "¿Reanudar el trabajo con Claude ahora?").into(),
         t!(lang, "Paused by you until tomorrow 00:00", "Pausado por ti hasta mañana 00:00").into(),
     ))
+}
+
+fn stopped_option_text(id: &str, lang: Lang) -> Option<(&'static str, &'static str)> {
+    Some(match id {
+        alondra_domain_model::STOPPED_GO_ON => (t!(lang, "Let it go on", "Que siga"),
+            t!(lang, "It goes back to its step with what you write, and gets new tries", "Vuelve a su paso con lo que le escribas y empieza a contar de nuevo")),
+        alondra_domain_model::STOPPED_REVIEW_AS_IS => (t!(lang, "Review the PR as it is", "Revisar la PR como está"),
+            t!(lang, "The pull request comes to you marked as not validated; nobody validates it first", "La PR te llega marcada como no validada; nadie la valida antes")),
+        alondra_domain_model::STOPPED_CANCEL => (t!(lang, "Cancel the task", "Cancelar la tarea"),
+            t!(lang, "The task ends, and a pull request you have not seen is closed", "La tarea termina y, si tiene una PR que no has visto, se cierra")),
+        _ => return None,
+    })
 }
 
 /// The words of an option the system writes itself, keyed by the id and English text it was
@@ -1619,6 +1762,11 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
             _ => None,
         };
         if let Some((label, description)) = own { return (label.into(), Some(description.into())); }
+    }
+    if alondra_domain_model::is_stopped_card(interaction)
+        && let Some((label, description)) = stopped_option_text(&option.id, lang)
+    {
+        return (label.into(), Some(description.into()));
     }
     if let Some(problem) = start_problem_of(interaction)
         && let Some(own) = alondra_domain_model::start_problem::options(&problem, lang).into_iter().find(|own| own.id == option.id)
@@ -1654,7 +1802,7 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
     if let Some(wanted) = option.id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) {
         let name = option.label.strip_prefix("Move to “").and_then(|name| name.strip_suffix('”')).unwrap_or(wanted);
         return (tf!(lang, "Move to “{name}”", "Pasar a «{name}»"),
-            Some(t!(lang, "The task goes on in a new session on that account, with all its context", "La tarea sigue en una sesión nueva en esa cuenta, con todo su contexto").into()));
+            Some(t!(lang, "The task goes on there, keeping what it has done", "La tarea sigue en esa cuenta sin perder lo hecho").into()));
     }
     if let Some((label, description)) = alondra_domain_model::close_problem::option_text(&option.id, &option.label, lang) {
         return (label.into(), Some(description.into()));
@@ -1694,6 +1842,14 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
             t!(lang, "Carry on", "Que siga"),
             Some(t!(lang, "It goes on with its task and asks you through a card when it needs you",
                 "Sigue con su tarea y te pregunta con una tarjeta cuando te necesite")),
+        ),
+        (alondra_domain_model::CODEX_AGAIN, alondra_domain_model::CODEX_AGAIN_LABEL) => (
+            t!(lang, "Carry on", "Seguir"),
+            Some(t!(lang, "Codex tries the turn once more", "Codex intenta el turno una vez más")),
+        ),
+        (alondra_domain_model::MOVE_TO_CLAUDE, alondra_domain_model::MOVE_TO_CLAUDE_LABEL) => (
+            t!(lang, "Move to Claude", "Pasar a Claude"),
+            Some(t!(lang, "The task goes on with a Claude account, from its record", "La tarea sigue con una cuenta de Claude, desde su historial")),
         ),
         (alondra_domain_model::RETAKE, alondra_domain_model::RETAKE_LABEL) => (
             t!(lang, "Try again", "Reintentar"),
@@ -1793,7 +1949,8 @@ fn answer_actions(
         let Some(id) = action_id(Verb::Ans, &interaction.id.0, revision, None) else { continue };
         let recommended = interaction.card.recommended.as_deref() == Some(option.id.as_str());
         let (fixed_label, fixed_description) = fixed_option_text(interaction, option, lang);
-        let fixed_label = if matches!(interaction.payload, InteractionPayload::Question { .. }) { clip(&fixed_label, 40) } else { fixed_label };
+        let cut = matches!(interaction.payload, InteractionPayload::Question { .. }) && !reads_in_order(interaction, context.domain);
+        let fixed_label = if cut { clip(&fixed_label, 40) } else { fixed_label };
         let label = match hold.filter(|hold| *hold != Hold::Question) {
             Some(hold) => clip(&held_option(hold, option, lang), 40),
             None if recommended => format!("★ {fixed_label}"),
@@ -1814,6 +1971,10 @@ fn answer_actions(
                 .and_then(|offer| super::allow_always::description(offer, lang)),
             Some(Hold::Permission) if option.id == Hold::FOR_TASK => interaction.card.allow_for_task.as_ref()
                 .and_then(|offer| super::allow_for_task::description(offer, task_of(context, interaction), lang)),
+            Some(Hold::Permission) if option.id == Hold::ALLOW => Some(t!(lang,
+                "It runs this once; next time it asks again", "Se ejecuta esta vez; la próxima vuelve a preguntar").into()),
+            Some(Hold::Permission) if option.id == Hold::DENY => Some(t!(lang,
+                "It does not run; the node looks for another way", "No se ejecuta; el nodo busca otra forma").into()),
             Some(_) => None,
         };
         action.stamp = Some(t!(lang, "Answered", "Respondida").into());
@@ -1868,11 +2029,67 @@ fn plan_actions(interaction: &Interaction, available: Option<&AvailableAction>, 
             approve.enabled = false;
             approve.disabled_reason = Some(block);
         }
+        unsent_changes_menu(&mut approve, Take::Approve, interaction, context);
         out.push(approve);
     }
     out.extend(request_changes(Verb::Changes, &interaction.id.0, interaction.revision, None, true, available, context));
     out.extend(super::specs::edit_link(interaction, context));
     out
+}
+
+/// What a button does with a card, as the menu over its unsent requested changes says it.
+#[derive(Clone, Copy)]
+enum Take {
+    Approve,
+    Accept,
+    Done,
+    Merge,
+}
+
+/// How many changes the user asked for and did not send wait on `interaction`: a plan card, or the
+/// task's final delivery.
+fn unsent_changes(interaction: &Interaction, context: &RenderContext<'_>) -> usize {
+    let Scope::Task { task_id } = &interaction.scope else { return 0 };
+    let Some(task) = context.domain.tasks.get(task_id) else { return 0 };
+    let takes_them = context.domain.holds.get(&interaction.id) == Some(&Hold::Plan) || task.final_presentation.as_ref() == Some(&interaction.id);
+    if takes_them { task.specs.requested.len() } else { 0 }
+}
+
+/// Taking a card as good while changes the user asked for were not sent asks first: send them
+/// instead, or go on and drop them.
+fn unsent_changes_menu(action: &mut Action, take: Take, interaction: &Interaction, context: &RenderContext<'_>) {
+    let lang = context.lang;
+    let unsent = unsent_changes(interaction, context);
+    if unsent == 0 {
+        return;
+    }
+    let one = unsent == 1;
+    let (send, drop) = match (take, one) {
+        (Take::Approve, false) => (t!(lang, "Send them instead of approving", "Enviarlos en vez de aprobar"), t!(lang, "Approve and drop them", "Aprobar y descartarlos")),
+        (Take::Approve, true) => (t!(lang, "Send it instead of approving", "Enviarlo en vez de aprobar"), t!(lang, "Approve and drop it", "Aprobar y descartarlo")),
+        (Take::Accept, false) => (t!(lang, "Send them instead of accepting", "Enviarlos en vez de aceptar"), t!(lang, "Accept and drop them", "Aceptar y descartarlos")),
+        (Take::Accept, true) => (t!(lang, "Send it instead of accepting", "Enviarlo en vez de aceptar"), t!(lang, "Accept and drop it", "Aceptar y descartarlo")),
+        (Take::Done, false) => (t!(lang, "Send them instead of marking it done", "Enviarlos en vez de darla por hecha"), t!(lang, "Mark as done and drop them", "Darla por hecha y descartarlos")),
+        (Take::Done, true) => (t!(lang, "Send it instead of marking it done", "Enviarlo en vez de darla por hecha"), t!(lang, "Mark as done and drop it", "Darla por hecha y descartarlo")),
+        (Take::Merge, false) => (t!(lang, "Send them instead of merging", "Enviarlos en vez de hacer merge"), t!(lang, "Merge and drop them", "Hacer merge y descartarlos")),
+        (Take::Merge, true) => (t!(lang, "Send it instead of merging", "Enviarlo en vez de hacer merge"), t!(lang, "Merge and drop it", "Hacer merge y descartarlo")),
+    };
+    let dropped = match action.option_id.take() {
+        Some(method) => format!("drop_{method}"),
+        None => "drop".to_owned(),
+    };
+    let asked = if one {
+        t!(lang, "You have 1 requested change not sent", "Tienes 1 cambio pedido sin enviar").into()
+    } else {
+        tf!(lang, "You have {unsent} requested changes not sent", "Tienes {unsent} cambios pedidos sin enviar")
+    };
+    action.presentation = Presentation::Menu;
+    action.description = Some(match action.description.take() {
+        Some(said) => format!("{asked} · {said}"),
+        None => asked,
+    });
+    let option = |id: String, label: &str, style: Style| ActionOption { id, label: label.into(), description: None, style, input: Input::None, key: None, link: None };
+    action.options = vec![option("send".into(), send, Style::Primary), option(dropped, drop, Style::Destructive)];
 }
 
 fn is_document_review(interaction: &Interaction) -> bool {
@@ -1902,16 +2119,31 @@ fn merge_button(subject: &str, interaction: &Interaction, pr: &PullRequest, head
     let extra = merge_extra(head, &interaction.id.0);
     let extra = if unanswered { format!("{}{extra}", super::action_id::MERGE_ANYWAY) } else { extra };
     let id = action_id(Verb::Merge, subject, interaction.revision, Some(extra))?;
+    let below = context.domain.stack_below(pr);
+    if below.is_some() && merge_accepted(context.domain, pr) {
+        return None;
+    }
     let mut merge = super::merge_method::pr_action(id.to_string(), pr, context)?;
+    if let Some(below) = below {
+        merge.label = tf!(lang, "Merge after #{number}", "Hacer merge después de #{number}", number = below.number);
+        merge.stamp = Some(t!(lang, "Queued…", "En cola…").into());
+    }
     if unanswered {
+        // With unsent changes the button's choices do not all merge, so the question names neither.
+        let asks = unsent_changes(interaction, context) > 0;
         merge.confirm = Some(super::Confirm {
-            title: t!(lang, "Merge without waiting for your message?", "¿Hacer merge sin esperar a tu mensaje?").into(),
+            title: if asks {
+                t!(lang, "Go on without waiting for your message?", "¿Seguir sin esperar a tu mensaje?")
+            } else {
+                t!(lang, "Merge without waiting for your message?", "¿Hacer merge sin esperar a tu mensaje?")
+            }.into(),
             message: t!(lang, "This task got a message from you after opening the PR and is still working on it. If you merge now, the PR may not include what you asked for and another PR may be needed.",
                 "Esta tarea recibió un mensaje tuyo después de abrir el PR y aún lo está atendiendo. Si haces merge, puede que no incluya lo que pediste y haga falta otro PR.").into(),
-            button: t!(lang, "Merge anyway", "Hacer merge igualmente").into(),
+            button: if asks { t!(lang, "Go on", "Seguir") } else { t!(lang, "Merge anyway", "Hacer merge igualmente") }.into(),
             cancel: Some(t!(lang, "Wait", "Esperar").into()),
         });
     }
+    unsent_changes_menu(&mut merge, Take::Merge, interaction, context);
     Some(merge)
 }
 
@@ -1939,7 +2171,8 @@ fn unanswered_message_line(item: &InboxItem, context: &RenderContext<'_>) -> Opt
     }
     let at = context.live.message_times.get(&interaction.id.0).map(|at| super::task_state::clock(at).to_owned());
     let lang = context.lang;
-    Some(match (domain.node_attends(interaction), at) {
+    let attends = domain.node_attends(interaction) && !matches!(&interaction.scope, Scope::Task { task_id } if domain.cannot_start(task_id));
+    Some(match (attends, at) {
         (true, Some(at)) => tf!(lang, "Working on your message from {at}", "Atendiendo tu mensaje de las {at}", at = at),
         (true, None) => t!(lang, "Working on your message", "Atendiendo tu mensaje").into(),
         (false, Some(at)) => tf!(lang, "Your message from {at} waits for the task to resume", "Tu mensaje de las {at} espera a que la tarea se reanude", at = at),
@@ -2008,7 +2241,12 @@ fn delivery_actions(
         } else {
             t!(lang, "Accepted", "Aceptada")
         }.into());
-        Some(with_availability(action, find("accept_delivery"), lang))
+        let mut action = with_availability(action, find("accept_delivery"), lang);
+        if action.enabled {
+            let take = if read_only && closes_task { Take::Done } else if document { Take::Approve } else { Take::Accept };
+            unsent_changes_menu(&mut action, take, interaction, context);
+        }
+        Some(action)
     };
     let mut visible = vec![];
     let mut more = vec![];
@@ -2018,7 +2256,11 @@ fn delivery_actions(
         {
             let mut approve = button(id.to_string(), t!(lang, "Approve", "Aprobar"), Role::Advance);
             approve.stamp = Some(t!(lang, "Approved", "Aprobado").into());
-            visible.push(with_availability(approve, find("approve_plan"), lang));
+            let mut approve = with_availability(approve, find("approve_plan"), lang);
+            if approve.enabled {
+                unsent_changes_menu(&mut approve, Take::Approve, interaction, context);
+            }
+            visible.push(approve);
         }
         visible.extend(request_changes(
             Verb::Changes, &interaction.id.0, interaction.revision, None, true, find("submit_feedback"), context,
@@ -2043,8 +2285,7 @@ fn delivery_actions(
         .filter(|(target, _)| target.state == PrState::Open && (own_pr(item).is_none() || target.id == pr.id))
         .collect();
     let conflicts = live.is_some_and(|detail| detail.conflicts);
-    let stacked = live.is_some_and(|detail| detail.stacked_on.is_some());
-    if held || conflicts || stacked {
+    if held || conflicts {
         // The task shows what it waits for; the card has nothing to press until that is over.
     } else if own_pr(item).is_some() {
         visible.extend(open.first().and_then(|(pr, head)| merge_of(item, interaction, pr, head, context)
@@ -2221,12 +2462,30 @@ fn commentable_markdown(text: String) -> Item {
     Item::Markdown(Markdown { text, truncated: false, more: None, commentable: true })
 }
 
+/// Takes the raw detail Alondra wrote out of its own card's content, for the clients that fold it
+/// after everything else.
+fn take_technical_detail(item: &InboxItem, context: &RenderContext<'_>, content: &mut Vec<Item>) -> Option<String> {
+    interaction_of(item, context.domain).filter(|interaction| interaction.author == Author::System)?;
+    let (at, plain, detail) = content.iter().enumerate().find_map(|(at, item)| {
+        let Item::Markdown(markdown) = item else { return None };
+        alondra_domain_model::start_problem::split_technical_detail(&markdown.text, context.lang)
+            .map(|(plain, detail)| (at, plain.to_owned(), detail.to_owned()))
+    })?;
+    if plain.is_empty() {
+        content.remove(at);
+    } else {
+        content[at] = markdown(plain);
+    }
+    Some(detail)
+}
+
 fn content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
     let lang = context.lang;
     let domain = context.domain;
     let Some(interaction) = interaction_of(item, domain) else { return vec![] };
     let mut out = main_content_items(item, context);
-    if domain.holds.get(&interaction.id).is_none_or(|hold| *hold == Hold::Question)
+    if !reads_in_order(interaction, domain)
+        && domain.holds.get(&interaction.id).is_none_or(|hold| *hold == Hold::Question)
         && let InteractionPayload::Question { options, .. } = &interaction.payload
     {
         for option in options {
@@ -2241,11 +2500,25 @@ fn content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
     out
 }
 
+fn technical_detail(said: &str, lang: Lang) -> String {
+    format!("## {}\n\n{}", t!(lang, "Technical detail", "Detalle técnico"), said.trim())
+}
+
+/// The last words of a node stopped past the limit, then what it lacks, as Alondra keeps it.
+fn stopped_card_detail(interaction: &Interaction, lang: Lang) -> Option<String> {
+    let (lacks, said) = alondra_domain_model::stopped_card_parts(interaction)?;
+    let said = said.map(|said| tf!(lang, "## The last thing it said\n\n{said}\n\n", "## Lo último que dijo\n\n{said}\n\n"));
+    Some(format!("{}{}", said.unwrap_or_default(), technical_detail(lacks, lang)))
+}
+
 fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
     let lang = context.lang;
     let domain = context.domain;
     let Some(interaction) = interaction_of(item, domain) else { return vec![] };
-    if let Some(content) = recovery_content(interaction, lang) { return vec![markdown(content)]; }
+    if says_it_all(interaction) { return vec![]; }
+    if alondra_domain_model::is_stopped_card(interaction) {
+        return stopped_card_detail(interaction, lang).into_iter().map(markdown).collect();
+    }
     let mut out = vec![];
     let shown = front_content(interaction);
     let content = shown.as_deref().filter(|content| !without_included_files(&content.body).trim().is_empty());
@@ -2255,12 +2528,7 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         return out;
     }
     if let Some(content) = spec_change_card(interaction, domain, lang).and_then(|card| card.content) {
-        match super::specs::change_card(interaction) {
-            Some(alondra_domain_model::spec_card::SpecCard::Amendment { task, id }) => out.extend(domain.tasks.get(&alondra_domain_model::TaskId(task)).and_then(|task| task.specs.amendment(&id))
-                .map(|amendment| markdown(tf!(lang, "**Why the implementer asks for it:** {reason}", "**Por qué lo pide el implementador:** {reason}", reason = amendment.reason.trim())))),
-            Some(alondra_domain_model::spec_card::SpecCard::Decision { .. }) => {}
-            _ => out.push(markdown(content.body)),
-        }
+        out.push(markdown(content.body));
         return out;
     }
     if interaction.author == Author::System
@@ -2295,14 +2563,11 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         out.push(markdown(content.body));
         return out;
     }
-    if interaction.author == Author::System
-        && matches!(interaction.system_card, Some(SystemCard::StuckProblem))
-        && let Some(card) = alondra_domain_model::orchestrator_cards::StuckProblem::from_body(&interaction.body)
+    if interaction.author == Author::System && matches!(interaction.system_card,
+        Some(SystemCard::LaunchRefusedAnew { .. } | SystemCard::NewSessionCancelled | SystemCard::WorktreeUnrecoverable))
     {
-        let detail = card.detail(lang);
-        if !detail.is_empty() {
-            out.push(markdown(detail));
-        }
+        let said = content.map_or(interaction.body.as_str(), |content| content.body.as_str());
+        out.push(markdown(technical_detail(said, lang)));
         return out;
     }
     if interaction.author == Author::System
@@ -2310,11 +2575,15 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         && let Some(card) = alondra_domain_model::request_outcome::DoneCard::from_body(&interaction.body)
     {
         out.extend(card.full_summary().map(|summary| markdown(summary.into())));
-        out.push(Item::Facts(Facts { items: card.tasks.iter().map(|task| {
+        let only_the_subject = matches!(card.tasks.as_slice(), [task] if !task.cancelled && !task.pending && task.absorbed_into.is_none() && names_the_subject(interaction, domain, &task.title));
+        let tasks: Vec<Fact> = card.tasks.iter().map(|task| {
             let (label, value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
             let target = task.absorbed_into.as_ref().map_or(task.id.as_str(), |task| task.id.as_str());
             Fact { kind: None, label, value, tone: (!task.cancelled && !task.pending).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{target}") }) }
-        }).collect() }));
+        }).collect();
+        if !only_the_subject && !tasks.is_empty() {
+            out.push(Item::Facts(Facts { items: tasks }));
+        }
         out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
         return out;
     }
@@ -2322,10 +2591,11 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         && matches!(interaction.system_card, Some(SystemCard::RequestTasks))
         && let Some(card) = alondra_domain_model::request_outcome::TasksCard::from_body(&interaction.body)
     {
-        out.push(Item::Facts(Facts { items: card.tasks.iter().enumerate().map(|(i, task)| {
+        let only_the_subject = matches!(card.tasks.as_slice(), [task] if task.after.is_empty() && task.priority.is_normal() && names_the_subject(interaction, domain, &task.title));
+        out.extend((!only_the_subject).then(|| Item::Facts(Facts { items: card.tasks.iter().enumerate().map(|(i, task)| {
             let (label, value) = card.task_line(i, lang);
             Fact { kind: None, label, value, tone: None, link: Some(Link::View { key: format!("task:{}", task.id) }) }
-        }).collect() }));
+        }).collect() })));
         return out;
     }
     if interaction.author == Author::System
@@ -2336,7 +2606,9 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         return out;
     }
     let plan_held = domain.holds.get(&interaction.id) == Some(&Hold::Plan);
-    if let Some(content) = content {
+    if let Some(command) = super::permission_card::command(interaction, domain) {
+        out.push(markdown(fenced(command, "")));
+    } else if let Some(content) = content {
         let body = without_included_files(&content.body);
         if plan_held {
             out.push(commentable_markdown(body.to_owned()));
@@ -2556,11 +2828,13 @@ fn context_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
     let node = item.agent_id.as_ref().map(|_| node_name(item, context));
     let node = node.filter(|node| task.as_deref().is_none_or(|task| !task.trim().eq_ignore_ascii_case(node.trim())));
     let line = [task, node].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    if line.is_empty() {
-        return vec![];
+    let mut items = stack_notices(item, context);
+    let under_title = interaction_of(item, context.domain).is_some_and(|interaction| reads_in_order(interaction, context.domain));
+    if !line.is_empty() && !under_title {
+        let link = item.task_id.as_ref().map(|id| Link::View { key: format!("task:{id}") });
+        items.push(Item::Facts(Facts { items: vec![Fact { kind: None, label: t!(context.lang, "Task", "Tarea").into(), value: line, tone: None, link }] }));
     }
-    let link = item.task_id.as_ref().map(|id| Link::View { key: format!("task:{id}") });
-    vec![Item::Facts(Facts { items: vec![Fact { kind: None, label: t!(context.lang, "Task", "Tarea").into(), value: line, tone: None, link }] })]
+    items
 }
 
 /// The points of the task's approved plan its final delivery marked done, each with the evidence

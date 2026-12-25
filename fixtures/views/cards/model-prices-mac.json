@@ -1,0 +1,213 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "model_prices",
+  "key": "model_prices",
+  "client": "mac",
+  "version": "vb6376c35667164ca",
+  "cursor": "cursor-1",
+  "title": "Models and prices",
+  "summary": "Updated automatically",
+  "status": {
+    "version": "v373eae28b1bd0fe8",
+    "summary": "2 questions · 2 to read · 0 tasks working",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      {
+        "id": "to_read",
+        "count": 2,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 4
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "in inbox",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "update",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "automatic",
+          "icon": "node",
+          "title": "Update automatically",
+          "subtitle": "Every 6 hours, from GitHub",
+          "badges": [
+            {
+              "text": "On",
+              "tone": "success"
+            }
+          ],
+          "depth": 0,
+          "struck": false,
+          "actions": [
+            {
+              "id": "models_automatic:view@0",
+              "label": "Turn off",
+              "style": "secondary",
+              "role": "neutral",
+              "option_id": "off",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "resolves_card": false
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "id": "check",
+          "icon": "node",
+          "title": "Last check",
+          "subtitle": "Up to date · 2 h ago",
+          "depth": 0,
+          "struck": false,
+          "actions": [
+            {
+              "id": "models_check:view@0",
+              "label": "Update now",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "resolves_card": false
+            }
+          ]
+        }
+      ],
+      "style": "list"
+    },
+    {
+      "id": "changes",
+      "title": "Recent changes",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "change:0",
+          "icon": "node",
+          "title": "GPT-9 Nova: new, $2.00 in · $10.00 out",
+          "trailing": {
+            "kind": "text",
+            "text": "23 Dec"
+          },
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "change:1",
+          "icon": "node",
+          "title": "Opus 5.6: from $4.00 and $20.00 to $3.00 and $15.00",
+          "trailing": {
+            "kind": "text",
+            "text": "23 Dec"
+          },
+          "depth": 0,
+          "struck": false
+        }
+      ],
+      "style": "list"
+    },
+    {
+      "id": "prices",
+      "title": "Prices per million tokens",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "claude/claude-opus-5-6",
+          "icon": "node",
+          "title": "Opus 5.6",
+          "subtitle": "$3.00 in · $15.00 out · corrected by Alondra",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "codex/gpt-6.1-sol",
+          "icon": "node",
+          "title": "GPT-6.1 Sol",
+          "subtitle": "$1.25 in · $10.00 out · LiteLLM",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "codex/gpt-9-nova",
+          "icon": "node",
+          "title": "GPT-9 Nova",
+          "subtitle": "$2.00 in · $10.00 out · your price",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "antigravity/gemini-4-neon",
+          "icon": "node",
+          "title": "Gemini 4 Neon",
+          "subtitle": "No price",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "notice",
+          "text": "Claude tasks keep the cost Claude Code gives. Your own prices go in ~/.alondra/models.toml",
+          "tone": "neutral"
+        }
+      ],
+      "style": "list"
+    }
+  ]
+}

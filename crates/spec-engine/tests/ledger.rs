@@ -57,7 +57,7 @@ fn suite_recorded_at(held: &[&str]) -> (Tree, String) {
     (tree.with(SUITE_ENTRY, &suite_line(&held)), current)
 }
 
-// spec: spec-engine.ledger/suite-entry
+// spec: spec-engine/ledger/suite-entry [unit]
 #[test]
 fn a_passed_suite_is_one_line_with_its_fingerprint() {
     let loaded = project(&billing());
@@ -69,7 +69,7 @@ fn a_passed_suite_is_one_line_with_its_fingerprint() {
     assert_eq!(text(&entry.bytes), format!("inputs = [\"{inputs}\"]\n"));
 }
 
-// spec: spec-engine.ledger/suite-entry-keeps-earlier-fingerprints
+// spec: spec-engine/ledger/suite-entry-keeps-earlier-fingerprints [unit]
 #[test]
 fn a_suite_recorded_at_a_new_fingerprint_keeps_the_earlier_ones_after_it() {
     let (a, b) = (fingerprint("a"), fingerprint("b"));
@@ -82,7 +82,7 @@ fn a_suite_recorded_at_a_new_fingerprint_keeps_the_earlier_ones_after_it() {
     assert_eq!(text(&entry.bytes), suite_line(&[&c, &b, &a]));
 }
 
-// spec: spec-engine.ledger/same-fingerprint-moves-first
+// spec: spec-engine/ledger/same-fingerprint-moves-first [unit]
 #[test]
 fn recording_a_fingerprint_the_entry_holds_moves_it_first_without_repeating_it() {
     let (tree, a) = suite_recorded_at(&[&fingerprint("b"), "<current>"]);
@@ -92,7 +92,7 @@ fn recording_a_fingerprint_the_entry_holds_moves_it_first_without_repeating_it()
     assert_eq!(text(&entry.bytes), suite_line(&[&a, &fingerprint("b")]));
 }
 
-// spec: spec-engine.ledger/ninth-fingerprint-drops-the-oldest
+// spec: spec-engine/ledger/ninth-fingerprint-drops-the-oldest [unit]
 #[test]
 fn an_entry_keeps_the_8_newest_fingerprints() {
     let held: Vec<String> = ["8", "7", "6", "5", "4", "3", "2", "a"].iter().map(|value| fingerprint(value)).collect();
@@ -110,7 +110,7 @@ fn an_entry_keeps_the_8_newest_fingerprints() {
     assert_eq!(kept[1..], held[..7]);
 }
 
-// spec: spec-engine.ledger/scenario-entry
+// spec: spec-engine/ledger/scenario-entry [unit]
 #[test]
 fn an_adequacy_verdict_is_the_adequate_table() {
     let loaded = project(&billing());
@@ -122,7 +122,7 @@ fn an_adequacy_verdict_is_the_adequate_table() {
     assert_eq!(text(&entry.bytes), format!("[[adequate]]\ninputs = \"{inputs}\"\nverdict = \"met\"\n"));
 }
 
-// spec: spec-engine.ledger/verdict-belongs-to-its-fingerprint
+// spec: spec-engine/ledger/verdict-belongs-to-its-fingerprint [unit]
 #[test]
 fn a_new_verdict_at_a_new_fingerprint_goes_first_and_keeps_the_earlier_verdicts() {
     let a = fingerprint("a");
@@ -144,7 +144,7 @@ fn a_new_verdict_at_a_new_fingerprint_goes_first_and_keeps_the_earlier_verdicts(
     );
 }
 
-// spec: spec-engine.ledger/second-verdict-keeps-the-first
+// spec: spec-engine/ledger/second-verdict-keeps-the-first [unit]
 #[test]
 fn a_judgment_keeps_the_adequacy_already_recorded() {
     let earlier = fingerprint("e");
@@ -168,7 +168,7 @@ fn a_judgment_keeps_the_adequacy_already_recorded() {
     );
 }
 
-// spec: spec-engine.ledger/judgment-needs-its-evidence
+// spec: spec-engine/ledger/judgment-needs-its-evidence [unit]
 #[test]
 fn a_judgment_needs_the_kind_of_evidence_its_tag_names() {
     let refund_png = [evidence("refund.png", b"capture")];
@@ -195,7 +195,7 @@ fn a_judgment_needs_the_kind_of_evidence_its_tag_names() {
     }
 }
 
-// spec: spec-engine.ledger/evidence-kinds-by-extension
+// spec: spec-engine/ledger/evidence-kinds-by-extension [unit]
 #[test]
 fn the_extension_says_whether_a_file_is_a_capture_or_a_video() {
     for (name, kind) in [
@@ -213,7 +213,7 @@ fn the_extension_says_whether_a_file_is_a_capture_or_a_video() {
     }
 }
 
-// spec: spec-engine.ledger/unmet-verdict-is-recorded
+// spec: spec-engine/ledger/unmet-verdict-is-recorded [unit]
 #[test]
 fn an_unmet_verdict_is_recorded_and_reported() {
     let mut tree = billing();
@@ -229,7 +229,7 @@ fn an_unmet_verdict_is_recorded_and_reported() {
     assert_eq!(state(&reloaded.report(None), FULL, Kind::Adequate), State::Unmet);
 }
 
-// spec: spec-engine.ledger/reference-entry
+// spec: spec-engine/ledger/reference-entry [unit]
 #[test]
 fn a_reference_verdict_is_written_at_the_section_path() {
     let mut tree = rich();
@@ -247,7 +247,7 @@ fn a_reference_verdict_is_written_at_the_section_path() {
     );
 }
 
-// spec: spec-engine.ledger/reads-entries-written-by-format-1
+// spec: spec-engine/ledger/reads-entries-written-by-format-1 [unit]
 #[test]
 fn entries_written_by_format_1_still_read() {
     let mut tree = rich();
@@ -280,7 +280,7 @@ fn entries_written_by_format_1_still_read() {
     );
 }
 
-// spec: spec-engine.ledger/format-1-entry-recorded-again
+// spec: spec-engine/ledger/format-1-entry-recorded-again [unit]
 #[test]
 fn recording_onto_a_format_1_entry_writes_the_current_format() {
     let tree = billing().with(SUITE_ENTRY, include_str!("../fixtures/ledger/format-1/suite.toml"));
@@ -292,7 +292,7 @@ fn recording_onto_a_format_1_entry_writes_the_current_format() {
     assert_eq!(text(&entry.bytes), suite_line(&[&b, &fingerprint("0123456789abcdef")]));
 }
 
-// spec: spec-engine.ledger/reads-entries-written-by-format-2
+// spec: spec-engine/ledger/reads-entries-written-by-format-2 [unit]
 #[test]
 fn entries_written_by_format_2_read_back_the_same() {
     let mut tree = rich();
@@ -329,7 +329,7 @@ fn entries_written_by_format_2_read_back_the_same() {
     );
 }
 
-// spec: spec-engine.ledger/valid-when-current-fingerprint-is-held
+// spec: spec-engine/ledger/valid-when-current-fingerprint-is-held [unit]
 #[test]
 fn an_entry_is_valid_when_it_holds_the_current_fingerprint() {
     let (a, c) = (fingerprint("a"), fingerprint("c"));
@@ -344,7 +344,7 @@ fn an_entry_is_valid_when_it_holds_the_current_fingerprint() {
     }
 }
 
-// spec: spec-engine.ledger/verdict-at-the-current-fingerprint-decides
+// spec: spec-engine/ledger/verdict-at-the-current-fingerprint-decides [unit]
 #[test]
 fn the_verdict_recorded_at_the_current_fingerprint_decides() {
     let current = project(&billing()).fingerprint(FULL, Kind::Adequate).unwrap();
@@ -361,7 +361,7 @@ fn the_verdict_recorded_at_the_current_fingerprint_decides() {
     }
 }
 
-// spec: spec-engine.ledger/unreadable-entry-is-a-problem
+// spec: spec-engine/ledger/unreadable-entry-is-a-problem [unit]
 #[test]
 fn a_ledger_file_the_engine_cannot_trust_is_refused() {
     for (path, bytes) in [
@@ -381,7 +381,7 @@ fn a_ledger_file_the_engine_cannot_trust_is_refused() {
     }
 }
 
-// spec: spec-engine.ledger/judged-entry-needs-its-evidence
+// spec: spec-engine/ledger/judged-entry-needs-its-evidence [unit]
 #[test]
 fn a_judged_entry_written_without_evidence_is_refused_when_its_judgment_needs_some() {
     for (tag, refused) in [("@judged:capture", true), ("@judged:video", true), ("@judged", false)] {
@@ -399,7 +399,7 @@ fn a_judged_entry_written_without_evidence_is_refused_when_its_judgment_needs_so
     }
 }
 
-// spec: spec-engine.ledger/oversized-entry-is-a-problem
+// spec: spec-engine/ledger/oversized-entry-is-a-problem [unit]
 #[test]
 fn a_ledger_file_beyond_the_size_limit_is_refused() {
     let entry = format!("inputs = \"{SOME_FINGERPRINT}\"\n");
@@ -411,7 +411,7 @@ fn a_ledger_file_beyond_the_size_limit_is_refused() {
     assert_eq!(found.path, SUITE_ENTRY);
 }
 
-// spec: spec-engine.ledger/entry-of-nothing-is-ignored
+// spec: spec-engine/ledger/entry-of-nothing-is-ignored [unit]
 #[test]
 fn an_entry_of_a_scenario_that_no_longer_exists_is_listed_as_leftover() {
     let gone = "specs/ledger/billing/scenarios/billing.refunds/gone.toml";
@@ -422,7 +422,7 @@ fn an_entry_of_a_scenario_that_no_longer_exists_is_listed_as_leftover() {
     assert_eq!(report.leftover, [gone]);
 }
 
-// spec: spec-engine.ledger/recording-unknown-subject-is-a-problem
+// spec: spec-engine/ledger/recording-unknown-subject-is-a-problem [unit]
 #[test]
 fn recording_a_verdict_for_nothing_is_refused() {
     let refused = project(&billing()).verdict("billing.refunds/gone", Kind::Adequate, Verdict::Met, &[]).unwrap_err();
@@ -431,7 +431,7 @@ fn recording_a_verdict_for_nothing_is_refused() {
     assert_eq!(refused.code.as_str(), "unknown_subject");
 }
 
-// spec: spec-engine.ledger/judgment-of-plain-scenario-is-a-problem
+// spec: spec-engine/ledger/judgment-of-plain-scenario-is-a-problem [unit]
 #[test]
 fn recording_a_judgment_for_a_scenario_that_is_not_judged_is_refused() {
     let refused = project(&billing()).verdict(FULL, Kind::Judged, Verdict::Met, &[]).unwrap_err();

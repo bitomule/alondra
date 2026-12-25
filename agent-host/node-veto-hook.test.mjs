@@ -32,7 +32,7 @@ function toolResult(owner) {
 
 after(cleanup);
 
-// spec: node-veto.hook/auto-approved-refused
+// spec: node-veto/hook/auto-approved-refused [unit]
 test('a call the auto mode approves is refused before it runs', async () => {
   const { host, owner } = await turn('auto', 'decide:bash cat ~/Library/Containers/com.example.notes/data');
   const { args } = launched(host);
@@ -43,7 +43,7 @@ test('a call the auto mode approves is refused before it runs', async () => {
   assert.deepEqual(decisions(host), [], 'and Claude never asks for one');
 });
 
-// spec: node-veto.hook/subagent-refused
+// spec: node-veto/hook/subagent-refused [unit]
 test("a subagent's call is refused the same way", async () => {
   const { host, owner } = await turn('subagent', 'decide:subagent-bash alondra answer t-1 yes');
   assert.deepEqual(denials(host), [{ tool_name: 'Bash', tool_use_id: 'toolu_fixture_1', reason: USER_COMMANDS_REFUSAL, agent_id: 'fixture-agent-1', agent_type: 'general-purpose' }], host.stderr());
@@ -51,7 +51,7 @@ test("a subagent's call is refused the same way", async () => {
   assert.deepEqual(requested(owner), []);
 });
 
-// spec: node-veto.hook/orchestrator-refused
+// spec: node-veto/hook/orchestrator-refused [unit]
 test("the orchestrator's call is refused the same way", async () => {
   const { host, owner } = await turn('orchestrator', 'decide:read /Users/ana/.alondra/tui-key.pem', { fence: batch.fence, execution: batch.execution, profile: orchestrator });
   assert.deepEqual(denials(host), [{ tool_name: 'Read', tool_use_id: 'toolu_fixture_1', reason: SIGNING_KEY_REFUSAL }], host.stderr());
@@ -59,7 +59,7 @@ test("the orchestrator's call is refused the same way", async () => {
   assert.deepEqual(requested(owner), []);
 });
 
-// spec: node-veto.hook/ordinary-call-goes-on
+// spec: node-veto/hook/ordinary-call-goes-on [unit]
 test('an ordinary call goes on to the permission flow', async () => {
   const host = startHost('ordinary');
   const owner = await own(host);
@@ -70,7 +70,7 @@ test('an ordinary call goes on to the permission flow', async () => {
   assert.deepEqual(denials(host), []);
 });
 
-// spec: node-veto.hook/failed-check-goes-on
+// spec: node-veto/hook/failed-check-goes-on [unit]
 test('a check that fails lets the call go on', async () => {
   const host = startHost('failing', { nativeEnv: { FIXTURE_VETO_FAILS: '1' } });
   const owner = await own(host);
@@ -80,7 +80,7 @@ test('a check that fails lets the call go on', async () => {
   assert.deepEqual(denials(host), []);
 });
 
-// spec: node-veto.hook/no-self-wake-tools
+// spec: node-veto/hook/no-self-wake-tools [unit]
 test('Claude sessions start without the tools that schedule their own wake', async () => {
   const { host: task } = await turn('task-tools', 'hello', { worker: { plugins: [], settings: {}, disallowed_tools: ['WebFetch'] } });
   const taskTools = launched(task).disallowed_tools;

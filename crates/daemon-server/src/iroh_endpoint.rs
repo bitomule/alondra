@@ -1,3 +1,4 @@
+// implements: direct-connection
 //! The iroh endpoint: a paired device keeps one QUIC connection to this Mac, through the iroh
 //! relay or directly, and sends each encrypted envelope on its own stream. The connection serves
 //! nothing until its first stream proves, with the device key paired here, that the connecting

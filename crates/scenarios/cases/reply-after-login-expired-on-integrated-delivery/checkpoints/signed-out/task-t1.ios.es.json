@@ -78,7 +78,7 @@
           "icon": "history",
           "id": "now",
           "link": {
-            "key": "card:claude-signed-out-t1-19",
+            "key": "card:claude-signed-out-t1-21",
             "kind": "view"
           },
           "struck": false,
@@ -118,6 +118,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -138,14 +144,14 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "claude-signed-out-t1-19",
+          "id": "claude-signed-out-t1-21",
           "kind": "problem",
           "link": {
-            "key": "card:claude-signed-out-t1-19",
+            "key": "card:claude-signed-out-t1-21",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "meta": "Add the CSV export",
+          "need": "Inicia sesión en Claude fuera de Alondra",
           "state": {
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
@@ -159,7 +165,6 @@
             }
           ],
           "title": "Inicia sesión en Claude fuera de Alondra",
-          "title_is_separate": true,
           "type": "card",
           "why": "La sesión de Claude caducó y una tarea espera. Abre Terminal en el Mac, ejecuta claude e inicia sesión con /login; luego pulsa Ya he iniciado sesión."
         }
@@ -220,8 +225,8 @@
               "value": "La revisas tú; al aceptarla, Alondra hace el merge"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Modelo",
+              "value": "Claude · esfuerzo automático"
             }
           ],
           "type": "facts"
@@ -335,6 +340,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -365,17 +371,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

@@ -1,3 +1,4 @@
+# implements: spec-cli/same-commands
 load("//tools/layers:crates.bzl", "root_binary", "root_library")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps", "crate_deps")
@@ -102,7 +103,6 @@ root_binary(
     "cli_api": "$(rootpath :alondra) /bin/sh /usr/bin/defaults /usr/bin/id /usr/bin/plutil /usr/bin/sw_vers /usr/sbin/lsof tmpdir",
     "doctor_json": "$(rootpath :alondra)",
     "domain_mcp": "$(rootpath :alondra)",
-    "node_hook": "$(rootpath :alondra)",
     "version": "$(rootpath :alondra)",
 }.items()]
 
@@ -206,17 +206,5 @@ rust_inputs_test(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
-# The test of the component spec-cli that lives beside the binaries it runs.
-filegroup(
-    name = "spec_cli_files",
-    srcs = ["tests/spec_commands.rs"],
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()
 
-filegroup(
-    name = "task_screens_files",
-    srcs = ["tests/cli_api.rs"],
-    visibility = ["//:__pkg__"],
-)

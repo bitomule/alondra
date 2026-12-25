@@ -4,12 +4,12 @@
   "view": "tasks",
   "key": "tasks",
   "client": "tui",
-  "version": "v2a8d0e520cd91cc5",
+  "version": "v9a31719faee74102",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "v283ccfda0f5f74f4",
-    "summary": "2 preguntas · 3 por leer · 2 tareas trabajando",
+    "version": "vce77f188d9d4ebd1",
+    "summary": "2 preguntas · 3 por leer · 3 tareas trabajando",
     "summary_parts": [
       {
         "id": "questions",
@@ -25,7 +25,7 @@
       },
       {
         "id": "working",
-        "count": 2,
+        "count": 3,
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"
       }
@@ -45,22 +45,17 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 2
+        "value": 3
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 3
+        "id": "queued",
+        "label": "en cola",
+        "value": 2
       }
     ],
     "gauges": [
@@ -111,9 +106,9 @@
       "items": [
         {
           "type": "row",
-          "id": "block:for-you",
+          "id": "block:inbox",
           "icon": "task",
-          "title": "Esperando por ti",
+          "title": "Bandeja",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -159,7 +154,7 @@
           "title": "Trabajando",
           "trailing": {
             "kind": "text",
-            "text": "2"
+            "text": "3"
           },
           "depth": 0,
           "struck": false,
@@ -263,17 +258,39 @@
                   "resolves_card": false
                 }
               ]
+            },
+            {
+              "id": "t-alpha-waiting",
+              "link": {
+                "kind": "view",
+                "key": "task:t-alpha-waiting"
+              },
+              "icon": "mission",
+              "title": "Plan the migration",
+              "subtitle": "Arrancando",
+              "badges": [
+                {
+                  "text": "Trabajando",
+                  "tone": "accent"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "depth": 1,
+              "struck": false
             }
           ]
         },
         {
           "type": "row",
-          "id": "block:waiting",
+          "id": "block:queued",
           "icon": "task",
-          "title": "En espera",
+          "title": "En cola",
           "trailing": {
             "kind": "text",
-            "text": "3"
+            "text": "2"
           },
           "depth": 0,
           "struck": false,
@@ -287,28 +304,6 @@
               "icon": "task",
               "title": "Wire the badge after the review",
               "subtitle": "Espera a «Restore the native review experience» · Polish the Alondra beta",
-              "badges": [
-                {
-                  "text": "En espera",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "Demo Garden",
-                  "tone": "neutral"
-                }
-              ],
-              "depth": 1,
-              "struck": false
-            },
-            {
-              "id": "t-alpha-waiting",
-              "link": {
-                "kind": "view",
-                "key": "task:t-alpha-waiting"
-              },
-              "icon": "task",
-              "title": "Plan the migration",
-              "subtitle": "Arrancando",
               "badges": [
                 {
                   "text": "En espera",
@@ -368,7 +363,7 @@
     },
     {
       "id": "finished",
-      "title": "Completadas",
+      "title": "Entregadas",
       "count": 1,
       "collapsed": true,
       "items": [],
@@ -392,6 +387,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Canceladas",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

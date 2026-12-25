@@ -14,8 +14,8 @@
             {
               "kind": "state",
               "label": "State",
-              "tone": "info",
-              "value": "Delivered · For review · PR #7 · Pull request 7"
+              "tone": "success",
+              "value": "Delivered · Accepted · Alondra merges its PR"
             }
           ],
           "type": "facts"
@@ -60,6 +60,20 @@
             "format": "relative",
             "kind": "time"
           },
+          "type": "row"
+        }
+      ]
+    },
+    {
+      "collapsed": false,
+      "id": "now",
+      "items": [
+        {
+          "depth": 0,
+          "icon": "history",
+          "id": "now",
+          "struck": false,
+          "title": "accepted; Alondra merges its pull request",
           "type": "row"
         }
       ]
@@ -144,8 +158,8 @@
               "value": "You review it; accepting it merges it"
             },
             {
-              "label": "Effort",
-              "value": "Auto"
+              "label": "Model",
+              "value": "Claude · automatic effort"
             }
           ],
           "type": "facts"
@@ -262,6 +276,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -288,22 +303,17 @@
       {
         "id": "working",
         "label": "working",
-        "value": 0
+        "value": 1
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
+        "id": "queued",
+        "label": "queued",
         "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
-        "value": 1
       }
     ],
     "gauges": [
@@ -358,10 +368,10 @@
       "text": "idle",
       "tone": "neutral"
     },
-    "summary": "0 tasks working",
+    "summary": "1 task working",
     "summary_parts": [
       {
-        "count": 0,
+        "count": 1,
         "id": "working",
         "one": "{count} task working",
         "other": "{count} tasks working"

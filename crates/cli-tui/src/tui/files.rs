@@ -29,6 +29,23 @@ impl FileBody {
     }
 }
 
+// implements: node-content/terminal/attachment-opens-or-shows
+/// Types the Mac only shows: a viewer, a player or a text editor, never an app that runs what
+/// the file says.
+const VIEWED: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tiff", "bmp", "pdf", "txt", "md", "log", "csv", "json", "mp4", "mov",
+    "m4v", "mp3", "m4a", "wav",
+];
+
+/// Whether an attachment of this name opens with the Mac's app for it; any other is only shown
+/// in the Finder.
+pub fn opens_in_its_app(name: &str) -> bool {
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| VIEWED.contains(&extension.to_ascii_lowercase().as_str()))
+}
+
 /// A terminal graphics protocol that draws the image itself. Half-blocks only approximate it in
 /// coloured cells, so a terminal that has nothing better shows the attachment's line instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,25 +97,30 @@ pub fn attachment_line(attachment: &Attachment) -> String {
 }
 
 /// What stands in for an attachment the reader leaves to the Mac until the user opens it.
-pub fn not_read(kind: Option<AttachmentKind>, bytes: Option<u64>) -> String {
+pub fn not_read(name: &str, kind: Option<AttachmentKind>, bytes: Option<u64>) -> String {
     let kind = kind_name(kind.unwrap_or(AttachmentKind::Binary));
     let size = bytes.map(|b| format!(" · {}", size(b as usize))).unwrap_or_default();
-    trf!(
-        "{kind}{size} · v downloads it and opens it with its app",
-        "{kind}{size} · v lo baja y lo abre con su aplicación"
-    )
+    if opens_in_its_app(name) {
+        trf!(
+            "{kind}{size} · o downloads it and opens it with its app",
+            "{kind}{size} · o lo baja y lo abre con su aplicación"
+        )
+    } else {
+        trf!("{kind}{size} · o downloads it and shows it in the Finder", "{kind}{size} · o lo baja y lo muestra en el Finder")
+    }
 }
 
 /// What stands in for a file that is not text: its kind, size, and the key that opens it.
-pub fn not_text(body: &FileBody, bytes: Option<u64>) -> String {
+pub fn not_text(name: &str, body: &FileBody, bytes: Option<u64>) -> String {
     match body {
         FileBody::Image { pixels, .. } => image_caption(*pixels, bytes),
         FileBody::Binary { bytes } => {
             let s = size(*bytes);
-            trf!(
-                "Binary file, {s} · v opens it with its app",
-                "Fichero binario, {s} · v lo abre con su aplicación"
-            )
+            if opens_in_its_app(name) {
+                trf!("Binary file, {s} · o opens it with its app", "Fichero binario, {s} · o lo abre con su aplicación")
+            } else {
+                trf!("Binary file, {s} · o shows it in the Finder", "Fichero binario, {s} · o lo muestra en el Finder")
+            }
         }
         FileBody::Text(_) => String::new(),
     }
@@ -108,8 +130,8 @@ pub fn not_text(body: &FileBody, bytes: Option<u64>) -> String {
 pub fn image_caption((w, h): (u32, u32), bytes: Option<u64>) -> String {
     let size = bytes.map(|b| format!(" · {}", size(b as usize))).unwrap_or_default();
     trf!(
-        "Image {w}×{h}{size} · v opens it in Preview",
-        "Imagen {w}×{h}{size} · v la abre en Vista Previa"
+        "Image {w}×{h}{size} · o opens it in Preview",
+        "Imagen {w}×{h}{size} · o la abre en Vista Previa"
     )
 }
 
@@ -135,6 +157,28 @@ pub(crate) fn png(w: u32, h: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: node-content/terminal/attachment-opens-or-shows [unit]
+    #[test]
+    fn only_a_type_the_mac_only_shows_opens_with_its_app() {
+        for shown in ["Notes.terminal", "Link.webloc", "Link.inetloc", "Doc.fileloc", "x.command", "page.html", "pic.svg", "a.png.", "a.png ", "no-extension", "Tool.app", "build.zip"] {
+            assert!(!opens_in_its_app(shown), "{shown} opens");
+        }
+        for opened in ["shot.png", "Shot.PNG", "doc.pdf", "notes.txt", "clip.mov", &format!("{}.png", "b".repeat(64))] {
+            assert!(opens_in_its_app(opened), "{opened} does not open");
+        }
+    }
+
+    // spec: node-content/terminal/attachment-opens-or-shows [unit]
+    #[test]
+    fn the_line_of_a_file_says_whether_it_opens_or_shows_in_the_finder() {
+        crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+        assert_eq!(not_read("clip.mov", Some(AttachmentKind::Video), Some(2048)), "Video · 2 KB · o downloads it and opens it with its app");
+        let binary = FileBody::Binary { bytes: 2048 };
+        assert_eq!(not_text("build.zip", &binary, None), "Binary file, 2 KB · o shows it in the Finder");
+        assert_eq!(not_text("doc.pdf", &binary, None), "Binary file, 2 KB · o opens it with its app");
+        assert!(not_read("build.zip", None, None).ends_with("shows it in the Finder"));
+    }
 
     #[test]
     fn kitty_iterm2_and_sixel_draw_images_and_half_blocks_fall_back_to_the_line() {

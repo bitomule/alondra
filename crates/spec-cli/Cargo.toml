@@ -1,3 +1,4 @@
+# implements: spec-cli
 [package]
 name = "alondra-spec-cli"
 version.workspace = true
@@ -14,7 +15,7 @@ alondra-spec-engine.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 libc.workspace = true
-probata.workspace = true
+probata = { git = "https://github.com/bitomule/probata", rev = "9869b49cf9eb0fe2c93c490d7583bda9486899b9", default-features = false }
 serde_json.workspace = true
 
 [dev-dependencies]

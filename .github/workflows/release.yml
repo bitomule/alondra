@@ -1,0 +1,116 @@
+{
+  "name": "Release",
+  "on": {
+    "workflow_dispatch": {
+      "inputs": {
+        "version": {
+          "description": "Version to release, as in Cargo.toml (MAJOR.MINOR.PATCH)",
+          "required": true,
+          "type": "string"
+        },
+        "dry_run": {
+          "description": "Go through every step but the upload, the tag and the publication",
+          "required": true,
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "pull_request": {
+      "branches": [
+        "main"
+      ],
+      "paths": [
+        ".github/workflows/release.yml",
+        "deploy/brew/**"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "release-${{ inputs.version || github.event.pull_request.number || github.run_id }}",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "dry-run": {
+      "name": "Dry run without secrets",
+      "if": "github.event_name == 'pull_request'",
+      "runs-on": "xcode-27",
+      "timeout-minutes": 240,
+      "permissions": {
+        "contents": "read"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "fetch-depth": 1,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Build, test and rehearse the version in Cargo.toml without publishing it",
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "run": "version=$(awk '/^\\[workspace.package\\]/ {inside=1; next} inside && /^version = / {gsub(/\"/, \"\", $3); print $3; exit}' Cargo.toml)\npython3 deploy/brew/ci-release.py \"$version\" --dry-run\n"
+        },
+        {
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "if": "always()",
+          "with": {
+            "name": "release-timings",
+            "path": "${{ runner.temp }}/alondra-release/*/timings.json",
+            "retention-days": 14
+          }
+        }
+      ]
+    },
+    "release": {
+      "name": "Make the release",
+      "if": "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+      "runs-on": "xcode-27",
+      "timeout-minutes": 350,
+      "environment": "release",
+      "permissions": {
+        "contents": "write"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "fetch-depth": 1,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Build, sign, notarize, test and rehearse, then publish",
+          "env": {
+            "VERSION": "${{ inputs.version }}",
+            "DRY_RUN": "${{ inputs.dry_run }}",
+            "ALONDRA_SIGNING_P12": "${{ secrets.ALONDRA_SIGNING_P12 }}",
+            "ALONDRA_SIGNING_P12_PASSWORD": "${{ secrets.ALONDRA_SIGNING_P12_PASSWORD }}",
+            "ALONDRA_NOTARY_KEY": "${{ secrets.ALONDRA_NOTARY_KEY }}",
+            "ALONDRA_NOTARY_KEY_ID": "${{ secrets.ALONDRA_NOTARY_KEY_ID }}",
+            "ALONDRA_NOTARY_ISSUER": "${{ secrets.ALONDRA_NOTARY_ISSUER }}",
+            "GH_TOKEN": "${{ secrets.ALONDRA_TAP_TOKEN }}",
+            "BUILDBUDDY_API_KEY": "${{ secrets.BUILDBUDDY_API_KEY }}",
+            "ALONDRA_SOURCE_TOKEN": "${{ github.token }}"
+          },
+          "run": "arguments=()\nif [ \"$DRY_RUN\" = true ]; then arguments+=(--dry-run); fi\npython3 deploy/brew/ci-release.py \"$VERSION\" \"${arguments[@]}\"\n"
+        },
+        {
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "if": "always()",
+          "with": {
+            "name": "release-timings",
+            "path": "${{ runner.temp }}/alondra-release/*/timings.json",
+            "retention-days": 14
+          }
+        }
+      ]
+    }
+  }
+}

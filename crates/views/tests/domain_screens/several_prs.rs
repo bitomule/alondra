@@ -4,7 +4,6 @@
 //! delivery is its own card, and the task closes once none is open and one merged: a delivery of
 //! nine PRs on one card is `a_delivery_of_several_prs_is_one_card_per_pr_each_with_only_its_merge`.
 use alondra_domain_model::*;
-use alondra_views as views;
 use crate::inbox_items;
 use alondra_views::{Client, Lang, LiveSnapshot, RenderContext, Transport};
 use std::collections::BTreeSet;
@@ -174,7 +173,7 @@ fn a_delivery_of_several_prs_is_one_card_per_pr_each_with_only_its_merge() {
         let merges = card_actions(&s, pr);
         assert_eq!(merges.len(), 1, "{pr}: {merges:?}");
         assert!(merges[0].0.starts_with(&format!("merge:{pr}@")) && merges[0].0.contains(&format!("~{head}-final")), "{merges:?}");
-        assert_eq!(merges[0].1, "Squash and merge");
+        assert_eq!(merges[0].1, "Squash y merge");
         let view = view_json(&s, &format!("card:{pr}"));
         assert!(view["title"].as_str().unwrap().ends_with(name), "each card names its PR: {}", view["title"]);
         assert!(find_section(&view, "diff").is_none(), "a delivery shows no diff");
@@ -325,7 +324,7 @@ fn the_second_pr_of_the_mobile_menu_fix_reaches_the_user_with_its_merge() {
     must(&mut s, node(), result("final-2", vec![pr(CLOUD, "")], true));
     let actions = card_actions(&s, "final-2");
     assert_eq!(actions.len(), 1, "one merge for the one open PR: {actions:?}");
-    assert_eq!(actions[0].1, "Squash and merge");
+    assert_eq!(actions[0].1, "Squash y merge");
 
     must(&mut s, user(), Command::AuthorizeMerge {
         authorization_id: "merge".into(), presentation_id: "final-2".into(), pr_id: CLOUD.into(), expected_head: CLOUD_HEAD.into(), method: MergeMethod::Squash, despite_pending_message: false,
@@ -340,7 +339,7 @@ fn accepting_merges_every_pr_and_a_task_with_one_pr_keeps_its_card() {
     register(&mut s, "bitomule/alondra", 17, FIRST_HEAD);
     must(&mut s, node(), result("final", vec![pr(PUBLIC, "")], true));
     let actions = card_actions(&s, "final");
-    assert_eq!(actions.iter().map(|(_, label)| label.as_str()).collect::<Vec<_>>(), ["Squash and merge"]);
+    assert_eq!(actions.iter().map(|(_, label)| label.as_str()).collect::<Vec<_>>(), ["Squash y merge"]);
     assert!(actions[0].0.starts_with("merge:final@"), "{actions:?}");
 
     let mut s = at_work();
@@ -382,7 +381,10 @@ fn a_pr_merged_by_hand_on_github_counts_as_merged_wherever_the_task_is() {
     read(&mut after_delivery);
     assert!(!after_delivery.finished(&after_delivery.tasks[&TASK.into()]), "the PR is still open");
     merged(&mut after_delivery, CLOUD, CLOUD_HEAD);
-    assert!(after_delivery.finished(&after_delivery.tasks[&TASK.into()]), "merged by hand, it never needed a delivery");
+    assert!(!after_delivery.finished(&after_delivery.tasks[&TASK.into()]), "its node is in the turn that registered it");
+    must(&mut after_delivery, node(), result("result-2", text(), true));
+    assert!(after_delivery.delivery_shown(&after_delivery.interactions[&InteractionId::from("result-2")]),
+        "the task waits on a delivery the user sees, never in review unseen");
 }
 
 #[test]
@@ -437,7 +439,7 @@ fn work_waiting_after_a_merge_reads_waiting_on_every_client_and_in_the_header() 
                     assert_eq!(found.len(), 1, "{client:?}/{lang:?}: {} appears once", task.id);
                 }
                 let block = active.items.iter().find_map(|item| match item {
-                    Item::Row(row) if row.id == "block:waiting" => Some(row), _ => None,
+                    Item::Row(row) if row.id == "block:queued" => Some(row), _ => None,
                 }).unwrap();
                 let mut found = Vec::new();
                 collect(block, TASK, &mut found);
@@ -486,7 +488,7 @@ fn a_confirmed_merge_retires_the_review_card_and_its_for_you_label_on_every_clie
                 if key == "tasks" {
                     let shown = serde_json::to_value(&view).unwrap();
                     let active = find_section(&shown, "active").unwrap();
-                    assert!(!active.to_string().contains("block:for-you"), "{active}");
+                    assert!(!active.to_string().contains("block:inbox"), "{active}");
                 }
             }
         }
@@ -606,7 +608,7 @@ fn replying_to_a_second_pr_keeps_both_replies_with_the_working_node() {
         let active = view.sections.iter().find(|section| section.id == "active").unwrap();
         let places: Vec<_> = active.items.iter().filter_map(|item| match item {
             alondra_views::Item::Row(row) => Some(row), _ => None,
-        }).flat_map(|block| std::iter::repeat(block.id.as_str()).take(count(block))).collect();
+        }).flat_map(|block| std::iter::repeat_n(block.id.as_str(), count(block))).collect();
         assert_eq!(places, ["block:working"], "{client:?}: the task belongs to exactly one working block");
         assert_eq!(active.count, Some(1));
     }
@@ -703,7 +705,7 @@ fn turn_ends(s: &mut DomainState) {
 fn register(s: &mut DomainState, repository: &str, number: u64, head: &str) {
     must(s, node(), Command::RegisterPr {
         task_id: TASK.into(), pr_id: hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
 }
 

@@ -1,3 +1,4 @@
+// implements: stage-handover/budget
 use crate::contexts::ContextsOf as _;
 use crate::node_reports::{Answer, Record as _, Report, Reported, short_label};
 use alondra_core::activity::Activity;
@@ -100,7 +101,10 @@ pub fn observe(session: &mut Reported, message: &Value, now: Millis) {
                 }).collect();
                 session.record(Report::Steps { steps }, now);
             }
-            "turn/completed" if params.pointer("/turn/id").and_then(Value::as_str) == readings.turn.as_deref() => {
+            "turn/completed" if readings.turn.is_some() && params.pointer("/turn/id").and_then(Value::as_str) == readings.turn.as_deref() => {
+                if params.pointer("/turn/status").and_then(Value::as_str) == Some("completed") && params.pointer("/turn/error").is_none_or(Value::is_null) {
+                    session.successful_turns = session.successful_turns.saturating_add(1);
+                }
                 let aborted = params.pointer("/turn/status").and_then(Value::as_str) == Some("interrupted");
                 session.record(Report::TurnComplete { answer: readings.answer.clone(), aborted }, now);
                 for (id, call) in &readings.calls {
@@ -152,13 +156,37 @@ pub fn feed(domain: &dyn alondra_engine_ports::Runtime, reports: &crate::node_re
     let before=reports.session(&agent.0).and_then(|session|session.codex);
     let now=alondra_core::now_millis();reports.apply_codex(&agent.0,message,now);
     let task=domain.read().state().tasks.values().find(|task|task.agent_id.as_ref()==Some(agent)).map(|task|task.id.clone());
-    if let (Some(task),Some(session))=(task,reports.session(&agent.0)){update_context(domain.contexts(),&task,before.as_ref(),&session,message,now);}
+    if let (Some(task),Some(session))=(task,reports.session(&agent.0)){
+        update_context(domain.contexts(),&task,before.as_ref(),&session,message,now);
+        if text(message,"method")==Some("thread/tokenUsage/updated"){crate::contexts::keep_window(domain,&task);}
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn child_results_and_failed_turns_cannot_reset_the_root_network_budget() {
+        let mut session = Reported::default();
+        observe(&mut session, &json!({"method":"alondra/threadReady","params":{"threadId":"root"}}), 1);
+        observe(&mut session, &json!({"method":"turn/completed","params":{"threadId":"root","turn":{"status":"completed"}}}), 1);
+        assert_eq!(session.successful_turns, 0, "a completion without an active turn is not a root success");
+        observe(&mut session, &json!({"method":"alondra/inputAccepted","params":{"threadId":"root","turnId":"one"}}), 1);
+        for (thread, status) in [("child", "completed"), ("root", "failed")] {
+            observe(&mut session, &json!({"method":"turn/completed","params":{"threadId":thread,"turn":{"id":"one","status":status}}}), 1);
+            assert_eq!(session.successful_turns, 0);
+        }
+        observe(&mut session, &json!({"method":"alondra/inputAccepted","params":{"threadId":"root","turnId":"two"}}), 1);
+        observe(&mut session, &json!({"method":"turn/completed","params":{"threadId":"root","turn":{"id":"two","status":"completed"}}}), 1);
+        assert_eq!(session.successful_turns, 1);
+        observe(&mut session, &json!({"method":"turn/completed","params":{"threadId":"root","turn":{"id":"two","status":"completed"}}}), 1);
+        assert_eq!(session.successful_turns, 1, "a duplicate completion cannot count twice");
+        observe(&mut session, &json!({"method":"alondra/inputAccepted","params":{"threadId":"root","turnId":"three"}}), 1);
+        observe(&mut session, &json!({"method":"turn/completed","params":{"threadId":"root","turn":{"id":"three","status":"completed","error":{"code":"offline"}}}}), 1);
+        assert_eq!(session.successful_turns, 1, "an errored result is not a verified success");
+    }
     fn send(session: &mut Reported, method: &str, params: Value, now: Millis) { observe(session, &json!({"method":method,"params":params}), now); }
     #[test]
     fn empty_native_final_replaces_deltas_and_foreign_threads_do_not_change_the_root_answer() {

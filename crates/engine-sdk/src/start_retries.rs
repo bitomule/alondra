@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! What keeps every open task in someone's hands once its start goes wrong, carried out: a task whose
 //! start failed is put in front of the user or started again, as the domain decides
 //! (`DomainState::react`). The failures themselves are recorded by `start_failures`.
@@ -26,9 +27,8 @@ pub async fn react(domain: &dyn Runtime, home: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Carries out the user's answer on the card of a node Alondra stopped sending back after its Claude
-/// API errors: "try again now" sends it back at once; any other end of the card (the task
-/// cancelled, the card gone) only forgets the streak.
+/// Forgets the streak of a node Alondra stopped sending back after its Claude API errors once its
+/// card ends.
 fn settle_api_failure_cards(domain: &dyn Runtime) -> Result<()> {
     let streaks = domain.store().lock_or_exit("the domain store").api_failures()?;
     let state = domain.state();
@@ -38,16 +38,6 @@ fn settle_api_failure_cards(domain: &dyn Runtime) -> Result<()> {
         let Some(card) = whole.interactions.get(id) else { continue };
         if state.open(card) {
             continue;
-        }
-        let retried = !card.withdrawn && matches!(&card.payload, InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == START_RETRY);
-        let live = state.node_phase(&agent).is_some_and(NodePhase::live) && alondra_engine_ports::admission::open_task_of(&state, &agent.0).is_some();
-        if retried && live {
-            let text = match serde_json::from_str::<StartProblem>(&card.body) {
-                Ok(StartProblem::ApiFailed { error, detail, .. }) => alondra_engine_ports::api::resume_text(&error, detail.as_deref()),
-                _ => alondra_engine_ports::api::resume_text("unknown", None),
-            };
-            log!("the user asked to try {} again after its Claude API errors", agent.0);
-            domain.engine().tell_session(&agent.0, &text, true);
         }
         domain.store().lock_or_exit("the domain store").set_api_failures(&agent, None)?;
     }

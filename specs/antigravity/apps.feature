@@ -10,7 +10,7 @@ Feature: The key of an Antigravity account from the Mac and iPhone apps
   once the Mac answers nothing on the device holds the key. Over the relay
   the key travels only inside the envelope sealed for the Mac.
 
-  @id:accounts-show-access-key-and-sign-in
+  @id:accounts-show-access-key-and-sign-in @unit
   Scenario: The accounts screen shows an account's access and whether it has a key, never the key
     Given the Antigravity accounts "default" (google, signed in), "studio" (api_key with a key), "fresh" (api_key without one), "lab" (cloud_project without one) and "work-g" (enterprise, agy too old)
     When the accounts screen is shown in English and in Spanish
@@ -22,13 +22,13 @@ Feature: The key of an Antigravity account from the Mac and iPhone apps
     And adding an Antigravity account offers "google", "enterprise" and "api_key"
     And the Spanish screen reads "Clave de API de Gemini", "Clave puesta", "Sin clave", "Cambiar clave", "Quitar clave", "Poner clave" and "Clave de Agent Platform"
 
-  @id:key-views-match-goldens
+  @id:key-views-match-goldens @unit
   Scenario: The key fields the apps receive are the committed ones
     Given the accounts "studio" (api_key with a key), "fresh" (api_key without one) and "lab" (cloud_project without one)
     When the accounts screen is rendered for the iPhone and the Mac, in English and in Spanish
     Then each equals its committed golden "accounts-antigravity-ios", "accounts-antigravity-ios-es", "accounts-antigravity-mac" and "accounts-antigravity-mac-es"
 
-  @id:route-saves-the-key-to-its-file-only
+  @id:route-saves-the-key-to-its-file-only @unit
   Scenario: The daemon's route keeps a key in its file and its own agy only
     Given a named "api_key" account "studio" added through the daemon
     When its key is sent from the relay and then from the Mac with the "account_credential" action
@@ -39,19 +39,19 @@ Feature: The key of an Antigravity account from the Mac and iPhone apps
     And only the account checks whose agy runs with "GEMINI_HOME" set to the account's folder get the key, as "GEMINI_API_KEY"
     And no other file of the test's folders holds the key
 
-  @id:route-removes-the-key
+  @id:route-removes-the-key @unit
   Scenario: Removing a key through the route deletes its file
     Given the named "api_key" account "studio" with a key
     When the "account_credential" action is sent with the option "clear"
     Then it is applied, the key file is gone and the account has no key
 
-  @id:route-refuses-a-key-for-the-default-account
+  @id:route-refuses-a-key-for-the-default-account @unit
   Scenario: The default account takes no key through the route
     Given the default Antigravity account
     When a key is sent for it with the "account_credential" action
     Then the action is rejected, the reply does not hold the key and no file of Alondra's holds it
 
-  @id:daemon-says-whether-a-key-is-set
+  @id:daemon-says-whether-a-key-is-set @unit
   Scenario: The apps show whether a key is set and never receive one
     Given the iPhone accounts screen with "studio", "fresh" and "lab"
     When the apps read the accounts
@@ -59,13 +59,13 @@ Feature: The key of an Antigravity account from the Mac and iPhone apps
     And their labels are "Gemini API key", "Gemini API key" and "Agent Platform key"
     And a Codex account has no key field
 
-  @id:field-starts-empty
+  @id:field-starts-empty @unit
   Scenario: The key field starts empty every time an account opens
     Given the account "studio" whose key is set
     When its settings open, a key is typed, the settings close and they open again
     Then the field is empty each time it opens and nothing was sent
 
-  @id:key-sent-once-and-forgotten
+  @id:key-sent-once-and-forgotten @unit
   Scenario: Saving sends the key once in the action and forgets it on the screen
     Given the account "fresh" with the key typed with white space around it
     When the user saves it and the Mac answers "Key saved"
@@ -73,53 +73,52 @@ Feature: The key of an Antigravity account from the Mac and iPhone apps
     And exactly one action went, "account_credential:fresh@…" with no option and the key, without its white space, as its text
     And nothing the screen keeps holds the key
 
-  @id:remove-sends-clear-without-a-key
+  @id:remove-sends-clear-without-a-key @unit
   Scenario: Removing a key sends the option "clear" and no key
     Given the account "studio" with something typed in its key field
     When the user removes its key and the Mac answers "Key removed"
     Then the action sent has the option "clear" and no text, the screen shows "Key removed" and the field is empty
 
-  @id:refused-key-shows-the-reason
+  @id:refused-key-shows-the-reason @unit
   Scenario: A refused key shows the daemon's reason and is not kept
     Given the account "fresh" with "not-a-key" typed
     When the user saves it and the Mac refuses it with "That is not a Gemini API key"
     Then the screen shows "That is not a Gemini API key" as a failure and the field is empty
 
-  @id:no-key-field-sends-nothing
+  @id:no-key-field-sends-nothing @unit
   Scenario: Nothing is sent from a screen without a key field
     Given the accounts screen with no account open
     When a key is typed and saved
     Then nothing is sent
 
-  @id:older-daemon-has-no-key-field
-  @boundary:data
+  @id:older-daemon-has-no-key-field @unit
   Scenario: An account from a daemon without key fields still reads
     Given an account of the wire with a "credential" and one without it
     When the apps decode them
     Then the first has the label "Gemini API key", "Key set" and set, and the second has no key field
 
-  @id:provider-reads-from-the-wire
+  @id:provider-reads-from-the-wire @unit
   Scenario: The apps read Antigravity as a provider of its own
     Given the providers "claude", "codex" and "antigravity" on the wire, and an Antigravity account "work" with a sign-in link
     When the apps decode them
     Then they are named "Claude", "Codex" and "Antigravity", an unknown provider is refused, and the account's link keeps the provider "antigravity"
     And the account's row is named "Antigravity" with the id "antigravity/work"
 
-  @id:outbox-keeps-the-key-encrypted
+  @id:outbox-keeps-the-key-encrypted @unit
   Scenario: A pending key is on the device only encrypted, and leaves with the answer
     Given a key sent as an "account_credential" action that the Mac has not answered yet
     When the device's pending answers are read from disk, then the Mac answers "Key saved" and the store opens again
     Then the pending answer still carries the key to send it again, and no byte of its files holds the key in clear
     And once answered nothing is left to send again and no file holds the key
 
-  @id:relay-sees-only-the-sealed-envelope
+  @id:relay-sees-only-the-sealed-envelope @unit
   Scenario: The relay carries the key only inside the envelope sealed for the Mac
     Given an "account_credential" action carrying a key, sealed from the device for the Mac
     When the envelope is encoded for the relay and opened by the Mac
     Then what the relay carries never holds the key
     And the Mac finds the key once, as the action's text
 
-  @id:printing-an-action-hides-its-text
+  @id:printing-an-action-hides-its-text @unit
   Scenario: Nothing that prints an action shows its text
     Given an action carrying a key as its text, a comment, a field and a content value
     When it is dumped, described or reflected
@@ -127,14 +126,18 @@ Feature: The key of an Antigravity account from the Mac and iPhone apps
     And its dump shows "redacted" and the action id
     And the action itself still carries the key to send it
 
-  @id:iphone-key-screens @judged:capture @evidence:apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravity*.png
+  @id:iphone-key-screens @look
   Scenario: The iPhone's key settings read well in both languages and appearances
+    Evidence: apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravity*.png
+    Criteria: each shows the key state, the secure field and its buttons, without text cut off or overlapping, and the Spanish one reads in Spanish
     Given the iPhone's settings of an account with a key, one without, and one whose key was just saved and checked, in English and in Spanish
     When their captures are looked at
     Then each shows the key state, the secure field and its buttons, without text cut off or overlapping, and the Spanish one reads in Spanish
 
-  @id:mac-key-screens @judged:capture @evidence:apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_*.png
+  @id:mac-key-screens @look
   Scenario: The Mac's key settings read well in both languages and appearances
+    Evidence: apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_*.png
+    Criteria: each shows the key state, the secure field and its buttons, without text cut off or overlapping, and the Spanish one reads in Spanish
     Given the Mac's settings of an account with a key, one without, and one whose key was just saved and checked, in English and in Spanish
     When their captures are looked at
     Then each shows the key state, the secure field and its buttons, without text cut off or overlapping, and the Spanish one reads in Spanish

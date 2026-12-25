@@ -1,9 +1,10 @@
+// implements: github-reads
 //! What GitHub says about each open pull request that the domain does not keep: its
 //! title, checks and whether it merges cleanly. Refreshed in the background and read from
 //! memory, so a client's poll never waits on `gh`.
 use crate::locks::Poisonable as _;
 use alondra_domain_model::{
-    Actor, Command, CommandEnvelope, DeliveryTarget, DomainError, DomainState, Instruction, InteractionPayload,
+    Actor, AgentId, Command, CommandEnvelope, DeliveryTarget, DomainError, DomainState, Instruction, InteractionPayload,
     PrState, PullRequest, PROTOCOL_VERSION,
 };
 use alondra_core::pr::Check;
@@ -434,10 +435,9 @@ impl super::Client {
             if *head != pr.head {
                 continue;
             }
-            if self.merge_state(pr, head, PRESENT_ATTEMPTS, PRESENT_PAUSE).await == Merge::Conflicts {
-                if let Some(updated) = self.bring_up_to_date(&state, task_id, pr).await {
-                    return Err(updated);
-                }
+            if self.merge_state(pr, head, PRESENT_ATTEMPTS, PRESENT_PAUSE).await == Merge::Conflicts
+                && !self.conflicts_only_in_derived_files(&state, &pr.task_id, pr).await
+            {
                 return Err(conflicts_refusal(&state, task_id, pr));
             }
             let missing = self.missing_images(pr).await;
@@ -455,52 +455,49 @@ impl super::Client {
         Ok(())
     }
 
-    /// A conflicting PR whose only files in conflict are derived is brought up to date with its
-    /// base in the task's own worktree, and the node is told the head to present again: `None` when
-    /// that cannot be done, and the conflict is the node's to resolve.
-    async fn bring_up_to_date(&self, state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> Option<DomainError> {
-        let refresher = self.domain.ports().branch_refresher()?;
-        let worktree = self.domain.ports().spec_worktrees()?.own(state, task_id)?;
+    /// Whether the only files `pr` conflicts with its base in are derived: it is then delivered as the
+    /// node pushed it, and the merge queue brings it up to date once the user accepts it. Nothing is
+    /// pushed and nothing in the worktree or on the remote changes.
+    pub(crate) async fn conflicts_only_in_derived_files(&self, state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> bool {
+        let Some(refresher) = self.domain.ports().branch_refresher() else { return false };
+        let Some(worktree) = self.domain.ports().spec_worktrees().and_then(|port| port.own(state, task_id)) else { return false };
         let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
-        let facts = self.pr_view().view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok())?;
-        let head_ref = facts.identity.map(|identity| identity.head_ref).filter(|head_ref| !head_ref.is_empty())?;
+        let Some(facts) = self.pr_view().view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok()) else { return false };
+        let Some(head_ref) = facts.identity.map(|identity| identity.head_ref).filter(|head_ref| !head_ref.is_empty()) else { return false };
         let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref, head: pr.head.clone(), method: state.branch_update, merged_below: vec![] };
-        let work = alondra_core::clock::spawn_blocking(move || match refresher.plan(&request) {
-            Planned::Ready(refresh) => refresher.publish(&request, &refresh).map(|()| refresh),
-            Planned::NotDerived { conflicted } => Err(format!("files that are not derived conflict: {}", conflicted.join(", "))),
-            Planned::Unavailable(reason) => Err(reason),
-            Planned::NotStacked => Err("the branch is not stacked".into()),
-        });
-        match alondra_core::clock::timeout(REFRESH_LIMIT, work).await {
-            Ok(Ok(Ok(refresh))) => {
-                log!("brought {} up to date with {} at {}, taking {} derived files from it", pr.id, pr.base, refresh.new_head, refresh.taken.len());
-                Some(alondra_domain_model::presentation_brought_up_to_date(&url, &pr.base, &refresh.new_head, &refresh.taken))
+        match alondra_core::clock::timeout(REFRESH_LIMIT, alondra_core::clock::spawn_blocking(move || refresher.plan(&request))).await {
+            Ok(Ok(Planned::Ready(_))) => true,
+            Ok(Ok(Planned::NotDerived { conflicted })) => {
+                log!("{} conflicts with {} in files that are not derived: {}", pr.id, pr.base, conflicted.join(", "));
+                false
             }
-            Ok(Ok(Err(reason))) => {
-                log!("did not bring {} up to date with {}: {reason}", pr.id, pr.base);
-                None
+            Ok(Ok(Planned::Unavailable(reason))) => {
+                log!("could not tell which files {} conflicts with {} in: {reason}", pr.id, pr.base);
+                false
+            }
+            Ok(Ok(Planned::UpToDate)) => {
+                log!("{} conflicts with {}, yet its branch already holds it", pr.id, pr.base);
+                false
+            }
+            Ok(Ok(Planned::NotStacked)) => {
+                log!("{} conflicts with {}, yet its branch is not stacked on what merged", pr.id, pr.base);
+                false
             }
             Ok(Err(_)) | Err(_) => {
-                log!("bringing {} up to date with {} did not finish", pr.id, pr.base);
-                None
+                log!("which files {} conflicts with {} in could not be read in time", pr.id, pr.base);
+                false
             }
         }
     }
 
-    /// A delivered pull request the user has not accepted that conflicts with its base only in derived
-    /// files is brought up to date, and one Alondra already updated is settled. The pull requests it
-    /// took in hand, or is waiting on GitHub for, are returned: their conflict is not the node's.
-    pub(crate) async fn bring_delivered_up_to_date(&self) -> std::collections::BTreeSet<alondra_domain_model::PrId> {
-        use alondra_engine_ports::branch_refresh::Outcome;
-        use alondra_engine_ports::github::PrMerger as _;
-        let mut taken = std::collections::BTreeSet::new();
-        let Some(updates) = self.domain.ports().delivered_updates() else { return taken };
+    /// The delivered pull requests the user has not accepted whose conflicts with their base are only
+    /// in derived files: their conflict is not the node's, and they stay as the node pushed them.
+    pub(crate) async fn derived_only_conflicts(&self) -> std::collections::BTreeSet<alondra_domain_model::PrId> {
+        let mut only_derived = std::collections::BTreeSet::new();
         let state = self.domain.state();
-        let github = self.pr_merger();
         for pr in state.pull_requests.values().filter(|pr| pr.state == PrState::Open) {
-            let live = state.live_refresh(&pr.id).is_some();
             let conflicting = self.details.get(&pr.id.0).is_some_and(|details| details.conflicts && details.matches_revision(&pr.head, &pr.base));
-            if !live && !conflicting {
+            if !conflicting {
                 continue;
             }
             let Some(presentation) = crate::views::actions::pr_presentation(&state, pr) else { continue };
@@ -508,26 +505,15 @@ impl super::Client {
             if acceptance.as_ref().is_some_and(|acceptance| acceptance.valid) || state.handed_back(presentation).is_some() || conflicts_sent(&state, pr) {
                 continue;
             }
-            let Ok(status) = github.status(pr).await else { continue };
-            match updates.bring_up_to_date(&*self.domain, pr, &status).await {
-                Ok(Outcome::Declined(reason)) => log!("{} is not brought up to date with {}: {reason}", pr.id, pr.base),
-                Ok(Outcome::Pending | Outcome::Current { .. }) => {
-                    taken.insert(pr.id.clone());
-                }
-                Ok(Outcome::Expired { head, what }) => {
-                    taken.insert(pr.id.clone());
-                    if let Err(error) = updates.hand_back_expired(&*self.domain, &pr.id, &head, &what) {
-                        log!("could not hand {} back to its node: {error:#}", pr.id);
-                    }
-                }
-                Err(error) => log!("could not bring {} up to date: {error:#}", pr.id),
+            if self.conflicts_only_in_derived_files(&state, &pr.task_id, pr).await {
+                only_derived.insert(pr.id.clone());
             }
         }
-        taken
+        only_derived
     }
 
     /// A node presenting a result is judged on every PR of its task, the ones it just opened too.
-    pub(crate) async fn catch_up_task(&self, command: &Command) -> Result<(), DomainError> {
+    pub(crate) async fn catch_up_task(&self, agent_id: &AgentId, command: &Command) -> Result<(), DomainError> {
         let Command::PresentResult { task_id, interaction_id, is_final, .. } = command else { return Ok(()) };
         if self.domain.state().interactions.contains_key(interaction_id) {
             return Ok(());
@@ -537,15 +523,36 @@ impl super::Client {
             .ok_or_else(|| DomainError::new("github_unreachable", "Alondra has no GitHub to confirm the task's pull requests"))?;
         if let Err(error) = self.api.pull_requests.catch_up_task(&*self.domain, &github, &source, task_id, *is_final).await {
             log!("could not read the PRs of {task_id} from GitHub: {error:#}");
-            if let Some(limit) = source.0.limited()
-                && let (Some(until), Some(left)) = (limit.resumes_utc(), limit.left())
-            {
-                return Err(DomainError::new("github_unreachable", format!("GitHub's rate limit holds Alondra's reads of pull requests until {until} \
-                    (in {} s), so the task's pull requests could not be confirmed and nothing was presented: present the result again after {until}", left.as_secs())));
+            if let Some(held) = self.held_back(agent_id, command) {
+                return Err(held);
             }
             return Err(DomainError::new("github_unreachable", "GitHub could not confirm the task's pull requests: present the result again when it answers"));
         }
+        if *is_final && self.domain.state().tasks.get(task_id).is_some_and(|task| !task.opened_prs.is_empty())
+            && let Some(held) = self.held_back(agent_id, command)
+        {
+            return Err(held);
+        }
         Ok(())
+    }
+
+    /// The refusal of the final result `command` of `agent_id` while GitHub's rate limit holds what it is
+    /// judged on: its task waits for GitHub, or the refusal says when to present it again. None when no
+    /// limit holds the reads of pull requests.
+    pub(crate) fn held_back(&self, agent_id: &AgentId, command: &Command) -> Option<DomainError> {
+        let Command::PresentResult { task_id, interaction_id, is_final: true, .. } = command else { return None };
+        let limit = self.pr_view().limited()?;
+        let (until, left) = (limit.resumes_utc()?, limit.left()?);
+        let next = match self.api.runtime.execute_system(&*self.domain,
+            Command::RecordGithubWait { task_id: task_id.clone(), agent_id: agent_id.clone(), delivery: interaction_id.clone() }) {
+            Ok(()) => "end your turn, and Alondra tells you when GitHub answers so you present the result again".to_owned(),
+            Err(error) => {
+                log!("{task_id} does not wait for GitHub: {error}");
+                format!("present the result again after {until}")
+            }
+        };
+        Some(DomainError::new("github_unreachable", format!("GitHub's rate limit holds Alondra's reads of pull requests until {until} \
+            (in {} s), so the task's pull requests could not be confirmed and nothing was presented: {next}", left.as_secs())))
     }
 
     /// A node presenting a head Alondra has not seen has usually just pushed it, before the
@@ -560,8 +567,25 @@ impl super::Client {
         let Some(task) = state.tasks.get(task) else { return heads };
         for pr in state.open_prs(task) {
             let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
-            let Some(facts) = view.view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok()) else { continue };
-            let (Some(tip), Ok(default_branch)) = (facts.base_head, merger.default_branch(pr).await) else { continue };
+            let answer = match view.view(&url).await {
+                Some(answer) => Some(answer),
+                None => view.view_over_rest(&url).await,
+            };
+            let Some(facts) = answer.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok()) else {
+                log!("GitHub did not report {}, so its base branch is not read", pr.id);
+                continue;
+            };
+            let Some(tip) = facts.base_head else {
+                log!("GitHub did not report the commit of the base branch of {}", pr.id);
+                continue;
+            };
+            let default_branch = match merger.default_branch(pr).await {
+                Ok(default_branch) => default_branch,
+                Err(error) => {
+                    log!("GitHub did not report the default branch of {}: {error}", pr.repository);
+                    continue;
+                }
+            };
             heads.insert(pr.id.clone(), alondra_engine_ports::spec_reading::GitHubBase { branch: facts.base, tip, default_branch });
         }
         heads
@@ -763,7 +787,7 @@ mod tests {
             launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), });
         run(&domain, Actor::Agent { agent_id: "agent".into() }, "pr", Command::RegisterPr { task_id: "task".into(),
             pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(), number: 7, head: "head1".into(),
-            base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+            base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
         present(&domain, "first", "head1");
         let details = PrDetails::default();
         details.record("pr", Details { conflicts: false, ..Default::default() });
@@ -804,7 +828,7 @@ mod tests {
             launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), });
         run(&domain, Actor::Agent { agent_id: "agent".into() }, "pr", Command::RegisterPr { task_id: "task".into(),
             pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(), number: 7, head: "head1".into(),
-            base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+            base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
         present(&domain, "first", "head1");
         run(&domain, Actor::System, "merge-failed", Command::SubmitFeedback {
             merge_failure: Some(alondra_domain_model::MergeFailure { number: 7, reason: "review required".into() }), attachments: vec![], presentation_id: "first".into(),
@@ -925,7 +949,7 @@ mod tests {
             apply(Actor::Agent { agent_id: agent.into() }, Command::RegisterPr {
                 task_id: task.into(), pr_id: format!("pr-{number}").into(), host: "github.com".into(),
                 repository: format!("fixture/repo-{number}"), number, head: "a".repeat(40),
-                base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+                base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
             });
         }
         state.validate().unwrap();
@@ -952,7 +976,7 @@ mod tests {
         });
         run(&*domain, Actor::Agent { agent_id: "agent".into() }, "pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr-1".into(), host: "github.com".into(), repository: "fixture/repo".into(),
-            number: 1, head: "a".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number: 1, head: "a".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         let pr = domain.state().unwrap().pull_requests[&"pr-1".into()].clone();
         let client = crate::client_routes::Client::open(domain, &home, Default::default());
@@ -1058,6 +1082,46 @@ mod tests {
         fn can_merge<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.can_merge(pr) }
     }
 
+    /// GraphQL held: only REST answers, as GitHub does while its GraphQL budget is spent.
+    struct RestOnly(serde_json::Value);
+    impl super::PrView for RestOnly {
+        fn view<'a>(&'a self, _url: &'a str) -> super::Viewed<'a> { Box::pin(async { None }) }
+        fn view_over_rest<'a>(&'a self, _url: &'a str) -> super::Viewed<'a> {
+            let view = self.0.clone();
+            Box::pin(async move { Some(view) })
+        }
+    }
+
+    /// A merger that knows only the repository's default branch.
+    struct DefaultsToMain;
+    impl alondra_engine_ports::github::PrMerger for DefaultsToMain {
+        fn default_branch<'a>(&'a self, _pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, String> { Box::pin(async { Ok("main".to_owned()) }) }
+        fn status<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, alondra_engine_ports::github::Status> { alondra_engine_doubles::github::Offline.status(pr) }
+        fn retarget<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, base: &'a str) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.retarget(pr, key, base) }
+        fn merge<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, head: &'a str, method: MergeMethod) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.merge(pr, key, head, method) }
+        fn merge_bypassing<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey, head: &'a str, method: MergeMethod) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.merge_bypassing(pr, key, head, method) }
+        fn in_queue<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.in_queue(pr) }
+        fn is_draft<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.is_draft(pr) }
+        fn ready<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, key: &'a alondra_domain_model::ProviderPrKey) -> alondra_engine_ports::github::Pending<'a, ()> { alondra_engine_doubles::github::Offline.ready(pr, key) }
+        fn required_checks<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, base: &'a str) -> alondra_engine_ports::github::Pending<'a, Vec<String>> { alondra_engine_doubles::github::Offline.required_checks(pr, base) }
+        fn bypassable_checks<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest, base: &'a str) -> alondra_engine_ports::github::Pending<'a, Vec<String>> { alondra_engine_doubles::github::Offline.bypassable_checks(pr, base) }
+        fn can_merge<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, bool> { alondra_engine_doubles::github::Offline.can_merge(pr) }
+        fn verdict<'a>(&'a self, pr: &'a alondra_domain_model::PullRequest) -> alondra_engine_ports::github::Pending<'a, alondra_domain_model::MergeVerdict> { alondra_engine_doubles::github::Offline.verdict(pr) }
+    }
+
+    #[tokio::test]
+    async fn the_base_of_a_delivered_pr_is_read_over_rest_while_graphql_is_held() {
+        let (_home, client, pr) = foreground_fixture();
+        let base = "b".repeat(40);
+        client.use_pr_view(std::sync::Arc::new(RestOnly(json!({
+            "state": "OPEN", "headRefOid": pr.head, "baseRefName": "main", "baseRefOid": base, "statusCheckRollup": [],
+        }))));
+        client.use_pr_merger(std::sync::Arc::new(DefaultsToMain));
+        let heads = client.base_heads(&pr.task_id).await;
+        let read = heads.get(&pr.id).expect("the base branch is read over REST");
+        assert_eq!((read.branch.as_str(), read.tip.as_str(), read.default_branch.as_str()), ("main", base.as_str(), "main"));
+    }
+
     #[tokio::test]
     async fn a_pr_of_another_repository_that_cannot_merge_refuses_the_presentation_naming_it() {
         use alondra_domain_model::{MergeBlocker, MergeVerdict};
@@ -1068,7 +1132,7 @@ mod tests {
             let (_home, client, pr) = foreground_fixture();
             run(&*client.domain, Actor::Agent { agent_id: "agent".into() }, "other-pr", Command::RegisterPr {
                 task_id: pr.task_id.clone(), pr_id: "pr-2".into(), host: "github.com".into(), repository: "other/repo".into(),
-                number: 20, head: "b".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+                number: 20, head: "b".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
             });
             client.use_pr_view(std::sync::Arc::new(CacheView::new(Some("MERGEABLE"))));
             client.use_pr_merger(std::sync::Arc::new(VerdictByRepository(vec![
@@ -1139,7 +1203,7 @@ mod tests {
         let task = state.tasks.get_mut(&pr.task_id).unwrap();
         task.stages.staged = true;
         for role in [alondra_domain_model::ExecutionRole::Implementer, alondra_domain_model::ExecutionRole::Validator] {
-            task.stages.runs.push(alondra_domain_model::TaskRun { generation: 3, agent: "agent".into(), role: Some(role), provider: Default::default(), account: None, model: None });
+            task.stages.runs.push(alondra_domain_model::TaskRun { generation: 3, agent: "agent".into(), role: Some(role), provider: Default::default(), account: None, model: None, reported: None });
         }
         let implementer = { let mut state = state.clone(); state.tasks.get_mut(&pr.task_id).unwrap().stages.runs.pop(); state };
         assert!(super::conflicts_refusal(&implementer, &pr.task_id, &pr).message.contains("rebase"), "an implementer resolves the conflicts itself");
@@ -1473,7 +1537,7 @@ mod tests {
         });
         run(&domain, Actor::Agent { agent_id: "agent".into() }, "pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "fixture/repo".into(),
-            number: 1, head: "new-head".into(), base: "release".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number: 1, head: "new-head".into(), base: "release".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         present(&domain, "presentation", "new-head");
         let details = PrDetails::default();
@@ -1508,7 +1572,7 @@ mod tests {
             run(&*domain, Actor::Agent { agent_id: agent.into() }, &format!("pr-{number}"), Command::RegisterPr {
                 task_id: task.into(), pr_id: format!("pr-{number}").into(), host: "github.com".into(),
                 repository: format!("fixture/repo-{number}"), number, head: "a".repeat(40),
-                base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+                base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
             });
         }
         let state = domain.state().unwrap();

@@ -1,3 +1,4 @@
+// implements: view-protocol
 use crate::{Action, Item, Label, Lang, Link, LocalLink, Row, Tone, View};
 use crate::text::t;
 
@@ -8,7 +9,7 @@ pub struct ClientCapabilities(u8);
 pub struct InvalidCapabilities;
 
 impl ClientCapabilities {
-    pub const SUPPORTED: [&'static str; 5] = ["account_presentation", "model_selection", "provider_accounts", "spec_fields", "spec_map"];
+    pub const SUPPORTED: [&'static str; 6] = ["account_presentation", "model_selection", "probata_map", "provider_accounts", "spec_fields", "spec_map"];
 
     pub fn parse(value: &str) -> Result<Self, InvalidCapabilities> {
         if value.len() > 256 { return Err(InvalidCapabilities); }
@@ -48,13 +49,15 @@ impl ClientCapabilities {
     }
 
     pub fn adapt_view(self, view: &mut View, lang: Lang) {
-        let draws_map = self.contains("spec_map");
+        let (draws_map, draws_probata) = (self.contains("spec_map"), self.contains("probata_map"));
         view.sections.retain_mut(|section| match section.only.take() {
             Some(crate::Only::SpecMap) => draws_map,
             Some(crate::Only::NoSpecMap) => !draws_map,
+            Some(crate::Only::ProbataMap) => draws_probata,
+            Some(crate::Only::NoProbataMap) => !draws_probata,
             None => true,
         });
-        if !draws_map {
+        if !view.sections.iter().any(|section| section.id == "spec_map") {
             view.tabs.clear();
             view.sections.iter_mut().for_each(|section| section.tab = None);
         }

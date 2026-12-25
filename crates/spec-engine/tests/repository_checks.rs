@@ -1,7 +1,7 @@
 use alondra_spec_engine::{Kind, Verdict};
 
 use crate::repository_check::failures;
-use crate::support::{OVERVIEW_PATH, Tree, billing, project, rich};
+use crate::support::{OVERVIEW_PATH, Tree, billing, project, rich, test_file};
 
 const SUITE_ENTRY: &str = "specs/ledger/billing/suites/unit.toml";
 
@@ -11,7 +11,7 @@ fn with_suite_passed(mut tree: Tree) -> Tree {
     tree
 }
 
-// spec: spec-engine.repository-check/missing-judgment-passes
+// spec: spec-engine/repository-check/missing-judgment-passes [unit]
 #[test]
 fn judgments_not_recorded_yet_do_not_fail_the_check() {
     let tree = with_suite_passed(rich());
@@ -22,7 +22,7 @@ fn judgments_not_recorded_yet_do_not_fail_the_check() {
     assert_eq!(failures(&tree, &[]), Vec::<String>::new());
 }
 
-// spec: spec-engine.repository-check/missing-judgment-passes
+// spec: spec-engine/repository-check/missing-judgment-passes [unit]
 #[test]
 fn judgments_recorded_at_an_older_fingerprint_do_not_fail_the_check() {
     let mut tree = with_suite_passed(rich());
@@ -42,7 +42,7 @@ fn judgments_recorded_at_an_older_fingerprint_do_not_fail_the_check() {
     assert_eq!(failures(&tree, &[]), Vec::<String>::new());
 }
 
-// spec: spec-engine.repository-check/stale-suite-fails
+// spec: spec-engine/repository-check/stale-suite-fails [unit]
 #[test]
 fn a_suite_without_a_pass_fails_the_check() {
     let found = failures(&billing(), &[]);
@@ -50,7 +50,7 @@ fn a_suite_without_a_pass_fails_the_check() {
     assert!(found.iter().any(|line| line == "missing suite billing/unit"), "{found:#?}");
 }
 
-// spec: spec-engine.repository-check/stale-suite-fails
+// spec: spec-engine/repository-check/stale-suite-fails [unit]
 #[test]
 fn a_suite_whose_pass_is_at_an_older_fingerprint_fails_the_check() {
     let mut tree = with_suite_passed(billing());
@@ -62,7 +62,7 @@ fn a_suite_whose_pass_is_at_an_older_fingerprint_fails_the_check() {
     assert!(found.iter().any(|line| line == "stale suite billing/unit"), "{found:#?}");
 }
 
-// spec: spec-engine.repository-check/unmet-judgment-fails
+// spec: spec-engine/repository-check/unmet-judgment-fails [unit]
 #[test]
 fn a_judgment_recorded_unmet_fails_the_check() {
     let mut tree = with_suite_passed(billing());
@@ -72,7 +72,7 @@ fn a_judgment_recorded_unmet_fails_the_check() {
     assert_eq!(failures(&tree, &[]), ["unmet adequate billing.refunds/full"]);
 }
 
-// spec: spec-engine.repository-check/unreadable-ledger-fails
+// spec: spec-engine/repository-check/unreadable-ledger-fails [unit]
 #[test]
 fn a_ledger_the_branch_cannot_read_fails_the_check() {
     let tree = with_suite_passed(billing()).with(SUITE_ENTRY, "inputs = [\n");
@@ -83,7 +83,7 @@ fn a_ledger_the_branch_cannot_read_fails_the_check() {
     assert!(found[0].starts_with(&format!("the specs do not load: invalid_ledger {SUITE_ENTRY}: ")), "{found:#?}");
 }
 
-// spec: spec-engine.repository-check/leftover-fails
+// spec: spec-engine/repository-check/leftover-fails [unit]
 #[test]
 fn a_ledger_file_of_nothing_fails_the_check() {
     let gone = "specs/ledger/billing/scenarios/billing.refunds/gone.toml";
@@ -92,7 +92,7 @@ fn a_ledger_file_of_nothing_fails_the_check() {
     assert_eq!(failures(&tree, &[]), [format!("a ledger file of nothing: {gone}")]);
 }
 
-// spec: spec-engine.repository-check/line-reference-fails
+// spec: spec-engine/repository-check/line-reference-fails [unit]
 #[test]
 fn a_document_that_cites_a_line_fails_the_check_even_for_a_component_left_out() {
     let mut tree = billing();
@@ -103,4 +103,27 @@ fn a_document_that_cites_a_line_fails_the_check_even_for_a_component_left_out() 
 
     assert_eq!(failures(&tree, &[]), cited);
     assert_eq!(failures(&tree, &["billing"]), cited);
+}
+
+// spec: spec-engine/repository-check/untested-scenario-fails [unit]
+#[test]
+fn a_scenario_no_test_declares_fails_the_check() {
+    let tree = with_suite_passed(billing().with("crates/billing/tests/full.rs", "#[test]\nfn refunds_in_full() {}\n"));
+
+    let failed = failures(&tree, &[]);
+
+    assert!(failed.len() == 1 && failed[0].contains("billing.refunds/full"), "{failed:?}");
+}
+
+// spec: spec-engine/repository-check/test-outside-its-suite-fails [unit]
+#[test]
+fn a_scenario_whose_test_no_suite_runs_fails_the_check() {
+    let mut tree = billing();
+    tree.remove("crates/billing/tests/full.rs");
+    tree.put("crates/billing/outside/full.rs", &test_file("billing.refunds/full", "refunds_in_full"));
+    let tree = with_suite_passed(tree);
+
+    let failed = failures(&tree, &[]);
+
+    assert!(failed.len() == 1 && failed[0].contains("billing.refunds/full"), "{failed:?}");
 }

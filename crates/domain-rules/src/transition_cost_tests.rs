@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A command reads the cards in proportion to how many there are, never once per task: the rules
 //! that ask every task whether a card holds it find its cards in one pass over the interactions,
 //! and those cards answer what scanning every interaction answers.
@@ -37,7 +38,7 @@ fn ended(ended: usize) -> DomainState {
     let template = s.tasks[&TaskId::from("task-4")].clone();
     for t in 0..ended {
         let id = TaskId::from(format!("ended-{t}").as_str());
-        s.tasks.insert(id.clone(), Task { id, state: TaskState::Done, agent_id: None, final_presentation: None, ..template.clone() });
+        s.tasks.insert(id.clone(), Task { id, state: TaskState::Done, agent_id: None, final_presentation: None, slot_since: None, ..template.clone() });
     }
     s
 }
@@ -147,12 +148,12 @@ fn task_cards_agree_with_the_scans(s: &DomainState) -> Result<(), TestCaseError>
     for agent in s.agents.keys() {
         prop_assert_eq!(nodes.current(agent).map(|t| &t.id), s.node_task(agent).map(|t| &t.id), "task of node {}", agent);
     }
-    let waiting: Vec<&TaskId> = s.tasks_waiting_for_turn().into_iter().map(|t| &t.id).collect();
-    let one_by_one: Vec<&TaskId> = s.tasks.values().filter(|t| !t.over()
-        && t.agent_id.as_ref().filter(|agent| Some(*agent) != s.orchestrator_session.as_ref()).is_some_and(|agent| s.through_sdk(agent)
-            && !s.task_facts(agent).closing && s.node_pause(agent).is_none_or(|pause| pause.released))
-        && s.lifecycle_of(&t.id).is_ok_and(|lifecycle| lifecycle.waits_for_slot())).map(|t| &t.id).collect();
-    prop_assert_eq!(waiting, one_by_one, "tasks waiting for a turn");
+    for t in s.tasks.values() {
+        use alondra_domain_model::slot::Demand;
+        let demand = s.slot_demand(t);
+        prop_assert!(!t.slot.waits() || demand == Demand::Turn, "{} waits for a turn asking {:?}", t.id, demand);
+        prop_assert!(demand != Demand::Turn || t.slot.waits(), "{} asks for a turn and waits for none", t.id);
+    }
     Ok(())
 }
 

@@ -3,10 +3,10 @@ Feature: The TUI's composer speaks the user's language
   Every label and value of the new request composer in the TUI is in the user's language, the same
   words the iPhone and the Mac show, and an empty field says so in the form that agrees with it.
 
-  @id:pr-handling
+  @id:pr-handling @unit
   Scenario Outline: The field for pull requests in the reader's language
     Given the new request composer in the TUI in <language>
-    And pull requests are set to <choice>
+    When pull requests are set to <choice>
     Then the composer has the field "PRs" with the value "<value>"
 
     Examples:
@@ -16,10 +16,10 @@ Feature: The TUI's composer speaks the user's language
       | English  | review each one  | Review each one   |
       | English  | auto-merge       | Auto-merge        |
 
-  @id:empty-field-agrees
+  @id:empty-field-agrees @unit
   Scenario Outline: An empty field says so in the form that agrees with it
     Given the new request composer in the TUI in <language>
-    And no project and no issue are chosen
+    When no project and no issue are chosen
     Then the field "<field>" has the value "<value>"
 
     Examples:

@@ -1,3 +1,4 @@
+// implements: github-reads
 //! GitHub through the Mac's `gh`: the adapter that implements the engine's `GitHub` port. Nothing
 //! of the engine depends on it; the root registers it, and a scenario registers a GitHub of its own.
 #[cfg(test)]
@@ -17,6 +18,9 @@ mod limit_tests;
 mod merges;
 pub mod prs;
 mod rest;
+mod signal;
+#[cfg(test)]
+mod signal_tests;
 pub mod verdict;
 
 pub use cli::GhCli;

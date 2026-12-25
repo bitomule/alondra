@@ -46,7 +46,7 @@ fn delivered(body: &str, scenarios: Vec<DeliveredScenario>, ignored: u32, outsid
         suites: vec![],
         outside,
         ignored,
-        sections: vec![],
+        sections: vec![], probata: None,
     });
     state
 }
@@ -104,7 +104,7 @@ fn with_plan(state: &mut DomainState) {
         evidence: vec![alondra_domain_model::Evidence { kind: alondra_domain_model::EvidenceKind::Scenario, value: "billing.refunds/s0".into(), detail: None }] }]);
 }
 
-// spec: delivery-card.order/summary-before-specs
+// spec: delivery-card/order/summary-before-specs [unit]
 #[test]
 fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_plan() {
     let body = "## Qué cambia para ti\n\nPuedes reembolsar una parte de un pedido.";
@@ -116,7 +116,7 @@ fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_pla
     let content = view.sections.iter().find(|section| section.id == "content").unwrap();
     assert!(matches!(&content.items[..], [Item::Markdown(markdown)] if markdown.text.contains("Qué cambia para ti")), "{content:?}");
 
-    let mut open = delivered(body, (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
+    let open = delivered(body, (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
     let mut with_pr = pr_fixture();
     for review in ["i-5", "i-6"] {
         with_pr.interactions.remove(&review.into());
@@ -136,7 +136,7 @@ fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_pla
     }
 }
 
-// spec: delivery-card.scenario-state/every-scenario-folded
+// spec: delivery-card/scenario-state/every-scenario-folded [unit]
 #[test]
 fn every_scenario_of_a_delivery_is_drawn_folded_with_its_title_and_its_state() {
     let scenarios = (0..26).map(|n| if n < 3 { not_validated(&format!("s{n}")) } else { validated(&format!("s{n}")) }).collect();
@@ -152,7 +152,7 @@ fn every_scenario_of_a_delivery_is_drawn_folded_with_its_title_and_its_state() {
     }
 }
 
-// spec: delivery-card.scenario-state/state-words
+// spec: delivery-card/scenario-state/state-words [unit]
 #[test]
 fn the_state_of_a_scenario_is_said_in_plain_words_in_each_language() {
     let capture_not_kept = DeliveredScenario {
@@ -164,7 +164,7 @@ fn the_state_of_a_scenario_is_said_in_plain_words_in_each_language() {
     let scenarios = vec![validated("test"), by_judgment("judged"), not_validated("stale"), validated("running"), capture_not_kept];
     let mut state = delivered("Summary", scenarios, 0, vec![]);
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(ValidationRound {
-        number: 1, head: HEAD.into(), implemented: HEAD.into(), scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false,
+        number: 1, head: HEAD.into(), implemented: HEAD.into(), scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false, returned: false,
         items: vec![RoundItem { subject: "billing.refunds/running".into(), kind: ValidationKind::Adequate, inputs: "x".into(), state: ValidationState::Running, reason: None }],
     });
 
@@ -179,7 +179,7 @@ fn the_state_of_a_scenario_is_said_in_plain_words_in_each_language() {
     }
 }
 
-// spec: delivery-card.scenario-state/not-validated-first
+// spec: delivery-card/scenario-state/not-validated-first [unit]
 #[test]
 fn what_is_not_validated_comes_first_then_what_rests_on_a_judgment() {
     let state = delivered("Summary", vec![validated("a"), not_validated("b"), by_judgment("c"), not_validated("d")], 0, vec![]);
@@ -190,7 +190,7 @@ fn what_is_not_validated_comes_first_then_what_rests_on_a_judgment() {
     assert_eq!(ids, ["b", "d", "c", "a"]);
 }
 
-// spec: delivery-card.ignored-files/ignored-total
+// spec: delivery-card/ignored-files/ignored-total [unit]
 #[test]
 fn the_specs_section_ends_with_one_grey_line_that_counts_the_files_the_specs_ignore() {
     for (count, lang, line) in [
@@ -207,7 +207,7 @@ fn the_specs_section_ends_with_one_grey_line_that_counts_the_files_the_specs_ign
     }
 }
 
-// spec: delivery-card.ignored-files/nothing-ignored
+// spec: delivery-card/ignored-files/nothing-ignored [unit]
 #[test]
 fn a_delivery_that_changed_no_ignored_file_holds_no_line_about_them() {
     for lang in [Lang::Es, Lang::En] {
@@ -218,7 +218,7 @@ fn a_delivery_that_changed_no_ignored_file_holds_no_line_about_them() {
     }
 }
 
-// spec: delivery-card.ignored-files/older-delivery-kept
+// spec: delivery-card/ignored-files/older-delivery-kept [unit]
 #[test]
 fn a_delivery_recorded_with_files_outside_the_components_shows_them_as_it_recorded_them() {
     let outside = (0..200).map(|n| format!("tools/file-{n:03}.py")).collect();
@@ -235,8 +235,6 @@ fn a_delivery_recorded_with_files_outside_the_components_shows_them_as_it_record
     assert!(!said.contains("ignorados por las specs"), "{said}");
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/delivery-card/boundary.toml");
-
 /// The Rust files the component owns, by their path in the repository.
 const RUST_OWNED: [(&str, &str); 5] = [
     ("crates/views/src/card.rs", include_str!("card.rs")),
@@ -246,30 +244,14 @@ const RUST_OWNED: [(&str, &str); 5] = [
     ("crates/cli-tui/src/tui/sheet.rs", include_str!("../../cli-tui/src/tui/sheet.rs")),
 ];
 
-/// The quoted strings of the list `key = [ ... ]` of the boundary, before its first suite.
-fn listed(key: &str) -> Vec<&'static str> {
-    let header = BOUNDARY.split("[[suite]]").next().unwrap();
-    let after = header.split_once(&format!("{key} = [")).unwrap_or_else(|| panic!("the boundary has no {key}")).1;
-    after.split_once(']').unwrap().0.split('"').skip(1).step_by(2).collect()
-}
-
-// spec: delivery-card.boundary/draws-from-state-only
+// spec: delivery-card/boundary/draws-from-state-only [unit]
 #[test]
 fn the_cards_rust_code_never_reaches_the_disk_the_network_a_program_or_a_thread() {
-    let owned: Vec<&str> = listed("owns").into_iter().filter(|path| path.ends_with(".rs")).collect();
-    let searched: Vec<&str> = RUST_OWNED.iter().map(|(path, _)| *path).collect();
-    assert_eq!(searched, owned, "every Rust file the component owns is searched");
     for (path, source) in RUST_OWNED {
         for reached in ["std::fs", "std::process", "std::net", "std::thread"] {
             assert!(!source.contains(reached), "{path} uses {reached}");
         }
     }
-}
-
-// spec: delivery-card.boundary/depends-only-on-task-flow
-#[test]
-fn the_only_component_the_card_depends_on_is_the_task_flow() {
-    assert_eq!(listed("depends_on"), ["task-flow"]);
 }
 
 const SUMMARY_ES: &str = "## Qué cambia para ti\n\nPuedes devolver una parte de un pedido y ver cuánto queda por devolver.";
@@ -326,8 +308,8 @@ fn captured_view(key: &str, spanish: bool, client: Client) -> View {
     }).unwrap()
 }
 
-// spec: delivery-card.order/summary-before-specs
-// spec: delivery-card.scenario-state/not-validated-first
+// spec: delivery-card/order/summary-before-specs [unit]
+// spec: delivery-card/scenario-state/not-validated-first [unit]
 #[test]
 fn the_delivery_card_the_captures_show_matches_its_golden() {
     macro_rules! golden {
@@ -369,7 +351,7 @@ fn everything_said(view: &View) -> String {
     serde_json::to_string(view).unwrap()
 }
 
-// spec: delivery-card.whole-card/own-summary-not-pr-description
+// spec: delivery-card/whole-card/own-summary-not-pr-description [unit]
 #[test]
 fn the_pull_request_description_stays_out_of_the_card() {
     let state = delivery_with_pull_request("## Qué cambia para ti\n\nPuedes reembolsar.");
@@ -380,7 +362,7 @@ fn the_pull_request_description_stays_out_of_the_card() {
     assert!(!said.contains("Texto largo del pull request"), "{said}");
 }
 
-// spec: delivery-card.whole-card/summary-never-cut
+// spec: delivery-card/whole-card/summary-never-cut [unit]
 #[test]
 fn a_summary_of_600_kib_arrives_whole_in_every_client_without_a_notice_of_cutting() {
     let summary = format!("## Qué cambia\n\n{}\nFIN-DEL-RESUMEN", "Un párrafo de la entrega.\n".repeat(25_000));
@@ -414,12 +396,12 @@ fn delivered_specs(specs: Vec<DeliveredSpec>) -> DomainState {
     let mut state = fixture();
     state.interactions.get_mut(&"i-3".into()).unwrap().body = "Summary".into();
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered.push(DeliveredValidation {
-        delivery: "i-3".into(), head: HEAD.into(), specs, suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+        delivery: "i-3".into(), head: HEAD.into(), specs, suites: vec![], outside: vec![], ignored: 0, sections: vec![], probata: None,
     });
     state
 }
 
-// spec: delivery-card.whole-card/spec-row-counts-only
+// spec: delivery-card/whole-card/spec-row-counts-only [unit]
 #[test]
 fn each_spec_of_a_delivery_is_one_row_with_its_counts_that_opens_the_spec() {
     let scenarios = vec![validated("a"), validated("b"), by_judgment("c"), not_validated("d"), not_validated("e")];
@@ -447,7 +429,7 @@ fn big_delivery() -> DomainState {
     delivered_specs(specs)
 }
 
-// spec: delivery-card.whole-card/six-hundred-scenarios
+// spec: delivery-card/whole-card/six-hundred-scenarios [unit]
 #[test]
 fn a_delivery_of_640_scenarios_still_fits_the_card_whole() {
     let state = big_delivery();
@@ -460,7 +442,7 @@ fn a_delivery_of_640_scenarios_still_fits_the_card_whole() {
     }
 }
 
-// spec: delivery-card.whole-card/spec-opens-on-demand
+// spec: delivery-card/whole-card/spec-opens-on-demand [unit]
 #[test]
 fn opening_a_spec_brings_all_its_scenarios_with_their_tests() {
     let state = big_delivery();
@@ -473,7 +455,7 @@ fn opening_a_spec_brings_all_its_scenarios_with_their_tests() {
     }
 }
 
-// spec: delivery-card.whole-card/spec-view-refuses-unknown
+// spec: delivery-card/whole-card/spec-view-refuses-unknown [unit]
 #[test]
 fn a_spec_the_delivery_does_not_show_and_a_card_that_is_no_final_delivery_are_not_found() {
     let state = delivered_specs(vec![spec_of("task-flow.stalls", vec![validated("a")])]);
@@ -484,4 +466,153 @@ fn a_spec_the_delivery_does_not_show_and_a_card_that_is_no_final_delivery_are_no
     assert!(matches!(ask(&state, "delivery_spec:i-3:other.spec"), Err(BuildError::NotFound)));
     assert!(matches!(ask(&state, "delivery_spec:i-1:task-flow.stalls"), Err(BuildError::NotFound)));
     assert!(ask(&state, "delivery_spec:i-3:task-flow.stalls").is_ok());
+}
+
+fn stacked_pr(state: &mut DomainState, id: &str, number: u64, branch: &str, base: &str) {
+    let mut pr = state.pull_requests[&"pr-1".into()].clone();
+    pr.id = id.into();
+    pr.number = number;
+    pr.head = format!("head{number}");
+    pr.base = base.into();
+    pr.branch = Some(branch.into());
+    pr.repository = "owner/lib".into();
+    pr.allowed_methods = vec![alondra_domain_model::MergeMethod::Squash];
+    state.pull_requests.insert(id.into(), pr);
+}
+
+/// Pull requests 2, 3 and 4 of "owner/lib" in one delivery, each on the branch of the one below.
+fn stack() -> (DomainState, LiveSnapshot) {
+    let mut state = pr_fixture();
+    for review in ["i-5", "i-6"] {
+        state.interactions.remove(&review.into());
+    }
+    stacked_pr(&mut state, "pr-1", 2, "stack-2", "main");
+    stacked_pr(&mut state, "pr-2", 3, "stack-3", "stack-2");
+    stacked_pr(&mut state, "pr-3", 4, "stack-4", "stack-3");
+    state.interactions.get_mut(&"i-3".into()).unwrap().payload = InteractionPayload::Delivery {
+        targets: ["pr-1", "pr-2", "pr-3"].map(|id| alondra_domain_model::DeliveryTarget::PullRequest { pr_id: id.into(), head: state.pull_requests[&id.into()].head.clone() }).to_vec(),
+        is_final: true, acceptance: None, feedback: vec![],
+    };
+    for id in ["pr-1", "pr-2", "pr-3"] {
+        let head = state.pull_requests[&id.into()].head.clone();
+        state.merge_verdicts.insert(id.into(), alondra_domain_model::ObservedVerdict { head, verdict: alondra_domain_model::MergeVerdict::mergeable() });
+    }
+    state.revision = state.interactions.values().map(|interaction| interaction.revision).max().unwrap_or_default();
+    let mut live = LiveSnapshot::default();
+    for (id, title) in [("pr-1", "Add the parser"), ("pr-2", "Use the parser"), ("pr-3", "Document the parser")] {
+        live.pull_requests.push(LivePullRequest { id: id.into(), title: Some(title.into()), fetched: true,
+            checks: vec![LiveCheck { name: "build".into(), state: CheckState::Pass }], ..Default::default() });
+    }
+    (state, live)
+}
+
+fn text_of(view: &View) -> String {
+    serde_json::to_string(view).unwrap()
+}
+
+// spec: delivery-card/stack-cards/depends-on-line [unit]
+#[test]
+fn the_card_of_a_stacked_pull_request_names_what_it_depends_on_and_its_place() {
+    let (state, live) = stack();
+    let spanish = text_of(&render(&state, &live, Client::Tui, Lang::Es, "card:pr-2", ""));
+    assert!(spanish.contains("Depende de #2 · Add the parser"), "{spanish}");
+    assert!(spanish.contains("2 de 3 en la pila"), "{spanish}");
+    let english = text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", ""));
+    assert!(english.contains("Depends on #2 · Add the parser"), "{english}");
+    assert!(english.contains("2 of 3 in the stack"), "{english}");
+}
+
+// spec: delivery-card/stack-cards/bottom-card-has-no-dependency [unit]
+#[test]
+fn the_card_at_the_bottom_of_a_stack_names_no_dependency() {
+    let (state, live) = stack();
+    let bottom = text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-1", ""));
+    assert!(bottom.contains("1 of 3 in the stack"), "{bottom}");
+    assert!(!bottom.contains("Depends on"), "{bottom}");
+}
+
+// spec: delivery-card/stack-cards/queued-line [unit]
+#[test]
+fn an_accepted_card_that_waits_for_the_one_below_says_so() {
+    let (mut state, live) = stack();
+    state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
+        id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-2".into(), presentation_id: "i-3".into(), head: "head3".into(),
+        method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), valid: true,
+        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false,
+    });
+    assert!(text_of(&render(&state, &live, Client::Tui, Lang::Es, "card:pr-2", "")).contains("En cola: se fusiona después de #2"));
+    assert!(text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("Queued: merges after #2"));
+    assert!(!text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-3", "")).contains("Queued: merges"), "only the accepted card waits in line");
+}
+
+// spec: delivery-card/stack-cards/no-checks-line [unit]
+#[test]
+fn a_pull_request_with_no_checks_says_github_checked_nothing() {
+    let (state, mut live) = stack();
+    live.pull_requests[0].checks.clear();
+    let spanish = text_of(&render(&state, &live, Client::Tui, Lang::Es, "card:pr-1", ""));
+    assert!(spanish.contains("Este repositorio no tiene CI: GitHub no comprobó nada"), "{spanish}");
+    let english = text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-1", ""));
+    assert!(english.contains("This repository has no CI: GitHub checked nothing"), "{english}");
+    assert!(!text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("no CI"), "a pull request with checks says nothing");
+}
+
+fn merge_labels(state: &DomainState, live: &LiveSnapshot, lang: Lang, pr: &str) -> Vec<(String, bool)> {
+    let view = serde_json::to_value(render(state, live, Client::Ios, lang, &format!("card:{pr}"), "")).unwrap();
+    let actions = view["sections"][0]["items"][0]["actions"].as_array().unwrap().clone();
+    actions.iter()
+        .filter(|action| action["id"].as_str().is_some_and(|id| id.starts_with("merge:")))
+        .map(|action| (action["label"].as_str().unwrap().to_owned(), action["enabled"].as_bool().unwrap()))
+        .collect()
+}
+
+// spec: delivery-card/stack-cards/merge-after-the-one-below [unit]
+#[test]
+fn the_merge_of_a_pull_request_above_an_open_one_is_pressable_and_says_it_merges_after() {
+    let (state, live) = stack();
+    assert_eq!(merge_labels(&state, &live, Lang::Es, "pr-2"), [("Hacer merge después de #2".to_owned(), true)]);
+    assert_eq!(merge_labels(&state, &live, Lang::En, "pr-2"), [("Merge after #2".to_owned(), true)]);
+    assert_eq!(merge_labels(&state, &live, Lang::En, "pr-3"), [("Merge after #3".to_owned(), true)]);
+    assert_eq!(merge_labels(&state, &live, Lang::En, "pr-1"), [("Squash and merge".to_owned(), true)]);
+    assert_eq!(merge_labels(&state, &live, Lang::Es, "pr-1"), [("Squash y merge".to_owned(), true)]);
+}
+
+// spec: delivery-card/stack-cards/queued-card-offers-no-second-merge [unit]
+#[test]
+fn once_accepted_the_card_that_waits_in_line_offers_no_second_merge() {
+    let (state, live) = captured_stack();
+    assert_eq!(merge_labels(&state, &live, Lang::En, "pr-2"), [] as [(String, bool); 0]);
+    assert!(text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("Queued: merges after #2"));
+}
+
+/// The stack the captures show: pull request 3 accepted and waiting for 2, which has no checks.
+fn captured_stack() -> (DomainState, LiveSnapshot) {
+    let (mut state, mut live) = stack();
+    state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
+        id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-2".into(), presentation_id: "i-3".into(), head: "head3".into(),
+        method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), valid: true,
+        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false,
+    });
+    live.pull_requests[0].checks.clear();
+    (state, live)
+}
+
+// spec: delivery-card/stack-cards/stack-cards-in-every-client [look]
+#[test]
+fn the_three_cards_of_a_stack_the_captures_show_match_their_goldens() {
+    macro_rules! golden {
+        ($name:literal) => {
+            ($name, include_str!(concat!("../../../fixtures/views/cards/", $name)))
+        };
+    }
+    let (state, live) = captured_stack();
+    for (client, files) in [
+        (Client::Ios, [golden!("card-stack-1-es.json"), golden!("card-stack-2-es.json"), golden!("card-stack-3-es.json")]),
+        (Client::Mac, [golden!("card-stack-1-es-mac.json"), golden!("card-stack-2-es-mac.json"), golden!("card-stack-3-es-mac.json")]),
+        (Client::Tui, [golden!("card-stack-1-es-tui.json"), golden!("card-stack-2-es-tui.json"), golden!("card-stack-3-es-tui.json")]),
+    ] {
+        for (pr, (filename, expected)) in ["pr-1", "pr-2", "pr-3"].into_iter().zip(files) {
+            assert_golden(filename, &render(&state, &live, client, Lang::Es, &format!("card:{pr}"), "2026-09-30T10:00:00Z"), expected);
+        }
+    }
 }

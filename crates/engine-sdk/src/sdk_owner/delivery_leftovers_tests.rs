@@ -40,7 +40,7 @@ fn node_leaving(slice: &Slice, commands: &str) -> AgentId {
     agent
 }
 
-// spec: task-close.delivery-leftovers/stopped-at-final-delivery
+// spec: task-close/delivery-leftovers/stopped-at-final-delivery [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_final_result_stops_every_command_its_node_left_running() {
@@ -57,7 +57,7 @@ async fn a_final_result_stops_every_command_its_node_left_running() {
     assert!(!crate::admission::working_tasks(&*slice.domain, &state).contains(&TaskId::from(TASK)), "the node takes no slot");
 }
 
-// spec: task-close.delivery-leftovers/nothing-to-stop
+// spec: task-close/delivery-leftovers/nothing-to-stop [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_final_result_with_nothing_running_records_nothing_stopped() {
@@ -74,7 +74,7 @@ async fn a_final_result_with_nothing_running_records_nothing_stopped() {
     assert!(journal(&slice).iter().any(|record| matches!(record, LifecycleRecord::Presented { .. })), "the final result stands");
 }
 
-// spec: task-close.delivery-leftovers/no-turn-after-final-delivery
+// spec: task-close/delivery-leftovers/no-turn-after-final-delivery [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[test]
 fn work_that_ends_after_the_final_result_wakes_no_node() {
@@ -97,7 +97,7 @@ fn work_that_ends_after_the_final_result_wakes_no_node() {
     driver.stop().unwrap();
 }
 
-// spec: task-close.delivery-leftovers/post-merge-work-keeps-running
+// spec: task-close/delivery-leftovers/post-merge-work-keeps-running [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn work_declared_for_after_the_merge_keeps_running_at_the_final_result() {
@@ -114,7 +114,7 @@ async fn work_declared_for_after_the_merge_keeps_running_at_the_final_result() {
     assert_eq!(stopped(&slice), vec![]);
 }
 
-// spec: task-close.delivery-leftovers/close-ends-every-process
+// spec: task-close/delivery-leftovers/close-ends-every-process [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn closing_the_session_ends_every_process_under_its_host() {
@@ -127,7 +127,7 @@ async fn closing_the_session_ends_every_process_under_its_host() {
     assert_eq!(stopped(&slice), vec![(StoppedAtRecord::Close, vec![SLEEP.to_owned()])]);
 }
 
-// spec: task-close.delivery-leftovers/sent-back-after-stop
+// spec: task-close/delivery-leftovers/sent-back-after-stop [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_whose_commands_were_stopped_works_again_when_its_result_is_sent_back() {

@@ -4,7 +4,7 @@ use crate::runtime::open;
 
 const CEILING: i64 = 64 * 1024 * 1024;
 
-// spec: daemon-memory.budget/realistic-home-at-rest
+// spec: daemon-memory/budget/realistic-home-at-rest [unit]
 #[test]
 fn the_realistic_home_fits_in_64_mb_at_rest() {
     let home = Home::realistic();
@@ -56,7 +56,7 @@ fn work_one_task(runtime: &alondra_engine_kernel::domain_runtime::DomainRuntime,
     });
     step(&node_actor, "pr", Command::RegisterPr {
         task_id: task.clone(), pr_id: pr.clone(), host: "github.com".into(), repository: "owner/repo".into(), number: 10_000 + n as u64, head: HEAD.into(),
-        base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     let reading: CommitReading = serde_json::from_value(serde_json::json!({
         "commit": HEAD, "specs": true, "base": BASE, "tip": BASE, "pr_base": "main", "default_branch": "main",
@@ -79,7 +79,7 @@ fn work_one_task(runtime: &alondra_engine_kernel::domain_runtime::DomainRuntime,
     step(&Actor::System, "end", Command::RecordNodeEnd { task_id: task, end: NodeEnd::Closed, agent_id: None });
 }
 
-// spec: daemon-memory.budget/seven-days-grow-little
+// spec: daemon-memory/budget/seven-days-grow-little [unit]
 #[test]
 fn seven_days_of_work_grow_memory_by_at_most_4_mb() {
     use crate::home::{DAY, NOW};

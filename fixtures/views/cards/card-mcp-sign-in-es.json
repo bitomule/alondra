@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:mcp-sign-in-t-18",
   "client": "ios",
-  "version": "v4199ddcfb07f80c8",
+  "version": "vc4c1ee51e09949fb",
   "cursor": "cursor-1",
   "title": "Inicia sesión en linear: esperan 2 tareas",
   "status": {
-    "version": "v408af64112426761",
+    "version": "v7729d300f2ec3223",
     "summary": "1 pregunta · 1 tarea trabajando",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 2
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],
@@ -72,10 +67,9 @@
           "type": "card",
           "id": "mcp-sign-in-t-18",
           "kind": "problem",
-          "need": "Resuelve el problema",
-          "title_is_separate": true,
+          "need": "Inicia sesión en linear: esperan 2 tareas",
           "why": "Claude no puede usar el servidor MCP linear hasta que inicies sesión. Conectar abre el inicio de sesión; al terminar, las tareas que esperan siguen solas. Esperan: «Task t» y «Task u».",
-          "meta": "Alondra",
+          "meta": "Task t",
           "link": {
             "kind": "view",
             "key": "card:mcp-sign-in-t-18"
@@ -87,6 +81,12 @@
           },
           "title": "Inicia sesión en linear: esperan 2 tareas",
           "subtitle": "Claude no puede usar el servidor MCP linear hasta que inicies sesión. Conectar abre el inicio de sesión; al terminar, las tareas que esperan siguen solas. Esperan: «Task t» y «Task u».",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -135,6 +135,7 @@
               "style": "primary",
               "role": "advance",
               "option_id": "go_on_without",
+              "description": "Las tareas que lo esperan siguen sin él",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -164,38 +165,6 @@
                 }
               },
               "resolves_card": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "content",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "markdown",
-          "text": "Seguir sin linear\n\nLas tareas que lo esperan siguen sin él",
-          "truncated": false,
-          "commentable": false
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Contexto",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Task t",
-              "link": {
-                "kind": "view",
-                "key": "task:t"
-              }
             }
           ]
         }

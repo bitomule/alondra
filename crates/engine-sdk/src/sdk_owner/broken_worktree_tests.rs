@@ -4,7 +4,7 @@ use super::*;
 use alondra_domain_model::{WorktreeEnd, WorktreeOrigin};
 use alondra_engine_doubles::worktrees::testing;
 
-// spec: task-close.broken-worktree/open-record-starts-anew
+// spec: task-close/broken-worktree/open-record-starts-anew [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_broken_folder_is_made_whole_and_the_task_goes_on_in_a_new_session_without_a_card() {
     let mut slice = Slice::new();
@@ -19,7 +19,7 @@ async fn a_broken_folder_is_made_whole_and_the_task_goes_on_in_a_new_session_wit
     assert_eq!(fresh_session(&slice), Some(FreshSessionCause::WorktreeRecreatedFromBranch));
 }
 
-// spec: task-close.broken-worktree/released-folder-full-disk-waits
+// spec: task-close/broken-worktree/released-folder-full-disk-waits [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_released_folder_that_cannot_come_back_for_want_of_disk_waits_for_room_without_a_card() {
     let mut slice = Slice::new();
@@ -45,7 +45,7 @@ async fn a_released_folder_that_cannot_come_back_for_want_of_disk_waits_for_room
     assert!(directory.join(".git").is_file(), "the folder is made once there is room");
 }
 
-// spec: task-close.broken-worktree/released-folder-made-again-by-a-program
+// spec: task-close/broken-worktree/released-folder-made-again-by-a-program [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_takeover_of_a_task_that_lost_its_host_makes_whole_its_released_folder_that_a_build_made_again() {
     let mut slice = Slice::new();
@@ -74,7 +74,7 @@ async fn the_takeover_of_a_task_that_lost_its_host_makes_whole_its_released_fold
 // its host closed, and its worktree was released. The merge made Alondra ask it to do that work, but
 // the released folder read as a deleted one: the closing task was given no host, the input waited for
 // ever and the task was neither queued nor working. A released folder comes back with the input.
-// spec: task-close.idle-worktree-release/released-folder-of-a-closing-task-comes-back
+// spec: task-close/idle-worktree-release/released-folder-of-a-closing-task-comes-back [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_input_for_a_closing_task_whose_folder_was_released_resumes_its_session() {
@@ -103,7 +103,7 @@ async fn an_input_for_a_closing_task_whose_folder_was_released_resumes_its_sessi
 // 17 December: the same task, after its merge, handed Alondra the beta script with run_command and
 // rested. The script ended well, but the message that says so was an input like any other and the
 // released folder of the closing task gave it no host: the task never heard its command had ended.
-// spec: task-close.idle-worktree-release/released-folder-of-a-closing-task-comes-back
+// spec: task-close/idle-worktree-release/released-folder-of-a-closing-task-comes-back [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_end_of_a_command_of_a_closing_task_whose_folder_was_released_resumes_its_session() {

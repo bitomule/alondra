@@ -9,6 +9,13 @@ every suite depends on. Each invocation keeps its own Bazel profile, and the tab
 the whole run, analysis, compiling (Rustc and Clippy), tests and the wait in the queue. The edit is
 put back exactly as it was, also when interrupted. The report holds no path and no name.
 
+`--warm` measures without emptying anything: a first pass fills what the configuration needs, then
+`--repeat` passes with no change and one after the edit. `--variant` adds a set of Bazel flags to the
+measured configuration, `--extra` any flag, `--target NAME=LABEL` and `--edit-file` measure another
+workspace (run from its root), `--rerun-tests` makes every invocation run its tests again through a new
+`--test_env` value without recompiling, and `--sample-memory` adds the peak of the Mac's used memory
+during each invocation.
+
 Run it outside Bazel, as a plain program: under the queue a `bazel run` would hold the slot for the
 whole round.
 """
@@ -20,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -44,7 +52,20 @@ MODES = {
     "fastbuild-opt1": ["-c", "fastbuild", RUSTC_FLAGS + "-Copt-level=1"],
     "opt-rust-level0": ["-c", "opt", RUSTC_FLAGS + "-Copt-level=0"],
 }
+# The configuration of the repository as it is, for `--variant` and `--warm` runs.
+CURRENT = "current"
+VARIANTS = {
+    "base": [],
+    "no-runfile-links": ["--nobuild_runfile_links"],
+    "no-check-files": ["--noexperimental_check_output_files", "--noexperimental_check_external_repository_files"],
+    "no-runfile-links-no-check-files": [
+        "--nobuild_runfile_links",
+        "--noexperimental_check_output_files",
+        "--noexperimental_check_external_repository_files",
+    ],
+}
 COLD = ["--//bazel/incremental=false", "--remote_cache="]
+RERUN_ENV = "MEASURE_ROUND_RUN"
 SUMMARY = re.compile(r"^bazelqueue: summary (\S+)", re.M)
 PROFILES = Path(".scratch") / "measure-round-profiles"
 
@@ -80,18 +101,58 @@ def profile_times(profile):
     }
 
 
+def used_memory_bytes(vm_stat_output):
+    """Active, wired and compressed memory in a `vm_stat` output, in bytes: what the Mac cannot hand out
+    without paging."""
+    size = int(re.search(r"page size of (\d+) bytes", vm_stat_output).group(1))
+    pages = {name: int(count) for name, count in re.findall(r"^\"?([A-Za-z ]+?)\"?:\s+(\d+)\.", vm_stat_output, re.M)}
+    used = pages["Pages active"] + pages["Pages wired down"] + pages["Pages occupied by compressor"]
+    return used * size
+
+
+class MemoryPeak:
+    """The highest used memory seen once a second while a `with` block runs."""
+
+    def __init__(self, read=lambda: subprocess.run(["vm_stat"], capture_output=True, text=True).stdout, interval=1.0):
+        self.read, self.interval = read, interval
+        self.start = self.peak = 0
+        self.stopped = threading.Event()
+
+    def sample(self):
+        value = used_memory_bytes(self.read())
+        self.peak = max(self.peak, value)
+        return value
+
+    def __enter__(self):
+        self.start = self.sample()
+        self.thread = threading.Thread(target=self.watch, daemon=True)
+        self.thread.start()
+        return self
+
+    def watch(self):
+        while not self.stopped.wait(self.interval):
+            self.sample()
+
+    def __exit__(self, *_):
+        self.stopped.set()
+        self.thread.join()
+        self.sample()
+
+
 def machine_state():
     status = subprocess.run(["bazelqueue", "status"], capture_output=True, text=True).stdout.splitlines()
     return {"load": round(os.getloadavg()[0], 1), "queue": [line for line in status[:2]]}
 
 
-def invoke(verb, flags, target, profile):
+def invoke(verb, flags, target, profile, sample_memory=False):
     started = time.monotonic()
     state = machine_state()
-    result = subprocess.run(
-        [BAZEL, verb, f"--profile={profile}", "--test_output=errors", *flags, "--", target],
-        capture_output=True, text=True,
-    )
+    command = [BAZEL, verb, f"--profile={profile}", "--test_output=errors", *flags, "--", target]
+    if sample_memory:
+        with MemoryPeak() as memory:
+            result = subprocess.run(command, capture_output=True, text=True)
+    else:
+        memory, result = None, subprocess.run(command, capture_output=True, text=True)
     output = result.stdout + result.stderr
     wall = time.monotonic() - started
     summary = SUMMARY.search(output)
@@ -100,40 +161,70 @@ def invoke(verb, flags, target, profile):
         recorded = json.loads(Path(summary.group(1)).read_text())
         queued, ran = recorded["queued_ms"] / 1000, recorded["ran_ms"] / 1000
     row = {"exit": result.returncode, "total": ran if ran is not None else wall, "queued": queued if queued is not None else 0.0, **state}
+    if memory:
+        row |= {"memory_start_gb": memory.start / 2**30, "memory_peak_gb": memory.peak / 2**30}
     if Path(profile).is_file():
         row |= profile_times(profile)
     return row, output
 
 
-def measure_mode(name, flags, edit, mark):
+def phases(warm, edit, repeat):
+    """The passes of one configuration, in order: cold, or a warm-up and `repeat` passes with no change;
+    then one after the edit."""
+    first = ["warm"] + [f"unchanged{n}" for n in range(1, repeat + 1)] if warm else ["cold"]
+    return first + (["edit"] if edit else [])
+
+
+class Runs:
+    """A new `--test_env` value per invocation, so its tests run again while nothing is recompiled."""
+
+    def __init__(self, enabled):
+        self.enabled, self.count = enabled, 0
+
+    def flags(self):
+        if not self.enabled:
+            return []
+        self.count += 1
+        return [f"--test_env={RERUN_ENV}={time.time_ns()}-{self.count}"]
+
+
+def measure_mode(name, flags, edit, mark, suites=None, edited_file=EDITED_FILE, warm=False, repeat=3,
+                 verb="test", runs=None, sample_memory=False):
+    suites = suites or SUITES
+    runs = runs or Runs(False)
     rows = {}
-    for phase in ["cold"] + (["edit"] if edit else []):
+    for phase in phases(warm, edit, repeat):
         if phase == "edit":
-            original = Path(EDITED_FILE).read_text()
-            Path(EDITED_FILE).write_text(edited(original, ".rs", time.time_ns() % 10**9))
+            original = Path(edited_file).read_text()
+            Path(edited_file).write_text(edited(original, Path(edited_file).suffix, time.time_ns() % 10**9))
         try:
-            for suite, target in SUITES.items():
+            for suite, target in suites.items():
                 profile = PROFILES / f"{name}-{phase}-{suite}.json.gz"
-                row, output = invoke("test", flags + COLD, target, profile)
+                invocation = flags + ([] if warm else COLD) + runs.flags()
+                row, output = invoke(verb, invocation, target, profile, sample_memory)
                 rows[(phase, suite)] = row
                 mark(name, phase, suite, row, output)
         finally:
             if phase == "edit":
-                Path(EDITED_FILE).write_text(original)
+                Path(edited_file).write_text(original)
     return rows
 
 
-def table(results):
-    header = "| mode | state | suite | total s | analysis s | compile s | tests s | queue wait s | exit |\n|---|---|---|---|---|---|---|---|---|"
-    lines = [header]
+def table(results, suites=None):
+    suites = suites or SUITES
+    memory = any("memory_peak_gb" in row for rows in results.values() for row in rows.values())
+    header = "| mode | state | suite | total s | analysis s | compile s | tests s | queue wait s |" + (" memory peak GB |" if memory else "") + " exit |"
+    lines = [header, "|" + "---|" * (header.count("|") - 1)]
     for mode, rows in results.items():
-        for phase in ["cold", "edit"]:
-            suites = [(suite, rows[(phase, suite)]) for suite in SUITES if (phase, suite) in rows]
-            for suite, row in suites:
-                lines.append(f"| {mode} | {phase} | {suite} | {row['total']:.0f} | {row.get('analysis', 0):.0f} | {row.get('compile', 0):.0f} | {row.get('tests', 0):.0f} | {row['queued']:.0f} | {row['exit']} |")
-            if suites:
-                total = sum(row["total"] for _, row in suites)
-                lines.append(f"| {mode} | {phase} | **round** | **{total:.0f}** | {sum(r.get('analysis', 0) for _, r in suites):.0f} | {sum(r.get('compile', 0) for _, r in suites):.0f} | {sum(r.get('tests', 0) for _, r in suites):.0f} | {sum(r['queued'] for _, r in suites):.0f} | |")
+        for phase in dict.fromkeys(phase for phase, _ in rows):
+            measured = [(suite, rows[(phase, suite)]) for suite in suites if (phase, suite) in rows]
+            for suite, row in measured:
+                peak = f" {row['memory_peak_gb']:.1f} |" if memory else ""
+                lines.append(f"| {mode} | {phase} | {suite} | {row['total']:.0f} | {row.get('analysis', 0):.0f} | {row.get('compile', 0):.0f} | {row.get('tests', 0):.0f} | {row['queued']:.0f} |{peak} {row['exit']} |")
+            if len(measured) > 1:
+                total = sum(row["total"] for _, row in measured)
+                peak = f" {max(row.get('memory_peak_gb', 0) for _, row in measured):.1f} |" if memory else ""
+                lines.append(f"| {mode} | {phase} | **round** | **{total:.0f}** | {sum(r.get('analysis', 0) for _, r in measured):.0f} | {sum(r.get('compile', 0) for _, r in measured):.0f} | {sum(r.get('tests', 0) for _, r in measured):.0f} | {sum(r['queued'] for _, r in measured):.0f} |{peak} |")
     return "\n".join(lines)
 
 
@@ -145,14 +236,41 @@ def machine_lines(results):
     return "\n".join(lines)
 
 
+def configurations(modes, variants, extra):
+    """Name and flags of each configuration to measure: every mode, or the repository's own one when only
+    variants are named, with each variant's flags and the extra flags."""
+    names = modes or ([CURRENT] if variants else list(MODES))
+    chosen = {}
+    for mode in names:
+        for variant in variants or [None]:
+            name = mode if variant is None else (variant if mode == CURRENT else f"{mode}+{variant}")
+            chosen[name] = MODES.get(mode, []) + (VARIANTS[variant] if variant else []) + list(extra)
+    return chosen
+
+
+def suite_map(targets):
+    return dict(target.split("=", 1) for target in targets) if targets else SUITES
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--mode", action="append", choices=list(MODES), help="a mode to measure; all of them by default")
+    parser.add_argument("--mode", action="append", choices=list(MODES) + [CURRENT], help="a mode to measure; all of them by default")
+    parser.add_argument("--variant", action="append", choices=list(VARIANTS), help="a set of flags to measure on top of each mode")
+    parser.add_argument("--extra", action="append", default=[], help="a flag every invocation gets")
+    parser.add_argument("--target", action="append", help="NAME=LABEL to measure instead of the round's suites")
+    parser.add_argument("--edit-file", default=EDITED_FILE, help="the file the edit pass changes")
+    parser.add_argument("--verb", default="test", choices=["test", "build"])
+    parser.add_argument("--warm", action="store_true", help="keep the outputs: a warm-up, then passes with no change")
+    parser.add_argument("--repeat", type=int, default=3, help="passes with no change in a warm run")
+    parser.add_argument("--rerun-tests", action="store_true", help="run the tests again in every invocation")
+    parser.add_argument("--sample-memory", action="store_true", help="the peak of the Mac's used memory per invocation")
     parser.add_argument("--out", help="write the table here as well as printing it")
-    parser.add_argument("--no-edit", action="store_true", help="skip the pass after editing domain-model")
+    parser.add_argument("--no-edit", action="store_true", help="skip the pass after the edit")
     args = parser.parse_args(argv)
     PROFILES.mkdir(parents=True, exist_ok=True)
     (PROFILES.parent / ".gitignore").write_text("*\n")
+    suites = suite_map(args.target)
+    runs = Runs(args.rerun_tests)
     results = {}
 
     def mark(mode, phase, suite, row, output):
@@ -160,10 +278,12 @@ def main(argv):
         if row["exit"] != 0:
             print(output[-1500:], file=sys.stderr)
 
-    for name in args.mode or list(MODES):
-        subprocess.run([BAZEL, "clean"], check=True, capture_output=True)
-        results[name] = measure_mode(name, MODES[name], not args.no_edit, mark)
-    report = table(results) + "\n" + machine_lines(results)
+    for name, flags in configurations(args.mode, args.variant, args.extra).items():
+        if not args.warm:
+            subprocess.run([BAZEL, "clean"], check=True, capture_output=True)
+        results[name] = measure_mode(name, flags, not args.no_edit, mark, suites, args.edit_file, args.warm,
+                                     args.repeat, args.verb, runs, args.sample_memory)
+    report = table(results, suites) + "\n" + machine_lines(results)
     print(report)
     if args.out:
         Path(args.out).write_text(report + "\n")

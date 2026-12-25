@@ -1,3 +1,5 @@
+// implements: task-screens
+use alondra_core::model_prices::Estimate;
 use super::{
     Confirm, Fact, Facts, Icon, Item, Markdown, RenderContext, StepState, Style, Tone, Trailing,
     action_id::Verb, common, text::{t, tf},
@@ -78,6 +80,64 @@ pub(super) fn cost(cents: u64, lang: super::Lang) -> String {
     tf!(lang, "${units}.{rest:02}", "{units},{rest:02} $", units = units, rest = rest)
 }
 
+fn cents_of(micros: i64) -> u64 {
+    (micros.max(0) as u64 + 5_000) / 10_000
+}
+
+fn compact(count: i64, lang: super::Lang) -> String {
+    let (tenths, unit) = match count {
+        n if n >= 999_950 => ((n + 50_000) / 100_000, "M"),
+        n if n >= 1_000 => ((n + 500) / 1_000 * 10, "K"),
+        n => return n.to_string(),
+    };
+    let number = if tenths % 10 == 0 { (tenths / 10).to_string() } else { format!("{}.{}", tenths / 10, tenths % 10) };
+    match lang {
+        super::Lang::En => format!("{number}{unit}"),
+        super::Lang::Es => format!("{} {unit}", number.replace('.', ",")),
+    }
+}
+
+/// The cost of a task: what its provider gave plus what Alondra estimated, saying how much of it
+/// is estimated and how many tokens have no price.
+pub(super) fn task_cost(given: Option<u64>, estimate: Option<&Estimate>, lang: super::Lang) -> Option<String> {
+    let estimated = estimate.and_then(|estimate| estimate.micros).map(cents_of);
+    let unpriced = estimate.map_or(0, |estimate| estimate.unpriced_tokens);
+    let total = (given.is_some() || estimated.is_some()).then(|| given.unwrap_or(0) + estimated.unwrap_or(0));
+    let Some(total) = total else {
+        return (unpriced > 0).then(|| {
+            let tokens = compact(unpriced, lang);
+            tf!(lang, "{tokens} tokens · no price", "{tokens} tokens · sin precio")
+        });
+    };
+    let mut said = cost(total, lang);
+    if let Some(estimated) = estimated {
+        said.push_str(" · ");
+        if given.is_none_or(|given| given == 0) {
+            said.push_str(t!(lang, "estimated", "estimado"));
+        } else {
+            let part = cost(estimated, lang);
+            said.push_str(&tf!(lang, "{part} estimated", "{part} estimados"));
+        }
+    }
+    if unpriced > 0 {
+        let tokens = compact(unpriced, lang);
+        said.push_str(" · ");
+        said.push_str(&tf!(lang, "{tokens} tokens with no price", "{tokens} tokens sin precio"));
+    }
+    Some(said)
+}
+
+/// The cost of one execution among the other facts of its line.
+pub(super) fn run_cost(given: Option<u64>, estimate: Option<&Estimate>, lang: super::Lang) -> Option<String> {
+    match estimate.and_then(|estimate| estimate.micros) {
+        Some(micros) => {
+            let total = cost(given.unwrap_or(0) + cents_of(micros), lang);
+            Some(tf!(lang, "{total} estimated", "{total} estimado"))
+        }
+        None => given.map(|cents| cost(cents, lang)).or_else(|| task_cost(None, estimate, lang)),
+    }
+}
+
 fn context_label(percent: u32, lang: super::Lang) -> super::Label {
     super::Label {
         text: tf!(lang, "Context {percent}%", "Contexto {percent}%", percent = percent),
@@ -86,6 +146,7 @@ fn context_label(percent: u32, lang: super::Lang) -> super::Label {
     }
 }
 
+#[cfg(test)]
 /// A live node says what runs now, alongside its own step; a stopped node quotes its last sentence.
 pub(super) fn doing(node: &super::LiveNode, working: bool, lang: super::Lang) -> Option<(String, Option<String>)> {
     if working {
@@ -111,8 +172,10 @@ pub(super) fn step(node: &super::LiveNode, lang: super::Lang) -> Option<String> 
     Some(tf!(lang, "Step {number} of {total} · {subject}", "Paso {number} de {total} · {subject}"))
 }
 
+#[cfg(test)]
 const SAID_LIMIT: usize = 60;
 
+#[cfg(test)]
 /// The first sentence of what a node said, when it is prose: not a tool, a path or code. Its Markdown
 /// headings are skipped and a list item or quote loses its mark.
 pub(super) fn said(message: &str) -> Option<String> {
@@ -134,6 +197,7 @@ pub(super) fn said(message: &str) -> Option<String> {
     Some(format!("{}…", cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head)))
 }
 
+#[cfg(test)]
 fn item_text(mut line: &str) -> &str {
     loop {
         let numbered = line.find(|c: char| !c.is_ascii_digit())
@@ -146,6 +210,7 @@ fn item_text(mut line: &str) -> &str {
     }
 }
 
+#[cfg(test)]
 const TOOLS: [&str; 12] = ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Read", "Grep", "Glob", "Agent", "Task", "WebSearch", "WebFetch"];
 
 fn ran_for(secs: u64) -> String {

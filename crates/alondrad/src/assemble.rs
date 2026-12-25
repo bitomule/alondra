@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The daemon is put together here from its edges: everything outside the process (GitHub, the
 //! push relay, the Mac, the SDK host's process, the network) comes in through [`Seams`], and
 //! everything inside is the production code. The daemon in production assembles with
@@ -24,6 +25,8 @@ pub struct GithubSeams {
     pub view: Arc<dyn PrView>,
     pub images: Arc<dyn GitHubImages>,
     pub reads: Arc<dyn alondra_engine_ports::github::Gh>,
+    /// How GitHub says a repository's pull requests changed, when it can.
+    pub changes: Option<Arc<dyn alondra_engine_ports::github_reads::ReadChanges>>,
 }
 
 impl GithubSeams {
@@ -33,7 +36,15 @@ impl GithubSeams {
         W: PrMerger + PrObserver + alondra_engine_ports::github::Gh + GitHubImages,
     {
         let github = GitHub::of(world.clone());
-        Self { merger: github.merger, observer: github.observer, view: Arc::new(client_routes::ViaGh(world)), images: github.images, reads: github.reads }
+        Self { merger: github.merger, observer: github.observer, view: Arc::new(client_routes::ViaGh(world)), images: github.images, reads: github.reads, changes: None }
+    }
+
+    /// [`GithubSeams::of`] for a GitHub that also says when a repository's pull requests changed.
+    pub fn following<W>(world: Arc<W>) -> Self
+    where
+        W: PrMerger + PrObserver + alondra_engine_ports::github::Gh + GitHubImages + alondra_engine_ports::github_reads::ReadChanges,
+    {
+        Self { changes: Some(world.clone()), ..Self::of(world) }
     }
 
     /// GitHub as the engine's port sees it.
@@ -44,7 +55,6 @@ impl GithubSeams {
     /// Gives the registry this GitHub, as the daemon does before it serves.
     pub fn wire(&self, registry: &alondra_engine_ports::Registry) {
         registry.provide(Arc::new(self.port()));
-        registry.provide::<dyn alondra_engine_ports::branch_refresh::DeliveredUpdates>(Arc::new(alondra_engine_github::branch_refresh_flow::Updates));
     }
 }
 
@@ -298,6 +308,10 @@ pub(crate) async fn assemble_with(
     let state_auth = auth.clone();
     let gauges = state.gauges();
     let client = state.client();
+    let client_models = client.models();
+    if let Err(error) = state.domain().fix_estimates() {
+        log!("cannot estimate the cost of ended tasks: {error:#}");
+    }
     let push = Arc::new(push::Push::open(&config.home)?);
     let addr = SocketAddr::new(config.listen, config.port);
     let listener = match &seams.listener {
@@ -384,13 +398,13 @@ pub(crate) async fn assemble_with(
     if real && accounts::config(&config.home).is_ok_and(|accounts| accounts.connected_providers().contains(&alondra_core::accounts::Provider::Claude)) {
         tasks.spawn(claude_check::run(alondra_system::plugins::node()));
     }
-    tasks.spawn(bg_handover::run(state_domain.clone()));
     tasks.spawn(account_move::run(state_domain.clone()));
     tasks.spawn(provider_transition::run(state_domain.clone()));
     tasks.spawn(obligation_watch::run(state_domain.clone()));
     tasks.spawn(alondra_daemon_engine::report_held_card::run(domain.clone(), config.home.clone(), seams.own_cli.clone(), config.fast_timing));
     let release = if config.fast_timing { &idle_release::Timing::SANDBOX } else { &idle_release::Timing::LIVE };
     tasks.spawn(idle_release::run(state_domain.clone(), release));
+    tasks.spawn(worktree_moves::run(state_domain.clone()));
     let closer = if config.fast_timing { task_closer::Timing::sandbox(config.close_free_nodes_after) } else { task_closer::Timing::new(config.close_free_nodes_after) };
     tasks.spawn(task_closer::run(state_domain.clone(), client.sessions(), closer));
     let merges_domain = domain.clone();
@@ -403,6 +417,9 @@ pub(crate) async fn assemble_with(
     tasks.spawn(domain_merges::run(merges_domain, Arc::new(seams.github.merger.clone()), merger));
     tasks.spawn(alondra_engine_github::open_pr_sweep::run(domain.clone(), config.home.clone(), seams.user_home.clone()));
     tasks.spawn(alondra_engine_github::github_calls::run(domain.clone(), alondra_engine_ports::github_limit::daemon_calls()));
+    if let Some(changes) = seams.github.changes.clone() {
+        tasks.spawn(alondra_engine_github::pr_snapshots::run(domain.clone(), changes, seams.github.observer.clone()));
+    }
     let github = tasks.spawn(domain_github::run(
         domain,
         Arc::new(seams.github.observer.clone()),
@@ -437,6 +454,7 @@ pub(crate) async fn assemble_with(
         .map(|service| tasks.spawn(async move { service.run().await }));
     if real {
         tasks.spawn(updates::updater(config).run());
+        tasks.spawn(client_models.run());
         tasks.spawn(reports::retry_pending(config.home.clone(), alondra_host::brew::own_cli(), config.fast_timing));
     }
     Ok(Assembled {

@@ -12,6 +12,7 @@ extern crate alondra_foundation;
 
 pub mod antigravity_account;
 pub mod branch_refresh;
+pub mod suite_runs;
 pub mod broken_worktree;
 pub mod claude_account;
 pub mod claude_trust;
@@ -23,13 +24,16 @@ pub mod ledger_driver;
 pub mod local_network;
 pub mod machine;
 pub mod plugins;
+mod probata_reading;
 pub mod rehearsal;
 #[cfg(target_os = "macos")]
 pub mod schedule_clock;
 pub mod secret_files;
 pub mod sign_in_returns;
 pub mod spec_worktree;
+pub mod volume_adoption;
 pub mod worktree;
+pub mod worktree_move;
 pub mod worktrees_root;
 
 use alondra_core::options::WorktreesRoot;
@@ -45,7 +49,7 @@ use alondra_engine_ports::processes::{Process, Processes};
 use alondra_engine_ports::sign_in_returns::SignInReturns;
 use alondra_engine_ports::disk::{Disk, Space};
 use alondra_engine_ports::machine::MachineProbe;
-use alondra_engine_ports::worktrees::{Git, Held, LaunchError, Listed, Protected, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees};
+use alondra_engine_ports::worktrees::{Git, Held, LaunchError, Listed, Protected, Relocated, Relocation, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -60,6 +64,7 @@ pub fn wire_with(registry: &Registry, claude_home: fn() -> PathBuf, rehearsal: b
     registry.provide::<dyn Worktrees>(Arc::new(GitWorktrees { claude_home }));
     registry.provide::<dyn alondra_engine_ports::spec_worktrees::SpecWorktrees>(Arc::new(spec_worktree::GitSpecWorktrees));
     registry.provide::<dyn alondra_engine_ports::branch_refresh::BranchRefresher>(Arc::new(branch_refresh::GitBranchRefresher));
+    registry.provide::<dyn alondra_engine_ports::suite_runs::SuiteRuns>(Arc::new(suite_runs::ProbataRuns));
     if rehearsal {
         registry.provide::<dyn Disk>(Arc::new(rehearsal::RoomyDisk));
         registry.provide::<dyn MachineProbe>(Arc::new(rehearsal::RoomyMac));
@@ -111,6 +116,20 @@ impl Processes for MacProcesses {
             unsafe { libc::kill(*pid as libc::pid_t, signal) };
         }
     }
+    fn footprints(&self, pids: &[u32]) -> std::collections::BTreeMap<u32, u64> {
+        pids.iter()
+            .filter_map(|pid| Some((*pid, alondra_process_group::process_footprint(i32::try_from(*pid).ok()?).ok().flatten()?)))
+            .collect()
+    }
+    fn busiest(&self, count: usize) -> Vec<String> {
+        static SYSTEM: std::sync::OnceLock<std::sync::Mutex<sysinfo::System>> = std::sync::OnceLock::new();
+        let mut system = alondra_foundation::locks::Poisonable::lock_or_recover(SYSTEM.get_or_init(Default::default), "the busiest programs");
+        system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing().with_cpu());
+        let mut busy: Vec<(f32, String)> = system.processes().values()
+            .map(|process| (process.cpu_usage(), process.name().to_string_lossy().into_owned())).collect();
+        busy.sort_by(|a, b| b.0.total_cmp(&a.0));
+        busy.into_iter().take(count).map(|(_, name)| name).collect()
+    }
 }
 
 pub struct MacAccounts;
@@ -152,7 +171,7 @@ impl Accounts for MacAccounts {
     fn shares_sessions(&self, home: &Path, user_home: &Path, default_profile: Option<&Path>, one: &AccountId, other: &AccountId) -> bool {
         claude_account::shares_sessions(home, user_home, default_profile, one, other)
     }
-    fn probe_codex(&self, command: std::process::Command, account: AccountKey, now: alondra_foundation::Millis, accept: Accept<'_>) -> Result<ProbeReport, String> {
+    fn probe_codex(&self, command: alondra_foundation::outside::Command, account: AccountKey, now: alondra_foundation::Millis, accept: Accept<'_>) -> Result<ProbeReport, String> {
         codex_account::probe_matching(command, account, now, accept)
     }
     fn retained_codex_thread(&self, executable: &Path, environment: &std::collections::BTreeMap<String, String>, thread: &str, directory: &Path) -> Result<bool, String> {
@@ -176,6 +195,9 @@ impl Accounts for MacAccounts {
     fn grant_trust(&self, repository: &Path, profiles: &[PathBuf]) -> Result<(), String> {
         claude_trust::grant(repository, profiles)
     }
+    fn carry_trust(&self, from: &Path, to: &Path, profiles: &[PathBuf]) -> Result<(), String> {
+        claude_trust::carry(from, to, profiles)
+    }
 }
 
 pub struct Disks;
@@ -189,6 +211,9 @@ impl Disk for Disks {
     }
     fn links(&self, folder: &Path) -> Vec<PathBuf> {
         disk::links(folder)
+    }
+    fn unmounted(&self, path: &Path) -> Option<PathBuf> {
+        disk::unmounted(path)
     }
 }
 
@@ -254,6 +279,9 @@ impl Worktrees for GitWorktrees {
     fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str, branch: Option<&'a str>) -> Git<'a, Result<alondra_engine_ports::worktrees::Recreated, LaunchError>> {
         Box::pin(launch_worktree::recreate(original, slug, branch))
     }
+    fn replace<'a>(&'a self, lost: &'a Path, slug: &'a str, branch: Option<&'a str>, root: Option<&'a alondra_core::options::WorktreesRoot>) -> Git<'a, Result<(PathBuf, alondra_engine_ports::worktrees::Recreated), LaunchError>> {
+        Box::pin(launch_worktree::replace(lost, slug, branch, root))
+    }
     fn is_broken(&self, dir: &Path) -> bool {
         broken_worktree::is_broken(dir)
     }
@@ -263,11 +291,17 @@ impl Worktrees for GitWorktrees {
     fn unlock<'a>(&'a self, dir: &'a Path) -> Git<'a, ()> {
         Box::pin(worktree::unlock(dir))
     }
+    fn locked_by_another(&self, dir: &Path) -> bool {
+        worktree::locked_by_another(dir)
+    }
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {
         Box::pin(worktree::remove_linked(top))
     }
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>> {
         Box::pin(launch_worktree::isolate_in(cwd, slug, known, pr_head, root))
+    }
+    fn isolate_subagent<'a>(&'a self, cwd: &'a Path, task: &'a str, name: &'a str, from_head: bool, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<PathBuf, LaunchError>> {
+        Box::pin(launch_worktree::isolate_subagent(cwd, task, name, from_head, root))
     }
     fn reopen<'a>(&'a self, cwd: &'a Path, slug: &'a str, original: &'a Path, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<(Workplace, bool), LaunchError>> {
         Box::pin(launch_worktree::reopen_in(cwd, slug, original, pr_head, root))
@@ -281,6 +315,15 @@ impl Worktrees for GitWorktrees {
     fn chosen(&self, workplace: &Workplace) -> Option<PathBuf> {
         launch_worktree::chosen(workplace).map(Path::to_path_buf)
     }
+    fn relocate<'a>(&'a self, from: &'a Path, relocation: &'a Relocation<'a>) -> Git<'a, Result<Relocated, String>> {
+        Box::pin(worktree_move::relocate(from, relocation))
+    }
+    fn finish_relocation<'a>(&'a self, from: &'a Path, to: &'a Path) -> Git<'a, Result<(), String>> {
+        Box::pin(worktree_move::finish(from, to))
+    }
+    fn relocated_place<'a>(&'a self, from: &'a Path, root: &'a WorktreesRoot, name: &'a str) -> Git<'a, Result<PathBuf, String>> {
+        Box::pin(worktree_move::place(from, root, name))
+    }
     fn stored(&self, worktree: &Path) -> Option<Repository> {
         worktrees_root::stored(worktree)
     }
@@ -289,6 +332,12 @@ impl Worktrees for GitWorktrees {
     }
     fn capture_root(&self, path: &Path) -> Result<WorktreesRoot, String> {
         worktrees_root::capture(path)
+    }
+    fn adopt_volume<'a>(&'a self, home: &'a Path) -> Git<'a, Result<Option<WorktreesRoot>, String>> {
+        Box::pin(async move {
+            let home = home.to_path_buf();
+            alondra_core::clock::spawn_blocking(move || volume_adoption::adopt_on_this_mac(&home)).await.map_err(|why| why.to_string())?
+        })
     }
     fn final_refusal<'a>(&'a self, state: &'a DomainState, session_id: &'a str, task: &'a TaskId, targets: &'a [DeliveryTarget], limit: Duration) -> Git<'a, Option<DomainError>> {
         Box::pin(async move { worktree::final_refusal(&(self.claude_home)(), state, session_id, task, targets, limit).await })
@@ -315,8 +364,8 @@ mod tests {
         CLAUDE_HOME.get().cloned().unwrap_or_default()
     }
 
-    // spec: antigravity.key-file/one-rule-for-daemon-and-host
-    // spec: antigravity.key-file/refused-file-reads-as-no-key
+    // spec: antigravity/key-file/one-rule-for-daemon-and-host [unit]
+    // spec: antigravity/key-file/refused-file-reads-as-no-key [unit]
     #[test]
     fn the_macs_accounts_keep_the_contract_the_doubles_keep() {
         let scratch = crate::test_support::Directory::new();
@@ -352,6 +401,7 @@ mod tests {
     #[test]
     fn the_macs_git_keeps_the_contract_the_doubles_keep() {
         alondra_engine_doubles::contract::worktrees(&GitWorktrees { claude_home: PathBuf::new }, &git_repository);
+        alondra_engine_doubles::contract::relocation(&GitWorktrees { claude_home: PathBuf::new }, &git_repository);
         alondra_engine_doubles::contract::final_checks(&GitWorktrees { claude_home: PathBuf::new }, &git_repository, &slow_status, &alondra_domain_rules::Rules);
         let git = |dir: &std::path::Path, args: &[&str]| std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
         alondra_engine_doubles::contract::saved_work(&GitWorktrees { claude_home: PathBuf::new }, &alondra_engine_doubles::contract::Saving {
@@ -367,14 +417,13 @@ mod tests {
         });
     }
 
-    /// Every `git status` in `dir` takes `delay`: git asks a file-system monitor hook that sleeps
-    /// before it answers.
+    /// Every `git status` in `dir` takes `delay`: git asks a file-system monitor command that sleeps
+    /// before it answers. The command is a shell line, not a script written for the test: a script
+    /// another thread's fork still holds open for writing cannot be executed ("Text file busy"), and
+    /// git then goes on without asking it.
     fn slow_status(dir: &std::path::Path, delay: std::time::Duration) {
-        use std::os::unix::fs::PermissionsExt as _;
-        let hook = dir.parent().unwrap().join(format!("{}-slow-fsmonitor", dir.file_name().unwrap().to_string_lossy()));
-        std::fs::write(&hook, format!("#!/bin/sh\nsleep {}\nexit 1\n", delay.as_secs_f64())).unwrap();
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let git = std::process::Command::new("git").arg("-C").arg(dir).args(["config", "core.fsmonitor", hook.to_str().unwrap()]).output().unwrap();
+        let command = format!("/usr/bin/python3 -c 'import time; time.sleep({})'; exit 1 #", delay.as_secs_f64());
+        let git = std::process::Command::new("git").arg("-C").arg(dir).args(["config", "core.fsmonitor", &command]).output().unwrap();
         assert!(git.status.success());
     }
 

@@ -14,8 +14,8 @@
             {
               "kind": "state",
               "label": "State",
-              "tone": "neutral",
-              "value": "Waiting · Alondra delivers your message to it · since 09:00"
+              "tone": "accent",
+              "value": "Working · Alondra delivers your message to it · since 09:00"
             },
             {
               "kind": "request",
@@ -125,7 +125,7 @@
             },
             {
               "label": "Model",
-              "value": "demo-model · auto"
+              "value": "Claude · demo-model · automatic effort"
             }
           ],
           "type": "facts"
@@ -276,6 +276,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -302,22 +303,17 @@
       {
         "id": "working",
         "label": "working",
-        "value": 0
+        "value": 1
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
+        "id": "queued",
+        "label": "queued",
         "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
-        "value": 1
       }
     ],
     "gauges": [
@@ -366,10 +362,10 @@
       "text": "idle",
       "tone": "neutral"
     },
-    "summary": "0 tasks working",
+    "summary": "1 task working",
     "summary_parts": [
       {
-        "count": 0,
+        "count": 1,
         "id": "working",
         "one": "{count} task working",
         "other": "{count} tasks working"

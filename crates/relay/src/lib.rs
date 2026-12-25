@@ -1,11 +1,14 @@
+// implements: relay
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
 
 mod activity;
 mod auth;
+mod budget;
 mod deadlines;
 pub mod jwt;
+mod off_worker;
 mod operator;
 mod pairing;
 mod push;
@@ -27,7 +30,7 @@ use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::{RwLock, Semaphore};
+use tokio::sync::{RwLock, RwLockWriteGuard, Semaphore};
 
 struct Server {
     auth: Auth,
@@ -36,6 +39,7 @@ struct Server {
     pairing: pairing::Mailbox,
     requests: Arc<Semaphore>,
     device_gate: Arc<RwLock<()>>,
+    budgets: budget::Budgets,
     epoch: String,
     /// Bearer the iroh relay presents to `/v1/iroh/access`; the route is absent without it.
     iroh_access_token: Option<String>,
@@ -95,7 +99,7 @@ async fn health() -> impl IntoResponse {
     (StatusCode::OK, Json(json!({"ok":true})))
 }
 async fn ready(State(server): State<Arc<Server>>) -> impl IntoResponse {
-    if server.auth.jwks_ready() && !server.auth.removals_pending() {
+    if server.auth.jwks_ready() && !server.auth.accounts_unverifiable() {
         (StatusCode::OK, Json(json!({"ready":true})))
     } else {
         (
@@ -316,7 +320,6 @@ async fn revoke_mac(
     method: Method,
     uri: Uri,
 ) -> ApiResult {
-    let _gate = server.device_gate.write().await;
     let who = server
         .auth
         .authenticate_mac(&headers, &method, &uri, &[], now_ms()).await
@@ -324,11 +327,15 @@ async fn revoke_mac(
     if who.device_id != id {
         return Err(unauthorized());
     }
+    let gate = exclusive(&server, &who).await?;
     server
         .auth
         .revoke_mac(&who)
         .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "mac_revocation_failed"))?;
-    activity::after_revocation(&server).await;
+    server.operator.reread.notify_one();
+    let changed = activity::prune_revoked(&server);
+    drop(gate);
+    activity::flush_changed(&server, changed).await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -369,6 +376,16 @@ fn error(status: StatusCode, code: &str) -> (StatusCode, Json<Value>) {
 fn unauthorized() -> (StatusCode, Json<Value>) {
     error(StatusCode::UNAUTHORIZED, "unauthorized")
 }
+fn account_limit_reached() -> (StatusCode, Json<Value>) {
+    error(StatusCode::TOO_MANY_REQUESTS, "account_limit_reached")
+}
+fn spend_change(server: &Server, owner: &str) -> Result<(), (StatusCode, Json<Value>)> {
+    if server.budgets.changes.take(owner, server.activity.now_ms()) {
+        Ok(())
+    } else {
+        Err(error(StatusCode::TOO_MANY_REQUESTS, "account_rate_limited"))
+    }
+}
 /// Apps and daemons from before iroh read a 404 as "this relay has no mailbox"; a 410 would
 /// read as an outcome they cannot know.
 async fn mailbox_removed() -> (StatusCode, Json<Value>) {
@@ -382,7 +399,6 @@ async fn enroll(
     uri: Uri,
     body: Bytes,
 ) -> ApiResult {
-    let _gate = server.device_gate.write().await;
     let mac = server
         .auth
         .authenticate_mac(&headers, &method, &uri, &body, now_ms()).await
@@ -392,7 +408,7 @@ async fn enroll(
     }
     let device: PhoneDevice = serde_json::from_slice(&body)
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_device"))?;
-    server.auth.require_active_owner(&mac.owner_sub).map_err(authentication_error)?;
+    let _gate = exclusive(&server, &mac).await?;
     server
         .auth
         .enroll(&mac, device)
@@ -407,17 +423,35 @@ async fn revoke(
     method: Method,
     uri: Uri,
 ) -> ApiResult {
-    let _gate = server.device_gate.write().await;
     let mac = server
         .auth
         .authenticate_mac(&headers, &method, &uri, &[], now_ms()).await
         .map_err(authentication_error)?;
+    let gate = exclusive(&server, &mac).await?;
     server
         .auth
         .revoke(&mac, &id)
-        .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "revocation_failed"))?;
-    activity::after_revocation(&server).await;
+        .map_err(|cause| match cause.downcast_ref() {
+            Some(auth::EnrollmentError::Limit) => account_limit_reached(),
+            _ => error(StatusCode::SERVICE_UNAVAILABLE, "revocation_failed"),
+        })?;
+    server.operator.reread.notify_one();
+    let changed = activity::prune_revoked(&server);
+    drop(gate);
+    activity::flush_changed(&server, changed).await;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// Signatures and tokens are checked before this, so only a request that passed them queues for
+/// the gate. They are not checked twice: a nonce is spent once. What may have changed while the
+/// request waited is looked at again.
+async fn exclusive<'a>(
+    server: &'a Server,
+    who: &auth::Identity,
+) -> Result<RwLockWriteGuard<'a, ()>, (StatusCode, Json<Value>)> {
+    let gate = server.device_gate.write().await;
+    server.auth.require_current(who).map_err(authentication_error)?;
+    Ok(gate)
 }
 
 /// The Mac or phone signs for itself; a phone also needs its account token.
@@ -459,10 +493,11 @@ async fn bind_iroh_node(
     if body.len() > 1024 {
         return Err(error(StatusCode::PAYLOAD_TOO_LARGE, "body_too_large"));
     }
-    let _gate = server.device_gate.write().await;
     let who = iroh_node_owner(&server, &headers, &method, &uri, &body).await?;
+    spend_change(&server, &who.owner_sub)?;
     let binding: IrohNodeBinding = serde_json::from_slice(&body)
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_registration"))?;
+    let _gate = exclusive(&server, &who).await?;
     server
         .auth
         .bind_iroh_node(&who, binding)
@@ -481,7 +516,6 @@ async fn bind_device_iroh_node(
     if body.len() > 1024 {
         return Err(error(StatusCode::PAYLOAD_TOO_LARGE, "body_too_large"));
     }
-    let _gate = server.device_gate.write().await;
     let mac = server
         .auth
         .authenticate_mac(&headers, &method, &uri, &body, now_ms())
@@ -491,8 +525,10 @@ async fn bind_device_iroh_node(
         .auth
         .require_active_owner(&mac.owner_sub)
         .map_err(authentication_error)?;
+    spend_change(&server, &mac.owner_sub)?;
     let binding: auth::DeviceIrohNodeBinding = serde_json::from_slice(&body)
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_registration"))?;
+    let _gate = exclusive(&server, &mac).await?;
     server
         .auth
         .bind_device_iroh_node(&mac, &id, binding)
@@ -510,8 +546,9 @@ async fn unbind_iroh_node(
     method: Method,
     uri: Uri,
 ) -> ApiResult {
-    let _gate = server.device_gate.write().await;
     let who = iroh_node_owner(&server, &headers, &method, &uri, &[]).await?;
+    spend_change(&server, &who.owner_sub)?;
+    let _gate = exclusive(&server, &who).await?;
     server
         .auth
         .unbind_iroh_node(&who)
@@ -578,6 +615,7 @@ async fn register_push(
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_registration"))?;
     push::validate_registration(&registration)
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_registration"))?;
+    spend_change(&server, &who.owner_sub)?;
     server
         .auth
         .register_push(&who.device_id, registration, Auth::bearer_push_session(&headers))
@@ -705,6 +743,9 @@ async fn send_push(
         ));
     }
     server.auth.require_active_owner(&mac.owner_sub).map_err(authentication_error)?;
+    if !server.budgets.pushes.take(&mac.owner_sub, server.activity.now_ms()) {
+        return Ok((StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, "1")], Json(json!({"error":"account_rate_limited"}))).into_response());
+    }
     if let Err(failure) = apns.send(&registration, e, &delivery).await {
         eprintln!(
             "alondra-relay: APNs delivery to device {} failed: {failure:#}",
@@ -756,6 +797,7 @@ async fn register_activity(
         .auth
         .paired_mac_for_phone(&who.device_id, &who.owner_sub)
         .map_err(authentication_error)?;
+    spend_change(&server, &who.owner_sub)?;
     let phone_id = server
         .activity
         .register(&who.owner_sub, &who.device_id, &mac_id, registration)
@@ -856,6 +898,7 @@ async fn report_activity(
         .auth
         .require_active_owner(&mac.owner_sub)
         .map_err(authentication_error)?;
+    spend_change(&server, &mac.owner_sub)?;
     match server.activity.record(&mac.device_id, request) {
         Ok(activity::Recorded::Stored { phone_id }) => activity::push(&server, &phone_id).await,
         Ok(activity::Recorded::Held) => {}
@@ -931,6 +974,7 @@ pub async fn run() -> anyhow::Result<()> {
         pairing: pairing::Mailbox::default(),
         requests: Arc::new(Semaphore::new(128)),
         device_gate: Arc::new(RwLock::new(())),
+        budgets: Default::default(),
         epoch,
         iroh_access_token,
         iroh_relay,
@@ -1106,6 +1150,7 @@ mod http_tests {
             pairing: pairing::Mailbox::default(),
             requests: Arc::new(Semaphore::new(128)),
             device_gate: Arc::new(RwLock::new(())),
+            budgets: Default::default(),
             epoch,
             iroh_relay: iroh_access_token.as_ref().map(|_| TEST_IROH_RELAY.to_owned()),
             iroh_access_token,
@@ -1127,6 +1172,65 @@ mod http_tests {
             .unwrap();
         });
         (url, server, join)
+    }
+
+    /// Returns once a writer is queued: from then on the gate takes no new reader.
+    async fn a_device_change_is_queued(server: &Server) {
+        while server.device_gate.try_read().is_ok() {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    // spec: relay/device-gate/unauthenticated-never-waits [unit]
+    #[tokio::test]
+    async fn a_request_that_does_not_authenticate_never_waits_for_the_device_gate() {
+        let key = SigningKey::from_slice(&[31u8; 32]).unwrap();
+        let other_key = SigningKey::from_slice(&[35u8; 32]).unwrap();
+        let (url, server, task) = test_server(&key).await;
+        let client = reqwest::Client::new();
+        let epoch = server.auth.server_epoch();
+        let _reading = server.device_gate.read().await;
+        let routes = [
+            (Method::DELETE, "/v1/macs/mac-1"),
+            (Method::POST, "/v1/devices"),
+            (Method::DELETE, "/v1/devices/phone-1"),
+            (Method::PUT, "/v1/devices/phone-1/iroh-node"),
+            (Method::PUT, "/v1/iroh-node"),
+            (Method::DELETE, "/v1/iroh-node"),
+        ];
+        for (nonce, (method, path)) in routes.into_iter().enumerate() {
+            let unsigned = client.request(method.clone(), format!("{url}{path}"));
+            let wrongly_signed = sign(&epoch, client.request(method.clone(), format!("{url}{path}")),
+                &other_key, "mac-1", method.as_str(), path, &[], nonce as u8 + 1);
+            for request in [unsigned, wrongly_signed] {
+                let response = tokio::time::timeout(Duration::from_secs(10), request.send())
+                    .await
+                    .unwrap_or_else(|_| panic!("{method} {path} waited for the gate"))
+                    .unwrap();
+                assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{method} {path}");
+            }
+        }
+        task.abort();
+    }
+
+    // spec: relay/device-gate/removed-while-waiting [unit]
+    #[tokio::test]
+    async fn a_mac_removed_while_its_request_waits_for_the_gate_changes_nothing() {
+        let key = SigningKey::from_slice(&[31u8; 32]).unwrap();
+        let (url, server, task) = test_server(&key).await;
+        let body = serde_json::to_vec(&PhoneDevice {
+            device_id: "phone-1".into(), owner_sub: "owner".into(), signing_key: key_bytes(&key),
+        }).unwrap();
+        let request = sign(&server.auth.server_epoch(), reqwest::Client::new().post(format!("{url}/v1/devices")),
+            &key, "mac-1", "POST", "/v1/devices", &body, 1).body(body);
+        let reading = server.device_gate.read().await;
+        let response = tokio::spawn(request.send());
+        a_device_change_is_queued(&server).await;
+        server.auth.revoke_mac(&auth::Identity { device_id: "mac-1".into(), owner_sub: "owner".into() }).unwrap();
+        drop(reading);
+        assert_eq!(response.await.unwrap().unwrap().status(), StatusCode::UNAUTHORIZED);
+        assert!(!server.auth.is_phone_registered("phone-1"));
+        task.abort();
     }
 
     #[tokio::test]
@@ -1244,6 +1348,108 @@ mod http_tests {
         let returned: pairing::ApprovalProof = response.json().await.unwrap();
         pairing::verify_proof(&returned).unwrap();
         task.abort();
+    }
+
+    // spec: relay/account-limits/devices-macs-and-ids [unit]
+    #[tokio::test]
+    async fn an_account_holds_a_bounded_number_of_devices_macs_and_ids() {
+        let key = SigningKey::from_slice(&[41u8; 32]).unwrap();
+        let (_url, server, relay) = test_server(&key).await;
+        let mac = auth::Identity { device_id: "mac-1".into(), owner_sub: "owner".into() };
+        let device = |id: String| PhoneDevice { device_id: id, owner_sub: "owner".into(), signing_key: key_bytes(&key) };
+        let limited = |result: anyhow::Result<()>| {
+            matches!(result.unwrap_err().downcast_ref(), Some(auth::EnrollmentError::Limit))
+        };
+        for n in 0..64 {
+            server.auth.enroll(&mac, device(format!("client-{n}"))).unwrap();
+        }
+        assert!(limited(server.auth.enroll(&mac, device("client-64".into()))));
+        server.auth.enroll(&mac, device("client-0".into())).unwrap();
+        server.auth.revoke(&mac, "client-0").unwrap();
+        server.auth.enroll(&mac, device("client-64".into())).unwrap();
+
+        // 65 IDs are on record; unknown ones fill the rest of the 1024.
+        for n in 65..1024 {
+            server.auth.revoke(&mac, &format!("client-{n}")).unwrap();
+        }
+        assert!(limited(server.auth.revoke(&mac, "client-unknown")));
+        server.auth.revoke(&mac, "client-1").unwrap();
+        assert!(limited(server.auth.enroll(&mac, device("client-new".into()))), "retired IDs still count");
+        let stored: Value = serde_json::from_slice(&std::fs::read(&server.auth.config.device_registry_path).unwrap()).unwrap();
+        assert_eq!(stored["retired_devices"]["owner"], 961);
+
+        let mac_for = |id: String, owner: &str| auth::MacDevice {
+            mac_id: id,
+            owner_sub: owner.into(),
+            signing_key: key_bytes(&key),
+            agreement_key: key_bytes(&key),
+        };
+        for n in 2..=16 {
+            server.auth.enroll_mac(mac_for(format!("mac-{n}"), "owner")).unwrap();
+        }
+        let refused = server.auth.enroll_mac(mac_for("mac-17".into(), "owner")).unwrap_err();
+        assert_eq!(enrollment_error(refused, "mac_enrollment_failed").0, StatusCode::TOO_MANY_REQUESTS);
+        server.auth.enroll_mac(mac_for("mac-other".into(), "someone-else")).unwrap();
+        server.auth.revoke_mac(&auth::Identity { device_id: "mac-2".into(), owner_sub: "owner".into() }).unwrap();
+        server.auth.enroll_mac(mac_for("mac-17".into(), "owner")).unwrap();
+        relay.abort();
+    }
+
+    // spec: relay/account-limits/writes-keep-serving [unit]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn a_state_write_and_those_waiting_for_it_leave_the_runtime_worker_free() {
+        let key = SigningKey::from_slice(&[42u8; 32]).unwrap();
+        let (_url, server, relay) = test_server(&key).await;
+        let enroll = |server: Arc<Server>, n: u8| {
+            let mac = auth::Identity { device_id: "mac-1".into(), owner_sub: "owner".into() };
+            let device = PhoneDevice { device_id: format!("client-{n}"), owner_sub: "owner".into(), signing_key: key_bytes(&key) };
+            tokio::spawn(async move { server.auth.enroll(&mac, device).unwrap() })
+        };
+        let register = |server: Arc<Server>, n: u8| {
+            let registration = serde_json::from_value(json!({
+                "phone_id": format!("phone-install-{n:016}"), "environment": "sandbox", "frequent_updates": true,
+            }))
+            .unwrap();
+            tokio::spawn(async move {
+                server.activity.register("owner", &format!("client-{n}"), "mac-1", registration).unwrap();
+            })
+        };
+        let assert_worker_free = |path: std::path::PathBuf, write: &dyn Fn(u8) -> tokio::task::JoinHandle<()>| {
+            let (started, release) = auth::hold_next_write(&path);
+            let first = write(1);
+            started.recv().unwrap();
+            let second = write(2);
+            let (ran, on_ran) = std::sync::mpsc::channel();
+            tokio::spawn(async move { ran.send(()) });
+            let ran = on_ran.recv_timeout(Duration::from_secs(20));
+            release.send(()).unwrap();
+            assert!(ran.is_ok(), "a write of {} held the only worker", path.display());
+            [first, second]
+        };
+        let registry = assert_worker_free(server.auth.config.device_registry_path.clone(), &|n| enroll(server.clone(), n));
+        for write in registry {
+            write.await.unwrap();
+        }
+        let activity = assert_worker_free(server.activity.path().to_owned(), &|n| register(server.clone(), n));
+        for write in activity {
+            write.await.unwrap();
+        }
+        relay.abort();
+    }
+
+    // spec: relay/account-limits/writes-keep-serving [unit]
+    #[tokio::test]
+    async fn registering_the_same_push_again_writes_nothing() {
+        let key = SigningKey::from_slice(&[43u8; 32]).unwrap();
+        let (_url, server, relay) = test_server(&key).await;
+        enroll_phones(&server, &["client-a"]);
+        server.auth.register_push("client-a", push_for(1), None).unwrap();
+        let written = server.auth.registry_write_count();
+        server.auth.register_push("client-a", push_for(1), None).unwrap();
+        assert_eq!(server.auth.registry_write_count(), written);
+        server.auth.register_push("client-a", push_for(2), None).unwrap();
+        assert_eq!(server.auth.registry_write_count(), written + 1);
+        relay.abort();
     }
 
     #[tokio::test]
@@ -2783,7 +2989,7 @@ mod http_tests {
         server.auth.enroll_mac(second).unwrap();
         let guarded: Value =
             serde_json::from_slice(&std::fs::read(&config.device_registry_path).unwrap()).unwrap();
-        assert_eq!(guarded["schema_version"], 2);
+        assert_eq!(guarded["schema_version"], 3);
         assert_eq!(guarded["phone_macs"]["phone-pilot"], "mac-1");
         assert!(
             config
@@ -2819,7 +3025,7 @@ mod http_tests {
         );
         let upgraded_disk: Value =
             serde_json::from_slice(&std::fs::read(&legacy.device_registry_path).unwrap()).unwrap();
-        assert_eq!(upgraded_disk["schema_version"], 2);
+        assert_eq!(upgraded_disk["schema_version"], 3);
         assert_eq!(upgraded_disk["phone_macs"]["phone-old"], "mac-1");
         assert!(
             legacy
@@ -2860,8 +3066,9 @@ mod http_tests {
         drop(url);
     }
 
+    // spec: relay/device-registry/write-that-replaced-nothing [unit]
     #[tokio::test]
-    async fn enrollment_storage_failure_is_503_rolls_back_and_retry_requires_reload() {
+    async fn a_registry_write_that_replaced_nothing_is_503_and_the_retry_succeeds_without_a_restart() {
         for mac_registration in [true,false] {
             let pilot_key=SigningKey::from_slice(&[81u8;32]).unwrap();
             let new_key=SigningKey::from_slice(&[82u8;32]).unwrap();
@@ -2891,26 +3098,74 @@ mod http_tests {
             }
             assert!(!server.auth.is_mac_registered("mac-storage-test"));
             assert!(!server.auth.is_phone_registered("client-storage-test"));
-            assert!(!server.auth.jwks_ready(),"persistence poison remains fail closed");
+            assert!(server.auth.jwks_ready(),"disk and memory agree, so the relay stays usable");
             assert_eq!(std::fs::read(&config.device_registry_path).unwrap(),registry_before);
             std::fs::remove_dir(&blocked).unwrap();
+            let response = sign(&server.auth.server_epoch(),client.post(format!("{url}{path}"))
+                .bearer_auth(jwt("owner",now_ms())).body(bytes.clone()),signing,device,"POST",path,&bytes,83)
+                .send().await.unwrap();
+            assert_eq!(response.status(),StatusCode::CREATED);
             let restarted=Auth::test(config,include_bytes!("../tests/fixtures/jwks.json")).unwrap();
             if mac_registration {
-                let entry=auth::MacDevice{mac_id:"mac-storage-test".into(),owner_sub:"owner".into(),
-                    signing_key:key_bytes(&new_key),agreement_key:key_bytes(&new_key)};
-                assert!(restarted.enroll_mac(entry.clone()).unwrap());
-                assert!(!restarted.enroll_mac(entry.clone()).unwrap());
-                let mut collision=entry;collision.signing_key=key_bytes(&pilot_key);
-                assert_eq!(enrollment_error(restarted.enroll_mac(collision).unwrap_err(),"mac_enrollment_failed").0,StatusCode::CONFLICT);
+                assert!(restarted.is_mac_registered("mac-storage-test"));
             } else {
-                let identity=auth::Identity{device_id:"mac-1".into(),owner_sub:"owner".into()};
-                let entry=PhoneDevice{device_id:"client-storage-test".into(),owner_sub:"owner".into(),signing_key:key_bytes(&new_key)};
-                restarted.enroll(&identity,entry.clone()).unwrap();
-                let mut collision=entry;collision.signing_key=key_bytes(&pilot_key);
-                assert_eq!(enrollment_error(restarted.enroll(&identity,collision).unwrap_err(),"device_enrollment_failed").0,StatusCode::CONFLICT);
+                assert!(restarted.is_phone_registered("client-storage-test"));
             }
             handle.abort();
         }
+    }
+
+    // spec: relay/device-registry/previous-schema-kept [unit]
+    #[tokio::test]
+    async fn a_registry_from_the_previous_schema_keeps_its_closed_accounts_and_removals() {
+        let key = SigningKey::from_slice(&[75u8; 32]).unwrap();
+        let (_url, server, handle) = test_server(&key).await;
+        let config = server.auth.config.clone();
+        let guard = config.device_registry_path.with_extension("schema-v2");
+        server.auth.apply_removals(&[(1, auth::Removal::Owner { owner: "closed".into() })]).unwrap();
+        let mut previous: Value = serde_json::from_slice(&std::fs::read(&config.device_registry_path).unwrap()).unwrap();
+        previous["schema_version"] = json!(2);
+        previous.as_object_mut().unwrap().remove("generation");
+        let jwks = include_bytes!("../tests/fixtures/jwks.json");
+        // The second guard is what a stop between writing it and the registry leaves.
+        for stored_guard in ["alondra-relay-device-registry-v2\n", "alondra-relay-device-registry-v3\n"] {
+            std::fs::write(&config.device_registry_path, serde_json::to_vec(&previous).unwrap()).unwrap();
+            std::fs::write(&guard, stored_guard).unwrap();
+            let upgraded = Auth::test(config.clone(), jwks).unwrap();
+            assert!(upgraded.require_active_owner("closed").is_err());
+            assert_eq!(upgraded.removals_seq(), 1);
+            assert_eq!(std::fs::read(&guard).unwrap(), b"alondra-relay-device-registry-v3\n",
+                "an earlier relay accepts only its own guard");
+            let stored: Value = serde_json::from_slice(&std::fs::read(&config.device_registry_path).unwrap()).unwrap();
+            assert_eq!(stored["schema_version"], 3);
+        }
+        handle.abort();
+    }
+
+    // spec: relay/device-registry/one-relay-per-registry [unit]
+    #[tokio::test]
+    async fn only_one_relay_serves_a_registry_at_a_time() {
+        let keys = Router::new().route("/jwks", get(|| async { include_str!("../tests/fixtures/jwks.json") }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let jwks_url = format!("http://{}/jwks", listener.local_addr().unwrap());
+        let serving = tokio::spawn(async move { axum::serve(listener, keys).await.unwrap() });
+        let directory = crate::test_support::Directory::new();
+        let config = Config {
+            listen: "127.0.0.1:0".into(),
+            issuer: "https://id.example/realms/alondra".into(),
+            audience: "alondra-relay".into(),
+            jwks_url,
+            allow_internal_http_jwks: true,
+            bootstrap_mac: None,
+            device_registry_path: directory.join("registry.json"),
+            apns: None,
+        };
+        let first = Auth::open(config.clone()).await.unwrap();
+        let refused = Auth::open(config.clone()).await.err().expect("the registry is taken");
+        assert_eq!(refused.to_string(), "another relay is using this device registry");
+        drop(first);
+        assert!(Auth::open(config).await.is_ok(), "the lock goes with its relay");
+        serving.abort();
     }
 
     #[tokio::test]
@@ -3526,6 +3781,7 @@ fn enrollment_error(cause:anyhow::Error, conflict_code:&str)->(StatusCode,Json<V
     match cause.downcast_ref::<auth::EnrollmentError>() {
         Some(auth::EnrollmentError::Conflict)=>error(StatusCode::CONFLICT,conflict_code),
         Some(auth::EnrollmentError::InvalidRegistration)=>error(StatusCode::BAD_REQUEST,"invalid_registration"),
+        Some(auth::EnrollmentError::Limit)=>account_limit_reached(),
         None=>error(StatusCode::SERVICE_UNAVAILABLE,"registry_unavailable"),
     }
 }

@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import Foundation
 
@@ -54,8 +55,8 @@ public protocol IrohDialer: Sendable {
     /// The endpoint's public key, 32 raw bytes.
     var endpointID: Data { get }
     func dial(_ mac: IrohMacAddress) async throws -> any IrohLink
-    /// The device moved to another network: start over with fresh sockets and a fresh relay
-    /// connection, so iroh looks for paths on the network the device is on now.
-    func networkMoved() async
+    /// Starts over at once with fresh sockets and a fresh relay connection under the same key. The
+    /// old ones close, which is the only way to end a dial: iroh's bindings cannot cancel one.
+    func renew()
     func shutdown() async
 }

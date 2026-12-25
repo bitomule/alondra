@@ -1,3 +1,4 @@
+# implements: daemon-memory
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
 load("//bazel/rules:opt_test.bzl", "opt_test_of")
@@ -30,7 +31,6 @@ opt_test_of(
     srcs = SRCS,
     crate_name = "alondra_memory_budget",
     crate_root = "src/lib.rs",
-    compile_data = ["//:specs/daemon-memory/boundary.toml"],
     edition = "2024",
     version = VERSION,
     deps = DEPS,
@@ -46,7 +46,6 @@ opt_test_of(
     srcs = SRCS,
     crate_name = "alondra_memory_budget",
     crate_root = "src/lib.rs",
-    compile_data = ["//:specs/daemon-memory/boundary.toml"],
     edition = "2024",
     version = VERSION,
     deps = DEPS,

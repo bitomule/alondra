@@ -25,8 +25,7 @@ fn ok(s: &mut DomainState, a: Actor, c: Command) -> CommandOutcome {
     exec(s, a, c).unwrap()
 }
 fn state() -> DomainState {
-    let mut s = DomainState::new("epoch");
-    s
+    DomainState::new("epoch")
 }
 fn asked(s: &mut DomainState, actor: Actor, id: &str, maintenance: bool) {
     ok(s, actor, Command::CreateRequest { request_id: id.into(), body: "Several Claude accounts".into(), auto_merge: false, maintenance, message: false });
@@ -161,8 +160,8 @@ fn a_request_whose_tasks_are_done_tells_the_user_it_is_done() {
     let out = close(&mut s, "r", Some("Both accounts work and the switch is in Settings."), None);
     let card = the_card(&s, "r");
     assert_eq!(card.id.0, DoneCard::id("r"));
-    assert_eq!((card.author.clone(), card.card.effective_title()), (Author::System, "Done"));
-    assert_eq!(card.card.why, "Task design: The design\nTask build: The design");
+    assert_eq!((card.author.clone(), card.card.effective_title()), (Author::System, "The 2 tasks of your request are done"));
+    assert_eq!(card.card.why, "The changes are merged: PR #1290.");
     let body = DoneCard::from_body(&card.body).unwrap();
     assert_eq!(body.tasks.iter().map(|t| (t.id.as_str(), t.cancelled, t.pr)).collect::<Vec<_>>(),
         [("design", false, None), ("build", false, Some(1290))]);
@@ -299,7 +298,7 @@ fn announcing_again_tells_nothing_new() {
     let out = announce(&mut s);
     assert_eq!(tasks_cards(&s, "r"), before);
     assert!(!out.effects.iter().any(|e| matches!(e, DomainEffect::NotifyUser { .. })), "{:?}", out.effects);
-    assert_eq!(before[0].0.card.effective_title(), "I created the task “Task design”");
+    assert_eq!(before[0].0.card.effective_title(), "I created the task for your request");
 }
 
 #[test]
@@ -386,7 +385,7 @@ fn tasks_the_daemon_finds_when_it_opens_count_as_told_without_a_card() {
     let (interaction, card) = cards.last().unwrap();
     assert!(!interaction.withdrawn);
     assert_eq!(ids(card), ["build"]);
-    assert_eq!(interaction.card.effective_title(), "I created one more task: “Task build”");
+    assert_eq!(interaction.card.effective_title(), "I created one more task for your request");
     assert_eq!(interaction.card.why, "It starts once “Task design” is done.");
 }
 

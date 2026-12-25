@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:d",
   "client": "mac",
-  "version": "v5855fb9167e8293c",
+  "version": "v1d4821296a760b48",
   "cursor": "cursor-1",
   "title": "Review the result",
   "status": {
-    "version": "v7780f04c92dd9d5e",
+    "version": "vd67e0ea9b36d3c78",
     "summary": "1 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 1
       }
     ],

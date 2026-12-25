@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! Text rendering for daemon-built views. The component switch lives here so new view
 //! components have one deliberate TUI representation.
 
@@ -231,12 +232,13 @@ fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64)
         ),
     ];
     let mut seen = std::collections::HashSet::new();
-    let mut meta: Vec<Span<'static>> = Vec::new();
+    let mut meta: Vec<Field> = Vec::new();
     let mut parts: Vec<(String, Style)> = row
         .badges
         .iter()
         .map(|badge| (label_text_at(badge, now), label_style(badge)))
         .collect();
+    let trailing_rank = parts.len();
     match &row.trailing {
         Some(alondra_view_model::Trailing::Count { value }) if *value > 0 => {
             parts.push((value.to_string(), Style::new().fg(DIM)))
@@ -249,21 +251,19 @@ fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64)
             parts.push((text.clone(), Style::new().fg(DIM)))
         }
     }
-    for (text, style) in parts {
+    for (index, (text, style)) in parts.into_iter().enumerate() {
         if text.is_empty() || !seen.insert(text.clone()) {
             continue;
         }
-        if !meta.is_empty() {
-            meta.push(Span::styled(" · ", Style::new().fg(DIM)));
-        }
-        meta.push(Span::styled(text, style));
+        let rank = if index == trailing_rank { 0 } else { index + 1 };
+        meta.push(Field { text, style, rank, shrinks: false });
     }
     let subtitle = row
         .subtitle
         .as_ref()
         .filter(|subtitle| !subtitle.is_empty() && !seen.contains(*subtitle));
     let lead_width: usize = first.iter().map(Span::width).sum();
-    let meta_width: usize = meta.iter().map(Span::width).sum();
+    let meta_width = fields_width(&meta);
     let title = super::md::inline(&row.title, title_style);
     let title_width: usize = title.iter().map(Span::width).sum();
     let under = if nested { format!("{indent}    ") } else { "  ".to_owned() };
@@ -274,7 +274,7 @@ fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64)
             first.push(Span::raw(
                 " ".repeat(width - lead_width - title_width - meta_width),
             ));
-            first.extend(meta);
+            first.extend(fit_fields(&meta, width));
         }
         lines.push(fit(first, width));
     } else {
@@ -285,7 +285,8 @@ fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64)
                 .map(|line| fit(line.spans, width)),
         );
         let mut second = vec![bar.clone(), Span::raw(under.clone())];
-        second.extend(meta);
+        let taken = second.iter().map(Span::width).sum::<usize>();
+        second.extend(fit_fields(&meta, width.saturating_sub(taken)));
         lines.push(fit(second, width));
     }
     if let Some(subtitle) = subtitle {
@@ -337,8 +338,16 @@ pub fn kind_color(kind: CardKind) -> Color {
     }
 }
 
-fn card_glyph(card: &Card) -> (&'static str, Color) {
+/// Whether the daemon drew this as a Done, Problem or Permission card, or a stopped node's: it
+/// is the one that names who sends it.
+fn ordered(card: &Card) -> bool {
+    !card.badges.is_empty()
+}
+
+pub fn card_glyph(card: &Card) -> (&'static str, Color) {
     match card.kind {
+        Some(CardKind::Know) if ordered(card) => ("✓", Color::Green),
+        Some(CardKind::Authorize) if ordered(card) => ("🔒", Color::Magenta),
         Some(kind) => (kind_glyph(kind), kind_color(kind)),
         None => (icon(card.icon), icon_color(card.icon)),
     }
@@ -368,22 +377,19 @@ pub fn card_row_lines(card: &Card, width: usize, selected: bool) -> Vec<Line<'st
     first.extend(super::md::inline(&card.title, title_style));
     let mut lines = vec![fit(first, width)];
 
-    let under = vec![bar.clone(), Span::raw("  ")];
+    let under = vec![bar.clone(), Span::raw(" ".repeat(str_width(glyph) + 1))];
     let under_width = under.iter().map(Span::width).sum::<usize>();
     let age = card_age(card).unwrap_or_default();
     let age_width = str_width(&age);
     let age_room = if age.is_empty() { 0 } else { age_width + 2 };
     let mut source = vec![];
     if let Some(state) = pr_state(card) {
-        source.push(Span::styled(state.text.clone(), label_style(state)));
-        if card.meta.as_ref().is_some_and(|meta| !meta.is_empty()) {
-            source.push(Span::styled(" · ", Style::new().fg(DIM)));
-        }
+        source.push(Field { text: state.text.clone(), style: label_style(state), rank: 0, shrinks: false });
     }
-    if let Some(meta) = card.meta.as_ref().filter(|meta| !meta.is_empty()) {
-        source.push(Span::styled(meta.clone(), Style::new().fg(DIM)));
+    if let Some(meta) = card_meta(card) {
+        source.extend(meta_fields(&meta, Style::new().fg(DIM), 1, 1));
     }
-    let source = fit(source, width.saturating_sub(under_width + age_room));
+    let source = Line::from(fit_fields(&source, width.saturating_sub(under_width + age_room)));
     let mut second = under;
     let source_width = source.width();
     second.extend(source.spans);
@@ -420,6 +426,30 @@ pub fn card_task_id(card: &Card) -> Option<alondra_domain_model::TaskId> {
     }
 }
 
+fn card_meta(card: &Card) -> Option<String> {
+    let mut seen: std::collections::HashSet<_> = card.title.split(" · ").collect();
+    card.meta.as_ref().map(|meta| meta.split(" · ").filter(|part| seen.insert(*part)).collect::<Vec<_>>().join(" · "))
+        .filter(|meta| !meta.is_empty())
+}
+
+/// Old cards sometimes repeat their subject at the start of the report.
+pub(super) fn report_body<'a>(text: &'a str, title: &str) -> &'a str {
+    let mut body = text.trim_start();
+    let subject = super::md::inline_text(title);
+    while !body.is_empty() {
+        let (first, rest) = body.split_once('\n').unwrap_or((body, ""));
+        let blocks = super::md::parse(first);
+        if !matches!(blocks.as_slice(), [block] if block.depth == 0
+            && matches!(&block.kind, super::md::Kind::Heading(_) | super::md::Kind::Para)
+            && block.plain() == subject)
+        {
+            break;
+        }
+        body = rest.trim_start();
+    }
+    body
+}
+
 /// The detail starts with its title; the pane frame carries the card's kind.
 /// The images of a document being built, for the pane that draws them.
 pub struct Art<'a> {
@@ -441,7 +471,7 @@ fn markdown(out: &mut Vec<Line<'static>>, text: &str, width: usize, art: Option<
     let rendered = match art {
         Some(art) => {
             art.pictures.arrange(&mut blocks, width.saturating_sub(1), super::pictures::Host::Detail);
-            let rendered = super::md::render(&blocks, width);
+            let rendered = super::md::render(&blocks, width.saturating_sub(1));
             art.places.extend(super::md::places(&blocks, &rendered.ranges).into_iter().map(|mut place| {
                 place.line += at;
                 place
@@ -462,41 +492,81 @@ pub fn card_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
     out
 }
 
+/// A blank line between two groups of a card, never at its top and never twice.
+fn group_gap(out: &mut Vec<Line<'static>>) {
+    if out.last().is_some_and(|line| !line.spans.iter().all(|span| span.content.trim().is_empty())) {
+        out.push(Line::default());
+    }
+}
+
+/// The first line of a card: its mark and kind in the family's colour, then, dimmed, who sends
+/// it, from which Mac and when.
+pub fn card_header(card: &Card) -> Vec<Span<'static>> {
+    let Some(eyebrow) = card.eyebrow.as_ref() else { return vec![] };
+    let (glyph, color) = card_glyph(card);
+    let name = match card.kind {
+        Some(CardKind::Know) if ordered(card) => tr!("Done", "Hecho").to_owned(),
+        Some(CardKind::Authorize) if ordered(card) => tr!("Permission", "Permiso").to_owned(),
+        _ => eyebrow.text.clone(),
+    };
+    let mut spans = vec![Span::styled(format!("{glyph} {}", name.to_uppercase()), Style::new().fg(color).add_modifier(Modifier::BOLD))];
+    let now = alondra_core::now_millis();
+    let rest = card.badges.iter().map(|badge| label_text_at(badge, now))
+        .chain(pr_state(card).map(|state| state.text.clone()))
+        .chain(card_age(card).filter(|age| !age.is_empty()));
+    spans.extend(rest.map(|part| Span::styled(format!(" · {part}"), Style::new().fg(DIM))));
+    spans
+}
+
+/// The line under the title: the task or request the card is about.
+pub fn card_subject(card: &Card) -> Option<String> {
+    card_meta(card)
+}
+
+/// The text before the technical detail of a card and the raw detail after its heading.
+pub fn technical_split(text: &str) -> Option<(&str, &str)> {
+    ["## Technical detail\n", "## Detalle técnico\n"].iter().find_map(|heading| {
+        let at = text.find(heading).filter(|&at| at == 0 || text[..at].ends_with('\n'))?;
+        Some((text[..at].trim_end(), text[at + heading.len()..].trim_start()))
+    })
+}
+
+pub fn technical_heading() -> Line<'static> {
+    Line::from(section_label(tr!("Technical detail", "Detalle técnico"), None))
+}
+
 fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: Option<&mut Art>) {
+    let header = card_header(card);
+    if !header.is_empty() {
+        out.extend(super::md::wrap(header, width, vec![], vec![]));
+    }
     out.extend(super::md::wrap(super::md::inline(&card.title, Style::new().add_modifier(Modifier::BOLD)), width, vec![], vec![]));
+    if let Some(subject) = card_subject(card) {
+        out.extend(pack_fields(&meta_fields(&subject, Style::new().fg(DIM), 2, 2), width));
+    }
     if let Some(need) = card.need.as_ref().filter(|_| card.title_is_separate) {
+        group_gap(out);
         markdown(out, need, width, art.as_deref_mut(), None);
     }
     if let Some(why) = card.why.as_ref().or(card.subtitle.as_ref()) {
+        group_gap(out);
         markdown(out, why, width, art.as_deref_mut(), Some(TEXT));
     }
-    let mut metadata = vec![];
-    if let Some(kind) = card.eyebrow.as_ref() {
-        let (glyph, color) = card_glyph(card);
-        metadata.push(Span::styled(format!("{glyph} {}", kind.text), Style::new().fg(color).add_modifier(Modifier::BOLD)));
-    }
-    if let Some(state) = pr_state(card) {
-        if !metadata.is_empty() { metadata.push(Span::styled(" · ", Style::new().fg(DIM))); }
-        metadata.push(Span::styled(state.text.clone(), label_style(state)));
-    }
-    for part in [card.meta.clone(), card_age(card)].into_iter().flatten() {
-        if !metadata.is_empty() { metadata.push(Span::styled(" · ", Style::new().fg(DIM))); }
-        metadata.push(Span::styled(part, Style::new().fg(DIM)));
-    }
-    if !metadata.is_empty() {
-        out.extend(super::md::wrap(metadata, width, vec![], vec![]));
+    if card.context.iter().any(|line| line.icon == Icon::Warning) || !card.blocked_by.is_empty() || !card.blocks.is_empty() {
+        group_gap(out);
     }
     for warning in card.context.iter().filter(|line| line.icon == Icon::Warning) {
-        out.extend(super::md::wrap(vec![Span::styled(warning.text.clone(), Style::new().fg(Color::Yellow))], width, vec![], vec![]));
+        let bar = Span::styled("▌ ", Style::new().fg(Color::Yellow));
+        let sign = Span::styled("⚠ ", Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD));
+        let text = Span::styled(warning.text.clone(), Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD));
+        out.extend(super::md::wrap(vec![sign, text], width, vec![bar.clone()], vec![bar]));
     }
     for chip in card.blocked_by.iter().chain(&card.blocks) {
         out.push(Line::from(Span::styled(chip.label.clone(), title_text())));
     }
-    for badge in &card.badges {
-        out.push(Line::from(Span::styled(label_text_at(badge, alondra_core::now_millis()), label_style(badge))));
-    }
     if let Some(body) = &card.body {
-        markdown(out, &body.text, width, art, None);
+        group_gap(out);
+        markdown(out, report_body(&body.text, &card.title), width, art, None);
     }
     if !card.attachments.is_empty() {
         out.push(Line::default());
@@ -506,6 +576,37 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
             Style::new().fg(DIM),
         )));
     }
+}
+
+/// The card's pull request, or else its first web link.
+pub fn card_link(card: &Card) -> Option<String> {
+    let url = |link: &Option<alondra_view_model::Link>| match link {
+        Some(alondra_view_model::Link::Url { url }) => Some(url.clone()),
+        _ => None,
+    };
+    card.context
+        .iter()
+        .filter(|line| line.icon == Icon::PullRequest)
+        .find_map(|line| url(&line.link))
+        .or_else(|| url(&card.link))
+        .or_else(|| card.context.iter().find_map(|line| url(&line.link)))
+}
+
+/// The card as text to copy: its title, why, facts, body and attachments, unwrapped.
+pub fn card_source(card: &Card) -> String {
+    let mut parts = vec![super::md::inline_text(&card.title)];
+    if let Some(need) = card.need.as_ref().filter(|_| card.title_is_separate) {
+        parts.push(super::md::inline_text(need));
+    }
+    if let Some(why) = card.why.as_ref().or(card.subtitle.as_ref()) {
+        parts.push(why.clone());
+    }
+    parts.extend(card.meta.clone());
+    parts.extend(card.context.iter().map(|line| line.text.clone()));
+    parts.extend(card.body.as_ref().map(|body| body.text.clone()));
+    parts.extend(card.attachments.iter().map(|attachment| super::files::attachment_line(attachment)));
+    parts.retain(|part| !part.trim().is_empty());
+    parts.join("\n\n")
 }
 
 pub const BUTTONS: usize = 9;
@@ -519,6 +620,7 @@ pub fn card_reply(view: &View) -> Option<Action> {
 pub fn button_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     for (index, action) in card.actions.iter().take(BUTTONS).enumerate() {
+        group_gap(&mut lines);
         lines.extend(button_line_with(&(index + 1).to_string(), action, false));
         if let Some(reason) = action.disabled_reason.as_ref().filter(|_| !action.enabled) {
             lines.extend(button_description(reason, width));
@@ -526,9 +628,12 @@ pub fn button_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
             lines.extend(button_description(description, width));
         }
     }
+    if !card.more.is_empty() || card.reply.is_some() {
+        group_gap(&mut lines);
+    }
     if !card.more.is_empty() {
         lines.push(Line::from(vec![
-            key_span("m", None),
+            keycap_span("m", Color::Gray),
             Span::raw(format!(" {} ({})", tr!("More…", "Más…"), card.more.len())),
         ]));
     }
@@ -538,17 +643,18 @@ pub fn button_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
-/// A key in bold, in its role's colour or the terminal's own; never on a background.
-fn key_span(key: &str, color: Option<Color>) -> Span<'static> {
-    let style = Style::new().add_modifier(Modifier::BOLD);
-    Span::styled(format!(" {key} "), color.map_or(style, |color| style.fg(color)))
+fn keycap_span(key: &str, background: Color) -> Span<'static> {
+    Span::styled(format!(" {key} "), Style::new().fg(Color::Black).bg(background).add_modifier(Modifier::BOLD))
 }
 
-fn role_color(action: &Action) -> Option<Color> {
-    match action.role {
-        Some(alondra_view_model::Role::Advance) => Some(Color::Green),
-        Some(alondra_view_model::Role::Risk) => Some(Color::LightRed),
-        Some(alondra_view_model::Role::Neutral) | None => None,
+pub fn role_color(role: Option<alondra_view_model::Role>, enabled: bool) -> Color {
+    if !enabled {
+        return DIM;
+    }
+    match role {
+        Some(alondra_view_model::Role::Advance) => Color::Green,
+        Some(alondra_view_model::Role::Risk) => Color::LightRed,
+        Some(alondra_view_model::Role::Neutral) | None => Color::Gray,
     }
 }
 
@@ -560,13 +666,13 @@ fn button_line(key: &str, action: &Action) -> Vec<Line<'static>> {
 fn button_line_with(key: &str, action: &Action, reason_inline: bool) -> Vec<Line<'static>> {
     if !action.enabled {
         let why = action.disabled_reason.as_ref().filter(|_| reason_inline).map(|reason| format!(" — {reason}")).unwrap_or_default();
-        let mut spans = vec![key_span(key, Some(DIM)), Span::styled(" ", Style::new().fg(DIM))];
+        let mut spans = vec![keycap_span(key, DIM), Span::styled(" ", Style::new().fg(DIM))];
         spans.extend(super::md::inline(&action.label, Style::new().fg(DIM)));
         spans.push(Span::styled(why, Style::new().fg(DIM)));
         return vec![Line::from(spans)];
     }
-    let mut spans = vec![key_span(key, role_color(action)), Span::raw(" ")];
-    spans.extend(super::md::inline(&action.label, Style::new()));
+    let mut spans = vec![keycap_span(key, role_color(action.role, true)), Span::raw(" ")];
+    spans.extend(super::md::inline(&action.label, Style::new().add_modifier(Modifier::BOLD)));
     vec![Line::from(spans)]
 }
 
@@ -645,7 +751,7 @@ pub fn more_menu(card: &Card) -> Menu {
 
 pub fn option_menu(action: &Action) -> Menu {
     Menu {
-        title: super::md::inline_text(&action.label),
+        title: super::md::inline_text(action.description.as_deref().unwrap_or(&action.label)),
         entries: action.options.iter().map(|option| (action.clone(), Some(option.clone()))).collect(),
         sel: 0,
     }
@@ -742,6 +848,7 @@ pub fn document_lines(view: &View, width: usize, open_checks: bool, open_folds: 
 
 pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_folds: bool, mut art: Option<&mut Art>) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
+    let mut folded = None;
     if let Some(title) = view.title.as_ref().filter(|_| view.view != "card" || typed_card(view).is_none()) {
         lines.push(Line::from(Span::styled(
             title.clone(),
@@ -789,7 +896,15 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
                     markdown(&mut said, &text.text, width.saturating_sub(2), None, None);
                     lines.extend(said.into_iter().map(|line| quoted(line, color)));
                 }
-                Item::Markdown(text) => markdown(&mut lines, &text.text, width, art.as_deref_mut(), None),
+                Item::Markdown(text) => match technical_split(&text.text) {
+                    Some((before, detail)) => {
+                        markdown(&mut lines, before, width, art.as_deref_mut(), None);
+                        group_gap(&mut lines);
+                        lines.push(technical_heading());
+                        markdown(&mut lines, detail, width, art.as_deref_mut(), Some(DIM));
+                    }
+                    None => markdown(&mut lines, &text.text, width, art.as_deref_mut(), None),
+                },
                 Item::ContentRef(content) if content.kind == alondra_view_model::ContentKind::Diff => {}
                 Item::ContentRef(content) => lines.push(Line::from(vec![
                     Span::styled("▤ ", Style::new().fg(Color::Cyan)),
@@ -889,9 +1004,16 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
                 ))),
                 Item::SpecSheet(sheet) => lines.extend(super::md::render(&super::sheet::spec_blocks(sheet, &BTreeSet::new()), width).lines),
                 Item::DecisionSheet(sheet) => lines.extend(super::md::render(&super::sheet::decision_blocks(sheet), width).lines),
-                Item::Actions(_) | Item::SpecMap(_) | Item::Unknown => {}
+                Item::SpecMap(found) => folded = Some(found),
+                Item::Actions(_) | Item::Unknown => {}
             }
         }
+    }
+    if let Some(map) = folded {
+        if !lines.is_empty() {
+            lines.push(Line::default());
+        }
+        lines.extend(super::spec_map::folded_lines(map, width));
     }
     lines
 }
@@ -939,6 +1061,7 @@ fn unknown_row(n: usize) -> Row {
         folded: false,
         actions: vec![],
         worktrees: vec![],
+        listed_in: None,
     }
 }
 
@@ -1387,12 +1510,97 @@ fn check_style(state: alondra_view_model::CheckState) -> Style {
     })
 }
 
-fn check_state(state: alondra_view_model::CheckState) -> &'static str {
+pub(super) fn check_state(state: alondra_view_model::CheckState) -> &'static str {
     match state {
         alondra_view_model::CheckState::Pass => "✓",
         alondra_view_model::CheckState::Fail => "✗",
         alondra_view_model::CheckState::Pending => "…",
     }
+}
+
+/// One datum of a line of data: a state, a repository, a branch, an age. A lower `rank` is kept
+/// longer when the line is narrow.
+#[derive(Clone)]
+pub struct Field {
+    pub text: String,
+    pub style: Style,
+    pub rank: usize,
+    /// Shortened with `…` when it is the next to go, instead of going: a source says more cut than missing.
+    pub shrinks: bool,
+}
+
+const FIELD_SEPARATOR: &str = " · ";
+const SHORTEST_FIELD: usize = 5;
+
+/// A card's `meta` is its fields joined by ` · `; each stays whole when the line is cut. The first
+/// (where it comes from) outranks the rest, which go from the end.
+fn meta_fields(meta: &str, style: Style, first_rank: usize, rest_rank: usize) -> Vec<Field> {
+    meta.split(FIELD_SEPARATOR)
+        .filter(|part| !part.is_empty())
+        .enumerate()
+        .map(|(index, part)| Field {
+            text: part.to_owned(),
+            style,
+            rank: if index == 0 { first_rank } else { rest_rank + index },
+            shrinks: index == 0,
+        })
+        .collect()
+}
+
+fn fields_width(fields: &[Field]) -> usize {
+    fields.iter().map(|field| super::md::str_width(&field.text)).sum::<usize>()
+        + super::md::str_width(FIELD_SEPARATOR) * fields.len().saturating_sub(1)
+}
+
+fn field_spans(fields: &[Field]) -> Vec<Span<'static>> {
+    let mut spans = Vec::new();
+    for field in fields {
+        if !spans.is_empty() {
+            spans.push(Span::styled(FIELD_SEPARATOR, Style::new().fg(DIM)));
+        }
+        spans.push(Span::styled(field.text.clone(), field.style));
+    }
+    spans
+}
+
+/// The line of data that fits `width`: the fields of the highest rank go first, whole, and the
+/// rest keep their order. A field that shrinks is shortened instead of going; a lone field wider
+/// than the line is shortened too.
+pub fn fit_fields(fields: &[Field], width: usize) -> Vec<Span<'static>> {
+    let mut kept = fields.to_vec();
+    while kept.len() > 1 && fields_width(&kept) > width {
+        let next = (0..kept.len()).max_by_key(|&index| (kept[index].rank, index)).unwrap_or(0);
+        let room = width.saturating_sub(fields_width(&kept) - super::md::str_width(&kept[next].text));
+        if kept[next].shrinks && room >= SHORTEST_FIELD {
+            kept[next].text = super::md::truncate(&kept[next].text, room);
+            break;
+        }
+        kept.remove(next);
+    }
+    if let [only] = kept.as_mut_slice() {
+        only.text = super::md::truncate(&only.text, width);
+    }
+    field_spans(&kept)
+}
+
+/// Fields on as many lines as it takes, a field never split between two of them.
+fn pack_fields(fields: &[Field], width: usize) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    let mut row: Vec<Field> = Vec::new();
+    for field in fields {
+        row.push(field.clone());
+        if row.len() > 1 && fields_width(&row) > width {
+            let carried = row.pop();
+            lines.push(Line::from(field_spans(&row)));
+            row = carried.into_iter().collect();
+        }
+    }
+    if fields_width(&row) > width {
+        lines.extend(super::md::wrap(field_spans(&row), width, vec![], vec![]));
+    } else if !row.is_empty() {
+        lines.push(Line::from(field_spans(&row)));
+    }
+    lines
 }
 
 fn fit(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
@@ -1427,6 +1635,20 @@ mod tests {
         assert_eq!(format(-(5 * 3_600 + 30 * 60), TimeFormat::Absolute), "2026-10-01 18:25");
         assert_eq!(format(0, TimeFormat::Time), "23:55");
         assert_eq!(format_time("not-a-date", TimeFormat::Absolute), "not-a-date");
+    }
+
+    #[test]
+    fn a_table_drawn_with_images_leaves_the_column_the_card_pane_keeps_free() {
+        let table = "| Case | Before | After |\n|---|---|---|\n| 40 quiet pull requests | 4 calls an hour | 8 calls an hour |\n| A pull request just merged | Takes up to 15 minutes to leave the inbox | Takes up to 7 minutes |\n";
+        let widest = |width: usize| {
+            let mut pictures = super::super::pictures::Pictures::new(None);
+            let mut art = Art::new(&mut pictures);
+            let mut lines = vec![];
+            markdown(&mut lines, table, width, Some(&mut art), None);
+            lines.iter().map(|line| super::super::md::str_width(&line.to_string())).max().unwrap_or(0)
+        };
+        let natural = widest(500);
+        assert!(widest(natural) < natural, "a table as wide as the pane is cut at its last column");
     }
 
     #[test]

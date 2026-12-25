@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Executable C/S slices of V54–V62. These use real domain commands and SQLite;
 //! the catalog keeps the complete A/U and runner scenarios pending.
 use super::*;
@@ -136,7 +137,7 @@ fn sent(run: &str, suffix: &str, finished_at: i64) -> Command {
         run_id: run.into(),
         request: Request::new(request_id.clone().into(), "Synthetic mission".into()),
         task: Task {
-            provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None,
+            provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None,
             id: format!("task-{suffix}").into(),
             request_id: request_id.into(),
             agent_id: None,
@@ -154,7 +155,7 @@ fn sent(run: &str, suffix: &str, finished_at: i64) -> Command {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, allowed: Default::default(), project: None,
+            ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, allowed: Default::default(), project: None,
         },
         launch: ScheduleLaunchIntent {
             name: format!("scheduled/{run}"),

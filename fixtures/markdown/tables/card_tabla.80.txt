@@ -13,8 +13,8 @@ volumen, dificultad,    │                       │ son estimaciones de un
 rankings, estimaciones  │                       │ proveedor; nuestro suggest.js
 de descargas            │                       │ lee el autocompletado real de
                         │                       │ la tienda (lo medido en
-                        │                       │ reference_aso_keyword_verifica
-                        │                       │ tion_autocomplete) y
+                        │                       │ reference_aso_keyword_
+                        │                       │ verification_autocomplete) y
                         │                       │ store-signals.sh lee las
                         │                       │ keywords que Apple indexa hoy
                         │                       │ por locale. No hay dato mejor
@@ -22,9 +22,9 @@ de descargas            │                       │ lee el autocompletado real
 ────────────────────────┼───────────────────────┼───────────────────────────────
 Fórmula de oportunidad  │ Parecido (ordenamos   │ No. Dos de los tres términos
 Volumen×0,4 +           │ por                   │ son estimaciones de Appeeky y
-(100−Dificultad)×0,3 +  │ relevancia/tráfico/co │ el tercero (relevancia) se lo
-Relevancia×0,3          │ mpetencia sin número) │ inventa el modelo. Un número
-                        │                       │ inventado ordena peor que un
+(100−Dificultad)×0,3 +  │ relevancia/tráfico/   │ el tercero (relevancia) se lo
+Relevancia×0,3          │ competencia sin       │ inventa el modelo. Un número
+                        │ número)               │ inventado ordena peor que un
                         │                       │ juicio explícito
 ────────────────────────┼───────────────────────┼───────────────────────────────
 in-app-events — ficha   │ No tenemos nada       │ Sí. Es superficie gratis que

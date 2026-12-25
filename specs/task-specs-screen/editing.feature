@@ -7,7 +7,7 @@ Feature: While its plan waits, the specs are edited from their map
   each node allows; the clients only show it. There is no separate list of what to edit, and once
   the plan is approved no node allows anything.
 
-  @id:edit-selected
+  @id:edit-selected @unit
   Scenario Outline: The action Edit opens the form of the node, or of one of its parts
     Given a plan that waits for approval with proposed specs
     When the node of <node> is built for a client that announces "spec_map"
@@ -20,7 +20,7 @@ Feature: While its plan waits, the specs are edited from their map
       | the scenario "billing.partial/at-once" | opens the form of that scenario: its title, its steps and whether it is judged       |
       | the decision "refund-what-is-left"     | opens the form of that decision: its title, its four sections and what it supersedes |
 
-  @id:add-inside
+  @id:add-inside @unit
   Scenario Outline: The action Add adds inside the node
     Given a plan that waits for approval with proposed specs
     When the node <node> is built for a client that announces "spec_map"
@@ -34,21 +34,27 @@ Feature: While its plan waits, the specs are edited from their map
       | "Decisions"                   | "A decision"                             |
       | "Components"                  | "A spec in a new component"              |
 
-  @id:take-out
+  @id:take-out @unit
   Scenario: Taking a node out of the plan asks first
     Given a plan that waits, whose spec "billing.partial" has the scenarios "part", "more-than-left" and "at-once"
     When the node "billing.partial/at-once" is built
     Then it holds the action "Take out of the plan" in English and «Quitar del plan» in Spanish with the key "x", which asks "Take “Two refunds at the same time” out of the plan?" before it acts
+
+  @id:take-out-2 @unit
+  Scenario: Taking a node out of the plan asks first (2)
+    Given a plan that waits, whose spec "billing.partial" has the scenarios "part", "more-than-left" and "at-once"
+    And the node "billing.partial/at-once" is built
+    And it holds the action "Take out of the plan" in English and «Quitar del plan» in Spanish with the key "x", which asks "Take “Two refunds at the same time” out of the plan?" before it acts
     When the user confirms it
     Then the proposal no longer holds that scenario and the map shows "Partial refunds" with 2 scenarios
 
-  @id:change-level
+  @id:change-level @unit
   Scenario: The level changes from the summary
     Given a plan that waits with the level "light"
     When the node "Summary" is built
     Then it holds the action "Change the level" in English and «Cambiar el nivel» in Spanish with the key "N", offering "None", "Light" and "Full", with "Light" marked as the current one
 
-  @id:no-separate-list
+  @id:no-separate-list @unit
   Scenario: There is no separate list of what to edit
     Given a plan that waits with proposed specs
     When the view "task_specs:<task>" is built for a client that announces "spec_map"

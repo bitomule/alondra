@@ -94,7 +94,7 @@ fn register(state: &mut DomainState, number: u64) {
             number,
             head: HEAD.into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None,
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         },
     );
 }

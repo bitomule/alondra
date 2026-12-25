@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "neutral",
-              "value": "En espera · 1.º de 1 · tu mensaje espera hueco"
+              "value": "En espera · 1.º de 1 · Disco · 1,0 GB libres de 5,0 GB necesarios"
             }
           ],
           "type": "facts"
@@ -119,8 +119,8 @@
               "value": "La revisas tú; al aceptarla, Alondra hace el merge"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Modelo",
+              "value": "Claude · esfuerzo automático"
             }
           ],
           "type": "facts"
@@ -172,18 +172,19 @@
             },
             {
               "attachments": false,
+              "description": "En cuanto haya hueco",
               "enabled": true,
-              "id": "pause:<node>@<revision>",
+              "id": "resume:<node>@<revision>",
               "input": {
                 "kind": "none"
               },
-              "key": "p",
-              "label": "Pausar",
+              "key": "u",
+              "label": "Reanudar",
               "presentation": "button",
               "resolves_card": false,
-              "role": "neutral",
-              "stamp": "En pausa",
-              "style": "secondary"
+              "role": "advance",
+              "stamp": "Reanudando…",
+              "style": "primary"
             },
             {
               "attachments": false,
@@ -271,6 +272,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -301,17 +303,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 1
       }
     ],

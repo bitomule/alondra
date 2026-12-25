@@ -1,3 +1,5 @@
+// implements: github-reads
+use alondra_core::model_prices::Estimate;
 #[cfg(test)]
 use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
 #[cfg(test)]
@@ -139,6 +141,7 @@ impl LiveReadCache {
 /// its own data.
 #[derive(Default)]
 pub(crate) struct LiveSnapshots {
+    mac_name: std::sync::OnceLock<Option<String>>,
     /// A holder that panics empties it: see `cache`.
     entries: Mutex<HashMap<String, (Facts, Snapshot)>>,
     nodes: super::node_rows::Cache,
@@ -148,8 +151,8 @@ pub(crate) struct LiveSnapshots {
     keyed: std::sync::atomic::AtomicUsize,
 }
 
-/// What a snapshot was read from: the domain revision, every row written to the store, hooks,
-/// node reports, the SDK tasks' measured contexts, the usage pause, the admission gate, pull request
+/// What a snapshot was read from: the domain revision, every row written to the store, the live
+/// view, node reports, the SDK tasks' measured contexts, the usage pause, the admission gate, pull request
 /// details, and what only the live sampler sees by looking (clocks, files, gauges), which it
 /// announces on the feeds' clock.
 #[derive(Clone)]
@@ -235,6 +238,10 @@ impl Marks {
 }
 
 impl LiveSnapshots {
+    fn mac_name(&self) -> Option<String> {
+        self.mac_name.get_or_init(alondra_foundation::outside::computer_name).clone()
+    }
+
     /// Facts still require a fresh read. Only its already-proven identical value is reused.
     fn reuse_payload(&self, key: &str, fresh: Snapshot) -> Snapshot {
         let previous = cache(&self.entries).get(key).map(|(_, live)| live.clone());
@@ -276,7 +283,7 @@ impl LiveSnapshots {
 
 /// Keys whose live data also comes from files or GitHub, which no fact announces.
 fn reads_unwatched_sources(key: &str) -> bool {
-    ["machine", "new_request", "issue_picker", "mcp_servers"].iter()
+    ["machine", "new_request", "issue_picker", "mcp_servers", "model_prices"].iter()
         .any(|unwatched| key == *unwatched || key.strip_prefix(unwatched).is_some_and(|rest| rest.starts_with('?')))
 }
 
@@ -449,11 +456,10 @@ struct Stored {
     task_state_times: BTreeMap<TaskId, i64>,
     task_started_times: BTreeMap<TaskId, i64>,
     cancel_reasons: BTreeMap<TaskId, String>,
-    task_spend: Vec<(String, (BTreeMap<String, i64>, Option<i64>))>,
 }
 
 impl Stored {
-    fn read(client: &crate::client_routes::Client, state: &DomainState, waiting: &[&alondra_domain_model::Task], keys: &[String], clock_only: bool) -> Self {
+    fn read(client: &crate::client_routes::Client, state: &DomainState, waiting: &[&alondra_domain_model::Task], clock_only: bool) -> Self {
         let store = client.domain.live_read();
         let launched = if waiting.is_empty() { Ok(Default::default()) } else { store.launched_tasks(waiting.iter().map(|task| &task.id)) };
         let boundary = store.read_cursor().ok();
@@ -463,7 +469,7 @@ impl Stored {
         let (launches, refusals, retries) = (launches.unwrap_or_default(), store.launch_refusals().unwrap_or_default(), store.start_retries().unwrap_or_default());
         if clock_only {
             return Self { boundary, launches_ok, launches, refusals, retries, launched, revision_times: Ok(Default::default()), request_times: Default::default(),
-                task_state_times: Default::default(), task_started_times: Default::default(), cancel_reasons: Default::default(), task_spend: vec![] };
+                task_state_times: Default::default(), task_started_times: Default::default(), cancel_reasons: Default::default() };
         }
         let revisions = state.inbox_orders().iter().map(|(_, order)| *order)
             .chain(state.unanswered_message_revisions().into_iter().map(|(_, revision)| revision)).collect::<Vec<_>>();
@@ -474,9 +480,6 @@ impl Stored {
             task_state_times: store.task_state_times().unwrap_or_default(),
             task_started_times: store.task_started_times().unwrap_or_default(),
             cancel_reasons: store.cancel_reasons().unwrap_or_default(),
-            task_spend: keys.iter().filter_map(|key| key.strip_prefix("task:"))
-                .filter(|id| state.tasks.contains_key(&TaskId((*id).to_owned())))
-                .filter_map(|id| Some((id.to_owned(), store.task_spend(id).ok()?))).collect(),
         }
     }
 }
@@ -504,7 +507,7 @@ async fn gather_inner(
     client.view_observation.add(if clock_only { Metric::GatherSampler } else { Metric::GatherShared }, 1);
     let (exhausted, waits_for_session, waits_for_room) = alondra_engine_ports::orchestrator::Exhausted::header_reading(client.api.live.usage(&*client.domain));
     let waiting = waiting_to_start(client, state);
-    let read = Stored::read(client, state, &waiting, keys, clock_only);
+    let read = Stored::read(client, state, &waiting, clock_only);
     let (launches, refusals, retries) = (read.launches, read.refusals, read.retries);
     let start_waits = {
         let launched = read.launched;
@@ -618,7 +621,8 @@ async fn gather_inner(
     let (task_since, task_started, cancel_reasons) = if clock_only { (BTreeMap::new(), BTreeMap::new(), BTreeMap::new()) } else {
         let (times, started, reasons) = (read.task_state_times, read.task_started_times, read.cancel_reasons);
         let visible = || state.tasks.values().filter(|task| !task.archived);
-        let since = visible()
+        let searching = keys.iter().any(|key| key.starts_with("search?"));
+        let since = state.tasks.values().filter(|task| searching || !task.archived)
             .filter_map(|task| times.get(&task.id).map(|at| (task.id.0.clone(), timestamp(*at))))
             .collect();
         let started = visible().filter_map(|task| {
@@ -639,23 +643,6 @@ async fn gather_inner(
         let (_, effort) = launches.get(&task.request_id).cloned().unwrap_or_default();
         (task.id.0.clone(), alondra_view_model::live::LiveTaskOptions { effort })
     }).collect();
-    let run_costs = if clock_only { BTreeMap::new() } else {
-        read.task_spend.iter().filter_map(|(id, (sessions, _))| {
-            let task = state.tasks.get(&TaskId(id.clone()))?;
-            let live = task.agent_id.as_ref().and_then(|agent| nodes.get(agent.0.as_str()))
-                .and_then(|node| Some((node.agent_id.as_str(), node.cost_cents?)));
-            let costs = if state.ended_details.is_released(&task.id) { session_cost_cents(sessions) } else { run_cost_cents(task, sessions, live) };
-            (!costs.is_empty()).then(|| (id.clone(), costs))
-        }).collect()
-    };
-    let task_costs = if clock_only { BTreeMap::new() } else {
-        read.task_spend.into_iter().filter_map(|(id, (sessions, folded))| {
-            let task = state.tasks.get(&TaskId(id.clone()))?;
-            let live = task.agent_id.as_ref().and_then(|agent| nodes.get(agent.0.as_str()))
-                .and_then(|node| Some((node.agent_id.as_str(), node.cost_cents?)));
-            Some((id.clone(), task_cost_cents(&sessions, folded, live)?))
-        }).collect()
-    };
     let keyed = gather_keyed(client, state, keys, issue_data).await;
     let live = LiveSnapshot {
         observed_at: view_clock(state, keys, now),
@@ -668,6 +655,7 @@ async fn gather_inner(
         orchestrator,
         update,
         gauges,
+        mac_name: client.live_snapshots.mac_name(),
         inbox_times,
         message_times,
         request_times,
@@ -683,8 +671,8 @@ async fn gather_inner(
         task_usage_until,
         task_started,
         cancel_reasons,
-        task_costs,
-        run_costs,
+        task_costs: keyed.task_costs,
+        run_costs: keyed.run_costs,
         search_matches: keyed.search_matches,
         usage_exhausted: exhausted.map(|exhausted| alondra_view_model::LiveUsageExhausted {
             since: timestamp(exhausted.since),
@@ -701,6 +689,9 @@ async fn gather_inner(
         allow_always_missing: keyed.allow_always_missing,
         mcp_probes: keyed.mcp_probes,
         mcp_removed: keyed.mcp_removed,
+        model_prices: keyed.model_prices,
+        task_estimates: keyed.task_estimates,
+        run_estimates: keyed.run_estimates,
         metrics: keyed.metrics,
     };
     let mut parts = super::components::Components::new(live, &client.view_observation);
@@ -883,11 +874,16 @@ struct Keyed {
     issue_error: Option<String>,
     activity: BTreeMap<String, Vec<LiveActivity>>,
     task_history: BTreeMap<String, Vec<LiveHistoryStep>>,
+    task_costs: BTreeMap<String, u64>,
+    run_costs: BTreeMap<String, BTreeMap<String, u64>>,
     search_matches: Option<Vec<String>>,
     allowed_rules: Vec<alondra_view_model::LiveAllowedRule>,
     allow_always_missing: Vec<String>,
     mcp_probes: BTreeMap<String, alondra_view_model::LiveMcpProbe>,
     mcp_removed: Vec<alondra_view_model::LiveMcpRemoval>,
+    model_prices: Option<alondra_view_model::models::ModelsSnapshot>,
+    task_estimates: BTreeMap<String, Estimate>,
+    run_estimates: BTreeMap<String, BTreeMap<String, Estimate>>,
     metrics: Option<alondra_core::metrics::report::MetricsInputs>,
 }
 
@@ -900,11 +896,16 @@ impl Keyed {
         live.issue_error = super::components::Part::new(self.issue_error);
         live.activity = super::components::Part::new(self.activity);
         live.task_history = super::components::Part::new(self.task_history);
+        live.task_costs = super::components::Part::new(self.task_costs);
+        live.run_costs = super::components::Part::new(self.run_costs);
         live.search_matches = super::components::Part::new(self.search_matches);
         live.allowed_rules = super::components::Part::new(self.allowed_rules);
         live.allow_always_missing = super::components::Part::new(self.allow_always_missing);
         live.mcp_probes = super::components::Part::new(self.mcp_probes);
         live.mcp_removed = super::components::Part::new(self.mcp_removed);
+        live.model_prices = super::components::Part::new(self.model_prices);
+        live.task_estimates = super::components::Part::new(self.task_estimates);
+        live.run_estimates = super::components::Part::new(self.run_estimates);
         live.metrics = super::components::Part::new(self.metrics);
     }
 }
@@ -1002,10 +1003,12 @@ async fn gather_keyed(
             );
         }
     }
+    let Spent { tasks: task_costs, runs: run_costs, estimates: task_estimates, run_estimates } = spent(client, state, keys);
     let mut search_matches = None;
     if let Some(query) = keys.iter().filter_map(|key| key.strip_prefix("search?q=")).next() {
         let query = url::form_urlencoded::parse(format!("q={query}").as_bytes())
             .find(|(name, _)| name == "q").map(|(_, value)| value.into_owned()).unwrap_or_default();
+        let query = query.trim();
         if query.chars().count() >= 3 {
             let path = format!("/agents/search?q={}", url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>());
             let search_revision = search_source_revision(client, state);
@@ -1016,10 +1019,53 @@ async fn gather_keyed(
     }
     let (allowed_rules, allow_always_missing) = allowed_rules(client, keys);
     let (mcp_probes, mcp_removed) = if wants_mcp { (client.mcp_probes.snapshot(), client.mcp_probes.removals()) } else { Default::default() };
+    let model_prices = keys.iter().any(|key| key == alondra_view_model::models::MODELS_KEY).then(|| client.models.snapshot());
     let wants_metrics = keys.iter().any(|key| alondra_view_model::Family::of(key) == Some(alondra_view_model::Family::Metrics));
     let metrics = wants_metrics.then(|| client.api.runtime.metrics_inputs(&*client.domain, alondra_core::now_millis()))
         .and_then(|read| read.inspect_err(|error| log!("the metrics could not be read: {error:#}")).ok());
-    Keyed { projects, options, project_options, issues, issue_error, activity, task_history, search_matches, allowed_rules, allow_always_missing, mcp_probes, mcp_removed, metrics }
+    Keyed { projects, options, project_options, issues, issue_error, activity, task_history, task_costs, run_costs, search_matches, allowed_rules, allow_always_missing, mcp_probes, mcp_removed, model_prices, task_estimates, run_estimates, metrics }
+}
+
+/// What each task on screen spent, in cents, and what was estimated of it.
+#[derive(Default)]
+struct Spent {
+    tasks: BTreeMap<String, u64>,
+    runs: BTreeMap<String, BTreeMap<String, u64>>,
+    estimates: BTreeMap<String, Estimate>,
+    run_estimates: BTreeMap<String, BTreeMap<String, Estimate>>,
+}
+
+fn spent(client: &crate::client_routes::Client, state: &DomainState, keys: &[String]) -> Spent {
+    let stored: Vec<_> = {
+        let store = client.domain.live_read();
+        keys.iter().filter_map(|key| key.strip_prefix("task:"))
+            .filter_map(|id| state.tasks.get(&TaskId(id.to_owned())))
+            .filter_map(|task| Some((task, store.task_spend(&task.id.0).ok()?, store.task_estimates(&task.id.0).ok()?))).collect()
+    };
+    let mut spent = Spent::default();
+    for (task, (sessions, folded), (mut estimated_sessions, mut estimated)) in stored {
+        let live = task.agent_id.as_ref()
+            .and_then(|agent| Some((agent.0.as_str(), client.api.live.session(&*client.domain, &agent.0)?.cost_cents?)));
+        // The cost a running session reports covers what its tokens would be estimated at.
+        if let Some(covered) = live.and_then(|(session, _)| estimated_sessions.remove(session)) {
+            estimated.micros = estimated.micros.map(|micros| micros - covered.micros.unwrap_or(0)).filter(|micros| *micros > 0);
+            estimated.unpriced_tokens = (estimated.unpriced_tokens - covered.unpriced_tokens).max(0);
+        }
+        let by_run = if state.ended_details.is_released(&task.id) { session_cost_cents(&sessions) } else { run_cost_cents(task, &sessions, live) };
+        if !by_run.is_empty() {
+            spent.runs.insert(task.id.0.clone(), by_run);
+        }
+        if let Some(cents) = task_cost_cents(&sessions, folded, live) {
+            spent.tasks.insert(task.id.0.clone(), cents);
+        }
+        if estimated != Estimate::default() {
+            spent.estimates.insert(task.id.0.clone(), estimated);
+        }
+        if !estimated_sessions.is_empty() {
+            spent.run_estimates.insert(task.id.0.clone(), estimated_sessions);
+        }
+    }
+    spent
 }
 
 /// This Mac's rules «allow always», checked against their files only when its settings are on
@@ -1044,7 +1090,7 @@ fn allowed_rules(client: &crate::client_routes::Client, keys: &[String]) -> (Vec
     (active, missing)
 }
 
-fn home_relative(folder: &str) -> String {
+pub(super) fn home_relative(folder: &str) -> String {
     match std::env::var("HOME").ok().filter(|home| !home.is_empty()).and_then(|home| folder.strip_prefix(&home).map(str::to_owned)) {
         Some(rest) if rest.starts_with('/') => format!("~{rest}"),
         _ => folder.to_owned(),
@@ -1502,6 +1548,23 @@ mod cache_tests {
 
 
     #[tokio::test]
+    async fn a_task_on_screen_shows_what_its_sessions_spent() {
+        use alondra_core::metrics::{Role, Usage};
+        use alondra_engine_ports::journal::metrics::Spent;
+        let (_home, domain, client) = wait_fixture();
+        let usage = Usage { model: "claude-opus-5-5".into(), cost_micros: Some(420_000), input: 10, output: 1, cache_read: 0, cache_write: 0 };
+        domain.record_spend(&Spent { session_id: "sdk-a", task_id: Some("send"), role: Role::Node, provider: "claude",
+            usage: &[usage], steps: Default::default(), at: 1_000 }).unwrap();
+        let read = domain.read();
+        for keys in [vec!["task:send".to_owned()], vec!["home".to_owned(), "task:send".to_owned()]] {
+            let live = gather_now(&client, &read, Lang::En, &keys, false, false, 1_000).await;
+            assert_eq!(live.task_costs, BTreeMap::from([("send".to_owned(), 42)]), "{keys:?}");
+        }
+        let other = gather_now(&client, &read, Lang::En, &["task:room".to_owned()], false, false, 1_000).await;
+        assert_eq!(other.task_costs, BTreeMap::new(), "a task shows only its own cost");
+    }
+
+    #[tokio::test]
     async fn keyed_only_notifications_keep_the_warm_shared_snapshot() {
         let observation = Observation::armed();
         observation.start();
@@ -1556,7 +1619,7 @@ mod cache_tests {
             execute(&*domain, Actor::Agent { agent_id: "pr-agent".into() }, "register-pr", Command::RegisterPr {
                 task_id: "pr-task".into(), pr_id: "pr".into(), host: "github.com".into(),
                 repository: "demo/reports".into(), number: 7, head: "export-report".into(),
-                base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+                base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None, worktree: None
             });
             let read = domain.read();
             let state = read.state();
@@ -1890,7 +1953,7 @@ mod cache_tests {
     }
 
     #[tokio::test]
-    async fn report_updates_invalidate_unobserved_nodes_and_a_call_whose_shell_is_gone_still_works() {
+    async fn report_updates_invalidate_unobserved_nodes() {
         use alondra_view_model::{Client, Transport};
         let home = crate::test_support::Directory::new();
         fs::create_dir_all(&home).unwrap();
@@ -1904,8 +1967,6 @@ mod cache_tests {
         let limit = 2_000 + 48 * 60 * 60_000;
         let working = gather_at(&client, &read, Lang::En, &[], false, false, limit).await;
         assert_eq!(working.nodes[0].tool_since, Some(alondra_engine_ports::usage::clock_text(2_000, limit, false)));
-        domain.reports().set_shell_alive("reported", Some(false), limit);
-        domain.reports().set_shell_alive("reported", Some(false), limit + 1);
         let working_view = client.views.render("tasks", &read, &working, Client::Mac, Lang::En, Transport::Loopback).unwrap();
         report(&*domain, serde_json::json!({"session_id": "reported", "event": "turn.complete", "answer": "Done", "aborted": true}), limit + 2);
         let answer = gather_at(&client, &read, Lang::En, &[], false, false, limit + 2).await;

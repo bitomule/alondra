@@ -1,3 +1,5 @@
+# implements: ci/pull-request-check
+# implements: ci/forbidden-methods
 startup --digest_function=blake3
 common --cache_computed_file_digests=500000
 common --noworker_sandboxing
@@ -9,27 +11,32 @@ common --symlink_prefix=.bazel-links/bazel-
 build --macos_minimum_os=26.0
 build -c opt
 
-# Tests compile their Rust at opt-level 0: a round's compiling and linking take about half as long,
-# and rustc turns debug assertions on with it. Swift and C keep -c opt, where the Apple suites pass.
+# Rust compiles at opt-level 0: a round's compiling and linking take about half as long, and rustc
+# turns debug assertions on with it. `build`, `run` and `test` share it, so going from one to another
+# recompiles nothing. Swift and C keep -c opt, where the Apple suites pass.
 # `build:ci` and `build:release` below empty the flag again, so what ships and what CI runs do not change.
-test --@rules_rust//rust/settings:extra_rustc_flags=-Copt-level=0
+build --@rules_rust//rust/settings:extra_rustc_flags=-Copt-level=0
 
 # The libraries and binaries of this repository compile incrementally (bazel/rules/rust.bzl): an edit
 # recompiles only what it changed in each crate it reaches, instead of every crate above it from
 # scratch; test crates compile from scratch. Their state
 # lives in this checkout's output base, which rustc reaches only from the unsandboxed execroot, so
-# their compiles never run sandboxed. Clippy gets the crate's flags and keeps its own state, named
-# last in its flags: sharing rustc's would discard it on every check. A release and CI compile from
-# scratch. `make clean-incremental` drops the state; `bazelisk clean --expunge` deletes it with the
-# output base.
+# their compiles never run sandboxed. Clippy never compiles incrementally: its result depends only on
+# the sources and their dependencies, so it is cached on disk and remotely like any pure action.
+# A release and CI compile from scratch. `make clean-incremental` drops the state; `bazelisk clean
+# --expunge` deletes it with the output base.
 build --strategy=Rustc=worker,local
 build --strategy=Clippy=worker,local
 
 # Clippy resolves the APIs used by tests, including aliases and imported functions.
 build --@rules_rust//rust/settings:clippy.toml=//:clippy.toml
-build --@rules_rust//rust/settings:clippy_flags=-Aclippy::all,-Dclippy::disallowed_methods,-Cincremental=../../rustc-incremental-clippy
+build --@rules_rust//rust/settings:clippy_flags=-Aclippy::all,-Dclippy::disallowed_methods
 build --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
 build --output_groups=+clippy_checks
+
+# The full lint: every clippy group and every rustc warning is an error. The aspect and output
+# group come from `build` above, so only the flags change; tests keep the narrower flags.
+build:clippy --@rules_rust//rust/settings:clippy_flags=-Dwarnings,-Dclippy::all,-Cincremental=../../rustc-incremental-clippy
 
 # BuildBuddy remote cache, opt-in: `--config=buildbuddy` reads it, `--config=upload` also writes.
 # A fresh clone builds without sending anything to a third party. On the maintainer's Mac,
@@ -42,22 +49,28 @@ common:upload --config=buildbuddy
 common:upload --remote_upload_local_results
 
 # Signing, linking and bundling outputs are machine-specific or cheap to redo; never cache them.
-# --modify_execution_info keeps only its last value, so every configuration restates the whole list.
+# Every --modify_execution_info adds to the ones before it, so this list is the only one: a
+# configuration that needs more tags adds its own rules instead of restating these.
 # An rlib that incremental state leaves incoherent has the same action key in every checkout, so the
-# libraries and binaries of this repository carry `no-cache` (bazel/rules/rust.bzl).
-common --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|BundleApp|BundleTreeApp|DsymDwarf|DsymLipo|GenerateAppleSymbolsFile|ObjcBinarySymbolStrip|CppArchive|CppLink|ObjcLink|ProcessAndSign|SignBinary|SwiftArchive|SwiftStdlibCopy)$=+no-remote,^(BundleResources|ImportedDynamicFrameworkProcessor)$=+no-remote-exec
+# libraries and binaries of this repository carry `no-cache` (bazel/rules/rust.bzl); a release and CI
+# compile from scratch, so they drop it and share their rlibs through the remote cache. Clippy's
+# actions inherit the same tag from their crate, and its result never depends on incremental state, so
+# every configuration drops it.
+common --incompatible_modify_execution_info_additive
+common --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|BundleApp|BundleTreeApp|DsymDwarf|DsymLipo|GenerateAppleSymbolsFile|ObjcBinarySymbolStrip|CppArchive|CppLink|ObjcLink|ProcessAndSign|SignBinary|SwiftArchive|SwiftStdlibCopy)$=+no-remote,^RustdocTestWriter$=+no-remote,^(BundleResources|ImportedDynamicFrameworkProcessor)$=+no-remote-exec,^Clippy$=-no-cache
 
 common:ci --color=yes
 common:ci --announce_rc
 common:ci --remote_cache=
 common:ci --noremote_upload_local_results
 common:ci --bes_backend=
+# A MODULE.bazel.lock that does not match MODULE.bazel fails here, not later in a release.
+common:ci --lockfile_mode=error
 build:ci --jobs=2
-common:ci --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|BundleApp|BundleTreeApp|DsymDwarf|DsymLipo|GenerateAppleSymbolsFile|ObjcBinarySymbolStrip|CppArchive|CppLink|ObjcLink|ProcessAndSign|SignBinary|SwiftArchive|SwiftStdlibCopy)$=+no-remote,^(BundleResources|ImportedDynamicFrameworkProcessor)$=+no-remote-exec
+common:ci --modify_execution_info=^(Rustc|RustcLink)$=-no-cache
 # A runner starts empty and is thrown away: it compiles from scratch, like a release.
 build:ci --//bazel/incremental=false
 build:ci --@rules_rust//rust/settings:extra_rustc_flags=
-build:ci --@rules_rust//rust/settings:clippy_flags=-Aclippy::all,-Dclippy::disallowed_methods
 build:ci --xcode_version=27.1
 test:ci --local_test_jobs=1
 test:ci --experimental_ui_max_stdouterr_bytes=16777216
@@ -69,10 +82,10 @@ common:warming --remote_download_minimal
 
 # What ships never compiles incrementally, whatever else is configured; the release tests the same
 # binaries in this configuration, so it never compiles them twice.
-common:release --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|BundleApp|BundleTreeApp|DsymDwarf|DsymLipo|GenerateAppleSymbolsFile|ObjcBinarySymbolStrip|CppArchive|CppLink|ObjcLink|ProcessAndSign|SignBinary|SwiftArchive|SwiftStdlibCopy)$=+no-remote,^(BundleResources|ImportedDynamicFrameworkProcessor)$=+no-remote-exec
+common:release --lockfile_mode=error
+common:release --modify_execution_info=^(Rustc|RustcLink)$=-no-cache
 build:release --//bazel/incremental=false
 build:release --@rules_rust//rust/settings:extra_rustc_flags=
-build:release --@rules_rust//rust/settings:clippy_flags=-Aclippy::all,-Dclippy::disallowed_methods
 
 # A full disk makes `java.log` fail while another thread holds the console, and Bazel 8.4.2 deadlocks
 # between the two: the server stops forever with no test running, and no test timeout can end it.

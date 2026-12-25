@@ -1,3 +1,4 @@
+// implements: worktree-volume
 use std::path::Path;
 use std::time::Duration;
 
@@ -360,18 +361,6 @@ pub fn plugin_check(list: Option<&Value>, marketplace: bool, repo: Option<&Path>
         tr!("loaded only into the sessions Alondra launches", "cargado solo en las sesiones que lanza Alondra"), None)
 }
 
-pub fn hooks_port_check(port: u16) -> Option<Outcome> {
-    (port != alondra_core::DEFAULT_PORT).then(|| {
-        let default = alondra_core::DEFAULT_PORT;
-        outcome("hooks", "hooks", Group::Service, Status::Warn,
-            trf!(
-                "alondrad uses port {port}, but the plugin's hooks post to {default}: nodes will not report their state",
-                "alondrad usa el puerto {port}, pero los hooks del plugin llaman al {default}: los nodos no informarán de su estado"
-            ),
-            manual(trf!("use port {default} (remove `port` from config.toml and ALONDRA_PORT)", "usa el puerto {default} (quita `port` de config.toml y ALONDRA_PORT)")))
-    })
-}
-
 /// Older installs without `service.toml` send notifications with their own APNs key; nothing
 /// here proves delivery.
 pub fn apns_file_check(text: Option<&str>, key_exists: impl Fn(&Path) -> bool) -> Outcome {
@@ -507,6 +496,39 @@ pub fn claude_version_check(out: Option<&str>) -> Outcome {
     }
 }
 
+/// Turns a passing check of a provider's program into a warning when its release, the one `printed`
+/// names, is too old for some models of the catalog.
+fn warn_of_missing_models(env: &Env, mut outcome: Outcome, provider: alondra_core::accounts::Provider, printed: &str) -> Outcome {
+    use alondra_core::accounts::Provider;
+    if outcome.status != Status::Pass { return outcome; }
+    let Some((installed, release)) = printed.split_whitespace().find_map(|word| Some((word, alondra_core::update::parse(word)?))) else { return outcome };
+    let Some((mut names, needed)) = env.sys.model_catalog().missing(provider, release) else { return outcome };
+    let last = names.pop().unwrap_or_default();
+    let (models, one) = if names.is_empty() { (last, true) } else {
+        let (first, and) = (names.join(", "), tr!("and", "y"));
+        (format!("{first} {and} {last}"), false)
+    };
+    let mut detail = match one {
+        true => trf!("{installed} works, but {models} needs {needed}", "{installed} funciona, pero {models} pide la {needed}"),
+        false => trf!("{installed} works, but {models} need {needed}", "{installed} funciona, pero {models} piden la {needed}"),
+    };
+    let unsupported = provider == Provider::Codex && alondra_core::update::newer(&needed, alondra_core::codex_account::SUPPORTED_CLI_VERSION);
+    let (rest, fix) = if unsupported {
+        (tr!(", which this version of Alondra does not support yet", ", que esta versión de Alondra todavía no admite"), "alondra update")
+    } else {
+        (tr!(" or later", " o posterior"), match provider {
+            Provider::Claude => "claude update",
+            Provider::Codex => "codex update",
+            Provider::Antigravity => "agy update",
+        })
+    };
+    detail.push_str(rest);
+    outcome.status = Status::Warn;
+    outcome.detail = detail;
+    outcome.fix = manual(fix);
+    outcome
+}
+
 /// The Claude profile the daemon's nodes run with, shown without any account data.
 pub fn profile_check(profile: Result<Option<String>, String>, home: &Path) -> Outcome {
     match profile {
@@ -581,7 +603,8 @@ fn run_codex(env: &Env) -> Option<Outcome> {
     if !connected(env, alondra_core::accounts::Provider::Codex) { return None; }
     let version = env.sys.codex_version();
     Some(match version {
-        Some(version) if alondra_core::codex_account::supported_cli_version(&version) => outcome("codex", "Codex", Group::Service, Status::Pass, version.trim(), None),
+        Some(version) if alondra_core::codex_account::supported_cli_version(&version) => warn_of_missing_models(env,
+            outcome("codex", "Codex", Group::Service, Status::Pass, version.trim(), None), alondra_core::accounts::Provider::Codex, &version),
         Some(_) => { let required = alondra_core::codex_account::SUPPORTED_CLI_VERSION; outcome("codex", "Codex", Group::Service, Status::Fail,
             trf!("Codex CLI is incompatible. Alondra requires {required}.", "La CLI de Codex no es compatible. Alondra requiere {required}."), manual(trf!("Install Codex {required}, then run alondra doctor", "Instala Codex {required} y ejecuta alondra doctor"))) },
         None => outcome("codex", "Codex", Group::Service, Status::Fail, tr!("The service cannot run Codex. Install the supported Codex CLI and run doctor again.", "El servicio no puede ejecutar Codex. Instala la CLI de Codex compatible y vuelve a ejecutar doctor."), manual("alondra doctor --fix")),
@@ -592,7 +615,8 @@ fn run_antigravity(env: &Env) -> Option<Outcome> {
     if !connected(env, alondra_core::accounts::Provider::Antigravity) { return None; }
     let printed = env.sys.agy_version();
     Some(match printed.as_deref().map(Version::parse) {
-        Some(Some(version)) if version.supported() => outcome("antigravity", "Antigravity CLI", Group::Service, Status::Pass, version.to_string(), None),
+        Some(Some(version)) if version.supported() => warn_of_missing_models(env,
+            outcome("antigravity", "Antigravity CLI", Group::Service, Status::Pass, version.to_string(), None), alondra_core::accounts::Provider::Antigravity, &version.to_string()),
         Some(Some(version)) => outcome("antigravity", "Antigravity CLI", Group::Service, Status::Fail,
             trf!("Antigravity CLI {version} is too old: Alondra needs {MINIMUM_VERSION} or later.", "Antigravity CLI {version} es demasiado antigua: Alondra necesita la {MINIMUM_VERSION} o posterior."),
             Some(Fix::Person("agy update".into()))),
@@ -616,7 +640,9 @@ fn run_codex_signin(env: &Env) -> Option<Outcome> {
 }
 fn run_claude(env: &Env) -> Option<Outcome> {
     if !connected(env, alondra_core::accounts::Provider::Claude) { return None; }
-    Some(claude_version_check(env.sys.claude(&["--version"], Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, t)| t).as_deref()))
+    let printed = env.sys.claude(&["--version"], Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, t)| t);
+    let outcome = claude_version_check(printed.as_deref());
+    Some(warn_of_missing_models(env, outcome, alondra_core::accounts::Provider::Claude, printed.as_deref().unwrap_or_default()))
 }
 
 fn run_profile(env: &Env) -> Option<Outcome> {
@@ -704,11 +730,6 @@ fn run_update(env: &Env) -> Option<Outcome> {
     env.sys.health().ok().and_then(|h| update_check(&h))
 }
 
-fn run_hooks(env: &Env) -> Option<Outcome> {
-    if !connected(env, alondra_core::accounts::Provider::Claude) { return None; }
-    hooks_port_check(env.sys.config().port)
-}
-
 fn run_plugin(env: &Env) -> Option<Outcome> {
     if !connected(env, alondra_core::accounts::Provider::Claude) { return None; }
     let view = env.sys.service();
@@ -767,6 +788,8 @@ pub const CHECKS: &[Check] = &[
     Check { id: "claude.signin", run: run_signin },
     Check { id: "projects", run: run_projects },
     Check { id: "worktrees", run: super::worktrees::check },
+    Check { id: "worktrees.outside", run: super::worktrees::check_outside },
+    Check { id: "worktrees.unrecorded", run: super::worktrees::unrecorded },
     Check { id: "identity", run: run_identity },
     Check { id: "config", run: run_config },
     Check { id: "service", run: run_service },
@@ -776,7 +799,6 @@ pub const CHECKS: &[Check] = &[
     Check { id: "startup", run: run_startup },
     Check { id: "upgrade", run: run_upgrade },
     Check { id: "update", run: run_update },
-    Check { id: "hooks", run: run_hooks },
     Check { id: "codex.signin", run: run_codex_signin },
     Check { id: "plugin", run: run_plugin },
     Check { id: "validate", run: run_validate },

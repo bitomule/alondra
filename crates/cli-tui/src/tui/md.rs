@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::Rect;
@@ -52,6 +53,8 @@ pub enum Kind {
     Toned(Color),
     /// Mermaid text, drawn.
     Diagram,
+    /// An option of a card: its key and what choosing it does, then what happens.
+    Choice { key: String, color: Color },
 }
 
 /// How an image shows, as `pictures` decided for the pane it is in.
@@ -126,6 +129,10 @@ pub enum TargetKind {
     Image,
     /// A file Alondra stores, by its content route.
     Stored,
+    /// A path on this Mac written in the text, opened only if it is a file or folder that exists.
+    Path,
+    /// Another screen of Alondra, by its view key.
+    View,
 }
 
 /// Something a block lets the user open: a link, an image, or the file it stands for.
@@ -143,7 +150,7 @@ impl Target {
     }
 
     pub fn local(&self) -> bool {
-        self.stored().is_none() && !self.url.contains(':')
+        self.kind != TargetKind::Path && self.stored().is_none() && !self.url.contains(':')
     }
 
     /// The daemon's route to the file this opens: an attachment, or an image the document's
@@ -152,7 +159,45 @@ impl Target {
         match self.kind {
             TargetKind::Stored => Some(&self.url),
             TargetKind::Image => crate::doc_images::stored_image(&self.url).map(|_| self.url.as_str()),
-            TargetKind::Link => None,
+            TargetKind::Link | TargetKind::Path | TargetKind::View => None,
+        }
+    }
+}
+
+/// The paths written in a text: absolute or under `~`, with at least two components, without the
+/// punctuation or quotes around them.
+pub fn paths_in(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for word in text.split_whitespace() {
+        let path = word
+            .trim_start_matches(['(', '[', '<', '"', '\'', '`'])
+            .trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '>', '"', '\'', '`']);
+        let rooted = path.starts_with('/') || path.starts_with("~/");
+        if rooted
+            && !path.starts_with("//")
+            && path.matches('/').count() >= 2
+            && !path.chars().any(char::is_control)
+            && !out.iter().any(|seen| seen == path)
+        {
+            out.push(path.to_owned());
+        }
+    }
+    out
+}
+
+/// Lets the reader open and copy the paths a block mentions, next to its links.
+pub fn add_path_targets(blocks: &mut [Block]) {
+    for block in blocks {
+        if matches!(
+            block.kind,
+            Kind::Rule | Kind::Label | Kind::Image { .. }
+        ) {
+            continue;
+        }
+        for path in paths_in(&block.plain()) {
+            if !block.targets.iter().any(|target| target.url == path) {
+                block.targets.push(Target { kind: TargetKind::Path, label: path.clone(), url: path });
+            }
         }
     }
 }
@@ -246,6 +291,15 @@ impl Block {
         Block::plain_text(Kind::Label, text)
     }
 
+    pub fn toned(text: &str, color: Color) -> Self {
+        Block::of_sheet(Kind::Toned(color), 0, text)
+    }
+
+    pub fn choice(key: &str, color: Color, label: &str, description: Option<&str>) -> Self {
+        let text = std::iter::once(label).chain(description).collect::<Vec<_>>().join("\n");
+        Block::of_sheet(Kind::Choice { key: key.to_owned(), color }, 0, &text)
+    }
+
     pub fn para(text: &str) -> Self {
         Block::plain_text(Kind::Para, text)
     }
@@ -258,6 +312,15 @@ impl Block {
             url: route.to_string(),
             label: name.to_string(),
         })
+    }
+
+    /// The text as written, to copy: its lines keep their breaks, with no gutter, wrap or border.
+    pub fn source(&self) -> String {
+        let (sep, lines): (&str, Vec<String>) = match self.kind {
+            Kind::Row { .. } => (" | ", self.lines.iter().map(|c| plain(c).trim().to_owned()).collect()),
+            _ => ("\n", self.lines.iter().map(|l| plain(l)).collect()),
+        };
+        lines.join(sep).trim().to_string()
     }
 
     pub fn plain(&self) -> String {
@@ -1110,6 +1173,101 @@ fn close_line(mut line: Vec<Span<'static>>) -> Line<'static> {
     Line::from(line)
 }
 
+/// How a line that wraps on to the next one gives its text back when copied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Join {
+    /// The break stood where a space was.
+    Space,
+    /// The break cut a long word after a separator, with nothing between the two halves.
+    Seamless,
+}
+
+/// An empty span at the end of a wrapped line: it draws nothing and says how to join the next line.
+fn join_mark(join: Join) -> Span<'static> {
+    let tag = match join {
+        Join::Space => 0,
+        Join::Seamless => 1,
+    };
+    Span::styled("", Style::new().underline_color(Color::Rgb(255, 255, tag)))
+}
+
+/// How the line joins the next one, when its text goes on there; `None` for a hard line end.
+pub fn join_of(line: &Line) -> Option<Join> {
+    let last = line.spans.last().filter(|s| s.content.is_empty())?;
+    match last.style.underline_color {
+        Some(Color::Rgb(255, 255, 0)) => Some(Join::Space),
+        Some(Color::Rgb(255, 255, 1)) => Some(Join::Seamless),
+        _ => None,
+    }
+}
+
+fn broken(line: Vec<Span<'static>>, join: Join) -> Line<'static> {
+    let mut line = close_line(line);
+    line.spans.push(join_mark(join));
+    line
+}
+
+enum Piece {
+    Space(String, Style),
+    Word(Vec<(char, Style)>),
+}
+
+fn pieces(spans: Vec<Span<'static>>) -> Vec<Piece> {
+    let mut out: Vec<Piece> = vec![];
+    for s in spans {
+        for ch in s.content.chars() {
+            if ch.is_whitespace() {
+                match out.last_mut() {
+                    Some(Piece::Space(text, style)) if *style == s.style => text.push(' '),
+                    _ => out.push(Piece::Space(" ".into(), s.style)),
+                }
+            } else {
+                match out.last_mut() {
+                    Some(Piece::Word(chars)) => chars.push((ch, s.style)),
+                    _ => out.push(Piece::Word(vec![(ch, s.style)])),
+                }
+            }
+        }
+    }
+    out
+}
+
+fn chars_width(chars: &[(char, Style)]) -> usize {
+    chars.iter().map(|(ch, _)| char_width(*ch)).sum()
+}
+
+fn push_chars(line: &mut Vec<Span<'static>>, chars: &[(char, Style)]) {
+    let mut run = String::new();
+    let mut style = None;
+    for &(ch, st) in chars {
+        if style.is_some_and(|s| s != st) {
+            line.push(Span::styled(std::mem::take(&mut run), style.take().unwrap_or(st)));
+        }
+        style = Some(st);
+        run.push(ch);
+    }
+    if let Some(style) = style {
+        line.push(Span::styled(run, style));
+    }
+}
+
+/// A word wider than a whole line breaks after a separator of a path, link or id (`/`, `-`, `_`,
+/// `.`, `?`, `&`, `=`), never inside a run of letters unless one run alone is wider than the line.
+fn word_segments(chars: &[(char, Style)]) -> Vec<&[(char, Style)]> {
+    let mut out = vec![];
+    let mut start = 0;
+    for (i, (ch, _)) in chars.iter().enumerate() {
+        if matches!(ch, '/' | '-' | '_' | '.' | '?' | '&' | '=') {
+            out.push(&chars[start..=i]);
+            start = i + 1;
+        }
+    }
+    if start < chars.len() {
+        out.push(&chars[start..]);
+    }
+    out
+}
+
 pub fn wrap(
     spans: Vec<Span<'static>>,
     width: usize,
@@ -1117,65 +1275,69 @@ pub fn wrap(
     rest: Vec<Span<'static>>,
 ) -> Vec<Line<'static>> {
     let width = width.max(4);
-    let mut tokens: Vec<(String, Style, bool)> = vec![];
-    for s in spans {
-        let mut cur = String::new();
-        let mut space: Option<bool> = None;
-        for ch in s.content.chars() {
-            let sp = ch.is_whitespace();
-            if space.is_some_and(|x| x != sp) {
-                tokens.push((std::mem::take(&mut cur), s.style, !sp));
-            }
-            cur.push(if sp { ' ' } else { ch });
-            space = Some(sp);
-        }
-        if let Some(sp) = space {
-            tokens.push((cur, s.style, sp));
-        }
-    }
     let mut lines = vec![];
     let mut line = first.clone();
     let mut w = prefix_width(&first);
     let mut empty = true;
-    for (text, style, space) in tokens {
-        let tw = str_width(&text);
-        if space {
-            if empty {
-                continue;
+    let next_line = |line: &mut Vec<Span<'static>>, w: &mut usize, lines: &mut Vec<Line<'static>>, join: Join| {
+        lines.push(broken(std::mem::replace(line, rest.clone()), join));
+        *w = prefix_width(&rest);
+    };
+    for piece in pieces(spans) {
+        match piece {
+            Piece::Space(text, style) => {
+                if empty {
+                    continue;
+                }
+                let tw = str_width(&text);
+                if w + tw < width {
+                    line.push(Span::styled(text, style));
+                    w += tw;
+                } else {
+                    next_line(&mut line, &mut w, &mut lines, Join::Space);
+                    empty = true;
+                }
             }
-            if w + tw < width {
-                line.push(Span::styled(text, style));
-                w += tw;
-            } else {
-                lines.push(close_line(std::mem::replace(&mut line, rest.clone())));
-                w = prefix_width(&rest);
-                empty = true;
+            Piece::Word(chars) => {
+                let tw = chars_width(&chars);
+                if w + tw > width && !empty {
+                    next_line(&mut line, &mut w, &mut lines, Join::Space);
+                    empty = true;
+                }
+                if w + tw <= width {
+                    push_chars(&mut line, &chars);
+                    w += tw;
+                    empty = false;
+                    continue;
+                }
+                for segment in word_segments(&chars) {
+                    let sw = chars_width(segment);
+                    if w + sw > width && !empty {
+                        next_line(&mut line, &mut w, &mut lines, Join::Seamless);
+                        empty = true;
+                    }
+                    if w + sw <= width {
+                        push_chars(&mut line, segment);
+                        w += sw;
+                        empty = false;
+                        continue;
+                    }
+                    let mut chunk: Vec<(char, Style)> = vec![];
+                    for &(ch, style) in segment {
+                        let cw = char_width(ch);
+                        if w + cw > width && !chunk.is_empty() {
+                            push_chars(&mut line, &std::mem::take(&mut chunk));
+                            next_line(&mut line, &mut w, &mut lines, Join::Seamless);
+                            empty = true;
+                        }
+                        chunk.push((ch, style));
+                        w += cw;
+                    }
+                    push_chars(&mut line, &chunk);
+                    empty = false;
+                }
             }
-            continue;
         }
-        if w + tw > width && !empty {
-            lines.push(close_line(std::mem::replace(&mut line, rest.clone())));
-            w = prefix_width(&rest);
-        }
-        if w + tw <= width {
-            line.push(Span::styled(text, style));
-            w += tw;
-            empty = false;
-            continue;
-        }
-        let mut chunk = String::new();
-        for ch in text.chars() {
-            let cw = char_width(ch);
-            if w + cw > width && !chunk.is_empty() {
-                line.push(Span::styled(std::mem::take(&mut chunk), style));
-                lines.push(close_line(std::mem::replace(&mut line, rest.clone())));
-                w = prefix_width(&rest);
-            }
-            chunk.push(ch);
-            w += cw;
-        }
-        line.push(Span::styled(chunk, style));
-        empty = false;
     }
     lines.push(close_line(line));
     lines
@@ -1192,6 +1354,7 @@ fn hard_wrap(text: &str, width: usize, prefix: Span<'static>, style: Style) -> V
             out.push(Line::from(vec![
                 prefix.clone(),
                 Span::styled(std::mem::take(&mut cur), style),
+                join_mark(Join::Seamless),
             ]));
             w = 0;
         }
@@ -1664,6 +1827,17 @@ fn render_block(b: &Block, width: usize, table: &Table) -> Vec<Line<'static>> {
             wrap_text(b, Style::new(), width, first, rest)
         }
         Kind::Toned(color) => wrap_text(b, Style::new().fg(*color), width, vec![], vec![]),
+        Kind::Choice { key, color } => {
+            let cap = Span::styled(format!(" {key} "), Style::new().fg(Color::Black).bg(*color).add_modifier(Modifier::BOLD));
+            let hang = vec![Span::raw("    ")];
+            let mut lines = b.lines.iter().map(|line| one_line(&plain(line)));
+            let label = lines.next().unwrap_or_default();
+            let mut out = wrap(inline(&label, Style::new().add_modifier(Modifier::BOLD)), width, vec![cap, Span::raw(" ")], hang.clone());
+            for description in lines {
+                out.extend(wrap(inline(&description, Style::new().fg(DIM)), width, hang.clone(), hang.clone()));
+            }
+            out
+        }
         Kind::Diagram => {
             let source = b.lines.iter().map(|l| plain(l)).collect::<Vec<_>>();
             let prefix = Span::styled("│ ", Style::new().fg(DIM));
@@ -1797,6 +1971,15 @@ fn frame_line(title: &str, right: Option<&str>, width: usize) -> Line<'static> {
         return Line::styled(format!("└{}┘", "─".repeat(width.saturating_sub(2))), edge);
     };
     let right = truncate(right, width.saturating_sub(12));
+    if right.is_empty() {
+        let title = truncate(title, width.saturating_sub(6).max(4));
+        let fill = width.saturating_sub(str_width(&title) + 4);
+        return Line::from(vec![
+            Span::styled("┌ ", edge),
+            Span::styled(title, Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(format!(" {}┐", "─".repeat(fill)), edge),
+        ]);
+    }
     let room = width.saturating_sub(str_width(&right) + 7).max(4);
     let title = truncate(title, room);
     let fill = width.saturating_sub(str_width(&title) + str_width(&right) + 6);
@@ -2544,6 +2727,44 @@ mod tests {
         }
         assert_eq!(text_of(&lines[0]), "• one two");
         assert!(text_of(&lines[1]).starts_with("  three"));
+    }
+
+    fn wrapped(spans: Vec<Span<'static>>, width: usize) -> Vec<String> {
+        wrap(spans, width, vec![], vec![]).iter().map(text_of).collect()
+    }
+
+    #[test]
+    fn wrap_moves_a_path_whole_to_the_next_line() {
+        let path = "/Users/me/Projects/app/t-sec-web-audit.md";
+        let lines = wrapped(vec![Span::raw(format!("Report saved at {path} today"))], 50);
+        assert_eq!(lines, vec!["Report saved at".to_owned(), format!("{path} today")]);
+    }
+
+    #[test]
+    fn wrap_keeps_punctuation_with_a_styled_word() {
+        let code = Style::new().bold();
+        let lines = wrapped(
+            vec![
+                Span::raw("see the file "),
+                Span::styled("t-sec-web.md", code),
+                Span::raw(", then"),
+            ],
+            24,
+        );
+        assert_eq!(lines, vec!["see the file".to_owned(), "t-sec-web.md, then".to_owned()]);
+    }
+
+    #[test]
+    fn wrap_breaks_a_path_wider_than_the_line_only_after_a_separator() {
+        let lines = wrapped(vec![Span::raw("/Users/someone/Projects/application/t-security-audit-report.md")], 24);
+        assert_eq!(
+            lines,
+            vec![
+                "/Users/someone/Projects/".to_owned(),
+                "application/t-security-".to_owned(),
+                "audit-report.md".to_owned(),
+            ]
+        );
     }
 
     #[test]

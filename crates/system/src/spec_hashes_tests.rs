@@ -21,7 +21,7 @@ fn two_commits() -> (Directory, PathBuf, String, Vec<u8>) {
     (dir, root, head, capture)
 }
 
-// spec: spec-reading.hashes/hash-is-the-files-sha256
+// spec: spec-reading/hashes/hash-is-the-files-sha256 [unit]
 #[test]
 fn the_hash_of_a_file_is_the_sha256_of_the_bytes_the_commit_holds() {
     let (_dir, root, head, capture) = two_commits();
@@ -31,7 +31,7 @@ fn the_hash_of_a_file_is_the_sha256_of_the_bytes_the_commit_holds() {
     assert_eq!(work.digest("missing.png"), None, "a path the commit does not hold");
 }
 
-// spec: spec-reading.hashes/hashed-bytes-are-not-kept
+// spec: spec-reading/hashes/hashed-bytes-are-not-kept [unit]
 #[test]
 fn hashing_a_file_keeps_none_of_its_bytes() {
     let (_dir, root, head, _) = two_commits();
@@ -42,7 +42,7 @@ fn hashing_a_file_keeps_none_of_its_bytes() {
     assert_eq!(kept(&object), None, "the service keeps no bytes it only hashed");
 }
 
-// spec: spec-reading.hashes/an-object-is-hashed-once
+// spec: spec-reading/hashes/an-object-is-hashed-once [unit]
 #[test]
 fn the_same_file_hashed_for_the_base_is_not_asked_of_git_again() {
     let (_dir, root, head, capture) = two_commits();
@@ -68,7 +68,7 @@ impl Files for BytesOnly {
     }
 }
 
-// spec: spec-reading.hashes/hashes-change-no-fingerprint
+// spec: spec-reading/hashes/hashes-change-no-fingerprint [unit]
 #[test]
 fn hashing_through_the_service_changes_no_fingerprint() {
     let dir = Directory::new();
@@ -105,7 +105,7 @@ fn hashing_through_the_service_changes_no_fingerprint() {
     assert_eq!(hashed, read);
 }
 
-// spec: spec-reading.hashes/proposal-over-a-commit
+// spec: spec-reading/hashes/proposal-over-a-commit [unit]
 #[test]
 fn a_proposal_over_a_commit_hashes_what_it_leaves_alone_through_the_commit() {
     let (_dir, root, head, capture) = two_commits();

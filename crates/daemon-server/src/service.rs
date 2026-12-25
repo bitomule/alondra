@@ -1,3 +1,5 @@
+// implements: phone-push
+// implements: push-alerts
 //! The Mac's encrypted service, enabled by `~/.alondra/service.toml`. Devices reach it through the
 //! relay connector (`service/relay.rs`) or directly over the local network (`crate::direct`);
 //! both carry the same end-to-end envelopes into this core.
@@ -21,7 +23,10 @@ use p256::{
     ecdsa::{SigningKey, VerifyingKey},
 };
 use reqwest::{Client, Method};
-use ring::rand::{SecureRandom, SystemRandom};
+use ring::{
+    hmac,
+    rand::{SecureRandom, SystemRandom},
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -518,7 +523,7 @@ fn resolve(home: &Path, path: &Path) -> PathBuf {
 }
 
 fn http_client() -> reqwest::ClientBuilder {
-    Client::builder()
+    alondra_engine_ports::web::client()
         .redirect(reqwest::redirect::Policy::none())
         // PR merge and GitHub issue refresh can take close to 90 seconds locally.
         .timeout(Duration::from_secs(95))
@@ -1905,6 +1910,15 @@ impl Service {
         with_sound: bool,
         payload_for_device: impl Fn(&str) -> Value,
     ) -> Result<(usize, usize)> {
+        let report = self.broadcast_push_outcome_for_device(with_sound, payload_for_device).await?;
+        Ok((report.attempted, report.accepted))
+    }
+
+    pub async fn broadcast_push_outcome_for_device(
+        &self,
+        with_sound: bool,
+        payload_for_device: impl Fn(&str) -> Value,
+    ) -> Result<PushReport> {
         self.broadcast_to_devices(PushDelivery::Alert, with_sound, payload_for_device).await
     }
 
@@ -1913,14 +1927,16 @@ impl Service {
         &self,
         payload_for_device: impl Fn(&str) -> Value,
     ) -> Result<(usize, usize)> {
-        self.broadcast_to_devices(PushDelivery::Background, false, payload_for_device).await
+        let report = self.broadcast_to_devices(PushDelivery::Background, false, payload_for_device).await?;
+        Ok((report.attempted, report.accepted))
     }
 
     /// Sets the icon badge on every enrolled phone, even where the app was force-quit; it shows
     /// nothing. The relay and APNs read the count in the clear.
     pub async fn broadcast_badge_push(&self, badge: u32) -> Result<(usize, usize)> {
         let payload = json!({"aps": {"badge": badge}, "alondra": {"kind": "badge"}});
-        self.broadcast_to_devices(PushDelivery::Badge, false, |_| payload.clone()).await
+        let report = self.broadcast_to_devices(PushDelivery::Badge, false, |_| payload.clone()).await?;
+        Ok((report.attempted, report.accepted))
     }
 
     /// The phones a Live Activity report goes to, with their push binding: every approved phone
@@ -1956,13 +1972,12 @@ impl Service {
         delivery: PushDelivery,
         with_sound: bool,
         payload_for_device: impl Fn(&str) -> Value,
-    ) -> Result<(usize, usize)> {
+    ) -> Result<PushReport> {
+        let mut report = PushReport::default();
         if !self.push_transport.get().reaches_devices(self) {
-            return Ok((0, 0));
+            return Ok(report);
         }
         let mut epoch = None;
-        let mut attempted = 0;
-        let mut accepted = 0;
         for (id, device) in &self.devices.snapshot() {
             if !self.auth.approved_key_matches(id, &device.signing)
                 || !self.journal.enrollment_active(id)?
@@ -1972,18 +1987,20 @@ impl Service {
             let Some(binding) = self.journal.push_binding(id)? else {
                 continue;
             };
-            attempted += 1;
+            report.attempted += 1;
             let payload = payload_for_device(id);
-            if let Err(error) = self
+            match self
                 .send_device_push(id, device, &binding, &payload, with_sound, delivery, &mut epoch)
                 .await
             {
-                log!("service push for {id} failed: {error:#}");
-            } else {
-                accepted += 1;
+                Ok(()) => report.accepted += 1,
+                Err(error) => {
+                    report.retry_later += usize::from(error.is::<RelayRetryLater>());
+                    log!("service push for {id} failed: {error:#}");
+                }
             }
         }
-        Ok((attempted, accepted))
+        Ok(report)
     }
 
     /// An explicit local diagnostic: no Hub, task, report or legacy APNs sender.
@@ -2095,28 +2112,30 @@ pub enum PushDelivery {
     Badge,
 }
 
+const COLLAPSE_ID_KEY_DOMAIN: &[u8] = b"alondra-collapse-id-key";
+
 /// The `apns-collapse-id` of a card's alert: pushing the same card again replaces its
-/// notification instead of adding one. A digest, because APNs and the relay read it in the
-/// clear and card ids can carry task names; the binding keeps one phone's ids unlinkable to
-/// another's.
-pub(crate) fn collapse_id(binding: &str, card: &str) -> String {
-    let digest = Sha256::new()
-        .chain_update(b"alondra-collapse-v1\0")
-        .chain_update(binding.as_bytes())
-        .chain_update([0])
-        .chain_update(card.as_bytes())
-        .finalize();
-    URL_SAFE_NO_PAD.encode(&digest[..16])
+/// notification instead of adding one. The relay and APNs see only an id keyed by this Mac's
+/// signing key, different for each phone.
+pub(crate) fn collapse_id(signing: &SigningKey, binding: &str, card: &str) -> String {
+    let root = hmac::Key::new(hmac::HMAC_SHA256, &signing.to_bytes());
+    let key = hmac::Key::new(hmac::HMAC_SHA256, hmac::sign(&root, COLLAPSE_ID_KEY_DOMAIN).as_ref());
+    let mut grouping = hmac::Context::with_key(&key);
+    grouping.update(binding.as_bytes());
+    grouping.update(&[0]);
+    grouping.update(card.as_bytes());
+    URL_SAFE_NO_PAD.encode(&grouping.sign().as_ref()[..16])
 }
 
-/// A relay older than collapse ids and background pushes rejects unknown fields: the same
+/// A relay older than collapse ids, priorities and background pushes rejects unknown fields: the same
 /// request without them, or None when there was nothing to drop.
 fn without_relay_extensions(body: &[u8]) -> Result<Option<Vec<u8>>> {
     let mut value: Value = serde_json::from_slice(body)?;
     let Some(fields) = value.as_object_mut() else { return Ok(None) };
     let dropped = fields.remove("collapse_id").is_some()
         | fields.remove("push_type").is_some()
-        | fields.remove("badge").is_some();
+        | fields.remove("badge").is_some()
+        | fields.remove("urgent").is_some();
     Ok(if dropped { Some(serde_json::to_vec(&value)?) } else { None })
 }
 
@@ -2145,7 +2164,10 @@ pub(crate) fn seal_push(
     match delivery {
         PushDelivery::Alert => {
             if let Some(card) = payload.pointer("/alondra/card").and_then(Value::as_str) {
-                body["collapse_id"] = json!(collapse_id(binding, card));
+                body["collapse_id"] = json!(collapse_id(signing, binding, card));
+            }
+            if payload.pointer("/aps/interruption-level").and_then(Value::as_str) == Some("passive") {
+                body["urgent"] = json!(false);
             }
         }
         PushDelivery::Background => body["push_type"] = json!("background"),
@@ -2219,6 +2241,27 @@ pub(crate) fn seal_activity(
 
 /// The generic alert that stands in for content too large to push, keeping the
 /// `alondra` reference (kind, id, cursor) the app needs to fetch it.
+/// What a broadcast to the enrolled phones did: how many it tried, how many the relay took, and
+/// how many it asked to send again later.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PushReport {
+    pub attempted: usize,
+    pub accepted: usize,
+    pub retry_later: usize,
+}
+
+/// Apple or the relay is busy: nothing reached the phone, and the same push may be sent again.
+#[derive(Debug)]
+pub(crate) struct RelayRetryLater;
+
+impl std::fmt::Display for RelayRetryLater {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the relay asked to send this push again later")
+    }
+}
+
+impl std::error::Error for RelayRetryLater {}
+
 /// A push too large for Apple's budget, which the caller degrades to a minimal alert.
 #[derive(Debug)]
 pub(crate) struct OverApnsBudget {
@@ -3196,7 +3239,7 @@ mod domain_parity_tests;
 
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
-mod tests {
+pub(crate) mod tests {
     mod relay_heartbeat_tests;
     mod journal_admission_tests;
     mod journal_transition_tests;
@@ -3207,6 +3250,7 @@ mod tests {
     mod iroh_tests;
     mod poison_tests;
     mod direct_refusal_tests;
+    mod low_priority_tests;
     use super::*;
     use reqwest::{StatusCode, Url};
     use std::collections::HashSet;
@@ -3946,7 +3990,7 @@ mod tests {
         assert!(approved_method(&request("GET", Some(json!({})))).is_err());
     }
 
-    fn push_fixture() -> (crate::test_support::Directory, Service, SecretKey) {
+    pub(crate) fn push_fixture() -> (crate::test_support::Directory, Service, SecretKey) {
         let home = crate::test_support::Directory::new();
         std::fs::create_dir_all(&home).unwrap();
         let phone_signing = SigningKey::from_slice(&[33u8; 32]).unwrap();
@@ -4278,7 +4322,7 @@ agreement_key = "{}"
         assert!(service.inflight.lock().unwrap().is_empty());
     }
 
-    fn activate_push(service: &Service) {
+    pub(crate) fn activate_push(service: &Service) {
         let key = service
             .devices
             .get("phone-1")
@@ -4628,6 +4672,29 @@ agreement_key = "{}"
         }
     }
 
+    #[tokio::test]
+    async fn a_busy_relay_is_reported_as_retry_later_not_as_a_lost_push() {
+        let (_directory, mut service, _) = push_fixture();
+        activate_push(&service);
+        let router = Router::new()
+            .route(
+                "/v1/bootstrap",
+                get(|| async { axum::Json(json!({"epoch":URL_SAFE_NO_PAD.encode([1u8;16])})) }),
+            )
+            .route(
+                "/v1/mac/push",
+                post(|| async { (StatusCode::SERVICE_UNAVAILABLE, [("retry-after", "30")], axum::Json(json!({"error":"apns_retry_later"}))) }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        service.set_relay_url(Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let report = service.broadcast_push_outcome_for_device(true, |_| json!({"aps":{"alert":"hint"},"alondra":{}})).await.unwrap();
+        assert_eq!(report, PushReport { attempted: 1, accepted: 0, retry_later: 1 });
+        assert_eq!(service.journal.push_binding("phone-1").unwrap().is_some(), true, "the phone keeps its registration");
+        server.abort();
+        std::fs::remove_dir_all(&service.home).unwrap();
+    }
+
     #[test]
     fn a_binding_the_phone_registered_after_the_relay_dropped_the_old_one_stays() {
         let (_directory, service, _) = push_fixture();
@@ -4640,17 +4707,6 @@ agreement_key = "{}"
         service.journal.forget_push_binding("phone-1", &new).unwrap();
         assert_eq!(service.journal.push_binding("phone-1").unwrap(), None);
         std::fs::remove_dir_all(&service.home).unwrap();
-    }
-
-    #[test]
-    fn a_cards_collapse_id_is_an_opaque_stable_header_per_phone() {
-        let (first, second) = (URL_SAFE_NO_PAD.encode([1u8; 32]), URL_SAFE_NO_PAD.encode([2u8; 32]));
-        let id = collapse_id(&first, "t-push-group-retract-result-1");
-        assert_eq!(id, collapse_id(&first, "t-push-group-retract-result-1"), "the same card replaces its notification");
-        assert_ne!(id, collapse_id(&first, "t-push-group-retract-result-2"));
-        assert_ne!(id, collapse_id(&second, "t-push-group-retract-result-1"), "unlinkable across phones");
-        assert!(id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')));
-        assert!(!id.contains("push"), "APNs never reads the card id");
     }
 
     /// A self-hosted relay is deployed by hand and an older one refuses unknown fields: alerts
@@ -4701,7 +4757,7 @@ agreement_key = "{}"
             assert_eq!(sent[2]["push_type"], "badge");
             assert_eq!(sent[2]["badge"], 2, "the count the relay hands APNs in the clear");
             assert!(sent[2].get("collapse_id").is_none());
-            assert_eq!(sent[0]["collapse_id"], collapse_id(&binding, "t-1-result-1"));
+            assert_eq!(sent[0]["collapse_id"], collapse_id(&service.signing, &binding, "t-1-result-1"));
             assert!(sent[0].get("push_type").is_none());
             assert_eq!(sent[1]["push_type"], "background");
             assert!(sent[1].get("collapse_id").is_none());

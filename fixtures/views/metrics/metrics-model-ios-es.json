@@ -1,0 +1,442 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "metrics",
+  "key": "metrics?period=30d&compare=model:claude-opus-5-5&model=claude-opus-5-6",
+  "client": "ios",
+  "version": "va2b47abf39f58a6d",
+  "cursor": "metrics-cursor",
+  "title": "Métricas",
+  "status": {
+    "version": "v06a89b469331b7eb",
+    "summary": "0 tareas trabajando",
+    "summary_parts": [
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "badge": 0,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 0
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 0
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "en bandeja",
+        "value": 0
+      },
+      {
+        "id": "queued",
+        "label": "en cola",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "period",
+      "title": "Periodo",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "period:7d",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=7d&compare=model:claude-opus-5-5&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "Últimos 7 días",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "period:30d",
+          "icon": "history",
+          "title": "Últimos 30 días",
+          "badges": [
+            {
+              "text": "Mostrado",
+              "tone": "accent"
+            }
+          ],
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "period:90d",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=90d&compare=model:claude-opus-5-5&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "Últimos 90 días",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "period:all",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=all&compare=model:claude-opus-5-5&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "Todo",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "compare",
+      "title": "Comparar con",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "compare:previous",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=previous&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "El periodo anterior",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "compare:release:0.3.5",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=release:0.3.5&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "Desde la versión 0.3.5, frente al mismo tiempo antes",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "compare:release:0.3.4",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=release:0.3.4&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "Desde la versión 0.3.4, frente al mismo tiempo antes",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "compare:model:claude-opus-5-5",
+          "icon": "history",
+          "title": "Opus 5.5, en el mismo periodo",
+          "badges": [
+            {
+              "text": "Mostrado",
+              "tone": "accent"
+            }
+          ],
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "compare:none",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=none&model=claude-opus-5-6"
+          },
+          "icon": "history",
+          "title": "Nada",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "filter",
+      "title": "Filtro",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "filter:model",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=previous"
+          },
+          "icon": "node",
+          "title": "Solo Opus 5.6",
+          "subtitle": "Mostrar todos los modelos",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "title": "Resumen",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Tareas terminadas",
+              "value": "2 · Opus 5.5: 2"
+            },
+            {
+              "label": "Sin retrabajo",
+              "value": "100 % · Opus 5.5: 100 %"
+            },
+            {
+              "label": "Rondas de cambios por tarea (media)",
+              "value": "0,0 · Opus 5.5: 0,0"
+            },
+            {
+              "label": "Rondas de validación devueltas por tarea validada (media)",
+              "value": "—"
+            },
+            {
+              "label": "Devueltas con una suite fallando",
+              "value": "—"
+            },
+            {
+              "label": "Escenarios que fallaron dos veces",
+              "value": "—"
+            },
+            {
+              "label": "Intervenciones tuyas por tarea (media)",
+              "value": "1,0 · Opus 5.5: 1,0"
+            },
+            {
+              "label": "Reabiertas",
+              "value": "0 · Opus 5.5: 0"
+            },
+            {
+              "label": "Relanzadas",
+              "value": "0 · Opus 5.5: 0"
+            },
+            {
+              "label": "Canceladas",
+              "value": "0 · Opus 5.5: 0"
+            },
+            {
+              "label": "Tokens por tarea fusionada (media)",
+              "value": "25,8 M · Opus 5.5: 25,8 M"
+            },
+            {
+              "label": "Turnos por ronda de validación (media)",
+              "value": "—"
+            },
+            {
+              "label": "Turnos por sesión (mediana)",
+              "value": "—"
+            },
+            {
+              "label": "Sesiones de más de 300 turnos",
+              "value": "—"
+            },
+            {
+              "label": "Respuestas",
+              "value": "—"
+            },
+            {
+              "label": "Espera tras una respuesta (mediana)",
+              "value": "—"
+            },
+            {
+              "label": "Reanudaciones en frío tras una respuesta",
+              "value": "—"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cost",
+      "title": "Coste",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Total",
+              "value": "4,00 $ · Opus 5.5: 8,00 $ (-50 %)"
+            },
+            {
+              "label": "Por tarea (media)",
+              "value": "2,00 $ · Opus 5.5: 4,00 $ (-50 %)",
+              "tone": "success"
+            },
+            {
+              "label": "Por tarea (mediana)",
+              "value": "2,00 $ · Opus 5.5: 4,00 $ (-50 %)",
+              "tone": "success"
+            },
+            {
+              "label": "Por PR fusionado (media)",
+              "value": "2,00 $ · Opus 5.5: 4,00 $ (-50 %)",
+              "tone": "success"
+            },
+            {
+              "label": "Por línea cambiada (media)",
+              "value": "0,0083 $ · Opus 5.5: 0,0167 $ (-50 %)",
+              "tone": "success"
+            },
+            {
+              "label": "Por sesión (media)",
+              "value": "1,00 $ · Opus 5.5: 2,00 $ (-50 %)",
+              "tone": "success"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tokens_and_steps",
+      "title": "Tokens y pasos",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Entrada",
+              "value": "18k · Opus 5.5: 18k"
+            },
+            {
+              "label": "Salida",
+              "value": "120k · Opus 5.5: 120k"
+            },
+            {
+              "label": "Caché leída",
+              "value": "50,0 M · Opus 5.5: 50,0 M"
+            },
+            {
+              "label": "Caché escrita",
+              "value": "1,4 M · Opus 5.5: 1,4 M"
+            },
+            {
+              "label": "Pasos por tarea (media)",
+              "value": "170,0 · Opus 5.5: 170,0"
+            },
+            {
+              "label": "Pasos por tarea (mediana)",
+              "value": "170 · Opus 5.5: 170"
+            },
+            {
+              "label": "Pasos que solo miran o esperan",
+              "value": "39 % · Opus 5.5: 39 %"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "time",
+      "title": "Tiempo",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Tiempo por tarea (mediana)",
+              "value": "1,5 h · Opus 5.5: 1,5 h"
+            },
+            {
+              "label": "Trabajando, por tarea (media)",
+              "value": "50 min · Opus 5.5: 50 min"
+            },
+            {
+              "label": "Esperando por ti, por tarea (media)",
+              "value": "20 min · Opus 5.5: 20 min"
+            },
+            {
+              "label": "En cola, por tarea (media)",
+              "value": "2 min · Opus 5.5: 2 min"
+            },
+            {
+              "label": "Bloqueada, por tarea (media)",
+              "value": "0 min · Opus 5.5: 0 min"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "by_model",
+      "title": "Por modelo",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "model:claude-opus-5-6:medium",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=model:claude-opus-5-5&model=claude-opus-5-6&effort=medium"
+          },
+          "icon": "node",
+          "title": "Opus 5.6 · Medio",
+          "subtitle": "2 tareas · 100 % sin retrabajo · 2,00 $ de media por tarea",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "by_project",
+      "title": "Por proyecto",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "project:alondra:",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=30d&compare=model:claude-opus-5-5&project=alondra&model=claude-opus-5-6"
+          },
+          "icon": "project",
+          "title": "alondra",
+          "subtitle": "2 tareas · 100 % sin retrabajo · 2,00 $ de media por tarea",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    }
+  ],
+  "notices": [
+    {
+      "text": "Estimación del proveedor, no la factura · medido en 2 de 2 tareas",
+      "tone": "info"
+    }
+  ]
+}

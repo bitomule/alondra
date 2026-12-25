@@ -1,3 +1,4 @@
+// implements: task-flow/declared-wait
 //! Why a task in progress reads as running: exactly one reason from a closed list, derived from
 //! its lifecycle and what the admission gate holds its turn for, and stored with the task.
 use super::*;
@@ -15,6 +16,8 @@ pub enum RunningReason {
     Turn,
     Usage,
     ProviderApi,
+    /// GitHub answering again after its rate limit held back the task's delivery.
+    Github,
     Tasks,
     AlondraStep,
     /// The user paused it, or interrupted its turn.
@@ -22,8 +25,8 @@ pub enum RunningReason {
 }
 
 impl RunningReason {
-    pub const ALL: [Self; 10] = [Self::Working, Self::Commands, Self::Disk, Self::Memory, Self::Turn,
-        Self::Usage, Self::ProviderApi, Self::Tasks, Self::AlondraStep, Self::Paused];
+    pub const ALL: [Self; 11] = [Self::Working, Self::Commands, Self::Disk, Self::Memory, Self::Turn,
+        Self::Usage, Self::ProviderApi, Self::Github, Self::Tasks, Self::AlondraStep, Self::Paused];
 }
 
 /// What the admission gate holds a turn that waits for, as its last look found it.
@@ -51,6 +54,30 @@ impl DomainState {
         if task.paused_in_queue.is_some() {
             return RunningReason::Paused;
         }
+        if super::runs_commands(task) {
+            return RunningReason::Commands;
+        }
+        if task.queued() {
+            return task.turn_held.map_or(RunningReason::Turn, RunningReason::from);
+        }
+        match self.unslotted_reason(task) {
+            RunningReason::Turn if self.lifecycle_of(&task.id).is_ok_and(|lifecycle| self.paused_by_the_user(&lifecycle)) => RunningReason::Turn,
+            RunningReason::Turn | RunningReason::AlondraStep if self.starts_its_turn(task) => RunningReason::Working,
+            RunningReason::Turn => RunningReason::AlondraStep,
+            reason => reason,
+        }
+    }
+
+    /// A task at work in its own slot whose host is up and whose turn Alondra is about to run: it hands it
+    /// an input or wakes it.
+    fn starts_its_turn(&self, task: &Task) -> bool {
+        self.goes_on_in_its_slot(task) && !self.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.host_released()) && (task.slot.waits() || matches!(self.live_state(&task.id),
+            Some(LiveState::Working(Worker::Alondra(Step::Starting | Step::Delivering | Step::Waking)))))
+    }
+
+    /// The reason of a task that is not in the queue: what its lifecycle says. A node the user paused and
+    /// resumed waits for its turn in the gate's queue of resumes, which is not the tasks' queue.
+    fn unslotted_reason(&self, task: &Task) -> RunningReason {
         let Ok(lifecycle) = self.lifecycle_of(&task.id) else { return RunningReason::AlondraStep };
         if self.paused_by_the_user(&lifecycle) {
             return task.turn_held.map_or(RunningReason::Paused, RunningReason::from);
@@ -59,6 +86,9 @@ impl DomainState {
             return RunningReason::Working;
         }
         let held = |otherwise| task.turn_held.map_or(otherwise, RunningReason::from);
+        if self.commands_wait_for_slot(task) && self.waits_for_turn(&task.id) {
+            return held(RunningReason::Turn);
+        }
         match self.live_state(&task.id) {
             None => RunningReason::AlondraStep,
             Some(LiveState::Paused) => RunningReason::Paused,
@@ -73,18 +103,18 @@ impl DomainState {
             Some(LiveState::WaitingCapacity(Capacity::Machine)) => match task.turn_held {
                 Some(TurnHold::Disk) => RunningReason::Disk,
                 Some(TurnHold::Memory) => RunningReason::Memory,
-                _ if lifecycle.awaits() == Some(&Await::Machine) && self.held_pause(&task.id).is_none() && self.disk_short => RunningReason::Disk,
                 _ => RunningReason::Memory,
             },
             Some(LiveState::WaitingCapacity(Capacity::Disk)) => RunningReason::Disk,
             Some(LiveState::WaitingCapacity(Capacity::Usage)) => RunningReason::Usage,
             Some(LiveState::WaitingCapacity(Capacity::ClaudeApi)) => RunningReason::ProviderApi,
+            Some(LiveState::WaitingCapacity(Capacity::Github)) => RunningReason::Github,
             Some(LiveState::WaitingTask(_)) => RunningReason::Tasks,
             Some(LiveState::RunningCommands) => RunningReason::Commands,
         }
     }
 
-    fn paused_by_the_user(&self, lifecycle: &TaskLifecycle) -> bool {
+    pub(crate) fn paused_by_the_user(&self, lifecycle: &TaskLifecycle) -> bool {
         lifecycle.awaits() == Some(&Await::Instruction) || lifecycle.cards().into_iter().any(|(card, reason)|
             reason == WaitReason::Pause && lifecycle.card_owner(card) == Some(Owner::User) && self.node_pause_card(card))
     }
@@ -126,7 +156,8 @@ impl DomainState {
 
     /// Whether something of `task` still waits for a turn the gate gives.
     pub fn turn_may_be_held(&self, task: &TaskId) -> bool {
-        self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot() || self.paused_by_the_user(&lifecycle)
-            || matches!(lifecycle.live(), Some(LiveState::WaitingCapacity(Capacity::Gate | Capacity::Machine))))
+        self.tasks.get(task).is_some_and(|t| t.slot.waits() || self.starts_in_its_slot(t))
+            || self.lifecycle_of(task).is_ok_and(|lifecycle| self.paused_by_the_user(&lifecycle)
+                || matches!(lifecycle.live(), Some(LiveState::WaitingCapacity(Capacity::Machine))))
     }
 }

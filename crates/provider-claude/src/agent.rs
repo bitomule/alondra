@@ -1,3 +1,4 @@
+// implements: node-veto/refusals
 //! Claude Code, through the Agent SDK host. `wire` adds its ports `AgentProvider` and `McpServers` to the registry;
 //! `engine-mcp` reaches it only through `McpServers`.
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
@@ -26,7 +27,7 @@ pub struct Claude;
 impl NativeProvider for Claude {
     const PROVIDER: Provider = Provider::Claude;
     const HOST: HostSpec = HostSpec {
-        sdk: SdkRelease { name: "Agent SDK", version: "0.3.300", adoptable: &["0.3.300"], oldest_host_release: "0.3.5" },
+        sdk: SdkRelease { name: "Agent SDK", version: "0.3.300", adoptable: &["0.3.300"], oldest_host_release: "0.3.90" },
         task_capabilities: &["streaming_input", "owner_attach", "commit_ack", "exact_decisions"],
         orchestrator_capabilities: Some(&["streaming_input", "owner_attach", "commit_ack"]),
         watches_native_child: false,
@@ -79,7 +80,7 @@ impl AgentProvider for Claude {
     fn driver(&self) -> &'static str { "claude-agent-sdk" }
     fn instance_tag(&self) -> Option<&'static str> { None }
     fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), String> {
-        if request.require_history && !alondra_engine_ports::claude_history::available(request.native_environment, request.session.native(), request.directory) {
+        if request.require_history && alondra_engine_ports::claude_history::transcript_since(request.native_environment, request.session.native(), request.directory, request.earlier_directories).is_none() {
             return Err("The original Claude session history is unavailable in its native profile".into());
         }
         Ok(())
@@ -102,6 +103,7 @@ impl AgentProvider for Claude {
     fn live_scope(&self, _: &[u8]) -> Option<alondra_provider_contract::LiveScope> { None }
     fn signed_out(&self, _: &OrderedObservation) -> bool { false }
     fn session_failure(&self, _: &OrderedObservation) -> Option<String> { None }
+    fn error_output(&self, observation: &OrderedObservation) -> Option<String> { crate::context::error_output(observation) }
     fn account_refusal(&self, _: &OrderedObservation) -> Option<&'static str> { None }
     fn blocked_policy(&self, _: &[u8]) -> Option<String> { None }
 }

@@ -1,3 +1,4 @@
+// implements: delivery-card
 //! A spec and a decision as every client draws them, never as raw Gherkin: a spec's explanation,
 //! the decisions it rests on, its diagrams and mockups, and each scenario with its steps in three
 //! lanes; in a delivery, how each scenario was validated. The daemon words every label in the

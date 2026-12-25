@@ -1,4 +1,4 @@
-# spec: usage-hold.move-to-another-account/waits-when-the-cache-outlives-the-wait
+# spec: usage-hold/move-to-another-account/waits-when-the-cache-outlives-the-wait [unit]
 name = "a task the 5-hour limit of its account holds for half an hour, whose prompt cache would still be alive at the reset, waits on its account and goes on there when the limit resets"
 max_virtual = "3h"
 

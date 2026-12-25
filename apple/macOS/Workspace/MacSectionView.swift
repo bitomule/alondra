@@ -1,3 +1,4 @@
+// implements: card-reading
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -13,7 +14,6 @@ struct MacSectionView: View {
     var onMore: (String) -> Void
     var onForm: (AlondraContract.Form) -> Void
     var onContent: (ContentRef) -> Void
-    var onContentRow: () -> Void
     var onFilledForm: (AlondraContract.Action, RequestedForm, [String: JSONValue]) -> Void = { _, _, _ in }
     var opened = false
     var page: SectionPage?
@@ -65,11 +65,14 @@ struct MacSectionView: View {
             if !folded {
                 ForEach(identifiedItems, id: \.id) { _, item in
                     if case let .card(card) = item, card.need != nil {
-                        MacCardView(card: card, returnReason: returnReasons[card.id], onAction: onAction, onReply: onReply, onLink: onLink, onContent: onContentRow, onFilledForm: onFilledForm)
+                        MacCardView(card: card, returnReason: returnReasons[card.id], onAction: onAction, onReply: onReply, onLink: onLink, onFilledForm: onFilledForm)
                     } else if case let .actions(bar) = item {
                         MacActionBar(bar: bar, onAction: onAction)
                     } else if section.id == "documents", case let .facts(facts) = item {
                         MacDocumentLinks(facts: facts, onLink: onLink)
+                    } else if section.id == "technical", case let .markdown(markdown) = item {
+                        Text(verbatim: markdown.text).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         ViewItemRenderer(item: item, onAction: onAction, onLink: onLink, onForm: onForm, onContent: onContent)
                     }

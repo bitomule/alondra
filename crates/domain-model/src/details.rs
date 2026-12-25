@@ -157,7 +157,6 @@ impl DomainState {
         for id in tasks {
             let Some(task) = self.tasks.get(id) else { continue };
             related.extend(task.dependencies.iter()
-                .chain(&task.waiting_for_tasks)
                 .chain(&task.delivered_dependencies)
                 .chain(task.ended_task_waits.keys())
                 .chain(&task.blocks)

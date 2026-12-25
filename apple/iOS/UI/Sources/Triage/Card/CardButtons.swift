@@ -1,3 +1,4 @@
+// implements: card-reading
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -10,10 +11,13 @@ import SwiftUI
 struct CardButtons: View {
     let store: StoreOf<TriageCardFeature>
     let cardID: String
+    let family: Color?
     @State private var choosing: AlondraContract.Action?
     @State private var showsMore = false
     @Environment(\.openURL) private var openURL
     @Environment(\.mcpLinks) private var mcpLinks
+
+    private func fill(of action: AlondraContract.Action) -> Color? { action == store.buttons.first || action.cardRole == .advance ? family : nil }
 
     var body: some View {
         GlassEffectContainer(spacing: 8) {
@@ -34,10 +38,10 @@ struct CardButtons: View {
     }
 
     private func button(_ action: AlondraContract.Action) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 6) {
             if action.presentation == .menu, !action.options.isEmpty {
                 Button { choosing = action } label: { GlassBarLabel(action.label).fixedSize(horizontal: false, vertical: true) }
-                    .glassRole(action.cardRole)
+                    .glassRole(action.cardRole, family: fill(of: action))
                     .disabled(!action.enabled)
                     .accessibilityIdentifier(identifier(action))
                     .confirmationDialog(
@@ -53,7 +57,7 @@ struct CardButtons: View {
                 Button { store.perform(action, openURL: openURL, mcpLinks: mcpLinks) } label: {
                     GlassBarLabel(action.label).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
-                    .glassRole(action.cardRole)
+                    .glassRole(action.cardRole, family: fill(of: action))
                     .disabled(!action.enabled)
                     .accessibilityIdentifier(identifier(action))
             }

@@ -1,3 +1,4 @@
+// implements: task-flow
 use alondra_domain_model::*;
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params, types::Value as SqlValue};
@@ -369,11 +370,15 @@ fn changed<'a, K: 'a, V: PartialEq + 'a, M: Mapping<K, V>>(
 fn task_row(t: &Task) -> Result<Map<String, Value>> {
     let mut row = object(t)?;
     row.remove("pending_user_inputs");
-    strip(&mut row, &["waiting_for_tasks", "ended_task_waits", "command_runs", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "cancelled_new_session", "allowed", "project", "continues", "created_revision"]);
+    strip(&mut row, &["ended_task_waits", "command_runs", "github_wait", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "slot", "host_failures", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "cancelled_new_session", "native_retries", "allowed", "project", "continues", "created_revision"]);
     // The column's check predates the two states that split `in_review`; the state is derived
     // from the facts when the store is read, so either of them is kept as the old value.
     if matches!(t.state, TaskState::AwaitingBlocker | TaskState::ForYourReview) {
         row.insert("state".into(), json!("in_review"));
+    }
+    // The column's check predates the wait for GitHub, which its own table tells apart on reading.
+    if t.running_reason == Some(RunningReason::Github) {
+        row.insert("running_reason".into(), json!(RunningReason::ProviderApi));
     }
     Ok(row)
 }
@@ -806,6 +811,7 @@ fn ensure_nothing_removed(before: &DomainState, after: &DomainState) -> Result<(
     kept("merge authorization", &before.merge_authorizations, &after.merge_authorizations)?;
     kept("stack readiness", &before.stack_readiness, &after.stack_readiness)?;
     kept("merge verdict", &before.merge_verdicts, &after.merge_verdicts)?;
+    kept("checks", &before.pr_checks, &after.pr_checks)?;
     kept("branch refresh", &before.branch_refreshes, &after.branch_refreshes)?;
     kept("hook hold", &before.holds, &after.holds)?;
     for (source, checklist) in before.checklists.iter().filter(|(id, _)| !after.checklists.contains_key(*id)) {
@@ -952,15 +958,21 @@ pub(super) fn save_changes(
         if prior.map_or(!x.allowed.is_empty(), |p| p.allowed != x.allowed) {
             save_grants(c, x)?;
         }
-        if prior.map_or(!x.waiting_for_tasks.is_empty() || !x.ended_task_waits.is_empty(), |p|
-            p.waiting_for_tasks != x.waiting_for_tasks || p.ended_task_waits != x.ended_task_waits) {
+        if prior.map_or(!x.ended_task_waits.is_empty(), |p| p.ended_task_waits != x.ended_task_waits) {
             exec(c, "INSERT INTO task_waits(task_id,targets,ended) VALUES(?1,?2,?3) \
                 ON CONFLICT(task_id) DO UPDATE SET targets=excluded.targets,ended=excluded.ended",
-                params![x.id.0, serde_json::to_string(&x.waiting_for_tasks)?, serde_json::to_string(&x.ended_task_waits)?])?;
+                params![x.id.0, "[]", serde_json::to_string(&x.ended_task_waits)?])?;
         }
         if prior.map_or(!x.command_runs.is_empty(), |p| p.command_runs != x.command_runs) {
             exec(c, "INSERT INTO task_command_runs(task_id,runs) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET runs=excluded.runs",
                 params![x.id.0, serde_json::to_string(&x.command_runs)?])?;
+        }
+        if prior.map_or(x.github_wait.is_some(), |p| p.github_wait != x.github_wait) {
+            match &x.github_wait {
+                Some(wait) => exec(c, "INSERT INTO task_github_waits(task_id,wait) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET wait=excluded.wait",
+                    params![x.id.0, serde_json::to_string(wait)?])?,
+                None => exec(c, "DELETE FROM task_github_waits WHERE task_id=?1", params![x.id.0])?,
+            };
         }
         if prior.map_or(
             !x.delivered_dependencies.is_empty() || !x.blocks.is_empty() || x.verdict.is_some() || x.review_rounds != 0
@@ -979,6 +991,22 @@ pub(super) fn save_changes(
                 "INSERT INTO task_priorities(task_id,priority) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET priority=excluded.priority",
                 params![x.id.0, serde_json::to_value(x.priority)?.as_str().context("priority is a string")?],
             )?;
+        }
+        if prior.map_or(!x.slot.is_empty(), |p| p.slot != x.slot) {
+            if x.slot.is_empty() {
+                exec(c, "DELETE FROM task_slots WHERE task_id=?1", params![x.id.0])?;
+            } else {
+                exec(c, "INSERT INTO task_slots(task_id,slot) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET slot=excluded.slot",
+                    params![x.id.0, serde_json::to_string(&x.slot)?])?;
+            }
+        }
+        if prior.map_or(!x.host_failures.is_empty(), |p| p.host_failures != x.host_failures) {
+            if x.host_failures.is_empty() {
+                exec(c, "DELETE FROM task_host_failures WHERE task_id=?1", params![x.id.0])?;
+            } else {
+                exec(c, "INSERT INTO task_host_failures(task_id,failures) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET failures=excluded.failures",
+                    params![x.id.0, serde_json::to_string(&x.host_failures)?])?;
+            }
         }
         if prior.map_or(x.paused_in_queue.is_some(), |p| p.paused_in_queue != x.paused_in_queue) {
             match x.paused_in_queue {
@@ -1104,6 +1132,12 @@ pub(super) fn save_changes(
         if before.merge_verdicts.get(pr) != Some(observed) {
             exec(c, "INSERT INTO merge_verdicts(pr_id,head,verdict) VALUES(?1,?2,?3) ON CONFLICT(pr_id) DO UPDATE SET head=excluded.head, verdict=excluded.verdict",
                 params![pr.0, observed.head, serde_json::to_string(&observed.verdict)?])?;
+        }
+    }
+    for (pr, checks) in &after.pr_checks {
+        if before.pr_checks.get(pr) != Some(checks) {
+            exec(c, "INSERT INTO pr_checks(pr_id,head,checks) VALUES(?1,?2,?3) ON CONFLICT(pr_id) DO UPDATE SET head=excluded.head, checks=excluded.checks",
+                params![pr.0, checks.head, serde_json::to_string(checks)?])?;
         }
     }
     for (pr, refresh) in &after.branch_refreshes {
@@ -1600,6 +1634,14 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     }
     drop(stored);
     drop(verdicts);
+    let mut checks = c.prepare("SELECT pr_id, checks FROM pr_checks")?;
+    let mut stored = checks.query([])?;
+    while let Some(row) = stored.next()? {
+        let (pr, checks): (String, String) = (row.get(0)?, row.get(1)?);
+        state.pr_checks.insert(pr.into(), serde_json::from_str(&checks)?);
+    }
+    drop(stored);
+    drop(checks);
     let mut refreshes = c.prepare("SELECT pr_id, from_head, to_head, state FROM branch_refreshes")?;
     let mut stored = refreshes.query([])?;
     while let Some(row) = stored.next()? {
@@ -1742,6 +1784,22 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
         state.tasks.get_mut(&TaskId::from(id)).context("paused task missing")?.paused_in_queue = Some(row.get(1)?);
     }
     drop(stored);
+    let mut slots = c.prepare("SELECT task_id, slot FROM task_slots")?;
+    let mut stored = slots.query([])?;
+    while let Some(row) = stored.next()? {
+        let id: String = row.get(0)?;
+        let slot: String = row.get(1)?;
+        state.tasks.get_mut(&TaskId::from(id)).context("task of a slot missing")?.slot = serde_json::from_str(&slot)?;
+    }
+    drop(stored);
+    let mut failures = c.prepare("SELECT task_id, failures FROM task_host_failures")?;
+    let mut stored = failures.query([])?;
+    while let Some(row) = stored.next()? {
+        let id: String = row.get(0)?;
+        let failed: String = row.get(1)?;
+        state.tasks.get_mut(&TaskId::from(id)).context("task of failed hosts missing")?.host_failures = serde_json::from_str(&failed)?;
+    }
+    drop(stored);
     let mut stalls = c.prepare("SELECT task_id, stalls, closing FROM task_stalls")?;
     let mut stored = stalls.query([])?;
     while let Some(row) = stored.next()? {
@@ -1791,13 +1849,12 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
         task.validation = serde_json::from_str(&row.get::<_, String>(1)?)?;
     }
     drop(stored);
-    let mut waits = c.prepare("SELECT task_id,targets,ended FROM task_waits")?;
+    let mut waits = c.prepare("SELECT task_id,ended FROM task_waits")?;
     let mut stored = waits.query([])?;
     while let Some(row) = stored.next()? {
         let id: String = row.get(0)?;
         let task = state.tasks.get_mut(&TaskId::from(id)).context("waiting task missing")?;
-        task.waiting_for_tasks = serde_json::from_str(&row.get::<_, String>(1)?)?;
-        task.ended_task_waits = serde_json::from_str(&row.get::<_, String>(2)?)?;
+        task.ended_task_waits = serde_json::from_str(&row.get::<_, String>(1)?)?;
     }
     drop(stored);
     let mut runs = c.prepare("SELECT task_id,runs FROM task_command_runs")?;
@@ -1806,6 +1863,14 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
         let id: String = row.get(0)?;
         let task = state.tasks.get_mut(&TaskId::from(id)).context("task of its commands missing")?;
         task.command_runs = serde_json::from_str(&row.get::<_, String>(1)?)?;
+    }
+    drop(stored);
+    let mut waits = c.prepare("SELECT task_id,wait FROM task_github_waits")?;
+    let mut stored = waits.query([])?;
+    while let Some(row) = stored.next()? {
+        let id: String = row.get(0)?;
+        let task = state.tasks.get_mut(&TaskId::from(id)).context("task that waits for GitHub missing")?;
+        task.github_wait = Some(serde_json::from_str(&row.get::<_, String>(1)?)?);
     }
     drop(stored);
     let mut relations = c.prepare("SELECT task_id, delivered_dependencies, blocks, verdict, review_rounds, later_prs, opened_prs FROM task_relations")?;
@@ -1895,11 +1960,11 @@ fn policy_name(policy: alondra_core::accounts::Policy) -> &'static str {
 
 /// Adds `interactions.shortened` and, that once, marks the final results an earlier compaction
 /// cut: their body is the excerpt it wrote, `RESULT_LIMIT` characters and its closing marker.
-/// Worktree records made before a worktree could end handed over to another task, or released
-/// while its task waited with no node, take those ends.
+/// Worktree records made before a worktree could end handed over to another task, released while its
+/// task waited with no node, or left locked by another program, take those ends.
 pub(super) fn allow_every_worktree_end(tx: &rusqlite::Transaction<'_>, schema: &str) -> rusqlite::Result<()> {
     let sql: String = tx.query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='task_worktree_records'", [], |row| row.get(0))?;
-    if sql.contains("'released_while_idle'") {
+    if sql.contains("'left_locked'") {
         return Ok(());
     }
     tx.execute_batch("ALTER TABLE task_worktree_records RENAME TO task_worktree_records_old;")?;
@@ -1995,6 +2060,16 @@ mod running_reason_column_tests {
         assert!(insert("waiting", "not_started", None).is_ok());
         assert!(conn.execute("UPDATE tasks SET running_reason=NULL WHERE id='new'", []).is_err());
     }
+}
+
+/// The revision each task got its working slot at. A task stored before the column owns none until
+/// its next step settles it.
+pub(super) fn add_slot_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('tasks') WHERE name='slot_since'", [], |row| row.get::<_, i64>(0))? == 1;
+    if !present {
+        tx.execute_batch("ALTER TABLE tasks ADD COLUMN slot_since INTEGER CHECK(slot_since IS NULL OR slot_since BETWEEN 0 AND 9007199254740991)")?;
+    }
+    Ok(())
 }
 
 /// Merges authorized before the user could merge over an unanswered message of theirs overrode none.

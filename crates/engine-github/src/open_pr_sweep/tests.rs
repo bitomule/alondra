@@ -25,7 +25,7 @@ fn task(domain: &DomainRuntime, id: &str, number: Option<u64>) {
     if let Some(number) = number {
         command(domain, Actor::Agent { agent_id: id.into() }, Command::RegisterPr {
             task_id: id.into(), pr_id: hosted_pr_id("github.com", "owner/repo", number), host: "github.com".into(),
-            repository: "owner/repo".into(), number, head: "1".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            repository: "owner/repo".into(), number, head: "1".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
     }
 }

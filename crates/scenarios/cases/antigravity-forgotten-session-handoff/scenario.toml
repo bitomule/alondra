@@ -1,4 +1,4 @@
-# spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
+# spec: antigravity/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
 name = "an antigravity session agy forgot after its host died starts with the task's context"
 max_virtual = "30m"
 
@@ -29,4 +29,4 @@ check = "transcripts_played"
 [[step.expect]]
 check = "handed_off"
 host = 2
-holds = "Export the report as CSV"
+holds = "task-records.md"

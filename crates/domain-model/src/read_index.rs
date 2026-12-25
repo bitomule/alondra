@@ -1,3 +1,5 @@
+// implements: task-flow
+// implements: session-recovery/refused-launch
 //! What every screen reads of the domain, decided once for each committed revision: who holds
 //! what back, what each task asks of the user and what its node does, and Waiting for You in its
 //! order with the buttons of every card in it. Built with the same rules the state answers on
@@ -35,6 +37,8 @@ pub struct TaskReading {
     pub waits_for_review: bool,
     /// The one state it shows.
     pub situation: Situation,
+    /// It uses a slot of the gate, which counts it as working.
+    pub uses_slot: bool,
     /// The card its lifecycle waits on the user for that the inbox does not list.
     pub unlisted: Option<InteractionId>,
     /// The open card handing a refused launch plan to the orchestrator.
@@ -71,15 +75,13 @@ pub struct NodeReading {
 }
 
 /// What the status header counts and the phone's Live Activity shows: the cards in Waiting for You, and the open
-/// tasks by what each one is doing, which add up to every open task.
+/// tasks by the one group each is in, which add up to every open task.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ActivityCounts {
     pub inbox: u32,
     pub needs_you: u32,
     pub working: u32,
     pub queued: u32,
-    pub paused: u32,
-    pub waiting: u32,
 }
 
 impl ActivityCounts {
@@ -88,18 +90,16 @@ impl ActivityCounts {
     }
 
     pub fn tasks(&self) -> u32 {
-        self.needs_you + self.working + self.queued + self.paused + self.waiting
+        self.needs_you + self.working + self.queued
     }
 
     fn of_tasks<'a>(inbox: u32, readings: impl Iterator<Item = &'a TaskReading>) -> Self {
         let mut counts = Self { inbox, ..Self::default() };
         for tally in readings.filter_map(TaskReading::tally) {
             *match tally {
-                Tally::NeedsYou => &mut counts.needs_you,
+                Tally::Inbox => &mut counts.needs_you,
                 Tally::Working => &mut counts.working,
                 Tally::Queued => &mut counts.queued,
-                Tally::Paused => &mut counts.paused,
-                Tally::Waiting => &mut counts.waiting,
             } += 1;
         }
         counts
@@ -257,8 +257,10 @@ impl ReadIndex {
     pub fn put_live(&mut self, task: &TaskId, live: alondra_domain::LiveState) {
         let reading = Arc::make_mut(self.tasks.get_mut(task).expect("an indexed task"));
         reading.situation = Situation::of_live(&live);
+        reading.uses_slot = matches!(reading.situation, Situation::Working(_));
         reading.activity = Some(TaskActivity::Live(live.clone()));
         reading.live = Some(live);
+        self.activity = ActivityCounts::of_tasks(self.cards.len() as u32, self.tasks.values().map(|reading| &**reading));
     }
     pub fn node(&self, node: &AgentId) -> Option<&NodeReading> {
         self.nodes.get(node).map(|reading| &**reading)
@@ -515,13 +517,19 @@ impl ReadSnapshot {
 }
 
 impl TaskReading {
-    /// The task belongs in «For you»: a card of it the inbox lists asks the user, or its delivery
-    /// is in front of them for review and nothing it asked the orchestrator holds it.
-    /// What the task counts as, once it is known whether it waits for the user.
+    /// The group the task is counted in: in the inbox while it waits for the user, working while it uses
+    /// a slot, so the working count is the slots in use, and queued otherwise. None once it ended.
     pub fn tally(&self) -> Option<Tally> {
-        if self.for_you() { Some(Tally::NeedsYou) } else { self.situation.tally() }
+        match self.situation {
+            _ if self.for_you() => Some(Tally::Inbox),
+            _ if self.uses_slot => Some(Tally::Working),
+            Situation::Finished | Situation::Cancelled => None,
+            _ => Some(Tally::Queued),
+        }
     }
 
+    /// The task belongs in «For you»: a card of it the inbox lists asks the user, or its delivery
+    /// is in front of them for review and nothing it asked the orchestrator holds it.
     pub fn for_you(&self) -> bool {
         match self.situation {
             Situation::NeedsYou => true,
@@ -755,6 +763,7 @@ impl<'a> Builder<'a> {
             readings.unset(id);
         }
         let problems = StartProblems::new(state);
+        let nodes = super::slot::OpenNodeTasks::new(state);
         for t in self.unkept_tasks(&readings, &waiting_of_task, &moved, &unsettled) {
             let waiting = waiting_of_task.remove(&t.id).unwrap_or_default();
             let waits_for_user = waiting.iter().any(|item| item.kind != "information");
@@ -773,6 +782,7 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let Reckoned { situation, unlisted } = problems.situation(t, &Listing { needs_you: waits_for_user && !waits_for_review, listed: &listed });
+            let governed = !t.state.terminal() && state.governed(t);
             let facts = TaskReading {
                 attention: attention_of(t),
                 activity: state.task_activity(t),
@@ -789,17 +799,15 @@ impl<'a> Builder<'a> {
                     interaction_id.clone()
                 }).collect(),
                 situation,
+                uses_slot: governed && state.takes_slot(t, situation, &nodes),
                 unlisted,
                 plan_refusal: problems.plan_refusal(&t.id).map(|card| card.id.clone()),
                 replanned_for: problems.replanned_for(t),
             };
             readings.set(t.id.clone(), Arc::new(facts));
         }
-        for t in state.tasks.values().filter(|t| !t.state.terminal()) {
-            let (Some(agent), Some(read)) = (t.agent_id.as_ref().filter(|agent| Some(*agent) != state.orchestrator_session.as_ref()), readings.get(&t.id)) else { continue };
-            if admitted_through_sdk(state, &t.id, agent) && state.takes_slot(t, read.situation) {
-                slots.insert(agent.clone());
-            }
+        for t in state.tasks.values().filter(|t| readings.get(&t.id).is_some_and(|read| read.uses_slot)) {
+            slots.extend(t.agent_id.clone());
         }
         index.tasks = readings;
         index.slots = slots;
@@ -811,7 +819,7 @@ impl<'a> Builder<'a> {
     }
 
     fn open_dependencies(state: &DomainState, t: &Task) -> Vec<TaskId> {
-        t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id))).chain(&t.delivered_dependencies)
+        t.dependencies.iter().chain(&t.delivered_dependencies)
             .filter(|id| **id != t.id && state.tasks.get(id).is_some_and(|d| !d.state.terminal()))
             .collect::<BTreeSet<_>>().into_iter()
             .cloned()
@@ -870,7 +878,7 @@ impl<'a> Builder<'a> {
             .collect();
         if !opened.is_empty() {
             tasks.extend(state.tasks.values().filter(|t| {
-                t.dependencies.iter().chain(&t.waiting_for_tasks).chain(&t.delivered_dependencies).any(|id| opened.contains(id))
+                t.dependencies.iter().chain(&t.delivered_dependencies).any(|id| opened.contains(id))
             }).map(|t| &t.id));
         }
         tasks.into_iter().filter_map(|id| state.tasks.get(id)).collect()
@@ -1118,22 +1126,7 @@ impl<'a> Builder<'a> {
 
     /// `delivery_blocked_by`, from the cards already found in front of each delivery.
     fn delivery_blocked_by(&self, delivery: &Interaction) -> Vec<InteractionId> {
-        let state = self.state;
-        let mut by = self.cards_before.get(&delivery.id).cloned().unwrap_or_default();
-        let upstream = match &delivery.scope {
-            Scope::Task { task_id } => state.tasks.get(task_id).and_then(|t| t.stack.as_ref()),
-            _ => None,
-        };
-        if let Some(stack) = upstream
-            && let Some(upstream_delivery) = state.interactions.get(&stack.presentation_id)
-            && state.open(upstream_delivery)
-            && upstream_delivery.id != delivery.id
-            && state.pull_requests.get(&stack.pr_id).is_none_or(|pr| pr.state == PrState::Open)
-            && !by.contains(&upstream_delivery.id)
-        {
-            by.push(upstream_delivery.id.clone());
-        }
-        by
+        self.cards_before.get(&delivery.id).cloned().unwrap_or_default()
     }
 
     fn inbox(&self, index: &mut ReadIndex, attention: &dyn Fn(&Task) -> Attention, moved: &Moved<'a>, unsettled: &Unsettled<'a>) {
@@ -1372,7 +1365,7 @@ pub fn assert_index_matches(state: &DomainState) {
             // their kind is read from the id.
             let kind = match &card.system_card {
                 Some(super::SystemCard::ClaudeOutage { .. }) => Some(super::SystemCard::ClaudeOutage { quiet: false, detail: None, said: None }),
-                Some(super::SystemCard::HostLost { .. } | super::SystemCard::SessionNeverStarts { .. } | super::SystemCard::WorktreeUnrecoverable | super::SystemCard::NewSessionCancelled) => Some(super::SystemCard::HostLost { signed_out: false }),
+                Some(super::SystemCard::HostLost { .. } | super::SystemCard::SessionNeverStarts { .. } | super::SystemCard::WorktreeUnrecoverable | super::SystemCard::NewSessionCancelled | super::SystemCard::LaunchRefusedAnew { .. }) => Some(super::SystemCard::HostLost { signed_out: false }),
                 other => other.clone(),
             };
             assert_eq!(kind, super::SystemCard::of_stored_id(&card.id.0), "Alondra's card {} says what it is as its id does", card.id);
@@ -1520,7 +1513,7 @@ pub fn assert_index_matches(state: &DomainState) {
         assert_eq!(read.waiting, ids(&on_task), "the cards {} waits on", t.id);
         assert_eq!(read.waits_for_user, answers().next().is_some());
         assert_eq!(read.waits_for_review, answers().next().is_some() && answers().all(|item| item.kind == "delivery"));
-        let open: Vec<TaskId> = t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id))).chain(&t.delivered_dependencies)
+        let open: Vec<TaskId> = t.dependencies.iter().chain(&t.delivered_dependencies)
             .filter(|id| **id != t.id)
             .filter_map(|id| state.tasks.get(id))
             .filter(|d| !d.state.terminal())

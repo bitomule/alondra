@@ -78,7 +78,7 @@
           "icon": "history",
           "id": "now",
           "link": {
-            "key": "card:claude-signed-out-t1-19",
+            "key": "card:claude-signed-out-t1-21",
             "kind": "view"
           },
           "struck": false,
@@ -118,6 +118,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -138,14 +144,14 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "claude-signed-out-t1-19",
+          "id": "claude-signed-out-t1-21",
           "kind": "problem",
           "link": {
-            "key": "card:claude-signed-out-t1-19",
+            "key": "card:claude-signed-out-t1-21",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Add the CSV export",
+          "need": "Sign in to Claude outside Alondra",
           "state": {
             "text": "Blocks Add the CSV export",
             "tone": "warning"
@@ -159,7 +165,6 @@
             }
           ],
           "title": "Sign in to Claude outside Alondra",
-          "title_is_separate": true,
           "type": "card",
           "why": "The Claude sign-in expired and a task waits. Open Terminal on the Mac, run claude and sign in with /login, then press I signed in."
         }
@@ -220,8 +225,8 @@
               "value": "You review it; accepting it merges it"
             },
             {
-              "label": "Effort",
-              "value": "Auto"
+              "label": "Model",
+              "value": "Claude · automatic effort"
             }
           ],
           "type": "facts"
@@ -335,6 +340,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -365,17 +371,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],

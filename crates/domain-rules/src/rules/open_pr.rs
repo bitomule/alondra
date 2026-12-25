@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A task never ends with its pull request open and nobody to answer for it. Whoever cancels it,
 //! Alondra closes the PR on GitHub with the reason, unless the task already delivered it to the
 //! user. A close an older build left waiting is settled on what GitHub reports: a merged PR

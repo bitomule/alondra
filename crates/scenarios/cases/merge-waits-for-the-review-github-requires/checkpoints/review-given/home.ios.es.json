@@ -23,7 +23,7 @@
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Squash and merge",
+                  "label": "Squash y merge",
                   "option_id": "squash",
                   "presentation": "button",
                   "resolves_card": true,
@@ -195,22 +195,17 @@
           {
             "id": "working",
             "label": "trabajando",
-            "value": 1
+            "value": 0
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 0
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
-            "value": 0
+            "id": "queued",
+            "label": "en cola",
+            "value": 1
           }
         ],
         "gauges": [
@@ -261,7 +256,7 @@
           "text": "inactivo",
           "tone": "neutral"
         },
-        "summary": "1 por leer · 1 tarea trabajando",
+        "summary": "1 por leer · 0 tareas trabajando",
         "summary_parts": [
           {
             "count": 1,
@@ -270,7 +265,7 @@
             "other": "{count} por leer"
           },
           {
-            "count": 1,
+            "count": 0,
             "id": "working",
             "one": "{count} tarea trabajando",
             "other": "{count} tareas trabajando"
@@ -304,6 +299,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -330,22 +326,17 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 1
+        "value": 0
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 0
+        "id": "queued",
+        "label": "en cola",
+        "value": 1
       }
     ],
     "gauges": [
@@ -396,7 +387,7 @@
       "text": "inactivo",
       "tone": "neutral"
     },
-    "summary": "1 por leer · 1 tarea trabajando",
+    "summary": "1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
         "count": 1,
@@ -405,7 +396,7 @@
         "other": "{count} por leer"
       },
       {
-        "count": 1,
+        "count": 0,
         "id": "working",
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"

@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "warning",
-              "value": "Te necesita · «⚠️ destructivo · Bash: rm shared/secret»"
+              "value": "Te necesita · Borrar ficheros sin vuelta atrás"
             }
           ],
           "type": "facts"
@@ -113,11 +113,17 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Nodo · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "action",
             "kind": "command",
             "label": "Comando",
-            "summary": "- `rm` / `clean`: borra ficheros sin pasar por la papelera"
+            "summary": "rm shared/secret"
           },
           "context": [
             {
@@ -146,11 +152,12 @@
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
-          "need": "Autoriza esta acción",
+          "need": "Borrar ficheros sin vuelta atrás",
           "state": {
             "text": "Bloquea a Clean up and resolve the merge",
             "tone": "warning"
           },
+          "subtitle": "No pasan por la papelera.",
           "timestamps": [
             {
               "at": "2026-11-15T09:01:10.000+00:00",
@@ -158,9 +165,9 @@
               "role": "created"
             }
           ],
-          "title": "⚠️ destructivo · Bash: rm shared/secret",
-          "title_is_separate": true,
-          "type": "card"
+          "title": "Borrar ficheros sin vuelta atrás",
+          "type": "card",
+          "why": "No pasan por la papelera."
         }
       ],
       "title": "Te espera"
@@ -194,8 +201,8 @@
               "value": "La revisas tú; al aceptarla, Alondra hace el merge"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Modelo",
+              "value": "Claude · esfuerzo automático"
             }
           ],
           "type": "facts"
@@ -351,6 +358,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -381,17 +389,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

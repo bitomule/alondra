@@ -1,3 +1,4 @@
+# implements: spec-reading
 [package]
 name = "alondra-system"
 version.workspace = true
@@ -12,9 +13,11 @@ alondra-engine-ports.workspace = true
 alondra-foundation.workspace = true
 alondra-host.workspace = true
 alondra-process-group.workspace = true
+alondra-spec-cli.workspace = true
 anyhow.workspace = true
 libc.workspace = true
 netwatch = "0.19.3"
+probata = { git = "https://github.com/bitomule/probata", rev = "9869b49cf9eb0fe2c93c490d7583bda9486899b9", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11.0"

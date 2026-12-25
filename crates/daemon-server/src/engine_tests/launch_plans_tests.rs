@@ -46,7 +46,8 @@ fn create(deps: &[&str], launch: Option<LaunchPlan>) -> Command {
     }
 }
 
-// spec: node-calls.task-missions/mission-shape
+// spec: node-calls/task-missions/mission-shape [unit]
+// spec: node-calls/task-missions/mission-shape-2 [unit]
 #[test]
 fn creation_requires_a_multiline_mission_and_preserves_phase_and_review_roles() {
     super::wired();
@@ -122,7 +123,8 @@ fn a_new_tasks_plan_is_checked_against_the_disk_and_the_request() {
     check_launch_plan(&w.domain, &w.home, &Command::CancelTask { task_id: "t".into(), reason: None }).unwrap();
 }
 
-// spec: node-calls.task-missions/suggestion-mission
+// spec: node-calls/task-missions/suggestion-mission [unit]
+// spec: node-calls/task-missions/suggestion-mission-2 [unit]
 #[test]
 fn a_suggestion_that_becomes_a_task_has_its_plan_checked_like_any_new_task() {
     super::wired();
@@ -145,7 +147,7 @@ fn a_suggestion_that_becomes_a_task_has_its_plan_checked_like_any_new_task() {
     assert!(check_launch_shape("POST", "/interactions/p/settlement", &json!({"decision": {"launch": {"name": "x"}}})).is_err());
 }
 
-// spec: node-calls.task-missions/legacy-plans
+// spec: node-calls/task-missions/legacy-plans [unit]
 #[test]
 fn saved_launch_plans_without_missions_can_be_validated_and_reopened() {
     super::wired();

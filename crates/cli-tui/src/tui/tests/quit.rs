@@ -95,7 +95,7 @@ fn confirmation(app: &mut App) {
     });
 }
 
-// spec: tui-quit.keys/goes-back
+// spec: tui-quit/keys/goes-back [unit]
 #[test]
 fn q_closes_metrics_and_first_the_group_picked_in_it() {
     let mut app = metrics_on_inbox();
@@ -114,7 +114,7 @@ fn q_closes_metrics_and_first_the_group_picked_in_it() {
     assert_eq!(app.metrics.as_ref().expect("Metrics stays open").key, "metrics");
 }
 
-// spec: tui-quit.keys/goes-back
+// spec: tui-quit/keys/goes-back [unit]
 #[test]
 fn q_closes_settings_and_each_screen_inside_it() {
     let mut app = settings();
@@ -122,9 +122,9 @@ fn q_closes_settings_and_each_screen_inside_it() {
     assert!(app.mcp_servers.is_none() && app.screen == Screen::Tasks);
 
     let mut app = settings();
-    app.open_mcp_detail();
+    app.mcp_servers.as_mut().expect("Settings").show_detail(Some(crate::tui::mcp_servers::Detail::Servers));
     stays(&mut app);
-    assert!(!app.mcp_servers.as_ref().expect("back to Settings").detail);
+    assert!(app.mcp_servers.as_ref().expect("back to Settings").detail.is_none());
 
     let mut app = settings();
     on_first_account(&mut app);
@@ -134,7 +134,7 @@ fn q_closes_settings_and_each_screen_inside_it() {
     assert!(app.mcp_servers.as_ref().expect("back to Settings").account_detail.is_none());
 }
 
-// spec: tui-quit.keys/goes-back
+// spec: tui-quit/keys/goes-back [unit]
 #[test]
 fn q_drops_the_draft_of_an_account_order_without_saving_it() {
     let mut app = settings();
@@ -149,7 +149,7 @@ fn q_drops_the_draft_of_an_account_order_without_saving_it() {
     assert!(app.posted.borrow().is_empty());
 }
 
-// spec: tui-quit.keys/goes-back
+// spec: tui-quit/keys/goes-back [unit]
 #[test]
 fn q_closes_the_scheduled_work_and_the_allowed_rules() {
     let mut app = on(Screen::Tasks, "tasks-tui.json");
@@ -165,7 +165,7 @@ fn q_closes_the_scheduled_work_and_the_allowed_rules() {
     assert!(app.rules.is_none() && app.screen == Screen::Tasks);
 }
 
-// spec: tui-quit.keys/goes-back
+// spec: tui-quit/keys/goes-back [unit]
 #[test]
 fn q_closes_a_document_a_menu_and_a_confirmation_with_nothing_done() {
     let mut app = reader_on_question(false);
@@ -187,7 +187,7 @@ fn q_closes_a_document_a_menu_and_a_confirmation_with_nothing_done() {
     assert!(app.modal.is_none() && app.posted.borrow().is_empty());
 }
 
-// spec: tui-quit.keys/goes-back
+// spec: tui-quit/keys/goes-back [unit]
 #[test]
 fn q_leaves_the_focused_detail_and_a_screen_opened_from_a_link() {
     let mut app = inbox();
@@ -202,7 +202,7 @@ fn q_leaves_the_focused_detail_and_a_screen_opened_from_a_link() {
     assert!(app.view_navigation.is_empty());
 }
 
-// spec: tui-quit.keys/quits-from-the-lists
+// spec: tui-quit/keys/quits-from-the-lists [unit]
 #[test]
 fn q_quits_from_the_inbox_and_from_tasks() {
     for mut app in [inbox(), tasks_list()] {
@@ -210,7 +210,7 @@ fn q_quits_from_the_inbox_and_from_tasks() {
     }
 }
 
-// spec: tui-quit.keys/quit-from-anywhere
+// spec: tui-quit/keys/quit-from-anywhere [unit]
 #[test]
 fn ctrl_c_quit_and_qa_quit_from_any_screen() {
     let mut app = metrics_on_inbox();
@@ -223,7 +223,7 @@ fn ctrl_c_quit_and_qa_quit_from_any_screen() {
     }
 }
 
-// spec: tui-quit.keys/colon-q-is-q
+// spec: tui-quit/keys/colon-q-is-q [unit]
 #[test]
 fn the_command_q_does_what_the_q_key_does() {
     let mut app = metrics_on_inbox();
@@ -238,7 +238,7 @@ fn the_command_q_does_what_the_q_key_does() {
     assert!(matches!(command(&mut inbox(), "q"), Flow::Quit));
 }
 
-// spec: tui-quit.keys/letter-when-typing
+// spec: tui-quit/keys/letter-when-typing [unit]
 #[test]
 fn in_a_text_box_q_is_a_letter() {
     let mut app = tasks_list();
@@ -258,7 +258,7 @@ fn entries_of_q(app: &App) -> Vec<String> {
         .collect()
 }
 
-// spec: tui-quit.keys/help-says-what-q-does
+// spec: tui-quit/keys/help-says-what-q-does [unit]
 #[test]
 fn the_help_says_what_q_does_on_each_screen() {
     let mut app = metrics_on_inbox();
@@ -268,11 +268,3 @@ fn the_help_says_what_q_does_on_each_screen() {
     assert_eq!(entries_of_q(&inbox()), ["salir"]);
 }
 
-const TUI_QUIT_BOUNDARY: &str = include_str!("../../../../../specs/tui-quit/boundary.toml");
-
-// spec: tui-quit.boundary/depends-on-no-component
-#[test]
-fn the_way_out_depends_on_no_other_component() {
-    let listed: Vec<&str> = TUI_QUIT_BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"], "the way out");
-}

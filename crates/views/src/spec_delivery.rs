@@ -1,3 +1,4 @@
+// implements: delivery-card
 //! The section «Specs» of a delivery: each scenario the delivered work is about with the engine's
 //! state of its validations, the test that declares it, the suite that ran it and its result, and
 //! what the validator judged, always labelled a judgment; then the files the branch changed outside
@@ -43,12 +44,16 @@ fn verdict_word(verdict: ValidationVerdict, context: &RenderContext<'_>) -> &'st
     }
 }
 
-fn check_word(kind: &str, context: &RenderContext<'_>) -> &'static str {
-    match kind {
-        "passes" => t!(context.lang, "passes", "pasa"),
+/// A check of a scenario in plain words, with its method when Probata names one (`check:unit`).
+fn check_word(kind: &str, context: &RenderContext<'_>) -> String {
+    let (kind, method) = kind.split_once(':').unwrap_or((kind, ""));
+    let word = match kind {
+        "passes" | "check" => t!(context.lang, "passes", "pasa"),
         "adequate" => t!(context.lang, "its test checks it", "su test lo comprueba"),
+        "composition" => t!(context.lang, "its rules add up to it", "sus reglas la completan"),
         _ => t!(context.lang, "judgment", "juicio"),
-    }
+    };
+    if method.is_empty() { word.to_owned() } else { format!("{word} [{method}]") }
 }
 
 /// The task of a final delivery whose card this is.
@@ -83,7 +88,7 @@ enum ScenarioState {
 
 fn state_of(scenario: &DeliveredScenario, validating: bool) -> ScenarioState {
     let unavailable = scenario.judged.as_deref() == Some("capture")
-        && scenario.verdicts.iter().any(|verdict| verdict.kind == ValidationKind::Judged && verdict.captures.iter().all(|capture| capture.image.is_none()));
+        && scenario.verdicts.iter().any(|verdict| matches!(verdict.kind, ValidationKind::Judged | ValidationKind::Person) && verdict.captures.iter().all(|capture| capture.image.is_none()));
     if validating {
         ScenarioState::Validating
     } else if !all_valid(scenario) {
@@ -138,9 +143,9 @@ fn verdict_of(id: &str, verdict: &DeliveredVerdict, context: &RenderContext<'_>)
     };
     let nearest = verdict.nearest_wrong.as_deref().filter(|_| verdict.kind == ValidationKind::Adequate);
     let evidence = if verdict.captures.is_empty() {
-        verdict.evidence.iter().map(|path| capture(id, path, None, context)).collect()
+        verdict.evidence.iter().map(|path| capture(id, path, None, verdict.kind, context)).collect()
     } else {
-        verdict.captures.iter().map(|kept| capture(id, &kept.path, kept.image.as_ref(), context)).collect()
+        verdict.captures.iter().map(|kept| capture(id, &kept.path, kept.image.as_ref(), verdict.kind, context)).collect()
     };
     SheetVerdict {
         line: line(icon, tone, tf!(lang, "Judgment · {what}: {result}", "Juicio · {what}: {result}", result = verdict_word(verdict.verdict, context)), None),
@@ -151,14 +156,17 @@ fn verdict_of(id: &str, verdict: &DeliveredVerdict, context: &RenderContext<'_>)
     }
 }
 
-fn capture(scenario: &str, path: &str, image: Option<&StoredImage>, context: &RenderContext<'_>) -> SheetPart {
+fn capture(scenario: &str, path: &str, image: Option<&StoredImage>, judged: ValidationKind, context: &RenderContext<'_>) -> SheetPart {
     let lang = context.lang;
     let title = tf!(lang, "Evidence · {path}", "Evidencia · {path}");
     let id = format!("evidence:{scenario}:{path}");
     SheetPart {
         kind: SheetPartKind::Mockup,
         name: path.to_owned(),
-        alt: tf!(lang, "Capture {path} the validator judged for {scenario}", "Captura {path} que el validador juzgó para {scenario}"),
+        alt: match judged {
+            ValidationKind::Person => tf!(lang, "Capture {path} you judged for {scenario}", "Captura {path} que juzgaste para {scenario}"),
+            _ => tf!(lang, "Capture {path} the validator judged for {scenario}", "Captura {path} que el validador juzgó para {scenario}"),
+        },
         mark: None,
         code: None,
         picture: image.map(picture),
@@ -223,7 +231,7 @@ pub(super) fn delivered_sheet(spec: &DeliveredSpec, delivered: &DeliveredValidat
         actions: vec![],
     });
     let running = |subject: &str| task.round_awaiting_validator()
-        .is_some_and(|round| round.items.iter().any(|item| item.subject == subject && item.state == ValidationState::Running));
+        .is_some_and(|round| round.items.iter().any(|item| (item.subject == subject || item.subject.strip_prefix(subject).is_some_and(|method| method.starts_with(" ["))) && item.state == ValidationState::Running));
     let fill = |drawn: &mut SheetScenario| {
         let found = spec.scenarios.iter().find(|scenario| scenario.id == drawn.id);
         drawn.result = found.map(|found| result(found, delivered, running(&found.id), context));
@@ -301,8 +309,13 @@ fn delivered_items(delivered: &DeliveredValidation, card: &alondra_domain_model:
     }
     let valid = delivered.specs.iter().flat_map(|spec| &spec.scenarios).filter(|scenario| all_valid(scenario)).count();
     if scenarios > 0 {
-        items.push(plain(tf!(lang, "**{valid} of {scenarios} scenarios validated** on commit `{head}`. A judgment is a validator's verdict, never a fact a test showed.",
-            "**{valid} de {scenarios} escenarios validados** en el commit `{head}`. Un juicio es el veredicto de un validador, nunca un hecho que mostró un test.",
+        let yours = delivered.specs.iter().flat_map(|spec| &spec.scenarios).flat_map(|scenario| &scenario.verdicts).any(|verdict| verdict.kind == ValidationKind::Person);
+        let judgment = if yours {
+            t!(lang, "A judgment is a verdict, yours or a validator's, never a fact a test showed.", "Un juicio es un veredicto, tuyo o de un validador, nunca un hecho que mostró un test.")
+        } else {
+            t!(lang, "A judgment is a validator's verdict, never a fact a test showed.", "Un juicio es el veredicto de un validador, nunca un hecho que mostró un test.")
+        };
+        items.push(plain(tf!(lang, "**{valid} of {scenarios} scenarios validated** on commit `{head}`. {judgment}", "**{valid} de {scenarios} escenarios validados** en el commit `{head}`. {judgment}",
             head = &delivered.head[..delivered.head.len().min(7)])));
     }
     if !delivered.specs.is_empty() {

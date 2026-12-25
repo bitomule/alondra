@@ -39,7 +39,7 @@ fn decisions(open: &[u64]) -> HostReport {
     state
 }
 
-// spec: task-flow.lost-signal/owner-ended
+// spec: task-flow/lost-signal/owner-ended [unit]
 #[test]
 fn an_owner_that_ends_while_its_node_works_has_the_host_taken_over() {
     for cause in [OwnerEndCause::Panicked, OwnerEndCause::Stopped] {
@@ -53,7 +53,7 @@ fn an_owner_that_ends_while_its_node_works_has_the_host_taken_over() {
     }
 }
 
-// spec: task-flow.lost-signal/owner-ended-at-rest
+// spec: task-flow/lost-signal/owner-ended-at-rest [unit]
 #[test]
 fn an_owner_that_ends_while_its_node_rests_contradicts_nothing() {
     let mut s = world();
@@ -67,7 +67,7 @@ fn an_owner_that_ends_while_its_node_rests_contradicts_nothing() {
     assert_eq!(s.lifecycle_journal[&TaskId::from(T)].len(), before);
 }
 
-// spec: task-flow.lost-signal/owner-ended-escalates
+// spec: task-flow/lost-signal/owner-ended-escalates [unit]
 #[test]
 fn an_owner_that_keeps_ending_gets_a_new_host_then_the_orchestrators_case() {
     let mut s = world();
@@ -86,7 +86,7 @@ fn an_owner_that_keeps_ending_gets_a_new_host_then_the_orchestrators_case() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.lost-signal/force-unapplied
+// spec: task-flow/lost-signal/force-unapplied [unit]
 #[test]
 fn a_forced_stop_the_host_did_not_take_replaces_the_host() {
     let mut s = world();
@@ -102,7 +102,7 @@ fn a_forced_stop_the_host_did_not_take_replaces_the_host() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.lost-signal/force-unapplied-without-force
+// spec: task-flow/lost-signal/force-unapplied-without-force [unit]
 #[test]
 fn a_failed_stop_control_with_no_forced_stop_asked_contradicts_nothing() {
     let mut s = world();
@@ -112,7 +112,7 @@ fn a_failed_stop_control_with_no_forced_stop_asked_contradicts_nothing() {
     assert!(!lifecycle(&s).replaces_host());
 }
 
-// spec: task-flow.lost-signal/wake-untaken
+// spec: task-flow/lost-signal/wake-untaken [unit]
 #[test]
 fn a_provider_idle_while_finished_work_waits_to_be_read_tells_the_node_its_work_ended() {
     let mut s = world();
@@ -127,7 +127,7 @@ fn a_provider_idle_while_finished_work_waits_to_be_read_tells_the_node_its_work_
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.lost-signal/idle-without-unread-work
+// spec: task-flow/lost-signal/idle-without-unread-work [unit]
 #[test]
 fn a_provider_idle_with_no_finished_work_waiting_records_nothing() {
     let mut s = world();
@@ -144,7 +144,7 @@ fn a_provider_idle_with_no_finished_work_waiting_records_nothing() {
     assert!(contradictions(&s).is_empty(), "a running turn, running work or a turn that took the notice up owes no wake");
 }
 
-// spec: task-flow.lost-signal/decision-gone
+// spec: task-flow/lost-signal/decision-gone [unit]
 #[test]
 fn an_answered_decision_the_host_no_longer_lists_ends_and_the_turn_goes_on() {
     let mut s = world();
@@ -161,7 +161,7 @@ fn an_answered_decision_the_host_no_longer_lists_ends_and_the_turn_goes_on() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.lost-signal/unanswered-decision-is-not-gone
+// spec: task-flow/lost-signal/unanswered-decision-is-not-gone [unit]
 #[test]
 fn a_decision_the_user_has_not_answered_is_never_gone() {
     let mut s = world();
@@ -171,7 +171,7 @@ fn a_decision_the_user_has_not_answered_is_never_gone() {
     assert!(contradictions(&s).is_empty(), "the card still waits on the user");
 }
 
-// spec: task-flow.lost-signal/only-alondra-records
+// spec: task-flow/lost-signal/only-alondra-records [unit]
 #[test]
 fn only_alondra_records_a_lost_signal() {
     let mut s = world();

@@ -240,7 +240,7 @@ fn present(id: &str, targets: Vec<DeliveryTarget>, is_final: bool, card: CardSpe
 fn register_pr(s: &mut DomainState) {
     ok(s, agent(), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 7, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 7, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
 }
 fn pr_target() -> Vec<DeliveryTarget> {
@@ -1000,7 +1000,7 @@ fn inbox_ids(s: &DomainState) -> Vec<String> {
 fn register_pr_of(s: &mut DomainState, actor: Actor, task: &str, pr: &str, number: u64) {
     ok(s, actor, Command::RegisterPr {
         task_id: task.into(), pr_id: pr.into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number, head: format!("head-{pr}"), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number, head: format!("head-{pr}"), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
 }
 fn present_pr(s: &mut DomainState, actor: Actor, task: &str, id: &str, pr: &str) {
@@ -1095,22 +1095,22 @@ fn a_card_that_blocks_sits_right_above_what_it_blocks() {
 }
 
 #[test]
-fn a_stacked_pr_is_blocked_by_the_delivery_it_sits_on() {
+fn a_stacked_pr_is_a_card_at_once_after_the_delivery_it_sits_on_and_is_held_by_nothing() {
     let mut s = fixture();
     register_agent(&mut s, "b");
     task(&mut s, "t2", "b");
-    register_pr_of(&mut s, agent_b(), "t2", "pr2", 8);
-    present_pr(&mut s, agent_b(), "t2", "above", "pr2");
     register_pr_of(&mut s, agent(), "t", "pr", 7);
     present_pr(&mut s, agent(), "t", "below", "pr");
+    register_pr_of(&mut s, agent_b(), "t2", "pr2", 8);
+    present_pr(&mut s, agent_b(), "t2", "above", "pr2");
     s.tasks.get_mut(&TaskId::from("t2")).unwrap().stack = Some(StackDependency {
         upstream_task: "t".into(), presentation_id: "below".into(), pr_id: "pr".into(), head: "head-pr".into(),
     });
     let inbox = inbox_items(&s);
     let item = |id: &str| inbox.iter().find(|i| i.id == format!("interaction:{id}")).unwrap();
-    assert_eq!(item("above").blocked_by, vec![InteractionId::from("below")]);
-    assert!(item("below").blocked_by.is_empty());
-    assert_eq!(inbox_ids(&s), ["below", "above"], "the PR below comes first even though the one above is older");
+    assert!(item("above").blocked_by.is_empty() && item("below").blocked_by.is_empty());
+    assert!(item("above").pending, "the card of the PR above is there at once");
+    assert_eq!(inbox_ids(&s), ["below", "above"], "the PR below comes first");
 }
 
 fn notice(id: &str, need: &str, replaces: Option<&str>) -> Command {

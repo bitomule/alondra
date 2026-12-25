@@ -1,8 +1,9 @@
+// implements: worktree-volume
+// implements: session-recovery
 //! The SQLite journal behind the engine's `Journal` port.
 use super::*;
 use alondra_engine_ports::journal::account_move::Plan as AccountMovePlan;
 use alondra_engine_ports::journal::batch::{BatchEffectRef, BatchReport, UnfinishedBatch};
-use alondra_engine_ports::journal::handover::{Handover, Process};
 use alondra_engine_ports::journal::metrics::{Decision, Spent};
 use alondra_engine_ports::journal::owner::{Adoption, DiscardReason, OwnerCommit, Preparer};
 use alondra_engine_ports::journal::provider_transition::{Phase, Plan as TransitionPlan, Source, Transition};
@@ -134,9 +135,7 @@ impl Journal for DomainStore {
     fn forget_planless_blocks(&mut self) -> Result<usize> { DomainStore::forget_planless_blocks(self) }
     fn forget_post_merge_check(&mut self, task_id: &TaskId) -> Result<()> { DomainStore::forget_post_merge_check(self, task_id) }
     fn forget_task_closing(&mut self, task_id: &TaskId) -> Result<()> { DomainStore::forget_task_closing(self, task_id) }
-    fn hand_carried_message(&mut self, id: i64) -> Result<()> { DomainStore::hand_carried_message(self, id) }
     fn handed_user_notices(&self, interaction_ids: &[InteractionId]) -> Result<Vec<(i64, InteractionId)>> { DomainStore::handed_user_notices(self, interaction_ids) }
-    fn handovers(&self) -> Result<Vec<Handover>> { DomainStore::handovers(self) }
     fn inherited_worktree(&self, agent_id: &str) -> Result<Option<String>> { DomainStore::inherited_worktree(self, agent_id) }
     fn integrity_check(&self) -> Result<()> { DomainStore::integrity_check(self) }
     fn keep_attachment_at(&mut self, interaction: &str, id: &str, reference: &str) -> Result<()> { DomainStore::keep_attachment_at(self, interaction, id, reference) }
@@ -157,7 +156,9 @@ impl Journal for DomainStore {
     fn post_merge_check(&self, task_id: &TaskId) -> Result<Option<PostMergeCheck>> { DomainStore::post_merge_check(self, task_id) }
     fn protect(&mut self, protected: alondra_engine_ports::worktrees::WorktreeRules) { DomainStore::protect(self, protected) }
     fn protected(&self) -> &alondra_engine_ports::worktrees::WorktreeRules { DomainStore::protected(self) }
+    fn any_input_offered(&self, task:&TaskId, generation:u64, inputs:&[String]) ->Result<bool> { DomainStore::any_input_offered(self, task, generation, inputs) }
     fn provider_transition(&self, task:&TaskId) ->Result<Option<Transition>> { DomainStore::provider_transition(self, task) }
+    fn execution_handover(&self, task:&TaskId, generation:u64) ->Result<Option<alondra_store::PreparedHandoff>> { DomainStore::execution_handover(self, task, generation) }
     fn latest_provider_transition(&self, task:&TaskId) ->Result<Option<Transition>> { DomainStore::latest_provider_transition(self, task) }
     fn provider_transition_finished(&self, id:&str) ->Result<bool> { DomainStore::provider_transition_finished(self, id) }
     fn provider_transitions(&self) ->Result<Vec<Transition>> { DomainStore::provider_transitions(self) }
@@ -169,8 +170,6 @@ impl Journal for DomainStore {
     fn reconcile_orchestrator_batch(&mut self, run: &str, continuation: bool) -> Result<()> { DomainStore::reconcile_orchestrator_batch(self, run, continuation) }
     fn record_allowed_rule(&self, rule: &records::AllowedRule) -> Result<()> { DomainStore::record_allowed_rule(self, rule) }
     fn record_batch_report(&mut self, run: &str, cursor: u64, evidence: &[u8], report: &BatchReport) -> Result<()> { DomainStore::record_batch_report(self, run, cursor, evidence, report) }
-    fn record_bg_stopped(&mut self, node: &AgentId, task: &TaskId, exited: Option<Process>) -> Result<()> { DomainStore::record_bg_stopped(self, node, task, exited) }
-    fn record_handover_done(&mut self, node: &AgentId, task: &TaskId) -> Result<()> { DomainStore::record_handover_done(self, node, task) }
     fn record_model_decision(&mut self, d: &Decision) -> Result<()> { DomainStore::record_model_decision(self, d) }
     fn record_move_done(&mut self, task: &TaskId, number: i64) -> Result<()> { DomainStore::record_move_done(self, task, number) }
     fn record_move_host_stopped(&mut self, task: &TaskId, number: i64) -> Result<()> { DomainStore::record_move_host_stopped(self, task, number) }
@@ -179,6 +178,7 @@ impl Journal for DomainStore {
     fn record_release(&mut self, version: &str, at: Millis) -> Result<()> { DomainStore::record_release(self, version, at) }
     fn record_spend(&mut self, spent: &Spent<'_>) -> Result<()> { DomainStore::record_spend(self, spent) }
     fn record_session_start(&mut self, started: &alondra_engine_ports::journal::metrics::SessionStarted<'_>) -> Result<()> { DomainStore::record_session_start(self, started) }
+    fn record_answer_request(&mut self, task: &str, written: u64, read: u64) -> Result<()> { DomainStore::record_answer_request(self, task, written, read) }
     fn session_starts(&self, task_id: &str) -> Result<Vec<alondra_engine_ports::journal::metrics::RecordedStart>> { DomainStore::session_starts(self, task_id) }
     fn refused_move(&self, task:&TaskId) ->Result<Option<Transition>> { DomainStore::refused_move(self, task) }
     fn refused_moves(&self) ->Result<Vec<Transition>> { DomainStore::refused_moves(self) }
@@ -199,16 +199,19 @@ impl Journal for DomainStore {
     fn set_inherited_worktree(&mut self, agent_id: &str, dir: &str, from_agent: &str, now: i64) -> Result<()> { DomainStore::set_inherited_worktree(self, agent_id, dir, from_agent, now) }
     fn set_launch_refusal(&mut self, task_id: &TaskId, refusal: Option<(&str, Option<&str>)>, now: i64) -> Result<()> { DomainStore::set_launch_refusal(self, task_id, refusal, now) }
     fn set_start_retry(&mut self, task_id: &TaskId, retry: Option<(u8, i64)>) -> Result<()> { DomainStore::set_start_retry(self, task_id, retry) }
-    fn set_stop_blocks(&self, task_id: &TaskId, blocks: u32, marker: i64) -> Result<()> { DomainStore::set_stop_blocks(self, task_id, blocks, marker) }
     fn set_task_worktree(&mut self, task_id: &TaskId, dir: &str, now: i64) -> Result<()> { DomainStore::set_task_worktree(self, task_id, dir, now) }
     fn settle_orchestrator_batch(&mut self, run: &str, target: alondra_core::delivery::State, reason: Option<&str>) -> Result<bool> { DomainStore::settle_orchestrator_batch(self, run, target, reason) }
     fn start_retries(&self) -> Result<std::collections::BTreeMap<TaskId, (u8, i64)>> { DomainStore::start_retries(self) }
-    fn stop_blocks(&self, task_id: &TaskId) -> Result<Option<(u32, i64)>> { DomainStore::stop_blocks(self, task_id) }
     fn task_closing(&self, task_id: &TaskId) -> Result<Option<TaskClosing>> { DomainStore::task_closing(self, task_id) }
     fn task_closings(&self) -> Result<Vec<TaskClosing>> { DomainStore::task_closings(self) }
     fn task_history(&self, task_id: &TaskId) -> Result<Vec<HistoryStep>> { DomainStore::task_history(self, task_id) }
     fn task_roles(&self) -> Result<std::collections::BTreeMap<TaskId, String>> { DomainStore::task_roles(self) }
     fn task_spend(&self, task: &str) -> Result<(BTreeMap<String, i64>, Option<i64>)> { DomainStore::task_spend(self, task) }
+    fn task_estimates(&self, task: &str) -> Result<(BTreeMap<String, alondra_core::model_prices::Estimate>, alondra_core::model_prices::Estimate)> {
+        DomainStore::task_estimates_at(self, task, &crate::estimates::current_price)
+    }
+    fn fix_estimates(&mut self) -> Result<usize> { DomainStore::fix_estimates(self, &crate::estimates::current_price) }
+    fn used_models(&self) -> Result<std::collections::BTreeSet<(alondra_core::accounts::Provider, String)>> { DomainStore::used_models(self) }
     fn task_started_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> { DomainStore::task_started_times(self) }
     fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> { DomainStore::task_state_times(self) }
     fn task_was_launched(&self, task_id: &TaskId) -> Result<bool> { DomainStore::task_was_launched(self, task_id) }
@@ -225,6 +228,9 @@ impl Journal for DomainStore {
     fn user_push_handed(&self, interaction_ids: &[InteractionId]) -> Result<bool> { DomainStore::user_push_handed(self, interaction_ids) }
     fn user_push_history(&self, message_id: i64) -> Result<UserPushHistory> { DomainStore::user_push_history(self, message_id) }
     fn was_schedule_launch_failed(&self, request_id: &RequestId) -> Result<bool> { DomainStore::was_schedule_launch_failed(self, request_id) }
+    fn worktree_moves(&self, task_id: &TaskId) -> Result<Vec<alondra_engine_ports::worktrees::WorktreeMove>> { DomainStore::worktree_moves(self, task_id) }
+    fn worktree_moves_with_original(&self) -> Result<Vec<alondra_engine_ports::worktrees::WorktreeMove>> { DomainStore::worktree_moves_with_original(self) }
+    fn worktree_original_deleted(&mut self, step: &alondra_engine_ports::worktrees::WorktreeMove) -> Result<()> { DomainStore::worktree_original_deleted(self, step) }
     fn worktree_storage(&self, path: &str) -> Result<Option<records::Repository>> { DomainStore::worktree_storage(self, path) }
     fn worktree_storage_at(&self, path: &str) -> Result<Option<(std::path::PathBuf, records::Repository)>> { DomainStore::worktree_storage_at(self, path) }
     fn write_mark(&self) -> Result<(u64, Revision)> { DomainStore::write_mark(self) }
@@ -272,7 +278,6 @@ impl OwnerJournal for OwnerTransaction<'_> {
     fn record_handoff_proof(&mut self, grant: &OwnerGrant, intent: i64, proof: &alondra_provider_contract::HandoffProof) -> std::result::Result<bool, StoreError> { OwnerTransaction::record_handoff_proof(self, grant, intent, proof) }
     fn record_move_admitted(&mut self, task: &TaskId, number: i64, agent: &AgentId) -> std::result::Result<(), StoreError> { OwnerTransaction::record_move_admitted(self, task, number, agent) }
     fn record_receipt(&mut self, command: CommittedCommand, receipt: DispatchReceipt) -> std::result::Result<(), StoreError> { OwnerTransaction::record_receipt(self, command, receipt) }
-    fn record_sdk_admitted(&mut self, node: &AgentId, task: &TaskId, agent: &AgentId) -> std::result::Result<(), StoreError> { OwnerTransaction::record_sdk_admitted(self, node, task, agent) }
     fn record_settings_projection(&mut self, identity: &settings::ProjectionIdentity) -> std::result::Result<(),StoreError> { OwnerTransaction::record_settings_projection(self, identity) }
     fn refusal(&self, envelope: &CommandEnvelope) -> Option<DomainError> { OwnerTransaction::refusal(self, envelope) }
     fn reissue_permit(&mut self, task: &TaskId) -> std::result::Result<(), StoreError> { OwnerTransaction::reissue_permit(self, task) }

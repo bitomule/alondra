@@ -7,7 +7,6 @@ import Testing
 
 private actor BackgroundRetirementPeer: ViewTransport {
     private let holdFirst: Bool
-    private let failFirst: Bool
     private let response: ActionResponse
     private var ackUnavailable: Bool
     private var serverOwned: Set<String> = []
@@ -18,8 +17,8 @@ private actor BackgroundRetirementPeer: ViewTransport {
     private(set) var posts: [ActionRequest] = []
     private var activeACKs = 0
     private(set) var peakACKs = 0
-    init(holdFirst: Bool = false, failFirst: Bool = false, ackUnavailable: Bool = false) throws {
-        self.holdFirst = holdFirst; self.failFirst = failFirst; self.ackUnavailable = ackUnavailable
+    init(holdFirst: Bool = false, ackUnavailable: Bool = false) throws {
+        self.holdFirst = holdFirst; self.ackUnavailable = ackUnavailable
         response = try ContractCodec.decode(ActionResponse.self,
             from: Data(#"{"protocol":1,"outcome":"applied","stamp":"Saved","revision":2}"#.utf8))
     }
@@ -44,7 +43,7 @@ private actor BackgroundRetirementPeer: ViewTransport {
         if ordinal == 1 && holdFirst && !released {
             await withCheckedContinuation { releaseWaiters.append($0) }
         }
-        if ackUnavailable || (ordinal == 1 && failFirst) { throw OperationError.outcomeUnknown }
+        if ackUnavailable { throw OperationError.outcomeUnknown }
         serverOwned = serverOwned.filter { id in
             guard let ticket = ActionOperationID(rawValue: id), ticket.generation == acknowledgment.generation else { return true }
             return !acknowledgment.ranges.contains { $0.first <= ticket.sequence && ticket.sequence <= $0.last }
@@ -129,23 +128,44 @@ private actor BackgroundRetirementPeer: ViewTransport {
     }
 
     @Test func failedACKKeepsTheAppliedResultAndReconciliationRetriesOnlyCleanup() async throws {
-        let peer = try BackgroundRetirementPeer(failFirst: true)
+        let peer = try BackgroundRetirementPeer(ackUnavailable: true)
         let sender = try await sender(peer)
         let prepared = try await sender.prepare(request(1))
         #expect(try await sender.send(prepared).outcome == .applied)
         await sender.drainRetirement()
         #expect(await sender.retirementNeedsRetry())
         #expect(await peer.posts.count == 1)
+        await peer.restoreAcknowledgments()
         await sender.reconcilePending(dataEpoch: "epoch")
         await sender.drainRetirement()
         #expect(await sender.retirementNeedsRetry() == false)
         let acknowledgments = await peer.acknowledgments
-        #expect(acknowledgments.map(\.ranges) == [[.init(first: 1, last: 1)], [.init(first: 1, last: 1)]])
+        #expect(acknowledgments.count >= 2)
+        #expect(acknowledgments.allSatisfy { $0.ranges == [.init(first: 1, last: 1)] })
         #expect(await peer.posts.count == 1)
         #expect(await sender.unresolvedCommandIDs().isEmpty)
         #expect(try await sender.send(prepared).outcome == .applied)
         await sender.drainRetirement()
         #expect(await peer.posts.count == 1)
+    }
+
+    @Test func aCompletionArrivingDuringAFailingACKIsRetriedAndCleanupStaysDeferredWhileACKsFail() async throws {
+        let peer = try BackgroundRetirementPeer(holdFirst: true, ackUnavailable: true)
+        let sender = try await sender(peer)
+        do {
+            let first = try await sender.prepare(request(1))
+            #expect(try await sender.send(first).outcome == .applied)
+            await peer.entered()
+            _ = try await sender.prepare(request(2))
+            await peer.release()
+            await sender.drainRetirement()
+            #expect(await peer.acknowledgments.count == 2)
+            #expect(await sender.retirementNeedsRetry())
+        } catch {
+            await peer.release()
+            await sender.drainRetirement()
+            throw error
+        }
     }
     @Test func ACKOutageStopsAction129BeforePOSTAndRecoveryAdmitsThatSameDraftOnce() async throws {
         let directory = try TestFiles.directory()

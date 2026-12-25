@@ -1,14 +1,11 @@
+// implements: task-flow
 //! What a node is told, and the facts of a session that end with it. A message Alondra writes for
-//! an Agent reaches it as the text `render` makes; the session's end revokes its bearer; a node
-//! whose turn ended without a result or a question is a case for the orchestrator.
+//! an Agent reaches it as the text `render` makes; the session's end revokes its bearer.
 use alondra_engine_ports::Runtime;
 
 use crate::domain_store::OutboxMessage;
-use crate::gate::GateOf as _;
-use crate::live::LiveOf as _;
 use alondra_domain_model::{
-    AgentId, Author, DomainState, InteractionId, InteractionPayload, Recipient, Scope, SuggestionDecision, Task, TaskId,
-    TaskState,
+    AgentId, Author, DomainState, InteractionId, InteractionPayload, Recipient, Scope, SuggestionDecision,
 };
 use anyhow::Result;
 
@@ -21,66 +18,6 @@ pub fn session_ended(domain: &dyn Runtime, agent: &AgentId) -> Result<()> {
     } else {
         crate::domain_sessions::remove_for(domain.home(), agent)
     }
-}
-
-/// Turn ends Alondra holds back in a row for one Task before it lets the turn end; the stopped
-/// node is then a case for the orchestrator (`start_failures`), never a card for the user.
-pub(crate) const STOP_BLOCKS: u32 = 3;
-
-fn driven_by_user(domain: &dyn Runtime, agent_id: &AgentId) -> bool {
-    !crate::reports(domain).is_node(domain, &agent_id.0) || domain.live().node(&agent_id.0).is_some_and(|node| node.attached)
-}
-
-/// The node machine paused the node (the Mac, its own `wait_for_machine`, Alondra's pacing of
-/// usage, the user, an API error's retry): the one stop that is not Alondra's to undo, and it ends
-/// with the resume whoever writes to the node then. What the node says of itself, such as a
-/// budget it thinks is spent, is no pause.
-fn paused(state: &DomainState, agent_id: &AgentId) -> bool {
-    state.node_pause(agent_id).is_some()
-}
-
-/// The node of an open Task ended its turn with nothing running that will wake it, neither a
-/// result nor a question: whether Alondra still sends it back (`Some(true)`) or its cap was
-/// reached (`Some(false)`). A node the user drives, one the node machine
-/// paused, one waiting on a card, one whose session stopped mid-turn (restarted by
-/// `node_revival`) and one that is not connected are not stopped this way. One Claude Code shows
-/// blocked waits on the user in a terminal nobody reads, whatever turn its mod last reported: it
-/// is sent back too, so it asks through a card.
-/// `stop_blocks` reads the count kept for a Task, so a caller holding the store can answer.
-pub(crate) fn stopped_without_delivering(domain: &dyn Runtime, state: &DomainState, agent_id: &AgentId,
-    stop_blocks: impl Fn(&TaskId) -> Option<(u32, i64)>) -> Option<bool> {
-    let session = agent_id.0.as_str();
-    let idle = crate::reports(domain).session(domain, session).is_some_and(|reported| reported.connection.is_some()
-        && reported.tool.is_none() && (reported.background.is_empty() || reported.work_gone())
-        && (reported.job.as_ref().is_some_and(|job| job.phase == crate::job_state::Phase::Blocked)
-            || reported.working_since.is_none() && reported.halt().is_none()));
-    if !idle || driven_by_user(domain, agent_id) || paused(state, agent_id)
-        || domain.live().is_closed(session) || domain.gate().paused(session).is_some()
-        || crate::domain_holds::waits_on_user(state, session)
-    {
-        return None;
-    }
-    let (task, marker) = undelivered_task(state, agent_id)?;
-    Some(!stop_blocks(&task.id).is_some_and(|(blocks, previous)| previous == marker && blocks >= STOP_BLOCKS))
-}
-
-/// The agent's open Task that has neither a result for the user nor an open question from it,
-/// with the order of its latest card, which starts the count of held-back turn ends again.
-fn undelivered_task<'a>(state: &'a DomainState, agent_id: &AgentId) -> Option<(&'a Task, i64)> {
-    let task = state.tasks.values().find(|task| task.agent_id.as_ref() == Some(agent_id)
-        && matches!(task.state, TaskState::NotStarted | TaskState::Running)
-        && (task.final_presentation.is_none() || state.task_handed_back(&task.id).is_some() || state.undelivered_pr(task).is_some()))?;
-    let scope = Scope::Task { task_id: task.id.clone() };
-    let author = Author::Agent { agent_id: agent_id.clone() };
-    let mine = || state.interactions.values().filter(|card| card.scope == scope && card.author == author);
-    if mine().any(|card| !card.withdrawn && matches!(card.payload,
-        InteractionPayload::Question { answer: None, .. } | InteractionPayload::ActionRequest { answer: None, .. }))
-    {
-        return None;
-    }
-    let marker = mine().filter(|card| !matches!(card.payload, InteractionPayload::Information { .. }))
-        .map(|card| card.order as i64).max().unwrap_or(0);
-    Some((task, marker))
 }
 
 /// The user's answer to a card reaches the session as the user's own words, which Claude Code
@@ -207,7 +144,10 @@ pub fn render(home: &std::path::Path, state: &DomainState, message: &OutboxMessa
         }
         Author::Agent { .. } if matches!(interaction.recipient, Recipient::Orchestrator) =>
             format!("{} answered your card {} ({}): {said}{}", answerer(interaction), interaction.id, interaction.card.effective_title(), attribution(interaction)),
-        Author::Agent { .. } => format!("Answer to your card {} ({}): {said}", interaction.id, interaction.card.effective_title()),
+        Author::Agent { .. } => {
+            let judged = state.judgment_told(interaction).map(|told| format!("\n{told}")).unwrap_or_default();
+            format!("Answer to your card {} ({}): {said}{judged}", interaction.id, interaction.card.effective_title())
+        }
         _ => said,
     }
 }
@@ -484,6 +424,30 @@ mod tests {
         assert_eq!(rendered_for(&domain, "text", "agent"), "Answer to your card text (Answer the question): Blue");
     }
 
+
+    #[test]
+    fn the_answer_to_a_judgment_says_what_it_recorded_and_how_to_write_it_to_the_ledger() {
+        use alondra_domain_model::person_judgment::{AskedJudgment, JudgedRule, JudgmentAnswer};
+        let fixture = Fixture::new();
+        let domain = fixture.open();
+        node_with_task(&domain);
+        command(&domain, agent_actor(), "ask-judgment", Command::AskQuestion {
+            attachments: vec![], interaction_id: "judge".into(), scope: task_scope(), recipient: Recipient::User,
+            body: "Does it hold?".into(), blocking: false, options: JudgedRule::options(alondra_core::text::Lang::En),
+            card: alondra_domain_model::CardSpec::derived(alondra_domain_model::CardKind::Decide, "The total is whole"),
+        });
+        command(&domain, user_actor(), "answer-judgment", Command::AnswerQuestion {
+            attachments: vec![], interaction_id: "judge".into(), option_id: "holds".into(), inputs: Default::default(),
+        });
+        let Scope::Task { task_id } = task_scope() else { unreachable!() };
+        let mut state = (*domain.state()).clone();
+        state.tasks.get_mut(&task_id).unwrap().validation.push_judgment_card(AskedJudgment { card: "judge".into(), subject: "billing/refund-screen [look]".into(), inputs: "sha256:look".into(), answered: Some(JudgmentAnswer::Met) });
+
+        let told = render(domain.home(), &state, &outbox_message(&domain, "judge", "agent"));
+
+        assert!(told.starts_with("Answer to your card judge (The total is whole): It holds"), "{told}");
+        assert!(told.contains("alondra spec record billing/refund-screen --kind judged --method look --verdict met --by person"), "{told}");
+    }
 
     #[test]
     fn a_free_text_answer_to_the_orchestrator_names_the_question_its_card_and_request() {

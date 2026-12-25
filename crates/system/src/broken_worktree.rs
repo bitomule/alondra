@@ -1,3 +1,4 @@
+// implements: task-close
 //! A task's folder that is there and is no longer a git worktree: a program that was still writing
 //! made it again after Alondra removed it, or its `.git` file was lost. It is made whole at its
 //! path and nothing found in it is lost: what the branch does not have goes back to its place, and

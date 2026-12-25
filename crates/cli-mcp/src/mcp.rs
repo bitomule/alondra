@@ -1,10 +1,13 @@
+// implements: spec-summaries/summary/guidance
 mod calls_log;
 mod output;
 mod overview;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
+use std::path::PathBuf;
 use std::time::Duration;
 
+use alondra_spec_cli::{LedgerJudgment, RecordKind, RecordVerdict};
 use anyhow::Result;
 use serde_json::{Value, json};
 
@@ -44,6 +47,40 @@ fn instructions(role: Role, user: &str) -> String {
 }
 
 
+const SPEC_VIEW_DESCRIPTION: &str = "Read, without changing anything, what the spec engine's views say about the specs of your task's worktree with your draft files laid over them: each behaviour and case marked new, changed (with what it held before under was) or removed against the worktree's commit. Pass the same files you will give propose_amendment, whole. A draft the engine cannot read comes back as problems with file and line. Write the summary of a change from these views, at the level of a behaviour and its cases, in the user's language and plain words, instead of from the raw files; draw it with the most visual block that fits (a before and after, a table, a Mermaid diagram or an image). Paths, boundary lists, test names and Gherkin steps stay out of it.";
+
+fn spec_view_files() -> Value {
+    json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it out to remove the file"}},"required":["path"],"additionalProperties":false}})
+}
+
+/// What an author sends with a change to specs or a decision for the user to read.
+fn summary_schema() -> Value {
+    json!({
+        "type":"object",
+        "description":"What the change means for a person, in the user's language and plain words. Alondra checks its shape and limits and never reads its words.",
+        "properties":{
+            "headline":{"type":"string","maxLength":120,"description":"One line of what changes, e.g. Alondra reads GitHub more often when many pull requests are open"},
+            "why":{"type":"string","maxLength":400,"description":"Why, in one or two sentences"},
+            "technical":{"type":"string","maxLength":160,"description":"Optional, one line: only what is technical"},
+            "language":{"type":"string","enum":["en","es"],"description":"The language you wrote it in: the user's"},
+            "blocks":{"type":"array","minItems":1,"maxItems":6,"description":"What shows the change, in reading order","items":{"type":"object","properties":{
+                "kind":{"type":"string","enum":["before_after","table","mermaid","image","text"]},
+                "rows":{"type":"array","description":"before_after: 1 to 8 objects {case, before, after}; table: up to 12 arrays with one cell per column","anyOf":[
+                    {"type":"array","items":{"type":"object","properties":{"case":{"type":"string"},"before":{"type":"string"},"after":{"type":"string"}},"required":["case","before","after"],"additionalProperties":false}},
+                    {"type":"array","items":{"type":"array","items":{"type":"string"}}}
+                ]},
+                "columns":{"type":"array","description":"table: 2 to 4 column names","items":{"type":"string"}},
+                "mermaid":{"type":"string","description":"mermaid: up to 4000 characters, a flowchart, graph, sequenceDiagram, stateDiagram, stateDiagram-v2 or classDiagram"},
+                "source":{"type":"string","description":"image: a PNG or JPEG of at most 2 MB in your worktree, relative to its root, that Alondra keeps"},
+                "alt":{"type":"string","description":"image: what it shows, in a few words"},
+                "text":{"type":"string","maxLength":600,"description":"text: a short paragraph"}
+            },"required":["kind"],"additionalProperties":false}}
+        },
+        "required":["headline","why","language","blocks"],
+        "additionalProperties":false
+    })
+}
+
 fn tools(role: Role, user: &str) -> Value {
     let mut list = match role {
         Role::Node => node_domain_tools(user),
@@ -52,9 +89,10 @@ fn tools(role: Role, user: &str) -> Value {
     if role == Role::Node {
         list.push(domain_tool("request_plan_mode","Request read-only native planning for your own task. Stop or join existing work first, call this, then end the current turn. Alondra applies the mode before the next turn; produce the full checklist plan there and wait for its approval. This does not approve a plan. The task title supplies the card heading: write the plan content without an opening heading repeating that title. Correct: task title=Release design, plan=- [ ] Implement Atlas. Incorrect: plan=# Release design followed by the checklist.",json!({"task_id":{"type":"string"}}),&["task_id"]));
     }
-    list.push(domain_tool("read_skill", "Read the installed instructions for your Alondra role. Follow next_line when the skill has another page.", json!({"name":{"type":"string","enum":if role == Role::Node { vec!["alondra", "spec-design"] } else { vec!["alondra-orchestrator"] }},"start_line":{"type":"integer","minimum":1,"maximum":1000000}}), &["name"]));
+    list.push(domain_tool("read_skill", "Read the installed instructions for your Alondra role. Follow next_line when the skill has another page.", json!({"name":{"type":"string","enum":if role == Role::Node { vec!["alondra", "spec-design", "spec-validation"] } else { vec!["alondra-orchestrator"] }},"start_line":{"type":"integer","minimum":1,"maximum":1000000}}), &["name"]));
     if role == Role::Node {
         list.push(domain_tool("task_context", "Read a page of your task's retained public conversation. When next is non-null, pass the last entry reference as after. Missing older content and omitted bytes are explicit; private reasoning is never returned.", json!({"task_id":{"type":"string"},"after":{"type":"object","properties":{"task":{"type":"string"},"sequence":{"type":"integer","minimum":1},"generation":{"type":"integer","minimum":1},"cursor":{"type":"integer","minimum":0}},"required":["task","sequence","generation","cursor"],"additionalProperties":false},"limit":{"type":"integer","minimum":1,"maximum":128}}), &["task_id"]));
+        list.push(domain_tool("spec_view", SPEC_VIEW_DESCRIPTION, json!({"task_id":{"type":"string"},"files":spec_view_files(),"ref":{"type":"string","description":"A component, spec or scenario to narrow the views to, e.g. github-reads"}}), &["task_id"]));
     } else {
         list.push(domain_tool("batch_outcomes","Read durable domain and physical tool outcome references from an earlier batch. Set list_runs=true to discover every retained batch when prompt references are omitted; follow next with after, then read each run_id. Without list_runs, omitted run_id means this batch. Uncertain is never proof of success; read current state before continuing goals.",json!({"list_runs":{"type":"boolean","default":false},"run_id":{"type":"string","description":"Omit for this batch; omit when list_runs is true"},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":32}}),&[]));
         list.push(domain_tool("read_file", "Read a bounded page of a UTF-8 file inside the configured projects root. Symbolic links and parent traversal are refused.", json!({"path":{"type":"string"},"start_line":{"type":"integer","minimum":1,"maximum":1000000},"max_lines":{"type":"integer","minimum":1,"maximum":400}}), &["path"]));
@@ -79,7 +117,7 @@ fn tools(role: Role, user: &str) -> Value {
             "weekday": {"type": ["integer", "null"], "description": "For weekly: Sunday 0, Monday 1, through Saturday 6"},
             "interval": {"type": ["integer", "null"], "description": "For every_hours/days/months: interval from 1 to 365"},
             "start_at": {"type": ["integer", "null"], "description": "Unix milliseconds for once or interval anchor"},
-            "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Alondra launch choices, e.g. pr: review or auto_merge, effort: normal"},
+            "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Alondra launch choices, e.g. pr: review, effort: normal; only the user chooses automatic merge"},
             "disallowed_tools": {"type": "array", "items": {"type": "string"}, "description": "Optional Claude tool deny patterns"}
         }, "required": ["title", "text", "project", "frequency", "hour", "minute"]}}));
     }
@@ -142,23 +180,18 @@ fn domain_tool(name: &str, description: &str, mut fields: Value, required: &[&st
         if name != "ask" && name != "answer_clarification" { required.push("title"); }
     }
     let description = if card { format!("{description} {}", card_contract()) } else { description.to_owned() };
-    let mut tool = json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":fields,"required":required,"additionalProperties":false}});
-    if name == "ask" {
-        tool["inputSchema"]["anyOf"] = json!([{"type":"object","additionalProperties":true,"required":["title","need"]},{"type":"object","additionalProperties":true,"required":["questions"]}]);
+    json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":fields,"required":required,"additionalProperties":false}})
+}
+
+/// The sets of fields of which a call must carry one: checked on each call, never published as a
+/// top-level `anyOf`, which the Anthropic API refuses and for which Claude Code may drop the tool.
+fn alternatives(name: &str, fields: &Value) -> Option<&'static [&'static [&'static str]]> {
+    match name {
+        "ask" => Some(&[&["title", "need"], &["questions"], &["judges"]]),
+        "record_validation" => Some(&[&["results"], &["subject", "check", "verdict"]]),
+        "answer_clarification" if fields.get("text").is_some() => Some(&[&["replacement"], &["text", "title", "need", "interaction_id", "scope", "recipient"]]),
+        _ => None,
     }
-    if name == "record_validation" {
-        tool["inputSchema"]["anyOf"] = json!([
-            {"type":"object","additionalProperties":true,"required":["results"]},
-            {"type":"object","additionalProperties":true,"required":["subject","check","verdict"]}
-        ]);
-    }
-    if name == "answer_clarification" && tool["inputSchema"]["properties"].get("text").is_some() {
-        tool["inputSchema"]["anyOf"] = json!([
-            {"type":"object","additionalProperties":true,"required":["replacement"]},
-            {"type":"object","additionalProperties":true,"required":["text","title","need","interaction_id","scope","recipient"]}
-        ]);
-    }
-    tool
 }
 
 fn interaction_fields() -> Value {
@@ -257,6 +290,14 @@ fn place<'a>(interaction: &Value, extra: Value, required: &[&'a str]) -> (Value,
     (Value::Object(fields), needed)
 }
 
+/// A node can also ask the user to judge what its validation leaves to a person.
+fn ask_fields(mut fields: Value, node: bool) -> Value {
+    if node {
+        fields["judges"] = json!({"type":"string","description":"Validator of a project whose specs Probata reads: the check of your round only a person judges, as <component>/<rule> [<method>]. Send no title, need, options or content with it: Alondra writes the card from the rule and its evidence, and the answer is its record"});
+    }
+    fields
+}
+
 /// The tools that put a card in front of someone, one per kind of card.
 fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
     let attachments = interaction["attachments"].clone();
@@ -274,9 +315,9 @@ fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
     };
     add(
         "ask",
-        format!("Ask {user} or the orchestrator for a real decision: 2–8 options that change what you do next, Prefer a recommendation: set recommended to its option id; do not mark the label. Options are buttons; the user can also write. Never add Other. For text or files use request_input; for an outside action use request_action. Reports go through present_result; plans through native plan mode. After asking, end your turn. A node holds one blocking ask: replace an open one with replaces. For 2–4 related questions use questions instead of options: each {{title, question, options, recommended, why}} becomes a separate card, answered together after the last. Each must stand alone. Long text goes in content, never in why. Never ask about waiting for subscription usage: Alondra handles it. {rule}"),
-        json!({"need":need_schema(),"why":why_schema(),"options":interaction["options"],"recommended":{"type":"string","description":"The id of the option you recommend"},
-            "questions":questions_schema(&interaction["options"]),"blocking":blocking,"blocks":blocks_schema(),"replaces":replaces_schema(),"content":content_schema(),"files":files_schema(),"attachments":attachments}),
+        format!("Ask {user} or the orchestrator for a real decision: 2–8 options that change what you do next, Prefer a recommendation: set recommended to its option id; do not mark the label. Options are buttons; the user can also write. Never add Other. For text or files use request_input; for an outside action use request_action. Reports go through present_result; plans through native plan mode. After asking, end your turn. A node holds one blocking ask: replace an open one with replaces. For 2–4 related questions use questions instead of options: each {{title, question, options, recommended, why}} becomes a separate card, answered together after the last. Each must stand alone. Long text goes in content, never in why. Never ask about waiting for subscription usage: Alondra handles it. {rule}{judges}", judges = if node { " For a check a person judges, send judges and why." } else { "" }),
+        ask_fields(json!({"need":need_schema(),"why":why_schema(),"options":interaction["options"],"recommended":{"type":"string","description":"The id of the option you recommend"},
+            "questions":questions_schema(&interaction["options"]),"blocking":blocking,"blocks":blocks_schema(),"replaces":replaces_schema(),"content":content_schema(),"files":files_schema(),"attachments":attachments}), node),
         &["why", "blocking"],
     );
     add(
@@ -311,17 +352,17 @@ fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
         let target = json!({"type":"array","items":{"type":"object","oneOf":[
             {"type":"object","properties":{"kind":{"type":"string","const":"text"},"text":{"type":"string"}},"required":["kind","text"],"additionalProperties":false},
             {"type":"object","properties":{"kind":{"type":"string","const":"document_revision"},"document_id":{"type":"string"},"revision_id":{"type":"string"}},"required":["kind","document_id","revision_id"],"additionalProperties":false},
-            {"type":"object","description":"The PR your task registered","properties":{"kind":{"type":"string","const":"pull_request"},"head":{"type":"string","description":"The full 40-character commit sha the PR is at (git rev-parse HEAD after git push), never a branch name. Leave it out and Alondra presents the commit the PR is at; a commit you just pushed is checked with GitHub"}},"required":["kind"],"additionalProperties":false}
+            {"type":"object","description":"The PR your task registered","properties":{"kind":{"type":"string","const":"pull_request"},"head":{"type":"string","description":"The full 40-character commit sha the PR is at (git rev-parse HEAD after git push), never a branch name. Leave it out and Alondra presents the commit the PR is at; a commit you just pushed is checked with GitHub. In a stack of your own PRs it also says up to which one you deliver"}},"required":["kind"],"additionalProperties":false}
         ]}});
         tools.push(domain_tool(
             "present_result",
-            &format!("Finishing is always present_result, never an ask. Use is_final true for final review, false for progress. Final pull_request targets take all open registered PRs; Alondra merges them. A final result needs content: the report written out in its body, never a path or a pasted document: {user} cannot open files from the app. Attach files. Say what the result means for {user} in plain words, never script names, task ids or internal steps. Commit and push first; answer or withdraw pending cards. Ask any open choices before delivering: acceptance does not answer them. Prove all approved checklist points with evidence. With an open PR and declared post_merge_work, omitted points remain pending; prove every point after merge before ending that work or cleanup_done. {rule}"),
+            &format!("Finishing is always present_result, never an ask. Use is_final true for final review, false for progress. A final pull_request target takes all open registered PRs, or none stacked above the commit in head; Alondra merges them. A final result needs content: the report written out in its body, never a path or a pasted document: {user} cannot open files from the app. Attach files. Say what the result means for {user} in plain words, never script names, task ids or internal steps. Commit and push first; answer or withdraw pending cards. Ask any open choices before delivering: acceptance does not answer them. Prove all approved checklist points with evidence. With an open PR and declared post_merge_work, omitted points remain pending; prove every point after merge before ending that work or cleanup_done. {rule}"),
             json!({"task_id":{"type":"string"},"interaction_id":interaction["interaction_id"],"need":{"type":"string","description":"Leave it out: Alondra writes what the user does with a result from its kind (review the result, review the plan, read the update) and ignores what you send. A decision is an ask, never a result"},"why":why_schema(),"content":content_schema(),"targets":target,"is_final":{"type":"boolean"},"language":language_schema(),"nothing_to_review":{"type":"boolean","description":"With is_final true and only text targets: the work found nothing for the user to look at (a scheduled check with nothing open, nothing changed). The task closes in silence, without a card"},"checklist":checklist_schema(),"plan":{"type":"string","description":"Only on a final result without a pull request whose research concludes that something should be built: that plan, in Markdown, with one checklist line (- [ ] ...) per thing the implementation will deliver, and the report in content. title names the plan subject; plan holds only its content, never an opening heading repeating title. The result is then a plan card: the user reads the plan, opens the report as a document beside it, and presses Approve, which creates the tasks that build exactly this plan, or Request changes; its need asks to approve the plan, never to read the report or decide whether to build. Ask every decision the plan leaves open with ask before, never inside the plan. A research that proposes nothing to build leaves plan out: its report alone is marked Seen and creates nothing. Never put a plan only inside the report; a plan the user asked you for in your own task goes through ExitPlanMode instead"},"body":interaction["body"],"files":files_schema(),"attachments":attachments}),
             &["task_id", "interaction_id", "targets", "is_final", "language"],
         ));
     }
     let withdraw_fields = json!({"interaction_id":{"type":"string"}});
-    tools.push(domain_tool("withdraw", "Withdraw one of your own cards that no longer needs an answer. An answered card cannot be withdrawn.", withdraw_fields.clone(), &["interaction_id"]));
+    tools.push(domain_tool("withdraw", "Withdraw a card that no longer needs an answer: one of your own, or one an earlier session of your Task wrote. An answered card cannot be withdrawn.", withdraw_fields.clone(), &["interaction_id"]));
     tools.push(domain_tool("withdraw_question", "Alias of withdraw.", withdraw_fields, &["interaction_id"]));
     let mut clarification_fields = json!({"id":{"type":"string","description":"The card the user asked you to clarify"},
         "replacement":{"type":"object","properties":{"tool":{"type":"string","enum":["ask","request_action","request_input","request_test","present_result"]},"arguments":{"type":"object","additionalProperties":true,"description":"The arguments of that tool, as you would call it"}},"required":["tool","arguments"],"additionalProperties":false}});
@@ -392,7 +433,7 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "wait_for_tasks",
             "wait_for_tasks",
-            "Declare that your task waits for other Alondra tasks by id. End your turn when the response says tasks remain open; if all have ended, continue working. No question or review card is created. Alondra resumes you when every named task finishes or is cancelled, with their results. Already ended tasks do not hold the wait. Use this instead of asking the user or orchestrator to arrange the wait.",
+            "Declare that your task waits for other Alondra tasks by id. End your turn when the response says tasks remain open; if all have ended, continue working. No question or review card is created. Alondra resumes you when every named task finishes or is cancelled, with their results. Already ended tasks do not hold the wait. The named tasks join your task's dependencies: calling it again only adds, and only the orchestrator or the user takes one out: ask the orchestrator to. Use this instead of asking the user or orchestrator to arrange the wait.",
             json!({"task_id":{"type":"string"},"tasks":{"type":"array","minItems":1,"items":{"type":"string"}}}),
             vec!["task_id", "tasks"],
         ),
@@ -449,7 +490,7 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
             "register_pr",
             "register_pr",
             "Add a PR to your Task, in any repository. A task owns every PR it opens, but Alondra never takes one from a command or its output, gh pr create included: call this right after opening a PR. At a final delivery Alondra also adds the PR GitHub has open for the branch of each of your task's worktrees.",
-            json!({"task_id":{"type":"string"},"host":{"type":"string"},"repository":{"type":"string"},"number":{"type":"integer","minimum":1},"head":{"type":"string","description":"The full 40-character commit sha you pushed (git rev-parse HEAD after git push), never a branch name"},"base":{"type":"string"},"allowed_methods":{"type":"array","items":{"type":"string","enum":["merge","squash","rebase"]},"minItems":1},"branch":{"type":"string","description":"Optional: the branch the PR comes from. Only a hint; Alondra reads it from GitHub too"}}),
+            json!({"task_id":{"type":"string"},"host":{"type":"string"},"repository":{"type":"string"},"number":{"type":"integer","minimum":1},"head":{"type":"string","description":"The full 40-character commit sha you pushed (git rev-parse HEAD after git push), never a branch name"},"base":{"type":"string"},"allowed_methods":{"type":"array","items":{"type":"string","enum":["merge","squash","rebase"]},"minItems":1},"branch":{"type":"string","description":"Optional: the branch the PR comes from. Only a hint; Alondra reads it from GitHub too. Required with worktree"},"worktree":{"type":"string","description":"Optional, for a PR of another repository than your task's, or a second PR of the same one: the absolute path of the worktree of that repository you made yourself (git worktree add), with the PR's branch checked out. Alondra checks it with git and records it as your task's, so it reads the PR's commit there when you deliver and removes it when the task closes"}}),
             vec![
                 "task_id",
                 "host",
@@ -498,16 +539,16 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "propose_amendment",
             "propose_amendment",
-            "Author: draft the change of specs the implementer asked for (amendment_id from your context), as the whole new text of each file it changes, or a file without text to remove it; no files at all when the approved specs already cover what was asked, and the implementer is told so. Alondra checks it with the spec engine, sends the user a card with what each file held and what it would hold, and hands the task back to the implementer at once. End your turn after it.",
-            json!({"task_id":{"type":"string"},"amendment_id":{"type":"string"},"files":json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it and source out to remove the file"},"source":{"type":"string","description":"Only for a mockup (.png, .jpg or .jpeg), instead of text: a PNG or JPEG of at most 2 MB in your worktree, relative to its root, that Alondra reads and keeps. It need not be at the mockup's path nor committed"}},"required":["path"],"additionalProperties":false}})}),
+            "Author: draft the change of specs the implementer asked for (amendment_id from your context), as the whole new text of each file it changes, or a file without text to remove it; no files at all when the approved specs already cover what was asked, and the implementer is told so. Alondra checks it with the spec engine, sends the user a card that shows your summary and hands the task back to the implementer at once. End your turn after it. A change that alters a file needs summary, in the user's language and plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what spec_view returns for your draft. File paths, boundary lists, test names and Gherkin steps stay out of it; they go at most into its one-line technical note. The user reads only that summary and its buttons.",
+            json!({"task_id":{"type":"string"},"amendment_id":{"type":"string"},"summary":summary_schema(),"files":json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it and source out to remove the file"},"source":{"type":"string","description":"Only for a mockup (.png, .jpg or .jpeg), instead of text: a PNG or JPEG of at most 2 MB in your worktree, relative to its root, that Alondra reads and keeps. It need not be at the mockup's path nor committed"}},"required":["path"],"additionalProperties":false}})}),
             vec!["task_id", "amendment_id", "files"],
         ),
         (
             "propose_decision",
             "propose_decision",
-            "Author, in a project that keeps decisions: propose a lasting decision on a card of its own, when the user's answer to a design question should bind future work (an architecture choice, a format, a rule specs rest on). Write it in the repository's language. Alondra writes it as the project's decision file once the user accepts it, and marks each decision it supersedes as superseded by it; the user's own words stay in Alondra. Decisions that go with your plan go in propose_specs instead, as files with status proposed.",
-            json!({"task_id":{"type":"string"},"decision":{"type":"object","properties":{"id":{"type":"string","description":"Lowercase letters, digits, dots and hyphens: its file name"},"title":{"type":"string"},"context":{"type":"string"},"decision":{"type":"string"},"consequences":{"type":"string"},"confirmation":{"type":"string","description":"How anyone can check it holds: a test, a check, a review"},"supersedes":{"type":"array","items":{"type":"string"}}},"required":["id","title","context","decision","consequences","confirmation"],"additionalProperties":false}}),
-            vec!["task_id", "decision"],
+            "Author, in a project that keeps decisions: propose a lasting decision on a card of its own, when the user's answer to a design question should bind future work (an architecture choice, a format, a rule specs rest on). Write it in the repository's language. Alondra writes it as the project's decision file once the user accepts it, and marks each decision it supersedes as superseded by it; the user's own words stay in Alondra. Decisions that go with your plan go in propose_specs instead, as files with status proposed. The user reads only your summary of it, in their language and plain words: what behaviour the decision fixes, before and after with the numbers when there are any, why, and the most visual block that fits. File paths, test names and Gherkin steps stay out of it; they go at most into its one-line technical note.",
+            json!({"task_id":{"type":"string"},"summary":summary_schema(),"decision":{"type":"object","properties":{"id":{"type":"string","description":"Lowercase letters, digits, dots and hyphens: its file name"},"title":{"type":"string"},"context":{"type":"string"},"decision":{"type":"string"},"consequences":{"type":"string"},"confirmation":{"type":"string","description":"How anyone can check it holds: a test, a check, a review"},"supersedes":{"type":"array","items":{"type":"string"}}},"required":["id","title","context","decision","consequences","confirmation"],"additionalProperties":false}}),
+            vec!["task_id", "decision", "summary"],
         ),
         (
             "ready_for_validation",
@@ -519,8 +560,8 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "record_validation",
             "record_validation",
-            "Validator: record what your checks found, right after you run or judge them: one call per spec or suite, with all its results in results (1 to 100 items, each with the fields below), recorded whole or not at all with the commit read once; when any item is wrong nothing is recorded and the refusal names every wrong item, so fix them and send the list again. A single result may still be sent with its fields at the top level. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate: a ledger entry no validator recorded is refused at delivery.",
-            json!({"task_id":{"type":"string"},"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string","description":"A committed capture or video the judgment looked at, relative to the repository root"}},"results":{"type":"array","minItems":1,"maxItems":100,"description":"The results of a whole spec or suite, each with the fields of a single record","items":{"type":"object","properties":{"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string"}}},"required":["subject","check","verdict"],"additionalProperties":false}}}),
+            "Validator: record what your checks found, right after you run or judge them: one call per spec or suite, with all its results in results (1 to 100 items, each with the fields below), recorded whole or not at all with the commit read once; when any item is wrong nothing is recorded and the refusal names every wrong item, so fix them and send the list again. A single result may still be sent with its fields at the top level. subject is what alondra spec validate names (<component>/<suite>, <spec>/<scenario>, or a reference section id) and check is suite, adequate (the tests that declare the scenario really check it), judged (a judgment scenario holds on its evidence) or reference (a reference section is still true). In a project whose specs Probata reads, subject is <component>/<rule> [<method>] and check is check (its test passed), judged (a judgment of yours) or composition (the rules under a parent add up to it; subject without a method); what a person judges is never recorded here: ask the user with ask and judges. verdict met, unmet, or incomplete when it could not run (a tool missing, a time limit), with why in reasoning. A suite carries the end of its output; a judgment carries its reasoning; a composition also carries nearest_wrong; adequate met carries nearest_wrong, the nearest wrong behaviour those tests would still accept. Alondra stamps the fingerprint itself from the commit you validate, and writes the ledger entry of each adequate, judged, reference or composition result (met or unmet) from your checkout, and its answer names every one it could not write: never run alondra spec record for what you record here. The entry of a suite is written by alondra spec run.",
+            json!({"task_id":{"type":"string"},"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference","check","composition"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string","description":"A committed capture or video the judgment looked at, relative to the repository root"}},"results":{"type":"array","minItems":1,"maxItems":100,"description":"The results of a whole spec or suite, each with the fields of a single record","items":{"type":"object","properties":{"subject":{"type":"string"},"check":{"type":"string","enum":["suite","adequate","judged","reference","check","composition"]},"verdict":{"type":"string","enum":["met","unmet","incomplete"]},"reasoning":{"type":"string","description":"At most 4000 characters"},"nearest_wrong":{"type":"string","description":"At most 4000 characters"},"output":{"type":"string","description":"The end of what the run printed"},"evidence":{"type":"array","maxItems":32,"items":{"type":"string"}}},"required":["subject","check","verdict"],"additionalProperties":false}}}),
             vec!["task_id"],
         ),
         (
@@ -588,7 +629,7 @@ fn orchestrator_domain_tools(user: &str) -> Vec<Value> {
         (
             "create_request",
             "Create a durable Request from the user's new work.",
-            json!({"request_id":{"type":"string"},"body":{"type":"string"},"auto_merge":{"type":"boolean","description":"True only if the user explicitly chose automatic PR merge"}}),
+            json!({"request_id":{"type":"string"},"body":{"type":"string"}}),
             vec!["request_id", "body"],
         ),
         (
@@ -745,7 +786,7 @@ fn call_node(client: &Client, name: &str, args: &Value) -> Result<String> {
         "answer_clarification" if args.get("text").is_some() => {
             anyhow::bail!("forbidden: {} Settle a clarification with replacement, the corrected card.", alondra_domain_model::NODES_DO_NOT_NOTIFY)
         }
-        "read_skill" | "task_context" => execute_tool(client, name, args),
+        "read_skill" | "task_context" | "spec_view" => execute_tool(client, name, args),
         "start_task"
         | "ask"
         | "request_action"
@@ -887,17 +928,87 @@ fn call_orchestrator(client: &Client, name: &str, args: &Value) -> Result<String
     }
 }
 
+fn results_of(args: &Value) -> Vec<&Value> {
+    args.get("results").and_then(Value::as_array).map_or_else(|| vec![args], |results| results.iter().collect())
+}
+
+/// The kind of a result whose ledger entry records a judgment: a suite's or a check's entry comes
+/// from running it.
+fn judgment_kind(item: &Value) -> Option<RecordKind> {
+    Some(match item.get("check")?.as_str()? {
+        "adequate" => RecordKind::Adequate,
+        "judged" => RecordKind::Judged,
+        "reference" => RecordKind::Reference,
+        "composition" => RecordKind::Composition,
+        _ => return None,
+    })
+}
+
+/// The judgments of a validation call that hold a verdict.
+fn judgments(args: &Value) -> Vec<LedgerJudgment> {
+    results_of(args).into_iter().filter_map(|item| {
+        let kind = judgment_kind(item)?;
+        let verdict = match item.get("verdict")?.as_str()? {
+            "met" => RecordVerdict::Met,
+            "unmet" => RecordVerdict::Unmet,
+            _ => return None,
+        };
+        let text = |field: &str| item.get(field).and_then(Value::as_str).filter(|text| !text.trim().is_empty()).map(str::to_owned);
+        let evidence = item.get("evidence").and_then(Value::as_array).map(|files| files.iter().filter_map(Value::as_str).map(PathBuf::from).collect()).unwrap_or_default();
+        Some(LedgerJudgment { subject: text("subject")?, kind, verdict, evidence, reasoning: text("reasoning"), nearest_wrong: text("nearest_wrong") })
+    }).collect()
+}
+
+/// What the answer says of the judgments that could not run: they hold no verdict to write.
+fn left_incomplete(args: &Value) -> Option<String> {
+    let subjects: Vec<&str> = results_of(args).into_iter()
+        .filter(|item| judgment_kind(item).is_some() && item.get("verdict").and_then(Value::as_str) == Some("incomplete"))
+        .filter_map(|item| item.get("subject")?.as_str()).collect();
+    (!subjects.is_empty()).then(|| format!("No ledger entry was written for {}, because it is incomplete.", subjects.join(", ")))
+}
+
+/// Writes one judgment's ledger entry; false when it was not written, with why in what it prints.
+type LedgerEntry<'a> = &'a mut dyn FnMut(&LedgerJudgment, &mut dyn std::io::Write) -> Result<bool>;
+
+fn write_judgments_to_ledger(args: &Value, write_entry: LedgerEntry) -> Result<()> {
+    let mut refused = vec![];
+    for judgment in judgments(args) {
+        let mut said = Vec::new();
+        let why = match write_entry(&judgment, &mut said) {
+            Ok(true) => continue,
+            Ok(false) => String::from_utf8_lossy(&said).trim().to_owned(),
+            Err(error) => format!("{error:#}"),
+        };
+        refused.push(format!("{}: {why}", judgment.subject));
+    }
+    if refused.is_empty() {
+        return Ok(());
+    }
+    let incomplete = left_incomplete(args).map(|left| format!(" {left}")).unwrap_or_default();
+    anyhow::bail!("Alondra recorded the validation, but its ledger entry was not written for {}. Fix what it says and send the same record_validation again: Alondra never records it twice.{incomplete}", refused.join("; "))
+}
+
 const HANDED_OVER: &str = "Noted. End your turn now: the next agent of this task takes it over from what Alondra writes for it.";
 
 /// What the agent reads when Alondra accepted its validation call, given what Alondra answered.
 fn validation_answer(name: &str, args: &Value, answer: String) -> String {
     match name {
         "record_validation" if let Some(results) = args.get("results").and_then(Value::as_array) => format!(
-            "{} validations recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.", results.len()),
-        "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.".to_owned(),
+            "{} validations recorded at the fingerprint Alondra read of the commit you validate. The ledger entry of each judgment and composition was written from your checkout. Record the rest; once every validation is met, commit only the ledger, when the repository keeps it, push and deliver with present_result.", results.len()),
+        "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. The ledger entry of each judgment and composition was written from your checkout. Record the rest; once every validation is met, commit only the ledger, when the repository keeps it, push and deliver with present_result.".to_owned(),
         "ready_for_validation" => answer,
         _ => format!("{answer}\n\n{HANDED_OVER}"),
     }
+}
+
+fn record_validation(client: &Client, bearer: &str, args: &Value, write_entry: LedgerEntry) -> Result<String> {
+    let answer = submit(client, bearer, "record_validation", args)?;
+    write_judgments_to_ledger(args, write_entry)?;
+    let answer = validation_answer("record_validation", args, answer);
+    Ok(match left_incomplete(args) {
+        Some(left) => format!("{answer} {left}"),
+        None => answer,
+    })
 }
 
 fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
@@ -914,6 +1025,7 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
         "read_file" | "glob_files" | "search_files" => serde_json::to_string_pretty(&client.domain_post("/orchestrator/read", &domain_bearer()?, &json!({"operation":name,"arguments":args}))?)?,
         "read_skill" => serde_json::to_string_pretty(&client.domain_post("/tools/read-skill", &domain_bearer()?, args)?)?,
         "task_context" => serde_json::to_string_pretty(&client.domain_post("/agents/context", &domain_bearer()?, args)?)?,
+        "spec_view" => serde_json::to_string_pretty(&client.domain_post("/agents/spec-views", &domain_bearer()?, args)?)?,
         "batch_outcomes" => serde_json::to_string_pretty(&client.domain_post("/orchestrator/outcomes", &domain_bearer()?, args)?)?,
         "answer_clarification" => answer_clarification(client, args)?,
         "ask"
@@ -966,7 +1078,11 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
             submit(client, &domain_bearer()?, name, args)?;
             HANDED_OVER.to_owned()
         }
-        "ready_for_validation" | "record_validation" => validation_answer(name, args, submit(client, &domain_bearer()?, name, args)?),
+        "ready_for_validation" => validation_answer(name, args, submit(client, &domain_bearer()?, name, args)?),
+        "record_validation" => {
+            let folder = std::env::current_dir()?;
+            record_validation(client, &domain_bearer()?, args, &mut |judgment, said| alondra_spec_cli::record_at(&folder, judgment, said))?
+        }
         "wait_for_mcp" => {
             submit(client, &domain_bearer()?, name, args)?;
             let server = args.get("server").and_then(Value::as_str).unwrap_or("the server");
@@ -1369,6 +1485,7 @@ fn answer_clarification(client: &Client, args: &Value) -> Result<String> {
 
 fn domain_envelope(name: &str, args: &Value, data_epoch: &str, command_id: &str) -> Result<Value> {
     let kind = match name {
+        "ask" if args.get("judges").is_some() => "ask_judgment",
         "ask" if asks_together(args) => "ask_questions",
         "ask" | "request_input" | "request_test" | "suggest" => "ask_question",
         "request_action" => "request_action",
@@ -1612,12 +1729,31 @@ fn fold_questions(command: &mut serde_json::Map<String, Value>) -> Result<bool> 
     Ok(true)
 }
 
+/// An `ask` that names a check for the user to judge: Alondra writes the card, so nothing else of
+/// one goes with it.
+fn only_a_judgment(command: &mut serde_json::Map<String, Value>) -> Result<()> {
+    if command.get("recipient").is_some_and(|to| to["kind"] != "user") {
+        anyhow::bail!("invalid_input: recipient: only the user judges what asks for a person");
+    }
+    for key in ["title", "need", "options", "recommended", "questions", "content", "files", "blocks", "attachments"] {
+        if command.get(key).is_some_and(|value| !value.is_null()) {
+            anyhow::bail!("invalid_input: {key} does not go with judges: Alondra writes the card from the rule, its evidence and the two answers it takes");
+        }
+        command.remove(key);
+    }
+    command.remove("recipient");
+    Ok(())
+}
+
 /// The card a card tool describes, from the flat fields the node sent. Missing words stay empty
 /// so alondrad refuses them with the field and the fix, and counts the refusal.
 fn attach_card(name: &str, command: &mut serde_json::Map<String, Value>) -> Result<()> {
     let Some(kind) = card_kind(name, command) else { return Ok(()) };
     if command.contains_key("card") {
         anyhow::bail!("invalid_input: {name} has no field card: title, need, why and content go at the top level of its arguments");
+    }
+    if name == "ask" && command.contains_key("judges") {
+        return only_a_judgment(command);
     }
     if name == "ask" && fold_questions(command)? {
         return Ok(());
@@ -1992,13 +2128,19 @@ const PROTOCOL_METADATA: [&str; 4] = ["protocol_version", "data_epoch", "command
 /// A call's arguments against the schema its tool publishes, and a clarification's corrected card
 /// against the schema of the tool it names.
 fn check_arguments(tools: &Value, name: &str, args: &Value) -> Result<(), String> {
-    let schema_of = |name: &str| tools.as_array().into_iter().flatten().find(|tool| tool["name"] == name).map(|tool| &tool["inputSchema"]);
+    let schema_of = |name: &str| tools.as_array().into_iter().flatten().find(|tool| tool["name"] == name).map(|tool| {
+        let mut schema = tool["inputSchema"].clone();
+        if let Some(sets) = alternatives(name, &schema["properties"]) {
+            schema["anyOf"] = sets.iter().map(|set| json!({"type":"object","additionalProperties":true,"required":set})).collect();
+        }
+        schema
+    });
     let Some(schema) = schema_of(name) else { return Ok(()) };
     let mut args = args.clone();
     if let Some(fields) = args.as_object_mut() {
         fields.retain(|key, _| !PROTOCOL_METADATA.contains(&key.as_str()));
     }
-    crate::mcp_arguments::check(name, schema, &args)?;
+    crate::mcp_arguments::check(name, &schema, &args)?;
     if name == "answer_clarification"
         && let Some(tool) = args.pointer("/replacement/tool").and_then(Value::as_str)
         && let Some(schema) = schema_of(tool)
@@ -2007,7 +2149,7 @@ fn check_arguments(tools: &Value, name: &str, args: &Value) -> Result<(), String
         if let Some(fields) = arguments.as_object_mut() {
             fields.retain(|key, _| key != "replaces" && !PROTOCOL_METADATA.contains(&key.as_str()));
         }
-        crate::mcp_arguments::check(tool, schema, &arguments).map_err(|problem| format!("replacement: {problem}"))?;
+        crate::mcp_arguments::check(tool, &schema, &arguments).map_err(|problem| format!("replacement: {problem}"))?;
     }
     Ok(())
 }
@@ -2330,6 +2472,37 @@ mod tests {
         assert!(instructions(Role::Node, "Ana").contains("run_command"));
     }
 
+    // spec: node-calls/agent-texts/every-guide-can-be-read [unit]
+    #[test]
+    fn a_node_can_read_every_guide_its_texts_send_it_to() {
+        let tools = tools(Role::Node, "Ana");
+        let read_skill = tools.as_array().unwrap().iter().find(|tool| tool["name"] == "read_skill").unwrap();
+        assert_eq!(read_skill["inputSchema"]["properties"]["name"]["enum"], json!(["alondra", "spec-design", "spec-validation"]));
+    }
+
+    // spec: node-calls/agent-texts/guides-name-no-orchestrator-tool [unit]
+    #[test]
+    fn the_guides_of_a_node_name_no_tool_only_the_orchestrator_has() {
+        fn names(role: Role) -> HashSet<String> { tools(role, "Ana").as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap().to_owned()).collect() }
+        let only_orchestrator: HashSet<String> = names(Role::Orchestrator).difference(&names(Role::Node)).cloned().collect();
+        assert!(only_orchestrator.contains("publish_information"), "{only_orchestrator:?}");
+        for (guide, text) in [
+            ("alondra", include_str!("../../../plugin/skills/alondra/SKILL.md")),
+            ("spec-design", include_str!("../../../plugin/skills/spec-design/SKILL.md")),
+            ("spec-validation", include_str!("../../../plugin/skills/spec-validation/SKILL.md")),
+        ] {
+            let words: HashSet<&str> = text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).collect();
+            let mut named: Vec<&String> = only_orchestrator.iter().filter(|tool| if tool.contains('_') { words.contains(tool.as_str()) } else { text.contains(&format!("`{tool}`")) }).collect();
+            named.sort();
+            assert!(named.is_empty(), "{guide} names {named:?}");
+        }
+    }
+
+    #[test]
+    fn the_section_the_effort_note_sends_the_orchestrator_to_exists() {
+        assert!(skill_text(Role::Orchestrator).contains(" ## Choose the model and effort for each task "));
+    }
+
     #[test]
     fn only_the_node_waits_for_an_mcp_server_and_its_wait_is_a_typed_command() {
         fn names(role: Role) -> HashSet<String> { tools(role, "Ana").as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_owned()).collect() }
@@ -2646,7 +2819,7 @@ mod tests {
         assert!(find("present_result")["description"].as_str().unwrap().contains("omitted points remain pending"));
         assert!(find("post_merge_work")["description"].as_str().unwrap().contains("every point and its evidence"));
         assert!(find("present_result")["inputSchema"]["properties"]["checklist"]["description"].as_str().unwrap().contains("After the merge"));
-        assert!(skill_text(Role::Node).contains("with no extra fields"));
+        assert!(skill_text(Role::Node).contains("omitted points stay pending"));
     }
 
     #[test]
@@ -3011,6 +3184,15 @@ mod card_tool_tests {
     }
 
     #[test]
+    fn the_node_skill_allows_the_lease_push_without_asking_and_forbids_improvising() {
+        let skill = skill_text(Role::Node);
+        for words in ["It is allowed even if your harness lists `git push --force` or `-f` as denied", "without opening a card",
+            "state the exact command and the denial message", "no `git merge -s ours`"] {
+            assert!(skill.contains(words), "{words}");
+        }
+    }
+
+    #[test]
     fn the_orchestrator_skill_chooses_models_from_the_table_and_never_by_brand() {
         let skill = skill_text(Role::Orchestrator);
         for rule in ["Give every task `tags` on `launch` and in every launch plan", "`machine` starts with the Available models table",
@@ -3163,6 +3345,22 @@ mod card_tool_tests {
         let parsed: alondra_domain_model::CommandEnvelope = serde_json::from_value(envelope).unwrap();
         let alondra_domain_model::Command::AskQuestions { questions, blocking, .. } = parsed.command else { panic!("ask questions") };
         assert_eq!((questions.len(), blocking), (2, true));
+    }
+
+    #[test]
+    fn an_ask_that_names_a_check_of_a_person_carries_no_card_of_the_agent() {
+        const LOOK: &str = "billing/refund-screen [look]";
+        let mut args = with(json!({"judges":LOOK,"why":"The capture changed","blocking":true}));
+        args.as_object_mut().unwrap().remove("title");
+        let envelope = domain_envelope("ask", &args, "epoch", "id").unwrap();
+        assert_eq!(resource_target("ask", &args).unwrap(), ("POST", "/questions".to_owned()));
+        let parsed: alondra_domain_model::CommandEnvelope = serde_json::from_value(envelope).unwrap();
+        let alondra_domain_model::Command::AskJudgment { judges, why, blocking, asked, .. } = parsed.command else { panic!("ask a judgment") };
+        assert_eq!((judges.as_str(), why.as_str(), blocking, asked), (LOOK, "The capture changed", true, None));
+        let refused = domain_envelope("ask", &with(json!({"judges":LOOK,"title":"Does it look right?","options":options()})), "epoch", "id").unwrap_err().to_string();
+        assert!(refused.contains("does not go with judges"), "{refused}");
+        assert!(tool(Role::Node, "ask")["inputSchema"]["properties"].get("judges").is_some());
+        assert!(tool(Role::Orchestrator, "ask")["inputSchema"]["properties"].get("judges").is_none(), "only a validator asks for it");
     }
 
     #[test]
@@ -3497,7 +3695,7 @@ mod card_tool_tests {
                 let mut chunk = [0; 8192];
                 let complete = |request: &[u8]| {
                     let text = String::from_utf8_lossy(request);
-                    let Some((head, body)) = text.split_once("\r\n\r\n") else { return None };
+                    let (head, body) = text.split_once("\r\n\r\n")?;
                     let length = head.lines().find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:").map(|n| n.trim().parse::<usize>().unwrap())).unwrap_or(0);
                     (body.len() >= length).then(|| body.to_owned())
                 };
@@ -3562,7 +3760,7 @@ mod card_tool_tests {
         bodies.iter().filter(|body| !body.is_empty()).count()
     }
 
-    // spec: node-calls.resends/pending-is-sent-again
+    // spec: node-calls/resends/pending-is-sent-again [unit]
     #[test]
     fn a_validation_answered_still_under_way_is_sent_again_until_it_is_recorded() {
         let (base, daemon) = scripted_daemon(vec![
@@ -3577,7 +3775,7 @@ mod card_tool_tests {
         assert_eq!(commands(&daemon.join().unwrap()), 3, "the same record was sent three times");
     }
 
-    // spec: node-calls.resends/lost-answer-is-sent-again
+    // spec: node-calls/resends/lost-answer-is-sent-again [unit]
     #[test]
     fn a_validation_whose_answer_is_lost_is_sent_again() {
         let (base, daemon) = scripted_daemon(vec![
@@ -3592,7 +3790,7 @@ mod card_tool_tests {
         assert_eq!(commands(&daemon.join().unwrap()), 2, "sent twice");
     }
 
-    // spec: node-calls.resends/three-sends-without-a-sure-answer
+    // spec: node-calls/resends/three-sends-without-a-sure-answer [unit]
     #[test]
     fn a_validation_without_a_sure_answer_after_three_sends_says_sending_it_again_is_safe() {
         let (base, daemon) = scripted_daemon(vec![
@@ -3609,7 +3807,7 @@ mod card_tool_tests {
         assert_eq!(commands(&daemon.join().unwrap()), 3);
     }
 
-    // spec: node-calls.resends/refusal-is-not-sent-again
+    // spec: node-calls/resends/refusal-is-not-sent-again [unit]
     #[test]
     fn a_refused_validation_is_sent_once() {
         let (base, daemon) = scripted_daemon(vec![
@@ -3640,13 +3838,87 @@ mod card_tool_tests {
         assert_eq!(command_request("record_validation", &three_results(), "epoch").unwrap().1, "/tasks/t-1/validations");
     }
 
-    // spec: node-calls.validation-batch/batch-records-every-item
+    // spec: node-calls/validation-batch/batch-records-every-item [unit]
     #[test]
     fn a_node_is_told_how_many_results_were_recorded() {
         let told = validation_answer("record_validation", &three_results(), String::new());
         assert!(told.starts_with("3 validations recorded"), "{told}");
         let single = validation_answer("record_validation", &suite_met(), String::new());
         assert!(single.starts_with("Recorded at the fingerprint"), "{single}");
+    }
+
+    // spec: node-calls/validation-batch/judgments-are-written-to-the-ledger [unit]
+    #[test]
+    fn a_validation_call_writes_the_ledger_entry_of_each_judgment_and_none_for_a_suite() {
+        let (base, daemon) = scripted_daemon(vec![Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#)]);
+        let mut call = three_results();
+        call["results"][2]["evidence"] = json!(["captures/screen.png"]);
+        let mut written = vec![];
+
+        let answer = record_validation(&crate::test_client(base), &"a".repeat(64), &call, &mut |judgment, _| {
+            written.push((judgment.subject.clone(), judgment.kind, judgment.verdict, judgment.evidence.clone(), judgment.reasoning.clone(), judgment.nearest_wrong.clone()));
+            Ok(true)
+        }).unwrap();
+
+        daemon.join().unwrap();
+        assert!(answer.starts_with("3 validations recorded"), "{answer}");
+        let subjects: Vec<&str> = written.iter().map(|entry| entry.0.as_str()).collect();
+        assert_eq!(subjects, ["billing.partial/part", "billing.partial/screen"]);
+        assert!(matches!((written[0].1, written[0].2), (RecordKind::Adequate, RecordVerdict::Met)));
+        assert!(matches!((written[1].1, written[1].2), (RecordKind::Judged, RecordVerdict::Unmet)));
+        assert_eq!(written[1].3, [PathBuf::from("captures/screen.png")]);
+        assert_eq!((written[0].4.as_deref(), written[0].5.as_deref()), (Some("It asserts the amount"), Some("Refunding the whole order")));
+        assert_eq!(written[1].4.as_deref(), Some("The screen shows the wrong amount"));
+    }
+
+    #[test]
+    fn only_judgments_with_a_verdict_hold_a_ledger_entry() {
+        assert!(judgments(&suite_met()).is_empty(), "a suite's entry comes from running it");
+        assert!(judgments(&json!({"task_id":"t-1","subject":"billing.partial/part","check":"adequate","verdict":"incomplete"})).is_empty(), "an incomplete check holds no verdict");
+        assert_eq!(judgments(&json!({"task_id":"t-1","subject":"docs/section","check":"reference","verdict":"met"})).len(), 1, "the single form is written too");
+        assert_eq!(judgments(&json!({"task_id":"t-1","subject":"billing/refunds","check":"composition","verdict":"met"})).len(), 1, "a composition is a judgment");
+    }
+
+    #[test]
+    fn a_refused_ledger_entry_tells_the_node_to_send_the_same_call_again() {
+        let call = json!({"task_id":"t-1","subject":"billing.partial/part","check":"adequate","verdict":"met"});
+        let error = write_judgments_to_ledger(&call, &mut |_, said| { said.write_all(b"unknown scenario").unwrap(); Ok(false) }).unwrap_err().to_string();
+        assert!(error.contains("billing.partial/part: unknown scenario") && error.contains("never records it twice"), "{error}");
+    }
+
+    // spec: node-calls/validation-batch/the-answer-names-what-was-not-written [unit]
+    #[test]
+    fn every_judgment_that_was_not_written_is_named_after_the_others_are_written() {
+        let call = json!({"task_id":"t-1","results":[
+            {"subject":"billing/refunds","check":"composition","verdict":"met","reasoning":"Both cover it"},
+            {"subject":"billing/totals","check":"composition","verdict":"met"},
+            {"subject":"billing/refund-what-is-left [review]","check":"judged","verdict":"met","reasoning":"It shows what is left"},
+            {"subject":"billing/receipt [review]","check":"judged","verdict":"incomplete","reasoning":"No capture"}]});
+        let mut written = vec![];
+
+        let error = write_judgments_to_ledger(&call, &mut |judgment, said| match judgment.subject.as_str() {
+            "billing/refunds" => { said.write_all(b"name the nearest wrong behaviour").unwrap(); Ok(false) }
+            "billing/totals" => anyhow::bail!("git could not list the files"),
+            subject => { written.push(subject.to_owned()); Ok(true) }
+        }).unwrap_err().to_string();
+
+        assert_eq!(written, ["billing/refund-what-is-left [review]"]);
+        for said in ["billing/refunds: name the nearest wrong behaviour", "billing/totals: git could not list the files", "send the same record_validation again", "billing/receipt [review], because it is incomplete"] {
+            assert!(error.contains(said), "{said}: {error}");
+        }
+    }
+
+    // spec: node-calls/validation-batch/an-incomplete-judgment-is-named [unit]
+    #[test]
+    fn a_judgment_that_could_not_run_is_answered_as_recorded_and_not_written() {
+        let (base, daemon) = scripted_daemon(vec![Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#)]);
+        let call = json!({"task_id":"t-1","subject":"billing.partial/screen","check":"judged","verdict":"incomplete","reasoning":"No capture"});
+
+        let answer = record_validation(&crate::test_client(base), &"a".repeat(64), &call, &mut |_, _| panic!("an incomplete judgment holds no verdict")).unwrap();
+
+        daemon.join().unwrap();
+        assert!(answer.starts_with("Recorded at the fingerprint"), "{answer}");
+        assert!(answer.ends_with("No ledger entry was written for billing.partial/screen, because it is incomplete."), "{answer}");
     }
 
     #[test]
@@ -3657,8 +3929,13 @@ mod card_tool_tests {
         assert_eq!((results["minItems"].as_u64(), results["maxItems"].as_u64()), (Some(1), Some(100)));
         assert_eq!(results["items"]["required"], json!(["subject", "check", "verdict"]));
         assert_eq!(tool["inputSchema"]["required"], json!(["task_id"]));
-        let alternatives = tool["inputSchema"]["anyOf"].as_array().unwrap();
-        assert!(alternatives.iter().any(|one| one["required"] == json!(["results"])) && alternatives.iter().any(|one| one["required"] == json!(["subject", "check", "verdict"])));
+        let one = json!({"subject":"billing/refunds","check":"composition","verdict":"met"});
+        let mut single = one.clone();
+        single["task_id"] = json!("t-1");
+        assert_eq!(check_arguments(&catalog, "record_validation", &single), Ok(()));
+        assert_eq!(check_arguments(&catalog, "record_validation", &json!({"task_id":"t-1","results":[one]})), Ok(()));
+        let neither = check_arguments(&catalog, "record_validation", &json!({"task_id":"t-1"})).unwrap_err();
+        assert!(neither.contains("missing `results` or missing `subject`, `check`, `verdict`"), "{neither}");
     }
 
     #[test]
@@ -3762,6 +4039,30 @@ mod card_tool_tests {
             }
             assert!(problems.is_empty(), "{problems:#?}");
         }
+    }
+
+    #[test]
+    fn no_tool_schema_has_a_union_at_its_top_level_that_makes_claude_drop_the_tool() {
+        for role in [Role::Node, Role::Orchestrator] {
+            for tool in tools(role, "User").as_array().unwrap() {
+                let schema = tool["inputSchema"].as_object().unwrap();
+                for union in ["anyOf", "oneOf", "allOf"] {
+                    assert!(!schema.contains_key(union), "{} publishes a top-level {union}", tool["name"]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_call_that_carries_none_of_its_alternative_fields_is_refused_with_all_of_them() {
+        for role in [Role::Node, Role::Orchestrator] {
+            let tools = tools(role, "User");
+            let ask = json!({"interaction_id":"q","scope":{"kind":"task","task_id":"t"},"recipient":{"kind":"user"},"why":"x","blocking":true});
+            let refused = check_arguments(&tools, "ask", &ask).unwrap_err();
+            assert!(refused.contains("missing `title`, `need` or missing `questions` or missing `judges`"), "{refused}");
+        }
+        let refused = check_arguments(&tools(Role::Orchestrator, "User"), "answer_clarification", &json!({"id":"card-1"})).unwrap_err();
+        assert!(refused.contains("missing `replacement` or missing `text`"), "{refused}");
     }
 
     #[test]

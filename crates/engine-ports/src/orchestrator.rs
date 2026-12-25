@@ -33,7 +33,7 @@ pub trait OrchestratorEngine: Send + Sync {
     fn settle_overdue(&self, runtime: &dyn Runtime, now: Millis);
     /// The text a recipient reads for `message`.
     fn render_message(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String;
-    /// What `agent`'s node last said, as its mod reported it.
+    /// What `agent`'s node last said, as its host reported it.
     fn last_words(&self, runtime: &dyn Runtime, agent: &AgentId) -> Option<String>;
 }
 

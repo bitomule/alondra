@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Every followed pull request of one repository in one GraphQL call, with the repository's merge
 //! settings: one call a round instead of a `gh pr view` and a `gh repo view` per pull request.
 use alondra_engine_ports::github::{GhFailure, HttpAnswer};
@@ -5,7 +6,7 @@ use serde_json::Value;
 
 /// What `gh pr view --json` reads of a pull request, the details the apps show included.
 const PR_FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid mergeable mergeStateStatus fullDatabaseId id url \
-    title body additions deletions changedFiles isDraft reviewDecision viewerCanMergeAsAdmin \
+    title body additions deletions changedFiles isDraft isInMergeQueue reviewDecision viewerCanMergeAsAdmin \
     commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename \
     ...on StatusContext{context state targetUrl createdAt} \
     ...on CheckRun{name status conclusion startedAt completedAt detailsUrl}}}}}}}";
@@ -13,15 +14,44 @@ const PR_FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid mer
 /// One alias per pull request, `p<number>`, beside the repository's merge settings.
 pub fn query(numbers: &[u64]) -> String {
     let prs: String = numbers.iter().map(|number| format!("p{number}:pullRequest(number:{number}){{{PR_FIELDS}}} ")).collect();
-    format!("query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerPermission {prs}}}}}")
+    format!("query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerPermission defaultBranchRef{{name}} {prs}}}}}")
 }
 
 /// What one batch read answered: the repository's merge settings, and each pull request asked for
 /// in the shape `gh pr view --json` gives it, or why GitHub did not report it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Batch {
     pub repository: Value,
     pub prs: Vec<(u64, Result<Value, GhFailure>)>,
+}
+
+impl Batch {
+    /// The pull requests `numbers` of this read, in that order, when it holds every one of them.
+    pub fn of(&self, numbers: &[u64]) -> Option<Batch> {
+        let prs = numbers.iter().map(|number| self.prs.iter().find(|(read, _)| read == number).cloned()).collect::<Option<Vec<_>>>()?;
+        Some(Batch { repository: self.repository.clone(), prs })
+    }
+
+    /// The pull requests this read found open: the ones a later read of the repository brings too.
+    pub fn open(&self) -> impl Iterator<Item = u64> + '_ {
+        self.prs.iter().filter(|(_, view)| view.as_ref().is_ok_and(|view| view["state"].as_str() == Some("OPEN"))).map(|(number, _)| *number)
+    }
+
+    /// The branches the open pull requests of this read merge into, each with the commit it was at.
+    pub fn bases(&self) -> std::collections::BTreeMap<String, String> {
+        self.prs.iter().filter_map(|(_, view)| view.as_ref().ok()).filter(|view| view["state"].as_str() == Some("OPEN"))
+            .filter_map(|view| Some((view["baseRefName"].as_str()?.to_owned(), view["baseRefOid"].as_str().unwrap_or_default().to_owned()))).collect()
+    }
+
+    /// The commits whose checks are still running, of the open pull requests of this read.
+    pub fn running(&self) -> Vec<String> {
+        self.prs.iter().filter_map(|(_, view)| view.as_ref().ok()).filter(|view| view["state"].as_str() == Some("OPEN"))
+            .filter(|view| view["statusCheckRollup"].as_array().into_iter().flatten().any(|check| {
+                check["status"].as_str().is_some_and(|status| status != "COMPLETED")
+                    || check["state"].as_str().is_some_and(|state| matches!(state, "PENDING" | "EXPECTED"))
+            }))
+            .filter_map(|view| view["headRefOid"].as_str().map(str::to_owned)).collect()
+    }
 }
 
 /// Reads GitHub's answer to [`query`]. A pull request GitHub has nothing for is `NotFound` on its

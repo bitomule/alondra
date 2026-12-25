@@ -1,3 +1,4 @@
+// implements: antigravity
 import { fstatSync } from 'node:fs';
 import { loadBootstrap } from './bootstrap.js';
 import { PersistentHost } from './persistent-core.js';

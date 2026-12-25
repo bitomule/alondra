@@ -24,16 +24,21 @@
         {
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "with": {
+            "fetch-depth": 2,
             "persist-credentials": false
           }
+        },
+        {
+          "name": "Require every control decision read from a type, not from prose",
+          "run": "python3 tools/tests/test_prose_decisions.py"
         },
         {
           "name": "Build the spec validator from this pull request",
           "run": "bazelisk build --config=ci //crates/alondra:alondra-spec"
         },
         {
-          "name": "Require every suite and judgment to be validated for this tree",
-          "run": ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate"
+          "name": "Require every suite and judgment validated for this tree and a spec for every changed file",
+          "run": ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate --base HEAD^1"
         }
       ]
     }

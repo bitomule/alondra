@@ -49,16 +49,16 @@ impl Native for Suite {
     }
 }
 
-// spec: antigravity.conformance/simple-turn
-// spec: antigravity.conformance/several-turns
-// spec: antigravity.conformance/input-during-turn-waits-for-the-prompt
-// spec: antigravity.conformance/interrupt
-// spec: antigravity.conformance/process-dies-then-resume
-// spec: antigravity.conformance/decision-survives-restart
-// spec: antigravity.conformance/finished-input-not-taken-again
-// spec: antigravity.conformance/consumed-input-named-by-provider
-// spec: antigravity.conformance/decisions
-// spec: antigravity.conformance/usage-limit-reset-is-a-divergence
+// spec: antigravity/conformance/simple-turn [unit]
+// spec: antigravity/conformance/several-turns [unit]
+// spec: antigravity/conformance/input-during-turn-waits-for-the-prompt [unit]
+// spec: antigravity/conformance/interrupt [unit]
+// spec: antigravity/conformance/process-dies-then-resume [unit]
+// spec: antigravity/conformance/decision-survives-restart [unit]
+// spec: antigravity/conformance/finished-input-not-taken-again [unit]
+// spec: antigravity/conformance/consumed-input-named-by-provider [unit]
+// spec: antigravity/conformance/decisions [unit]
+// spec: antigravity/conformance/usage-limit-reset-is-a-divergence [unit]
 #[test]
 fn every_scenario_of_the_suite_holds_for_antigravity() {
     alondra_provider_conformance::run(&Suite).assert_conforms();
@@ -83,7 +83,7 @@ fn one_turn(early: &str, updates: &[Value]) -> String {
     lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")
 }
 
-// spec: antigravity.turns/updates-of-another-session-ignored
+// spec: antigravity/turns/updates-of-another-session-ignored [unit]
 #[test]
 fn updates_of_another_session_reach_no_fact_of_the_task() {
     let update = |text: &str| serde_json::json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}});
@@ -97,4 +97,42 @@ fn updates_of_another_session_reach_no_fact_of_the_task() {
     ];
     let facts = alondra_provider_conformance::replay_text(&Suite, &one_turn("Early", &others)).unwrap();
     assert_eq!(facts, ["Available", "InputHeld(input-1)", "TurnStarted(T1, input-1)", "TurnEnded(T1, Completed, reusable)", "Reconciled(idle, live=[])"], "no update of another session, nor one before the session is ready, is the task's");
+}
+
+/// Recordings of a real agy 1.6.1, played through what the host reports, with synthetic paths, ids
+/// and texts.
+pub(crate) const RECORDINGS: &[(&str, &str)] = &[
+    ("agy-mcp-tool-and-bypass-command", include_str!("../recordings/agy-mcp-tool-and-bypass-command.jsonl")),
+    ("agy-edit-outside-denied", include_str!("../recordings/agy-edit-outside-denied.jsonl")),
+    ("agy-update-steps", include_str!("../recordings/agy-update-steps.jsonl")),
+    ("agy-turn-the-quota-cut", include_str!("../recordings/agy-turn-the-quota-cut.jsonl")),
+];
+
+// spec: antigravity/conformance/real-agy-recordings [unit]
+#[test]
+fn recordings_of_a_real_agy_are_read_without_a_failure() {
+    let mut kinds = std::collections::BTreeSet::new();
+    for (name, text) in RECORDINGS {
+        let ready = text.lines().find(|line| line.contains("alondra/sessionReady")).unwrap();
+        assert!(ready.contains(r#""agyVersion":"1.6.1""#), "{name} names the agy it was recorded from");
+        for line in text.lines() {
+            let value: Value = serde_json::from_str(line).unwrap();
+            if let Some(kind) = value.pointer("/frame/payload/params/update/sessionUpdate").and_then(Value::as_str) {
+                kinds.insert(kind.to_owned());
+            }
+        }
+        let facts = alondra_provider_conformance::replay_text(&Suite, text).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let ended: Vec<_> = facts.iter().filter(|fact| fact.starts_with("TurnEnded")).collect();
+        assert!(!ended.is_empty(), "{name}: {facts:?}");
+        for (at, fact) in ended.iter().enumerate() {
+            let quota = *name == "agy-turn-the-quota-cut" && at == ended.len() - 1;
+            let expected = if quota { "ApiFailed(rate_limit, status=429, resets=1797853888)" } else { "Completed" };
+            assert!(fact.contains(expected), "{name}: turn {at} ends {fact}, not {expected}: {facts:?}");
+        }
+        let opened = facts.iter().filter(|fact| fact.starts_with("TurnStarted") || fact.starts_with("TurnUnprompted")).count();
+        assert_eq!(opened, ended.len(), "{name}: the session's own updates open no turn: {facts:?}");
+    }
+    for kind in ["agent_thought_chunk", "agent_message_chunk", "tool_call", "tool_call_update", "usage_update", "session_info_update", "current_mode_update", "config_option_update", "available_commands_update"] {
+        assert!(kinds.contains(kind), "the recordings hold {kind}");
+    }
 }

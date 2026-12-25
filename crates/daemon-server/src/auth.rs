@@ -1,3 +1,4 @@
+// implements: local-api
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use crate::locks::Poisonable as _;
@@ -92,6 +93,13 @@ impl RequestCryptoWork {
 struct PreparedKey {
     encoded: String,
     key: std::sync::OnceLock<Result<VerifyingKey, &'static str>>,
+}
+
+struct Claimed<'a> {
+    device_id: &'a str,
+    timestamp: &'a str,
+    signature_b64: &'a str,
+    prepared: Arc<PreparedKey>,
 }
 
 #[derive(Default)]
@@ -405,6 +413,22 @@ impl Auth {
         self.devices.lock_or_recover("the paired devices").iter().any(|device| key_matches(device, id, public_key))
     }
 
+    /// The paired device a request names, from its headers alone, so a request that names none is
+    /// refused before its body is read.
+    fn claimed_device<'a>(&self, headers: &'a HeaderMap, now: i64) -> Result<Claimed<'a>, &'static str> {
+        let h = |k: &str| headers.get(k).and_then(|v| v.to_str().ok());
+        let device_id = h("x-alondra-device").ok_or("missing X-Alondra-Device")?;
+        let timestamp = h("x-alondra-timestamp").ok_or("missing X-Alondra-Timestamp")?;
+        let signature_b64 = h("x-alondra-signature").ok_or("missing X-Alondra-Signature")?;
+        let ts: i64 = timestamp.parse().map_err(|_| "invalid timestamp")?;
+        if now.saturating_sub(ts).saturating_abs() > MAX_SKEW_MS {
+            return Err("timestamp out of range");
+        }
+        let devices = self.devices.lock_or_recover("the paired devices");
+        let prepared = devices.prepared(device_id).map(|(_, key)| key.clone()).ok_or("device not paired")?;
+        Ok(Claimed { device_id, timestamp, signature_b64, prepared })
+    }
+
     fn verify(&self, headers: &HeaderMap, method: &str, path_and_query: &str, body: &[u8], local: bool) -> Result<Signed, &'static str> {
         self.verify_at(headers, method, path_and_query, body, now_millis(), local)
     }
@@ -414,19 +438,7 @@ impl Auth {
         let observed = self.observation.request(headers, path_and_query, local);
         observed.add(Metric::Attempts);
         let result = (|| {
-            let h = |k: &str| headers.get(k).and_then(|v| v.to_str().ok());
-            let device_id = h("x-alondra-device").ok_or("missing X-Alondra-Device")?;
-            let timestamp = h("x-alondra-timestamp").ok_or("missing X-Alondra-Timestamp")?;
-            let signature_b64 = h("x-alondra-signature").ok_or("missing X-Alondra-Signature")?;
-            let ts: i64 = timestamp.parse().map_err(|_| "invalid timestamp")?;
-            if (now - ts).abs() > MAX_SKEW_MS {
-                return Err("timestamp out of range");
-            }
-            let prepared = {
-                let devices = self.devices.lock_or_recover("the paired devices");
-                devices.prepared(device_id).map(|(_, key)| key.clone())
-            }
-            .ok_or("device not paired")?;
+            let Claimed { device_id, timestamp, signature_b64, prepared } = self.claimed_device(headers, now)?;
             #[cfg(test)]
             self.at_verification_stage(VerificationStage::Selected);
             let key = prepared.key.get_or_init(|| self.prepare_request_key(&prepared.encoded, &observed))
@@ -480,8 +492,22 @@ fn service_public_key(signing_key: &str) -> Result<String, ServiceApprovalError>
 }
 
 pub fn is_local(peer: &SocketAddr, headers: &HeaderMap) -> bool {
-    let proxied = headers.contains_key("cf-ray") || headers.contains_key("cf-connecting-ip") || headers.contains_key("x-forwarded-for");
-    peer.ip().is_loopback() && !proxied
+    peer.ip().is_loopback() && !forwarded(headers) && loopback_host(headers) != Some(false)
+}
+
+fn forwarded(headers: &HeaderMap) -> bool {
+    ["cf-ray", "cf-connecting-ip", "x-forwarded-for", "forwarded", "x-real-ip"].iter().any(|name| headers.contains_key(*name))
+}
+
+/// Whether the request's `Host` is a loopback address or `localhost`; `None` without one.
+pub fn loopback_host(headers: &HeaderMap) -> Option<bool> {
+    let host = headers.get(axum::http::header::HOST)?;
+    let Some(authority) = host.to_str().ok().and_then(|host| host.parse::<axum::http::uri::Authority>().ok()) else {
+        return Some(false);
+    };
+    let name = authority.host();
+    let address = name.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>();
+    Some(name.eq_ignore_ascii_case("localhost") || address.is_ok_and(|address| address.is_loopback()))
 }
 
 fn unauthorized(reason: &str) -> Response {
@@ -497,6 +523,14 @@ pub async fn guard(State(auth): State<Arc<Auth>>, ConnectInfo(peer): ConnectInfo
     if local && !presents_signature {
         observed.add(Metric::LocalBypass);
         return next.run(req).await;
+    }
+    if !presents_signature && peer.ip().is_loopback() && !forwarded(req.headers()) {
+        return (StatusCode::FORBIDDEN, axum::Json(serde_json::json!({"error": "local request required"}))).into_response();
+    }
+    if let Err(reason) = auth.claimed_device(req.headers(), now_millis()) {
+        observed.add(Metric::Attempts);
+        observed.add(Metric::Rejected);
+        return unauthorized(reason);
     }
     let (parts, body) = req.into_parts();
     let Ok(bytes) = to_bytes(body, MAX_BODY).await else {
@@ -1040,6 +1074,7 @@ mod tests {
         assert!(auth.list().iter().any(|device| device.id == id));
     }
 
+    // spec: local-api/requests/forwarded-is-not-local [unit]
     #[test]
     fn proxied_requests_are_never_local() {
         let peer: SocketAddr = "127.0.0.1:5000".parse().unwrap();
@@ -1049,5 +1084,101 @@ mod tests {
         assert!(!is_local(&peer, &h));
         let lan: SocketAddr = "192.168.1.20:5000".parse().unwrap();
         assert!(!is_local(&lan, &HeaderMap::new()));
+        for (name, value) in [("forwarded", "for=100.64.0.9"), ("x-real-ip", "100.64.0.9")] {
+            let mut h = HeaderMap::new();
+            h.insert(name, value.parse().unwrap());
+            assert!(!is_local(&peer, &h), "{name}");
+        }
+        for (host, local) in [
+            ("127.0.0.1:47800", true), ("LOCALHOST", true), ("[::1]", true), ("[::1]:47800", true),
+            ("localhost.example", false), ("127.0.0.1.example:47800", false), ("192.168.1.20:47800", false), ("", false),
+        ] {
+            let mut h = HeaderMap::new();
+            h.insert("host", host.parse().unwrap());
+            assert_eq!(is_local(&peer, &h), local, "{host:?}");
+        }
+    }
+
+    // spec: local-api/requests/refused-before-its-body [unit]
+    #[tokio::test]
+    async fn a_request_without_a_paired_device_is_refused_before_its_body_is_read() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let directory = Arc::new(crate::test_support::Directory::new());
+        std::fs::create_dir_all(&**directory).unwrap();
+        let observation = Observation::armed();
+        observation.start();
+        let mut auth = Auth::open(&directory).unwrap();
+        auth.observation = observation.clone();
+        let auth = Arc::new(auth);
+        let router = axum::Router::new()
+            .route("/v1/overview", axum::routing::post(|| async { "handled" }))
+            .layer(axum::middleware::from_fn_with_state(auth.clone(), guard));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+        });
+        let unsigned = ["cf-ray", "forwarded", "x-real-ip", "x-forwarded-for"].map(|header| (header, None, false));
+        let signed = [None, Some("unknown-device")].map(|device| ("x-forwarded-for", device, true));
+        let requests = unsigned.into_iter().chain(signed).collect::<Vec<_>>();
+        for (header, device, signature) in &requests {
+            let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+            let mut head = format!(
+                "POST /v1/overview HTTP/1.1\r\nhost: 127.0.0.1\r\n{header}: 192.0.2.1\r\ncontent-length: 4194304\r\nx-alondra-timestamp: {}\r\n",
+                now_millis()
+            );
+            if *signature {
+                head.push_str("x-alondra-signature: AA==\r\n");
+            }
+            if let Some(device) = device {
+                head.push_str(&format!("x-alondra-device: {device}\r\n"));
+            }
+            head.push_str("\r\n");
+            stream.write_all(head.as_bytes()).await.unwrap();
+            stream.shutdown().await.unwrap();
+            let mut response = String::new();
+            stream.read_to_string(&mut response).await.unwrap();
+            assert!(response.starts_with("HTTP/1.1 401"), "{header} {device:?}: {response}");
+        }
+        assert_eq!(observation.total(Metric::BodyRejected), 0, "the guard waited for a body nobody signed");
+        assert_eq!(observation.total(Metric::Rejected), requests.len() as u64);
+        server.abort();
+        let _ = server.await;
+        drop(auth);
+        drop(directory);
+    }
+
+    // spec: local-api/requests/signed-by-its-device [unit]
+    #[tokio::test]
+    async fn a_request_of_a_paired_device_is_answered_only_with_a_valid_signature() {
+        let (auth, key, id) = auth_with_device();
+        let guarded = Arc::new(Auth::open(auth.path.parent().unwrap()).unwrap());
+        let router = axum::Router::new()
+            .route("/v1/overview", axum::routing::post(|| async { "handled" }))
+            .layer(axum::middleware::from_fn_with_state(guarded, guard));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1/overview", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let signed = |key: &SigningKey, at: i64| {
+            let signature: Signature = key.sign(signed_message("POST", "/v1/overview", &at.to_string(), b"yes").as_bytes());
+            headers(&id, at, &signature)
+        };
+        let send = |headers: HeaderMap, body: &'static str| {
+            let request = client.post(&url).headers(headers).header("x-forwarded-for", "192.0.2.1").body(body);
+            async move { request.send().await.unwrap().status() }
+        };
+        let now = now_millis();
+        let another = SigningKey::from_slice(&[8u8; 32]).unwrap();
+        let valid = signed(&key, now);
+        assert_eq!(send(signed(&another, now), "yes").await, StatusCode::UNAUTHORIZED, "another key");
+        assert_eq!(send(valid.clone(), "no").await, StatusCode::UNAUTHORIZED, "another body");
+        assert_eq!(send(valid.clone(), "yes").await, StatusCode::OK);
+        assert_eq!(send(valid, "yes").await, StatusCode::UNAUTHORIZED, "sent twice");
+        assert_eq!(send(signed(&key, now - 10 * 60_000), "yes").await, StatusCode::UNAUTHORIZED, "ten minutes old");
+        server.abort();
+        let _ = server.await;
     }
 }

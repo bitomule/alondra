@@ -1,3 +1,4 @@
+// implements: new-request-composer
 //! The forms of "New" and of the schedules: one row per field the server sends ("Label: value"),
 //! each opening a short list of its values or a line to type. Which fields exist, their labels
 //! and their values all come from the server's form; nothing here knows what a project, an

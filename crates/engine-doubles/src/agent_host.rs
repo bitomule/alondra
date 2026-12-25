@@ -1,9 +1,11 @@
+// implements: session-recovery/refused-launch
+// implements: task-close/session-change
 //! The hosts of a test's agents, with no process behind them: each folder holds, in memory, the
 //! host that runs there, and a test says what a host does on its connections. They speak no
 //! provider's protocol and pass the contract the real hosts pass (`contract::agent_host`).
 use alondra_engine_ports::Registry;
 use alondra_engine_ports::agent_host::{
-    AdoptedEndpoint, AgentHost, DiagnosticCode, EndedHost, HostFolder, HostLaunch, HostStop, LaunchIdentity, LaunchedHost, ProbeOutput, ProbeRun, Retained, StopHandle,
+    AdoptedEndpoint, AgentHost, DiagnosticCode, EndedHost, HostFolder, HostLaunch, HostStop, LaunchIdentity, LaunchRefusal, LaunchedHost, ProbeOutput, ProbeRun, Retained, StopHandle,
 };
 use alondra_process_group::Member;
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,7 +16,7 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -186,8 +188,12 @@ struct Life {
     native: bool,
     /// The host's socket is gone: it lives on and no owner can reach it again.
     stranded: bool,
+    /// It runs and never answers on its socket.
+    mute: bool,
     /// The host is stopped where it is, as SIGSTOP stops a process: only a kill ends it.
     frozen: bool,
+    /// Its process reads as gone while its endpoint answers, and no stop changes that.
+    haunts: bool,
 }
 impl Host {
     fn life(&self) -> MutexGuard<'_, Life> {
@@ -217,11 +223,15 @@ impl Host {
         loop {
             match life.exit {
                 Some(status) => return status,
+                None if life.haunts => return Stop::Request.status(),
                 None => life = self.ended.wait(life).unwrap_or_else(PoisonError::into_inner),
             }
         }
     }
     fn ended_within(&self, timeout: Duration) -> bool {
+        if self.life().haunts {
+            return true;
+        }
         if self.life().frozen {
             return self.exit().is_some();
         }
@@ -328,7 +338,16 @@ struct Shared {
     probed: Mutex<Vec<Probed>>,
     descendants: Arc<Descendants>,
     launches_blocked: AtomicBool,
+    /// The next host launched starts and never answers on its socket.
+    next_mute: AtomicBool,
+    /// How many launches were refused because the doubled launches are blocked.
+    blocked_launches: AtomicUsize,
+    startup_data: Mutex<Option<(LaunchRefusal, Arc<Refuses>)>>,
 }
+
+/// Which startup data a test makes a launch refuse, as the real launch refuses data that is empty
+/// or over its limit.
+type Refuses = dyn Fn(&[u8]) -> bool + Send + Sync;
 impl Shared {
     fn folders(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Folder>> {
         self.folders.lock().unwrap_or_else(PoisonError::into_inner)
@@ -359,6 +378,9 @@ impl Shared {
         if !host.alive() {
             return Err(io::Error::new(ended, "the doubled host ended"));
         }
+        if host.life().mute {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         if host.life().stranded {
             return Err(io::Error::new(io::ErrorKind::NotFound, "the doubled host's socket is gone"));
         }
@@ -377,6 +399,9 @@ impl Shared {
         if let Some(folder) = self.folders().get_mut(host.folder.state_dir()) {
             folder.stops.push(stop);
         }
+        if host.life().haunts {
+            return;
+        }
         match stop {
             Stop::Kill => host.end(stop.status()),
             Stop::Request | Stop::AfterInterrupt if host.life().frozen => {}
@@ -391,7 +416,7 @@ pub struct InProcessHosts(Arc<Shared>);
 
 impl Default for InProcessHosts {
     fn default() -> Self {
-        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false) }))
+        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false), next_mute: AtomicBool::new(false), blocked_launches: AtomicUsize::new(0), startup_data: Mutex::default() }))
     }
 }
 
@@ -419,9 +444,22 @@ impl InProcessHosts {
         *self.0.serve.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(serve);
     }
 
-    /// Whether every launch is refused for lack of room for its bootstrap, until it is allowed again.
+    /// Whether every launch fails before its host starts, until it is allowed again, for a cause
+    /// that can pass: nothing in the error says it would fail the same way again.
     pub fn block_launches(&self, blocked: bool) {
         self.0.launches_blocked.store(blocked, Ordering::SeqCst);
+    }
+
+    /// The next host launched starts and never answers on its socket; those after it answer.
+    pub fn mute_next_host(&self) {
+        self.0.next_mute.store(true, Ordering::SeqCst);
+    }
+
+    /// From now on, a launch whose startup data `which` picks is refused with `refusal` once that
+    /// data is built, before any host starts, as the real launch refuses data that is empty or
+    /// over 64 KiB. `None` lets every launch start again.
+    pub fn refuse_startup_data(&self, refused: Option<(LaunchRefusal, Box<dyn Fn(&[u8]) -> bool + Send + Sync>)>) {
+        *self.0.startup_data.lock().unwrap_or_else(PoisonError::into_inner) = refused.map(|(refusal, which)| (refusal, Arc::from(which)));
     }
 
     /// What a provider's command line answers from now on. It is never run.
@@ -441,6 +479,12 @@ impl InProcessHosts {
         self.0.host(state_dir).filter(|host| host.alive()).map(Served)
     }
 
+    /// From now on, while `haunts`, the host in `state_dir` is found live again each time it is
+    /// ended: its endpoint answers, its process reads as gone and no stop ends it.
+    pub fn haunt(&self, state_dir: &Path, haunts: bool) {
+        self.0.host(state_dir).expect("a host runs in the folder to haunt").life().haunts = haunts;
+    }
+
     /// The folders where a host runs.
     /// The socket of the host in `state_dir` goes: the host lives on and no owner can reach it
     /// again.
@@ -449,6 +493,11 @@ impl InProcessHosts {
     }
     pub fn live(&self) -> Vec<PathBuf> {
         self.0.folders().iter().filter(|(_, folder)| folder.host.as_ref().is_some_and(|host| host.alive())).map(|(path, _)| path.clone()).collect()
+    }
+
+    /// How many launches were refused, in any folder, while the doubled launches were blocked.
+    pub fn blocked_launches(&self) -> usize {
+        self.0.blocked_launches.load(Ordering::SeqCst)
     }
 
     /// How many hosts were launched in `state_dir`.
@@ -489,7 +538,8 @@ impl AgentHost for InProcessHosts {
     fn launch(&self, launch: HostLaunch<'_>, build: &mut dyn FnMut(&LaunchIdentity) -> io::Result<Vec<u8>>) -> io::Result<Box<dyn LaunchedHost>> {
         private_directory(launch.state_dir)?;
         if self.0.launches_blocked.load(Ordering::SeqCst) {
-            return Err(refused("private bootstrap capacity"));
+            self.0.blocked_launches.fetch_add(1, Ordering::SeqCst);
+            return Err(refused("the doubled launches are blocked"));
         }
         let retained = self.0.host(launch.state_dir);
         {
@@ -505,7 +555,11 @@ impl AgentHost for InProcessHosts {
             folder.launching = true;
         }
         let identity = LaunchIdentity::new(HostFolder::at(launch.state_dir.to_path_buf()), launch.artifact);
-        let built = build(&identity).and_then(|bootstrap| retain(identity.folder(), bootstrap));
+        let refuses = self.0.startup_data.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let built = build(&identity).and_then(|bootstrap| match refuses {
+            Some((refusal, which)) if which(bootstrap.as_slice()) => Err(refusal.error()),
+            _ => retain(identity.folder(), bootstrap),
+        });
         let mut folders = self.0.folders();
         let folder = folders.entry(launch.state_dir.to_path_buf()).or_default();
         folder.launching = false;
@@ -518,6 +572,7 @@ impl AgentHost for InProcessHosts {
             ended: Condvar::new(),
             descendants: self.0.descendants.clone(),
         });
+        host.life().mute = self.0.next_mute.swap(false, Ordering::SeqCst);
         folder.host = Some(host.clone());
         folder.launches += 1;
         Ok(Box::new(Launched { shared: self.0.clone(), identity, host }))
@@ -553,6 +608,8 @@ impl AgentHost for InProcessHosts {
         self.0.ask(&host, Stop::Request);
         host.wait();
         match self.claim(state_dir)? {
+            Retained::Held if host.life().haunts => Ok(Retained::Held),
+            Retained::Held if host.life().claimed => Err(alondra_engine_ports::agent_host::HeldByAlondra(state_dir.to_path_buf()).error()),
             Retained::Held => Err(io::Error::other(format!("the host lock of {} is still held after its holder ended", state_dir.display()))),
             claimed => Ok(claimed),
         }
@@ -575,8 +632,11 @@ impl AgentHost for InProcessHosts {
 /// Writes the bootstrap where a host keeps it, so the folder holds what the real one's holds when
 /// it is read or retired.
 fn retain(folder: &HostFolder, bootstrap: Vec<u8>) -> io::Result<Vec<u8>> {
-    if bootstrap.is_empty() || bootstrap.len() > BOOTSTRAP_LIMIT {
-        return Err(refused("private bootstrap capacity"));
+    if bootstrap.is_empty() {
+        return Err(LaunchRefusal::StartupDataEmpty.error());
+    }
+    if bootstrap.len() > BOOTSTRAP_LIMIT {
+        return Err(LaunchRefusal::StartupDataTooLarge.error());
     }
     let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(folder.ownership_path())?;
     io::Write::write_all(&mut file, &bootstrap)?;
@@ -688,7 +748,7 @@ impl Stopper {
         }
     }
     fn running(&self) -> Option<Arc<Host>> {
-        self.host().filter(|host| host.alive())
+        self.host().filter(|host| host.alive() && !host.life().haunts)
     }
     fn ask(&self, stop: Stop) {
         if let Some(host) = self.running() {
@@ -726,7 +786,7 @@ impl StopHandle for Stopper {
         }
     }
     fn gone(&self) -> io::Result<bool> {
-        Ok(self.host().is_some_and(|host| !host.alive()))
+        Ok(self.host().is_some_and(|host| !host.alive() || host.life().haunts))
     }
     fn tree(&self) -> io::Result<Vec<Member>> {
         Ok(self.running().map_or_else(Vec::new, |host| self.shared.descendants.tree(host.process)))
@@ -856,7 +916,7 @@ mod tests {
         let state = private(&fixture.0);
         let hosts = InProcessHosts::default();
         let mut host = launch(&hosts, &fixture, &state);
-        assert_eq!(hosts.live(), [state.clone()]);
+        assert_eq!(hosts.live(), std::slice::from_ref(&state));
         assert_eq!(hosts.served(&state).unwrap().bootstrap(), b"bootstrap");
         let mut stream = host.wait_for_socket(Instant::now() + Duration::from_secs(10)).unwrap();
         stream.set_nonblocking(true).unwrap();
@@ -975,7 +1035,7 @@ mod tests {
     fn a_providers_command_line_is_answered_by_the_test_and_never_run() {
         let hosts = InProcessHosts::default();
         let run = || {
-            let mut command = std::process::Command::new("/usr/bin/false");
+            let mut command = alondra_foundation::outside::Command::new("/usr/bin/false");
             command.arg("--version");
             ProbeRun { command, input: b"in".to_vec(), timeout: None }
         };

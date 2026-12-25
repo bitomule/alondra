@@ -14,8 +14,8 @@
             {
               "kind": "state",
               "label": "Estado",
-              "tone": "neutral",
-              "value": "En espera · Alondra prepara su siguiente paso · desde las 09:00"
+              "tone": "accent",
+              "value": "Trabajando · Alondra prepara su siguiente paso · desde las 09:00"
             },
             {
               "kind": "request",
@@ -125,7 +125,7 @@
             },
             {
               "label": "Modelo",
-              "value": "demo-model · automático"
+              "value": "Claude · demo-model · esfuerzo automático"
             }
           ],
           "type": "facts"
@@ -239,6 +239,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -265,22 +266,17 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 0
+        "value": 1
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 1
       }
     ],
     "gauges": [
@@ -329,10 +325,10 @@
       "text": "inactivo",
       "tone": "neutral"
     },
-    "summary": "0 tareas trabajando",
+    "summary": "1 tarea trabajando",
     "summary_parts": [
       {
-        "count": 0,
+        "count": 1,
         "id": "working",
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"

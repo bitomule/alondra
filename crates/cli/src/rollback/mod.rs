@@ -1,3 +1,4 @@
+// implements: rollback
 //! `alondra rollback`: return the client and the service to the previous installed release from the
 //! signed archives the local release keeps, with nothing but this Mac: no daemon, task or network.
 mod system;

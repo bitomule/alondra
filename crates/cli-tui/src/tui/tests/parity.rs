@@ -1,4 +1,5 @@
 //! Views terminal contract tests against synthetic server documents.
+// implements: tui-task-lists
 
 use super::*;
 use alondra_domain_rules::Apply as _;
@@ -7,7 +8,7 @@ fn fixtures_dir() -> std::path::PathBuf {
     views_fixtures("cards")
 }
 
-fn views_fixtures(folder: &str) -> std::path::PathBuf {
+pub(in crate::tui) fn views_fixtures(folder: &str) -> std::path::PathBuf {
     match std::env::var("RUNFILES_DIR").or_else(|_| std::env::var("TEST_SRCDIR")) {
         Ok(root) => std::path::PathBuf::from(root)
             .join(std::env::var("TEST_WORKSPACE").unwrap_or_else(|_| "_main".into()))
@@ -385,13 +386,11 @@ fn tasks_search_shows_pending_and_uses_the_typed_query() {
     app.screen = Screen::Tasks;
     app.on_msg(Msg::home(Ok(serde_json::from_value(view_fixture("tasks-tui.json")).unwrap())));
     press(&mut app, KeyCode::Char('/'));
-    assert!(app.search.as_ref().is_some_and(|search| search.editing));
+    assert!(app.search.is_some());
     press(&mut app, KeyCode::Char('N'));
     press(&mut app, KeyCode::Char('o'));
-    assert_eq!(
-        app.view_navigation.last().map(String::as_str),
-        Some("search?q=no")
-    );
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(app.asked_views.borrow().last().map(String::as_str), Some("search?q=nod"));
     assert!(screen(&mut app, 100, 24).contains("Searching"));
 }
 
@@ -402,14 +401,7 @@ fn tasks_search_paste_loads_the_pasted_query() {
     app.screen = Screen::Tasks;
     press(&mut app, KeyCode::Char('/'));
     app.on_paste("Issue 42");
-    assert_eq!(
-        app.view_navigation.last().map(String::as_str),
-        Some("search?q=issue+42")
-    );
-    assert!(matches!(
-        app.search.as_ref().map(|search| &search.remote),
-        Some(Remote::Pending)
-    ));
+    assert_eq!(app.asked_views.borrow().last().map(String::as_str), Some("search?q=issue+42"));
 }
 
 #[test]
@@ -494,7 +486,7 @@ fn views_home_fixture_renders_server_rows_and_selected_card() {
 }
 
 #[test]
-fn tasks_search_key_opens_the_server_search_view() {
+fn tasks_search_key_opens_the_search_line_and_asks_nothing() {
     let (tx, _rx) = std::sync::mpsc::sync_channel(8);
     let mut app = App::new(tx);
     app.screen = Screen::Tasks;
@@ -502,11 +494,8 @@ fn tasks_search_key_opens_the_server_search_view() {
 
     press(&mut app, KeyCode::Char('/'));
 
-    assert_eq!(
-        app.view_navigation.last().map(String::as_str),
-        Some("search")
-    );
-    assert_eq!(app.card_view_asked.as_deref(), Some("search"));
+    assert!(app.search.is_some());
+    assert!(app.asked_views.borrow().iter().all(|key| !key.starts_with("search")));
 }
 
 #[test]
@@ -967,14 +956,13 @@ fn text_of(lines: &[ratatui::text::Line<'_>]) -> Vec<String> {
 }
 
 #[test]
-fn card_detail_starts_with_the_title_and_keeps_agent_and_age_metadata() {
+fn card_detail_starts_with_the_header_then_the_title_and_the_task() {
     crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
     let card = question_card();
     let lines = text_of(&crate::tui::view_render::document_lines(&card, 80, false, false));
-    assert_eq!(lines[0], "Choose the welcome copy");
-    assert!(lines.iter().any(|line| line.starts_with("? Decide · Restore the native review experience · Demo Garden · ")
-        && (line.ends_with(" ago") || line.ends_with("Sep 30"))), "{lines:#?}");
-    assert!(!lines.iter().any(|line| line.contains("DECIDE")), "the frame carries the kind: {lines:#?}");
+    assert!(lines[0].starts_with("? DECIDE · ") && (lines[0].ends_with(" ago") || lines[0].ends_with("Sep 30")), "{lines:#?}");
+    assert_eq!(lines[1], "Choose the welcome copy");
+    assert_eq!(lines[2], "Restore the native review experience · Demo Garden");
     assert_eq!(
         lines.iter().filter(|line| line.contains("Choose the welcome copy")).count(),
         1,
@@ -995,7 +983,7 @@ fn detail_pane_names_the_kind_of_the_card_in_its_body_and_keeps_a_plain_frame() 
         result: Ok(question_card()),
     });
     let shown = screen(&mut app, 120, 26);
-    assert!(shown.contains("? Decide"), "{shown}");
+    assert!(shown.contains("? DECIDE"), "{shown}");
     assert!(shown.contains(" Detail ") && !shown.contains(" decide "), "{shown}");
 }
 
@@ -1010,9 +998,10 @@ fn reader_header_names_the_real_kind_and_the_agent() {
     app.open_reader();
     let shown = screen(&mut app, 120, 20);
     assert!(
-        shown.contains("? decide · Restore the native review experience") && shown.matches("Choose the welcome copy").count() == 1,
+        shown.contains("? DECIDE") && shown.contains("Restore the native review experience · Demo Garden"),
         "{shown}"
     );
+    assert_eq!(shown.matches("Choose the welcome copy").count(), 1, "{shown}");
     assert!(!shown.contains("item"), "{shown}");
 }
 
@@ -2321,7 +2310,7 @@ fn card_title_contract_tui_uses_fields_without_text_comparison() {
     let kind = crate::tui::view_render::document_kind(&view).unwrap();
     assert!(!kind.is_empty());
     let lines = text_of(&crate::tui::view_render::document_lines(&view, 100, false, false)).join("\n");
-    assert!(!lines.contains(&kind.to_uppercase()), "the kind is named as a glyph and a name, not in capitals: {lines}");
+    assert_eq!(lines.matches(&kind.to_uppercase()).count(), 1, "the header names the kind once: {lines}");
     assert_eq!(lines.matches("Release design").count(), 1, "{lines}");
     assert_eq!(lines.matches("Choose a design").count(), 1, "{lines}");
     assert!(!lines.contains("A wrapper title"), "{lines}");
@@ -2349,8 +2338,8 @@ fn card_title_contract_tui_uses_fields_without_text_comparison() {
     card.icon = alondra_views::Icon::PullRequest;
     card.state = Some(alondra_views::Label { text: "Ready for review".into(), tone: alondra_views::Tone::Info, elapsed: None });
     let lines = text_of(&crate::tui::view_render::card_lines(&card, 100));
-    assert_eq!(lines[0], "Release design");
-    assert!(lines.iter().any(|line| line.contains("Ready for review")), "{lines:#?}");
+    assert_eq!(lines[1], "Release design");
+    assert!(lines[0].contains("Ready for review"), "{lines:#?}");
 }
 
 #[test]
@@ -2362,5 +2351,5 @@ fn a_card_says_in_the_terminal_why_its_merge_waits() {
     let view = serde_json::from_value(card).unwrap();
     let card = crate::tui::view_render::typed_card(&view).unwrap();
     let lines = text_of(&crate::tui::view_render::card_lines(card, 100));
-    assert!(lines.iter().any(|line| line == "PR #12 can't merge yet: it needs a review on GitHub."), "{lines:#?}");
+    assert!(lines.iter().any(|line| line == "▌ ⚠ PR #12 can't merge yet: it needs a review on GitHub."), "{lines:#?}");
 }

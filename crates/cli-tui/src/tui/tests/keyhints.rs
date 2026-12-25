@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! Every key the key bar shows does what it says, and every key that does something is listed.
 //! The bar, the help screen and the handler read one table (`bindings.rs`); these tests press each
 //! key of each state and compare what happened with that table.
@@ -190,6 +191,7 @@ const README: &str = "Intro without links.\n\nRead [the guide](https://x.y/guide
 fn reader_on(parts: Vec<Part>, block_with: usize) -> App {
     let mut app = on(Screen::Inbox, "home-tui.json");
     app.reader = Some(Reader {
+        header: vec![],
         key: Key("result:readme".into()),
         agent: String::new(),
         task_id: None,
@@ -206,6 +208,7 @@ fn reader_on(parts: Vec<Part>, block_with: usize) -> App {
         total: 0,
         find: None,
         picking: false,
+        copying: false,
         show_from: None,
         folds: Default::default(),
     });
@@ -426,11 +429,11 @@ fn v_offers_and_opens_only_what_the_selected_block_opens() {
     opened();
     let mut app = readme(0);
     let _ = draw_text(&mut app);
-    assert!(!draw::footer_keys(&app).iter().any(|(hint, _)| hint == "v"));
+    assert!(!draw::footer_keys(&app).iter().any(|(hint, _)| hint == "o"));
 
     let mut app = readme(1);
     let _ = draw_text(&mut app);
-    assert!(draw::footer_keys(&app).contains(&("v".into(), "abrir".into())));
+    assert!(draw::footer_keys(&app).contains(&("o".into(), "abrir".into())));
     app.on_key(plain(KeyCode::Char('v')));
     assert_eq!(opened(), vec!["https://x.y/guide"]);
 
@@ -469,6 +472,35 @@ fn v_on_a_stored_file_fetches_it_to_open() {
     app.on_key(plain(KeyCode::Char('v')));
     assert_eq!(app.spawned.borrow().len(), spawned + 1);
     assert!(app.flash.as_ref().is_some_and(|flash| flash.text.contains("build.zip")));
+}
+
+// spec: node-content/terminal/attachment-opens-or-shows [unit]
+#[test]
+fn a_file_opens_with_its_app_or_shows_in_the_finder_as_its_line_says() {
+    let video = Some(alondra_view_model::AttachmentKind::Video);
+    for (name, kind, opens) in [("doc.pdf", None, true), ("clip.mov", video, true), ("build.zip", None, false), ("Notes.terminal", None, false), ("no-extension", None, false)] {
+        let mut app = reader_on(vec![Part::File { name: name.into(), route: "/files/x".into(), kind, size: Some(2048) }], 0);
+        crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+        app.files.insert("/files/x".into(), Ok(files::FileBody::Binary { bytes: 2048 }));
+        app.rebuild_reader();
+        let line = app.reader.as_ref().unwrap().blocks.iter().find(|block| !block.targets.is_empty()).unwrap().plain();
+        assert!(line.ends_with(if opens { "opens it with its app" } else { "shows it in the Finder" }), "{name}: {line}");
+
+        let path = format!("/private/copy/{name}");
+        assert_eq!(hand_to_mac(&path, Opening::App), opens, "{name}");
+        assert_eq!(opened(), vec![if opens { path } else { format!("-R {path}") }]);
+    }
+}
+
+// spec: node-content/terminal/reader-plain [unit]
+#[test]
+fn the_reader_draws_no_control_character_an_agent_wrote() {
+    let written = "Fine\u{1b}[2J\u{1b}]0;spoof\u{7} and \u{9b}31mred";
+    let mut app = reader_on(vec![Part::Text(format!("# {written}\n\n{written}\n\n- {written}\n"))], 0);
+    app.reader.as_mut().unwrap().title = written.into();
+    let screen = draw_text(&mut app);
+    assert!(screen.contains("Fine"), "{screen}");
+    assert!(!screen.chars().any(char::is_control), "{screen:?}");
 }
 
 #[test]

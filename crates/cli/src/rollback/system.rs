@@ -1,3 +1,4 @@
+// implements: rollback
 //! The macOS tools rollback runs: `tar` and `codesign` from `/usr/bin`, the installed binaries and the
 //! service repair of the release that was just restored.
 use std::path::{Path, PathBuf};

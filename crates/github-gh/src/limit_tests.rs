@@ -80,7 +80,7 @@ fn spent_headers() -> Vec<(&'static str, String)> {
 
 const FOUND: &str = r#"{"data":{"repository":{"mergeCommitAllowed":false,"squashMergeAllowed":true,"rebaseMergeAllowed":false,"p7":{"state":"OPEN","headRefOid":"0123456789abcdef0123456789abcdef01234567","baseRefName":"main"}}}}"#;
 
-// spec: github-reads.rate-limit/graphql-budget-spent
+// spec: github-reads/rate-limit/graphql-budget-spent [unit]
 #[test]
 fn a_graphql_answer_with_no_points_left_holds_every_call_until_githubs_reset() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -99,7 +99,7 @@ fn a_graphql_answer_with_no_points_left_holds_every_call_until_githubs_reset() {
     });
 }
 
-// spec: github-reads.rate-limit/rest-budget-spent
+// spec: github-reads/rate-limit/rest-budget-spent [unit]
 #[test]
 fn a_rest_403_with_no_requests_left_holds_every_rest_call_until_its_reset() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -123,7 +123,7 @@ fn a_rest_403_with_no_requests_left_holds_every_rest_call_until_its_reset() {
 
 const RULES: &str = "repos/owner/site/rules/branches/main?per_page=100";
 
-// spec: github-reads.rate-limit/secondary-with-retry-after
+// spec: github-reads/rate-limit/secondary-with-retry-after [unit]
 #[test]
 fn a_secondary_limit_waits_the_seconds_of_its_retry_after() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -144,7 +144,7 @@ fn a_secondary_limit_waits_the_seconds_of_its_retry_after() {
     });
 }
 
-// spec: github-reads.rate-limit/secondary-without-a-time
+// spec: github-reads/rate-limit/secondary-without-a-time [unit]
 #[test]
 fn a_secondary_limit_without_a_time_doubles_while_it_repeats_and_starts_again_after_an_answer() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -171,7 +171,7 @@ fn a_secondary_limit_without_a_time_doubles_while_it_repeats_and_starts_again_af
     });
 }
 
-// spec: github-reads.rate-limit/refused-only-in-words
+// spec: github-reads/rate-limit/refused-only-in-words [unit]
 #[test]
 fn a_close_gh_refuses_only_in_words_holds_every_call_for_githubs_minute_doubled_while_it_repeats() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -194,7 +194,7 @@ fn a_close_gh_refuses_only_in_words_holds_every_call_for_githubs_minute_doubled_
     });
 }
 
-// spec: github-reads.rate-limit/other-refusals-are-not-limits
+// spec: github-reads/rate-limit/other-refusals-are-not-limits [unit]
 #[test]
 fn a_refusal_that_is_not_a_rate_limit_holds_no_call() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -214,7 +214,7 @@ fn a_refusal_that_is_not_a_rate_limit_holds_no_call() {
     });
 }
 
-// spec: github-reads.rate-limit/no-call-while-held
+// spec: github-reads/rate-limit/no-call-while-held [unit]
 #[test]
 fn no_gh_starts_while_the_calls_are_held_and_the_first_starts_at_the_reset() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -244,7 +244,7 @@ fn no_gh_starts_while_the_calls_are_held_and_the_first_starts_at_the_reset() {
     });
 }
 
-// spec: github-reads.budget/hourly-line
+// spec: github-reads/budget/hourly-line [unit]
 #[test]
 fn the_daemons_gh_counts_every_call_for_the_part_of_the_daemon_that_made_it() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -253,6 +253,7 @@ fn the_daemons_gh_counts_every_call_for_the_part_of_the_daemon_that_made_it() {
         let daemon = alondra_engine_ports::github_limit::daemon_calls();
         daemon.take();
         counted_as(Origin::Watcher, cli.observe_many("github.com", "owner/site", &[7])).await.unwrap();
+        alondra_engine_ports::github_reads::ReadChanges::invalidate(&cli, "github.com", "owner/site");
         counted_as(Origin::Merger, cli.observe_many("github.com", "owner/site", &[7])).await.unwrap();
         let counted = daemon.take();
         assert_eq!(counted.by_origin.into_iter().collect::<Vec<_>>(), [(Origin::Watcher, 1), (Origin::Merger, 1)]);
@@ -260,7 +261,7 @@ fn the_daemons_gh_counts_every_call_for_the_part_of_the_daemon_that_made_it() {
     });
 }
 
-// spec: github-reads.rate-limit/budgets-held-apart
+// spec: github-reads/rate-limit/budgets-held-apart [unit]
 #[test]
 fn a_spent_rest_budget_does_not_hold_the_graphql_read_of_a_delivery() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -279,7 +280,7 @@ fn a_spent_rest_budget_does_not_hold_the_graphql_read_of_a_delivery() {
     });
 }
 
-// spec: github-reads.rate-limit/one-pull-request-read-gives-the-reset
+// spec: github-reads/rate-limit/one-pull-request-read-gives-the-reset [unit]
 #[test]
 fn the_read_of_one_pull_request_learns_the_reset_github_gives() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -301,7 +302,7 @@ fn the_read_of_one_pull_request_learns_the_reset_github_gives() {
     });
 }
 
-// spec: github-reads.rate-limit/an-unrelated-answer-keeps-the-backoff
+// spec: github-reads/rate-limit/an-unrelated-answer-keeps-the-backoff [unit]
 #[test]
 fn a_call_that_works_does_not_restart_the_wait_of_a_read_github_keeps_refusing() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -319,7 +320,7 @@ fn a_call_that_works_does_not_restart_the_wait_of_a_read_github_keeps_refusing()
     });
 }
 
-// spec: github-reads.rate-limit/delivery-reads-over-rest-while-graphql-is-held
+// spec: github-reads/rate-limit/delivery-reads-over-rest-while-graphql-is-held [unit]
 #[test]
 fn a_held_graphql_budget_leaves_the_rest_read_of_a_pull_request_working() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -328,11 +329,39 @@ fn a_held_graphql_budget_leaves_the_rest_read_of_a_pull_request_working() {
         assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
         assert_eq!(Gh::view(&cli, "https://github.com/owner/site/pull/7").await, None, "GraphQL is held");
         let pull = r#"{"id":7007,"node_id":"PR_kwDO7","html_url":"https://github.com/owner/site/pull/7","state":"open","merged":false,"title":"Fix","draft":false,
-            "head":{"sha":"0123456789abcdef0123456789abcdef01234567","ref":"fix"},"base":{"ref":"main"}}"#;
+            "head":{"sha":"0123456789abcdef0123456789abcdef01234567","ref":"fix"},"base":{"ref":"main","sha":"89abcdef0123456789abcdef0123456789abcdef"}}"#;
         gh.answer_with(&http("200 OK", &[("X-Ratelimit-Remaining", "4000".into()), ("X-Ratelimit-Resource", "core".into())], pull));
         let view = Gh::view_over_rest(&cli, "https://github.com/owner/site/pull/7").await.expect("REST answers");
         let facts = alondra_engine_ports::github::pr_facts(&view).unwrap();
         assert_eq!((facts.head.as_str(), facts.base.as_str(), facts.state), ("0123456789abcdef0123456789abcdef01234567", "main", PrState::Open));
         assert_eq!(facts.identity.map(|identity| identity.key.0), Some("7007".to_owned()));
+        assert_eq!(facts.base_head.as_deref(), Some("89abcdef0123456789abcdef0123456789abcdef"), "the commit of the base branch, which a delivery is compared with");
+    });
+}
+
+// spec: github-reads/rate-limit/accepted-merge-goes-through-rest-while-graphql-is-held [unit]
+#[test]
+fn a_held_graphql_budget_leaves_the_status_and_the_merge_of_a_clean_pull_request_working_over_rest() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let gh = ScriptedGh::new(&http("200 OK", &spent_headers(), SPENT_GRAPHQL), "GraphQL: API rate limit already exceeded for user ID 1.");
+        let cli = GhCli::at(gh.program()).without_limits();
+        let pr = held_pr();
+        assert!(matches!(PrMerger::status(&cli, &pr).await, Err(GhFailure::RateLimited(_))), "GraphQL is held");
+        let rest = |mergeable_state: &str| format!(r#"{{"id":7007,"node_id":"PR_kwDO7","html_url":"https://github.com/owner/site/pull/7","state":"open","merged":false,"title":"Fix",
+            "draft":false,"mergeable_state":"{mergeable_state}","head":{{"sha":"{head}","ref":"fix"}},"base":{{"ref":"main"}}}}"#, head = pr.head);
+        let ok = |body: String| http("200 OK", &[("X-Ratelimit-Remaining", "4000".into()), ("X-Ratelimit-Resource", "core".into())], &body);
+        gh.answer_with(&ok(rest("clean")));
+        let status = PrMerger::status_over_rest(&cli, &pr).await.unwrap().expect("REST says it is clean");
+        assert_eq!((status.merge_state, status.head.as_str()), (alondra_engine_ports::github::MergeState::Clean, pr.head.as_str()));
+        gh.answer_with(&ok(rest("blocked")));
+        assert!(PrMerger::status_over_rest(&cli, &pr).await.unwrap().is_none(), "REST does not tell what a blocked merge waits for");
+        gh.answer_with(&ok(rest("dirty")));
+        assert_eq!(PrMerger::status_over_rest(&cli, &pr).await.unwrap().map(|status| status.merge_state), Some(alondra_engine_ports::github::MergeState::Conflicting));
+        gh.answer_with(&ok(r#"{"merged":true}"#.into()));
+        assert_eq!(PrMerger::merge_over_rest(&cli, &pr, &pr.head, MergeMethod::Squash).await, Ok(Some(Ok(()))));
+        let calls = std::fs::read_to_string(gh.directory.join("calls")).unwrap();
+        assert!(calls.lines().last().unwrap().contains(&format!("-X PUT repos/owner/site/pulls/7/merge -f sha={} ", pr.head)) && calls.contains("merge_method=squash"), "{calls}");
+        gh.answer_with(&http("405 Method Not Allowed", &[], r#"{"message":"Pull Request is not mergeable"}"#));
+        assert!(matches!(PrMerger::merge_over_rest(&cli, &pr, &pr.head, MergeMethod::Squash).await, Ok(Some(Err(GhFailure::Http(405, _))))));
     });
 }

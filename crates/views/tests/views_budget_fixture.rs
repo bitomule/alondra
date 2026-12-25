@@ -124,7 +124,7 @@ pub fn unit(shape: Shape) -> DomainState {
             RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-1".into(), input },
         ] });
         if shape == Shape::SessionEnded {
-            seed.run(Actor::System, Command::RecordHostEnded { task_id: task.as_str().into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
+            seed.run(Actor::System, Command::RecordHostEnded { task_id: task.as_str().into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None });
             return seed.0;
         }
         seed.run(Actor::System, Command::RecordMcpServers { task_id: task.as_str().into(), generation: 1, servers: vec![McpServerState {
@@ -171,7 +171,7 @@ pub fn unit(shape: Shape) -> DomainState {
         seed.run(node.clone(), Command::RegisterPr {
             task_id: task.as_str().into(), pr_id: pr.as_str().into(), host: "github.com".into(),
             repository: "synthetic/project".into(), number: 1, head: "head-1".into(), base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash], branch: None,
+            allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
     }
     let targets = match shape {
@@ -273,7 +273,7 @@ fn delivered_specs_fixture(state: &mut DomainState) {
         source: None, base: None, parts: BTreeMap::new(), base_parts: BTreeMap::new(), decisions: BTreeMap::new(),
     };
     state.tasks.get_mut(&task_id).expect("the delivery's task").validation.delivered.push(DeliveredValidation {
-        delivery, head: "0123456789abcdef0123456789abcdef01234567".into(), specs: vec![spec], suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+        delivery, head: "0123456789abcdef0123456789abcdef01234567".into(), specs: vec![spec], suites: vec![], outside: vec![], ignored: 0, sections: vec![], probata: None,
     });
 }
 
@@ -417,12 +417,12 @@ fn metrics_inputs() -> MetricsInputs {
     let tasks = (0..3_250).map(|n: i64| {
         let finished_at = now - n * 90 * DAY / 3_250;
         TaskRow {
-            project: Some(projects[n as usize % 3].into()), model: Some(models[n as usize % 4].into()), effort: Some("medium".into()),
+            project: Some(projects[n as usize % 3].into()), model: Some(models[n as usize % 4].into()), version: None, effort: Some("medium".into()),
             approach: Some("solo".into()), provider: None, kind: None, outcome: if n % 20 == 0 { Outcome::Cancelled } else { Outcome::Done },
             started_at: Some(finished_at - 3_600_000), finished_at, clean: n % 3 != 0, change_rounds: n % 3, reviewer_rounds: n % 2,
             interventions: n % 4, reopened: n % 17 == 0, relaunched: n % 23 == 0, work_ms: 1_800_000, waiting_user_ms: 600_000,
             queued_ms: 60_000, blocked_ms: 0, sessions: 2, steps: 150, subagent_steps: 20, looks: 60, polls: 7, pr_merged: n % 5 != 0,
-            pr_lines: (n % 7 != 0).then_some(200), spend: Some(Spend { cost_micros: (n % 4 != 3).then_some(2_000_000 + n),
+            pr_lines: (n % 7 != 0).then_some(200), spend: Some(Spend { estimated_micros: 0, cost_micros: (n % 4 != 3).then_some(2_000_000 + n),
                 tokens: Tokens { input: 10_000, output: 90_000, cache_read: 30_000_000, cache_write: 400_000 } }),
             validation: None,
             validator_steps: None,
@@ -440,11 +440,11 @@ fn metrics_inputs() -> MetricsInputs {
             }
         }
         for day in 0..180 {
-            days.push(DayRow { day: now - day * DAY, model: model.into(), cost_micros: 3_000_000, costed: 5, sessions: 5, tokens: Tokens::default() });
+            days.push(DayRow { day: now - day * DAY, model: model.into(), cost_micros: 3_000_000, estimated_micros: 0, costed: 5, sessions: 5, tokens: Tokens::default() });
         }
     }
     let releases = (0..30).map(|n: i64| Release { version: format!("0.3.{n}"), first_seen_at: now - (30 - n) * 6 * DAY }).collect();
-    MetricsInputs { now, tasks, weeks, days, releases, sdd_records: vec![] }
+    MetricsInputs { now, tasks, weeks, days, releases, sdd_records: vec![], answers: vec![] }
 }
 
 /// The card of the tasks that wait for the MCP server: one for all of them.

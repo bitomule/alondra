@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The validation of a task with specs: the implementer says its work is ready, a new agent in the
 //! validator's role runs every check the spec engine still lists for it and records what each
 //! found, and only then does the work reach the user. Alondra counts only what that validator
@@ -7,10 +8,9 @@ use serde::{Deserialize, Serialize};
 
 /// How many rounds in a row the validator may send the work back before the user decides.
 pub const MAX_VALIDATION_ROUNDS: u8 = 3;
-/// The most validations a task keeps; the oldest go first.
-pub const MAX_VALIDATION_RECORDS: usize = 1024;
-/// The most items one round validates.
-pub const MAX_ROUND_ITEMS: usize = 1024;
+/// The most records a task keeps of checks it recorded again since at another fingerprint; the
+/// oldest go first. The latest record of each check is always kept: the delivery asks for it.
+pub const MAX_SUPERSEDED_RECORDS: usize = 1024;
 /// The most rounds a task keeps; the oldest go first.
 pub const MAX_KEPT_ROUNDS: usize = 16;
 /// The most deliveries whose validation a task keeps for their cards.
@@ -34,10 +34,16 @@ pub enum ValidationKind {
     Judged,
     /// A section of reference prose is still true: a judgment.
     Reference,
+    /// A test of a rule Probata reads passed: `<component>/<rule> [<method>]`.
+    Check,
+    /// The rules under a parent rule Probata reads add up to it: a judgment.
+    Composition,
+    /// A rule Probata reads holds, on its evidence, as only a person can say: the user's judgment.
+    Person,
 }
 
 impl ValidationKind {
-    pub const ALL: [ValidationKind; 4] = [Self::Suite, Self::Adequate, Self::Judged, Self::Reference];
+    pub const ALL: [ValidationKind; 7] = [Self::Suite, Self::Adequate, Self::Judged, Self::Reference, Self::Check, Self::Composition, Self::Person];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -45,6 +51,9 @@ impl ValidationKind {
             Self::Adequate => "adequate",
             Self::Judged => "judged",
             Self::Reference => "reference",
+            Self::Check => "check",
+            Self::Composition => "composition",
+            Self::Person => "person",
         }
     }
 
@@ -54,17 +63,29 @@ impl ValidationKind {
 
     /// A judgment is someone's verdict, never a fact a run showed.
     pub fn judgment(self) -> bool {
-        self != Self::Suite
+        !self.run()
     }
 
-    pub fn engine(self) -> crate::specs::engine::Kind {
+    /// Tests a command runs give its result.
+    pub fn run(self) -> bool {
+        matches!(self, Self::Suite | Self::Check)
+    }
+
+    /// What Alondra's own engine calls it; none for what only Probata lists.
+    pub fn engine(self) -> Option<crate::specs::engine::Kind> {
         use crate::specs::engine::Kind;
         match self {
-            Self::Suite => Kind::Suite,
-            Self::Adequate => Kind::Adequate,
-            Self::Judged => Kind::Judged,
-            Self::Reference => Kind::Reference,
+            Self::Suite => Some(Kind::Suite),
+            Self::Adequate => Some(Kind::Adequate),
+            Self::Judged => Some(Kind::Judged),
+            Self::Reference => Some(Kind::Reference),
+            Self::Check | Self::Composition | Self::Person => None,
         }
+    }
+
+    /// Whether its subject is a scenario or a rule, whose second failure stops a blind third try.
+    fn scenario(self) -> bool {
+        matches!(self, Self::Adequate | Self::Judged | Self::Composition | Self::Person)
     }
 
     pub fn of_engine(kind: crate::specs::engine::Kind) -> Option<Self> {
@@ -135,6 +156,13 @@ pub struct ValidationItem {
     pub inputs: String,
 }
 
+impl ValidationItem {
+    /// Nothing can be recorded for it, as for a rule no test names: it has no fingerprint.
+    pub fn unrecordable(&self) -> bool {
+        self.inputs.is_empty()
+    }
+}
+
 /// What the validator says of one validation in a list of results: the fields of a single
 /// record. Alondra fills `inputs` with the fingerprint it reads of the subject.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -169,6 +197,14 @@ pub struct RoundItem {
     /// Why it is incomplete.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+impl RoundItem {
+    /// Whether a checklist that cites `rule` as `<spec>/<scenario>` names it: a check Probata lists
+    /// also says the method that proves the rule (`billing/part [unit]`).
+    pub fn cites(&self, rule: &str) -> bool {
+        self.kind != ValidationKind::Suite && self.subject.split_once(" [").map_or(self.subject.as_str(), |(named, _)| named) == rule
+    }
 }
 
 /// What the validator recorded of one validation, at the fingerprint Alondra read.
@@ -256,6 +292,10 @@ pub struct ValidationRound {
     /// A validator already ended before finishing it once: the next end is the stuck task's path.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retried: bool,
+    /// The second validator could not run it either, and the work went back to an implementer
+    /// instead of to the user: the task does that once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub returned: bool,
 }
 
 impl ValidationRound {
@@ -391,6 +431,9 @@ pub struct DeliveredValidation {
     pub ignored: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<DeliveredSection>,
+    /// What Probata read of the delivered commit, with the state of each scenario.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata: Option<Box<crate::ProbataMap>>,
 }
 
 /// Everything a task knows of its validation.
@@ -414,6 +457,9 @@ pub struct TaskValidation {
     /// The deliveries the user chose to review as they are, without their validation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waived: Vec<InteractionId>,
+    /// The cards that asked the user to judge a rule, and what each answer was worth.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub judgment_cards: Vec<crate::person_judgment::AskedJudgment>,
 }
 
 fn is_zero_count(count: &u32) -> bool {
@@ -460,8 +506,21 @@ impl TaskValidation {
     pub fn push_record(&mut self, record: ValidationRecord) {
         self.records.retain(|old| !(old.subject == record.subject && old.kind == record.kind && old.inputs == record.inputs));
         self.records.push(record);
-        let over = self.records.len().saturating_sub(MAX_VALIDATION_RECORDS);
-        self.records.drain(..over);
+        if self.records.len() > MAX_SUPERSEDED_RECORDS {
+            self.drop_superseded_records();
+        }
+    }
+
+    fn drop_superseded_records(&mut self) {
+        let mut latest = std::collections::HashSet::new();
+        let superseded: Vec<bool> = self.records.iter().rev().map(|record| !latest.insert((record.subject.as_str(), record.kind))).collect();
+        let mut over = superseded.iter().filter(|superseded| **superseded).count().saturating_sub(MAX_SUPERSEDED_RECORDS);
+        let mut superseded = superseded.into_iter().rev();
+        self.records.retain(|_| {
+            let goes = superseded.next().unwrap_or_default() && over > 0;
+            over -= usize::from(goes);
+            !goes
+        });
     }
 
     pub fn push_delivered(&mut self, delivered: DeliveredValidation) {
@@ -478,8 +537,8 @@ impl TaskValidation {
             let unmet = round.items.iter().filter(|item| item.state == ValidationState::Unmet);
             alondra_core::metrics::fold::RoundFacts {
                 sent_back: round.state == RoundState::Failed,
-                failing_suite: unmet.clone().any(|item| item.kind == ValidationKind::Suite),
-                unmet_scenarios: unmet.filter(|item| matches!(item.kind, ValidationKind::Adequate | ValidationKind::Judged))
+                failing_suite: unmet.clone().any(|item| item.kind.run()),
+                unmet_scenarios: unmet.filter(|item| item.kind.scenario())
                     .map(|item| item.subject.clone()).collect(),
             }
         }).collect()
@@ -520,7 +579,7 @@ impl RepeatedFailure {
 }
 
 fn unmet_scenario(round: &ValidationRound, subject: &str) -> bool {
-    round.items.iter().any(|item| item.subject == subject && matches!(item.kind, ValidationKind::Adequate | ValidationKind::Judged) && item.state == ValidationState::Unmet)
+    round.items.iter().any(|item| item.subject == subject && item.kind.scenario() && item.state == ValidationState::Unmet)
 }
 
 /// The scenarios unmet in the last round of `validation`, when it failed, that an earlier failed

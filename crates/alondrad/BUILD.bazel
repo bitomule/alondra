@@ -1,3 +1,4 @@
+# implements: node-veto/refusals
 load("//tools/layers:crates.bzl", "root_binary", "root_library")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
@@ -133,6 +134,7 @@ incremental_rust_test(
         "//crates/provider-antigravity:provider_antigravity",
         "//crates/provider-claude:provider_claude",
         "//crates/provider-codex:provider_codex",
+        "//crates/provider-host:provider_host",
         "//crates/store-sqlite:store_sqlite",
         "//crates/views:views",
     ],
@@ -320,10 +322,3 @@ compiles_incrementally_test(
     target_under_test = ":alondrad_test",
 )
 
-filegroup(
-    name = "github_reads_files",
-    srcs = [
-        "src/assemble.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)

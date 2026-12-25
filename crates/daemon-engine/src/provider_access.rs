@@ -1,3 +1,4 @@
+// implements: usage-hold
 //! When to probe a provider for the tasks it holds through the Agent SDK. While its API fails, one
 //! held task goes on now and then. A task an account's usage limit holds goes on only on an event:
 //! the reset time its provider gave passes, or a reading of that account measured after the latest
@@ -5,6 +6,7 @@
 //! the rest go on, and a refusal holds them again. A sign-in is probed by the user's answer to its
 //! card, never here.
 use alondra_core::clock;
+use crate::live::LiveOf as _;
 use alondra_engine_ports::Runtime;
 use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountBilling, Provider};
 use alondra_core::usage::{AccountUsage, Share};
@@ -89,10 +91,19 @@ impl Schedule {
             return UsageDue::Now;
         }
         let after = sent.map_or(refused, |sent| sent.max(refused));
-        if has_room(facts.state, &AccountKey::new(wait.0, account), after, now) {
+        if has_room(facts.state, &AccountKey::new(wait.0, account.clone()), after, now) {
             return UsageDue::Now;
         }
-        reset.map_or(UsageDue::OnAnEvent, UsageDue::At)
+        match reset {
+            Some(reset) => UsageDue::At(reset),
+            // agy names no reset for a turn Google refused without a used-up quota, and an
+            // Enterprise account has no reading to lift the hold: the task tries again later.
+            None if wait.0 == Provider::Antigravity && enterprise(facts.state, &account) => {
+                let again = after.saturating_add(ANTIGRAVITY_UNKNOWN_RESET_RETRY);
+                if again <= now { UsageDue::Now } else { UsageDue::At(again) }
+            }
+            None => UsageDue::OnAnEvent,
+        }
     }
 
     /// A probe that sent no task on counts only what comes after it ended.
@@ -102,6 +113,15 @@ impl Schedule {
         }
     }
 }
+
+/// Whether `account` is a Gemini Enterprise account of Antigravity's, which has no usage reading.
+fn enterprise(state: &DomainState, account: &AccountId) -> bool {
+    state.accounts.iter().any(|status| status.provider == Provider::Antigravity && status.id == *account
+        && status.antigravity.as_ref().is_some_and(|antigravity| antigravity.access == alondra_core::antigravity_account::Access::Enterprise))
+}
+
+/// How long a task Antigravity held without a reset waits before it tries again.
+pub(crate) const ANTIGRAVITY_UNKNOWN_RESET_RETRY: Millis = 30 * 60_000;
 
 enum UsageDue {
     Now,
@@ -154,21 +174,33 @@ fn refusals(domain: &dyn Runtime, state: &DomainState, held: &[ProviderHeld]) ->
 pub async fn run(domain: Arc<dyn Runtime>) {
     let mut changes = domain.subscribe();
     let mut schedule = Schedule::default();
+    let web = alondra_engine_ports::web::client().timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none()).build().expect("network probe client");
     loop {
         let now = alondra_core::now_millis();
         let read = domain.read();
         let held = read.state().claude_held();
+        for held in held.iter().filter(|held| held.hold == ProviderHold::Outage) {
+            domain.live().api_watch.network_failed(held.provider, now);
+        }
         let refused = refusals(&*domain, read.state(), &held);
         let (due, next) = schedule.due(&Facts { held: &held, state: read.state(), refused: &refused }, now);
         drop(read);
         for wait in due {
             let (provider, hold, account) = wait.clone();
+            let reservation = if hold == ProviderHold::Outage {
+                if !domain.live().api_watch.network_available(provider, now)
+                    || crate::api_connectivity::reachable(&*domain, &web, provider).await == Some(false) { continue; }
+                let Some(reservation) = domain.live().api_watch.resume_network(provider, alondra_core::now_millis()) else { continue; };
+                Some(reservation)
+            } else { None };
             let sent = if provider == Provider::Claude { probe(&*domain, hold, account) }
             else {
                 let domain=domain.clone();
                 alondra_core::clock::spawn_blocking(move || probe_for(&*domain,provider,hold,account)).await.unwrap_or_else(|_| { log!("the provider metadata probe stopped"); false })
             };
             if !sent {
+                if let Some(reservation) = reservation { domain.live().api_watch.refund_network(reservation); }
                 schedule.unanswered(&wait, alondra_core::now_millis());
             }
         }
@@ -185,6 +217,7 @@ pub async fn run(domain: Arc<dyn Runtime>) {
         }
     }
 }
+
 
 pub fn probe(domain: &dyn Runtime, hold: ProviderHold, account: Option<AccountId>) -> bool {
     probe_for(domain,Provider::Claude,hold,account)
@@ -237,6 +270,7 @@ pub(crate) fn probe_for(domain: &dyn Runtime, provider: Provider, hold: Provider
 #[cfg(test)]
 mod tests {
     use super::*;
+
 
     #[test]
     fn codex_probe_requires_fresh_positive_native_capacity_not_only_a_sign_in() {

@@ -1,3 +1,4 @@
+// implements: task-flow
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_store_sqlite::AsSqlite as _;
 use crate::gate::GateOf as _;
@@ -32,7 +33,7 @@ pub fn finish(f: &Fixture, id: &str, body: &str, pull_request: bool) {
     };
     if pull_request {
         command(&f.domain, author.clone(), Command::RegisterPr { task_id: id.into(), pr_id: format!("pr-{id}").into(), host: "github.com".into(),
-            repository: "me/app".into(), number: 7, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+            repository: "me/app".into(), number: 7, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     }
     command(&f.domain, author, Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: id.into(), interaction_id: format!("final-{id}").into(),
         body: body.into(), targets: targets.clone(), is_final: true, nothing_to_review: false, card: alondra_domain_model::CardSpec::delivery("Review the result", &[], true) });
@@ -113,7 +114,7 @@ async fn a_review_starts_by_itself_when_the_task_it_reviews_delivers_and_its_mis
     assert_eq!(launches(&f), 0, "nothing to review before the delivery");
     let author = Actor::Agent { agent_id: "seed-a".into() };
     command(&f.domain, author.clone(), Command::RegisterPr { task_id: "a".into(), pr_id: "pr-a".into(), host: "github.com".into(),
-        repository: "me/app".into(), number: 9, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
+        repository: "me/app".into(), number: 9, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     command(&f.domain, author, Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "a".into(), interaction_id: "final-a".into(),
         body: "What a delivered".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr-a".into(), head: "head1".into() }],
         is_final: true, nothing_to_review: false, card: alondra_domain_model::CardSpec::delivery("Review the result", &[], true) });
@@ -315,8 +316,8 @@ async fn a_task_of_a_scheduled_request_needs_its_plan_and_takes_the_schedules_mo
     let task = alondra_domain_model::Task {
         id: "run".into(), request_id: "weekly".into(), agent_id: None, title: "BlurCamera · weekly improvement".into(), state: TaskState::NotStarted,
         revision: 0, started: false, review_prs: false, created_revision: 0, pending_user_inputs: Default::default(), final_presentation: None, pr_id: None, later_prs: vec![], opened_prs: Default::default(), dependencies: Default::default(), stack: None,
-        documents: Default::default(), archived: false, model: None, waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(),
-        verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, allowed: Default::default(), project: None,
+        documents: Default::default(), archived: false, model: None, ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(),
+        verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, allowed: Default::default(), project: None,
     };
     command(&f.domain, Actor::System, Command::RecordScheduleRunSent { run_id: "run".into(), request, task, finished_at: 101,
         launch: alondra_domain_model::ScheduleLaunchIntent { name: "scheduled/weekly-run".into(), cwd: f.project.to_str().unwrap().into(),
@@ -376,7 +377,7 @@ async fn a_failed_start_is_tried_again_by_itself_then_put_to_the_user_who_can_tr
     }
     pass(&*f.domain, &f.home).await.unwrap();
     let card = problem(&f, "f1").expect("the user is asked once the retries are spent");
-    assert_eq!(card.card.effective_title(), "“Task f1” does not start");
+    assert_eq!(card.card.effective_title(), "Task f1: It does not start");
     let body = &card.card.content.as_ref().unwrap().body;
     assert!(body.contains("did not start through the Agent SDK") && body.contains("Permission denied"), "the card says why: {body}");
     pass(&*f.domain, &f.home).await.unwrap();
@@ -411,7 +412,7 @@ async fn trusting_an_untrusted_folder_from_its_card_starts_the_task() {
     assert_eq!(launches(&f), 0);
     assert_eq!(auto(&f, "f1").unwrap().reason, Some(AutoLaunchReason::WorkspaceUntrusted));
     let card = problem(&f, "f1").expect("only the user can trust it");
-    assert_eq!(card.card.effective_title(), "Trust App so “Task f1” can start");
+    assert_eq!(card.card.effective_title(), "Task f1: Trust App so it can start");
 
     answer(&f, &card.id, alondra_domain_model::START_RETRY);
     pass(&*f.domain, &f.home).await.unwrap();
@@ -521,7 +522,7 @@ async fn a_node_the_user_closes_asks_to_relaunch_and_the_relaunch_starts_a_new_n
     assert_eq!(f.domain.state().unwrap().tasks[&TaskId::from("f1")].state, TaskState::NotStarted);
     pass(&*f.domain, &f.home).await.unwrap();
     let card = problem(&f, "f1").expect("the user decides");
-    assert_eq!(card.card.effective_title(), "Relaunch “Task f1” or cancel it");
+    assert_eq!(card.card.effective_title(), "Task f1: Relaunch it or cancel it");
     pass(&*f.domain, &f.home).await.unwrap();
     assert_eq!(f.domain.state().unwrap().interactions.keys().filter(|id| id.0.starts_with("start-problem-f1")).count(), 1, "one card");
 
@@ -607,7 +608,7 @@ async fn a_dependent_held_by_the_users_decision_starts_after_its_review_with_the
 
 
 
-/// A node Alondra closed for a reason of its own (a replacement that could not stop it, a node
+/// A node Alondra closed for a reason of its own (a replacement that did not start, a node
 /// closed while the user asked for changes) is followed by a new node the automatic launch starts,
 /// resuming its session, with no card; a relaunch that fails is tried again by itself.
 #[tokio::test]
@@ -621,7 +622,7 @@ async fn a_node_alondra_closed_is_relaunched_by_itself_and_a_failed_relaunch_is_
     f.domain.stop_sdk_host(&node).unwrap();
     let (backend, runtime) = f.domain.sdk().unwrap();
     crate::sdk_owner::end_unowned_host(runtime, backend, "f1".into()).unwrap();
-    crate::node_exit::take_out(&*f.domain, &node.0, crate::node_exit::REPLACE_ABORTED, Some(f.project.to_str().unwrap().into()),
+    crate::node_exit::take_out(&*f.domain, &node.0, "node replaced by the orchestrator", Some(f.project.to_str().unwrap().into()),
         crate::live::Relaunch::ByItself).unwrap();
     let state = f.domain.state().unwrap();
     let cases: Vec<_> = state.interactions.values()
@@ -672,7 +673,7 @@ async fn a_node_alondra_closed_is_relaunched_by_itself_by_the_daemon_that_restar
     let (backend, runtime) = f.domain.sdk().unwrap();
     crate::sdk_owner::end_unowned_host(runtime, backend, "f1".into()).unwrap();
     std::fs::create_dir_all(f.home.join("closed-task-nodes.next")).unwrap();
-    crate::node_exit::take_out(&*f.domain, &node.0, crate::node_exit::REPLACE_ABORTED, Some(f.project.to_str().unwrap().into()),
+    crate::node_exit::take_out(&*f.domain, &node.0, "node replaced by the orchestrator", Some(f.project.to_str().unwrap().into()),
         crate::live::Relaunch::ByItself).unwrap();
     let state = f.domain.state().unwrap();
     let cases: Vec<_> = state.interactions.values()

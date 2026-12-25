@@ -1,9 +1,10 @@
+// implements: tui-help-gauges
 //! The Mac's bars in the help: the header draws them only in a wide terminal, sometimes without
 //! their names, so the help shows each with its name, its bar, what it reads now and what it
 //! measures.
 
 use alondra_view_model::Gauge;
-use ratatui::style::{Style, Stylize};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::draw::gauge_bar;

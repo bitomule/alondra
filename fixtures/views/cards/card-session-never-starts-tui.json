@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "vd7fba35cf46d3e72",
+  "version": "vbaf9a0765c600aa8",
   "cursor": "cursor-1",
-  "title": "“Publish the release” stopped: Claude does not start even in a new session",
+  "title": "Claude does not start even in a new session",
   "status": {
-    "version": "v06ba2f0ffd2d446d",
+    "version": "v1baf4185ab201621",
     "summary": "1 question · 1 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],
@@ -78,10 +73,9 @@
           "type": "card",
           "id": "host-lost-t-9",
           "kind": "problem",
-          "need": "Resolve the problem",
-          "title_is_separate": true,
-          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”.",
-          "meta": "Alondra",
+          "need": "Claude does not start even in a new session",
+          "why": "It failed 4 times in a row on the account “Work”, with all its context, so the task does not move.",
+          "meta": "Publish the release",
           "content_row": {
             "kind": "diagnosis",
             "icon": "warning",
@@ -115,8 +109,14 @@
             "text": "Problem",
             "tone": "critical"
           },
-          "title": "“Publish the release” stopped: Claude does not start even in a new session",
-          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”.",
+          "title": "Claude does not start even in a new session",
+          "subtitle": "It failed 4 times in a row on the account “Work”, with all its context, so the task does not move.",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -143,6 +143,7 @@
               "style": "primary",
               "role": "advance",
               "option_id": "move_to:claude/personal",
+              "description": "The task goes on there, keeping what it has done",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -159,6 +160,7 @@
               "style": "secondary",
               "role": "neutral",
               "option_id": "cancel_task",
+              "description": "The task ends and its execution is closed",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -182,38 +184,6 @@
           "text": "Claude did not start",
           "truncated": false,
           "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Move to “Personal”\n\nThe task goes on in a new session on that account, with all its context",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Cancel the task\n\nThe task ends and its execution is closed",
-          "truncated": false,
-          "commentable": false
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Context",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Task",
-              "value": "Publish the release",
-              "link": {
-                "kind": "view",
-                "key": "task:t"
-              }
-            }
-          ]
         }
       ]
     }

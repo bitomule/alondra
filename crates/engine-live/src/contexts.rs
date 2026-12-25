@@ -3,9 +3,11 @@
 //! the size, and a session that would resume a large conversation whose cache expired starts anew
 //! instead. The last request of each task is kept in Alondra's home, so a restarted daemon still
 //! knows how large the conversation is and until when its cache holds; and the first answer of each
-//! new host says what starting it wrote to the cache.
+//! new host says what starting it wrote to the cache. The last window a session reported for each
+//! model of an account is kept there too: a handover to that model is sized against it.
 use crate::locks::AfterPanic as _;
 use alondra_core::Millis;
+use alondra_core::accounts::AccountKey;
 use alondra_domain_model::TaskId;
 use alondra_foundation::changes::{Changes, Cursor, Delta};
 pub use alondra_provider_contract::ContextEvent;
@@ -17,6 +19,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const FILE: &str = "context-readings.json";
+const WINDOWS_FILE: &str = "model-windows.json";
 /// How long the last request of a task is kept once a request of another task came after it.
 const KEPT_MS: Millis = 7 * 24 * 60 * 60_000;
 
@@ -58,6 +61,8 @@ struct Measured {
 struct Inner {
     measured: BTreeMap<TaskId, Measured>,
     last: BTreeMap<TaskId, LastRequest>,
+    /// By account, as its wire id, and by the model its sessions were asked to run.
+    reported: BTreeMap<String, BTreeMap<String, u64>>,
 }
 
 /// What each SDK task's driver measured of its conversation.
@@ -70,6 +75,7 @@ pub struct Contexts {
     version: AtomicU64,
     changes: Changes<TaskId>,
     file: Option<PathBuf>,
+    windows_file: Option<PathBuf>,
 }
 
 impl Contexts {
@@ -77,7 +83,9 @@ impl Contexts {
         let file = home.join(FILE);
         let last: BTreeMap<TaskId, LastRequest> = std::fs::read(&file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
         let last = last.into_iter().filter(|(_, last)| last.tokens > 0).collect();
-        Self { measured: Mutex::new(Inner { last, ..Inner::default() }), file: Some(file), ..Self::default() }
+        let windows_file = home.join(WINDOWS_FILE);
+        let reported = std::fs::read(&windows_file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+        Self { measured: Mutex::new(Inner { last, reported, ..Inner::default() }), file: Some(file), windows_file: Some(windows_file), ..Self::default() }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
@@ -208,6 +216,37 @@ impl Contexts {
     /// The last request this daemon, or one before it, timed for `task`.
     pub fn last_request(&self, task: &TaskId) -> Option<LastRequest> {
         self.lock().last.get(task).copied()
+    }
+
+    /// A session of `account` asked to run `model` has a context window of `window` tokens.
+    pub fn report_window(&self, account: &AccountKey, model: &str, window: u64) {
+        let mut inner = self.lock();
+        if inner.reported.entry(account.wire_id()).or_default().insert(model.to_owned(), window) == Some(window) {
+            return;
+        }
+        let Some(file) = &self.windows_file else { return };
+        let written = serde_json::to_vec(&inner.reported).map_err(std::io::Error::from).and_then(|bytes| alondra_foundation::save::atomic(file, &bytes));
+        if let Err(error) = written {
+            log!("could not keep the context window of {model} on {} in {}: {error}", account.wire_id(), file.display());
+        }
+    }
+
+    /// The last context window a session of `account` asked to run `model` reported for it.
+    pub fn reported_window(&self, account: &AccountKey, model: &str) -> Option<u64> {
+        self.lock().reported.get(&account.wire_id())?.get(model).copied()
+    }
+}
+
+/// Keeps the window the root conversation of `task` has now for the account and the model the task
+/// runs with: a provider names the window by the model it chose, a handover by the one asked for.
+pub(crate) fn keep_window(runtime: &dyn alondra_engine_ports::Runtime, task: &TaskId) {
+    let Some(window) = runtime.contexts().used(task).and_then(|used| used.window) else { return };
+    let asked = {
+        let read = runtime.read();
+        read.state().tasks.get(task).and_then(|task| Some((task.account_key(), task.selection.as_ref()?.effective.as_ref()?.model.model.clone())))
+    };
+    if let Some((account, model)) = asked {
+        runtime.contexts().report_window(&account, &model, window);
     }
 }
 
@@ -370,6 +409,30 @@ mod tests {
         assert_eq!(contexts.used(&task).unwrap().percent(), Some(25.0));
         contexts.observed(&task, ContextEvent::Compacted, 5);
         assert_eq!(contexts.used(&task), None, "a compaction leaves the size unknown until the next answer");
+    }
+
+    // spec: stage-handover/budget/reported-window-of-another-account [unit]
+    #[test]
+    fn a_window_reported_on_another_account_or_for_another_model_is_not_used() {
+        let contexts = Contexts::default();
+        let account = |wire: &str| AccountKey::parse_wire(wire).unwrap();
+        contexts.report_window(&account("claude/work"), "opus", 1_000_000);
+        assert_eq!(contexts.reported_window(&account("claude/work"), "opus"), Some(1_000_000));
+        assert_eq!(contexts.reported_window(&account("claude/personal"), "opus"), None);
+        assert_eq!(contexts.reported_window(&account("claude/work"), "haiku"), None);
+    }
+
+    // spec: stage-handover/budget/reported-window-kept [unit]
+    #[test]
+    fn the_last_window_reported_outlives_the_daemon() {
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&*home).unwrap();
+        let account = AccountKey::parse_wire("claude/work").unwrap();
+        let contexts = Contexts::persisted_in(&home);
+        contexts.report_window(&account, "opus", 200_000);
+        contexts.report_window(&account, "opus", 1_000_000);
+        drop(contexts);
+        assert_eq!(Contexts::persisted_in(&home).reported_window(&account, "opus"), Some(1_000_000));
     }
 
     fn hour(tokens: u64, cached: Cached) -> ContextEvent {

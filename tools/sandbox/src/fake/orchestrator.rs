@@ -1,16 +1,15 @@
-//! A fake orchestrator batch. Through the Agent SDK host it is a native Claude started with
-//! `--restricted` that takes the batch as its one input on stdin; `claude -p --output-format
-//! stream-json …` is the same batch for a daemon without the SDK backend. Either creates the
-//! scripted tasks of every request the batch names, or closes the request with its scripted
-//! answer, through the MCP server Alondra configured, and ends with the stream Alondra expects
-//! from a successful run. A run that wrote `fakes/orchestrator/ask.json` has the next batch ask
-//! the user that card once, then moves it to `asked.json`. A run whose batch holds the case of a
-//! stopped node settles it with the outcome `fakes/orchestrator/stall.json` holds, then moves that
-//! file to `stall-settled-<case>.json`; without the file it leaves the case unsettled. A batch
-//! resumes the conversation `--resume` names, and reports the size `fakes/orchestrator/tokens`
-//! holds.
+// implements: task-flow
+//! A fake orchestrator batch: through the Agent SDK host it is a native Claude started with
+//! `--restricted` that takes the batch as its one input on stdin. It creates the scripted tasks of
+//! every request the batch names, or closes the request with its scripted answer, through the MCP
+//! server Alondra configured, and ends with the stream Alondra expects from a successful run. A run
+//! that wrote `fakes/orchestrator/ask.json` has the next batch ask the user that card once, then
+//! moves it to `asked.json`. A run whose batch holds the case of a stopped node settles it with the
+//! outcome `fakes/orchestrator/stall.json` holds, then moves that file to
+//! `stall-settled-<case>.json`; without the file it leaves the case unsettled. A batch resumes the
+//! conversation `--resume` names, and reports the size `fakes/orchestrator/tokens` holds.
 use std::{
-    io::{BufRead, Read, Write},
+    io::{BufRead, Write},
     path::PathBuf,
 };
 
@@ -27,26 +26,6 @@ use crate::sandbox::{hex, now_ms, random};
 const SERVER: &str = "alondra-orchestrator";
 const TOOLS: [&str; 8] = ["tasks_in_progress", "node", "ask", "create_task", "launch", "close_request", "settle_suggestion", "settle_stall"];
 
-pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
-    let session = flag_value(args, "--session-id").or_else(|| flag_value(args, "--resume")).context("no session id")?.to_owned();
-    let mut prompt = String::new();
-    std::io::stdin().read_to_string(&mut prompt)?;
-    let dir = fakes.dir.join("orchestrator");
-    std::fs::create_dir_all(&dir)?;
-    std::fs::write(dir.join(format!("prompt-{}.txt", now_ms())), &prompt)?;
-    println!("{}", json!({
-        "type": "system", "subtype": "init", "session_id": session, "permissionMode": "auto", "model": "opus",
-        "mcp_servers": [{"name": SERVER, "status": "connected"}],
-        "tools": ["Skill", "Read", "Glob", "Grep", "mcp__alondra-orchestrator__create_task", "mcp__alondra-orchestrator__ask"],
-    }));
-    handle(fakes, args, &prompt)?;
-    println!("{}", json!({"type": "assistant", "session_id": session, "message": {"model": "opus", "usage": {"input_tokens": 1}}}));
-    println!("{}", json!({"type": "result", "session_id": session, "subtype": "success", "is_error": false, "result": "Done.", "modelUsage": {"opus": {"contextWindow": 1_000_000}}}));
-    Ok(0)
-}
-
-/// The calls the batch in `prompt` asks for, made through the configured MCP server and written
-/// down: each with its arguments and what the server answered.
 fn handle(fakes: &Fakes, args: &[String], prompt: &str) -> Result<Vec<(&'static str, Value, mcp::Reply)>> {
     let dir = fakes.dir.join("orchestrator");
     let (program, server_args) = server(args)?;
@@ -203,7 +182,7 @@ pub fn batch(fakes: &Fakes, args: &[String]) -> Result<i32> {
         send(lifecycle("queued")?)?;
         send(lifecycle("started")?)?;
         send(json!({
-            "type": "system", "subtype": "init", "session_id": session, "uuid": uuid()?, "claude_code_version": super::node::VERSION,
+            "type": "system", "subtype": "init", "session_id": session, "uuid": uuid()?, "claude_code_version": super::native::VERSION,
             "model": model, "cwd": std::env::current_dir()?, "permissionMode": "auto",
             "tools": (["Skill", "Read", "Glob", "Grep"].into_iter().map(str::to_owned).chain(TOOLS.map(|tool| format!("mcp__{SERVER}__{tool}"))).collect::<Vec<_>>()),
             "mcp_servers": [{"name": SERVER, "status": "connected"}], "slash_commands": [], "output_style": "default", "skills": [], "plugins": [],

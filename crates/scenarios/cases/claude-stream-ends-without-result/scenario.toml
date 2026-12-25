@@ -1,4 +1,4 @@
-# spec: task-flow.host-state/claude-stream-ends-without-result
+# spec: task-flow/host-state/claude-stream-ends-without-result [unit]
 name = "a claude stream that ends in the middle of a turn gets the node a new host that resumes its session, with no card"
 max_virtual = "30m"
 

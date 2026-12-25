@@ -1,3 +1,4 @@
+// implements: branch-update
 //! The last look before a user push leaves: a push only ever announces a card the user can act
 //! on when it arrives.
 use crate::client_routes::{Client, Merge};
@@ -37,6 +38,7 @@ pub(crate) async fn check(
         let Some(pr) = state.pull_requests.get(pr_id).filter(|pr| pr.state == PrState::Open) else { continue };
         match client.merge_state(pr, head, SEND_ATTEMPTS, SEND_PAUSE).await {
             Merge::Clean => {}
+            Merge::Conflicts if client.conflicts_only_in_derived_files(&state, &pr.task_id, pr).await => {}
             Merge::Conflicts => {
                 crate::client_routes::hand_back_conflicts(
                     &*client.domain,
@@ -122,7 +124,7 @@ mod tests {
                 launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), });
             fixture.run(agent.clone(), "pr", Command::RegisterPr { task_id: "task".into(), pr_id: "pr".into(),
                 host: "github.com".into(), repository: "me/app".into(), number: 7, head: HEAD.into(), base: "main".into(),
-                allowed_methods: vec![MergeMethod::Squash], branch: None });
+                allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
             let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD.into() }];
             fixture.run(agent, "result", Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "task".into(),
                 interaction_id: "result".into(), body: "Ready".into(), is_final: true, nothing_to_review: false,

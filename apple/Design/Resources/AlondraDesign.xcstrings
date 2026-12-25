@@ -18,6 +18,7 @@
     "Start": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Inicio"}}}},
     "This diagram has an error on line %lld; showing its code": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "El diagrama tiene un error en la línea %lld; se muestra su código"}}}},
     "This kind of diagram isn't drawn here yet": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este tipo de diagrama aún no se dibuja aquí"}}}},
+    "Load from %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cargar desde %@"}}}},
     "Local image, not available here": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Imagen local, no disponible aquí"}}}},
     "Image": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Imagen"}}}},
     "Nodes at once: %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Nodos a la vez: %@"}}}},

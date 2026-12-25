@@ -135,8 +135,8 @@
           "meta": "Move the GitHub client behind a port",
           "need": "Revisa el resultado",
           "state": {
-            "text": "Listo para merge",
-            "tone": "success"
+            "text": "Checks en marcha",
+            "tone": "info"
           },
           "timestamps": [
             {
@@ -172,8 +172,8 @@
         {
           "badges": [
             {
-              "text": "Listo para merge",
-              "tone": "success"
+              "text": "Checks en marcha",
+              "tone": "info"
             }
           ],
           "depth": 0,
@@ -206,8 +206,8 @@
               "value": "La revisas tú; al aceptarla, Alondra hace el merge"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Modelo",
+              "value": "Claude · esfuerzo automático"
             }
           ],
           "type": "facts"
@@ -321,6 +321,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -351,17 +352,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 1
       }
     ],

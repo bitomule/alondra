@@ -1,3 +1,4 @@
+// implements: github-reads
 //! What Alondra reads from GitHub with `gh` about a pull request, an issue or a branch.
 use crate::cli::GhCli;
 pub use alondra_engine_ports::github::Gh;
@@ -126,7 +127,7 @@ impl Gh for GhCli {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    
 
     /// A `gh` that answers the search of authored PRs and the branch of PR 7, and fails otherwise.
     fn scripted_gh() -> (crate::test_support::Directory, GhCli) {

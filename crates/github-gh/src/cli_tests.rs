@@ -1,3 +1,4 @@
+// implements: github-reads
 use super::*;
 use alondra_domain_model::{PrChecks, PrMergeable, PrState};
 use alondra_engine_ports::github::{PrFacts, PrObserver};
@@ -88,7 +89,7 @@ async fn gh_output_is_parsed_from_a_fake_binary_and_failures_are_reported() {
     let read = gh.observe_many("github.com", "owner/repo", &[7, 8]).await.unwrap();
     let [(7, Ok(merged)), (8, Err(short))] = &read[..] else { panic!("{read:?}") };
     assert_eq!(*merged, PrFacts { head: HEAD.into(), base: "main".into(), base_head: None, state: PrState::Merged, merged_head: Some(HEAD.into()), allowed_methods: vec![],
-        mergeable: PrMergeable::Computing, checks: PrChecks::None, identity: None });
+        mergeable: PrMergeable::Computing, checks: PrChecks::None, checks_run: alondra_domain_model::ChecksRead::Unreported, identity: None });
     assert_eq!(short.to_string(), "gh reported no PR head");
     assert!(gh.observe("github.com", "owner/repo", 9).await.unwrap_err().to_string().contains("connection refused"));
     let calls = std::fs::read_to_string(fixture.join("calls")).unwrap();

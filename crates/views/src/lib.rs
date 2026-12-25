@@ -1,3 +1,4 @@
+// implements: view-protocol
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
@@ -13,11 +14,15 @@ mod details;
 mod task_node;
 mod home;
 pub mod mcp_servers;
+pub mod model_prices;
 mod merge_method;
 mod branch_update;
 pub mod metrics;
 mod misc;
+mod search;
+mod task_lists;
 mod pacing;
+mod permission_card;
 mod provider_unavailable;
 pub mod pr_status;
 mod schedules;
@@ -84,17 +89,9 @@ pub fn wire(registry: &alondra_engine_ports::Registry) {
 pub fn inbox_badge(index: &alondra_domain_model::ReadIndex) -> u32 {
     index.cards().iter().filter(|item| home::asks(item)).count() as u32
 }
-/// The counts the status header and the phone's Live Activity show, so they never differ: the index's, with a paused
-/// task the gate queues counted as queued, as the list says it.
+/// The counts the status header and the phone's Live Activity show, so they never differ: the index's.
 pub fn activity_counts(context: &RenderContext<'_>) -> alondra_domain_model::ActivityCounts {
-    let mut counts = context.index.activity();
-    let queued = context.domain.tasks.values()
-        .filter(|task| task_state::tally(task, context) == Some(alondra_domain_model::Tally::Queued)
-            && context.reading(&task.id).and_then(alondra_domain_model::TaskReading::tally) == Some(alondra_domain_model::Tally::Paused))
-        .count() as u32;
-    counts.paused -= queued;
-    counts.queued += queued;
-    counts
+    context.index.activity()
 }
 /// The cards of the Waiting for You queue, by the id a push names them with (`alondra.card`).
 pub fn waiting_cards(index: &alondra_domain_model::ReadIndex) -> Vec<String> {
@@ -138,7 +135,7 @@ fn build_from(key: &str, context: RenderContext<'_>) -> Result<View, BuildError>
         Family::Document => details::document(tail(), &context)?,
         Family::PullRequest => details::pull_request(tail(), &context)?,
         Family::Sidebar => sidebar::build(&context)?,
-        Family::Tasks => tasks::list(key, &context)?,
+        Family::Tasks => task_lists::list(key, &context)?,
         Family::Task => tasks::detail(tail(), &context)?,
         Family::Request => tasks::request(tail(), &context)?,
         Family::Orchestrator => misc::orchestrator(key, &context),
@@ -146,9 +143,10 @@ fn build_from(key: &str, context: RenderContext<'_>) -> Result<View, BuildError>
         Family::Schedule => schedules::editor(key, &context)?,
         Family::NewRequest => misc::new_request(key, &context)?,
         Family::IssuePicker => misc::issue_picker(key, &context)?,
-        Family::Search => misc::search(key, &context)?,
+        Family::Search => search::search(key, &context)?,
         Family::Machine => misc::machine(&context),
         Family::McpServers => mcp_servers::build(&context),
+        Family::ModelPrices => model_prices::build(&context),
         Family::Accounts => accounts::list(&context),
         Family::ModelProfile => model_controls::profile(tail(), &context)?,
         Family::TaskSelection => model_controls::task(tail(), &context)?,
@@ -207,7 +205,9 @@ pub fn push_content(
     let Some(card) = view.sections.iter().flat_map(|section| &section.items).find_map(|item| {
         if let Item::Card(card) = item { Some(card) } else { None }
     }) else { return Ok(PushContent { alert: None, actions: vec![], interruption_level, thread }) };
-    let mut alert = push_alert(card);
+    let subject = interaction.filter(|i| i.system_card.is_some() && card::reads_in_order(i, domain)
+        && matches!(card.kind, Some(alondra_domain_model::CardKind::Problem | alondra_domain_model::CardKind::Decide))).and(card.meta.as_deref());
+    let mut alert = push_alert(card, subject);
     if let (Some(alert), Some(group)) = (alert.as_mut(), interaction.and_then(|i| i.card.group.as_ref())) {
         let position = card::group_position(group, lang);
         alert.body = Some(match alert.body.take() {
@@ -233,10 +233,15 @@ pub fn push_content(
     Ok(PushContent { alert, actions: pushed, interruption_level, thread })
 }
 
-fn push_alert(card: &Card) -> Option<PushAlert> {
+/// `subject` is the task or request the card is about, which its title does not name.
+fn push_alert(card: &Card, subject: Option<&str>) -> Option<PushAlert> {
     let title = one_line(&card.title, PUSH_TITLE_CHARS)?;
     let body = card.why.as_deref().and_then(|why| one_line(why, PUSH_BODY_CHARS))
         .or_else(|| card.eyebrow.as_ref().and_then(|label| one_line(&label.text, PUSH_BODY_CHARS)));
+    let body = match subject.and_then(|subject| one_line(subject, PUSH_BODY_CHARS)) {
+        Some(subject) => one_line(&body.map_or_else(|| subject.clone(), |body| format!("{subject} — {body}")), PUSH_BODY_CHARS),
+        None => body,
+    };
     Some(PushAlert { title, body })
 }
 
@@ -271,4 +276,7 @@ fn push_text(input: &Input) -> (bool, Option<String>) {
 pub mod model_controls;
 pub mod specs;
 mod spec_delivery;
+mod spec_summary;
 mod spec_map;
+mod probata_map;
+mod spec_requests;

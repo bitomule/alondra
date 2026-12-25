@@ -1,6 +1,7 @@
 //! The daemon's engine: the domain runtime and its store, the nodes and their Agent SDK hosts and
 //! the transports, everything below the admission gate and the routes and views that `alondrad`
 //! serves. It asks the gate through the port of engine-ports (`gate`).
+// implements: model-catalog
 
 #[cfg(test)]
 #[path = "../../test_support.rs"]
@@ -57,6 +58,7 @@ use alondra_engine_mcp::{mcp_sign_in, mcp_waits};
 pub mod accounts;
 pub mod antigravity_accounts;
 pub mod allow_always;
+mod api_connectivity;
 pub mod api_failures;
 pub mod provider_access;
 pub use alondra_daemon_engine_model::claude_trust;
@@ -79,16 +81,17 @@ pub mod launch_plans;
 pub mod live;
 pub use alondra_engine_ports::local_actions;
 pub mod local_network_card;
+mod model_reads;
 pub mod machine;
 pub mod machine_hooks;
 pub mod node_close;
 pub mod node_exit;
 pub mod node_push;
 pub use alondra_daemon_engine_model::options;
+mod silent_blocks;
 pub mod plan_reviews;
 pub mod report_held_card;
 pub use alondra_daemon_engine_model::reply;
-pub mod sdk_handover;
 pub use alondra_daemon_engine_model::settings_file;
 pub mod start_failures;
 pub mod task_context;

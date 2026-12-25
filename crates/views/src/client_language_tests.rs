@@ -1,3 +1,4 @@
+// implements: disk-gate
 use super::*;
 use alondra_domain_model::{CardKind, CardSpec, CardType, InboxCard, NodePauseKind, Reader, SystemCard, SystemCardKind};
 
@@ -30,6 +31,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         K::SessionNeverStarts => (SystemCard::SessionNeverStarts { account: "Work".into() }, String::new()),
         K::WorktreeUnrecoverable => (SystemCard::WorktreeUnrecoverable, "Fatal: invalid reference: worktree-t-1".into()),
         K::NewSessionCancelled => (SystemCard::NewSessionCancelled, "could not prepare the handover".into()),
+        K::LaunchRefusedAnew => (SystemCard::LaunchRefusedAnew { cause: alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge }, "Alondra did not launch its host: its startup data exceeds 64 KiB".into()),
         K::TurnEnded => (SystemCard::TurnEnded, String::new()),
         K::SessionEnded => (SystemCard::SessionEnded, String::new()),
         K::HandoffDoubt => (SystemCard::HandoffDoubt, String::new()),
@@ -39,7 +41,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         K::EndedUnanswered => {
             let mut question = interaction.clone();
             question.id = "earlier".into();
-            question.card = CardSpec::new(CardKind::Decide, "Publicar la versión");
+            question.card = CardSpec::new(CardKind::Decide, "¿Qué base de datos usamos?");
             state.interactions.insert(question.id.clone(), question);
             (SystemCard::EndedUnanswered { question: "earlier".into() }, String::new())
         }
@@ -64,7 +66,10 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         }.to_body()),
         K::StuckProblem => (SystemCard::StuckProblem, alondra_domain_model::orchestrator_cards::StuckProblem { failures: 3, error: String::new() }.to_body()),
         K::RequestDone => (SystemCard::RequestDone, alondra_domain_model::request_outcome::DoneCard {
-            request_id: "r-1".into(), withdrawn: false, summary: Some("Publicada la versión 1.2, build 34, en TestFlight".into()), tasks: vec![],
+            request_id: "r-1".into(), withdrawn: false, summary: None, tasks: vec![alondra_domain_model::request_outcome::DoneTask {
+                id: "t-1".into(), title: "Publicar la versión".into(), cancelled: false, pr: Some(12), absorbed_into: None, pending: false, prs: vec![],
+                result: Some("La 1.2, build 34, ya está en TestFlight.".into()), headline: Some("Subida la versión 1.2 a TestFlight".into()),
+            }],
         }.to_body()),
         K::RequestTasks => (SystemCard::RequestTasks, alondra_domain_model::request_outcome::TasksCard {
             request_id: "r-1".into(), more: false, tasks: vec![alondra_domain_model::request_outcome::AnnouncedTask {
@@ -86,7 +91,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         InteractionPayload::Question { options: fixture_options(kind, &interaction.body), answer: None }
     };
     interaction.blocking = !matches!(&interaction.payload, InteractionPayload::Information { .. });
-    if matches!(kind, K::SessionNeverStarts | K::WorktreeUnrecoverable | K::NewSessionCancelled) {
+    if matches!(kind, K::SessionNeverStarts | K::WorktreeUnrecoverable | K::NewSessionCancelled | K::LaunchRefusedAnew) {
         interaction.card = CardSpec::new(CardKind::Problem, stored_title(kind)).why("Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”.")
             .content(alondra_domain_model::ContentKind::Diagnosis, &interaction.body);
     }
@@ -137,7 +142,7 @@ fn fixture_options(kind: SystemCardKind, body: &str) -> Vec<QuestionOption> {
                 description: Some("The task goes on in a new session on that account, with all its context".into()) },
             QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) },
         ],
-        WorktreeUnrecoverable | NewSessionCancelled => vec![QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) }],
+        WorktreeUnrecoverable | NewSessionCancelled | LaunchRefusedAnew => vec![QuestionOption { id: alondra_domain_model::CANCEL_TASK.into(), label: alondra_domain_model::CANCEL_TASK_LABEL.into(), description: Some("The task ends and its execution is closed".into()) }],
         ClaudeOutage | ClaudeUsage => vec![option(alondra_domain_model::TRY_NOW, alondra_domain_model::TRY_NOW_LABEL)],
         PostMergeProblem => vec![option(alondra_domain_model::POST_MERGE_CLOSE, "Close the node"), option(alondra_domain_model::POST_MERGE_LEAVE, "Leave it")],
         LaunchProblem => vec![option(alondra_domain_model::LAUNCH_RETRY_OPTION, "Try again"), option("seen", "Skip it")],
@@ -171,13 +176,14 @@ fn stored_title(kind: SystemCardKind) -> &'static str {
         SessionNeverStarts => "“Publicar la versión” stopped: Claude does not start even in a new session",
         WorktreeUnrecoverable => "“Publicar la versión” stopped: its work folder was deleted and could not be recreated",
         NewSessionCancelled => "“Publicar la versión” stopped: a new session could not be started",
+        LaunchRefusedAnew => "“Publicar la versión” stopped: its host does not start even in a new session",
         TurnEnded => "“Publicar la versión” stopped without delivering or asking: tell it how to go on",
         SessionEnded => "“Publicar la versión” was interrupted when its session closed: tell it how to go on",
         HandoffDoubt => "“Publicar la versión” closed before confirming it read your message: send it again?",
         DecisionCancelled => "“Publicar la versión” stopped waiting for your decision: tell it how to go on",
         Dropped => "Claude didn't get to read your message",
         Unheard => "“Publicar la versión” stopped without a word",
-        EndedUnanswered => "No longer waits for your answer: Publicar la versión",
+        EndedUnanswered => "You no longer need to answer",
         StartProblem => "Relaunch “Publicar la versión” or cancel it",
         PostMergeProblem => "Decide whether to close the session",
         CloseProblem => "Alondra can't close the session of “Publicar la versión”",
@@ -187,8 +193,8 @@ fn stored_title(kind: SystemCardKind) -> &'static str {
         LaunchProblem => "Scheduled task \"Publicar la versión\" could not start",
         BatchProblem => "Alondra stopped halfway through handling your requests",
         StuckProblem => "Alondra cannot finish processing your requests",
-        RequestDone => "Done",
-        RequestTasks => "I created the task “Publicar la versión”",
+        RequestDone => "Subida la versión 1.2 a TestFlight",
+        RequestTasks => "I created the task for your request",
         Inbox => "“Publicar la versión” was not turned into tasks",
         SpecChange => "Accept the decision “keep”?",
         Stalled | RefusedCards | Unknown => unreachable!("internal cards have no client fixture"),
@@ -240,11 +246,11 @@ fn every_client_visible_system_card_is_worded_in_the_viewers_language() {
             let english = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-1", "");
             let spanish = render(&state, &LiveSnapshot::default(), client, Lang::Es, "card:i-1", "");
             let (english, spanish) = (card_of(&english), card_of(&spanish));
-            if english.title == spanish.title {
+            if english.title == spanish.title && kind != SystemCardKind::RequestDone {
                 failures.push(format!("{kind:?} {client:?}: title stays English: {}", spanish.title));
             }
             if english.why.as_deref().is_some_and(|why| !why.is_empty()) && english.why == spanish.why
-                && !matches!(kind, SystemCardKind::RequestDone | SystemCardKind::LaunchProblem)
+                && !matches!(kind, SystemCardKind::LaunchProblem)
             {
                 failures.push(format!("{kind:?} {client:?}: explanation stays English: {:?}", spanish.why));
             }
@@ -261,8 +267,8 @@ fn every_client_visible_system_card_is_worded_in_the_viewers_language() {
                 }
             }
             match kind {
-                SystemCardKind::RequestDone => assert_eq!(spanish.title, "Hecho", "{client:?}"),
-                SystemCardKind::RequestTasks => assert!(spanish.title.starts_with("He creado la tarea"), "{client:?}: {spanish:?}"),
+                SystemCardKind::RequestDone => assert_eq!(spanish.why.as_deref(), Some("Los cambios ya están fusionados: PR #12."), "{client:?}"),
+                SystemCardKind::RequestTasks => assert_eq!(spanish.title, "He creado la tarea de tu petición", "{client:?}"),
                 SystemCardKind::ClaudeUsage => assert!(spanish.title.contains("límite"), "{client:?}: {spanish:?}"),
                 _ => {}
             }

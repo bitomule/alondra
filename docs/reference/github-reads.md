@@ -24,7 +24,7 @@ holds every call, because GitHub shares those limits between REST and GraphQL. T
 pull request a delivery makes carries GitHub's headers like the PR watcher's, so a delivery held
 by the limit is refused with the time GitHub reads again, never as a pull request GitHub did not
 report. While the GraphQL calls are held, the delivery confirms the pull request over REST, which
-has a budget of its own, and is refused only when that read fails too. A limit with no time waits
+has a budget of its own, and is refused only when that read fails too. A merge the user accepted does the same: while GraphQL is held, the merger reads the pull request over REST and, when REST says it is clean and not a draft, merges it over REST with the head the user accepted, instead of waiting for GraphQL to come back; a pull request REST does not report as clean waits. A limit with no time waits
 one minute, two if it repeats, then four, eight and at most sixteen, as GitHub's documentation
 asks; a call that works in between does not start it again, only a whole wait without a refusal does.
 The daemon never asks GitHub's rate limit endpoint: it can report another counter than the one
@@ -55,4 +55,5 @@ hour the daemon log has one line with the calls it made, by origin, and per pull
 
 While the calls are held, the home header of the terminal says «GitHub limita las lecturas hasta
 las 16:20» («GitHub limits reads until 16:20»), and the line goes away at that time. It is not a
-card and sends no notification. The iPhone and Mac apps get the same line in a later change.
+card and sends no notification. The iPhone and Mac apps show the same line the daemon wrote, under
+their header, unless a more serious notice (the usage limit, or no Claude session) is already there.

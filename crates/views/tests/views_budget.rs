@@ -6,7 +6,7 @@
 //! every edit below it, so the domain it measures and every JSON live in `budget_fixture`.
 use alondra_domain_model::{
     Actor, CardKind, CardSpec, Command, CommandEnvelope, DeliveryTarget, DomainState, InteractionId, PROTOCOL_VERSION,
-    ReadSnapshot, Recipient, Scope,
+    ReadSnapshot, Recipient, Request, Scope, TaskState,
 };
 use alondra_domain_rules::Apply as _;
 use alondra_views::{Client, Family, Lang, RenderContext, Transport, build};
@@ -61,6 +61,8 @@ fn keys() -> Vec<(String, Client)> {
         ("machine".to_owned(), Client::Mac),
         ("mcp_servers".to_owned(), Client::Ios),
         ("mcp_servers".to_owned(), Client::Tui),
+        ("model_prices".to_owned(), Client::Ios),
+        ("model_prices".to_owned(), Client::Tui),
         ("accounts".to_owned(), Client::Tui),
         ("metrics?period=90d&compare=previous".to_owned(), Client::Ios),
         ("metrics?period=all&compare=release:0.3.29&project=alondra".to_owned(), Client::Mac),
@@ -69,6 +71,7 @@ fn keys() -> Vec<(String, Client)> {
     .collect()
 }
 
+// spec: view-protocol/view-budget/every-view-fits [speed]
 #[test]
 fn every_family_of_views_is_measured() {
     let measured: HashSet<Family> = keys().iter().map(|(key, _)| Family::of(key).expect("a key a view answers")).collect();
@@ -76,6 +79,7 @@ fn every_family_of_views_is_measured() {
     assert!(missing.is_empty(), "views::build renders families the budget does not measure: {missing:?}");
 }
 
+// spec: view-protocol/view-budget/every-view-fits [speed]
 #[test]
 fn every_view_renders_a_real_size_domain_cold_within_the_budget() {
     let mut state = real_size();
@@ -151,6 +155,7 @@ fn actions(state: &mut DomainState) -> Vec<(&'static str, Actor, Command)> {
     ]
 }
 
+// spec: view-protocol/view-budget/every-view-fits [speed]
 #[test]
 fn every_action_of_the_user_fits_its_budget_on_a_live_size_domain() {
     let mut state = sized(LIVE_SCALE);
@@ -299,4 +304,59 @@ fn the_terminal_offers_a_crash_report_only_on_a_task_whose_session_ended_on_its_
     for shape in [Shape::WaitingMcp, Shape::Running, Shape::Done] {
         assert_eq!(crash_report_failure(unit(shape), shape, Client::Tui), None, "{shape:?}");
     }
+}
+
+/// The largest view a client takes over the relay.
+const VIEW_BYTES: usize = 761_856;
+
+/// `requests` delivered requests of `each` tasks, every title 200 characters long.
+fn delivered_work(requests: usize, each: usize) -> DomainState {
+    let seed = unit(Shape::Done);
+    let task = seed.tasks.values().find(|task| task.state == TaskState::Done).expect("a delivered task").clone();
+    let mut state = DomainState::new("budget-epoch");
+    for request in 0..requests {
+        let id = format!("r-budget-{request:04}");
+        let mut asked = Request::new(id.as_str().into(), format!("Synthetic request {request}"));
+        asked.title = Some(format!("{:x<200}", format!("Synthetic request {request} ")));
+        asked.closed = true;
+        state.requests.insert(asked.id.clone(), asked);
+        for index in 0..each {
+            let mut task = task.clone();
+            task.id = format!("t-budget-{request:04}-{index:02}").into();
+            task.request_id = id.as_str().into();
+            task.title = format!("{:x<200}", format!("tarea {request} {index} "));
+            task.dependencies.clear();
+            task.agent_id = None;
+            task.final_presentation = None;
+            state.tasks.insert(task.id.clone(), task);
+        }
+    }
+    state
+}
+
+fn assert_within_view_bytes(state: DomainState, key: &str, clients: &[Client]) {
+    let committed = ReadSnapshot::build(Arc::new(state));
+    let (state, index) = (committed.state(), committed.index());
+    let live = live(state);
+    for client in clients {
+        let view = build(key, RenderContext {
+            domain: state, index, live: &live, client: *client, lang: Lang::Es, transport: Transport::Relay,
+            cursor: "budget", rendered_at: "",
+        }).expect("the view renders");
+        let size = serialized(&view).len();
+        println!("{key} ({client:?}): {size} bytes");
+        assert!(size <= VIEW_BYTES, "{key} ({client:?}) is {size} bytes");
+    }
+}
+
+// spec: task-lists/finished-sections/page-within-budget [speed]
+#[test]
+fn the_heaviest_page_of_delivered_fits_the_view_budget() {
+    assert_within_view_bytes(delivered_work(20, 15), "tasks?section=finished&after=0", &[Client::Tui, Client::Ios, Client::Mac]);
+}
+
+// spec: task-lists/search/search-within-budget [speed]
+#[test]
+fn the_largest_search_fits_the_view_budget() {
+    assert_within_view_bytes(delivered_work(2200, 1), "search?q=tarea", &[Client::Tui, Client::Mac]);
 }

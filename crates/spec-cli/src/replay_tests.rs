@@ -125,7 +125,7 @@ fn replayed(json: bool) -> (i32, String) {
     run(&root, vec![], SpecCmd::Replay { range: Some("c0..c2".to_owned()), merge: None }, json, &three_commits())
 }
 
-// spec: spec-cli.replay/replay-counts-each-commit
+// spec: spec-cli/replay/replay-counts-each-commit [unit]
 #[test]
 fn a_replay_counts_direct_and_collateral_re_opens_of_each_commit() {
     let (code, out) = replayed(false);
@@ -136,7 +136,7 @@ fn a_replay_counts_direct_and_collateral_re_opens_of_each_commit() {
     assert!(out.contains("Re-opened: 7 (direct 3, collateral 4)"), "{out}");
 }
 
-// spec: spec-cli.replay/replay-counts-each-commit
+// spec: spec-cli/replay/replay-counts-each-commit [unit]
 #[test]
 fn a_replay_as_json_lists_each_re_open_with_what_changed() {
     let (_, out) = replayed(true);
@@ -153,7 +153,7 @@ fn a_replay_as_json_lists_each_re_open_with_what_changed() {
     assert_eq!(suite["changes"][0]["through"], "billing");
 }
 
-// spec: spec-cli.replay/replay-a-merge
+// spec: spec-cli/replay/replay-a-merge [unit]
 #[test]
 fn a_replayed_merge_lists_what_neither_side_covers() {
     let base = base();
@@ -193,7 +193,7 @@ fn checkout(recorded: &Memory, now: &Memory) -> (Directory, Vec<String>) {
     (root, files.keys().cloned().collect())
 }
 
-// spec: spec-cli.replay/why-names-the-change
+// spec: spec-cli/replay/why-names-the-change [unit]
 #[test]
 fn validate_why_names_the_file_that_made_a_suite_stale() {
     let recorded = base();
@@ -201,13 +201,13 @@ fn validate_why_names_the_file_that_made_a_suite_stale() {
     let (root, paths) = checkout(&recorded, &now);
     let history = Kept { revisions: [("HEAD".to_owned(), now.clone()), ("c7".to_owned(), recorded)].into(), changed: vec!["c7".to_owned()], ..Kept::default() };
 
-    let (code, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true }, false, &history);
+    let (code, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true, base: None }, false, &history);
 
     assert_eq!(code, PENDING);
     assert!(out.contains("stale      suite      billing/unit\n    why, since c7:\n      changed owned crates/billing/src/lib.rs (through billing)\n"), "{out}");
 }
 
-// spec: spec-cli.replay/why-names-the-change
+// spec: spec-cli/replay/why-names-the-change [unit]
 #[test]
 fn validate_why_as_json_adds_the_changes_to_the_report() {
     let recorded = base();
@@ -215,7 +215,7 @@ fn validate_why_as_json_adds_the_changes_to_the_report() {
     let (root, paths) = checkout(&recorded, &now);
     let history = Kept { revisions: [("HEAD".to_owned(), now.clone()), ("c7".to_owned(), recorded)].into(), changed: vec!["c7".to_owned()], ..Kept::default() };
 
-    let (_, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true }, true, &history);
+    let (_, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true, base: None }, true, &history);
 
     let report: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(report["status"], "pending");
@@ -225,7 +225,7 @@ fn validate_why_as_json_adds_the_changes_to_the_report() {
     assert_eq!(why["changes"][0]["name"], LIB);
 }
 
-// spec: spec-cli.replay/why-without-a-recorded-state
+// spec: spec-cli/replay/why-without-a-recorded-state [unit]
 #[test]
 fn validate_why_says_so_when_no_commit_holds_the_recorded_fingerprint() {
     let recorded = base();
@@ -233,7 +233,7 @@ fn validate_why_says_so_when_no_commit_holds_the_recorded_fingerprint() {
     let (root, paths) = checkout(&recorded, &now);
     let history = Kept { revisions: [("HEAD".to_owned(), now)].into(), ..Kept::default() };
 
-    let (_, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true }, false, &history);
+    let (_, out) = run(&root, paths, SpecCmd::Validate { junit: None, why: true, base: None }, false, &history);
 
     assert!(out.contains("stale      suite      billing/unit\n    why: no commit searched holds a fingerprint the ledger recorded\n"), "{out}");
 }

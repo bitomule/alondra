@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Relational authority for domain v2. The legacy event store remains technical
 //! evidence only; these rows are never reconstructed by legacy event replay.
 pub use alondra_engine_ports::journal::{generation_provider, schedule_command, Attached, AutoLaunch, AutoLaunchReason, AutoLaunchState, BatchOwner, Commit, DeliveryClaim, DeliveryEvidence, DeliveryEvidenceItem, HistoryStep, PostMergeCheck, QueuedLaunch, RequestLaunch, StoreError, TaskClosing, TransportIdentity, UserPushHistory};
@@ -25,6 +26,8 @@ pub use owner::{OwnerTransaction, Preparer, StagedOutcome};
 pub use owner::{Refuse, carried_refusal, refuse_next};
 pub mod model_metrics;
 mod codex_metrics;
+pub mod estimates;
+mod antigravity_metrics;
 pub mod metrics_fold;
 mod sdd_record;
 mod metrics;
@@ -32,9 +35,6 @@ mod lifecycle_migration;
 mod account_move;
 pub mod provider_transition;
 pub use account_move::{AccountMove, Plan as AccountMovePlan, Step as AccountMoveStep};
-mod handover;
-pub use handover::{Handover, Process as HandoverProcess, Step as HandoverStep, copy_path as handover_copy_path};
-pub use handover::Plan as HandoverPlan;
 mod repository;
 mod typed_cards;
 pub mod database_check;
@@ -51,6 +51,7 @@ pub mod batch_effects;
 mod batch_recovery;
 pub mod retention;
 pub mod history_summary;
+pub(crate) mod worktree_moves;
 
 use alondra_domain_model::*;
 use anyhow::{Context, Result, ensure};
@@ -76,6 +77,9 @@ const TASK_ACCOUNTS: &str = "CREATE TABLE IF NOT EXISTS task_accounts(task_id TE
 /// What GitHub last said of merging each PR, for the head it names; created on every open like task_models.
 const BRANCH_REFRESHES: &str = "CREATE TABLE IF NOT EXISTS branch_refreshes(pr_id TEXT PRIMARY KEY, from_head TEXT NOT NULL CHECK(length(from_head)>0), to_head TEXT NOT NULL CHECK(length(to_head)>0), state TEXT NOT NULL CHECK(state IN ('planned','pushed','settled','dropped')));";
 const MERGE_VERDICTS: &str = "CREATE TABLE IF NOT EXISTS merge_verdicts(pr_id TEXT PRIMARY KEY, head TEXT NOT NULL CHECK(length(head)>0), verdict TEXT NOT NULL CHECK(json_valid(verdict)));";
+/// The checks of each PR as last read for the head they name, and whether its node was told that they
+/// finished; created on every open like task_models.
+const PR_CHECKS: &str = "CREATE TABLE IF NOT EXISTS pr_checks(pr_id TEXT PRIMARY KEY, head TEXT NOT NULL CHECK(length(head)>0), checks TEXT NOT NULL CHECK(json_valid(checks)));";
 const TASK_USER_INPUTS: &str = "CREATE TABLE IF NOT EXISTS task_user_inputs(task_id TEXT PRIMARY KEY REFERENCES tasks(id), inputs TEXT NOT NULL CHECK(json_valid(inputs)));";
 /// The project each Task belongs to, set when it was created; created on every open like task_models.
 /// The task each task carries on, in the same request.
@@ -106,8 +110,7 @@ UPDATE agents SET phase=CASE WHEN connected=1 THEN '{\"kind\":\"working\"}' \
  ELSE '{\"kind\":\"closed\"}' END;\
 ALTER TABLE agents DROP COLUMN connected;";
 /// The turns of a node a Claude API error ended in a row, the first and the last, and the card that
-/// asks the user once Alondra stops sending it back by itself. Kept outside the domain state,
-/// like stop_blocks.
+/// asks the user once Alondra stops sending it back by itself. Kept outside the domain state.
 const API_FAILURES: &str = "CREATE TABLE IF NOT EXISTS api_failures(agent_id TEXT PRIMARY KEY, failures INTEGER NOT NULL CHECK(failures BETWEEN 0 AND 255), first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, card TEXT);";
 /// The rules «allow always» added to a repo's local settings on this Mac, one per settings file
 /// and rule, and whether the file still has them. Kept outside the domain state: the file is the
@@ -129,7 +132,10 @@ const NODE_LAST_WORDS: &str = "CREATE TABLE IF NOT EXISTS node_last_words(agent_
 /// last is taken to be on its way to them, and two idle listings later their last words reach
 /// the user in a card.
 const STOPPED_NODES: &str = "UPDATE agents SET phase='{\"kind\":\"resuming\"}' WHERE json_extract(phase,'$.kind')='stopped';";
-const STOP_BLOCKS: &str = "CREATE TABLE IF NOT EXISTS stop_blocks(task_id TEXT PRIMARY KEY, blocks INTEGER NOT NULL CHECK(blocks>=0), marker INTEGER NOT NULL);";
+/// The turn ends Alondra held back for the sessions of the Claude Code mod; nothing writes it since.
+const STOP_BLOCKS: &str = "DROP TABLE IF EXISTS stop_blocks;";
+/// The moves of `claude --bg` nodes to the Agent SDK an earlier release journaled; no node runs there any more.
+const SDK_HANDOVER_STEPS: &str = "DROP TABLE IF EXISTS sdk_handover_steps;";
 /// What became of a task's node, kept beside the task; created on every open like task_models.
 const TASK_WRAP_UPS: &str = "CREATE TABLE IF NOT EXISTS task_wrap_ups(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
@@ -147,6 +153,13 @@ const TASK_RELATIONS: &str = "CREATE TABLE IF NOT EXISTS task_relations(\
  review_rounds INTEGER NOT NULL CHECK(review_rounds BETWEEN 0 AND 255),\
  later_prs TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(later_prs)),\
  opened_prs TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(opened_prs)));";
+/// Versions up to 0.3.109 kept the waits a node declared apart from the dependencies of its task.
+const DECLARED_WAITS_ARE_DEPENDENCIES: &str = "INSERT OR IGNORE INTO task_dependencies(task_id,depends_on_id) \
+ SELECT w.task_id,target.value FROM task_waits w, json_each(w.targets) target \
+ JOIN tasks t ON t.id=w.task_id JOIN tasks d ON d.id=target.value \
+ WHERE t.state NOT IN('done','cancelled') AND t.id<>d.id \
+ AND NOT EXISTS(SELECT 1 FROM json_each(w.ended) e WHERE e.key=target.value); \
+ UPDATE task_waits SET targets='[]' WHERE targets<>'[]';";
 const TASK_WAITS: &str = "CREATE TABLE IF NOT EXISTS task_waits(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
  targets TEXT NOT NULL CHECK(json_valid(targets)),\
@@ -155,6 +168,10 @@ const TASK_WAITS: &str = "CREATE TABLE IF NOT EXISTS task_waits(\
 const TASK_COMMAND_RUNS: &str = "CREATE TABLE IF NOT EXISTS task_command_runs(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
  runs TEXT NOT NULL CHECK(json_valid(runs)));";
+/// The wait of each task whose delivery GitHub's rate limit held back.
+const TASK_GITHUB_WAITS: &str = "CREATE TABLE IF NOT EXISTS task_github_waits(\
+ task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
+ wait TEXT NOT NULL CHECK(json_valid(wait)));";
 /// The Requests sent as maintenance messages, kept beside them; created on every open like
 /// task_relations.
 const ORCHESTRATOR_SESSION: &str = "CREATE TABLE IF NOT EXISTS orchestrator_session(\
@@ -213,6 +230,16 @@ const TASK_PRIORITIES: &str = "CREATE TABLE IF NOT EXISTS task_priorities(\
 const TASK_QUEUE_PAUSES: &str = "CREATE TABLE IF NOT EXISTS task_queue_pauses(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
  since INTEGER NOT NULL);";
+/// The host of a task and the turn it waits for in the gate, kept beside the task;
+/// created on every open like task_relations.
+const TASK_SLOTS: &str = "CREATE TABLE IF NOT EXISTS task_slots(\
+ task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
+ slot TEXT NOT NULL);";
+/// The hosts of a task that failed since one of them last gave a result; created on every open like
+/// task_relations.
+const TASK_HOST_FAILURES: &str = "CREATE TABLE IF NOT EXISTS task_host_failures(\
+ task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
+ failures TEXT NOT NULL);";
 /// How many times a task's node stopped since the task last moved on, and how the task closed
 /// when it kept stopping; created on every open like task_relations.
 const TASK_STALLS: &str = "CREATE TABLE IF NOT EXISTS task_stalls(\
@@ -338,7 +365,7 @@ const TASK_WORKTREE_RECORDS: &str = "CREATE TABLE IF NOT EXISTS task_worktree_re
  origin TEXT NOT NULL CHECK(origin IN('task','inherited','subagent','entered')),\
  branch TEXT,\
  discard INTEGER NOT NULL CHECK(discard IN(0,1)),\
- end TEXT CHECK(end IS NULL OR end IN('removed','kept_by_user','users_own','handed_over','released_while_idle')),\
+ end TEXT CHECK(end IS NULL OR end IN('removed','kept_by_user','users_own','handed_over','released_while_idle','left_locked')),\
  PRIMARY KEY(task_id,path));";
 /// What the user allowed for the rest of each open task, by the permission card it was allowed on.
 const TASK_GRANTS: &str = "CREATE TABLE IF NOT EXISTS task_permission_grants(\
@@ -718,6 +745,7 @@ impl DomainStore {
         tx.execute_batch(TASK_CREATIONS)?;
         tx.execute_batch(TASK_USER_INPUTS)?;
         tx.execute_batch(MERGE_VERDICTS)?;
+        tx.execute_batch(PR_CHECKS)?;
         tx.execute_batch(BRANCH_REFRESHES)?;
         tx.execute_batch(NODE_LAST_WORDS)?;
         tx.execute_batch(STOPPED_NODES)?;
@@ -727,10 +755,12 @@ impl DomainStore {
         model_metrics::add_routing_columns(&tx)?;
         model_metrics::add_validation_columns(&tx)?;
         model_metrics::add_turn_columns(&tx)?;
+        estimates::add_estimate_columns(&tx)?;
         repository::add_snooze_columns(&tx)?;
         repository::add_merge_override_column(&tx)?;
         repository::add_shortened_column(&tx)?;
         repository::add_running_reason_columns(&tx)?;
+        repository::add_slot_column(&tx)?;
         typed_cards::upgrade(&tx)?;
         tx.execute_batch(STOP_BLOCKS)?;
         tx.execute_batch(API_FAILURES)?;
@@ -738,7 +768,9 @@ impl DomainStore {
         tx.execute_batch(TASK_WRAP_UPS)?;
         tx.execute_batch(TASK_RELATIONS)?;
         tx.execute_batch(TASK_WAITS)?;
+        tx.execute_batch(DECLARED_WAITS_ARE_DEPENDENCIES)?;
         tx.execute_batch(TASK_COMMAND_RUNS)?;
+        tx.execute_batch(TASK_GITHUB_WAITS)?;
         repository::add_task_pr_columns(&tx)?;
         repository::allow_several_prs_per_task(&tx)?;
         tx.execute_batch(MAINTENANCE_REQUESTS)?;
@@ -763,6 +795,8 @@ impl DomainStore {
         tx.execute_batch(TASK_MERGED_ENDS)?;
         tx.execute_batch(TASK_PRIORITIES)?;
         tx.execute_batch(TASK_QUEUE_PAUSES)?;
+        tx.execute_batch(TASK_SLOTS)?;
+        tx.execute_batch(TASK_HOST_FAILURES)?;
         tx.execute_batch(TASK_STALLS)?;
         tx.execute_batch(TASK_OPEN_PRS)?;
         tx.execute_batch(TASK_RELEASED_NODES)?;
@@ -792,11 +826,12 @@ impl DomainStore {
         tx.execute_batch(INHERITED_WORKTREES)?;
         tx.execute_batch(TASK_WORKTREES)?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS worktree_storage(path TEXT PRIMARY KEY, storage TEXT NOT NULL CHECK(json_valid(storage)));")?;
+        tx.execute_batch(worktree_moves::SCHEMA)?;
         tx.execute_batch(TASK_WORKTREE_RECORDS)?;
         tx.execute_batch(discarded_observations::SCHEMA)?;
         repository::allow_every_worktree_end(&tx, TASK_WORKTREE_RECORDS)?;
         tx.execute_batch(TASK_GRANTS)?;
-        tx.execute_batch(handover::SDK_HANDOVER_STEPS)?;
+        tx.execute_batch(SDK_HANDOVER_STEPS)?;
         tx.execute_batch(account_move::ACCOUNT_MOVE_STEPS)?;
         tx.execute_batch(provider_transition::SCHEMA)?;
         refresh_schema_object(&tx, "view", "events", EVENTS_VIEW)?;
@@ -1249,15 +1284,6 @@ impl DomainStore {
     }
     pub fn set_allowed_rule_state(&self, id: i64, state: alondra_daemon_engine_model::RuleState) -> Result<()> {
         self.conn.execute("UPDATE allowed_rules SET state=?2 WHERE id=?1", params![id, state.as_str()])?;
-        Ok(())
-    }
-    pub fn stop_blocks(&self, task_id: &TaskId) -> Result<Option<(u32, i64)>> {
-        Ok(self.conn.query_row("SELECT blocks,marker FROM stop_blocks WHERE task_id=?1", [&task_id.0],
-            |row| Ok((row.get(0)?, row.get(1)?))).optional()?)
-    }
-    pub fn set_stop_blocks(&self, task_id: &TaskId, blocks: u32, marker: i64) -> Result<()> {
-        self.conn.execute("INSERT INTO stop_blocks(task_id,blocks,marker) VALUES(?1,?2,?3) ON CONFLICT(task_id) DO UPDATE SET blocks=excluded.blocks,marker=excluded.marker",
-            params![task_id.0, blocks, marker])?;
         Ok(())
     }
     /// Gives each task saved before tasks kept their project the one it can still be told from:
@@ -2036,6 +2062,8 @@ mod write_cost_tests;
 mod pr_identity_tests;
 #[cfg(test)]
 mod branch_refresh_tests;
+#[cfg(test)]
+mod host_failures_tests;
 #[cfg(test)]
 mod provider_transition_tests;
 pub mod retention_fixtures;

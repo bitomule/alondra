@@ -1,10 +1,10 @@
+// implements: rollback/previous-version/explicit-version
 //! The command line: what `alondra` parses, and the commands this adapter runs.
-use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, handover, help, metrics, metrics_specs, ops, provider_accounts, report_wait, rollback, state, update};
+use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, help, metrics, metrics_specs, ops, provider_accounts, report_wait, rollback, state, update};
 use std::time::Duration;
 
 use anyhow::Result;
 use clap::{FromArgMatches, Parser, Subcommand};
-use serde_json::json;
 
 use crate::client::Client;
 
@@ -213,24 +213,17 @@ pub enum Cmd {
         #[command(subcommand)]
         command: FilesCmd,
     },
-    #[command(about = tr!("What moving to the Agent SDK does with each task in progress", "Qué hace el paso al Agent SDK con cada tarea en curso"),
-        long_about = tr!("List each task in progress and whether its node moves to the Agent SDK now, waits until it stops (and why) or stays as it is. Only a dry run: the daemon moves each node by itself.", "Lista cada tarea en curso y si su nodo pasa al Agent SDK ahora, espera a detenerse (y por qué) o se queda como está. Solo es un ensayo: el daemon pasa cada nodo por sí mismo."),
-        after_help = examples(&["alondra handover --dry-run"]))]
-    Handover {
-        #[arg(long, required = true, help = tr!("Only show what would happen; required, since the daemon moves each node by itself", "Solo enseña lo que pasaría; obligatorio, porque el daemon pasa cada nodo por sí mismo"))]
-        dry_run: bool,
-    },
     #[command(about = tr!("What ended tasks cost and how they went, by model and project, against another period", "Cuánto costaron las tareas terminadas y cómo fueron, por modelo y proyecto, frente a otro periodo"),
         long_about = tr!("The report the Metrics screen shows: tasks done with no rework, change rounds and your interventions; cost in total, per task, per merged PR, per changed line and per session; tokens and steps; and where each task's time went. Costs are the provider's estimate, not your bill.", "El informe que muestra la pantalla Métricas: tareas sin retrabajo, rondas de cambios e intervenciones tuyas; coste total, por tarea, por PR fusionado, por línea cambiada y por sesión; tokens y pasos; y en qué se fue el tiempo de cada tarea. Los costes son la estimación del proveedor, no la factura."),
-        after_help = examples(&["alondra metrics", "alondra metrics --period 30d --project alondra", "alondra metrics --compare release:0.3.5", "alondra metrics --compare 2026-10-19 --json"]))]
+        after_help = examples(&["alondra metrics", "alondra metrics --period 30d --project alondra", "alondra metrics --compare release:0.3.5", "alondra metrics --period 30d --model claude-opus-5-6 --compare model:claude-opus-5-5", "alondra metrics --compare 2026-10-19 --json"]))]
     Metrics {
         #[arg(long, default_value = "7d", help = tr!("7d, 30d, 90d or all", "7d, 30d, 90d o all"))]
         period: String,
-        #[arg(long, default_value = "previous", help = tr!("previous, none, release:<version> or a day (YYYY-MM-DD): from then until now, against as long before", "previous, none, release:<versión> o un día (AAAA-MM-DD): desde entonces hasta ahora, frente al mismo tiempo antes"))]
+        #[arg(long, default_value = "previous", help = tr!("previous, none, release:<version> or a day (YYYY-MM-DD): from then until now, against as long before; or model:<model>: another version over the same period", "previous, none, release:<versión> o un día (AAAA-MM-DD): desde entonces hasta ahora, frente al mismo tiempo antes; o model:<modelo>: otra versión en el mismo periodo"))]
         compare: String,
         #[arg(long, help = tr!("Only this project's tasks", "Solo las tareas de este proyecto"))]
         project: Option<String>,
-        #[arg(long, help = tr!("Only the tasks this model ended", "Solo las tareas que terminó este modelo"))]
+        #[arg(long, help = tr!("Only the tasks of this version (claude-opus-5-6 or \"Opus 5.6\") or family (opus)", "Solo las tareas de esta versión (claude-opus-5-6 u \"Opus 5.6\") o familia (opus)"))]
         model: Option<String>,
         #[command(subcommand)]
         command: Option<MetricsCmd>,
@@ -256,8 +249,7 @@ pub enum Cmd {
     /// Orchestrator MCP server, started by its separate plugin.
     #[command(hide = true)]
     McpOrchestrator,
-    /// A PreToolUse hook that refuses the tools a node may never use. No release calls it: the hosts
-    /// refuse those calls themselves. Only the sandbox's fake `--bg` node still runs it.
+    /// The node plugin's `WorktreeCreate` and `WorktreeRemove` hooks.
     #[command(hide = true)]
     Hook,
     /// Prints the raw bytes and the parsed key of every key pressed, to debug terminal input
@@ -496,7 +488,7 @@ pub fn main(run: impl FnOnce(Option<Cmd>, bool, bool) -> Result<()>) -> Result<(
     }
     let warns = warns_when_older(cli.command.as_ref(), cli.json);
     let talks_to_daemon = matches!(&cli.command, Some(Cmd::Status | Cmd::Answer { .. } | Cmd::Send { .. }
-        | Cmd::Cancel { .. } | Cmd::Move { .. } | Cmd::Device { .. } | Cmd::Orchestrator { .. } | Cmd::Handover { .. } | Cmd::Files { .. }));
+        | Cmd::Cancel { .. } | Cmd::Move { .. } | Cmd::Device { .. } | Cmd::Orchestrator { .. } | Cmd::Files { .. }));
     let result = run(cli.command, cli.json, cli.no_input);
     if warns && let Some(warning) = crate::version::older_warning() {
         eprintln!("{warning}");
@@ -525,7 +517,7 @@ fn warns_when_older(command: Option<&Cmd>, json: bool) -> bool {
 /// The commands that print a document with `--json`; any other one refuses the flag.
 pub(crate) fn takes_json(command: Option<&Cmd>) -> bool {
     matches!(command, Some(
-        Cmd::Status | Cmd::Observe { .. } | Cmd::Doctor { .. } | Cmd::Metrics { .. } | Cmd::Cleanup { .. } | Cmd::Handover { .. } | Cmd::Files { .. }
+        Cmd::Status | Cmd::Observe { .. } | Cmd::Doctor { .. } | Cmd::Metrics { .. } | Cmd::Cleanup { .. } | Cmd::Files { .. }
         | Cmd::Spec { command: alondra_spec_cli::SpecCmd::Validate { .. } }
         | Cmd::Spec { command: alondra_spec_cli::SpecCmd::Replay { .. } }
         | Cmd::Spec { command: alondra_spec_cli::SpecCmd::Lint { .. } }
@@ -616,7 +608,6 @@ pub fn run(command: Cmd, json: bool, no_input: bool) -> Result<()> {
             RelayCmd::Off => commands::relay_off(no_input),
         },
         Cmd::Cleanup { dry_run } => cleanup::run(dry_run, json),
-        Cmd::Handover { .. } => handover::run(json),
         Cmd::Files { command: FilesCmd::Sweep } => files::sweep(json),
         Cmd::Spec { command } => alondra_spec_cli::run(command, json),
         Cmd::Metrics { command: Some(MetricsCmd::Specs { period }), .. } => metrics_specs::run(&period, json),
@@ -640,7 +631,7 @@ pub fn run(command: Cmd, json: bool, no_input: bool) -> Result<()> {
             OrchestratorCmd::Acknowledge { run_id, confirm: _ } => cli::recover(ops::Recovery::Acknowledge, &run_id),
             OrchestratorCmd::Retry { run_id, confirm: _ } => cli::recover(ops::Recovery::Retry, &run_id),
         },
-        Cmd::Hook => hook(),
+        Cmd::Hook => crate::worktree_hook::hook(),
         Cmd::Keys => keys_probe(),
         Cmd::Report { .. } | Cmd::McpNode | Cmd::McpOrchestrator => unreachable!("the root runs the report and the MCP servers"),
     }
@@ -665,32 +656,6 @@ pub fn parse(args: impl IntoIterator<Item = std::ffi::OsString>) -> Cli {
         Err(error) => error.exit(),
     };
     Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit())
-}
-
-/// Set for a task's Claude that runs through the Agent SDK host, the only way Alondra runs one.
-const SDK_HOST: &str = "ALONDRA_SDK_HOST";
-
-/// Refuses what nodes may never do, before the tool runs, without the daemon. The plugin no longer
-/// registers it: the Claude host refuses those calls itself (`agent-host/node-veto.ts`). Only the
-/// sandbox's fake `--bg` node calls it, and it goes with that node. A session the host did not
-/// start is left alone.
-fn hook() -> Result<()> {
-    use std::io::Read;
-
-    let mut input = Vec::new();
-    std::io::stdin().read_to_end(&mut input)?;
-    if std::env::var_os(SDK_HOST).is_none() {
-        return Ok(());
-    }
-    let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&input) else { return Ok(()) };
-    if payload.get("hook_event_name").and_then(serde_json::Value::as_str) != Some("PreToolUse") {
-        return Ok(());
-    }
-    let tool = payload.get("tool_name").and_then(serde_json::Value::as_str);
-    if let Some(reason) = alondra_core::node_guard::forbidden_for_nodes(tool, payload.get("tool_input")) {
-        println!("{}", json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}));
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -842,7 +807,7 @@ mod api_tests {
         for args in [&["answer", "q", "--option", "1"][..], &["device", "approve", "r"], &["relay", "on"], &["config", "set", "port", "1"]] {
             assert!(!takes_json(parsed(args).command.as_ref()), "{args:?}");
         }
-        assert!(takes_json(None) == false);
+        assert!(!takes_json(None));
         assert!(parsed(&["--version", "--json"]).version);
     }
 
