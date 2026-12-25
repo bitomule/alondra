@@ -1,3 +1,4 @@
+// implements: spec-cli/migrate
 //! `alondra spec migrate`: the specs of Alondra's own engine rewritten as a project Probata reads.
 //! The `.feature` files stay Gherkin; what changes is around them: method tags, the TOML beside
 //! each component's `boundary.feature`, decisions as ADRs, the marks of tests and the
