@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "65a94f53ae319cccdba4e16ea14c8aa3",
-      "verdict": "unmet",
+      "fingerprint": "0d5f73e8d43d57757e32296809d2e459",
+      "verdict": "incomplete",
       "evidence": [],
       "inputs": [
         {
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/node_machine.rs",
-          "digest": "407d7d53185aa7c08d2d2d9f360e292a"
+          "digest": "f391ecce5718d3efee7e4ca88311318c"
         },
         {
           "role": "implementation",
@@ -519,13 +519,13 @@
       ]
     },
     {
-      "fingerprint": "bbc7d9539e7a4cff45d356b66f5574c2",
-      "verdict": "met",
+      "fingerprint": "65a94f53ae319cccdba4e16ea14c8aa3",
+      "verdict": "unmet",
       "evidence": []
     },
     {
-      "fingerprint": "0d5f73e8d43d57757e32296809d2e459",
-      "verdict": "unmet",
+      "fingerprint": "bbc7d9539e7a4cff45d356b66f5574c2",
+      "verdict": "met",
       "evidence": []
     },
     {
