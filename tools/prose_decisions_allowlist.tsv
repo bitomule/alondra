@@ -249,7 +249,7 @@ crates/cli-tui/src/tui/bindings.rs	let label = if menu.title.is_empty() { tr!("d
 crates/domain-model/src/specs.rs	let close = if header.is_empty() && !text.starts_with("+++") { 0 } else { header.len() + 2 };	format	Reads the +++ header of a decision file, the format docs/architecture/specs.md documents
 crates/domain-model/src/specs.rs	match line.trim_end().strip_prefix("## ") {	format	Reads the ## sections of a decision file, the format docs/architecture/specs.md documents
 crates/daemon-server/src/views/spec_actions.rs	uploaded.to_lowercase().replace(char::is_whitespace, "-")	format	Normalizes the name of an uploaded image into a file name a spec tag can cite; nothing is decided from it.
-crates/views/src/tasks.rs	(Some(model), Some(effort)) => (t!(lang, "Model", "Modelo"), format!("{model} · {}", effort.to_lowercase())),	display	text split or cased for display
+crates/views/src/tasks.rs	effort_label(effort, lang).to_lowercase()	display	text split or cased for display
 crates/spec-cli/src/i18n.rs	let value = value.trim().to_ascii_lowercase();	format	locale identifier
 crates/cli-tui/src/tui/spec_map.rs	let query = self.query().to_lowercase();	user-search	the text the user typed in the map's search, compared without case
 crates/cli-tui/src/tui/spec_map.rs	map.nodes.iter().filter(|node| !matches!(node.kind, MapKind::Group) && node.title.to_lowercase().contains(&query)).map(|node| node.id.clone()).collect()	user-search	the titles the map's search looks through, compared without case
