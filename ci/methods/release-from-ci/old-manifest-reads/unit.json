@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e4697e037183aca850f49c8fa4839019",
+      "fingerprint": "56e3a38efe2d6aeafc674699eba56987",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "15ccdaa979832d0cee1dac034dfcf649"
+          "digest": "eb4536da45f62b2b7932f2bc96f2d34b"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "f9e49087a6b063944227248a4ec37679"
+          "digest": "41f61f38761a84beddaf83e8fbda9cdd"
         },
         {
           "role": "implementation",
@@ -64,7 +64,12 @@
         {
           "role": "implementation",
           "id": "deploy/brew/upgrade-rehearsal.py",
-          "digest": "a9c51665359d0f816cfd54f21e89cfce"
+          "digest": "2301c8db06d42b1980931212bcf88404"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/building-from-source.md#Building Alondra from source",
+          "digest": "13798fc054cf9f21acbf2eb2003af54a"
         },
         {
           "role": "implementation",
@@ -99,9 +104,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_local_release.py",
-          "digest": "2cc3746bbb8329c84a4639e2e3a8b716"
+          "digest": "a91b6d0c22d39451b6843b13e1432321"
         }
       ]
+    },
+    {
+      "fingerprint": "e4697e037183aca850f49c8fa4839019",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "51a55f9a76a452cb9208be3bc7512514",
@@ -410,11 +420,6 @@
     },
     {
       "fingerprint": "54bd42b46960433cfaa407c32e6b1446",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "8f789a0cfb7458675a59c170ba2a486a",
       "verdict": "met",
       "evidence": []
     }

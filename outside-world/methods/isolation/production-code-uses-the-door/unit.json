@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8b70b4b6770e335fc2f6a9da7464a2e0",
+      "fingerprint": "d213b2d893ba03c5b63c083b82fe19da",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -78,11 +78,6 @@
         },
         {
           "role": "implementation",
-          "id": "tools/sandbox/src/main.rs",
-          "digest": "f348b7fe980525a9d85653ceea7772d4"
-        },
-        {
-          "role": "implementation",
           "id": "tools/sandbox_accounts.py",
           "digest": "526ef7ee054190b15b95a18b80aed2da"
         },
@@ -132,6 +127,11 @@
           "digest": "f4f5ed6ec3e8cd6ec6818491ac6c0633"
         }
       ]
+    },
+    {
+      "fingerprint": "8b70b4b6770e335fc2f6a9da7464a2e0",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d01afe525815ef1d2b8e3d912d020b73",

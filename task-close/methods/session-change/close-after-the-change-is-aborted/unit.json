@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "483867ad50cbfba93a75beff85be3fcf",
-      "verdict": "unmet",
+      "fingerprint": "56ef1c1025f60e7b92e837c5404a6512",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/cleanup.rs",
-          "digest": "cd90ebd18c4a8652997e765b64285480"
+          "digest": "096219fa31727c01e5644b96759f8b0b"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "31fa264483db6a62ae5f2f90a44ed7a5"
+          "digest": "37258f5e7cbc9daee78ecf05965d789f"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "f1d1a21563bd94c8e62efa5c56718b63"
+          "digest": "80e7c03792e7c540cf1e88849328966e"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "597a1c6f2ad2951ab99745dc6b334bf3"
+          "digest": "cdaa16ffea015a32c9704aeeb6dea34e"
         },
         {
           "role": "implementation",
@@ -114,7 +114,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/task_closer.rs",
-          "digest": "77a9b7162810900273d6a8cdf4a5042b"
+          "digest": "fb46f39257d66df8e890a0762ba7f5e1"
         },
         {
           "role": "implementation",
@@ -227,6 +227,11 @@
           "digest": "edea9fd18627472ee3d078599b9d8552"
         }
       ]
+    },
+    {
+      "fingerprint": "483867ad50cbfba93a75beff85be3fcf",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "c9bd955449e58ad00eb31846eac788f2",
@@ -536,11 +541,6 @@
     {
       "fingerprint": "ee584dfc56a78d6bac26bb03d72863b9",
       "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ada991864f6801e1f43ebf7214c5d479",
-      "verdict": "unmet",
       "evidence": []
     }
   ]

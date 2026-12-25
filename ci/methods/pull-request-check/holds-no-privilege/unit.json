@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f2828978efc036ac3c6aaad2e317189d",
+      "fingerprint": "ce43e0cda4910042ac83f2bd506172cf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,17 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "15ccdaa979832d0cee1dac034dfcf649"
+          "digest": "eb4536da45f62b2b7932f2bc96f2d34b"
         },
         {
           "role": "implementation",
           "id": "crates/BUILD.bazel",
           "digest": "3d9777345bcc32872dc7ea437fae5786"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/building-from-source.md#Building Alondra from source",
+          "digest": "13798fc054cf9f21acbf2eb2003af54a"
         },
         {
           "role": "implementation",
@@ -57,6 +62,11 @@
           "digest": "17654c7cd99bb15bf9f83d1c24cbc7c8"
         }
       ]
+    },
+    {
+      "fingerprint": "f2828978efc036ac3c6aaad2e317189d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b34dbd02d3371fb4525f7110e85c7bc8",
@@ -365,11 +375,6 @@
     },
     {
       "fingerprint": "a5e416a36b85b89e079eb6f9e4c9494c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "a9a3f5a50d24a3b0ffdfa882bf78e489",
       "verdict": "met",
       "evidence": []
     }
