@@ -1784,7 +1784,7 @@ async fn a_folder_somebody_owns_or_no_subagents_is_left_alone() {
     let recorded = orphan(&world, "agent-a2");
     world.record(&recorded);
     let locked = orphan(&world, "agent-a3");
-    git::lock_by_other(&locked);
+    git::lock_by_other(&locked, OTHERS_REASON);
     let launched = orphan(&world, "agent-a4");
     world.rig.domain.store.lock().unwrap()
         .change_launch_plan(&"t".into(), &alondra_domain_model::LaunchPlan::new("node", launched.to_str().unwrap()), None, T0).unwrap();

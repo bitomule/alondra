@@ -1712,6 +1712,8 @@ mod tests {
         fn may_handle(&self, _: &dyn alondra_engine_ports::Runtime, _: &str) -> Result<(), String> { unimplemented!() }
         fn leftovers<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime, _: &'a alondra_domain_model::Task) -> alondra_engine_ports::sdk::Work<'a, Vec<(String, String)>> { unimplemented!() }
         fn release_all<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime, _: &'a alondra_domain_model::Task) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<()>> { unimplemented!() }
+        fn relocate<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime, _: &'a TaskId, _: &'a alondra_core::options::WorktreesRoot) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<usize>> { unimplemented!() }
+        fn finish_relocations<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<()>> { unimplemented!() }
         fn sweep_ended<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<()>> { unimplemented!() }
         fn sweep_shells<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<usize>> { unimplemented!() }
         fn settle<'a>(&'a self, _: &'a dyn alondra_engine_ports::Runtime) -> alondra_engine_ports::sdk::Work<'a, anyhow::Result<()>> { unimplemented!() }
