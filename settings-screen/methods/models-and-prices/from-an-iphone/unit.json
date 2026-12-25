@@ -2,24 +2,24 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "677e461475ccaa391a32b607d3c94582",
+      "fingerprint": "94754f54fc5f805aced68453062f27b8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewKey.swift",
-          "digest": "f8150c03dfa02c347f623bcdedc3731f"
+          "digest": "a1bd9358b300d5d02269ebe7448da5ea"
         },
         {
           "role": "implementation",
           "id": "apple/Data/Transport/Tests/APIRequestTests.swift",
-          "digest": "bc63ba7aa1a5abb1ea7cfc74d574aced"
+          "digest": "742fd944b76efd4492c7a40f0c06c037"
         },
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Settings/MacSettingsView.swift",
-          "digest": "2f00895344791485601eec25a841d3d0"
+          "digest": "2d8b0a312ae907afdf6a13445c8cdf8e"
         },
         {
           "role": "implementation",
@@ -33,13 +33,23 @@
         },
         {
           "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ProgramsScreen.swift",
+          "digest": "25d3c9695777e5a910da2541442de330"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ServerSettingsFeature.swift",
+          "digest": "11163afd702509ee99405b5b0d94f946"
+        },
+        {
+          "role": "implementation",
           "id": "apple/Features/Sources/Settings/ServerSettingsSection.swift",
-          "digest": "9b0cb6768961216c8264dcd6e3a15835"
+          "digest": "733745e2718c4b941fe59977dabc5960"
         },
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Settings/SettingsFeature.swift",
-          "digest": "6820f6cb35dd388f0c893a8918e5d000"
+          "digest": "327a94c1ae4bc867ff03686fc05bb859"
         },
         {
           "role": "implementation",
@@ -53,23 +63,33 @@
         },
         {
           "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/ProgramsSnapshotTests.swift",
+          "digest": "47f3d316831b60e014b654dd7f52dc14"
+        },
+        {
+          "role": "implementation",
           "id": "apple/iOS/UI/Sources/Settings/SettingsView.swift",
-          "digest": "f998f7d8356c25e2c43e88455d849d85"
+          "digest": "244a62e945493136f59f73845aba73c5"
         },
         {
           "role": "implementation",
           "id": "apple/macOS/ViewsShipping/SettingsScene.swift",
-          "digest": "02fb89c51345c33d5b9550f8822a8c35"
+          "digest": "71a61be4f1872c4eb59a803f2451c48a"
         },
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/mcp_servers.rs",
-          "digest": "9587cc8e582cbc941f0fec4a32492898"
+          "digest": "2624e68a1dc193f4a478610ad7aa4e95"
         },
         {
           "role": "implementation",
           "id": "crates/view-model/src/models.rs",
           "digest": "1291ad1fda765c8188ae4294065d4472"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/programs.rs",
+          "digest": "8ac0086ce834459a852aeefef6705b34"
         },
         {
           "role": "implementation",
@@ -85,6 +105,16 @@
           "role": "implementation",
           "id": "crates/views/src/model_prices_tests.rs",
           "digest": "d5664dae9b654b0dec02d5fb4571ada5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/programs.rs",
+          "digest": "a4f3c9a364c57a9cc8f031f360c9980d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/programs_tests.rs",
+          "digest": "adc486121be768bfc4180d44a9e62365"
         },
         {
           "role": "meaning",
@@ -107,6 +137,11 @@
           "digest": "d5664dae9b654b0dec02d5fb4571ada5"
         }
       ]
+    },
+    {
+      "fingerprint": "677e461475ccaa391a32b607d3c94582",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e4fd9e396fb9fe159888c22532be013d",

@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f6065e4817aeb5345b1a4741b14d4140",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "tools/agent_sdk.py",
+          "digest": "dc04c993352536411a304f6b5fe369ad"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_agent_sdk.py",
+          "digest": "55aae31487af476e3c1e96ec47e5c063"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "d2046b262669e5e352a8de66983c538b"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "tools/tests/test_agent_sdk.py",
+          "digest": "55aae31487af476e3c1e96ec47e5c063"
+        }
+      ]
+    }
+  ]
+}

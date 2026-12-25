@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "51f80473edf0b8e77b0a1068adac7847",
+      "fingerprint": "a822ec3d8e138f6ecc76d1d52c1c947d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -144,7 +144,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/CardDetail/CardDetailView.swift",
-          "digest": "4974b325d6fa22e770357eeb62125884"
+          "digest": "20adcab1888f0c184d64c5797f1625f1"
         },
         {
           "role": "implementation",
@@ -159,7 +159,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Shared/CardParts.swift",
-          "digest": "a0cfed7673946ca5b979f1acec61be35"
+          "digest": "5e69a07cc033931121754cd589573652"
         },
         {
           "role": "implementation",
@@ -169,12 +169,12 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Tasks/TasksView.swift",
-          "digest": "558c83d2edd94ae501f7412e77682eb6"
+          "digest": "0bf58af0dbcf8d9d2019526cc7ea6282"
         },
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/Card/CardBody.swift",
-          "digest": "feee1352abbe7418329d62db664fa469"
+          "digest": "7654dde7e7f6b7d5404a469847849e10"
         },
         {
           "role": "implementation",
@@ -184,7 +184,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/TriageCard.swift",
-          "digest": "39e66845abe0d896f566a8d4a3ce0bc5"
+          "digest": "66d29015c26e07b3b04fa2912d4880e6"
         },
         {
           "role": "implementation",
@@ -194,7 +194,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/AppScene.swift",
-          "digest": "13d8a26be5218b9bc7747fd5a87cc2b3"
+          "digest": "8402ba0b7378adf8f5526804683b6531"
         },
         {
           "role": "implementation",
@@ -232,6 +232,11 @@
           "digest": "042baff82266c3fbe0be0b8a33bdee9f"
         }
       ]
+    },
+    {
+      "fingerprint": "51f80473edf0b8e77b0a1068adac7847",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6e129874c9aba9113151c33707d0f9f8",

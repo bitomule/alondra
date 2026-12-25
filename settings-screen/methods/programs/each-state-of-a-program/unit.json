@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "42142d244e271157fe93142cf6c2e778",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ProgramsScreen.swift",
+          "digest": "25d3c9695777e5a910da2541442de330"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ServerSettingsFeature.swift",
+          "digest": "11163afd702509ee99405b5b0d94f946"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/ProgramsSnapshotTests.swift",
+          "digest": "47f3d316831b60e014b654dd7f52dc14"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/mcp_servers.rs",
+          "digest": "2624e68a1dc193f4a478610ad7aa4e95"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/programs.rs",
+          "digest": "8ac0086ce834459a852aeefef6705b34"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/model_controls.rs",
+          "digest": "fddf741412a9fd2befc73bb377da2f4c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/programs.rs",
+          "digest": "a4f3c9a364c57a9cc8f031f360c9980d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/programs_tests.rs",
+          "digest": "adc486121be768bfc4180d44a9e62365"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "0cbbd673dd014169991270a2720dd663"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/program_updates_tests.rs",
+          "digest": "2889090ff362dcad609620dd4582dfa3"
+        }
+      ]
+    }
+  ]
+}

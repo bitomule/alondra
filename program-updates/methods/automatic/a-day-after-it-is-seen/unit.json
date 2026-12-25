@@ -1,0 +1,127 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6d7eb0fc76f456f9e306f3f2c6ca2f0a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/session.ts",
+          "digest": "ba0413c3f3b710cbfda1becc564da9de"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ProgramsSettingsLine.swift",
+          "digest": "e4a344a5cfd80c69584dc50a17eeeceb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/src/program_machinery.rs",
+          "digest": "3d2d83705df5be53e2f01806ec399336"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/claude_auth.rs",
+          "digest": "4487639e22949f6d58f3316e296e90d8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/doctor/claude_update.rs",
+          "digest": "cd368e52be96ef8af2bc15051fa64fdb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/doctor/mod.rs",
+          "digest": "df46483c69c99c87196b0687d623c228"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/update.rs",
+          "digest": "158b324c1d508485d45b6165c16494a4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/update/programs.rs",
+          "digest": "569150bdee9213c2a2fb4e9b82e20735"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/update/programs_tests.rs",
+          "digest": "899dd7129888ea448b27fef0e368e14c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/program_updates.rs",
+          "digest": "9e56318bac3bb4863fb8366b58c89794"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/program_updates/record.rs",
+          "digest": "dcdcb8cbba2fbde2c4bceee507242e2c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/program_updates/texts.rs",
+          "digest": "5845777c23d71eae26e11547e6e65c51"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/program_updates.rs",
+          "digest": "5bf16b085a81f86038c58ff6a7a6007b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/domain_orchestrator.rs",
+          "digest": "5ea602c1bb4cb534accf5138efa8204e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/program_sessions.rs",
+          "digest": "23f901225a8138d823e0d0b56bc68db0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/foundation/src/program.rs",
+          "digest": "b74149b0ee30cfe005a891a579f6a223"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/host/src/lib.rs",
+          "digest": "f643bc89c9e70ba75afddd7f41ac5977"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/host/src/program_update.rs",
+          "digest": "58621967a6981c396da7c2e3b483506f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/host/src/program_update_tests.rs",
+          "digest": "0efdf52ded71e4a28906545a33b14565"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "605cf6919374b0224458685f5ef3e439"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/program_updates_tests.rs",
+          "digest": "2889090ff362dcad609620dd4582dfa3"
+        }
+      ]
+    }
+  ]
+}

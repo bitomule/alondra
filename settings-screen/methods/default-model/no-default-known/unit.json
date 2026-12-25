@@ -2,19 +2,49 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "39e7038e4a54cd7a6b1298aa30668ffe",
+      "fingerprint": "35c17b2bb1ca6eac517eab247182a0d5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ProgramsScreen.swift",
+          "digest": "25d3c9695777e5a910da2541442de330"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ServerSettingsFeature.swift",
+          "digest": "11163afd702509ee99405b5b0d94f946"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/ProgramsSnapshotTests.swift",
+          "digest": "47f3d316831b60e014b654dd7f52dc14"
+        },
+        {
+          "role": "implementation",
           "id": "crates/cli-tui/src/tui/mcp_servers.rs",
-          "digest": "9587cc8e582cbc941f0fec4a32492898"
+          "digest": "2624e68a1dc193f4a478610ad7aa4e95"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/programs.rs",
+          "digest": "8ac0086ce834459a852aeefef6705b34"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/model_controls.rs",
           "digest": "fddf741412a9fd2befc73bb377da2f4c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/programs.rs",
+          "digest": "a4f3c9a364c57a9cc8f031f360c9980d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/programs_tests.rs",
+          "digest": "adc486121be768bfc4180d44a9e62365"
         },
         {
           "role": "meaning",
@@ -37,6 +67,11 @@
           "digest": "38f6b5401cf0704d531e72a4d2642718"
         }
       ]
+    },
+    {
+      "fingerprint": "39e7038e4a54cd7a6b1298aa30668ffe",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6f489885e75fe96d299027311bbcdfa7",
