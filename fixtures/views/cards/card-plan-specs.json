@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v2140a87ae5ea5353",
+  "version": "vb021a996ce51a814",
   "cursor": "cursor-1",
   "title": "Body 0",
   "status": {
@@ -240,6 +240,23 @@
                   "enabled": true,
                   "key": "N",
                   "resolves_card": false
+                },
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
                 }
               ]
             },
@@ -275,6 +292,23 @@
                   "attachments": false,
                   "enabled": true,
                   "key": "a",
+                  "resolves_card": false
+                },
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
                   "resolves_card": false
                 }
               ]
@@ -336,6 +370,23 @@
                   "attachments": false,
                   "enabled": true,
                   "key": "a",
+                  "resolves_card": false
+                },
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
                   "resolves_card": false
                 }
               ]
@@ -471,6 +522,23 @@
                   },
                   "enabled": true,
                   "key": "x",
+                  "resolves_card": false
+                },
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
                   "resolves_card": false
                 }
               ]
@@ -611,11 +679,47 @@
                   "enabled": true,
                   "key": "x",
                   "resolves_card": false
+                },
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
                 }
               ]
             }
           ],
-          "selected": "summary"
+          "selected": "summary",
+          "actions": [
+            {
+              "id": "requested_change:t-1@1~ask",
+              "label": "Request a change",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "text",
+                "placeholder": "What should change?",
+                "required": true,
+                "multiline": true
+              },
+              "attachments": false,
+              "enabled": true,
+              "key": "c",
+              "resolves_card": false
+            }
+          ]
         }
       ],
       "tab": "specs",

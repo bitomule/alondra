@@ -130,8 +130,8 @@
           "meta": "Move the GitHub client behind a port",
           "need": "Review the result",
           "state": {
-            "text": "Ready to merge",
-            "tone": "success"
+            "text": "Checks running",
+            "tone": "info"
           },
           "timestamps": [
             {
@@ -167,8 +167,8 @@
         {
           "badges": [
             {
-              "text": "Ready to merge",
-              "tone": "success"
+              "text": "Checks running",
+              "tone": "info"
             }
           ],
           "depth": 0,
@@ -319,6 +319,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

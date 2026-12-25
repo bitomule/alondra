@@ -39,6 +39,7 @@ pub(crate) fn propose_specs(domain: &mut DomainState, actor: &Actor, task_id: &T
     let specs = &mut domain.tasks.get_mut(task_id).expect("assigned").specs;
     specs.settings = None;
     specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, edited: false });
+    mark_orphans_of_the_proposal(domain, task_id);
     Ok(())
 }
 /// The user edits the proposal on the plan's card: `expected` is the revision of the proposal
@@ -67,6 +68,7 @@ pub(crate) fn revise_specs(domain: &mut DomainState, actor: &Actor, task_id: &Ta
     }
     specs.settings = None;
     specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, edited: true });
+    mark_orphans_of_the_proposal(domain, task_id);
     Ok(())
 }
 /// What Alondra last read of the settings of the task's worktree.
@@ -120,6 +122,25 @@ pub(crate) fn record_specs_written(domain: &mut DomainState, actor: &Actor, task
         approvals(domain, &domain.tasks[task_id], &done), done.join(", "));
     tell(domain, task_id, text, lifecycles)
 }
+/// Alondra could not write the approved files into the task's worktree. Its step ends there: the
+/// execution working on the task hears it once, and Alondra goes on trying.
+pub(crate) fn record_specs_unwritten(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, reason: &str, lifecycles: &mut Lifecycles) -> Result<()> {
+    system(actor)?;
+    nonempty(reason)?;
+    let due = domain.task(task_id)?.specs.due();
+    if due.is_empty() {
+        return Ok(());
+    }
+    let task = domain.tasks.get_mut(task_id).expect("checked above");
+    let known = task.specs.write_failure.replace(reason.to_owned());
+    if known.is_some() || packet_tells(task) {
+        return Ok(());
+    }
+    let text = format!(
+        "Alondra could not write into your worktree the spec changes the user approved ({}): {reason}. Fix what stops it if it is in your worktree or on your disk, and go on meanwhile with what does not need them. Alondra keeps trying and tells you once they are there.",
+        due.keys().cloned().collect::<Vec<_>>().join(", "));
+    tell(domain, task_id, text, lifecycles)
+}
 /// Whether a change of role that has not started yet owes the task: the packet of its new
 /// execution says what the user decided, so no message says it again.
 fn packet_tells(task: &Task) -> bool {
@@ -159,8 +180,7 @@ pub(crate) fn tell(domain: &mut DomainState, task_id: &TaskId, text: String, lif
     if execution.host().as_str() == alondra_domain::CLAUDE_BG_HOST || domain.tasks.get(task_id).is_none_or(|task| task.over()) {
         return Ok(());
     }
-    let input = domain.next_input(task_id);
-    domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(text), answers: None })
+    domain.tell_task(task_id, text, lifecycles)
 }
 /// The refusal of a call that needs the approved files while Alondra still owes them to the
 /// worktree.

@@ -20,6 +20,8 @@ pub struct WorkerConfiguration {
     pub host_environment: BTreeMap<String, String>,
     pub native_executable: PathBuf,
     pub native_directory: PathBuf,
+    /// Where `native_directory` was before Alondra moved it: a host that ended there is still this one's.
+    pub earlier_directories: Vec<PathBuf>,
     pub native_environment: BTreeMap<String, String>,
     pub profile_id: String,
     pub account_id: String,
@@ -129,6 +131,9 @@ pub trait AgentWorker: Send {
     fn ended_handoffs(&self, grant: &OwnerGrant, state: &AdapterState, commands: &[&[u8]]) -> Result<Vec<HandoffProof>, AdapterError>;
     /// Resumes the native session `session`; a provider that cannot refuses it as unsupported.
     fn continue_session(&mut self, session: &str) -> Result<(), AdapterError>;
+    /// The first input of the host launched next goes after `context`: the session it opens takes
+    /// over from an earlier one.
+    fn hand_over(&mut self, context: String);
     fn stage_input(&mut self, metadata: InputMetadata<'_, '_>) -> Result<(), AdapterError>;
     fn prepare(&mut self, attempt: &DispatchAttempt, metadata: InputMetadata<'_, '_>) -> Result<PreparedCommand, AdapterError>;
     fn submit(&mut self, command: &CommittedCommand) -> Result<Handoff, AdapterError>;
@@ -172,6 +177,8 @@ pub struct RecoveryRequest<'a> {
     pub session: &'a SessionRef,
     pub account: &'a str,
     pub directory: &'a Path,
+    /// Where `directory` was before Alondra moved it.
+    pub earlier_directories: &'a [PathBuf],
     /// The folder of Alondra's hosts on that account.
     pub state_root: &'a Path,
     pub native_environment: &'a BTreeMap<String, String>,
@@ -233,6 +240,8 @@ pub trait AgentProvider: Send + Sync {
     fn signed_out(&self, observation: &OrderedObservation) -> bool;
     /// Why the native session ended without being asked to, as its host said it.
     fn session_failure(&self, observation: &OrderedObservation) -> Option<String>;
+    /// What the native wrote on its error output, for a provider whose host reports it.
+    fn error_output(&self, _observation: &OrderedObservation) -> Option<String> { None }
     /// A refusal of the account before the provider took the input.
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str>;
     /// The policy a checkpoint says blocked the session.

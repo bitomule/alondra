@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! Append-only selection changes share the task's owner transaction and native execution fence.
 pub use alondra_engine_ports::journal::provider_transition::{prepared_facts, Kind, Phase, Plan, Source, Transition};
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
@@ -101,6 +102,13 @@ impl DomainStore {
         let id:Option<String>=self.conn.query_row("SELECT transition_id FROM provider_transition_steps WHERE task_id=?1 AND phase='requested' ORDER BY sequence DESC LIMIT 1",[&task.0],|r|r.get(0)).optional()?;
         id.map(|id|load(&self.conn,&id)).transpose().map(Option::flatten)
     }
+    /// The handover the execution of `task` of this `generation` started from, whatever became of
+    /// the change that prepared it; nothing for one that resumed a native session.
+    pub fn execution_handover(&self,task:&TaskId,generation:u64)->Result<Option<alondra_store::PreparedHandoff>> {
+        let Some(change)=self.latest_provider_transition(task)?.filter(|change|change.plan.resume_session.is_none() && change.plan.source.generation.checked_add(1)==Some(generation)) else{return Ok(None)};
+        let facts:Option<String>=self.conn.query_row("SELECT facts FROM provider_transition_steps WHERE transition_id=?1 AND phase='context_ready' ORDER BY sequence DESC LIMIT 1",[&change.plan.id],|r|r.get(0)).optional()?;
+        facts.map(|facts|serde_json::from_str(&facts).context("reading the handover of an execution")).transpose()
+    }
     pub fn deferred_move(&self,task:&TaskId)->Result<Option<Transition>> {deferred(&self.conn,task)}
     pub fn deferred_moves(&self)->Result<Vec<Transition>> {
         let mut statement=self.conn.prepare("SELECT DISTINCT task_id FROM provider_transition_steps WHERE phase='done' AND json_extract(facts,'$.deferred_start')=1 ORDER BY task_id")?;
@@ -148,6 +156,7 @@ impl OwnerTransaction<'_> {
         let change=self.sql(|c|handoff(c,task))?.context("transfer context missing")?;
         let prepared:alondra_store::PreparedHandoff=serde_json::from_value(prepared_facts(change.clone())).map_err(|error|StoreError::Storage(error.into()))?;
         let window=self.state().model_catalogs.iter().find(|catalog|catalog.account==change.plan.target_account).and_then(|catalog|catalog.models.iter().find(|model|model.model==change.plan.target_model.model.model)).and_then(|model|model.context_window);
+        let window=window.or(prepared.destination_window);
         let available=alondra_store::handoff_capacity(alondra_store::HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).unwrap_or(0);
         let needed=prepared.estimated_context_tokens.saturating_add(alondra_store::estimated_tokens(&text));
         if needed>available{return Err(DomainError::new("handoff_budget",format!("The task's context and the message that continues it do not fit the destination model: they need about {needed} tokens and {available} are available")).into())}
@@ -249,9 +258,8 @@ impl OwnerTransaction<'_> {
         }
         if change.phase!=Phase::TargetReady{return Ok(())}
         let input=change.facts["input"].as_str().context("target input identity missing")?.to_owned();
-        let consumed=self.state().lifecycle_journal.get(stamp.task()).is_some_and(|journal|journal.iter().any(|record|matches!(record,LifecycleRecord::TurnStarted{input:seen,..}|LifecycleRecord::InputConsumed{input:seen} if seen==&input)));
-        if !consumed{return Ok(())}
-        let mut selection=change.plan.intent.clone();selection.effective=Some(change.plan.target_model.clone());
+        if !self.state().took_up(stamp.task(),&input){return Ok(())}
+        let selection=self.state().tasks[stamp.task()].selection.clone().context("the selection the target was admitted with is missing")?;
         let envelope=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:self.state().data_epoch.clone(),command_id:format!("{}-consumed",change.plan.id).as_str().into(),expected_revision:0,command:Command::RecordTaskSelection{task_id:stamp.task().clone(),selection,pending:None}};
         self.stage_command(&Actor::System,&envelope,Attached::None)?;
         let proof=serde_json::json!({"target":change.facts,"consumed_input":input,"cursor":cursor,"generation":stamp.generation()});

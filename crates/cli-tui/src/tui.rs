@@ -26,6 +26,7 @@ mod search;
 mod section_pages;
 mod sheet;
 mod selection;
+mod spec_map;
 mod mcp_servers;
 mod metrics;
 mod tasks;
@@ -84,6 +85,14 @@ mod images_tests;
 #[cfg(test)]
 #[path = "tui/tests/commands.rs"]
 mod commands_tests;
+
+#[cfg(test)]
+#[path = "tui/tests/spec_map.rs"]
+mod spec_map_tests;
+
+#[cfg(test)]
+#[path = "tui/tests/shell.rs"]
+mod shell_tests;
 #[cfg(test)]
 #[path = "tui/tests/unsent.rs"]
 mod unsent_tests;
@@ -93,6 +102,9 @@ mod card_audit;
 #[cfg(test)]
 #[path = "tui/tests/task_lists.rs"]
 mod task_lists_tests;
+#[cfg(test)]
+#[path = "tui/tests/card_gallery.rs"]
+mod card_gallery;
 #[cfg(test)]
 mod views_tests;
 
@@ -571,6 +583,9 @@ pub enum Target {
         /// A secret: drawn hidden, and never kept for the next process.
         #[serde(default)]
         secret: bool,
+        /// What the action is about besides the words, sent with them as its fields.
+        #[serde(default)]
+        fields: std::collections::BTreeMap<String, String>,
     },
     /// A message to an agent or the orchestrator; the text is filled in when it is sent.
     Message {
@@ -805,6 +820,8 @@ pub struct App {
     pub search: Option<Search>,
     pub composer: Option<Composer>,
     pub reader: Option<Reader>,
+    /// A card with tabs open: its tabs, and the map of its specs when the tab on screen holds it.
+    pub shell: Option<spec_map::Shell>,
     pub reviews: HashMap<Key, Review>,
     chip_seq: u64,
     /// What alondrad knows about the Mac and its sessions beyond the domain.
@@ -1402,6 +1419,7 @@ impl App {
             search: None,
             composer: None,
             reader: None,
+            shell: None,
             reviews: HashMap::new(),
             chip_seq: 0,
             runtime: None,
@@ -1725,7 +1743,7 @@ impl App {
         if let Some(view) = self.rules.as_ref().and_then(|rules| rules.view.as_ref()) {
             open.insert(view.key.clone(), view.version.clone());
         }
-        for view in self.mcp_servers.iter().flat_map(|screen| [&screen.view, &screen.general, &screen.accounts]).flatten() {
+        for view in self.mcp_servers.iter().flat_map(|screen| [&screen.view, &screen.general, &screen.accounts, &screen.models]).flatten() {
             open.insert(view.key.clone(), view.version.clone());
         }
         if let Some(view) = self.metrics.as_ref().and_then(metrics::Metrics::view) {
@@ -2294,6 +2312,9 @@ impl App {
                 if key == mcp_servers::VIEW {
                     self.mcp_servers_loaded(Ok(&view));
                 }
+                if key == mcp_servers::MODELS {
+                    self.models_loaded(Ok(&view));
+                }
                 if key == mcp_servers::GENERAL {
                     self.general_loaded(&view);
                 }
@@ -2313,6 +2334,8 @@ impl App {
                     self.card_view_asked = None;
                     self.view_data_epoch = Some(view.data_epoch.clone());
                     self.card_view = Some(view);
+                    self.shell_view_arrived();
+                    self.sync_open_views();
                 }
             }
             Msg::ViewCard {
@@ -2324,6 +2347,9 @@ impl App {
                 }
                 if key == mcp_servers::VIEW {
                     self.mcp_servers_loaded(Err(&error));
+                }
+                if key == mcp_servers::MODELS {
+                    self.models_loaded(Err(&error));
                 }
                 if metrics::reads(&key) {
                     self.metrics_loaded(&key, Err(&error));
@@ -2605,7 +2631,7 @@ impl App {
         if let Some(k) = key {
             self.reviews.remove(&k);
             if self.reader.as_ref().is_some_and(|reader| reader.key == k) {
-                self.reader = None;
+                self.close_reading();
             }
         }
         self.flash(text);
@@ -2710,7 +2736,7 @@ impl App {
             .or_else(|| self.review_agents.remove(&key))
             .unwrap_or_default();
         if self.reader.as_ref().is_some_and(|reader| reader.key == key) {
-            self.reader = None;
+            self.close_reading();
         }
         self.review_sent = Some(key);
         let sent = if agent.is_empty() {
@@ -2911,6 +2937,10 @@ impl App {
             .is_some_and(|r| r.find.as_ref().is_some_and(|f| f.editing))
         {
             self.find_key(k);
+            return Flow::Go;
+        }
+        if self.shell.as_ref().is_some_and(|shell| shell.map.find.as_ref().is_some_and(|find| find.editing)) {
+            self.map_find_key(k);
             return Flow::Go;
         }
         if self.screen == Screen::Tasks
@@ -3175,6 +3205,7 @@ impl App {
                 acting,
                 review,
                 secret,
+                fields,
                 ..
             } => {
                 if secret {
@@ -3183,6 +3214,9 @@ impl App {
                 let mut input = json!({});
                 if !text.trim().is_empty() {
                     input["text"] = Value::String(text);
+                }
+                if !fields.is_empty() {
+                    input["fields"] = json!(fields);
                 }
                 if allow_attachments && !attachments.is_empty() {
                     let ids = attachments
@@ -3279,7 +3313,12 @@ impl App {
         self.submit_view_request(request, None);
     }
 
-    /// Opens the reader on what is selected.
+    pub(super) fn close_reading(&mut self) {
+        self.reader = None;
+        self.shell = None;
+    }
+
+    /// Opens the reader on what is selected, or the tabs of a card that has them.
     fn open_reader(&mut self) {
         if let Some(view) = self
             .card_view
@@ -3287,12 +3326,64 @@ impl App {
             .filter(|view| self.selected_view_key().as_deref() == Some(view.key.as_str()))
             .cloned()
         {
+            if view.tabs.is_empty() {
+                self.read_card_view(view, None);
+            } else {
+                self.open_shell(view);
+            }
+            return;
+        }
+        self.open_reader_of_detail();
+    }
+
+    pub(super) fn open_shell(&mut self, view: ViewDocument) {
+        let first = view.tabs.first().map(|tab| tab.id.clone());
+        let map = spec_map::map_of(&view, first.as_deref()).map(spec_map::MapState::new);
+        let on_map = map.is_some();
+        self.shell = Some(spec_map::Shell { key: view.key.clone(), tab: 0, map: map.unwrap_or_default(), reader_cursor: 0 });
+        self.reader = None;
+        if !on_map {
+            self.read_card_view(view, first.as_deref());
+        }
+    }
+
+    /// Tab and Shift+Tab: the next tab of the card on screen, or the one before.
+    pub(super) fn switch_tab(&mut self, forward: bool) {
+        let Some(view) = self.card_view.clone().filter(|view| self.shell.as_ref().is_some_and(|shell| shell.key == view.key)) else { return };
+        let count = view.tabs.len();
+        let Some(shell) = self.shell.as_mut().filter(|_| count > 1) else { return };
+        if let Some(reader) = &self.reader {
+            shell.reader_cursor = reader.cursor;
+        }
+        shell.tab = (shell.tab + if forward { 1 } else { count - 1 }) % count;
+        let tab = view.tabs[shell.tab].id.clone();
+        let cursor = shell.reader_cursor;
+        match spec_map::map_of(&view, Some(&tab)) {
+            Some(map) => {
+                self.reader = None;
+                if let Some(shell) = self.shell.as_mut() {
+                    shell.map.settle(map);
+                }
+            }
+            None => {
+                self.read_card_view(view, Some(&tab));
+                if let Some(reader) = self.reader.as_mut() {
+                    reader.cursor = cursor.min(reader.blocks.len().saturating_sub(1));
+                    reader.settle_cursor();
+                }
+            }
+        }
+    }
+
+    fn read_card_view(&mut self, view: ViewDocument, tab: Option<&str>) {
+        {
             let title = view_render::typed_card(&view).map(|card| card.title.clone())
                 .or_else(|| view.title.clone()).unwrap_or_else(|| view.key.clone());
             let mut text = format!("# {title}");
             let mut parts = Vec::new();
             let mut read = Vec::new();
-            for section in &view.sections {
+            let on_tab = |section: &&alondra_view_model::Section| tab.is_none() || section.tab.is_none() || section.tab.as_deref() == tab;
+            for section in view.sections.iter().filter(on_tab) {
                 for item in &section.items {
                     match item {
                         alondra_view_model::Item::Markdown(markdown) => {
@@ -3371,6 +3462,7 @@ impl App {
             let first_card = view
                 .sections
                 .iter()
+                .filter(on_tab)
                 .flat_map(|section| section.items.iter())
                 .find_map(|item| match item {
                     alondra_view_model::Item::Card(card) => Some(card),
@@ -3415,8 +3507,10 @@ impl App {
                 folds: BTreeSet::new(),
             });
             self.rebuild_reader();
-            return;
         }
+    }
+
+    fn open_reader_of_detail(&mut self) {
         if let Some(card) = self
             .card_view
             .as_ref()
@@ -3587,7 +3681,7 @@ impl App {
         let screens = self.view_navigation.len();
         let _ = self.view_action_key(k);
         if self.view_navigation.len() > screens {
-            self.reader = None;
+            self.close_reading();
         }
         if has_review
             && let Some(review) = self.reviews.get(&key)
@@ -3868,6 +3962,9 @@ impl App {
     }
 
     fn comment_block(&mut self) {
+        if self.request_change_on_passage() {
+            return;
+        }
         let Some(r) = self.reader.as_ref() else {
             return;
         };
@@ -3968,6 +4065,7 @@ impl App {
                     acting: Some(acting),
                     review: Some(key.clone()),
                     secret: false,
+                    fields: Default::default(),
                 },
                 &text,
             );

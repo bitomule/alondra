@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::Rect;
@@ -1946,6 +1947,15 @@ fn frame_line(title: &str, right: Option<&str>, width: usize) -> Line<'static> {
         return Line::styled(format!("└{}┘", "─".repeat(width.saturating_sub(2))), edge);
     };
     let right = truncate(right, width.saturating_sub(12));
+    if right.is_empty() {
+        let title = truncate(title, width.saturating_sub(6).max(4));
+        let fill = width.saturating_sub(str_width(&title) + 4);
+        return Line::from(vec![
+            Span::styled("┌ ", edge),
+            Span::styled(title, Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Span::styled(format!(" {}┐", "─".repeat(fill)), edge),
+        ]);
+    }
     let room = width.saturating_sub(str_width(&right) + 7).max(4);
     let title = truncate(title, room);
     let fill = width.saturating_sub(str_width(&title) + str_width(&right) + 6);

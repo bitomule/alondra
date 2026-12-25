@@ -28,3 +28,10 @@ registrar)». `--model` keeps the report to one version, by its id or its name, 
 with `--model opus`. `--compare model:claude-opus-5-5` sets another version beside it over the same
 period, and `--compare date:2026-12-21` compares both sides of a date. Tasks older than 90 days,
 which are kept added up by week, keep their version from the release that brought this.
+
+## What an answer costs
+<!-- section: metrics-report.answered-turns-overview explains: metrics-report.answered-turns -->
+
+The metrics report counts the user's answers to tasks, the median wait from an answer to the task's
+next turn, and the answers after which the first request wrote more to the prompt cache than it
+read: a cold resume, which costs the whole context again.

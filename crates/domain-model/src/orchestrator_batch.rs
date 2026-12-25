@@ -131,9 +131,6 @@ impl BatchProblem {
         if !done.is_empty() {
             text.push_str(&tf!(lang, "**It had already done:** {done}.\n\n", "**Ya había hecho:** {done}.\n\n", done = done.join(", ")));
         }
-        text.push_str(t!(lang,
-            "**How to choose:** if Tasks or your inbox already show those tasks or questions, continue without running it again. If you see none of it, run it again from the start.",
-            "**Cómo elegir:** si en Tareas o en tu bandeja ya ves esas tareas o preguntas, sigue sin repetirlo. Si no ves nada de eso, repítelo desde el principio."));
         let error = self.error.trim();
         if !error.is_empty() {
             let shown: String = error.chars().take(ERROR_SHOWN).collect();
@@ -158,7 +155,7 @@ mod tests {
     }
 
     #[test]
-    fn the_card_says_in_spanish_what_happened_what_it_did_and_how_to_choose() {
+    fn the_card_says_in_spanish_what_happened_and_what_it_did_and_leaves_choosing_to_its_options() {
         let card = problem(&["create_task", "ask", "create_task"]);
         let (need, why) = card.text(Lang::Es);
         assert_eq!(need, "El orquestador se cortó a medias: decide si lo repite");
@@ -166,7 +163,7 @@ mod tests {
         let detail = card.detail(Lang::Es);
         assert!(detail.contains("**Estaba atendiendo:**\n- Make the editor readable\n"), "{detail}");
         assert!(detail.contains("**Ya había hecho:** crear una tarea, preguntarte algo.\n"), "{detail}");
-        assert!(detail.contains("**Cómo elegir:**") && detail.contains("Error técnico:\n```\nClaude exited"), "{detail}");
+        assert!(!detail.contains("Cómo elegir") && detail.contains("Error técnico:\n```\nClaude exited"), "{detail}");
         assert!(need.chars().count() <= crate::CardSpec::NEED_MAX && why.chars().count() <= crate::CardSpec::WHY_MAX);
         assert_eq!(BatchProblem::from_body(&card.to_body()), Some(card));
     }

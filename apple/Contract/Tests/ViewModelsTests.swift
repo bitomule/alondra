@@ -291,4 +291,24 @@ final class ViewModelsTests: XCTestCase {
         XCTAssertNil(sent["resolves_card"], "the server decides it again; the device never sends it")
         XCTAssertEqual(Set(sent.keys), ["protocol", "command_id", "data_epoch", "client", "lang", "action_id", "input"])
     }
+
+    // spec: github-reads/status-line/line-on-every-app [unit]
+    func testTheViewStatusKeepsTheDaemonsGitHubLimitLineApartFromTheOtherNotices() throws {
+        let base = #"{"version":"s1","summary":"x","badge":0,"counts":[],"gauges":[],"orchestrator":{"text":"idle","tone":"neutral"}"#
+        let status = { (fields: String) in try JSONDecoder().decode(ViewStatus.self, from: Data((base + fields + "}").utf8)) }
+        let line = "GitHub limita las lecturas hasta las 16:20"
+        let limit = #","github_limit":{"text":"GitHub limita las lecturas hasta las 16:20","tone":"warning"}"#
+        let others = #","usage_exhausted":{"scope":"this_mac","until":"2026-10-05T14:30:00.000+02:00","macs_exhausted":1,"macs_total":2},"session_wait":{"text":"Esperando una sesión de Claude","tone":"warning"}"#
+
+        XCTAssertNil(try status("").githubLimit)
+        XCTAssertNil(try status(others).githubLimit)
+        let limited = try status(limit)
+        XCTAssertEqual(limited.githubLimit?.text, line)
+        XCTAssertNil(limited.usageExhausted)
+        XCTAssertNil(limited.sessionWait)
+        let together = try status(others + limit)
+        XCTAssertEqual(together.githubLimit?.text, line)
+        XCTAssertEqual(together.usageExhausted?.scope, "this_mac")
+        XCTAssertEqual(together.sessionWait?.text, "Esperando una sesión de Claude")
+    }
 }

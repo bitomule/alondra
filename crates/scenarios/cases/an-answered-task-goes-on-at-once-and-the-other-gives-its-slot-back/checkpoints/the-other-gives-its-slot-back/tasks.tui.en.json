@@ -25,7 +25,7 @@
     },
     {
       "collapsed": false,
-      "count": 2,
+      "count": 3,
       "id": "active",
       "items": [
         {
@@ -60,9 +60,9 @@
                 },
                 {
                   "elapsed": {
-                    "since": "2026-11-15T09:01:43.000+00:00"
+                    "since": "2026-11-15T09:02:13.000+00:00"
                   },
-                  "text": "since 09:01",
+                  "text": "since 09:02",
                   "tone": "neutral"
                 }
               ],
@@ -124,13 +124,55 @@
               ],
               "depth": 1,
               "icon": "task",
+              "id": "t3",
+              "link": {
+                "key": "task:t3",
+                "kind": "view"
+              },
+              "struck": false,
+              "subtitle": "Queued · waits for its turn · 1st of 2 · 1 of 1 slots taken · Store the validated checks",
+              "title": "Check the links of the guide"
+            },
+            {
+              "actions": [
+                {
+                  "attachments": false,
+                  "enabled": true,
+                  "id": "pause:<node>@<revision>",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "key": "p",
+                  "label": "Pause",
+                  "presentation": "button",
+                  "resolves_card": false,
+                  "role": "neutral",
+                  "stamp": "Paused",
+                  "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Waiting",
+                  "tone": "neutral"
+                },
+                {
+                  "elapsed": {
+                    "since": "2026-11-15T09:01:13.000+00:00"
+                  },
+                  "text": "since 09:01",
+                  "tone": "neutral"
+                }
+              ],
+              "depth": 1,
+              "icon": "task",
               "id": "t2",
               "link": {
                 "key": "task:t2",
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Queued · waits for its turn · 1st of 1 · 1 of 1 slots taken · Store the validated checks",
+              "subtitle": "Queued · waits for its turn · 2nd of 2 · 1 of 1 slots taken · Store the validated checks",
               "title": "Update the release notes"
             }
           ],
@@ -141,7 +183,7 @@
           "title": "Queued",
           "trailing": {
             "kind": "text",
-            "text": "1"
+            "text": "2"
           },
           "type": "row"
         }
@@ -167,6 +209,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -188,7 +231,7 @@
       {
         "id": "tasks",
         "label": "Tasks",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -203,7 +246,7 @@
       {
         "id": "queued",
         "label": "queued",
-        "value": 1
+        "value": 2
       }
     ],
     "gauges": [

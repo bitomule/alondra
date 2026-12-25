@@ -70,7 +70,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Queued · waits for room on the disk · resumes by itself",
+              "subtitle": "Queued · waits for room on the disk · 1st of 1 · Disk · 1.0 GB free of 5.0 GB needed",
               "title": "Write the release notes"
             }
           ],
@@ -107,6 +107,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

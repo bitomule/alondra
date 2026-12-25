@@ -4,6 +4,7 @@
 
 use alondra_domain_model::delivery_validation::SharedLedger;
 use alondra_domain_model::{ValidationItem, ValidationKind};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What Probata reads of one commit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -64,6 +65,16 @@ impl ProbataReading {
     fn named(&self, wanted: impl Fn(&ProbataCheck) -> bool) -> Vec<String> {
         self.checks.iter().filter(|check| wanted(check)).map(|check| check.subject.clone()).collect()
     }
+}
+
+/// Which components the files a commit changed belong to.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProbataChanges {
+    pub changed: BTreeSet<String>,
+    /// What each component of the project depends on.
+    pub depends: BTreeMap<String, Vec<String>>,
+    /// Some changed file that nothing places in a component.
+    pub unplaced: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,6 +163,32 @@ pub struct ProbataRule {
     pub criteria: Option<String>,
     /// The tests that name it, each a path and a line.
     pub tests: Vec<(String, usize)>,
+}
+
+/// Spec files over a commit: each path from the root, with its text or `None` to remove it.
+pub type ProbataOver = Vec<(String, Option<String>)>;
+
+/// What to read to keep a task's Probata map.
+#[derive(Clone, Debug, Default)]
+pub struct ProbataMapAsk {
+    /// The commit whose specs, with `proposed` over them, the map shows.
+    pub head: String,
+    pub proposed: ProbataOver,
+    /// The commit they are compared with, with `base_over` over it.
+    pub base: String,
+    pub base_over: ProbataOver,
+    /// Whether to read the states of `head`, which the worktree then has to be at.
+    pub states: bool,
+}
+
+/// What Probata reads of the components a change touches.
+#[derive(Clone, Debug, Default)]
+pub struct ProbataMapRead {
+    pub views: serde_json::Value,
+    pub graph: Vec<serde_json::Value>,
+    /// Each diagram or mockup the scenarios list, with its bytes when `head` or `proposed` hold it.
+    pub assets: Vec<(String, Option<Vec<u8>>)>,
+    pub files: Vec<alondra_domain_model::ProbataFile>,
 }
 
 /// Why a commit was not read: nothing of it is known.

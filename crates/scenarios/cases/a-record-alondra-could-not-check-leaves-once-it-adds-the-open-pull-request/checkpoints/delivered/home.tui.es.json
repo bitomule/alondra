@@ -77,7 +77,7 @@
                 "kind": "none"
               },
               "key": "1",
-              "label": "Squash and merge",
+              "label": "Squash y merge",
               "option_id": "squash",
               "presentation": "button",
               "resolves_card": true,
@@ -207,6 +207,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

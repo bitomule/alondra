@@ -241,10 +241,10 @@ reading it.
 
 The orchestrator's interrupt stops the turn the agent of a task is running. An agent that runs
 through the Agent SDK, as every stage of a task in stages does, is interrupted through Alondra
-itself; a Claude Code session is interrupted through Alondra's mod, and refused with
-session_unreachable when its mod is not connected. Naming an agent whose stage already ended is
-refused with agent_ended, naming the agent the task runs now; an agent of the Agent SDK with no
-turn running is refused because there is nothing to interrupt.
+itself. Naming an agent whose stage already ended is refused with agent_ended, naming the agent
+the task runs now; an agent of the Agent SDK with no turn running is refused because there is
+nothing to interrupt. Any other agent (one with no task, or with no session of the Agent SDK, such
+as a `claude --bg` session left by an older release) is refused with session_unreachable.
 
 ## What the rules may reach
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
@@ -260,8 +260,8 @@ views and reading suites, the stalls, contradictions, host states and lost signa
 store's codec, the suites of Claude's and Codex's hosts for the state they report (and the one that
 reports it when an owner attaches), the stages, disk
 pauses, contradiction owner and wake-on-idle suites of the Agent SDK's owner, the orchestrator tools suite of the
-whole engine, the adapter suite for the pull request identity code, and the scenarios suite, runs
-of the whole system for what the user sees when changes are requested on a delivery, when a node
+whole engine, the adapter suite for the pull request identity code and for merging stacked pull requests (one accepted above an open one waits and merges after it, one above a closed one is never merged and its node is told), the rules suite for the cards of a stack and a stacked task's card coming at once, and the scenarios suite, runs
+of the whole system for what the user sees when a delivery of a stack gives one card per pull request at once, in stack order, when changes are requested on a delivery, when a node
 is told that the task it waited for was cancelled, and for each
 contradiction: a turn end Claude or Codex reports in a way Alondra cannot read, one the domain
 refuses, three in a row that wake the node, give it a new host and open the orchestrator's case,
@@ -287,8 +287,10 @@ files, boundaries, decisions, settings and reference pages.
 Alondra knows what the task changed because it keeps, with every approved file, what the file
 held before the proposal. At delivery it merges three versions of the file the way git merges
 text: that earlier text, the approved one and what the base branch holds now. When the merge is
-clean, the delivered file must be exactly its result; any other difference is a change nobody
-approved, and the delivery is refused naming the file and the lines. When the base branch
+clean, a delivered file that carries the change must be exactly its result; any other difference
+from the base branch's file is a change nobody approved, and the delivery is refused naming the
+file, the lines and the pull request. A file exactly as its base has it carries no change, and
+[the pull requests a task delivers](delivered-pull-requests.md) says when it is asked for. When the base branch
 already holds the approved change, or already removed a file the task removes, the merge is
 clean and the delivery is accepted. It happens once the task's first pull request with the file
 merges, or when the task below a stacked task merges.

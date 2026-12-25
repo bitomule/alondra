@@ -7,7 +7,7 @@
   "sections": [
     {
       "collapsed": false,
-      "count": 1,
+      "count": 2,
       "id": "waiting",
       "items": [
         {
@@ -46,7 +46,7 @@
           "subtitle": "Pick the format of each file",
           "timestamps": [
             {
-              "at": "2026-11-15T09:02:43.000+00:00",
+              "at": "2026-11-15T09:03:13.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -55,6 +55,52 @@
           "title_is_separate": true,
           "type": "card",
           "why": "Pick the format of each file"
+        },
+        {
+          "context": [
+            {
+              "icon": "task",
+              "link": {
+                "key": "task:t3",
+                "kind": "view"
+              },
+              "state": {
+                "text": "Te necesita",
+                "tone": "warning"
+              },
+              "text": "Check the links of the guide"
+            }
+          ],
+          "detail": "reference",
+          "eyebrow": {
+            "text": "Aportar",
+            "tone": "accent"
+          },
+          "icon": "attachment",
+          "id": "images",
+          "kind": "provide",
+          "link": {
+            "key": "card:images",
+            "kind": "view"
+          },
+          "meta": "Check the links of the guide",
+          "need": "Say what to do with the broken images",
+          "state": {
+            "text": "Bloquea a Check the links of the guide",
+            "tone": "warning"
+          },
+          "subtitle": "Say what to do with the broken images",
+          "timestamps": [
+            {
+              "at": "2026-11-15T09:03:46.000+00:00",
+              "format": "relative",
+              "role": "created"
+            }
+          ],
+          "title": "Say what to do with the broken images",
+          "title_is_separate": true,
+          "type": "card",
+          "why": "Say what to do with the broken images"
         }
       ],
       "title": "Te espera"
@@ -117,7 +163,7 @@
           "subtitle": "Pick the format of each file",
           "timestamps": [
             {
-              "at": "2026-11-15T09:02:43.000+00:00",
+              "at": "2026-11-15T09:03:13.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -134,6 +180,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -145,17 +192,17 @@
     }
   },
   "status": {
-    "badge": 1,
+    "badge": 2,
     "counts": [
       {
         "id": "inbox",
         "label": "Bandeja",
-        "value": 1
+        "value": 2
       },
       {
         "id": "tasks",
         "label": "Tareas",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -165,7 +212,7 @@
       {
         "id": "needs_you",
         "label": "en bandeja",
-        "value": 1
+        "value": 2
       },
       {
         "id": "queued",
@@ -221,10 +268,10 @@
       "text": "inactivo",
       "tone": "neutral"
     },
-    "summary": "1 pregunta · 1 tarea trabajando",
+    "summary": "2 preguntas · 1 tarea trabajando",
     "summary_parts": [
       {
-        "count": 1,
+        "count": 2,
         "id": "questions",
         "one": "{count} pregunta",
         "other": "{count} preguntas"

@@ -66,8 +66,8 @@
       },
       "aps": {
         "alert": {
-          "body": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
-          "title": "“Write the release notes” stopped: its host does not start even in a new session"
+          "body": "Write the release notes — The data it starts with is over the 64 KB limit, and starting a new session did not fix it.",
+          "title": "It does not start even in a new session"
         },
         "badge": 3,
         "category": "ALONDRA_PUSH",

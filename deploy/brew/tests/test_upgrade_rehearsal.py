@@ -374,7 +374,7 @@ class PreviousDoctorTests(Fixture):
         self.assertTrue(self.stopped)
 
 
-class HandoverWorldTests(Fixture):
+class SdkWorldTests(Fixture):
     def test_every_daemon_of_the_rehearsal_reads_a_mac_with_room_instead_of_the_real_disk_and_memory(self):
         home = self.work / 'daemon-home'
         self.assertEqual(self.rehearsal.env(home).get('ALONDRA_REHEARSAL_MAC'), '1')
@@ -382,7 +382,7 @@ class HandoverWorldTests(Fixture):
 
     # spec: ci/release-from-ci/rehearsal-needs-no-real-home [rehearsal]
     def test_every_daemon_and_command_speaks_the_language_the_cards_of_the_rehearsal_declare(self):
-        world = u.HandoverWorld(self.rehearsal, self.work / 'case', None)
+        world = u.SdkWorld(self.rehearsal, self.work / 'case', None)
         self.addCleanup(world.supervisor.close)
         with patch.dict(os.environ, {'ALONDRA_LANG': 'es', 'LANG': 'es_ES.UTF-8'}):
             environments = [self.rehearsal.env(self.work / 'home'), self.rehearsal.env(self.work / 'home', 49999), world.env()]
@@ -399,7 +399,7 @@ class HandoverWorldTests(Fixture):
         self.assertEqual(delivery['arguments']['language'], u.LANGUAGE)
 
     def test_the_daemon_of_a_case_starts_nodes_whatever_the_macs_load(self):
-        world = u.HandoverWorld(self.rehearsal, self.work / 'case', None)
+        world = u.SdkWorld(self.rehearsal, self.work / 'case', None)
         self.addCleanup(world.supervisor.close)
         self.assertEqual(world.env().get('ALONDRA_IGNORE_MAC_LOAD'), '1',
                          'other builds keep the Mac busy: the gate must not hold the case\'s nodes')
@@ -407,7 +407,7 @@ class HandoverWorldTests(Fixture):
     def test_the_claude_of_a_case_is_signed_in_so_the_daemon_has_an_account_to_start_on(self):
         tool = self.work / 'alondra-sandbox'
         tool.write_text('')
-        world = u.HandoverWorld(self.rehearsal, self.work / 'case', types.SimpleNamespace(tool=tool))
+        world = u.SdkWorld(self.rehearsal, self.work / 'case', types.SimpleNamespace(tool=tool))
         self.addCleanup(world.supervisor.close)
         world.root.mkdir()
         world.lay_out(None, world.root / 'Cellar/alondra/0.3.5', lambda keg: keg.mkdir(parents=True))
@@ -415,17 +415,19 @@ class HandoverWorldTests(Fixture):
                          'the sandbox\'s claude says signed out without it, and a signed-out account starts nothing')
 
 
-class HandoverCaseTests(unittest.TestCase):
-    def test_only_a_release_before_the_agent_sdk_leaves_claude_bg_nodes_to_move(self):
-        self.assertFalse(u.has_sdk_backend('0.2.91'))
-        self.assertTrue(u.has_sdk_backend('0.3.0'), '0.3.0 launches no claude --bg node: the handover case cannot run from it')
-        self.assertTrue(u.has_sdk_backend('0.3.1'))
-        self.assertTrue(u.has_sdk_backend('1.0.0'))
+    def test_a_home_with_claude_already_connected_is_not_saved_again_and_is_still_checked(self):
+        world = u.SdkWorld(self.rehearsal, self.work / 'case', None)
+        self.addCleanup(world.supervisor.close)
+        for config, saved in (({'connected': []}, 1), ({'connected': ['claude']}, 0), ({}, 0)):
+            listing = {'version': 'v1', 'config': dict(config)}
+            with patch.object(world, 'settings', return_value=listing) as settings:
+                world.connect_claude()
+            methods = [call.args[0] for call in settings.call_args_list]
+            self.assertEqual((methods.count('PUT'), methods.count('POST')), (saved, 1), config)
 
 
 class UpgradeCaseTests(Fixture):
-    def test_a_release_with_the_agent_sdk_leaves_hosts_to_keep_and_one_before_it_claude_bg_nodes_to_move(self):
-        self.assertEqual(u.sdk_cases('0.2.91'), (u.SDK_CASE, u.FRESH_SDK_CASE))
+    def test_every_release_keeps_the_hosts_of_the_previous_one_and_installs_fresh(self):
         self.assertEqual(u.sdk_cases('0.3.5'), (u.UPGRADE_CASE, u.DELIVERED_CASE, u.LAUNCHD_CASE, u.FRESH_SDK_CASE))
 
     def test_the_card_of_the_incident_is_rehearsed_from_the_release_that_could_not_read_it(self):
@@ -441,7 +443,7 @@ class UpgradeCaseTests(Fixture):
 
     # spec: ci/release-from-ci/live-case-on-request [rehearsal]
     def test_the_live_case_runs_only_when_it_is_named(self):
-        for previous in ('0.2.91', '0.3.17', '0.3.104'):
+        for previous in ('0.3.0', '0.3.17', '0.3.104'):
             self.assertNotIn('live', u.chosen_cases(previous, object()))
         self.assertEqual(u.chosen_cases('0.3.104', object(), ['fresh-previous', 'live']), ['live', 'fresh-previous'])
 
@@ -450,8 +452,8 @@ class UpgradeCaseTests(Fixture):
         self.assertEqual(u.chosen_cases('0.3.5', sdk), [*u.CASES, u.UPGRADE_CASE, u.DELIVERED_CASE, u.LAUNCHD_CASE, u.FRESH_SDK_CASE])
         self.assertEqual(u.chosen_cases('0.3.5', None), list(u.CASES))
         self.assertEqual(u.chosen_cases('0.3.5', sdk, [u.UPGRADE_CASE]), [u.UPGRADE_CASE])
-        with self.assertRaisesRegex(u.Failed, f'{u.SDK_CASE} does not run when upgrading from 0.3.5'):
-            u.chosen_cases('0.3.5', sdk, [u.SDK_CASE])
+        with self.assertRaisesRegex(u.Failed, f'{u.SKEW_CASE} does not run when upgrading from 0.3.5'):
+            u.chosen_cases('0.3.5', sdk, [u.SKEW_CASE])
 
     # spec: ci/release-from-ci/live-case-on-request [rehearsal]
     def test_a_rehearsal_of_some_cases_writes_no_result_a_release_could_publish_with(self):
@@ -996,39 +998,6 @@ class RehearseTests(Fixture):
         self.live.rmdir()
         with self.assertRaisesRegex(u.Failed, 'There is no HOME at'):
             self.rehearse(only=['live'])
-
-
-class HandoverReadTests(Fixture):
-    def database(self):
-        home = self.work / 'home'
-        home.mkdir()
-        connection = sqlite3.connect(home / 'domain.db')
-        for table in ('tasks', 'requests', 'interactions'):
-            connection.execute(f'CREATE TABLE {table}(id TEXT PRIMARY KEY, state TEXT, title TEXT)')
-            connection.execute(f'INSERT INTO {table} VALUES(?, ?, ?)', (f'{table}-1', 'open', 'One'))
-        connection.commit()
-        return home, connection
-
-    def test_a_changed_task_request_or_card_is_named_with_its_fields(self):
-        home, connection = self.database()
-        before = u.domain_snapshot(home)
-        self.assertEqual(u.snapshot_changes(before, u.domain_snapshot(home)), [])
-        connection.execute("UPDATE tasks SET state='done'")
-        connection.execute("INSERT INTO interactions VALUES('interactions-2', 'open', 'Two')")
-        connection.commit()
-        connection.close()
-        self.assertEqual(u.snapshot_changes(before, u.domain_snapshot(home)),
-                         ['interactions interactions-2: id, state, title', 'tasks tasks-1: state'])
-
-    def test_each_move_lists_its_steps_in_order(self):
-        home, connection = self.database()
-        self.assertEqual(u.journal(home), {})
-        connection.execute('CREATE TABLE sdk_handover_steps(node TEXT, step TEXT, task_id TEXT, at INTEGER, facts TEXT)')
-        for node, step in (('b', 'planned'), ('a', 'done'), ('a', 'planned'), ('a', 'sdk_admitted'), ('a', 'bg_stopped')):
-            connection.execute("INSERT INTO sdk_handover_steps VALUES(?, ?, 't', 0, '{}')", (node, step))
-        connection.commit()
-        connection.close()
-        self.assertEqual(u.journal(home), {'a': list(u.HANDOVER_STEPS), 'b': ['planned']})
 
 
 class LauncherMigrationTests(Fixture):

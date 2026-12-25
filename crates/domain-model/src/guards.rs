@@ -15,7 +15,7 @@ impl DomainState {
     pub fn guard_given(&self, actor: &Actor, envelope: &CommandEnvelope, holds: &dyn Holds) -> Result<()> {
         self.admit(actor, envelope)?;
         self.refuse_untracked_prs(&envelope.command)?;
-        match &envelope.command {
+        match envelope.command.taken() {
             Command::SnoozeCard { interaction_id, until, now } => self.snooze_guard(actor, interaction_id, *until, *now, holds),
             Command::UnsnoozeCard { interaction_id } => self.unsnooze_guard(actor, interaction_id),
             Command::ResurfaceDueCards { .. } => system(actor),
@@ -268,6 +268,9 @@ impl DomainState {
                 return fail("forbidden", "Alondra merges on its own only an untouched delivery of an auto-merge Request");
             }
             self.unblocked(presentation_id, holds)?;
+            if !t.specs.requested.is_empty() {
+                return fail("requested_changes_unsent", "Alondra does not merge on its own while requested changes wait");
+            }
             None
         } else {
             Some(user(actor)?)

@@ -120,6 +120,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -131,12 +132,12 @@
     }
   },
   "status": {
-    "badge": 1,
+    "badge": 2,
     "counts": [
       {
         "id": "inbox",
         "label": "Inbox",
-        "value": 1
+        "value": 2
       },
       {
         "id": "tasks",
@@ -205,10 +206,10 @@
       "text": "idle",
       "tone": "neutral"
     },
-    "summary": "1 to read · 0 tasks working",
+    "summary": "2 to read · 0 tasks working",
     "summary_parts": [
       {
-        "count": 1,
+        "count": 2,
         "id": "to_read",
         "one": "{count} to read",
         "other": "{count} to read"

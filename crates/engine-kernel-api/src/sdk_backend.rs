@@ -1,3 +1,4 @@
+// implements: node-environment/account
 //! The SDK backend names the host, the native Claude, each with its SHA256, and the exact
 //! environments they get. A release runs the host it installed beside its binaries with the
 //! Claude Code the user installed; a configuration file in the home replaces both (a sandbox, the
@@ -47,15 +48,27 @@ const VERSION_TIMEOUT: Duration = Duration::from_secs(20);
 pub const NO_HOST: &str = "this Alondra has no Agent SDK host, so no task or orchestrator batch starts: reinstall Alondra (`brew reinstall alondra`)";
 
 /// Set at startup only in a daemon that has an SDK backend: otherwise no task ever runs through the
-/// SDK.
+/// SDK. The flag is raised by `announce`, before the backend is there.
 #[derive(Default)]
-struct Enabled(std::sync::OnceLock<(SdkBackend, std::sync::Weak<dyn alondra_engine_ports::Runtime>)>);
+struct Enabled(std::sync::OnceLock<(SdkBackend, std::sync::Weak<dyn alondra_engine_ports::Runtime>)>, std::sync::atomic::AtomicBool);
 
 crate::extension!(Enabled);
 
 /// Only a daemon whose configuration names an SDK backend calls this, once.
 pub fn enable(runtime: &std::sync::Arc<dyn alondra_engine_ports::Runtime>, backend: SdkBackend) {
     let _ = alondra_engine_ports::extension::<Enabled>(&**runtime).0.set((backend, std::sync::Arc::downgrade(runtime)));
+}
+
+/// The daemon has an SDK backend and serves before it enables it: until then a task with no host
+/// waits for the start to take it over, which reads what it was told meanwhile.
+pub fn announce(runtime: &dyn alondra_engine_ports::Runtime) {
+    alondra_engine_ports::extension::<Enabled>(runtime).1.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Whether the start of this daemon announced a backend it has not enabled yet.
+pub fn still_starting(runtime: &dyn alondra_engine_ports::Runtime) -> bool {
+    let enabled = alondra_engine_ports::extension::<Enabled>(runtime);
+    enabled.1.load(std::sync::atomic::Ordering::SeqCst) && enabled.0.get().is_none()
 }
 
 /// The SDK backend of a runtime and the runtime its owners run on, when the daemon has one.
@@ -217,6 +230,18 @@ impl SdkBackend {
             alondra_core::accounts::Provider::Antigravity => {}
         }
         Ok(backend)
+    }
+
+    /// The release of Claude Code this backend would start now, asked once per binary.
+    pub fn claude_version(&self, hosts: &dyn AgentHost) -> Result<String> {
+        let text = if self.installed_native {
+            let (name, missing) = native_of(self.provider);
+            let native = on_path(self.native_environment.get("PATH").map(String::as_str).unwrap_or_default(), name).context(missing)?;
+            compatible(hosts, &native, &digest(&native)?)?
+        } else {
+            compatible(hosts, &self.native, &self.native_sha256)?
+        };
+        Ok(text.trim().to_owned())
     }
 }
 
@@ -746,11 +771,23 @@ fn native_of(provider: alondra_core::accounts::Provider) -> (&'static str, &'sta
     }
 }
 
+const CODEX_CREDENTIALS: [&str; 6] = ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_FEDERATION_RULE_ID", "OPENAI_IDENTITY_TOKEN_FILE", "OPENAI_WORKLOAD_IDENTITY_CONTEXT"];
+
+/// The variables that pick the account of a provider's node or sign it in: only the account Alondra
+/// selected sets them. Another provider's do not touch it, and an MCP server may need them.
+pub fn selects_account(provider: alondra_core::accounts::Provider, name: &str) -> bool {
+    match provider {
+        alondra_core::accounts::Provider::Claude => DEFAULT_PROFILE.contains(&name) || ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"].contains(&name),
+        alondra_core::accounts::Provider::Codex => name == "CODEX_HOME" || CODEX_CREDENTIALS.contains(&name),
+        alondra_core::accounts::Provider::Antigravity => alondra_core::antigravity_account::CREDENTIAL_VARIABLES.contains(&name),
+    }
+}
+
 /// A node runs only on its own account's credentials, never on ones the daemon was started with.
 fn remove_auth_environment(provider: alondra_core::accounts::Provider, environment: &mut BTreeMap<String, String>) {
     match provider {
         alondra_core::accounts::Provider::Claude => {}
-        alondra_core::accounts::Provider::Codex => for key in ["OPENAI_API_KEY","CODEX_API_KEY","CODEX_ACCESS_TOKEN","OPENAI_FEDERATION_RULE_ID","OPENAI_IDENTITY_TOKEN_FILE","OPENAI_WORKLOAD_IDENTITY_CONTEXT"] { environment.remove(key); },
+        alondra_core::accounts::Provider::Codex => for key in CODEX_CREDENTIALS { environment.remove(key); },
         alondra_core::accounts::Provider::Antigravity => alondra_core::antigravity_account::remove_credentials(environment),
     }
 }

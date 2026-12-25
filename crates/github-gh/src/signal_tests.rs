@@ -13,8 +13,8 @@ const NEW_HEAD: &str = "fedcba9876543210fedcba9876543210fedcba98";
 
 fn pull(number: u64, head: &str, running: bool) -> serde_json::Value {
     let status = if running { "IN_PROGRESS" } else { "COMPLETED" };
-    serde_json::json!({"state": "OPEN", "headRefOid": head, "baseRefName": "main", "fullDatabaseId": format!("{number}00"), "id": format!("PR_{number}"),
-        "url": format!("https://github.com/owner/site/pull/{number}"), "headRefName": format!("branch-{number}"),
+    serde_json::json!({"state": "OPEN", "headRefOid": head, "baseRefName": "main", "baseRefOid": HEAD, "fullDatabaseId": format!("{number}00"), "id": format!("PR_{number}"),
+        "url": format!("https://github.com/owner/site/pull/{number}"), "headRefName": format!("branch-{number}"), "isDraft": false, "isInMergeQueue": false,
         "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
             {"__typename": "CheckRun", "name": "build", "status": status, "conclusion": "SUCCESS"}]}}}}]}})
 }
@@ -50,20 +50,22 @@ impl World {
         std::fs::write(&program, format!(
             "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\ncase \"$*\" in\n\
              *graphql*) cat {graphql};;\n\
+             *git/ref/*) cat {base};;\n\
              *check-runs*) case \"$*\" in *\"If-None-Match: $(cat {runs_etag})\"*) cat {not_modified};; *) cat {runs};; esac;;\n\
-             *rules/branches*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n[]';;\n\
+             *rules/branches*) case \"$*\" in *If-None-Match*) cat {not_modified};; *) printf 'HTTP/2.0 200 OK\\r\\nETag: \"rules\"\\r\\n\\r\\n[]';; esac;;\n\
              *protection*) printf 'HTTP/2.0 404 Not Found\\r\\n\\r\\n{{\"message\":\"Not Found\"}}';;\n\
              *pulls*) case \"$*\" in *\"If-None-Match: $(cat {etag})\"*) cat {not_modified};; *) cat {listing};; esac;;\n\
              *\"pr view\"*) cat {view};;\n\
              *) exit 1;;\nesac\n",
             log = file("calls"), graphql = file("graphql"), runs_etag = file("runs_etag"), not_modified = file("not_modified"), runs = file("runs"),
-            etag = file("etag"), listing = file("listing"), view = file("view"))).unwrap();
+            etag = file("etag"), listing = file("listing"), view = file("view"), base = file("base"))).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
         let calls: &'static GithubCalls = Box::leak(Box::default());
         let world = Self { gh: GhCli::at(program).without_limits().counted_in(calls), directory, calls };
         world.set("graphql", &repository(|_| (HEAD.into(), false)));
         world.set("not_modified", &http("304 Not Modified", &[("X-Poll-Interval", "90")], ""));
         world.listing("v1");
+        world.base_at(HEAD);
         world.runs("r1");
         let mut view = pull(1, HEAD, false);
         view["statusCheckRollup"] = view["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"].clone();
@@ -79,7 +81,19 @@ impl World {
     /// GitHub's listing of the repository is now `etag`.
     fn listing(&self, etag: &str) {
         self.set("etag", &format!("\"{etag}\""));
-        self.set("listing", &http("200 OK", &[("ETag", &format!("\"{etag}\"")), ("X-Poll-Interval", "90")], "[]"));
+        self.answer_listing(etag, etag, "2026-01-01T00:00:00Z");
+    }
+
+    /// The listing answers `etag`, its pull request last updated at `updated` and the repository
+    /// around it last pushed at `pushed`.
+    fn answer_listing(&self, etag: &str, updated: &str, pushed: &str) {
+        self.set("etag", &format!("\"{etag}\""));
+        let body = serde_json::json!([{"number": 1, "updated_at": updated, "base": {"ref": "main", "repo": {"pushed_at": pushed}}}]).to_string();
+        self.set("listing", &http("200 OK", &[("ETag", &format!("\"{etag}\"")), ("X-Poll-Interval", "90")], &body));
+    }
+
+    fn base_at(&self, commit: &str) {
+        self.set("base", &http("200 OK", &[], &serde_json::json!({"object": {"sha": commit}}).to_string()));
     }
 
     fn runs(&self, etag: &str) {
@@ -154,6 +168,19 @@ async fn a_change_makes_the_next_read_one_grouped_call_that_every_part_of_the_da
     assert_eq!(world.calls_to("graphql"), 2, "one read before the change and one after it, for all four parts");
 }
 
+// spec: github-reads/events/a-change-reads-its-repository-once [unit]
+#[tokio::test]
+async fn a_push_that_touches_no_pull_request_reads_nothing_unless_it_moved_their_base() {
+    let world = World::new();
+    world.follow().await;
+    world.gh.poll("github.com", "owner/site").await.unwrap();
+    world.answer_listing("v2", "v1", "2026-01-01T00:05:00Z");
+    assert!(!world.gh.poll("github.com", "owner/site").await.unwrap().changed, "another branch was pushed");
+    world.base_at(NEW_HEAD);
+    world.answer_listing("v3", "v1", "2026-01-01T00:10:00Z");
+    assert!(world.gh.poll("github.com", "owner/site").await.unwrap().changed, "the base of the pull requests moved");
+}
+
 // spec: github-reads/events/running-checks-are-followed-until-they-finish [unit]
 #[tokio::test]
 async fn only_a_commit_whose_checks_are_running_has_its_check_runs_asked_about() {
@@ -223,10 +250,42 @@ async fn the_rules_of_a_branch_are_asked_once_however_often_the_merger_looks() {
             }).await;
         }
     }
-    assert_eq!(world.calls_to("rules/branches"), 2, "once to require and once to bypass, for the three pull requests");
+    assert_eq!(world.calls_to("rules/branches"), 1, "one answer serves what is required and what may be bypassed, for the three pull requests");
     world.gh.invalidate("github.com", "owner/site");
+    world.spent();
     counted_as(Origin::Merger, PrMerger::required_checks(&world.gh, &followed(1, HEAD), "main")).await.unwrap();
-    assert_eq!(world.calls_to("rules/branches"), 3, "asked again after a change");
+    let spent = world.spent();
+    assert_eq!(world.calls_to("If-None-Match: \"rules\""), 1, "asked after a change with the ETag of the last answer");
+    assert_eq!(spent.not_modified, 1, "and the unchanged rules cost nothing");
+}
+
+// spec: github-reads/events/a-change-reads-its-repository-once [unit]
+#[tokio::test]
+async fn after_a_change_the_first_part_to_read_one_pull_request_reads_the_others_with_it() {
+    let world = World::new();
+    world.follow().await;
+    world.gh.invalidate("github.com", "owner/site");
+    counted_as(Origin::Verdicts, PrMerger::verdicts(&world.gh, &[followed(1, HEAD)])).await.unwrap();
+    let numbers: Vec<u64> = (1..=10).collect();
+    counted_as(Origin::Watcher, world.gh.observe_many("github.com", "owner/site", &numbers)).await.unwrap();
+    assert_eq!(world.calls_to("graphql"), 2, "the read of one pull request brought the other nine");
+}
+
+// spec: github-reads/events/the-merger-uses-the-snapshot [unit]
+#[tokio::test]
+async fn the_merger_answers_status_draft_and_queue_from_the_grouped_read() {
+    let world = World::new();
+    world.follow().await;
+    world.spent();
+    counted_as(Origin::Merger, async {
+        for _ in 0..20 {
+            let pr = followed(1, HEAD);
+            assert_eq!(PrMerger::status(&world.gh, &pr).await.unwrap().head, HEAD);
+            assert!(!PrMerger::is_draft(&world.gh, &pr).await.unwrap());
+            assert!(!PrMerger::in_queue(&world.gh, &pr).await.unwrap());
+        }
+    }).await;
+    assert_eq!(total(&world.spent()), 0);
 }
 
 #[tokio::test]

@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:request-tasks-r-sync-1",
   "client": "tui",
-  "version": "v2ca22fc89b769e0d",
+  "version": "v7542cef71e72d200",
   "cursor": "cursor-1",
   "title": "I created 3 tasks",
   "status": {
@@ -67,8 +67,7 @@
           "type": "card",
           "id": "request-tasks-r-sync-1",
           "kind": "know",
-          "need": "Read this update",
-          "title_is_separate": true,
+          "need": "I created 3 tasks",
           "why": "First “Guardar las notas con su versión”; then “Sincronizar desde el iPhone” and “Sincronizar desde el Mac”, in parallel.",
           "meta": "Sincronizar notas",
           "reply": {
@@ -100,6 +99,12 @@
           },
           "title": "I created 3 tasks",
           "subtitle": "First “Guardar las notas con su versión”; then “Sincronizar desde el iPhone” and “Sincronizar desde el Mac”, in parallel.",
+          "badges": [
+            {
+              "text": "Alondra",
+              "tone": "neutral"
+            }
+          ],
           "state": {
             "text": "Doesn't block",
             "tone": "neutral"

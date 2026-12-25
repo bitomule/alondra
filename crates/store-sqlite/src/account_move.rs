@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! The journal of each move of a task to another account when its own reaches its usage limit:
 //! one row per step it reached, never changed or removed, each step only after the one before it.
 //! A move is planned, its old host stopped, the execution on the other account admitted, then
@@ -7,7 +8,7 @@
 pub use alondra_engine_ports::journal::account_move::{AccountMove, Plan, Step};
 use super::*;
 
-/// Created on every open like the SDK handover's journal: a database from before it gains it.
+/// Created on every open: a database from before it gains it.
 pub(super) const ACCOUNT_MOVE_STEPS: &str = concat!(
     "CREATE TABLE IF NOT EXISTS account_move_steps(",
     "task_id TEXT NOT NULL REFERENCES tasks(id), ",
@@ -77,12 +78,15 @@ impl DomainStore {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The launch placement of this admitted conversation, independent of later worktrees.
+    /// The launch placement of this admitted conversation, independent of later worktrees; where it is
+    /// now when Alondra moved its worktree.
     pub fn conversation_directory(&self, task: &TaskId, conversation: &str) -> Result<Option<String>> {
-        Ok(self.conn.query_row(
+        let placed: Option<String> = self.conn.query_row(
             "SELECT d.placement FROM lifecycle_dispatches d JOIN lifecycle_executions e ON e.task_id=d.task_id AND e.generation=d.generation WHERE e.task_id=?1 AND e.conversation_id=?2 AND d.kind='launch' AND d.placement_kind='local' ORDER BY d.id DESC LIMIT 1",
             params![task.0, conversation], |row| row.get(0),
-        ).optional()?)
+        ).optional()?;
+        let moves = self.worktree_moves(task)?;
+        Ok(placed.map(|placed| alondra_engine_ports::worktrees::moved(&placed, &moves)))
     }
 
     /// The move did not happen: the task stays on its account's limit, for `why`.

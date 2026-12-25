@@ -198,11 +198,11 @@ Feature: A task of a Probata project is validated and delivered
     And it lists none that holds a valid result in the ledger, whoever recorded it
 
   @id:an-update-that-reopens-checks @unit
-  Scenario: Bringing in the base lists again only what it reopened
-    Given a presented pull request whose only conflicts with its base are derived files
-    And the base changed a file the test of "billing/refund-what-is-left [unit]" depends on
-    When Alondra brings the branch up to date with its base
-    Then the task goes back naming "billing/refund-what-is-left [unit]"
+  Scenario: Bringing in the base sends back only the judgment it reopened
+    Given a pull request the user accepted
+    And the base changed a file the judgment "billing/refund-what-is-left [review]" reads, and every test holds a pass on the updated branch
+    When Alondra brings the branch up to date with its base to merge it
+    Then the task goes back naming exactly "billing/refund-what-is-left [review]", with nothing to commit
 
   @id:older-tasks-still-read @unit
   Scenario: Validations stored by earlier versions still read

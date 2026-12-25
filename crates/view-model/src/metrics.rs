@@ -8,7 +8,8 @@ pub use alondra_core::metrics::report::KEY;
 
 const SUMMARY: &[Metric] = &[Metric::Tasks, Metric::Clean, Metric::ChangeRounds, Metric::ValidationSentBack,
     Metric::SentBackFailingSuite, Metric::ScenariosFailedTwice, Metric::Interventions, Metric::Reopened, Metric::Relaunched,
-    Metric::Cancelled, Metric::TokensPerMergedTask, Metric::TurnsPerValidationRound, Metric::TurnsPerSession, Metric::LongSessions];
+    Metric::Cancelled, Metric::TokensPerMergedTask, Metric::TurnsPerValidationRound, Metric::TurnsPerSession, Metric::LongSessions,
+    Metric::Answers, Metric::AnswerWait, Metric::ColdAnswerResumes];
 const COST: &[Metric] = &[Metric::CostTotal, Metric::CostPerTask, Metric::MedianCostPerTask, Metric::CostPerPr,
     Metric::CostPerLine, Metric::CostPerSession];
 const TOKENS_AND_STEPS: &[Metric] = &[Metric::InputTokens, Metric::OutputTokens, Metric::CacheReadTokens,
@@ -42,6 +43,9 @@ pub fn label(metric: Metric, lang: Lang) -> &'static str {
         Metric::TurnsPerValidationRound => t!(lang, "Turns per validation round (average)", "Turnos por ronda de validación (media)"),
         Metric::TurnsPerSession => t!(lang, "Turns per session (median)", "Turnos por sesión (mediana)"),
         Metric::LongSessions => t!(lang, "Sessions over 300 turns", "Sesiones de más de 300 turnos"),
+        Metric::Answers => t!(lang, "Answers", "Respuestas"),
+        Metric::AnswerWait => t!(lang, "Wait after an answer (median)", "Espera tras una respuesta (mediana)"),
+        Metric::ColdAnswerResumes => t!(lang, "Cold resumes after an answer", "Reanudaciones en frío tras una respuesta"),
         Metric::CostTotal => t!(lang, "Total", "Total"),
         Metric::CostPerTask => t!(lang, "Per task (average)", "Por tarea (media)"),
         Metric::MedianCostPerTask => t!(lang, "Per task (median)", "Por tarea (mediana)"),
@@ -233,7 +237,11 @@ pub fn group_summary(group: &Group, lang: Lang) -> String {
     }
     if let Some(cost) = figures.value(Metric::CostPerTask) {
         let cost = shown(Unit::Micros, cost, lang);
-        parts.push(tf!(lang, "{cost} per task on average", "{cost} de media por tarea"));
+        parts.push(if figures.sums.estimated_cost_micros > 0 {
+            tf!(lang, "{cost} per task on average, estimated", "{cost} de media por tarea, estimado")
+        } else {
+            tf!(lang, "{cost} per task on average", "{cost} de media por tarea")
+        });
     }
     parts.join(" · ")
 }
@@ -241,11 +249,16 @@ pub fn group_summary(group: &Group, lang: Lang) -> String {
 /// «Provider's estimate, not your bill · measured in N of M tasks».
 pub fn estimate_notice(report: &MetricsReport, lang: Lang) -> String {
     let (measured, tasks) = (report.figures.sums.measured, report.figures.sums.tasks);
-    match (tasks, lang) {
+    let notice = match (tasks, lang) {
         (1, Lang::En) => format!("Provider's estimate, not your bill · measured in {measured} of 1 task"),
         (1, Lang::Es) => format!("Estimación del proveedor, no la factura · medido en {measured} de 1 tarea"),
         _ => tf!(lang, "Provider's estimate, not your bill · measured in {measured} of {tasks} tasks",
             "Estimación del proveedor, no la factura · medido en {measured} de {tasks} tareas"),
+    };
+    if report.estimated_cost_micros == 0 {
+        return notice;
     }
+    let cost = shown(Unit::Micros, report.estimated_cost_micros as f64, lang);
+    notice + &tf!(lang, " · {cost} of the cost is estimated by Alondra", " · {cost} del coste los ha estimado Alondra")
 }
 

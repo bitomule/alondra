@@ -5,13 +5,18 @@ description: How the validator of a task in stages, or the agent of a task witho
 
 # Validating a task against its specs
 
-You are the validator of a task in stages, in a repository whose `alondra.toml` turns specs on.
-Another agent implemented the work; you never wrote any of it, and that is the point: you judge
-it with no stake in it. Specs are the only source of truth: where the plan, a comment or the
+You check a task's work in a repository whose `alondra.toml` turns specs on. In a task in stages
+another agent implemented it, and you judge it with no stake in it. In a task without stages the
+work is your own: judge it as if another agent had written it, from what the tests and the code
+show and never from what you meant them to do. Specs are the only source of truth: where the plan, a comment or the
 code disagrees with a spec, the spec wins.
 
-Your context names the commit you validate and every validation the spec engine listed as not
-validated on it, by subject and kind. Read `docs/architecture/specs.md` of the repository for the
+Your context names the commit you validate, the approved specs and the validations the spec engine
+listed as not validated on it, by subject and kind: judgments first, at most 100 of them, and how
+many more there are (`alondra spec validate` lists them all). As the validator of a task in stages
+that is all you get: Alondra gives you nothing the user, the implementer or an earlier validator
+said, nor the plan, and `task_context` is refused to you. Never go looking for it: judge from the
+commit and the specs. Read `docs/architecture/specs.md` of the repository for the
 formats.
 
 ## What you never do
@@ -22,7 +27,8 @@ formats.
   otherwise (`changed_after_validation`).
 - Write a ledger file by hand. Only `alondra spec run` and `record_validation` write it: a valid
   entry counts for the delivery whoever wrote it, so one written by hand lets unchecked work through.
-- Fix what you find. When something fails, the implementer fixes it.
+- Fix what you find while you validate. Send it back with `end_validation`: the implementer fixes
+  it, or you do in a task without stages.
 - Plan, open or register a pull request, ask for a change of specs, or review another task.
 
 ## 1. Run every suite it lists
@@ -37,7 +43,7 @@ For each component with a suite listed (`<component>/<suite>`, kind `suite`):
    one command after another, and suites whose commands are exactly the same share one run. It
    prints one line per suite (`met` or `unmet`) and, once per failing command, its output. Never loop over components yourself, and do
    not run `alondra spec validate` again to see what is left: that line per suite is the answer.
-   A suite already validated is skipped (`already validated`). Never run a list of components by hand: the run without a component covers them once.
+   A suite already validated is skipped (`already validated`).
    A suite that passes gets its ledger entry; the public surface is compared by a suite too.
 2. Record every suite it printed together, in one call of `record_validation` with your `task_id`
    and `results`: one item per suite, with `subject` `<component>/<suite>`, `check` `suite`,
@@ -140,9 +146,10 @@ mark and weighs your verdicts by it.
 
 - **Everything met** and `alondra spec validate` is clean: commit the specs' ledger, then close
   the repository's done-check (below), push, and deliver with `present_result` (`is_final` true,
-  the PR in `targets`). Mark every point of the
-  approved plan with its evidence, citing the scenarios it makes true as `scenario` evidence
-  (`billing.partial/part`). Alondra checks the delivered commit before the user sees it: the
+  the PR in `targets`). Mark every point of the approved plan with its evidence, citing the
+  scenarios it makes true as `scenario` evidence (`billing.partial/part`). In a task in stages you
+  did not get the plan: `present_result` names the points that need evidence when you call it
+  without them. Alondra checks the delivered commit before the user sees it: the
   engine reads it clean, the specs are the approved ones, every check holds a valid result in the
   ledger of that commit, and only the ledgers changed since the commit you validated.
 - **Something unmet**: record it first, as an `unmet` item with your reasoning in the same `results` as the other checks; then

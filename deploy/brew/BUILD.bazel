@@ -70,6 +70,7 @@ sh_test(
         "tests/test_local_release.py",
         "upgrade-rehearsal.py",
         ":views_budget_deps",
+        "//deploy/apple:beta",
         "//:specs/probata.toml",
         "//crates/alondrad:BUILD.bazel",
         "//crates/engine-sdk:BUILD.bazel",
@@ -83,7 +84,7 @@ sh_test(
         "//crates:workspace_manifests",
         "//crates/alondrad:Info.plist",
     ],
-    tags = ["no-sandbox"],
+    tags = ["no-sandbox", "probata-data-tests"],
 )
 
 sh_test(
@@ -121,9 +122,10 @@ sh_test(
         "tests/test_ci_release.py",
         "upgrade-rehearsal.py",
         "//.github:tree",
+        "//deploy/apple:beta",
         "//agent-host:host-entitlements.plist",
     ],
-    tags = ["no-sandbox"],
+    tags = ["no-sandbox", "probata-data-tests"],
 )
 
 # Read by the guard that keeps every Bazel call of a release in the release configuration.

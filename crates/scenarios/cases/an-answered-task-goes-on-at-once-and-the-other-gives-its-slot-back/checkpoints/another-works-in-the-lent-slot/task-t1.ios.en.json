@@ -310,6 +310,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -331,7 +332,7 @@
       {
         "id": "tasks",
         "label": "Tasks",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -346,7 +347,7 @@
       {
         "id": "queued",
         "label": "queued",
-        "value": 0
+        "value": 1
       }
     ],
     "gauges": [

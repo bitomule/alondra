@@ -46,8 +46,8 @@
           "meta": "Move the GitHub client behind a port",
           "need": "Review the result",
           "state": {
-            "text": "Ready to merge",
-            "tone": "success"
+            "text": "Checks running",
+            "tone": "info"
           },
           "timestamps": [
             {
@@ -118,7 +118,7 @@
             "key": "card:d1",
             "kind": "view"
           },
-          "meta": "demo/app · github-port → main · 1 of 1 passed",
+          "meta": "demo/app · github-port → main · 0 of 1 passed, 1 running",
           "more": [
             {
               "attachments": false,
@@ -186,8 +186,8 @@
             "style": "secondary"
           },
           "state": {
-            "text": "Ready to merge",
-            "tone": "success"
+            "text": "Checks running",
+            "tone": "info"
           },
           "timestamps": [
             {
@@ -207,6 +207,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

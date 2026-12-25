@@ -40,6 +40,9 @@ pub const LONG_SESSION_STEPS: i64 = 300;
 pub struct Spend {
     /// None when no model it used was priced.
     pub cost_micros: Option<i64>,
+    /// The part of `cost_micros` Alondra estimated from the tokens.
+    #[serde(default)]
+    pub estimated_micros: i64,
     pub tokens: Tokens,
 }
 
@@ -113,6 +116,9 @@ pub struct DayRow {
     pub day: Millis,
     pub model: String,
     pub cost_micros: i64,
+    /// The part of `cost_micros` Alondra estimated.
+    #[serde(default)]
+    pub estimated_micros: i64,
     /// Sessions whose cost was known.
     pub costed: i64,
     pub sessions: i64,
@@ -123,6 +129,49 @@ pub struct DayRow {
 pub struct Release {
     pub version: String,
     pub first_seen_at: Millis,
+}
+
+/// One answer the user gave to a task's question, permission or plan.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnswerRow {
+    pub project: Option<String>,
+    pub answered_at: Millis,
+    /// When the task's next turn started; none while it has not.
+    #[serde(default)]
+    pub started_at: Option<Millis>,
+    /// What the first request after the answer wrote to the prompt cache and read from it; none
+    /// while no request of its has been seen.
+    #[serde(default)]
+    pub written: Option<i64>,
+    #[serde(default)]
+    pub read: Option<i64>,
+}
+
+/// What the answers of a period cost before their tasks worked again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnswerFigures {
+    pub count: i64,
+    /// The median time from an answer to the next turn, over those that started one.
+    pub wait_ms: Option<i64>,
+    /// The answers whose first request wrote more to the prompt cache than it read; none while no
+    /// request after an answer was measured.
+    pub cold: Option<i64>,
+}
+
+impl AnswerFigures {
+    fn of<'a>(answers: impl Iterator<Item = &'a AnswerRow>) -> Self {
+        let mut figures = Self::default();
+        let mut waits = vec![];
+        for answer in answers {
+            figures.count += 1;
+            waits.extend(answer.started_at.map(|started| (started - answer.answered_at).max(0)));
+            if let (Some(written), Some(read)) = (answer.written, answer.read) {
+                *figures.cold.get_or_insert(0) += i64::from(written > read);
+            }
+        }
+        figures.wait_ms = median(waits);
+        figures
+    }
 }
 
 /// Everything a report is made from, as the store holds it at `now`.
@@ -137,6 +186,8 @@ pub struct MetricsInputs {
     /// The record of every ended task, for `alondra metrics specs`.
     #[serde(default)]
     pub sdd_records: Vec<super::sdd::SddRecord>,
+    #[serde(default)]
+    pub answers: Vec<AnswerRow>,
 }
 
 /// Additive totals of a set of ended tasks: what `metric_weeks` keeps of each week.
@@ -199,6 +250,9 @@ pub struct Sums {
     pub stepped_sessions: i64,
     #[serde(default)]
     pub long_sessions: i64,
+    /// The part of `cost_micros` Alondra estimated.
+    #[serde(default)]
+    pub estimated_cost_micros: i64,
 }
 
 impl Sums {
@@ -246,6 +300,7 @@ impl Sums {
             stepped_rounds: if task.validator_steps.is_some() { validation.rounds } else { 0 },
             stepped_sessions: 0,
             long_sessions: 0,
+            estimated_cost_micros: task.spend.map_or(0, |spend| spend.estimated_micros),
         }
     }
 
@@ -254,7 +309,7 @@ impl Sums {
         add!(tasks, done, clean, change_rounds, reviewer_rounds, interventions, reopened, relaunched, work_ms, waiting_user_ms,
             queued_ms, blocked_ms, measured, sessions, steps, subagent_steps, looks, polls, merged_prs, pr_lines, lined_prs,
             cost_micros, costed, merged_cost_micros, lined_cost_micros, validation_known, validated, sent_back, sent_back_failing_suite,
-            scenarios_failed_twice, merged_measured, merged_tokens, validator_steps, stepped_rounds, stepped_sessions, long_sessions);
+            scenarios_failed_twice, merged_measured, merged_tokens, validator_steps, stepped_rounds, stepped_sessions, long_sessions, estimated_cost_micros);
         self.tokens.input += other.tokens.input;
         self.tokens.output += other.tokens.output;
         self.tokens.cache_read += other.tokens.cache_read;
@@ -266,6 +321,8 @@ impl Sums {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unattributed {
     pub cost_micros: i64,
+    #[serde(default)]
+    pub estimated_micros: i64,
     pub costed: i64,
     pub sessions: i64,
     pub tokens: Tokens,
@@ -288,6 +345,9 @@ pub struct Figures {
     pub sums: Sums,
     pub unattributed: Unattributed,
     pub medians: Medians,
+    /// None where the query splits or filters by what an answer has no record of.
+    #[serde(default)]
+    pub answers: Option<AnswerFigures>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -341,6 +401,9 @@ metrics! {
     TurnsPerValidationRound: Count, Lower;
     TurnsPerSession: Count, Lower;
     LongSessions: Count, Lower;
+    Answers: Count, Neither;
+    AnswerWait: Millis, Lower;
+    ColdAnswerResumes: Count, Lower;
     CostTotal: Micros, Neither;
     CostPerTask: Micros, Lower;
     MedianCostPerTask: Micros, Lower;
@@ -386,6 +449,9 @@ impl Figures {
             Metric::TurnsPerValidationRound => ratio(s.validator_steps, s.stepped_rounds),
             Metric::TurnsPerSession => m.session_steps.map(|steps| steps as f64),
             Metric::LongSessions => (s.stepped_sessions > 0).then_some(s.long_sessions as f64),
+            Metric::Answers => self.answers.map(|answers| answers.count as f64),
+            Metric::AnswerWait => self.answers.and_then(|answers| answers.wait_ms).map(|wait| wait as f64),
+            Metric::ColdAnswerResumes => self.answers.and_then(|answers| answers.cold).map(|cold| cold as f64),
             Metric::CostTotal => (s.costed + u.costed > 0).then(|| (s.cost_micros + u.cost_micros) as f64),
             Metric::CostPerTask => ratio(s.cost_micros, s.costed),
             Metric::MedianCostPerTask => m.cost_micros.map(|cost| cost as f64),
@@ -762,6 +828,9 @@ pub struct MetricsReport {
     /// The model versions the period can be set beside.
     #[serde(default)]
     pub versions: Vec<String>,
+    /// How much of the period's total cost Alondra estimated.
+    #[serde(default)]
+    pub estimated_cost_micros: i64,
 }
 
 impl MetricsReport {
@@ -817,6 +886,7 @@ fn figures(inputs: &MetricsInputs, query: &Query, window: Window, split: Option<
         for day in inputs.days.iter().filter(|day| window.holds(day.day) && matches(query, None, Some(&version_key(&day.model)), None)) {
             let u = &mut figures.unattributed;
             u.cost_micros += day.cost_micros;
+            u.estimated_micros += day.estimated_micros;
             u.costed += day.costed;
             u.sessions += day.sessions;
             u.tokens.input += day.tokens.input;
@@ -824,6 +894,12 @@ fn figures(inputs: &MetricsInputs, query: &Query, window: Window, split: Option<
             u.tokens.cache_read += day.tokens.cache_read;
             u.tokens.cache_write += day.tokens.cache_write;
         }
+    }
+    if matches!(split, None | Some((Split::Project, ..))) && query.model.is_none() && query.effort.is_none() {
+        figures.answers = Some(AnswerFigures::of(inputs.answers.iter().filter(|answer| {
+            window.holds(answer.answered_at) && matches(query, answer.project.as_deref(), None, None)
+                && split.is_none_or(|(_, name, _)| answer.project.as_deref().unwrap_or("") == name)
+        })));
     }
     figures.medians = Medians { span_ms: median(spans), cost_micros: median(costs), steps: median(steps), session_steps: median(session_steps) };
     figures
@@ -881,6 +957,7 @@ pub fn report(inputs: &MetricsInputs, query: &Query) -> MetricsReport {
         Value { metric, value, previous: before, change, better }
     }).collect();
     MetricsReport {
+        estimated_cost_micros: current.sums.estimated_cost_micros + current.unattributed.estimated_micros,
         query: query.clone(),
         window,
         previous_window,
@@ -896,6 +973,10 @@ pub fn report(inputs: &MetricsInputs, query: &Query) -> MetricsReport {
         versions: versions(inputs, query, window),
     }
 }
+
+#[cfg(test)]
+#[path = "answered_turns_tests.rs"]
+mod answered_turns_tests;
 
 #[cfg(test)]
 #[path = "report_tests.rs"]

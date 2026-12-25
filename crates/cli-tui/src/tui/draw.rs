@@ -98,6 +98,8 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     };
     if app.crash_report.is_some() {
         draw_crash_report(f, app, body);
+    } else if app.shell.is_some() {
+        super::spec_map::draw_shell(f, app, body);
     } else if app.reader.is_some() {
         draw_reader(f, app, body);
     } else if app.rules.is_some() {
@@ -974,9 +976,9 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
     let Some(screen) = app.mcp_servers.as_mut() else { return };
     let title = if screen.order.is_some() { tr!("Settings › Account order", "Ajustes › Orden de cuentas").to_owned() }
         else if let Some(row) = &screen.account_detail { format!("{} › {}", tr!("Settings", "Ajustes"), row.title) }
-        else { match !screen.detail {
-        true => tr!("Settings", "Ajustes").to_owned(),
-        false => format!("{} › {}", tr!("Settings", "Ajustes"), screen.title().unwrap_or(tr!("MCP servers", "Servidores MCP"))),
+        else { match screen.detail {
+        None => tr!("Settings", "Ajustes").to_owned(),
+        Some(detail) => format!("{} › {}", tr!("Settings", "Ajustes"), screen.title().unwrap_or(detail.name())),
     }};
     let block = panel(Line::from(format!(" {title} ").bold()), true);
     let inner = block.inner(area);
@@ -1015,7 +1017,7 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
         }
     }
     if lines.is_empty() {
-        let message = match (&screen.view, &screen.failed) {
+        let message = match (screen.shown_view(), &screen.failed) {
             (Some(view), _) => view.empty.as_ref().map_or_else(String::new, |notice| notice.text.clone()),
             (None, Some(error)) => error.clone(),
             (None, None) => tr!("Loading…", "Cargando…").to_owned(),
@@ -1045,7 +1047,7 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
 
 const PREVIEW_ROWS: u16 = 6;
 
-fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
+pub(super) fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     let still_there = app.reader.as_ref().is_some_and(|r| {
         app.card_view
             .as_ref()

@@ -18,6 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "The task goes on there, keeping what it has done",
                   "enabled": true,
                   "id": "ans:host-lost-t2-<revision>@<revision>",
                   "input": {
@@ -33,6 +34,7 @@
                 },
                 {
                   "attachments": false,
+                  "description": "The task ends and its execution is closed",
                   "enabled": true,
                   "id": "ans:host-lost-t2-<revision>@<revision>",
                   "input": {
@@ -45,6 +47,12 @@
                   "role": "neutral",
                   "stamp": "Answered",
                   "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Alondra · Ana's Mac",
+                  "tone": "neutral"
                 }
               ],
               "content_row": {
@@ -79,8 +87,8 @@
                 "key": "card:host-lost-t2-<revision>",
                 "kind": "view"
               },
-              "meta": "Alondra",
-              "need": "Resolve the problem",
+              "meta": "Write the release notes",
+              "need": "It does not start even in a new session",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -102,7 +110,7 @@
                 "text": "Blocks Write the release notes",
                 "tone": "warning"
               },
-              "subtitle": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
+              "subtitle": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it.",
               "timestamps": [
                 {
                   "at": "2026-11-15T09:02:16.000+00:00",
@@ -110,10 +118,9 @@
                   "role": "created"
                 }
               ],
-              "title": "“Write the release notes” stopped: its host does not start even in a new session",
-              "title_is_separate": true,
+              "title": "It does not start even in a new session",
               "type": "card",
-              "why": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either."
+              "why": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it."
             }
           ]
         },
@@ -126,40 +133,8 @@
               "text": "## Technical detail\n\nAlondra did not launch its host: its startup data exceeds 64 KiB, and its session ran no turn to start a new one from",
               "truncated": false,
               "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Move to “Personal”\n\nThe task goes on in a new session on that account, with all its context",
-              "truncated": false,
-              "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Cancel the task\n\nThe task ends and its execution is closed",
-              "truncated": false,
-              "type": "markdown"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Task",
-                  "link": {
-                    "key": "task:t2",
-                    "kind": "view"
-                  },
-                  "value": "Write the release notes"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Context"
         }
       ],
       "status": {
@@ -273,7 +248,7 @@
         ],
         "version": "<version>"
       },
-      "title": "“Write the release notes” stopped: its host does not start even in a new session",
+      "title": "It does not start even in a new session",
       "version": "<version>",
       "view": "card"
     },
@@ -412,7 +387,7 @@
                 "text": "Ready to merge",
                 "tone": "success"
               },
-              "subtitle": "Working on your message from 09:00",
+              "subtitle": "Working on your message from 09:01",
               "timestamps": [
                 {
                   "at": "2026-11-15T09:00:10.000+00:00",
@@ -423,7 +398,7 @@
               "title": "Review the result",
               "title_is_separate": true,
               "type": "card",
-              "why": "Working on your message from 09:00"
+              "why": "Working on your message from 09:01"
             }
           ]
         },
@@ -832,6 +807,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

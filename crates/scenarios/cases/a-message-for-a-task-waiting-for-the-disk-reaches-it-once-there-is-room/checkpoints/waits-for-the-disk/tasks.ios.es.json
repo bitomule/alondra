@@ -67,7 +67,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "En cola · espera sitio en disco · se reanuda sola"
+                  "title": "En cola · espera sitio en disco · 1.º de 1 · Disco · 1,0 GB libres de 5,0 GB necesarios"
                 }
               ],
               "depth": 1,
@@ -119,6 +119,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

@@ -1,3 +1,4 @@
+// implements: session-recovery
 // implements: outside-world
 //! A model of the Claude host: the Agent SDK host and the native Claude behind it, played in the
 //! test's own process. It speaks the daemon's wire protocol with the real codec and proofs on the
@@ -142,8 +143,9 @@ struct World {
     launch_refused: BTreeSet<String>,
     /// Tasks no host that starts a new session can start for.
     new_session_unstartable: BTreeSet<String>,
-    /// The tasks whose hosts' Claude exits as soon as it starts, in any session.
-    broken: BTreeSet<String>,
+    /// The tasks whose hosts' Claude exits as soon as it starts, in any session, with how many more
+    /// starts end that way; no number when they all do.
+    broken: BTreeMap<String, Option<u32>>,
     /// How many tokens each session's conversation holds, for the tasks whose answers report what
     /// their requests cost; the hosts of other tasks report nothing.
     conversations: BTreeMap<String, u64>,
@@ -157,6 +159,20 @@ struct World {
     hold: bool,
     /// The context window Claude's catalog gives its model; none, as Claude's catalog gives today.
     context_window: Option<u64>,
+}
+
+impl World {
+    /// Whether the start of Claude for `task` happening now ends as soon as it begins.
+    fn breaks(&mut self, task: &str) -> bool {
+        match self.broken.get_mut(task) {
+            None | Some(Some(0)) => false,
+            Some(None) => true,
+            Some(Some(left)) => {
+                *left -= 1;
+                true
+            }
+        }
+    }
 }
 
 /// What went wrong between the daemon and the hosts, or something a host was asked it does not do.
@@ -494,10 +510,15 @@ impl ClaudeModel {
     pub fn set_claude_broken(&self, task: &str, broken: bool) {
         let mut world = lock(&self.0.world);
         if broken {
-            world.broken.insert(task.to_owned());
+            world.broken.insert(task.to_owned(), None);
         } else {
             world.broken.remove(task);
         }
+    }
+
+    /// Claude exits as soon as a host of `task` starts it the next `starts` times, and works after.
+    pub fn break_claude_starts(&self, task: &str, starts: u32) {
+        lock(&self.0.world).broken.insert(task.to_owned(), Some(starts));
     }
 
     pub fn set_startable(&self, task: &str, startable: bool) {
@@ -802,19 +823,27 @@ impl ClaudeModel {
     }
 
     /// The host starts its native Claude: on the session's transcript so far when it resumes it. A
-    /// session Claude lost cannot be resumed: Claude exits at once and says why.
+    /// session Claude lost cannot be resumed: Claude says why and exits at once with code 0. A
+    /// session it keeps a transcript of cannot be started again: Claude exits at once with code 1,
+    /// and the host journals what it wrote on its error output after its exit, as the real one does.
     fn open_native(&self, host: &Host, state: &mut State) {
         state.native = true;
         state.turns = Some(lock(&self.0.world).turns);
         let session = host.session.to_lowercase();
         let history = lock(&self.0.sessions).get(&session).copied().unwrap_or_default();
-        let broken = lock(&self.0.world).broken.contains(&host.task);
+        let broken = lock(&self.0.world).breaks(&host.task);
         if broken || (host.resumes && lock(&self.0.forgotten).contains(&session)) {
             state.native_ended = true;
             let said = if broken { "RuntimeError: Claude exited before it started\n".to_owned() } else { format!("RuntimeError: No conversation found with session ID: {session}\n") };
             host.write_errors(&said);
             self.event(host, state, json!({"type": "sdk", "kind": "diagnostic", "native": {}, "payload": {"source": "stderr", "text": said, "truncated_at_bytes": 16_384}, "failures": []}));
+            self.event(host, state, json!({"type": "process_exited", "exit_code": i32::from(broken), "signal": null}));
+            return;
+        }
+        if !host.resumes && Self::transcript_of(host).is_some_and(|(transcript, _)| transcript.exists()) {
+            state.native_ended = true;
             self.event(host, state, json!({"type": "process_exited", "exit_code": 1, "signal": null}));
+            self.event(host, state, json!({"type": "sdk", "kind": "diagnostic", "native": {}, "payload": {"source": "stderr", "text": format!("Error: Session ID {session} is already in use.\n"), "truncated_at_bytes": 16_384}, "failures": []}));
             return;
         }
         lock(&self.0.starts).push(NativeStart {
@@ -1819,6 +1848,9 @@ impl ClaudeModel {
             .filter_map(|(key, value)| Some((key.to_string_lossy().into_owned(), value?.to_string_lossy().into_owned())))
             .collect();
         let answer = |stdout: Value| Ok(ProbeOutput { success: true, stdout: stdout.to_string().into_bytes(), stderr: Vec::new() });
+        if args == ["--version"] {
+            return Ok(ProbeOutput { success: true, stdout: b"2.1.354 (Claude Code)\n".to_vec(), stderr: Vec::new() });
+        }
         if args.ends_with(&["auth".into(), "status".into(), "--json".into()]) {
             let account = account_of(&self.0.home, &environment);
             if lock(&self.0.world).signed_out.contains(&account) {

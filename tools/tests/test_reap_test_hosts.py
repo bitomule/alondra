@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """The cleanup selects only hosts left by tests and ends them with their group."""
 import importlib.machinery
 import importlib.util
@@ -114,6 +115,64 @@ class EndTests(unittest.TestCase):
         other = reap.Process(self.host, 1, self.host, PRODUCTION)
         self.assertEqual(reap.end(listed, lambda: [other]), (0, 0))
         self.assertTrue(running(self.host))
+
+
+# A process in its own session whose working folder is argv[2], as a sandbox daemon nobody stopped.
+SANDBOX_PROCESS = """
+import os, sys
+if os.fork():
+    os._exit(0)
+os.setsid()
+os.chdir(sys.argv[2])
+open(sys.argv[1], 'w').write(str(os.getpid()))
+os.execv('/bin/sleep', ['sleep', '600'])
+"""
+
+
+class SandboxTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="rts-")).resolve()
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+
+    def sandbox(self, name, names=None, age=0):
+        folder = self.root / name
+        folder.mkdir()
+        if names is not None:
+            (folder / "sandbox").write_text(f"{names}\n")
+        os.utime(folder, (time.time() - age, time.time() - age))
+        return folder
+
+    def running_in(self, folder):
+        pid = self.root / f"{folder.name}.pid"
+        subprocess.run([sys.executable, "-c", SANDBOX_PROCESS, str(pid), str(folder)], check=True)
+        while not pid.exists() or not pid.read_text():
+            time.sleep(0.01)
+        started = int(pid.read_text())
+        self.addCleanup(EndTests.kill, started)
+        return started
+
+    def test_a_sandbox_whose_folder_is_gone_or_older_than_a_day_is_left_and_others_stay(self):
+        live = self.root / "live-sandbox"
+        live.mkdir()
+        gone = self.sandbox("asb.gone01", names=self.root / "removed-sandbox")
+        old = self.sandbox("alondra-sdk.old001", age=reap.OLD + 60)
+        self.sandbox("asb.live01", names=live)
+        self.sandbox("asb.fresh1")
+        self.sandbox("bt.other1", age=reap.OLD + 60)
+        self.assertEqual(reap.left_sandboxes(self.root), [old, gone])
+
+    def test_what_runs_in_a_left_sandbox_ends_and_the_folder_goes(self):
+        gone = self.sandbox("asb.gone01", names=self.root / "removed-sandbox")
+        live = self.root / "asb.live01"
+        live.mkdir()
+        left, kept = self.running_in(gone), self.running_in(live)
+        held = reap.holders(reap.left_sandboxes(self.root))
+        self.assertEqual(held, {gone: {left}})
+        self.assertEqual(reap.end_sandboxes(held), (1, 1))
+        while running(left):
+            time.sleep(0.01)
+        self.assertFalse(gone.exists())
+        self.assertTrue(running(kept))
 
 
 if __name__ == "__main__":

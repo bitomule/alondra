@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "State",
               "tone": "accent",
-              "value": "Working · Turn running since 09:01"
+              "value": "Working · Turn running since 09:02"
             },
             {
               "kind": "request",
@@ -61,7 +61,7 @@
           "struck": false,
           "title": "Since",
           "trailing": {
-            "at": "2026-11-15T09:01:43.000+00:00",
+            "at": "2026-11-15T09:02:13.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -76,11 +76,11 @@
         {
           "depth": 0,
           "icon": "history",
-          "id": "2026-11-15T09:01:43.000+00:00",
+          "id": "2026-11-15T09:02:13.000+00:00",
           "struck": false,
           "title": "Working",
           "trailing": {
-            "at": "2026-11-15T09:01:43.000+00:00",
+            "at": "2026-11-15T09:02:13.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -106,7 +106,7 @@
           "struck": false,
           "title": "Last message",
           "trailing": {
-            "at": "2026-11-15T09:01:43.000+00:00",
+            "at": "2026-11-15T09:02:13.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -296,6 +296,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -317,7 +318,7 @@
       {
         "id": "tasks",
         "label": "Tasks",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -332,7 +333,7 @@
       {
         "id": "queued",
         "label": "queued",
-        "value": 0
+        "value": 1
       }
     ],
     "gauges": [

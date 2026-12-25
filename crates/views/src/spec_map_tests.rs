@@ -228,7 +228,7 @@ pub(super) fn delivery() -> DomainState {
             spec("billing.refunds", REFUNDS_PATH, &refunds, Some(&refunds), vec![
                 scenario("billing.refunds", "full", "valid", None), scenario("billing.refunds", "refused", "valid", None), scenario("billing.refunds", "third", "valid", None)]),
         ],
-        suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+        suites: vec![], outside: vec![], ignored: 0, sections: vec![], probata: None,
     });
     state
 }

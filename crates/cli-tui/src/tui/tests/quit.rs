@@ -122,9 +122,9 @@ fn q_closes_settings_and_each_screen_inside_it() {
     assert!(app.mcp_servers.is_none() && app.screen == Screen::Tasks);
 
     let mut app = settings();
-    app.open_mcp_detail();
+    app.mcp_servers.as_mut().expect("Settings").show_detail(Some(crate::tui::mcp_servers::Detail::Servers));
     stays(&mut app);
-    assert!(!app.mcp_servers.as_ref().expect("back to Settings").detail);
+    assert!(app.mcp_servers.as_ref().expect("back to Settings").detail.is_none());
 
     let mut app = settings();
     on_first_account(&mut app);

@@ -4,11 +4,14 @@
 //! user's approval. Both read what the branch committed, from git's objects, never a file put on
 //! the disk. The rules are the domain's; this only hands it the files.
 use alondra_engine_ports::Runtime;
-use alondra_domain_model::specs::{self, KeptImages, Overlay, SpecCheck, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
+use alondra_domain_model::specs::{self, KeptImages, Overlay, SpecCheck, SpecContent, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
-use alondra_engine_ports::spec_worktrees::{SpecSource, SpecWorktrees};
+use alondra_engine_ports::spec_reading::{commits_of_prs, of_own_repository, ApprovedFiles};
+use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use alondra_domain_model::spec_summary::{SpecSummary, SummaryBlock};
-use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DomainState, PrState, Task, TaskId};
+use alondra_engine_ports::probata_reading::{ProbataMapAsk, ProbataOver};
+use alondra_domain_model::{ProbataAsset, ProbataFile, ProbataMap};
+use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DeliveredTree, DeliveryTarget, DomainState, PrState, PullRequest, Task, TaskId};
 
 fn unreadable(error: impl std::fmt::Display) -> DomainError {
     DomainError::new("worktree_unreadable", format!(
@@ -27,11 +30,11 @@ pub(crate) fn read(domain: &dyn Runtime, state: &DomainState, task: &TaskId, cha
 pub(crate) fn read_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task: &TaskId, changes: &SpecFiles) -> Result<SpecCheck, DomainError> {
     let Some(root) = port.own(state, task) else { return Ok(SpecCheck::default()) };
     let head = port.head(&root).map_err(unreadable)?;
-    let approved = state.tasks.get(task).and_then(|task| task.specs.approved.as_ref());
-    let mut over = approved.map(|approved| approved.over(&*head, &merged_commits(port, state, task, &root), images)).unwrap_or_default();
+    let approved = state.tasks.get(task).and_then(|task| Some((task, task.specs.approved.as_ref()?)));
+    let mut over = approved.map(|(approving, approved)| approved.over(&*head, &commits_of_prs(port, state, approving, &root, |pr| pr == PrState::Merged), images)).unwrap_or_default();
     over.extend(changes.iter().map(|(path, content)| (path.clone(), content.clone())));
     let with_approved = Overlay { base: &*head, changes: &over, images };
-    let approved_files = approved.map(|approved| approved.files.clone()).unwrap_or_default();
+    let approved_files = approved.map(|(_, approved)| approved.files.clone()).unwrap_or_default();
     let mut check = specs::check_with_approved(&with_approved, changes, &approved_files, images);
     if check.dirs.probata && check.mode != SpecMode::Off && check.problems.is_empty() {
         let found = port.probata_proposal(&root, &over).map_err(unreadable)?;
@@ -45,16 +48,82 @@ pub(crate) fn read_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state
     Ok(check)
 }
 
-/// The last commit of each merged pull request of `task` in the repository of its worktree at
-/// `root`, those git can still read.
-fn merged_commits(port: &dyn SpecWorktrees, state: &DomainState, task: &TaskId, root: &std::path::Path) -> Vec<SpecSource> {
-    let Some(task) = state.tasks.get(task) else { return vec![] };
-    let normalized = alondra_domain_model::normalize_pr_repository;
-    let own = port.origin(root).map(|origin| normalized(&origin));
-    state.task_prs(task)
-        .filter(|pr| pr.state == PrState::Merged && own.as_ref().is_none_or(|own| *own == normalized(&pr.repository)))
-        .filter_map(|pr| port.commit(root, pr.merged_head.as_ref().unwrap_or(&pr.head)).ok())
-        .collect()
+/// What the map of a proposal marks its items against.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Compared {
+    /// The commit where the task's branch left its base: a plan.
+    WithTheBase,
+    /// The specs the user had approved for the task: a change to them.
+    WithTheApproved,
+}
+
+/// `check` with what Probata reads of the components `changes` touch, in a project it reads.
+// implements: task-flow
+pub(crate) fn with_probata_map(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task: &TaskId, changes: &SpecFiles, compared: Compared, mut check: SpecCheck) -> Result<SpecCheck, DomainError> {
+    if !check.dirs.probata || check.mode == SpecMode::Off || !check.problems.is_empty() {
+        return Ok(check);
+    }
+    let Some(root) = port.own(state, task) else { return Ok(check) };
+    let head = port.head_commit(&root).map_err(unreadable)?;
+    let base = port.base_commit(&root, &head).map_err(unreadable)?;
+    let approved = match state.tasks.get(task).and_then(|task| Some((task, task.specs.approved.as_ref()?))) {
+        Some((approving, approved)) => {
+            let files = port.head(&root).map_err(unreadable)?;
+            approved.over(&*files, &commits_of_prs(port, state, approving, &root, |pr| pr == PrState::Merged), images)
+        }
+        None => SpecFiles::new(),
+    };
+    let mut proposed = approved.clone();
+    proposed.extend(changes.iter().map(|(path, content)| (path.clone(), content.clone())));
+    let against_base = ProbataMapAsk { head: head.clone(), proposed: texts_of(&proposed), base: base.clone(), base_over: vec![], states: false };
+    let joined = read_map(port, images, &root, &against_base, &proposed, changes)?;
+    if compared == Compared::WithTheApproved {
+        let against_approved = ProbataMapAsk { base: head, base_over: texts_of(&approved), ..against_base };
+        check.probata = Some(Box::new(read_map(port, images, &root, &against_approved, &proposed, changes)?));
+        check.probata_joined = Some(Box::new(joined));
+    } else {
+        check.probata = Some(Box::new(joined));
+    }
+    Ok(check)
+}
+
+fn texts_of(files: &SpecFiles) -> ProbataOver {
+    files.iter().filter_map(|(path, content)| match content {
+        Some(SpecContent::Text(text)) => Some((path.clone(), Some(text.clone()))),
+        Some(SpecContent::Mockup(_)) => None,
+        None => Some((path.clone(), None)),
+    }).collect()
+}
+
+/// Reads the map `ask` names and keeps its diagrams and mockups: the ones `proposed` adds are
+/// already kept, and `changed` are the files of the change itself.
+pub(crate) fn read_map(port: &dyn SpecWorktrees, images: &dyn KeptImages, root: &std::path::Path, ask: &ProbataMapAsk, proposed: &SpecFiles, changed: &SpecFiles) -> Result<ProbataMap, DomainError> {
+    let read = port.probata_map(root, ask).map_err(unreadable)?;
+    let mut assets: std::collections::BTreeMap<String, SpecContent> = read.assets.into_iter().filter_map(|(path, bytes)| {
+        let bytes = bytes?;
+        let content = match path.ends_with(".mmd") {
+            true => SpecContent::Text(String::from_utf8(bytes).ok()?),
+            false => SpecContent::Mockup(images.keep(&bytes)?),
+        };
+        Some((path, content))
+    }).collect();
+    let mut files = read.files;
+    for (path, content) in proposed {
+        if let Some(mockup @ SpecContent::Mockup(_)) = content {
+            assets.insert(path.clone(), mockup.clone());
+            if changed.contains_key(path) && !files.iter().any(|file| &file.path == path) {
+                files.push(ProbataFile { path: path.clone(), text: None, before: None });
+            }
+        }
+    }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(ProbataMap {
+        views: read.views,
+        graph: read.graph,
+        assets: assets.into_iter().map(|(path, content)| ProbataAsset { path, content }).collect(),
+        files,
+        commit: ask.states.then(|| ask.head.clone()),
+    })
 }
 
 /// Keeps the mockup of each file of a change: from the worktree file its `source` names for an
@@ -128,16 +197,21 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
         Command::ReviseSpecs { task_id, files, .. } => keep_mockups(domain, &state, task_id, files, false)?,
         _ => {}
     }
+    let mapped = |task_id: &TaskId, changes: &SpecFiles, compared| -> Result<SpecCheck, DomainError> {
+        let check = read(domain, &state, task_id, changes)?;
+        let Some(port) = domain.ports().spec_worktrees() else { return Ok(check) };
+        with_probata_map(&*port, &HomeImages::new(domain.home()), &state, task_id, changes, compared, check)
+    };
     match command {
         Command::ProposeSpecs { task_id, level, files, check } | Command::ReviseSpecs { task_id, level, files, check, .. } => {
             *check = match specs::proposal(*level, files) {
-                Ok(changes) => read(domain, &state, task_id, &changes)?,
+                Ok(changes) => mapped(task_id, &changes, Compared::WithTheBase)?,
                 Err(_) => SpecCheck::default(),
             };
         }
         Command::ProposeAmendment { task_id, files, check, .. } => {
             *check = match specs::proposal(SpecLevel::Light, files) {
-                Ok(changes) => read(domain, &state, task_id, &changes)?,
+                Ok(changes) => mapped(task_id, &changes, Compared::WithTheApproved)?,
                 Err(_) => SpecCheck::default(),
             };
         }
@@ -168,8 +242,8 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
     Ok(())
 }
 
-pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId) -> Option<DomainError> {
-    delivery_refusal_with(domain.ports().spec_worktrees()?.as_ref(), state, task_id)
+pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId, targets: &[DeliveryTarget]) -> Option<DomainError> {
+    delivery_refusal_with(domain.ports().spec_worktrees()?.as_ref(), state, task_id, targets)
 }
 
 /// Why the final delivery of `task` cannot be taken for its specs, if it cannot: a decision about
@@ -177,26 +251,40 @@ pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_i
 /// settings cannot be read, the branch changed a spec, boundary or decision the user never
 /// approved, or holds an approved one otherwise than approved. A worktree git cannot read is
 /// refused too, unless what it committed shows a project without specs. Only the worktrees of the
-/// task's own repository are read: a worktree of another one holds that repository's specs.
-pub(crate) fn delivery_refusal_with(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId) -> Option<DomainError> {
+/// task's own repository are read: a worktree of another one holds that repository's specs, and
+/// one at a pull request the delivery of `targets` leaves out waits for its own.
+pub(crate) fn delivery_refusal_with(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, targets: &[DeliveryTarget]) -> Option<DomainError> {
     let task = state.tasks.get(task_id)?;
     if task.spec_change_open() {
         return DeliveryCheck::SpecChangeOpen.refusal_to(Deliverer::of(task));
     }
     let roots = own_repository_worktrees(port, state, task_id);
     let nothing_approved = state.allowed_specs(task).is_empty();
+    let left_out = state.left_out_prs(task_id, targets);
     let trees = roots.into_iter().filter_map(|root| {
+        let pull_request = pull_request_at(port, state, task, &root);
+        if pull_request.is_some_and(|pr| left_out.contains(&pr.id)) {
+            return None;
+        }
         let head = match port.head(&root) {
             Ok(head) => head,
             Err(error) => return Some(Err(unreadable(error))),
         };
         match port.base(&root) {
-            Ok(base) => Some(Ok((head, base))),
+            Ok(base) => Some(Ok(DeliveredTree { head, base, pull_request: pull_request.map(|pr| format!("{}#{}", pr.repository, pr.number)) })),
             Err(_) if nothing_approved && matches!(specs::mode(&*head), Ok((SpecMode::Off, _))) => None,
             Err(error) => Some(Err(unreadable(error))),
         }
     });
-    state.specs_delivery_refusal(task, trees)
+    let approved = port.own(state, task_id).map(|root| ApprovedFiles::new(port, state, task, &root));
+    state.specs_delivery_refusal(task, trees, &|path, base| approved.as_ref().is_none_or(|approved| approved.owed(path, base)))
+}
+
+/// The open pull request of `task` whose branch or commit the worktree at `root` has checked out.
+fn pull_request_at<'a>(port: &dyn SpecWorktrees, state: &'a DomainState, task: &Task, root: &std::path::Path) -> Option<&'a PullRequest> {
+    let (branch, head) = (port.checked_out_branch(root), port.head_commit(root).ok());
+    let open = || state.open_prs(task).filter(|pr| of_own_repository(port, root, pr));
+    open().find(|pr| branch.is_some() && pr.branch == branch).or_else(|| open().find(|pr| Some(&pr.head) == head.as_ref()))
 }
 
 /// The worktrees of `task` in the repository of its own worktree, all of them while either origin

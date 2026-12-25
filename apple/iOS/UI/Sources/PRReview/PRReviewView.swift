@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -51,12 +52,17 @@ public struct PRReviewView: View {
                 Text(review.title)
                     .font(.title3.weight(.bold)).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                ForEach(review.notices, id: \.text) { NoticeView(notice: $0) }
-                if !review.facts.isEmpty { PRFacts(facts: review.facts) }
-                PRStatusView(review: review)
-                if let description = review.description, !description.text.isEmpty {
-                    PRDescription(markdown: description)
+                    .mutedWhileSaved()
+                SavedCardLine()
+                Group {
+                    ForEach(review.notices, id: \.text) { NoticeView(notice: $0) }
+                    if !review.facts.isEmpty { PRFacts(facts: review.facts) }
+                    PRStatusView(review: review)
+                    if let description = review.description, !description.text.isEmpty {
+                        PRDescription(markdown: description)
+                    }
                 }
+                .mutedWhileSaved()
             }
             .padding(16)
         }

@@ -1,3 +1,5 @@
+// implements: node-calls/agent-texts
+// implements: session-recovery
 //! What a launch of a task's node is made of, below the engine's subsystems: the mission it starts
 //! with, the context a next node carries on from, the checks of the choices it was asked with, and
 //! the worktree it owns from the start.
@@ -138,12 +140,21 @@ pub(crate) fn task_record(state: &DomainState, task: &alondra_domain_model::Task
 /// The approved plan this node needs to implement, including its predecessor's own plan when
 /// the task reopens, with only this task's points assigned when the plan is in phases.
 pub fn approved_plan(state: &DomainState, task: &alondra_domain_model::Task) -> String {
-    use alondra_domain_model::{checklist_items, InteractionPayload, Scope};
-    let Some(checklist) = state.checklists.get(&task.id) else { return String::new() };
-    let Some(source) = state.interactions.get(&checklist.plan) else { return String::new() };
-    if source.scope == (Scope::Task { task_id: task.id.clone() }) && state.pending_reopening(&task.id).is_none() {
+    use alondra_domain_model::Scope;
+    let own = state.checklists.get(&task.id).and_then(|checklist| state.interactions.get(&checklist.plan))
+        .is_some_and(|source| source.scope == (Scope::Task { task_id: task.id.clone() }));
+    if own && state.pending_reopening(&task.id).is_none() {
         return String::new();
     }
+    approved_plan_for_a_new_session(state, task)
+}
+
+/// The approved plan of `task` for a session that has none of its conversation, the task's own
+/// plan included.
+pub fn approved_plan_for_a_new_session(state: &DomainState, task: &alondra_domain_model::Task) -> String {
+    use alondra_domain_model::{checklist_items, InteractionPayload};
+    let Some(checklist) = state.checklists.get(&task.id) else { return String::new() };
+    let Some(source) = state.interactions.get(&checklist.plan) else { return String::new() };
     let plan = match &source.payload {
         InteractionPayload::Delivery { .. } => source.card.plan.as_deref().unwrap_or_default(),
         _ => source.body.as_str(),
@@ -193,7 +204,7 @@ pub fn producer_prompt(
         String::new(),
         "## Your Alondra task".into(),
         String::new(),
-        format!("This work is Alondra task {task}; pass it as task_id to the Alondra tools. Your terminal does not reach {user}: only the Alondra tools do, and {user}'s answers are typed into this session. Use `ask` for a decision and end your turn after it; {planning}. Use `request_action` for something {user} does outside Alondra, and `publish_information` for a finding {user} should read now. When you are done, deliver it with `present_result` and is_final true (the answer in body, files in attachments, a PR you registered or a document revision in targets) and end your turn: {user} accepts it in Alondra. A file or a final message left in this session is not a delivery."),
+        format!("This work is Alondra task {task}; pass it as task_id to the Alondra tools. Your terminal does not reach {user}: only the Alondra tools do, and {user}'s answers are typed into this session. Use `ask` for a decision and end your turn after it; {planning}. Use `request_action` for something {user} does outside Alondra. When you are done, deliver it with `present_result` and is_final true (the answer and your findings in body, files in attachments, a PR you registered or a document revision in targets) and end your turn: {user} accepts it in Alondra. A file or a final message left in this session is not a delivery."),
         String::new(),
     ];
     if author == MissionAuthor::Orchestrator {

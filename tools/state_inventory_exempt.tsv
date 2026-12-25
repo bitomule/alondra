@@ -1,3 +1,4 @@
+# implements: state-machines
 # What the state inventory guard (//tools:state_inventory_test) reads that is not state, with why.
 # kind<TAB>name<TAB>reason; kind is file (a literal file name), table, timer (path::CONST) or enum (path::Enum).
 # Never exempt real state to make the guard pass: declare it in docs/architecture/state-machines.md.
@@ -42,6 +43,7 @@ file	tsconfig.json	file of a plugin repository that is skipped when generating, 
 file	usage-exhausted.json	retired file; startup only deletes it, the pause is in memory
 file	usage.json	retired file; startup only deletes it, usage now lives in the domain store
 file	versions.json	section file of a report bundle; a snapshot, not daemon state
+table	antigravity_turns	which turns of Antigravity are already counted, so their tokens are not added twice; append-only, no lifecycle
 table	codex_usage_baselines	baseline token readings used only to compute usage deltas for the metrics report
 table	daemon_releases	first-seen date of each daemon version for the metrics report; append-only, no lifecycle
 table	metric_weeks	weekly totals of ended tasks for the metrics report; derived, no lifecycle
@@ -51,6 +53,7 @@ table	pull_requests_copy	scratch copy made and dropped inside one migration tran
 table	review_findings	immutable log of review findings for the metrics report; no lifecycle
 table	session_starts	record of session starts for the metrics report; append-only
 table	session_steps	step counts per session for the metrics report; no lifecycle
+table	task_answers	when each answer of the user was followed by the task's next turn and what it cost in cache, for the metrics report; no lifecycle
 table	task_metrics	per-task outcome and cost record for the metrics report; written once when the task ends
 table	task_model_usage	token and cost totals per task and model for the metrics report; no lifecycle
 table	usage_days	daily token and cost totals for the metrics report; derived, no lifecycle

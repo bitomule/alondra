@@ -361,8 +361,8 @@ fn is_external(verb: Verb) -> bool {
     matches!(verb, Verb::Reply | Verb::AskPr | Verb::Conflicts | Verb::Msg | Verb::TaskMsg | Verb::Relaunch | Verb::Close | Verb::Interrupt | Verb::ForceStop |
         Verb::OrchRetry | Verb::OrchAck | Verb::OrchStop | Verb::SchedRun | Verb::SchedToggle |
         Verb::SchedDelete | Verb::SchedSave | Verb::NewRequest | Verb::NewRequestSelection | Verb::ScheduleSelection | Verb::CloseUnmerged | Verb::Pause | Verb::Resume | Verb::SetLimit | Verb::RemoveRule |
-        Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove | Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp
-        | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit)
+        Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove | Verb::ModelsCheck | Verb::ModelsAutomatic | Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp
+        | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit | Verb::RequestedChange)
 }
 
 pub(crate) async fn execute_action(
@@ -428,10 +428,48 @@ async fn execute_inner(
         && request.input.text.as_deref().is_none_or(|text| text.trim().is_empty()) {
         return Ok(rejected_field(lang, "option_id", "Choose an option"));
     }
+    if action.verb == Verb::Ans && request.option_id.as_deref() == Some(alondra_domain_model::MOVE_TO_CLAUDE)
+        && let Some(refused) = move_to_claude(domain, client, home, device, &state, &action, &authorize, lang)? {
+        return Ok(refused);
+    }
     if is_external(action.verb) && !alondra_view_model::resolves::handed_back(&state, &action) {
         execute_external(domain, client, home, device, &request, &attachments, &action, identity, authorize, lang).await
     } else {
         execute_value(domain, device, request, &attachments, identity, authorize)
+    }
+}
+
+/// The user chose to move a task Codex kept cutting, or kept failing, to Claude on its card: it
+/// moves as from the task's detail, to the Claude account the user's distribution picks among
+/// those that can take it, and the answer then tells the moved task how to go on. `Some` is the
+/// reply when it cannot move.
+#[allow(clippy::too_many_arguments)]
+fn move_to_claude(
+    domain: &dyn alondra_engine_ports::Runtime,
+    client: &crate::client_routes::Client,
+    home: &std::path::Path,
+    device: &str,
+    state: &alondra_domain_model::DomainState,
+    action: &ActionId,
+    authorize: &(impl Fn() -> anyhow::Result<()> + Sync),
+    lang: Lang,
+) -> anyhow::Result<Option<Value>> {
+    use alondra_domain_model::{InteractionPayload, Scope};
+    if authorize().is_err() {
+        return Ok(Some(device_not_approved_value(lang)));
+    }
+    let gone = || Ok(Some(no_longer_available(lang, "This item is no longer available")));
+    let Some(interaction) = state.interactions.get(&InteractionId(action.subject.clone())) else { return gone() };
+    let offered = matches!(&interaction.payload, InteractionPayload::Question { options, answer: None }
+        if options.iter().any(|option| option.id == alondra_domain_model::MOVE_TO_CLAUDE));
+    let (true, Scope::Task { task_id }) = (offered, &interaction.scope) else { return gone() };
+    let Some(expected) = state.task_selection_stamp(task_id) else { return gone() };
+    let actor = Actor::User { user_id: format!("device:{device}") };
+    match client.api.sdk.move_to_claude(domain, home, &actor, task_id, &expected,
+        Box::new(|| authorize().map_err(|_| DomainError::new("forbidden", "device approval was revoked")))) {
+        Ok(_) => Ok(None),
+        Err(error) if error.code == "no_account" => Ok(Some(rejected_field(lang, "account", NO_CLAUDE_TAKER))),
+        Err(error) => Ok(Some(domain_refusal_value(&error, lang))),
     }
 }
 
@@ -487,6 +525,8 @@ async fn execute_external(
         Verb::McpSignOut => "Signed out",
         Verb::McpCheck => "Checking",
         Verb::McpRemove => "Deleted",
+        Verb::ModelsCheck => "Updating",
+        Verb::ModelsAutomatic => "Updated",
         Verb::AccountEnable => "Turned on",
         Verb::AccountDisable => "Turned off",
         Verb::AccountRemove => "Removed",
@@ -497,6 +537,7 @@ async fn execute_external(
         Verb::ModelProfile => "Model profile saved",
         Verb::TaskSelection => "Selection change requested",
         Verb::SpecEdit => "Specs updated",
+        Verb::RequestedChange => "Request saved",
         Verb::MoveTask => "Moving",
         Verb::ProviderConnect => "Connected",
         Verb::AccountAdd => "Added",
@@ -516,7 +557,7 @@ async fn execute_external(
         Verb::SchedDelete => "Tarea eliminada", Verb::SchedSave | Verb::ScheduleSelection => "Tarea guardada",
         Verb::NewRequest | Verb::NewRequestSelection => "Solicitud enviada", Verb::CloseUnmerged => "PR cerrada",
         Verb::Pause => "En pausa", Verb::Resume => "Reanudado", Verb::SetLimit => "Límite actualizado", Verb::RemoveRule => "Quitado",
-        Verb::McpSignOut => "Sesión cerrada", Verb::McpCheck => "Comprobando", Verb::McpRemove => "Borrado",
+        Verb::McpSignOut => "Sesión cerrada", Verb::McpCheck => "Comprobando", Verb::McpRemove => "Borrado", Verb::ModelsCheck => "Actualizando", Verb::ModelsAutomatic => "Actualizado",
         Verb::AccountEnable => "Activada", Verb::AccountDisable => "Desactivada", Verb::AccountRemove => "Quitada",
         Verb::AccountUp | Verb::AccountDown => "Movida", Verb::AccountWeight => "Peso actualizado", Verb::AccountPolicy | Verb::AccountMoves => "Actualizado",
         Verb::AccountRename => "Renombrada", Verb::AccountOrder => "Orden guardado", Verb::ProviderConnect => "Conectado", Verb::AccountAdd => "Añadida", Verb::AccountCheck => "Cuentas comprobadas", Verb::AccountModels => "Modelos actualizados", Verb::AccountCredential => "Clave actualizada", Verb::ModelProfile => "Perfil de modelos guardado", Verb::TaskSelection => "Cambio de selección solicitado", Verb::MoveTask => "Moviéndola", _ => stamp,
@@ -698,11 +739,7 @@ async fn execute_external(
                     Err(alondra_engine_ports::journal::StoreError::Storage(error)) => Err(error),
                 };
             }
-            if client.api.live.interrupt(domain, &agent.0) {
-                Ok(to_applied(200, json!({"interrupted": agent.0})))
-            } else {
-                Ok(node_unreachable_value(&state, &agent, lang))
-            }
+            Ok(node_unreachable_value(&state, &agent, lang))
         }
         Verb::ForceStop => {
             let agent = AgentId(action.subject.clone());
@@ -793,6 +830,7 @@ async fn execute_external(
             }
         }
         Verb::SpecEdit => crate::views::spec_actions::execute(domain, &state, action, request, &user_id, lang, &authorize),
+        Verb::RequestedChange => crate::views::spec_actions::requested_change(domain, &state, action, &request, &user_id, lang, &authorize),
         Verb::TaskSelection => {
             let task_id = TaskId(action.subject.clone());
             let Some(task) = state.tasks.get(&task_id) else { return Ok(no_longer_available(lang, "This task is no longer listed")); };
@@ -928,6 +966,16 @@ async fn execute_external(
                 Err(alondra_engine_ports::domain_api::AccountRefusal::Domain(error)) => Ok(domain_refusal_value(&error, lang)),
                 Err(alondra_engine_ports::domain_api::AccountRefusal::Conflict(message)) => Ok(error_value("conflict", &message)),
             }
+        }
+        Verb::ModelsCheck => {
+            let models = client.models();
+            tokio::spawn(async move { models.check(alondra_core::now_millis(), true).await });
+            Ok(to_applied(200, json!({"checking": true})))
+        }
+        Verb::ModelsAutomatic => {
+            let Some(on) = request.option_id.as_deref().map(|option| option == "on") else { return Ok(no_longer_available(lang, "This action is no longer available")) };
+            client.models().set_automatic(on)?;
+            Ok(to_applied(200, json!({"automatic": on})))
         }
         Verb::McpCheck => {
             let (root, projects, _) = client.project_list();
@@ -1344,6 +1392,9 @@ fn map_domain_action(
     if let Some(refusal) = untracked_pr_refusal(state, action) {
         return Err(refusal);
     }
+    if request.option_id.as_deref() == Some(SEND) && matches!(action.verb, Verb::Merge | Verb::Accept) {
+        return send_instead(state, action, lang).ok_or_else(|| unavailable(state, action));
+    }
     if action.verb == Verb::Merge {
         return map_merge(state, action, request, lang);
     }
@@ -1351,6 +1402,24 @@ fn map_domain_action(
         seen_delivery_is_current(state, &action.subject)?;
     }
     map_action(state, action, request, attachments, lang).ok_or_else(|| unavailable(state, action))
+}
+
+/// The choices of a button that asks before taking a card as good while requested changes wait.
+const SEND: &str = "send";
+const DROP: &str = "drop";
+
+/// Sends the requested changes of the card's task instead of taking the card as good. A merge
+/// names its PR as subject on the card of one of several.
+fn send_instead(state: &alondra_domain_model::DomainState, action: &ActionId, lang: Lang) -> Option<(Command, String)> {
+    let interaction = state.interactions.get(&InteractionId(action.subject.clone()))
+        .or_else(|| pr_presentation(state, state.pull_requests.get(&PrId(action.subject.clone()))?))?;
+    let alondra_domain_model::Scope::Task { task_id } = &interaction.scope else { return None };
+    let change_ids = state.tasks.get(task_id)?.specs.requested.iter().map(|change| change.id.clone()).collect();
+    Some((Command::SendRequestedChanges { task_id: task_id.clone(), change_ids }, changes_stamp(lang).to_owned()))
+}
+
+fn changes_stamp(lang: Lang) -> &'static str {
+    if lang == Lang::Es { "Cambios solicitados" } else { "Changes requested" }
 }
 
 /// An action on the card of a pull request that joined another record, or that the user removed:
@@ -1534,12 +1603,13 @@ fn map_merge(
     }).ok_or(Refusal::NoLongerAvailable)?;
     if pr.head != head { return Err(Refusal::StaleHead { number: pr.number }); }
     if pr.state != alondra_domain_model::PrState::Open { return Err(Refusal::PrClosed { number: pr.number }); }
-    if let Some(upstream) = state.pull_requests.values().find(|upstream| upstream.id != pr.id
-        && upstream.state == alondra_domain_model::PrState::Open
-        && upstream.same_repository_as(pr) && upstream.head == pr.base) {
-        return Err(Refusal::UpstreamPrOpen { number: upstream.number });
-    }
-    let method = match (request.option_id.as_deref().filter(|id| !id.is_empty()), pr.allowed_methods.as_slice()) {
+    let (dropping, chosen) = match request.option_id.as_deref() {
+        Some("drop_merge") => (true, Some("merge")),
+        Some("drop_squash") => (true, Some("squash")),
+        Some("drop_rebase") => (true, Some("rebase")),
+        option => (false, option),
+    };
+    let method = match (chosen.filter(|id| !id.is_empty()), pr.allowed_methods.as_slice()) {
         (Some("merge"), _) => MergeMethod::Merge,
         (Some("squash"), _) => MergeMethod::Squash,
         (Some("rebase"), _) => MergeMethod::Rebase,
@@ -1557,12 +1627,13 @@ fn map_merge(
             | alondra_domain_model::MergeAttemptState::Uncertain));
     if merging { return Err(Refusal::MergeInProgress { number: pr.number }); }
     let stamp = if lang == Lang::Es { "Haciendo merge…" } else { "Merging…" };
-    Ok((Command::AuthorizeMerge {
+    let merge = Command::AuthorizeMerge {
         authorization_id: AuthorizationId(format!("auth-{}", request.command_id)),
         presentation_id: interaction.id.clone(), pr_id: pr.id.clone(),
         expected_head: head, method,
         despite_pending_message: action.extra.as_deref().is_some_and(|extra| extra.starts_with(alondra_view_model::action_id::MERGE_ANYWAY)),
-    }, stamp.to_owned()))
+    };
+    Ok((if dropping { Command::DroppingRequestedChanges { take: Box::new(merge) } } else { merge }, stamp.to_owned()))
 }
 
 const ANSWER_STAMP_LIMIT: usize = 60;
@@ -1682,19 +1753,23 @@ fn map_action(
         }
         Verb::Accept => {
             let interaction = state.interactions.get(&InteractionId(action.subject.clone()))?;
-            if held_plan(state, interaction) && matches!(interaction.payload, InteractionPayload::Question { answer: None, .. }) {
-                return Some((Command::AnswerQuestion { interaction_id: interaction.id.clone(), option_id: Hold::APPROVE.into(),
-                    inputs: Default::default(), attachments: vec![] }, stamp("Approved", "Aprobado")));
-            }
-            let InteractionPayload::Delivery { targets, acceptance, .. } = &interaction.payload else { return None; };
-            if acceptance.as_ref().is_some_and(|acceptance| acceptance.valid) { return None; }
-            if interaction.card.plan.is_some() {
-                let choice = alondra_view_model::action_id::plan_choice(action.extra.as_deref()?)?;
-                return Some((Command::DecideProposedPlan { presentation_id: interaction.id.clone(), targets: targets.clone(), choice },
-                    stamp("Approved", "Aprobado")));
-            }
-            let done = if only_text(targets) { stamp("Seen", "Visto") } else { stamp("Accepted", "Aceptada") };
-            Some((Command::AcceptDelivery { presentation_id: interaction.id.clone(), targets: targets.clone() }, done))
+            let (take, stamp) = if held_plan(state, interaction) && matches!(interaction.payload, InteractionPayload::Question { answer: None, .. }) {
+                (Command::AnswerQuestion { interaction_id: interaction.id.clone(), option_id: Hold::APPROVE.into(),
+                    inputs: Default::default(), attachments: vec![] }, stamp("Approved", "Aprobado"))
+            } else {
+                let InteractionPayload::Delivery { targets, acceptance, .. } = &interaction.payload else { return None; };
+                if acceptance.as_ref().is_some_and(|acceptance| acceptance.valid) { return None; }
+                if interaction.card.plan.is_some() {
+                    let choice = alondra_view_model::action_id::plan_choice(action.extra.as_deref()?)?;
+                    (Command::DecideProposedPlan { presentation_id: interaction.id.clone(), targets: targets.clone(), choice },
+                        stamp("Approved", "Aprobado"))
+                } else {
+                    let done = if only_text(targets) { stamp("Seen", "Visto") } else { stamp("Accepted", "Aceptada") };
+                    (Command::AcceptDelivery { presentation_id: interaction.id.clone(), targets: targets.clone() }, done)
+                }
+            };
+            let dropping = request.option_id.as_deref() == Some(DROP);
+            Some((if dropping { Command::DroppingRequestedChanges { take: Box::new(take) } } else { take }, stamp))
         }
         Verb::Changes => {
             let (interaction, pr_head) = if state.pull_requests.contains_key(&alondra_domain_model::PrId(action.subject.clone())) {
@@ -2001,6 +2076,7 @@ impl Accepted {
 /// What the user is told an applied action did.
 fn applied_outcome(verb: Verb, lang: Lang, stamp: &str, accepted: Accepted) -> Outcome {
     let es = lang == Lang::Es;
+    let verb = if matches!(verb, Verb::Merge | Verb::Accept) && stamp == changes_stamp(lang) { Verb::Changes } else { verb };
     let say = |en: &str, es_text: &str| if es { es_text } else { en }.to_owned();
     match verb {
         Verb::Merge => Outcome::started(
@@ -2229,7 +2305,7 @@ fn rejection_message(lang: Lang, code: &str, english: &str) -> String {
         "task_not_cancelled" => "La tarea todavía no está cancelada",
         "interactive_session" => "La sesión del nodo requiere interacción manual",
         "launch_failed" => "No se pudo iniciar la sesión del nodo",
-        "session_unreachable" => "El nodo no está conectado a Alondra: su sesión está parada o su mod de Claude Code no se está ejecutando. No se ha enviado nada",
+        "session_unreachable" => "El nodo no está conectado a Alondra: su sesión está parada. No se ha enviado nada",
         "unavailable" => "Esta acción no está disponible ahora mismo",
         "pr_not_open" => "Esta PR ya no está abierta",
         "pr_being_read" => "Alondra aún está leyendo la PR de esta tarea",
@@ -2245,9 +2321,12 @@ fn rejection_message(lang: Lang, code: &str, english: &str) -> String {
     }.to_owned()
 }
 
+const NO_CLAUDE_TAKER: &str = "No Claude account can take this task: connect one or sign in to it";
+
 fn localize<'a>(lang: Lang, message: &'a str) -> &'a str {
     if lang != Lang::Es { return message; }
     match message {
+        NO_CLAUDE_TAKER => "Ninguna cuenta de Claude puede llevar esta tarea: conecta una o inicia sesión en ella",
         "invalid action_id" => "Acción no válida",
         "Alondra could not save the secret" => "Alondra no pudo guardar el secreto",
         "Write the secret: it cannot go as a file" => "Escribe el secreto: no puede ir como archivo",
@@ -2845,7 +2924,7 @@ for line in sys.stdin:
             ("incompatible_protocol", "Actualiza Alondra para completar esta acción"),
             ("interactive_session", "La sesión del nodo requiere interacción manual"),
             ("launch_failed", "No se pudo iniciar la sesión del nodo"),
-            ("session_unreachable", "El nodo no está conectado a Alondra: su sesión está parada o su mod de Claude Code no se está ejecutando. No se ha enviado nada"),
+            ("session_unreachable", "El nodo no está conectado a Alondra: su sesión está parada. No se ha enviado nada"),
             ("unavailable", "Esta acción no está disponible ahora mismo"),
         ] {
             assert_eq!(rejection_message(Lang::Es, code, "domain detail"), expected, "{code}");
@@ -3222,40 +3301,33 @@ for line in sys.stdin:
     }
 
     #[tokio::test]
-    async fn an_independent_local_action_finishes_while_a_message_waits_for_acknowledgement() {
+    async fn an_independent_local_action_finishes_while_a_node_close_waits() {
         use std::future::Future;
         use std::task::{Context, Poll, Waker};
-        let test_root = std::path::PathBuf::from(std::env::var_os("TEST_TMPDIR").expect("run through Bazel"));
-        assert!(std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).starts_with(&test_root),
-            "message formatting must not read the installed profile");
-        if let Some(home) = std::env::var_os("ALONDRA_HOME") {
-            assert!(std::path::PathBuf::from(home).starts_with(&test_root));
-        }
         let (home, domain, client) = action_home();
         apply_seed_command(&*domain, Actor::System, "register-agent", Command::RegisterAgent {
             agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
         });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
+        let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
+        client.use_sessions(sessions.clone());
         let state = domain.state();
-        let mut message = pacing_request(&state, Verb::Msg, "agent-a", "", "en");
-        message.input.text = Some("A message for the isolated test peer".into());
-        let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", message,
-            None, || Ok(())));
+        let close = pacing_request(&state, Verb::Close, "agent-a", "", "en");
+        let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", close, None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         assert!(first.as_mut().poll(&mut context).is_pending());
-        let sent: Value = serde_json::from_str(&node.try_recv().expect("message was dispatched before waiting")).unwrap();
+        assert_eq!(sessions.removes.load(std::sync::atomic::Ordering::Relaxed), 1, "the close entered node removal before waiting");
         let limit = pacing_request(&state, Verb::SetLimit, "limit", "4", "en");
         let mut independent = Box::pin(execute(&*domain, &client, &home.0, "test-device", limit,
             None, || Ok(())));
         let Poll::Ready(reply) = independent.as_mut().poll(&mut context) else {
-            panic!("a message waiting for its peer must not block an independent local action");
+            panic!("a close waiting for its node must not block an independent local action");
         };
         assert_eq!(reply.status(), StatusCode::OK);
         assert!(std::fs::read_to_string(alondra_core::options::path_in(&home.0)).unwrap()
             .contains("max_working_nodes = 4"));
-        domain.live().pushes.acknowledged("agent-a", &[sent["id"].as_str().unwrap().to_owned()]);
+        sessions.release.add_permits(1);
         let Poll::Ready(reply) = first.as_mut().poll(&mut context) else {
-            panic!("the acknowledged message must complete");
+            panic!("the released close must complete");
         };
         assert_eq!(reply.status(), StatusCode::OK);
     }
@@ -3274,7 +3346,6 @@ for line in sys.stdin:
         apply_seed_command(&*domain, Actor::System, "unrelated-node", Command::RegisterAgent {
             agent_id: "task-a".into(), name: "Unrelated node".into(), at: 0,
         });
-        let mut unrelated = domain.live().pushes.attach("task-a", 1);
         for (text, lang, stamp) in [("Keep the old API", "en", "Message kept: the task's node reads it when it starts"),
             ("Then update the docs", "es", "Mensaje guardado: el nodo de la tarea lo lee al arrancar")] {
             let mut request = pacing_request(&domain.state(), Verb::TaskMsg, "task-a", "", lang);
@@ -3296,7 +3367,6 @@ for line in sys.stdin:
         assert_eq!(told.len(), 2, "{told:?}");
         assert!(told[0].contains("[Task task-a “Work”] Keep the old API") && told[1].contains("[Task task-a “Work”] Then update the docs"), "{told:?}");
         assert_eq!(state.lifecycle_of(&task).unwrap().pending_inputs().len(), 3, "the task starts with its plan, then both messages");
-        assert!(matches!(unrelated.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)), "a node with the same identifier receives nothing");
         let mut stale = pacing_request(&state, Verb::TaskMsg, "task-a", "", "es");
         stale.input.text = Some("Too late".into());
         apply_seed_command(&*domain, Actor::User { user_id: "user".into() }, "cancel-task", Command::CancelTask { task_id: task.clone(), reason: None });
@@ -3308,25 +3378,26 @@ for line in sys.stdin:
     }
 
     #[tokio::test]
-    async fn simultaneous_local_retries_and_a_lost_reply_send_only_one_message() {
+    async fn simultaneous_local_retries_and_a_lost_reply_close_a_node_only_once() {
         use std::future::Future;
         use std::task::{Context, Poll, Waker};
         let (home, domain, client) = action_home();
         apply_seed_command(&*domain, Actor::System, "register-agent", Command::RegisterAgent {
             agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
         });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
-        let mut request = pacing_request(&domain.state(), Verb::Msg, "agent-a", "", "en");
-        request.input.text = Some("One message".into());
+        let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
+        client.use_sessions(sessions.clone());
+        let removes = || sessions.removes.load(std::sync::atomic::Ordering::Relaxed);
+        let mut request = pacing_request(&domain.state(), Verb::Close, "agent-a", "", "en");
         let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", request.clone(), None, || Ok(())));
         let mut retry = Box::pin(execute(&*domain, &client, &home.0, "test-device", request.clone(), None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         assert!(first.as_mut().poll(&mut context).is_pending());
-        let sent: Value = serde_json::from_str(&node.try_recv().unwrap()).unwrap();
+        assert_eq!(removes(), 1);
         assert!(retry.as_mut().poll(&mut context).is_pending());
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
-        domain.live().pushes.acknowledged("agent-a", &[sent["id"].as_str().unwrap().to_owned()]);
-        let Poll::Ready(reply) = first.as_mut().poll(&mut context) else { panic!("message not completed"); };
+        assert_eq!(removes(), 1);
+        sessions.release.add_permits(1);
+        let Poll::Ready(reply) = first.as_mut().poll(&mut context) else { panic!("close not completed"); };
         drop(reply);
         let Poll::Ready(reply) = retry.as_mut().poll(&mut context) else { panic!("coalesced retry not completed"); };
         assert_eq!(reply.status(), StatusCode::OK);
@@ -3336,7 +3407,7 @@ for line in sys.stdin:
         request.input.text = Some("Different input".into());
         let conflict = execute(&*domain, &client, &home.0, "test-device", request, None, || Ok(())).await;
         assert_eq!(conflict.status(), StatusCode::CONFLICT);
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
+        assert_eq!(removes(), 1);
     }
 
     #[tokio::test]
@@ -3366,32 +3437,32 @@ for line in sys.stdin:
         use std::future::Future;
         use std::task::{Context, Poll, Waker};
         let (home, domain, client) = action_home();
-        apply_seed_command(&*domain, Actor::System, "register-agent", Command::RegisterAgent {
-            agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
-        });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
+        for agent in ["agent-a", "agent-b"] {
+            apply_seed_command(&*domain, Actor::System, &format!("register-{agent}"), Command::RegisterAgent {
+                agent_id: agent.into(), name: agent.into(), at: 0
+            });
+        }
+        let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
+        client.use_sessions(sessions.clone());
         let state = domain.state();
-        let mut message = pacing_request(&state, Verb::Msg, "agent-a", "", "en");
-        message.input.text = Some("First".into());
-        let mut another = pacing_request(&state, Verb::Msg, "agent-a", "", "en");
-        another.input.text = Some("Second".into());
-        let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", message, None, || Ok(())));
-        let mut second = Box::pin(execute(&*domain, &client, &home.0, "test-device", another, None, || Ok(())));
+        let close_a = pacing_request(&state, Verb::Close, "agent-a", "", "en");
+        let close_b = pacing_request(&state, Verb::Close, "agent-b", "", "en");
+        let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", close_a, None, || Ok(())));
+        let mut second = Box::pin(execute(&*domain, &client, &home.0, "test-device", close_b, None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         assert!(first.as_mut().poll(&mut context).is_pending());
-        let sent: Value = serde_json::from_str(&node.try_recv().unwrap()).unwrap();
         assert!(second.as_mut().poll(&mut context).is_pending());
-        let other: Value = serde_json::from_str(&node.try_recv().unwrap()).unwrap();
+        assert_eq!(sessions.removes.load(std::sync::atomic::Ordering::Relaxed), 2, "both closes hold a worker");
         let limit = pacing_request(&state, Verb::SetLimit, "limit", "4", "en");
         let mut queued = Box::pin(execute(&*domain, &client, &home.0, "test-device", limit, None, || Ok(())));
         assert!(queued.as_mut().poll(&mut context).is_pending());
         assert!(!alondra_core::options::path_in(&home.0).exists());
-        domain.live().pushes.acknowledged("agent-a", &[sent["id"].as_str().unwrap().to_owned()]);
+        sessions.release.add_permits(1);
         assert!(matches!(first.as_mut().poll(&mut context), Poll::Ready(_)));
         let Poll::Ready(reply) = queued.as_mut().poll(&mut context) else { panic!("capacity was not released"); };
         assert_eq!(reply.status(), StatusCode::OK);
         assert!(second.as_mut().poll(&mut context).is_pending());
-        domain.live().pushes.acknowledged("agent-a", &[other["id"].as_str().unwrap().to_owned()]);
+        sessions.release.add_permits(1);
         assert!(matches!(second.as_mut().poll(&mut context), Poll::Ready(_)));
     }
 
@@ -3403,26 +3474,28 @@ for line in sys.stdin:
         apply_seed_command(&*domain, Actor::System, "register-agent", Command::RegisterAgent {
             agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
         });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
-        let mut request = pacing_request(&domain.state(), Verb::Msg, "agent-a", "", "en");
-        request.input.text = Some("One message".into());
+        let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
+        client.use_sessions(sessions.clone());
+        let request = pacing_request(&domain.state(), Verb::Close, "agent-a", "", "en");
         let mut first = Box::pin(execute(&*domain, &client, &home.0, "test-device", request.clone(), None, || Ok(())));
         let mut retry = Box::pin(execute(&*domain, &client, &home.0, "test-device", request, None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         assert!(first.as_mut().poll(&mut context).is_pending());
-        let sent: Value = serde_json::from_str(&node.try_recv().unwrap()).unwrap();
         assert!(retry.as_mut().poll(&mut context).is_pending());
-        domain.live().pushes.acknowledged("agent-a", &[sent["id"].as_str().unwrap().to_owned()]);
-        assert!(matches!(first.as_mut().poll(&mut context), Poll::Ready(_)));
+        sessions.release.add_permits(1);
+        let Poll::Ready(reply) = first.as_mut().poll(&mut context) else { panic!("close not completed"); };
+        let reply = axum::body::to_bytes(reply.into_body(), 1024 * 1024).await.unwrap();
+        sessions.listed.store(true, std::sync::atomic::Ordering::Relaxed);
         let newer = tokio::time::Instant::now() + std::time::Duration::from_secs(1);
         for index in 0..1024 {
             domain.local_actions().remember(("other-device".into(), index.to_string()), LocalActionReceipt {
                 digest: [0; 32], reply: json!({}), at: newer,
             });
         }
-        let Poll::Ready(reply) = retry.as_mut().poll(&mut context) else { panic!("cache eviction redispatched a waiting retry"); };
-        assert_eq!(reply.status(), StatusCode::OK);
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
+        let Poll::Ready(retried) = retry.as_mut().poll(&mut context) else { panic!("cache eviction redispatched a waiting retry"); };
+        assert_eq!(retried.status(), StatusCode::OK);
+        assert_eq!(axum::body::to_bytes(retried.into_body(), 1024 * 1024).await.unwrap(), reply);
+        assert_eq!(sessions.removes.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 
     #[tokio::test]
@@ -3473,7 +3546,7 @@ for line in sys.stdin:
             Box::pin(async move {
                 use std::sync::atomic::Ordering;
                 match args[0].as_str() {
-                    "agents" => Ok(crate::node_close::Ran::ok(if self.listed.load(Ordering::Relaxed) { json!([{"id":"agent-a"}]).to_string() } else { "[]".into() })),
+                    "agents" => Ok(crate::node_close::Ran::ok(if self.listed.load(Ordering::Relaxed) { json!([{"id":"agent-a"}, {"id":"agent-b"}]).to_string() } else { "[]".into() })),
                     "rm" => {
                         self.removes.fetch_add(1, Ordering::Relaxed);
                         self.release.acquire().await.unwrap().forget();
@@ -3574,10 +3647,11 @@ for line in sys.stdin:
         use std::task::{Context, Poll, Waker};
         let (home, domain, client) = action_home();
         apply_seed_command(&*domain, Actor::System, "agent", Command::RegisterAgent { agent_id:"agent-a".into(), name:"Agent".into(), at: 0 });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
+        let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
+        client.use_sessions(sessions.clone());
+        let removes = || sessions.removes.load(std::sync::atomic::Ordering::Relaxed);
         let full = domain.local_actions().slots.clone().acquire_many_owned(1024).await.unwrap();
-        let mut request = pacing_request(&domain.state(), Verb::Msg, "agent-a", "", "en");
-        request.input.text = Some("Not admitted".into());
+        let request = pacing_request(&domain.state(), Verb::Close, "agent-a", "", "en");
         let mut pending = Box::pin(execute(&*domain, &client, &home.0, "test-device", request.clone(), None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         let Poll::Ready(reply) = pending.as_mut().poll(&mut context) else { panic!("capacity created an unregistered ambiguous wait"); };
@@ -3586,12 +3660,12 @@ for line in sys.stdin:
         assert_eq!(body["outcome"], "rejected");
         assert_eq!(body["code"], "busy");
         assert_eq!(body["result"]["kind"], "refused");
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
+        assert_eq!(removes(), 0);
         drop(full);
         let mut retry = Box::pin(execute(&*domain, &client, &home.0, "test-device", request, None, || Ok(())));
         assert!(retry.as_mut().poll(&mut context).is_pending());
-        let sent: Value = serde_json::from_str(&node.try_recv().unwrap()).unwrap();
-        domain.live().pushes.acknowledged("agent-a", &[sent["id"].as_str().unwrap().to_owned()]);
+        assert_eq!(removes(), 1);
+        sessions.release.add_permits(1);
         assert!(matches!(retry.as_mut().poll(&mut context), Poll::Ready(_)));
     }
 
@@ -3603,7 +3677,6 @@ for line in sys.stdin:
         apply_seed_command(&*domain, Actor::System, "agent", Command::RegisterAgent { agent_id:"agent-a".into(), name:"Agent".into(), at: 0 });
         let sessions = std::sync::Arc::new(HeldClose { removes:Default::default(), listed:true.into(), release:tokio::sync::Semaphore::new(0) });
         client.use_sessions(sessions.clone());
-        let mut node = domain.live().pushes.attach("agent-a", 1);
         let state = domain.state();
         let close = pacing_request(&state, Verb::Close, "agent-a", "", "en");
         let mut message = pacing_request(&state, Verb::Msg, "agent-a", "", "en");
@@ -3612,8 +3685,7 @@ for line in sys.stdin:
         let mut sending = Box::pin(execute(&*domain, &client, &home.0, "test-device", message, None, || Ok(())));
         let mut context = Context::from_waker(Waker::noop());
         assert!(closing.as_mut().poll(&mut context).is_pending());
-        assert!(sending.as_mut().poll(&mut context).is_pending());
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)), "a message entered a node during removal");
+        assert!(sending.as_mut().poll(&mut context).is_pending(), "a message entered a node during removal");
         let limit = pacing_request(&state, Verb::SetLimit, "limit", "4", "en");
         let mut independent = Box::pin(execute(&*domain, &client, &home.0, "test-device", limit, None, || Ok(())));
         assert!(matches!(independent.as_mut().poll(&mut context), Poll::Ready(_)));
@@ -3623,7 +3695,6 @@ for line in sys.stdin:
         let body: Value = serde_json::from_slice(&axum::body::to_bytes(reply.into_body(), 1024 * 1024).await.unwrap()).unwrap();
         assert_eq!(body["outcome"], "rejected");
         assert_eq!(body["code"], "session_unreachable");
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty) | Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)));
     }
 
     struct HeldPrClose {
@@ -3670,25 +3741,6 @@ for line in sys.stdin:
         assert_eq!(body["outcome"], "no_longer_available");
         assert_eq!(github.calls.load(std::sync::atomic::Ordering::Relaxed), 1);
         assert!(domain.state().tasks[&"task".into()].cancelled());
-    }
-
-    #[tokio::test]
-    async fn a_closed_node_with_a_lingering_connection_does_not_accept_a_message() {
-        use std::future::Future;
-        use std::task::{Context, Poll, Waker};
-        let (home, domain, client) = action_home();
-        apply_seed_command(&*domain, Actor::System, "agent", Command::RegisterAgent { agent_id:"agent-a".into(), name:"Agent".into(), at: 0 });
-        let mut node = domain.live().pushes.attach("agent-a", 1);
-        domain.live().mark_closed("agent-a");
-        let mut request = pacing_request(&domain.state(), Verb::Msg, "agent-a", "", "en");
-        request.input.text = Some("Do not reach a closed node".into());
-        let mut pending = Box::pin(execute(&*domain, &client, &home.0, "test-device", request, None, || Ok(())));
-        let mut context = Context::from_waker(Waker::noop());
-        let Poll::Ready(reply) = pending.as_mut().poll(&mut context) else { panic!("closed node accepted a message on its lingering connection"); };
-        let body: Value = serde_json::from_slice(&axum::body::to_bytes(reply.into_body(), 1024 * 1024).await.unwrap()).unwrap();
-        assert_eq!(body["outcome"], "rejected");
-        assert_eq!(body["code"], "session_unreachable");
-        assert!(matches!(node.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Empty)));
     }
 
     #[tokio::test]
@@ -3835,26 +3887,6 @@ for line in sys.stdin:
 
     fn waits_for_the_user(domain: &dyn alondra_engine_ports::Runtime) -> bool {
         !domain.read().index().waiting().is_empty()
-    }
-
-    #[tokio::test]
-    async fn interrupting_a_node_writes_one_interrupt_down_its_connection_and_is_refused_when_it_is_gone() {
-        let (home, domain, client) = action_home();
-        apply_seed_command(&*domain, Actor::System, "register-agent", Command::RegisterAgent {
-            agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
-        });
-        let interrupt = |command_id: &str| {
-            let action = ActionId::new(Verb::Interrupt, "agent-a", domain.state().revision, None).unwrap().to_string();
-            action_request(&*domain, command_id, "es", action, None, json!({}))
-        };
-        let refused = execute_action(&*domain, &client, &home.0, "test-device", interrupt("0b6f9a52-3c1e-4d7a-9f20-6a1b2c3d4e5f"), None, || Ok(())).await.unwrap();
-        assert_eq!((refused["outcome"].as_str(), refused["code"].as_str()), (Some("rejected"), Some("session_unreachable")), "{refused}");
-
-        let node = crate::node_push::testing::Node::connect(domain.clone(), "agent-a");
-        let applied = execute_action(&*domain, &client, &home.0, "test-device", interrupt("1c7f0b63-4d2f-4e8b-8a31-7b2c3d4e5f60"), None, || Ok(())).await.unwrap();
-        assert_eq!((applied["outcome"].as_str(), applied["stamp"].as_str()), (Some("applied"), Some("Interrumpido")), "{applied}");
-        tokio::task::yield_now().await;
-        assert_eq!(node.interrupts(), 1);
     }
 
     #[tokio::test]
@@ -4053,6 +4085,105 @@ for line in sys.stdin:
         let reply = act(&home, &*domain, &client, FIRST, id, None, None).await;
         assert_ne!(reply["outcome"], "applied", "{reply}");
         assert!(matches!(&domain.state().interactions[&"result".into()].payload, InteractionPayload::Delivery { acceptance: None, .. }));
+    }
+
+    async fn requested(home: &ActionHome, domain: &dyn alondra_engine_ports::Runtime, client: &crate::client_routes::Client, command_id: &str, extra: &str, fields: Value, text: &str) -> Value {
+        let action = ActionId::new(Verb::RequestedChange, "task", domain.state().revision, Some(extra.into())).unwrap();
+        let mut request = action_request(domain, command_id, "es", action.to_string(), None, fields);
+        request.input.text = Some(text.into());
+        execute_action(domain, client, &home.0, "test-device", request, None, || Ok(())).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_requested_change_is_asked_edited_and_removed_from_its_action_and_an_unknown_one_is_refused() {
+        let (home, domain, client) = action_home();
+        presented_plan(&*domain);
+        let held = |domain: &dyn alondra_engine_ports::Runtime| domain.state().tasks[&"task".into()].specs.requested.0.clone();
+        let element = json!({"element": "scenario:billing.refunds/full", "title": "Full refund"});
+
+        let reply = requested(&home, &*domain, &client, FIRST, "ask", element.clone(), "What if a partial refund already exists?").await;
+        assert_eq!((reply["outcome"].as_str(), reply["stamp"].as_str()), (Some("applied"), Some("Petición guardada")), "{reply}");
+        let changes = held(&*domain);
+        assert_eq!(changes.len(), 1, "{changes:?}");
+        assert_eq!((changes[0].element.as_str(), changes[0].title.as_str(), changes[0].text.as_str()), ("scenario:billing.refunds/full", "Full refund", "What if a partial refund already exists?"));
+
+        requested(&home, &*domain, &client, FIRST, "ask", element, "What if a partial refund already exists?").await;
+        assert_eq!(held(&*domain).len(), 1, "asking twice with the same request keeps one");
+
+        let edited = requested(&home, &*domain, &client, SECOND, &format!("edit-{}", changes[0].id), json!({}), "Say what happens to the second refund").await;
+        assert_eq!(edited["outcome"], "applied", "{edited}");
+        assert_eq!(held(&*domain)[0].text, "Say what happens to the second refund");
+
+        let unknown = requested(&home, &*domain, &client, "9b2e4f6a-1c3d-4e5f-8a7b-6c5d4e3f2a1b", "bogus", json!({}), "x").await;
+        assert_eq!((unknown["outcome"].as_str(), unknown["field"].as_str()), (Some("rejected"), Some("text")), "{unknown}");
+
+        let removed = requested(&home, &*domain, &client, "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f", &format!("rm-{}", changes[0].id), json!({}), "").await;
+        assert_eq!(removed["outcome"], "applied", "{removed}");
+        assert!(held(&*domain).is_empty());
+    }
+
+    /// A task whose plan waits for the user, with its card id.
+    fn waiting_plan_home() -> (ActionHome, std::sync::Arc<dyn alondra_engine_ports::Runtime>, std::sync::Arc<crate::client_routes::Client>, alondra_domain_model::InteractionId) {
+        use alondra_domain_model::{CardKind, CardSpec, ContentKind, DecisionPrompt};
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir(&home).unwrap();
+        let runtime = std::sync::Arc::new(crate::engine_tests::open(&home).unwrap());
+        let domain: &dyn alondra_engine_ports::Runtime = &*runtime;
+        apply_seed_command(domain, Actor::System, "register-agent", Command::RegisterAgent { agent_id: "agent-a".into(), name: "Agent A".into(), at: 0 });
+        apply_seed_command(domain, Actor::User { user_id: "user".into() }, "create-request", Command::CreateRequest {
+            request_id: "request".into(), body: "Refund policy".into(), auto_merge: false, maintenance: false, message: false,
+        });
+        apply_seed_command(domain, Actor::Orchestrator { generation: 0 }, "create-task", Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+            task_id: "task".into(), request_id: "request".into(), title: "Refund policy".into(),
+            agent_id: None, review_prs: false, dependencies: Default::default(), stack: None,
+            launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")),
+        });
+        apply_seed_command(domain, Actor::System, "stages", Command::RecordTaskStages {
+            task_id: "task".into(), staged: false, reason: "Simple work".into(), selections: Default::default(),
+        });
+        alondra_engine_kernel::domain_store::admit_through_sdk_deciding(&runtime, &"task".into(), "agent-a");
+        let body = "# Refunds\n\n- [ ] Pay 40 EUR on a full refund\n";
+        let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
+        apply_seed_command(domain, Actor::System, "plan-card", Command::RecordDecisionRequest {
+            task_id: "task".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}), mcp_server: None,
+            prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card },
+        });
+        let card = alondra_domain_model::decision_card_id(&"task".into(), 1, 7);
+        let domain: std::sync::Arc<dyn alondra_engine_ports::Runtime> = runtime;
+        let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+        (ActionHome(home), domain, client, card)
+    }
+
+    async fn asked(home: &ActionHome, domain: &dyn alondra_engine_ports::Runtime, client: &crate::client_routes::Client, command_id: &str, element: &str, title: &str, text: &str) {
+        let reply = requested(home, domain, client, command_id, "ask", json!({"element": element, "title": title}), text).await;
+        assert_eq!(reply["outcome"], "applied", "{reply}");
+    }
+
+    const THIRD: &str = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
+    const FOURTH: &str = "8e9f0a1b-2c3d-4e5f-9a6b-7c8d9e0f1a2b";
+    const FIFTH: &str = "1b2c3d4e-5f6a-4b7c-8d9e-0a1b2c3d4e5f";
+
+    include!("spec_requests_tests.rs");
+
+    fn answer_of(domain: &dyn alondra_engine_ports::Runtime, card: &alondra_domain_model::InteractionId) -> Option<(String, String)> {
+        let state = domain.state();
+        let InteractionPayload::Question { answer: Some(answer), .. } = &state.interactions[card].payload else { return None };
+        let text = match answer.inputs.get(Hold::NOTE) {
+            Some(alondra_domain_model::InputValue::Text(text)) => text.clone(),
+            _ => String::new(),
+        };
+        Some((answer.option_id.clone(), text))
+    }
+
+    #[tokio::test]
+    async fn approving_with_unsent_changes_without_choosing_approves_nothing() {
+        let (home, domain, client, card) = waiting_plan_home();
+        asked(&home, &*domain, &client, FIRST, "spec:billing.refunds", "Refunds", "One").await;
+        let approve = ActionId::new(Verb::Accept, &card.0, domain.state().revision, None).unwrap();
+        let reply = act(&home, &*domain, &client, SECOND, approve, None, None).await;
+        assert_ne!(reply["outcome"], "applied", "{reply}");
+        assert_eq!(answer_of(&*domain, &card), None);
+        assert_eq!(domain.state().tasks[&"task".into()].specs.requested.len(), 1, "the change still waits");
     }
 
     #[tokio::test]

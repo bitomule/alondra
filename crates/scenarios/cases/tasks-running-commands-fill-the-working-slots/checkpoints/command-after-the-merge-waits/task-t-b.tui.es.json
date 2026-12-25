@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "success",
-              "value": "Entregada · Limpiando antes de cerrar"
+              "value": "Entregada · 1.º de 1 · Limpiando antes de cerrar"
             },
             {
               "kind": "request",
@@ -300,6 +300,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

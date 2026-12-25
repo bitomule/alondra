@@ -6,6 +6,8 @@
 //! records stand for, and `journal_writes`/`records_from_events` are the two ways across.
 use super::*;
 use super::checks::{stalled_before, stalled_in_place_of};
+mod native_cut;
+pub use native_cut::*;
 use alondra_domain::{
     ActivityView, Await, CLAUDE_BG_HOST, EMPTY_TURN_WAKES, CallbackId, Capacity, LiveState, Owner, Several, Worker, ContinuationId, Control, ConversationId, Decision, DrainObligation, Event,
     FinishIntent, HostId, InputId, InstanceId, OperationId, PermissionMode, PlanReviewOutcome as ReviewSettlement,
@@ -388,7 +390,8 @@ pub enum LifecycleRecord {
     },
     Presented { delivery: InteractionId },
     /// The standing delivery left: the task goes on with `input`. An SDK execution is told `text`,
-    /// what happened and that it delivers again; a `claude --bg` node is told through its mod.
+    /// what happened and that it delivers again; a `claude --bg` node hears it only through the SDK
+    /// node its move leads to.
     HandedBack {
         delivery: InteractionId,
         input: String,
@@ -561,6 +564,36 @@ pub enum LifecycleRecord {
 }
 
 impl LifecycleRecord {
+    /// The input the record tells the node that moves it on, with its words, when it has some.
+    pub(super) fn told(&self) -> Option<(&str, &str)> {
+        match self {
+            Self::Told { input, text: Some(text), .. }
+            | Self::Answered { input, text: Some(text), .. }
+            | Self::Resumed { input, text: Some(text), .. }
+            | Self::AwaitEnded { wake: Some(input), text: Some(text), .. }
+            | Self::HostEnded { resume: Some(input), text: Some(text), .. } => Some((input, text)),
+            _ => None,
+        }
+    }
+
+    /// Adds `more` after the words of `input`, when the record tells it: whether it did.
+    pub(super) fn say_more(&mut self, input: &str, more: &str) -> bool {
+        let (told, text) = match self {
+            Self::Told { input, text: Some(text), .. }
+            | Self::Answered { input, text: Some(text), .. }
+            | Self::Resumed { input, text: Some(text), .. }
+            | Self::AwaitEnded { wake: Some(input), text: Some(text), .. }
+            | Self::HostEnded { resume: Some(input), text: Some(text), .. } => (input, text),
+            _ => return false,
+        };
+        if told != input {
+            return false;
+        }
+        text.push_str("\n\n");
+        text.push_str(more);
+        true
+    }
+
     /// Lets go of the text the record carries when it is the text of one of `inputs`: whether it
     /// carried one.
     pub(super) fn forget_text(&mut self, inputs: &BTreeSet<InputId>) -> bool {
@@ -1284,14 +1317,6 @@ impl Task {
 
 impl DomainState {
     /// The first execution after this reopening has not been admitted yet.
-    /// Whether a host that ended may still be replaced by one that resumes the task's session:
-    /// fewer than `RESUMES_WITHOUT_PROGRESS` of its hosts ended since a turn of it last finished,
-    /// Alondra stopped its host, or a takeover started it again. Read from the journal, so a
-    /// restart of the daemon counts on from where it was.
-    pub fn resumes_left(&self, task: &TaskId) -> bool {
-        self.lifecycle_journal.get(task).is_none_or(|journal| ends_without_progress(journal.iter()) < RESUMES_WITHOUT_PROGRESS)
-    }
-
     pub fn pending_reopening(&self, task: &TaskId) -> Option<&str> {
         let task_state = self.tasks.get(task)?;
         if task_state.started || task_state.agent_id.is_some()
@@ -1708,8 +1733,12 @@ impl DomainState {
         if let Some(failure) = failure {
             self.hold_after_failure(task, failure, effects, lifecycles)?;
         }
+        self.host_gave_a_result(task);
         let end = self.observed_turn_end(task, turn, failure, failed);
         let unexplained = end.is_none() && failure.is_none();
+        if failure.is_none() && failed.is_none() {
+            self.native_turn_went_through(task);
+        }
         self.finish_observed_turn(task, generation, turn, end, unexplained, None, true, effects, lifecycles)
     }
 
@@ -1763,6 +1792,7 @@ impl DomainState {
         if self.turn_end_recorded(task, turn) {
             return Ok(());
         }
+        self.host_gave_a_result(task);
         let end = self.observed_turn_end(task, turn, failure, failed).or_else(|| failure.map(TurnEnd::Refused));
         let unexplained = end.is_none() && failure.is_none();
         self.finish_observed_turn(task, generation, turn, end, unexplained, None, true, effects, lifecycles)
@@ -1782,7 +1812,8 @@ impl DomainState {
         } else {
             self.turn_await(task).filter(|_| unexplained)
         };
-        let empty = unexplained && awaits.is_none();
+        let told_checks = unexplained && cause.is_none() && awaits.is_none() && self.tell_checks_as_the_turn_ends(task, lifecycles)?;
+        let empty = unexplained && awaits.is_none() && !told_checks;
         let wake = (empty && may_wake && self.lifecycle(lifecycles, task)?.hands_back_an_empty_turn()).then(|| self.next_input(task));
         if wake.is_none() && awaits.is_none() {
             self.consume_notifications_read(task, generation, lifecycles)?;
@@ -1845,7 +1876,8 @@ impl DomainState {
     /// for: the node did not declare that work again in that turn, so the work is over.
     fn idle_after_merge(&self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<bool> {
         let t = &self.tasks[task];
-        if !t.wrap_up.post_merge_work.as_ref().is_some_and(|work| work.turn_since) || self.waiting_after_merge(t).is_some() {
+        if !t.wrap_up.post_merge_work.as_ref().is_some_and(|work| work.turn_since) || self.waiting_after_merge(t).is_some()
+            || !self.unproved_checklist(t).is_empty() {
             return Ok(false);
         }
         let lifecycle = self.lifecycle(lifecycles, task)?;
@@ -1892,7 +1924,7 @@ impl DomainState {
     /// message to the orchestrator still open, or the tasks its task depends on that are not done.
     /// A suggestion is no wait: the node goes on without its answer. The input that ends the wait
     /// reaches the node and moves the task on.
-    fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
+    pub(crate) fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
         let node = self.tasks.get(task)?.agent_id.clone()?;
         if let Some(card) = self.open_spec_decision(task) {
             return Some(TurnAwait::User { card: card.clone() });
@@ -1985,11 +2017,12 @@ impl DomainState {
 
     /// Why a turn of `task` that ended with nothing explaining its next step is empty.
     /// It is read from the task's state alone, never from what the node wrote: a validator owes
-    /// the results of its round, any other node the pull request it registered and did not present,
-    /// or else a new plan in place of the one the user sent back.
+    /// the results of its round, and so does the agent of a task without stages that opened its
+    /// own; any other node the pull request it registered and did not present, or else a new plan
+    /// in place of the one the user sent back.
     pub fn empty_turn(&self, task: &TaskId) -> EmptyTurn {
         let Some(t) = self.tasks.get(task) else { return EmptyTurn::Unexplained };
-        if t.stages.role() == Some(ExecutionRole::Validator)
+        if (t.stages.role() == Some(ExecutionRole::Validator) || !t.stages.staged)
             && let Some(round) = t.validation.open_round()
             && round.items.iter().all(|item| item.state == crate::validation::ValidationState::Running) {
             return EmptyTurn::UnrecordedValidation { task: task.clone(), round: round.number };
@@ -2089,6 +2122,23 @@ impl DomainState {
         }
         let delivery = self.tasks.get(task).and_then(|t| t.final_presentation.as_ref()).and_then(|delivery| self.interactions.get(delivery));
         self.task_handed_back(task).is_some() || delivery.is_some_and(|delivery| self.open_reply(delivery))
+    }
+
+    /// Whether a turn took up `input` of `task`, or the text that was sent again in its place under
+    /// another id.
+    pub fn took_up(&self, task: &TaskId, input: &str) -> bool {
+        let Some(journal) = self.lifecycle_journal.get(task) else { return false };
+        let mut sent = BTreeSet::from([input]);
+        journal.iter().any(|record| match record {
+            LifecycleRecord::HandoffResent { input, resent, .. } | LifecycleRecord::DoubtResent { input, resent, .. } => {
+                if sent.contains(input.as_str()) {
+                    sent.insert(resent);
+                }
+                false
+            }
+            LifecycleRecord::TurnStarted { input, .. } | LifecycleRecord::InputConsumed { input } => sent.contains(input.as_str()),
+            _ => false,
+        })
     }
 
     /// The answer to its own card the node of `task` was told last, when a turn took it up after
@@ -2287,7 +2337,7 @@ impl DomainState {
             self.decide(lifecycles, &task_id, record)?;
             return Ok(true);
         }
-        let option = if stopped && option == super::checks::STOPPED_GO_ON { CARRY_ON } else { option };
+        let option = if (stopped && option == super::checks::STOPPED_GO_ON) || option == CODEX_AGAIN { CARRY_ON } else { option };
         let after_merge = self.work_after_merge(&task_id, self.lifecycle(lifecycles, &task_id)?);
         if option == CLOSE_TASK && after_merge.is_some() {
             self.require_checklist_proof(&self.tasks[&task_id])?;
@@ -2303,7 +2353,7 @@ impl DomainState {
             return Ok(true);
         }
         if let Some(wanted) = option.strip_prefix(crate::MOVE_TO_PREFIX)
-            && self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::NewSessionCancelled | SystemCard::LaunchRefusedAnew { .. }))) {
+            && self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::LaunchRefusedAnew { .. }))) {
             let offered = self.other_accounts(&task_id).into_iter().any(|(key, _)| key.wire_id() == wanted);
             if !offered {
                 return Err(DomainError::new("invalid_input", "The task cannot move to that account"));
@@ -2317,8 +2367,12 @@ impl DomainState {
             self.decide(lifecycles, &task_id, record)?;
             return Ok(true);
         }
+        if option == MOVE_TO_CLAUDE && self.moving_to(&task_id).unwrap_or(&self.task_account_key(&task_id)).provider != alondra_core::accounts::Provider::Claude {
+            return Err(DomainError::new("invalid_input", "The task is still on Codex: move it to Claude first"));
+        }
         let kept = self.journal_of(&task_id)?.iter().any(|record| matches!(record, LifecycleRecord::QuestionKept { card: kept } if kept == card));
         let mut text = match (option, after_merge.as_deref()) {
+            (MOVE_TO_CLAUDE, _) => MOVED_TO_CLAUDE.to_owned(),
             _ if kept => self.kept_answer(card, option),
             (CARRY_ON, Some(reason)) => post_merge_carry_on_instruction(reason),
             (CARRY_ON, None) => CARRY_ON_INSTRUCTION.to_owned(),
@@ -2351,7 +2405,7 @@ impl DomainState {
     /// The resumed session is told which background work (`ended_work`) ended with the host, so
     /// it never waits for a notification no process will send.
     #[allow(clippy::too_many_arguments)]
-    pub fn record_host_ended(&mut self, task: &TaskId, generation: u64, resumes: bool, by_alondra: bool, ended_work: &[String], effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub fn record_host_ended(&mut self, task: &TaskId, generation: u64, resumes: bool, by_alondra: bool, ended_work: &[String], end: Option<&crate::HostEnd>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
         let forced = self.journal_of(task)?.iter().rev()
             .take_while(|record| !matches!(record, LifecycleRecord::HostEnded { .. } | LifecycleRecord::HostStopped { .. }
@@ -2364,7 +2418,8 @@ impl DomainState {
         let kept: Vec<InteractionId> = if moving.is_some() { self.questions_to_keep(lifecycle) } else { vec![] };
         let resumes = (resumes || moving.is_some()) && kept.is_empty();
         let available = lifecycle.resource() == Some(ResourceEvidence::Available);
-        let looped = resumes && moving.is_none() && keeps_closing(self.journal_of(task)?.iter(), by_alondra);
+        let counted = end.filter(|_| moving.is_none() && !forced);
+        let looped = resumes && moving.is_none() && counted.is_none() && keeps_closing(self.journal_of(task)?.iter(), by_alondra);
         let after_merge = self.work_after_merge(task, lifecycle);
         let resumed_text = match &moving {
             Some(account) => moved_instruction(account),
@@ -2407,13 +2462,22 @@ impl DomainState {
                 session_ended_card(card.clone(), task, &title, if looped { SESSION_ENDED_AGAIN_WHY } else { SESSION_ENDED_WHY }, self.revision + 1)
             };
             self.insert_system_card(ended)?;
-            effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
+            // The end of the move withdraws it: the user left that session on purpose.
+            if moving.is_none() || !under_review {
+                effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
+            }
         }
         if !resumed {
             self.go_on_if_stranded(task, effects, lifecycles)?;
             self.rest_after_cleanup_request(task, lifecycles)?;
         }
-        Ok(())
+        if let Some(t) = self.tasks.get_mut(task) && let Some(host) = t.slot.host() {
+            t.slot.host_exited(host);
+        }
+        match counted {
+            Some(end) => self.record_host_failure(task, end.clone(), effects, lifecycles),
+            None => Ok(()),
+        }
     }
 
     /// A host that ended with nothing to take its place leaves the node of `task` owing what the
@@ -2450,9 +2514,14 @@ impl DomainState {
     }
 
     /// A host that resumes the released session of `generation` takes over.
-    pub fn record_host_retaken(&mut self, task: &TaskId, generation: u64, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub fn record_host_retaken(&mut self, task: &TaskId, generation: u64, end: Option<&crate::HostEnd>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
-        self.decide(lifecycles, task, LifecycleRecord::HostRetaken)
+        self.decide(lifecycles, task, LifecycleRecord::HostRetaken)?;
+        let Some(end) = end else { return Ok(()) };
+        if let Some(t) = self.tasks.get_mut(task) && let Some(host) = t.slot.host() {
+            t.slot.host_exited(host);
+        }
+        self.record_host_failure(task, end.clone(), effects, lifecycles)
     }
 
     /// The store let go of the texts of `inputs` of `task`, which ended: its journal keeps none of
@@ -2507,14 +2576,16 @@ impl DomainState {
         self.decide(lifecycles, task, LifecycleRecord::DoubtResent { input: input.into(), resent: self.next_input(task), text: Some(text) })
     }
 
-    /// The task's SDK execution could not be taken over and has no host: the task holds on a card
-    /// that says why and offers to try again or to cancel it. Nothing runs it until the user says.
-    /// A card that only asked how the task goes on becomes this one, so the task has one card.
-    /// When the provider refused the account for want of a sign-in, the account is signed out, so
-    /// no other work starts on it, and the card asks to sign in before trying again. A task in the
-    /// middle of a change of role or account has its execution held by that change, which takes
-    /// the ended host over itself: it is no outage, and no card pauses the task.
-    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, cause: Option<&crate::HostLostCause>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    /// The task's SDK execution could not be taken over and has no host, for `reason`: a start that
+    /// failed, counted among its failures in a row, and no card. A new session cancelled before any
+    /// host started in it leaves nothing to try, so the orchestrator has the case at once. The task
+    /// holds on a card of the user in two cases: the provider refused the account for want of a
+    /// sign-in, and the card asks to sign in before trying again, while the account is signed out so
+    /// no other work starts on it; or Alondra refused to launch the host of its new session too, and
+    /// the card offers another account. A task in the middle of a change of role or account has its execution held by
+    /// that change, which takes the ended host over itself: nothing is lost.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, cause: Option<&crate::HostLostCause>, release: &str, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         if self.tasks.get(task).is_some_and(|task| self.node_closing(task)) {
             return self.reconcile_recovery_cards(task, lifecycles);
         }
@@ -2522,59 +2593,68 @@ impl DomainState {
             .ok_or_else(|| DomainError::new("conflict", format!("Task {task} has no execution to lose")))?;
         self.sdk_execution(task, generation, lifecycles)?;
         self.validator_lost(task);
-        if self.tasks.get(task).is_some_and(|task| task.pending_selection.is_some() || task.stages.handover.as_ref().is_some_and(|handover| !handover.refused)) {
+        if let Some(t) = self.tasks.get_mut(task) {
+            t.slot.start_failed();
+        }
+        if self.tasks.get(task).is_some_and(|task| task.stages.handover.as_ref().is_some_and(|handover| !handover.refused)) {
             return Ok(());
         }
         let cards: Vec<(InteractionId, WaitReason)> = self.lifecycle(lifecycles, task)?.cards().into_iter().map(|(card, reason)| (card.clone(), reason)).collect();
-        if cards.iter().any(|(card, _)| self.interactions.get(card).is_some_and(retakes)) {
+        let held = |of: &dyn Fn(&InteractionId) -> bool| cards.iter().any(|(card, _)| of(card));
+        if held(&|card| self.interactions.get(card).is_some_and(retakes))
+            || held(&|card| self.claude_hold(card) == Some(ProviderHold::Usage))
+            || held(&|card| self.interactions.get(card).is_some_and(is_stall_case)) {
             return Ok(());
         }
-        if cards.iter().any(|(card, _)| self.claude_hold(card) == Some(ProviderHold::Usage)) {
-            return Ok(());
+        let unheard = cards.into_iter().find(|(card, reason)| *reason == WaitReason::Unheard && self.interactions.get(card).is_some_and(|i| i.author == Author::System && self.open(i)))
+            .map(|(card, _)| card);
+        if signed_out {
+            return self.hold_on_sign_in(task, reason, quiet, unheard, effects, lifecycles);
         }
-        if cards.iter().any(|(card, _)| self.interactions.get(card).is_some_and(is_stall_case)) {
-            return Ok(());
+        if let Some(&crate::HostLostCause::LaunchRefusedAnew { cause }) = cause {
+            let (moves, provider) = (self.other_accounts(task), self.tasks[task].provider);
+            return self.hold_on_lost_card(task, reason, quiet, unheard, effects, lifecycles, |card, title| stop_for_refused_launch(card, title, cause, &moves, reason, provider));
         }
+        if let Some(card) = unheard && self.settle_host_lost(&card, RETAKE, None, lifecycles)? {
+            self.retire(&card);
+        }
+        let end = crate::HostEnd { outcome: crate::HostOutcome::StartFailed, error: reason.to_owned(), session: None, release: release.to_owned(), counted_before: false };
+        self.record_host_failure(task, end, effects, lifecycles)?;
+        if matches!(cause, Some(crate::HostLostCause::NewSessionCancelled | crate::HostLostCause::ModelUnavailable)) {
+            self.enter_cannot_start(task, effects, lifecycles)?;
+        }
+        Ok(())
+    }
+
+    /// The provider refused the account of `task` for want of a sign-in: the task holds on a card
+    /// that asks for it.
+    fn hold_on_sign_in(&mut self, task: &TaskId, reason: &str, quiet: bool, unheard: Option<InteractionId>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+        let key = self.task_account_key(task);
+        self.account_signed_out(&key);
+        self.hold_on_lost_card(task, reason, quiet, unheard, effects, lifecycles, |card, _| {
+            let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
+            let why = format!("{} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press {RETAKE_LABEL}.", key.provider.display_name());
+            card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &capitalized(reason));
+            card.card.recommended = Some(RETAKE.into());
+            card.system_card = Some(SystemCard::HostLost { signed_out: true });
+        })
+    }
+
+    /// `task` holds on the card `write` makes of the one that says its host was lost, in place of
+    /// `unheard`, the card that only asked how the task goes on.
+    #[allow(clippy::too_many_arguments)]
+    fn hold_on_lost_card(&mut self, task: &TaskId, reason: &str, quiet: bool, unheard: Option<InteractionId>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles, write: impl FnOnce(&mut Interaction, &str)) -> Result<()> {
         let title = self.tasks[task].title.clone();
-        let provider = signed_out.then(|| self.task_account_key(task));
-        if let Some(key) = &provider {
-            self.account_signed_out(key);
+        let id = unheard.clone().unwrap_or_else(|| InteractionId(format!("{HOST_LOST_PREFIX}{task}-{}", self.revision + 1)));
+        let mut card = host_lost_card(id.clone(), task, &title, reason, self.revision + 1);
+        write(&mut card, &title);
+        match &unheard {
+            Some(unheard) => card.order = self.interactions[unheard].order,
+            None => self.decide(lifecycles, task, LifecycleRecord::Paused { card: id.clone(), owner: Some(PauseOwner::User) })?,
         }
-        let moves = cause.map(|_| self.other_accounts(task)).unwrap_or_default();
-        let task_provider = self.tasks[task].provider;
-        let lost_card = |id: InteractionId, revision: u64| {
-            let mut card = host_lost_card(id, task, &title, reason, revision);
-            if let Some(cause) = cause {
-                stop_for_cause(&mut card, &title, cause, &moves, reason, task_provider);
-            }
-            if let Some(key) = &provider {
-                let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
-                let why = format!("{} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press {RETAKE_LABEL}.", key.provider.display_name());
-                card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &capitalized(reason));
-                card.card.recommended = Some(RETAKE.into());
-                card.system_card = Some(SystemCard::HostLost { signed_out: true });
-            }
-            card
-        };
-        let unheard = cards.into_iter().find(|(card, reason)| *reason == WaitReason::Unheard && self.interactions.get(card).is_some_and(|i| i.author == Author::System && self.open(i)));
-        if let Some((card, _)) = unheard {
-            let order = self.interactions[&card].order;
-            let mut lost = lost_card(card.clone(), self.revision + 1);
-            lost.order = order;
-            if provider.is_none() && cause.is_none() {
-                lost.system_card = self.interactions[&card].system_card.clone();
-            }
-            self.insert_system_card(lost)?;
-            if !quiet {
-                effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
-            }
-            return Ok(());
-        }
-        let card = InteractionId(format!("{HOST_LOST_PREFIX}{task}-{}", self.revision + 1));
-        self.decide(lifecycles, task, LifecycleRecord::Paused { card: card.clone(), owner: Some(PauseOwner::User) })?;
-        self.insert_system_card(lost_card(card.clone(), self.revision + 1))?;
+        self.insert_system_card(card)?;
         if !quiet {
-            effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
+            effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: id });
         }
         Ok(())
     }
@@ -2742,7 +2822,7 @@ impl DomainState {
         if facts.is_empty() {
             return Err(DomainError::new("invalid_input", "An observation without facts records nothing"));
         }
-        if facts.contains(&RuntimeObservation::TakenOver) && self.tasks.get(task).is_some_and(|t| self.node_closing(t)) {
+        if facts.contains(&RuntimeObservation::TakenOver) && self.tasks.get(task).is_some_and(|t| t.cancelled() || self.node_closing(t)) {
             return Err(DomainError::new(CLOSING, format!("Task {} is closing: its node only ends now, and no host takes it over", task.0)));
         }
         for fact in facts {
@@ -2843,9 +2923,20 @@ impl DomainState {
     }
 
     /// The execution a deferred move ends leaves the task: a delivery the user reviews rests with
-    /// the user until it is sent back, and anything else waits for its next execution.
+    /// the user until it is sent back, and anything else waits for its next execution. Nobody is asked
+    /// how a session the user left on purpose goes on: the card its end raised goes with it. It is
+    /// withdrawn here and not where it was raised because the store only clears a card it already keeps.
     pub fn leave_for_the_move(&mut self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<()> {
-        if self.lifecycle(lifecycles, task)?.in_review() {
+        let lifecycle = self.lifecycle(lifecycles, task)?;
+        if lifecycle.in_review() {
+            let left: Vec<InteractionId> = lifecycle.cards().into_iter()
+                .filter(|(card, reason)| *reason == WaitReason::Unheard
+                    && self.interactions.get(*card).is_some_and(|card| card.system_card == Some(SystemCard::SessionEnded)))
+                .map(|(card, _)| card.clone()).collect();
+            for card in left {
+                self.decide(lifecycles, task, LifecycleRecord::RecoveryEnded { card: card.clone() })?;
+                self.retire(&card);
+            }
             return self.decide(lifecycles, task, LifecycleRecord::ExecutionLeftForReview);
         }
         self.release(task, lifecycles)
@@ -3336,10 +3427,15 @@ pub(crate) enum TurnEnd<'a> {
     NativeFailed(&'a str),
     NativeRequestRejected,
     NativeContextExceeded,
+    /// Codex cut the turn by itself again after Alondra sent it on as often as it does; `claude`
+    /// when a Claude account can take the task over.
+    NativeCutAgain { claude: bool },
+    /// A failure that passes ended the turn again after Alondra tried it as often as it does.
+    NativeKeepsFailing { claude: bool },
 }
 
 /// Whether the user asked to interrupt `turn` after it started: the journal holds the request.
-fn interrupted(journal: &Journal, turn: &str) -> bool {
+pub(crate) fn interrupted(journal: &Journal, turn: &str) -> bool {
     journal.iter().rev()
         .take_while(|record| !matches!(record, LifecycleRecord::TurnStarted { turn: started, .. } | LifecycleRecord::TurnResumed { turn: started, .. } | LifecycleRecord::TurnUnprompted { turn: started } if started == turn))
         .any(|record| matches!(record, LifecycleRecord::ControlRequested { operation: ControlRecord::Interrupt { turn: Some(stopped) }, .. } if stopped == turn))
@@ -3356,8 +3452,21 @@ fn turn_ended_card(id: InteractionId, task: &TaskId, title: &str, end: TurnEnd, 
         TurnEnd::NativeRequestRejected => ("Codex rejected this task's request: check it before continuing".into(), NATIVE_REQUEST_REJECTED_WHY),
         TurnEnd::NativeContextExceeded => ("This request exceeds the Codex model's context window".into(), NATIVE_CONTEXT_EXCEEDED_WHY),
         TurnEnd::Failed(code) => (format!("Claude's turn ended with an error (`{}`): tell it how to go on", clip(code, FAILED_CODE_MAX)), FAILED_WHY),
+        TurnEnd::NativeCutAgain { claude } => return asks_codex_or_claude(id, task, "Codex cut the turn 3 times".into(), NATIVE_CUT_AGAIN_WHY, claude, system, revision),
+        TurnEnd::NativeKeepsFailing { claude } => return asks_codex_or_claude(id, task, "Codex keeps failing".into(), NATIVE_KEEPS_FAILING_WHY, claude, system, revision),
     };
     asks_how_it_goes_on(id, task, need, why, system, revision)
+}
+
+/// One more try on Codex, or the task moves to Claude when a Claude account can take it.
+fn asks_codex_or_claude(id: InteractionId, task: &TaskId, need: String, why: &str, claude: bool, system: SystemCard, revision: u64) -> Interaction {
+    let mut card = asks_how_it_goes_on(id, task, need, why, system, revision);
+    let mut options = vec![QuestionOption { id: CODEX_AGAIN.into(), label: CODEX_AGAIN_LABEL.into(), description: Some(CODEX_AGAIN_MEANS.into()) }];
+    if claude {
+        options.push(QuestionOption { id: MOVE_TO_CLAUDE.into(), label: MOVE_TO_CLAUDE_LABEL.into(), description: Some(MOVE_TO_CLAUDE_MEANS.into()) });
+    }
+    card.payload = InteractionPayload::Question { options, answer: None };
+    card
 }
 
 fn asks_how_it_goes_on(id: InteractionId, task: &TaskId, need: String, why: &str, system: SystemCard, revision: u64) -> Interaction {
@@ -3452,20 +3561,6 @@ fn keeps_closing<'a>(journal: impl DoubleEndedIterator<Item = &'a LifecycleRecor
     ended + 1 >= ALONDRA_ENDS_IN_A_ROW
 }
 
-/// How many hosts of a task's execution may end with no turn of it finished in between before no
-/// new host resumes it: the turn then ends on the card that says Alondra could not resume it.
-pub const RESUMES_WITHOUT_PROGRESS: usize = 10;
-
-/// The hosts of the session that ended on their own since a turn of it last finished, Alondra stopped
-/// its host, a takeover started it again or it was admitted. A host Alondra ended itself (each
-/// restart of the daemon ends the hosts it cannot adopt) says nothing about the session.
-fn ends_without_progress<'a>(journal: impl DoubleEndedIterator<Item = &'a LifecycleRecord>) -> usize {
-    journal.rev()
-        .take_while(|record| !matches!(record, LifecycleRecord::TurnEnded { .. } | LifecycleRecord::HostStopped { .. } | LifecycleRecord::TakenOver | LifecycleRecord::Admitted { .. }))
-        .filter(|record| matches!(record, LifecycleRecord::HostEnded { by_alondra: false, .. }))
-        .count()
-}
-
 /// Whether Alondra already resumed the task's session by itself after its host ended, and no turn
 /// of it has ended since: resuming it once more would only end the same way. Read from the
 /// journal's facts.
@@ -3513,68 +3608,29 @@ fn host_lost_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, r
     }
 }
 
-const MOVE_TO_MEANS: &str = "The task goes on in a new session on that account, with all its context";
-
-fn stop_for_cause(card: &mut Interaction, title: &str, cause: &crate::HostLostCause, moves: &[(alondra_core::accounts::AccountKey, String)], reason: &str, provider: alondra_core::accounts::Provider) {
-    use crate::HostLostCause;
-    let mut options = Vec::new();
-    let (need, why, system_card) = match cause {
-        HostLostCause::SessionNeverStarts { account } => {
-            let mut why = format!("Alondra started a new session with all its context and Claude did not start in {} tries in a row on the account “{account}”.", crate::SILENT_HOSTS_IN_A_ROW);
-            if moves.is_empty() {
-                why.push_str(" Sign in to another Claude account to be able to move it to it.");
-            }
-            for (key, name) in moves {
-                options.push(QuestionOption { id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()), label: format!("Move to “{name}”"), description: Some(MOVE_TO_MEANS.into()) });
-            }
-            (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: Claude does not start even in a new session")), why, SystemCard::SessionNeverStarts { account: account.clone() })
-        }
-        HostLostCause::NewSessionCancelled => {
-            let mut why = "Alondra asked for a new session with all its context because the earlier one cannot open, and it was cancelled before it started; the details say why.".to_owned();
-            if moves.is_empty() {
-                why.push_str(" Sign in to another Claude account to be able to move it to it.");
-            }
-            for (key, name) in moves {
-                options.push(QuestionOption { id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()), label: format!("Move to “{name}”"), description: Some(MOVE_TO_MEANS.into()) });
-            }
-            (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: a new session could not be started")), why, SystemCard::NewSessionCancelled)
-        }
-        HostLostCause::LaunchRefusedAnew { cause } => {
-            let mut why = launch_refused_why(*cause).to_owned();
-            if moves.is_empty() {
-                why.push_str(&format!(" Sign in to another {} account to be able to move it to it.", provider.display_name()));
-            }
-            for (key, name) in moves {
-                options.push(QuestionOption { id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()), label: format!("Move to “{name}”"), description: Some(MOVE_TO_MEANS.into()) });
-            }
-            (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its host does not start even in a new session")), why, SystemCard::LaunchRefusedAnew { cause: *cause })
-        }
-        HostLostCause::WorktreeUnrecoverable { .. } => (
-            fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its work folder was deleted and could not be recreated")),
-            "Git could not make the task's work folder again; the details say what it said.".to_owned(),
-            SystemCard::WorktreeUnrecoverable,
-        ),
-    };
-    options.push(QuestionOption { id: CANCEL_TASK.into(), label: CANCEL_TASK_LABEL.into(), description: Some(CANCEL_TASK_MEANS.into()) });
-    let body = match cause {
-        HostLostCause::WorktreeUnrecoverable { git } => capitalized(git),
-        HostLostCause::SessionNeverStarts { .. } => card.body.clone(),
-        HostLostCause::NewSessionCancelled | HostLostCause::LaunchRefusedAnew { .. } => reason.trim().to_owned(),
-    };
-    let recommended = options.first().map(|option| option.id.clone());
-    card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &body);
-    card.card.recommended = recommended;
-    card.body = body;
-    card.payload = InteractionPayload::Question { options, answer: None };
-    card.system_card = Some(system_card);
-}
-
-/// What the card of a task whose new session's host launch was refused too says failed.
-fn launch_refused_why(cause: crate::RefusedLaunchCause) -> &'static str {
-    match cause {
+/// Rewrites `card` as that of a task whose new session's host launch Alondra refused too, for `cause`:
+/// trying again fails the same way, so it offers the accounts in `moves` or to cancel.
+fn stop_for_refused_launch(card: &mut Interaction, title: &str, cause: crate::RefusedLaunchCause, moves: &[(alondra_core::accounts::AccountKey, String)], reason: &str, provider: alondra_core::accounts::Provider) {
+    let mut why = match cause {
         crate::RefusedLaunchCause::StartupDataTooLarge => "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
         crate::RefusedLaunchCause::StartupDataEmpty => "Alondra did not start its host because its startup data is empty, and a new session did not fix it either.",
+    }.to_owned();
+    if moves.is_empty() {
+        why.push_str(&format!(" Sign in to another {} account to be able to move it to it.", provider.display_name()));
     }
+    let mut options: Vec<QuestionOption> = moves.iter().map(|(key, name)| QuestionOption {
+        id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()),
+        label: format!("Move to “{name}”"),
+        description: Some("The task goes on there, keeping what it has done".into()),
+    }).collect();
+    options.push(QuestionOption { id: CANCEL_TASK.into(), label: CANCEL_TASK_LABEL.into(), description: Some(CANCEL_TASK_MEANS.into()) });
+    let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its host does not start even in a new session"));
+    let body = reason.trim().to_owned();
+    card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &body);
+    card.card.recommended = Some(options[0].id.clone());
+    card.body = body;
+    card.payload = InteractionPayload::Question { options, answer: None };
+    card.system_card = Some(SystemCard::LaunchRefusedAnew { cause });
 }
 
 fn capitalized(text: &str) -> String {
@@ -3789,47 +3845,4 @@ pub fn asked_changes(state: &DomainState, task: &Task) -> String {
     }
     let asked: Vec<String> = feedback.iter().map(|change| format!("- {}", change.body.trim())).collect();
     format!("## Changes the user asked for on the result you take over\n\n{}", asked.join("\n"))
-}
-
-#[cfg(test)]
-mod resume_count_tests {
-    use super::*;
-
-    fn ended() -> LifecycleRecord {
-        LifecycleRecord::HostEnded { unheard_card: InteractionId("ended".into()), resume: Some("go on".into()), text: None, by_alondra: false }
-    }
-
-    fn ended_by_alondra() -> LifecycleRecord {
-        LifecycleRecord::HostEnded { unheard_card: InteractionId("restarted".into()), resume: Some("go on".into()), text: None, by_alondra: true }
-    }
-
-    fn finished() -> LifecycleRecord {
-        LifecycleRecord::TurnEnded { turn: "turn".into(), unheard_card: InteractionId("turn".into()), wake: None, text: None, awaits: None, stalled: false }
-    }
-
-    #[test]
-    fn hosts_that_alondra_ended_are_not_deaths_of_the_session() {
-        let mut journal: Vec<LifecycleRecord> = vec![finished()];
-        journal.extend((0..RESUMES_WITHOUT_PROGRESS * 2).map(|_| ended_by_alondra()));
-        assert_eq!(ends_without_progress(journal.iter()), 0, "restarts of the daemon never run the resumes out");
-        journal.push(ended());
-        assert_eq!(ends_without_progress(journal.iter()), 1, "only the session's own end counts");
-    }
-
-    #[test]
-    fn a_turn_whose_hosts_keep_ending_runs_out_of_resumes_and_progress_gives_them_back() {
-        let mut journal: Vec<LifecycleRecord> = vec![finished()];
-        journal.extend((0..RESUMES_WITHOUT_PROGRESS - 1).map(|_| ended()));
-        assert_eq!(ends_without_progress(journal.iter()), RESUMES_WITHOUT_PROGRESS - 1, "one more host may still resume it");
-        journal.push(ended());
-        assert_eq!(ends_without_progress(journal.iter()), RESUMES_WITHOUT_PROGRESS, "the next end is the turn's last");
-        journal.push(finished());
-        assert_eq!(ends_without_progress(journal.iter()), 0, "a finished turn is progress");
-        journal.extend((0..RESUMES_WITHOUT_PROGRESS).map(|_| ended()));
-        journal.push(LifecycleRecord::TakenOver);
-        assert_eq!(ends_without_progress(journal.iter()), 0, "a takeover the user asked for starts the count again");
-        journal.push(ended());
-        journal.push(LifecycleRecord::HostStopped { unheard_card: InteractionId("stopped".into()) });
-        assert_eq!(ends_without_progress(journal.iter()), 0, "a host Alondra stopped is no end of the session's own");
-    }
 }

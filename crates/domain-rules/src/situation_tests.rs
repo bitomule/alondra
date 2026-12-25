@@ -164,6 +164,32 @@ proptest! {
     }
 
     #[test]
+    fn a_task_never_waits_on_its_provider_without_something_that_ends_the_wait(history in histories()) {
+        each_state(&history, |s, index| {
+            let next = s.next_native_retry();
+            for task in s.tasks.values().filter(|task| !task.state.terminal()) {
+                let shown = situation(index, &task.id);
+                let retrying = s.retries_native_turn(&task.id);
+                let held = s.claude_held().iter().any(|held| held.task == task.id);
+                if shown == Situation::Waiting(WaitsFor::ProviderApi) && !retrying && !held {
+                    return Err(format!("{} waits on its provider with nothing that ends the wait", task.id));
+                }
+                if retrying && next.is_none() {
+                    return Err(format!("{} waits out a failure with no time to go on", task.id));
+                }
+                let paused = s.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.held_by_pause());
+                if shown == Situation::Waiting(WaitsFor::ProviderApi) && paused && !held {
+                    return Err(format!("{} reads as retried by itself while a pause holds it", task.id));
+                }
+                if retrying && shown == Situation::Paused && !paused {
+                    return Err(format!("{} reads paused with nothing pausing it while Alondra tries it again", task.id));
+                }
+            }
+            Ok(())
+        })?;
+    }
+
+    #[test]
     fn working_means_a_turn_or_work_of_its_own(history in histories()) {
         each_state(&history, |s, index| {
             let lifecycle = s.lifecycle_of(&SDK.into()).map_err(|error| error.message)?;
@@ -290,16 +316,6 @@ fn a_node_that_took_the_changes_and_asks_the_orchestrator_is_not_delivering() {
     assert_eq!(situation(&index, &task), Situation::Waiting(WaitsFor::Step(AlondraStep::Answering)), "the node already took the changes and waits for the orchestrator");
     let owed = s.obligation_of(&task).expect("a live task owes something");
     assert_eq!((owed.party, owed.owed), (alondra_domain::Party::Alondra, alondra_domain::Owed::Answer), "the orchestrator owes the answer, not the user");
-}
-
-#[test]
-fn a_paused_task_the_gate_queues_waits_for_a_slot_and_nothing_else_changes() {
-    assert_eq!(Situation::Paused.queued_at_gate(true), Situation::Waiting(WaitsFor::Slot));
-    assert_eq!(Situation::Paused.queued_at_gate(false), Situation::Paused);
-    for other in [Situation::NeedsYou, Situation::Finished, Situation::Cancelled, Situation::Working(Doing::Turn),
-        Situation::Waiting(WaitsFor::Disk), Situation::Delivered(Delivery::ForReview)] {
-        assert_eq!(other.queued_at_gate(true), other);
-    }
 }
 
 /// A task is in the inbox while it waits for the user, working while it uses a slot and queued

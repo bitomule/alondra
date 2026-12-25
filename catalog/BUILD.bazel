@@ -1,0 +1,12 @@
+# implements: model-catalog
+load("//bazel/rules:tree.bzl", "repo_tree")
+
+exports_files(
+    [
+        "models.toml",
+        "shipped-prices.json",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+repo_tree()

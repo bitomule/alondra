@@ -238,6 +238,10 @@ impl alondra_engine_ports::Runtime for DomainRuntime {
         DomainRuntime::metrics_inputs(self, now)
     }
 
+    fn fix_estimates(&self) -> Result<usize> {
+        DomainRuntime::fix_estimates(self)
+    }
+
     fn execute_bearer_answered(
         &self,
         bearer: &str,
@@ -410,11 +414,13 @@ impl DomainRuntime {
     }
     /// Ends every wait the store keeps whose waits are over, such as one whose dependency a newer
     /// release counts as landed: the task goes on, saved, and its node is told or it starts. A task
-    /// whose work is merged ends too.
+    /// whose work is merged ends too, and one left in review on a merged delivery nobody sees goes
+    /// back to work.
     fn review_waits(&self) -> Result<()> {
         let state = self.state()?;
         let ended = state.ended_waits();
-        let merged = state.merged_work_candidates();
+        let mut merged = state.merged_work_candidates();
+        merged.extend(state.unseen_merged_reviews());
         if ended.is_empty() && merged.is_empty() {
             return Ok(());
         }
@@ -507,6 +513,7 @@ impl DomainRuntime {
             }
         }
         self.record_ended_tasks()?;
+        self.fix_estimates()?;
         loop {
             let pass = self.store.lock_or_exit("the domain store").summarize_ended_journals(now, SUMMARY_PASS)?;
             retained.summarized.0 += pass.0;
@@ -889,6 +896,9 @@ impl DomainRuntime {
         if task_binding.as_deref().is_some_and(|binding| binding != task.0)
             || read.index().task_of_node(&AgentId::from(session_id)) != Some(task)
         { return Err(DomainError::new("not_assigned", "This conversation belongs to another task")); }
+        if let Some(role) = read.state().tasks.get(task).and_then(|task| task.stages.role()).filter(|role| !role.allows(alondra_domain_model::RoleTool::TaskContext)) {
+            return Err(DomainError::new(alondra_domain_model::STAGE_REFUSED, role.refusal_fix(alondra_domain_model::RoleTool::TaskContext)));
+        }
         store.public_task_context(task, after, limit)
             .map_err(|_| DomainError::new("storage_unavailable", "The retained task conversation could not be read"))
     }
@@ -960,9 +970,14 @@ impl DomainRuntime {
         const PASS: usize = 256;
         while self.store.lock_or_exit("the domain store").fold_ended_tasks(PASS)? == PASS {}
         self.record_ended_tasks()?;
+        self.fix_estimates()?;
         self.store.lock_or_exit("the domain store").metrics_inputs(now)
     }
 
+    /// Prices what ended tasks spent and was not priced yet, with the prices of now.
+    pub fn fix_estimates(&self) -> Result<usize> {
+        self.store.lock_or_exit("the domain store").fix_estimates()
+    }
 
     pub fn execute_with(
         &self,
@@ -1163,6 +1178,7 @@ fn command_kind(command: &Command) -> String {
 
 fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
     match command {
+        Command::DroppingRequestedChanges { take } => command_task(state, take),
         Command::CreateTask { task_id, .. }
         | Command::AssignTask { task_id, .. }
         | Command::RetitleTask { task_id, .. }
@@ -1171,6 +1187,9 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::SetPriority { task_id, .. }
         | Command::PauseQueuedTask { task_id, .. }
         | Command::ResumeQueuedTask { task_id }
+        | Command::RecordHostStarted { task_id, .. }
+        | Command::RecordHostExited { task_id, .. }
+        | Command::GrantSlot { task_id }
         | Command::RecordVerdict { task_id, .. }
         | Command::StartTask { task_id }
         | Command::CreateDocument { task_id, .. }
@@ -1194,12 +1213,14 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordOpenedPr { task_id, .. }
         | Command::AskToRegisterPr { task_id }
         | Command::ReleaseTaskWorktree { task_id, .. }
+        | Command::MoveTaskWorktree { task_id, .. }
         | Command::DeclarePostMergeWork { task_id, .. }
         | Command::RecordNodeEnd { task_id, .. }
         | Command::RecordTaskCleanup { task_id }
         | Command::AdmitExecution { task_id, .. }
         | Command::RecordRuntimeFacts { task_id, .. }
         | Command::RecordTurnBoundary { task_id, .. }
+        | Command::RecordNativeCut { task_id, .. }
         | Command::RecordClaudeHold { task_id, .. }
         | Command::RecordHostEnded { task_id, .. }
         | Command::RecordHostReleased { task_id, .. }
@@ -1251,8 +1272,13 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::StageHandoverFailed { task_id, .. }
         | Command::ProposeSpecs { task_id, .. }
         | Command::ReviseSpecs { task_id, .. }
+        | Command::AskRequestedChange { task_id, .. }
+        | Command::EditRequestedChange { task_id, .. }
+        | Command::RemoveRequestedChange { task_id, .. }
+        | Command::SendRequestedChanges { task_id, .. }
         | Command::RecordSpecSettings { task_id, .. }
         | Command::RecordSpecsWritten { task_id, .. }
+        | Command::RecordSpecsUnwritten { task_id, .. }
         | Command::RequestSpecChange { task_id, .. }
         | Command::ProposeAmendment { task_id, .. }
         | Command::ProposeDecision { task_id, .. }
@@ -1307,7 +1333,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
             .merge_authorizations
             .get(authorization_id)
             .map(|authorization| authorization.task_id.clone()),
-        Command::ObservePrState { pr_id, .. } | Command::ObservePrMergeMethods { pr_id, .. } | Command::ObserveMergeVerdict { pr_id, .. }
+        Command::ObservePrState { pr_id, .. } | Command::ObservePrMergeMethods { pr_id, .. } | Command::ObserveMergeVerdict { pr_id, .. } | Command::ObservePrChecks { pr_id, .. }
         | Command::RecordBranchRefresh { pr_id, .. } | Command::SettleBranchRefresh { pr_id } | Command::DropBranchRefresh { pr_id }
         | Command::ObservePrAddress { pr_id, .. } | Command::DetachPr { pr_id, .. } => {
             state.pull_requests.get(pr_id).map(|pr| pr.task_id.clone())
@@ -1361,7 +1387,12 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordImplementerTrial { .. }
         | Command::SetModelProfile { .. }
         | Command::SetMergeMethod { .. }
-        | Command::SetBranchUpdate { .. } => None,
+        | Command::SetBranchUpdate { .. }
+        | Command::StampQueued { .. }
+        | Command::ReconcileHosts { .. }
+        | Command::ImportQueueTimes { .. }
+        | Command::RecoverStoppedTasks { .. }
+        | Command::RetryNativeTurns { .. } => None,
     }
 }
 fn interaction_task(state: &DomainState, id: &InteractionId) -> Option<TaskId> {

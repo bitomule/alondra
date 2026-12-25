@@ -1,3 +1,4 @@
+// implements: delivery-card
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -90,6 +91,28 @@ final class CardDetailSnapshotTests: XCTestCase {
     func test_decide_es() throws {
         let store = ScreenStores.cardDetail(try Fixtures.spanishCard(Fixtures.questionID))
         assertDetail(store, language: .spanish)
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_connectingWithASavedCard() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], inWindow: true) {
+            ScreenFrame(height: 852) { CardDetailView(store: store) }
+                .environment(\.connectionState, .connecting)
+                .environment(\.savedSince, since)
+        }
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_connectedAndNotCaughtUp() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], inWindow: true) {
+            ScreenFrame(height: 400) { CardDetailView(store: store) }
+                .environment(\.connectionState, .connected(.irohRelay))
+                .environment(\.savedSince, since)
+        }
     }
 
     /// An answer the phone could not save keeps the detail open with what was written and why.
@@ -200,6 +223,16 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store, language: .spanish)
     }
 
+    func test_codexCutTheTurnThreeTimes() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.document("card-codex-cut") { _ in })
+        assertDetail(store)
+    }
+
+    func test_codexCutTheTurnThreeTimes_es() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.document("card-codex-cut-es") { _ in })
+        assertDetail(store, language: .spanish)
+    }
+
     // MARK: How a request of the user ended, written by Alondra
 
     func test_outcomeAnswer() throws {
@@ -291,6 +324,19 @@ final class CardDetailSnapshotTests: XCTestCase {
     func test_deliveryWithItsApprovedPlan_es() throws {
         let store = ScreenStores.cardDetail(try Fixtures.spanish(try Fixtures.unblocked(try Fixtures.document("card-delivery-checklist-es"))))
         assertDetail(store, language: .spanish)
+    }
+
+    // MARK: The cards of a stack of pull requests
+
+    func test_stackCard1_es() throws { try assertStackCard("card-stack-1-es") }
+    func test_stackCard2_es() throws { try assertStackCard("card-stack-2-es") }
+    func test_stackCard3_es() throws { try assertStackCard("card-stack-3-es") }
+
+    private func assertStackCard(_ name: String, testName: String = #function, line: UInt = #line) throws {
+        let store = ScreenStores.cardDetail(try Fixtures.document(name))
+        assertScreen([.light], language: .spanish, inWindow: true, testName: testName, line: line) {
+            ScreenFrame(height: 852) { CardDetailView(store: store) }
+        }
     }
 
     // MARK: A final delivery with its specs

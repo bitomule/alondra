@@ -32,6 +32,40 @@ final class ConnectionMachineTests: XCTestCase {
         XCTAssertEqual(machine.state, .unreachable(.noInternet))
     }
 
+    // spec: phone-connection/saved-data/background-is-not-connected [unit]
+    func testComingBackFromTheBackgroundIsConnectingUntilTheMacAnswers() {
+        var machine = ConnectionMachine()
+        machine.handle(.answered(.irohRelay))
+        let askedBeforeLeaving = machine.begin()
+
+        machine.handle(.released)
+        XCTAssertEqual(machine.state, .connecting)
+        machine.handle(.retrying)
+        machine.handle(.failed(.macNotAnswering, ticket: askedBeforeLeaving))
+        XCTAssertFalse(machine.awaitingNotice, "a request the background cut off is no reason to say the Mac is gone")
+        machine.handle(.noticeDue)
+        XCTAssertEqual(machine.state, .connecting)
+
+        machine.handle(.answered(.direct))
+        XCTAssertEqual(machine.state, .connected(.direct))
+    }
+
+    func testTimeInTheBackgroundDoesNotCountTowardsTheNotice() {
+        var machine = ConnectionMachine()
+        machine.handle(.answered(.irohRelay))
+        machine.handle(.transportLost)
+        XCTAssertTrue(machine.awaitingNotice)
+        machine.handle(.released)
+        XCTAssertFalse(machine.awaitingNotice)
+    }
+
+    func testLeavingWhileUnreachableKeepsTheReason() {
+        var machine = ConnectionMachine()
+        machine.handle(.networkLost)
+        machine.handle(.released)
+        XCTAssertEqual(machine.state, .unreachable(.noInternet))
+    }
+
     func testAMacThatStopsAnsweringIsUnreachableOnlyOnceTheNoticeIsDue() {
         var machine = ConnectionMachine()
         machine.handle(.answered(.localNetwork))

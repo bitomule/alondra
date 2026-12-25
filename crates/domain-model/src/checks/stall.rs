@@ -105,12 +105,36 @@ pub fn stall_options() -> Vec<QuestionOption> {
     }]
 }
 
+/// A case about `task` for the orchestrator to settle.
+pub(crate) fn stall_case(id: InteractionId, task: &TaskId, need: &str, body: String, revision: u64) -> Interaction {
+    Interaction {
+        attachments: vec![],
+        id,
+        scope: Scope::Task { task_id: task.clone() },
+        author: Author::System,
+        recipient: Recipient::Orchestrator,
+        body,
+        blocking: true,
+        subject: None,
+        payload: InteractionPayload::Question { options: stall_options(), answer: None },
+        revision,
+        order: revision,
+        withdrawn: false,
+        card: CardSpec::new(CardKind::Decide, clip(need, CardSpec::NEED_MAX)),
+        clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::Stalled), shortened: false,
+    }
+}
+
+const LACKS_HEADING: &str = "\n\nWhat it lacks: ";
+const SAID_HEADING: &str = "\n\nWhat it said last:\n\n";
+const SAID_NOTHING: &str = "\n\nIt said nothing.";
+
 /// The card a task whose node stopped past the limit waits for the user on: what it lacks, the
 /// node's last words and how it goes on.
-fn stopped_card(id: InteractionId, task: &TaskId, title: &str, lacks: &str, said: Option<&str>, open_pr: Option<&str>, revision: u64) -> Interaction {
+pub fn stopped_card(id: InteractionId, task: &TaskId, title: &str, lacks: &str, said: Option<&str>, open_pr: Option<&str>, revision: u64) -> Interaction {
     let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped and waits for you: choose how it goes on"));
-    let said = said.map_or_else(|| "It said nothing.".to_owned(), |said| format!("What it said last:\n\n{said}"));
-    let body = format!("The node of “{title}” stopped {} times without a result or a question, after Alondra woke it and the orchestrator sent it back to work. Alondra stopped it: nothing is cancelled, closed or delivered and no new agent takes the task until you choose.\n\nWhat it lacks: {lacks}\n\n{said}", STALL_ATTEMPTS + 1);
+    let said = said.map_or_else(|| SAID_NOTHING.to_owned(), |said| format!("{SAID_HEADING}{said}"));
+    let body = format!("The node of “{title}” stopped {} times without a result or a question, after Alondra woke it and the orchestrator sent it back to work. Alondra stopped it: nothing is cancelled, closed or delivered and no new agent takes the task until you choose.{LACKS_HEADING}{lacks}{said}", STALL_ATTEMPTS + 1);
     let mut options = vec![QuestionOption {
         id: STOPPED_GO_ON.into(),
         label: "Let it go on".into(),
@@ -146,6 +170,16 @@ fn stopped_card(id: InteractionId, task: &TaskId, title: &str, lacks: &str, said
             .content(ContentKind::Report, body),
         clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::TurnEnded), shortened: false,
     }
+}
+
+/// What the card of a node stopped past the limit keeps of what it lacks and of its last words.
+pub fn stopped_card_parts(i: &Interaction) -> Option<(&str, Option<&str>)> {
+    let body = &i.card.content.as_ref()?.body;
+    let rest = body.split_once(LACKS_HEADING)?.1;
+    Some(match rest.rsplit_once(SAID_HEADING) {
+        Some((lacks, said)) => (lacks, Some(said)),
+        None => (rest.strip_suffix(SAID_NOTHING).unwrap_or(rest), None),
+    })
 }
 
 /// Whether `i` is the card of a task whose node stopped past the limit.
@@ -189,22 +223,7 @@ impl DomainState {
             "{stop} \
              This is never a question for the user: read its mission, its last words and its worktree below, and settle it with settle_stall(case_id: \"{card}\", task_id: \"{task}\", outcome). {outcomes}{delivery}");
         let need = fit_title(&title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped without a result or a question: settle how it goes on"));
-        self.insert_system_card(Interaction {
-            attachments: vec![],
-            id: card.clone(),
-            scope: Scope::Task { task_id: task.clone() },
-            author: Author::System,
-            recipient: Recipient::Orchestrator,
-            body,
-            blocking: true,
-            subject: None,
-            payload: InteractionPayload::Question { options: stall_options(), answer: None },
-            revision: self.revision + 1,
-            order: self.revision + 1,
-            withdrawn: false,
-            card: CardSpec::new(CardKind::Decide, clip(&need, CardSpec::NEED_MAX)),
-            clarification: None, snoozed_until: None, resurfaced_at_revision: None, system_card: Some(SystemCard::Stalled), shortened: false,
-        })?;
+        self.insert_system_card(stall_case(card.clone(), task, &need, body, self.revision + 1))?;
         effects.push(DomainEffect::NotifyOrchestrator { interaction_id: Some(card), request_id: None });
         Ok(())
     }

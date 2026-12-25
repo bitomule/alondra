@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "neutral",
-              "value": "En espera · 1.º de 1 · tu mensaje espera hueco"
+              "value": "En espera · 1.º de 1 · 2 de 2 huecos ocupados · tu mensaje espera hueco"
             },
             {
               "kind": "request",
@@ -271,6 +271,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

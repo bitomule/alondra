@@ -4,7 +4,7 @@
 pub use alondra_engine_ports::journal::metrics::{RecordedStart, SessionStarted, Spent};
 use super::DomainStore;
 use alondra_core::Millis;
-use alondra_domain_model::{ExecutionRole, Feedback, TaskStages, TaskValidation};
+use alondra_domain_model::{Actor, Author, Command, DomainState, ExecutionRole, Feedback, Recipient, RuntimeObservation, Scope, TaskStages, TaskValidation};
 use alondra_core::metrics::fold::{Decision, DecisionKind, TaskFacts, fold_task};
 use alondra_core::metrics::steps::StepCounts;
 use alondra_core::metrics::{Role, Usage};
@@ -59,6 +59,17 @@ impl DomainStore {
                 count(started.tokens), count(started.written_1h), count(started.written_5m), count(started.read)],
         )?;
         self.note_side_write();
+        Ok(())
+    }
+
+    /// The first request the node of `task` made since the turn that took up its answers started.
+    pub fn record_answer_request(&mut self, task: &str, written: u64, read: u64) -> Result<()> {
+        let count = |tokens: u64| i64::try_from(tokens).unwrap_or(i64::MAX);
+        let seen = self.conn.prepare_cached("UPDATE task_answers SET written=?2,read=?3 WHERE task_id=?1 AND started_at IS NOT NULL AND written IS NULL")?
+            .execute(params![task, count(written), count(read)])?;
+        if seen > 0 {
+            self.note_side_write();
+        }
         Ok(())
     }
 
@@ -213,6 +224,31 @@ fn record_usage(tx: &Transaction<'_>, spent: &Spent<'_>, usage: &Usage) -> rusql
     Ok(())
 }
 
+/// Keeps when the user answered each question, permission or plan of a task, and when the task's
+/// next turn started: the one its node takes up the answer in.
+pub(super) fn note_answers(c: &Connection, actor: &Actor, command: &Command, next: &DomainState, at: Millis) -> rusqlite::Result<()> {
+    let goes_on = match command {
+        Command::AnswerQuestion { interaction_id, .. } if matches!(actor, Actor::User { .. }) => {
+            let Some(card) = next.interactions.get(interaction_id) else { return Ok(()) };
+            let (Recipient::User, Author::Agent { .. }, Scope::Task { task_id }) = (&card.recipient, &card.author, &card.scope) else { return Ok(()) };
+            c.execute("INSERT OR IGNORE INTO task_answers(card_id,task_id,answered_at) VALUES(?1,?2,?3)", params![interaction_id.0, task_id.0, at])?;
+            // The questions asked together are waited for together, from the last one answered.
+            if next.group_complete(card) {
+                for member in next.group_members(card) {
+                    c.execute("UPDATE task_answers SET answered_at=?2 WHERE card_id=?1 AND started_at IS NULL", params![member.id.0, at])?;
+                }
+            }
+            return Ok(());
+        }
+        Command::RecordRuntimeFacts { task_id, facts, .. } if facts.iter().any(|fact| matches!(fact,
+            RuntimeObservation::TurnStarted { .. } | RuntimeObservation::TurnResumed { .. } | RuntimeObservation::TurnUnprompted { .. })) => task_id,
+        Command::RecordDecisionSettled { task_id, .. } => task_id,
+        _ => return Ok(()),
+    };
+    c.prepare_cached("UPDATE task_answers SET started_at=?2 WHERE task_id=?1 AND started_at IS NULL")?.execute(params![goes_on.0, at])?;
+    Ok(())
+}
+
 fn decision_kind(kind: &str) -> DecisionKind {
     match kind {
         "launch" => DecisionKind::Launch,
@@ -291,7 +327,7 @@ fn repository_of(c: &Connection, task: &str) -> rusqlite::Result<Option<String>>
     ).optional()
 }
 
-fn project(c: &Connection, task: &str) -> rusqlite::Result<Option<String>> {
+pub(super) fn project(c: &Connection, task: &str) -> rusqlite::Result<Option<String>> {
     let repository = repository_of(c, task)?;
     c.query_row(
         "SELECT COALESCE(lower(trim(l.project)),lower(replace(?2,rtrim(?2,replace(?2,'/','')),''))) FROM tasks t LEFT JOIN request_launch l ON l.request_id=t.request_id WHERE t.id=?1",
@@ -357,8 +393,12 @@ fn fold(tx: &Transaction<'_>, task: &str) -> rusqlite::Result<bool> {
     if sampled.is_some() {
         tx.execute("DELETE FROM task_model_usage WHERE task_id=?1", [task])?;
         tx.execute(
-            "INSERT INTO task_model_usage(task_id,model,provider,cost_micros,input,output,cache_read,cache_write)
-             SELECT task_id,model,min(provider),sum(cost_micros),sum(input),sum(output),sum(cache_read),sum(cache_write) FROM usage_sessions WHERE task_id=?1 GROUP BY model",
+            "INSERT INTO task_model_usage(task_id,model,provider,cost_micros,input,output,cache_read,cache_write,estimate_micros,priced_input,priced_output,priced_cache_read,priced_cache_write)
+             SELECT task_id,model,min(provider),sum(cost_micros),sum(input),sum(output),sum(cache_read),sum(cache_write),
+              sum(CASE WHEN cost_micros IS NULL THEN estimate_micros END),
+              sum(CASE WHEN cost_micros IS NULL THEN priced_input ELSE input END),sum(CASE WHEN cost_micros IS NULL THEN priced_output ELSE output END),
+              sum(CASE WHEN cost_micros IS NULL THEN priced_cache_read ELSE cache_read END),sum(CASE WHEN cost_micros IS NULL THEN priced_cache_write ELSE cache_write END)
+             FROM usage_sessions WHERE task_id=?1 GROUP BY model",
             [task],
         )?;
     }
@@ -424,7 +464,11 @@ pub(super) fn samples_of_folded_tasks(tx: &Transaction<'_>, now: i64, limit: i64
         &format!("DELETE FROM session_starts WHERE rowid IN(SELECT rowid FROM session_starts WHERE task_id IN({folded}) ORDER BY task_id LIMIT ?2)"),
         params![now - SAMPLES_MS, limit - usage - steps],
     )? as i64;
-    Ok((usage + steps + starts) as usize)
+    let answers = tx.execute(
+        "DELETE FROM task_answers WHERE rowid IN(SELECT rowid FROM task_answers WHERE answered_at<?1 LIMIT ?2)",
+        params![now - TASKS_MS, limit - usage - steps - starts],
+    )? as i64;
+    Ok((usage + steps + starts + answers) as usize)
 }
 
 /// The sessions without a task that spent nothing for a week: their days already hold what they
@@ -442,7 +486,7 @@ pub(super) fn idle_sessions_without_task(tx: &Transaction<'_>, now: i64, limit: 
 }
 
 /// Sums of a batch of `task_metrics` rows, by week and by what the week is split by.
-const WEEK_SUMS: [(&str, &str); 40] = [
+const WEEK_SUMS: [(&str, &str); 44] = [
     ("tasks", "count(*)"),
     ("done", "sum(m.outcome='done')"),
     ("clean", "sum(m.clean)"),
@@ -483,11 +527,15 @@ const WEEK_SUMS: [(&str, &str); 40] = [
     ("stepped_rounds", "COALESCE(sum(CASE WHEN m.validator_steps IS NOT NULL THEN m.validation_rounds END),0)"),
     ("stepped_sessions", "COALESCE(sum(json_array_length(m.session_steps)),0)"),
     ("long_sessions", "COALESCE(sum((SELECT count(*) FROM json_each(m.session_steps) WHERE json_extract(value,'$[1]')>300)),0)"),
+    ("estimated_micros", "COALESCE(sum(u.estimate),0)"),
+    ("estimated_costed", "count(CASE WHEN u.cost IS NULL THEN u.estimate END)"),
+    ("estimated_merged_micros", "COALESCE(sum(CASE WHEN m.pr_merged=1 THEN u.estimate END),0)"),
+    ("estimated_lined_micros", "COALESCE(sum(CASE WHEN m.pr_lines IS NOT NULL THEN u.estimate END),0)"),
 ];
 
 /// The exact model that wrote most of the output of the task of `m`, a provider other than Claude
 /// kept in front of its id; null when no session of it was measured.
-pub(super) const MAIN_MODEL: &str = "(SELECT CASE WHEN min(provider)='claude' THEN '' ELSE min(provider)||'/' END
+pub(super) const MAIN_MODEL: &str = "(SELECT CASE WHEN min(provider)='claude' OR max(instr(model,'/'))>0 THEN '' ELSE min(provider)||'/' END
   ||max(CASE WHEN instr(model,'[')>0 THEN substr(model,1,instr(model,'[')-1) ELSE model END)
  FROM task_model_usage WHERE task_id=m.task_id GROUP BY CASE WHEN instr(model,'[')>0 THEN substr(model,1,instr(model,'[')-1) ELSE model END
  ORDER BY sum(output) DESC,sum(cost_micros) DESC,1 LIMIT 1)";
@@ -511,7 +559,7 @@ pub(super) fn tasks_into_weeks(tx: &Transaction<'_>, now: i64, limit: i64) -> ru
             "INSERT INTO metric_weeks(week,project,model,effort,approach,{})
              SELECT date(m.finished_at/1000,'unixepoch','weekday 0','-6 days'),COALESCE(m.project,''),COALESCE({MAIN_MODEL},m.model,''),COALESCE(m.effort,''),COALESCE(m.approach,''),{}
              FROM task_metrics m JOIN metric_batch b ON b.task_id=m.task_id
-             LEFT JOIN (SELECT task_id,sum(cost_micros) cost,sum(input) input,sum(output) output,sum(cache_read) cache_read,sum(cache_write) cache_write
+             LEFT JOIN (SELECT task_id,sum(cost_micros) cost,sum(estimate_micros) estimate,sum(input) input,sum(output) output,sum(cache_read) cache_read,sum(cache_write) cache_write
                FROM task_model_usage WHERE task_id IN(SELECT task_id FROM metric_batch) GROUP BY task_id) u ON u.task_id=m.task_id
              WHERE 1 GROUP BY 1,2,3,4,5
              ON CONFLICT(week,project,model,effort,approach) DO UPDATE SET {}",

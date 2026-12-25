@@ -274,7 +274,7 @@ fn validated() -> DomainState {
         suites: vec![DeliveredSuite { id: "billing/unit".into(), state: "valid".into(), verdict: Some(ValidationVerdict::Met), output: Some("test result: ok. 3 passed".into()) }],
         outside: vec!["README.md".into()],
         ignored: 0,
-        sections: vec![],
+        sections: vec![], probata: None,
     };
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     task.validation.delivered.push(delivered);

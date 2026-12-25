@@ -184,6 +184,11 @@
           "id": "context",
           "items": [
             {
+              "text": "1 of 2 in the stack",
+              "tone": "neutral",
+              "type": "notice"
+            },
+            {
               "items": [
                 {
                   "label": "Task",
@@ -316,12 +321,12 @@
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Squash and merge",
+                  "label": "Merge after #7",
                   "option_id": "squash",
                   "presentation": "button",
                   "resolves_card": true,
                   "role": "advance",
-                  "stamp": "Merging…",
+                  "stamp": "Queued…",
                   "style": "primary"
                 }
               ],
@@ -477,6 +482,16 @@
           "id": "context",
           "items": [
             {
+              "text": "Depends on #7 · Pull request 7",
+              "tone": "neutral",
+              "type": "notice"
+            },
+            {
+              "text": "2 of 2 in the stack",
+              "tone": "neutral",
+              "type": "notice"
+            },
+            {
               "items": [
                 {
                   "label": "Task",
@@ -613,6 +628,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
