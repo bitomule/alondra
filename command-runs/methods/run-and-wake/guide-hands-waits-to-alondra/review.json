@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ee1663f4232626deec024736d2d91b30",
+      "fingerprint": "62eddc1fa28658c6f793db0f5941b8fe",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -79,7 +79,7 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 1. Run every suite it lists",
-          "digest": "597520860af0baed1d0f05a5359e1ca4"
+          "digest": "abfc9cc7c769c14af01cc8d86d4e01d4"
         },
         {
           "role": "criteria",
@@ -97,6 +97,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "ee1663f4232626deec024736d2d91b30",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "978875e73f147bf18fe0e2d9a3292abb",
