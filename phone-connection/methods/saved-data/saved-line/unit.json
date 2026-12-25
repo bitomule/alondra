@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c1d79f3c922aafb1e81520ef07997d94",
-      "verdict": "met",
+      "fingerprint": "96ab98f34c43902af222897e7d8a00f4",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -144,7 +144,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/CardDetail/CardDetailView.swift",
-          "digest": "20adcab1888f0c184d64c5797f1625f1"
+          "digest": "cf3ebcd5afb6128469eecb9d579ab433"
         },
         {
           "role": "implementation",
@@ -159,7 +159,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Shared/CardParts.swift",
-          "digest": "5e69a07cc033931121754cd589573652"
+          "digest": "a0cfed7673946ca5b979f1acec61be35"
         },
         {
           "role": "implementation",
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/Card/CardBody.swift",
-          "digest": "7654dde7e7f6b7d5404a469847849e10"
+          "digest": "feee1352abbe7418329d62db664fa469"
         },
         {
           "role": "implementation",
@@ -184,7 +184,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/TriageCard.swift",
-          "digest": "66d29015c26e07b3b04fa2912d4880e6"
+          "digest": "39e66845abe0d896f566a8d4a3ce0bc5"
         },
         {
           "role": "implementation",
@@ -229,7 +229,7 @@
         {
           "role": "test",
           "id": "apple/Testing/Snapshots/Tests/CardDetailSnapshotTests.swift",
-          "digest": "0d74b69e14541d9f2025b6f39d6ad287"
+          "digest": "17c67f73336e05a57ed284caafbf2095"
         },
         {
           "role": "test",
@@ -242,6 +242,11 @@
           "digest": "c5b865f5c0e3039825e3c5b7be4fb531"
         }
       ]
+    },
+    {
+      "fingerprint": "c1d79f3c922aafb1e81520ef07997d94",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a40229588da8d9dd3b42344db3b09f60",

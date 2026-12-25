@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9d67b096d5650718db1932bfba3d274b",
+      "fingerprint": "2e4156294e060cf50245c7e0a94d36e9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "712a43bdfe581d1a8981dc257ae6fc29"
+          "digest": "c47473467a466d19b9a858e8e1be2c5c"
         },
         {
           "role": "implementation",
@@ -92,6 +92,11 @@
           "digest": "fb960a7d37b9b15bf2b54672e1780b87"
         }
       ]
+    },
+    {
+      "fingerprint": "9d67b096d5650718db1932bfba3d274b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "80993adddf1e1de975de3c6db7f12d13",
