@@ -724,10 +724,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Claude cannot use the MCP server example until you sign in. Connect opens the sign-in; once it is done, every waiting task goes on by itself. Waiting: “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”.",
+              "subtitle": "Claude cannot use the MCP server example until you sign in. Connect opens the sign-in; once it is done, every waiting task goes on by itself.",
               "title": "Sign in to example: a task waits for it",
               "type": "card",
-              "why": "Claude cannot use the MCP server example until you sign in. Connect opens the sign-in; once it is done, every waiting task goes on by itself. Waiting: “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”."
+              "why": "Claude cannot use the MCP server example until you sign in. Connect opens the sign-in; once it is done, every waiting task goes on by itself."
             }
           ]
         }
@@ -784,7 +784,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Sign in to example: a task waits for it",
-      "version": "va4e38fc667411872",
+      "version": "v0421af8b8693fc70",
       "view": "card"
     }
   },
@@ -1226,12 +1226,6 @@
                   "tone": "neutral"
                 }
               ],
-              "content_row": {
-                "icon": "document",
-                "kind": "document",
-                "label": "Details",
-                "summary": "Alondra could not continue this task. Try again to resume i…"
-              },
               "context": [
                 {
                   "icon": "task",
@@ -1259,7 +1253,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: Alondra could not resume its session",
+              "need": "Alondra could not resume its session",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -1282,22 +1276,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Alondra could not resume this task. Try again, or cancel the task.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: Alondra could not resume its session",
+              "subtitle": "Its session was cut and could not be opened again. Until you choose, the task does not move.",
+              "title": "Alondra could not resume its session",
               "type": "card",
-              "why": "Alondra could not resume this task. Try again, or cancel the task."
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "Alondra could not continue this task. Try again to resume it, or cancel the task.",
-              "truncated": false,
-              "type": "markdown"
+              "why": "Its session was cut and could not be opened again. Until you choose, the task does not move."
             }
           ]
         }
@@ -1353,8 +1335,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: Alondra could not resume its session",
-      "version": "v8edfab4af2b0ce4d",
+      "title": "Alondra could not resume its session",
+      "version": "ved86a27c6fed30a1",
       "view": "card"
     }
   },
@@ -1375,7 +1357,7 @@
               "actions": [
                 {
                   "attachments": false,
-                  "description": "The task goes on in a new session on that account, with all its context",
+                  "description": "The task goes on there, keeping what it has done",
                   "enabled": true,
                   "id": "ans:i-1@1",
                   "input": {
@@ -1447,7 +1429,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: Claude does not start even in a new session",
+              "need": "Claude does not start even in a new session",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -1470,10 +1452,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: Claude does not start even in a new session",
+              "subtitle": "It failed 4 times in a row on the account “Work”, with all its context, so the task does not move.",
+              "title": "Claude does not start even in a new session",
               "type": "card",
-              "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”."
+              "why": "It failed 4 times in a row on the account “Work”, with all its context, so the task does not move."
             }
           ]
         }
@@ -1529,8 +1511,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: Claude does not start even in a new session",
-      "version": "v63f94012429670f4",
+      "title": "Claude does not start even in a new session",
+      "version": "vcb7d6f8d4f11364a",
       "view": "card"
     }
   },
@@ -1606,7 +1588,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: its work folder was deleted and could not be recreated",
+              "need": "Its work folder was deleted and could not be recreated",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -1629,16 +1611,16 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Git could not make the task's work folder again; the details say what it said.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: its work folder was deleted and could not be recreated",
+              "subtitle": "Without it the task cannot go on. The technical detail holds what Git answered.",
+              "title": "Its work folder was deleted and could not be recreated",
               "type": "card",
-              "why": "Git could not make the task's work folder again; the details say what it said."
+              "why": "Without it the task cannot go on. The technical detail holds what Git answered."
             }
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
@@ -1646,7 +1628,8 @@
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -1700,8 +1683,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: its work folder was deleted and could not be recreated",
-      "version": "v52a07ce5ce7ba388",
+      "title": "Its work folder was deleted and could not be recreated",
+      "version": "vedbaaa70cb349ef6",
       "view": "card"
     }
   },
@@ -1777,7 +1760,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: a new session could not be started",
+              "need": "A new session could not be started",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -1800,16 +1783,16 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Alondra asked for a new session with all its context because the earlier one cannot open, and it was cancelled before it started; the details say why. Sign in to another Claude account to be able to move it to it.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: a new session could not be started",
+              "subtitle": "The earlier one cannot open and the new one was cancelled before it began; the technical detail says why. Sign in to another Claude account to be able to move it to it.",
+              "title": "A new session could not be started",
               "type": "card",
-              "why": "Alondra asked for a new session with all its context because the earlier one cannot open, and it was cancelled before it started; the details say why. Sign in to another Claude account to be able to move it to it."
+              "why": "The earlier one cannot open and the new one was cancelled before it began; the technical detail says why. Sign in to another Claude account to be able to move it to it."
             }
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
@@ -1817,7 +1800,8 @@
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -1871,8 +1855,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: a new session could not be started",
-      "version": "v559e23e62ffc7158",
+      "title": "A new session could not be started",
+      "version": "v3b4504214ce3530b",
       "view": "card"
     }
   },
@@ -1948,7 +1932,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: its host does not start even in a new session",
+              "need": "It does not start even in a new session",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -1971,10 +1955,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either. Sign in to another Claude account to be able to move it to it.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: its host does not start even in a new session",
+              "subtitle": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it. Sign in to another Claude account to be able to move it to it.",
+              "title": "It does not start even in a new session",
               "type": "card",
-              "why": "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either. Sign in to another Claude account to be able to move it to it."
+              "why": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it. Sign in to another Claude account to be able to move it to it."
             }
           ]
         },
@@ -2043,8 +2027,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped: its host does not start even in a new session",
-      "version": "v8adff6398811a41c",
+      "title": "It does not start even in a new session",
+      "version": "vc7bb701c3b2287c5",
       "view": "card"
     }
   },
@@ -2114,7 +2098,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped without delivering or asking: tell it how to go on",
+              "need": "Stopped without delivering or asking: tell it how to go on",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -2137,10 +2121,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Its turn ended with nothing that explains its next step. Tell it to go on, write to it what to do, or cancel the task.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped without delivering or asking: tell it how to go on",
+              "subtitle": "Nothing says what it does next, so the task does not move until you tell it.",
+              "title": "Stopped without delivering or asking: tell it how to go on",
               "type": "card",
-              "why": "Its turn ended with nothing that explains its next step. Tell it to go on, write to it what to do, or cancel the task."
+              "why": "Nothing says what it does next, so the task does not move until you tell it."
             }
           ]
         }
@@ -2196,8 +2180,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped without delivering or asking: tell it how to go on",
-      "version": "vd699acfff4ab6e24",
+      "title": "Stopped without delivering or asking: tell it how to go on",
+      "version": "vcd215c69d8e7ae6f",
       "view": "card"
     }
   },
@@ -2267,7 +2251,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” was interrupted when its session closed: tell it how to go on",
+              "need": "Interrupted when its session closed: tell it how to go on",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -2290,10 +2274,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Its session closed mid-way, as when the Mac shuts down. It resumes with all its context; whatever ran in the background stopped.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” was interrupted when its session closed: tell it how to go on",
+              "subtitle": "It was cut mid-way, as when the Mac shuts down. It resumes with all its context; whatever ran in the background stopped.",
+              "title": "Interrupted when its session closed: tell it how to go on",
               "type": "card",
-              "why": "Its session closed mid-way, as when the Mac shuts down. It resumes with all its context; whatever ran in the background stopped."
+              "why": "It was cut mid-way, as when the Mac shuts down. It resumes with all its context; whatever ran in the background stopped."
             }
           ]
         }
@@ -2349,8 +2333,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” was interrupted when its session closed: tell it how to go on",
-      "version": "v9dc27524d00f1bcc",
+      "title": "Interrupted when its session closed: tell it how to go on",
+      "version": "v9e72ad270bece4b3",
       "view": "card"
     }
   },
@@ -2420,7 +2404,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” closed before confirming it read your message: send it again?",
+              "need": "It may not have read your message: send it again?",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -2444,7 +2428,7 @@
                 "tone": "warning"
               },
               "subtitle": "Its session closed right after the message was handed over and before it showed it had read it. Nothing is sent until you decide.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” closed before confirming it read your message: send it again?",
+              "title": "It may not have read your message: send it again?",
               "type": "card",
               "why": "Its session closed right after the message was handed over and before it showed it had read it. Nothing is sent until you decide."
             }
@@ -2502,8 +2486,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” closed before confirming it read your message: send it again?",
-      "version": "v75490d08cac5fde3",
+      "title": "It may not have read your message: send it again?",
+      "version": "v048be97a4847bd03",
       "view": "card"
     }
   },
@@ -2573,7 +2557,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped waiting for your decision: tell it how to go on",
+              "need": "Stopped waiting for your decision: tell it how to go on",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -2596,10 +2580,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Claude Code stopped waiting for the decision it asked you for. Tell it to go on, write to it what to do, or cancel the task.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped waiting for your decision: tell it how to go on",
+              "subtitle": "Claude Code closed the question it had put to you, so the task does not move. Write what to do, let it carry on or cancel it.",
+              "title": "Stopped waiting for your decision: tell it how to go on",
               "type": "card",
-              "why": "Claude Code stopped waiting for the decision it asked you for. Tell it to go on, write to it what to do, or cancel the task."
+              "why": "Claude Code closed the question it had put to you, so the task does not move. Write what to do, let it carry on or cancel it."
             }
           ]
         }
@@ -2655,8 +2639,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped waiting for your decision: tell it how to go on",
-      "version": "v68fd4b80d19f7785",
+      "title": "Stopped waiting for your decision: tell it how to go on",
+      "version": "vf8b71252a5e991bc",
       "view": "card"
     }
   },
@@ -2879,7 +2863,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped without a word",
+              "need": "Stopped without a word",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -2902,10 +2886,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Its turn ended without a result or a question for you. Answer it, or write to it, and it goes on.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped without a word",
+              "subtitle": "It ended without delivering anything or asking you. Answer it, or write to it, and it goes on.",
+              "title": "Stopped without a word",
               "type": "card",
-              "why": "Its turn ended without a result or a question for you. Answer it, or write to it, and it goes on."
+              "why": "It ended without delivering anything or asking you. Answer it, or write to it, and it goes on."
             }
           ]
         }
@@ -2961,8 +2945,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” stopped without a word",
-      "version": "v5868f9df75cfecbf",
+      "title": "Stopped without a word",
+      "version": "v185c80fc87deb1af",
       "view": "card"
     }
   },
@@ -3183,7 +3167,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "Its agent could not be started."
+                "summary": "spawn failed"
               },
               "context": [
                 {
@@ -3212,27 +3196,15 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start",
+              "need": "It does not start",
               "state": {
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
               "subtitle": "Alondra tried to start it 4 times and it failed every time.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start",
+              "title": "It does not start",
               "type": "card",
               "why": "Alondra tried to start it 4 times and it failed every time."
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "Its agent could not be started.",
-              "truncated": false,
-              "type": "markdown"
             }
           ]
         },
@@ -3301,8 +3273,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start",
-      "version": "vbdd36510e51782f4",
+      "title": "It does not start",
+      "version": "v2a3920e47b906624",
       "view": "card"
     }
   },
@@ -3323,7 +3295,7 @@
               "actions": [
                 {
                   "attachments": false,
-                  "description": "The task closes without starting; inputs.text holds the reason",
+                  "description": "The task closes without starting; write the reason on the card",
                   "enabled": true,
                   "id": "ans:i-1@1",
                   "input": {
@@ -3349,7 +3321,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "Its launch plan was refused, and the same plan is refused e…"
+                "summary": "unknown model"
               },
               "context": [
                 {
@@ -3378,27 +3350,15 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Fix the launch plan of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” or cancel it",
+              "need": "Its launch plan is not valid",
               "state": {
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Its start was refused for its plan, and the same plan is refused every time. Fix it with update_launch_plan or set_launch_plan, or answer cancel with the reason.",
-              "title": "Fix the launch plan of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” or cancel it",
+              "subtitle": "It is refused every time it tries to start. Write what to change, or cancel the task.",
+              "title": "Its launch plan is not valid",
               "type": "card",
-              "why": "Its start was refused for its plan, and the same plan is refused every time. Fix it with update_launch_plan or set_launch_plan, or answer cancel with the reason."
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "Its launch plan was refused, and the same plan is refused every time.",
-              "truncated": false,
-              "type": "markdown"
+              "why": "It is refused every time it tries to start. Write what to change, or cancel the task."
             }
           ]
         },
@@ -3467,8 +3427,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "Fix the launch plan of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” or cancel it",
-      "version": "vc4a59f46c53cf27d",
+      "title": "Its launch plan is not valid",
+      "version": "vadfb0692ae667789",
       "view": "card"
     }
   },
@@ -3532,7 +3492,7 @@
                 "icon": "check",
                 "kind": "steps",
                 "label": "Steps",
-                "summary": "3 steps"
+                "summary": "2 steps"
               },
               "context": [
                 {
@@ -3561,13 +3521,13 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Trust app so “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” can start",
+              "need": "Trust app so it can start",
               "state": {
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
               "subtitle": "Claude Code only starts sessions in folders you trust, and it does not trust this one yet.",
-              "title": "Trust app so “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” can start",
+              "title": "Trust app so it can start",
               "type": "card",
               "why": "Claude Code only starts sessions in folders you trust, and it does not trust this one yet."
             }
@@ -3579,7 +3539,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "Folder: /work/app\n\n**Trust it and start it:** Alondra marks the folder as trusted in Claude Code, the same as accepting Claude Code's trust prompt there, and starts the task.\n\nOr on the Mac: run `claude` in /work/app and accept the prompt.",
+              "text": "Folder: /work/app\n\nOr on the Mac: run `claude` in /work/app and accept the prompt.",
               "truncated": false,
               "type": "markdown"
             }
@@ -3637,8 +3597,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "Trust app so “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” can start",
-      "version": "v29ac0fa7142f15ef",
+      "title": "Trust app so it can start",
+      "version": "v6330ead413e9f84f",
       "view": "card"
     }
   },
@@ -3725,15 +3685,15 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Relaunch “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” or cancel it",
+              "need": "Relaunch it or cancel it",
               "state": {
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Its node was closed while the task was still open. A relaunch starts a new node in the same folder, with its files.",
-              "title": "Relaunch “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” or cancel it",
+              "subtitle": "Its node was closed with the task half done; its files are still there.",
+              "title": "Relaunch it or cancel it",
               "type": "card",
-              "why": "Its node was closed while the task was still open. A relaunch starts a new node in the same folder, with its files."
+              "why": "Its node was closed with the task half done; its files are still there."
             }
           ]
         }
@@ -3789,8 +3749,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "Relaunch “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” or cancel it",
-      "version": "v71614ef25ae12657",
+      "title": "Relaunch it or cancel it",
+      "version": "v858bf9e2834c4fd9",
       "view": "card"
     }
   },
@@ -3877,15 +3837,15 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“A task it depends on” was cancelled: start “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” without it?",
+              "need": "“A task it depends on” was cancelled: start without it?",
               "state": {
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” was waiting for “A task it depends on” to finish, and it will not.",
-              "title": "“A task it depends on” was cancelled: start “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” without it?",
+              "subtitle": "It was waiting for that one to finish before starting, and it never will.",
+              "title": "“A task it depends on” was cancelled: start without it?",
               "type": "card",
-              "why": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” was waiting for “A task it depends on” to finish, and it will not."
+              "why": "It was waiting for that one to finish before starting, and it never will."
             }
           ]
         }
@@ -3941,8 +3901,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“A task it depends on” was cancelled: start “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” without it?",
-      "version": "v0af67b74c339296a",
+      "title": "“A task it depends on” was cancelled: start without it?",
+      "version": "vce536e75a8da9d4c",
       "view": "card"
     }
   },
@@ -4006,7 +3966,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "The Claude API cut its node's turns."
+                "summary": "overloaded"
               },
               "context": [
                 {
@@ -4035,27 +3995,15 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Claude API errors keep cutting “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”",
+              "need": "Claude API errors keep cutting its work",
               "state": {
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Alondra sent its node back to the task 2 times and the API cut its turn every time. Other nodes do get answers, so the API is not down for everyone.",
-              "title": "Claude API errors keep cutting “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”",
+              "subtitle": "Alondra sent it back 2 times and it was cut every time. Other nodes do get answers, so the API is not down for everyone.",
+              "title": "Claude API errors keep cutting its work",
               "type": "card",
-              "why": "Alondra sent its node back to the task 2 times and the API cut its turn every time. Other nodes do get answers, so the API is not down for everyone."
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "The Claude API cut its node's turns.",
-              "truncated": false,
-              "type": "markdown"
+              "why": "Alondra sent it back 2 times and it was cut every time. Other nodes do get answers, so the API is not down for everyone."
             }
           ]
         },
@@ -4124,8 +4072,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "Claude API errors keep cutting “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”",
-      "version": "vc2935e9f094ef178",
+      "title": "Claude API errors keep cutting its work",
+      "version": "vb8927b0d2b11334b",
       "view": "card"
     }
   },
@@ -4189,7 +4137,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "It could not start on the new account."
+                "summary": "refused"
               },
               "context": [
                 {
@@ -4218,27 +4166,15 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start on claude/claude-2",
+              "need": "It does not start on claude/claude-2",
               "state": {
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
               "subtitle": "It moved to claude/claude-2, and its start there is refused. Alondra does not try again by itself: the same start gets the same refusal.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start on claude/claude-2",
+              "title": "It does not start on claude/claude-2",
               "type": "card",
               "why": "It moved to claude/claude-2, and its start there is refused. Alondra does not try again by itself: the same start gets the same refusal."
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "It could not start on the new account.",
-              "truncated": false,
-              "type": "markdown"
             }
           ]
         },
@@ -4307,8 +4243,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start on claude/claude-2",
-      "version": "v9ba4e452faf8a8e1",
+      "title": "It does not start on claude/claude-2",
+      "version": "vdd0c4231decb231d",
       "view": "card"
     }
   },
@@ -4346,7 +4282,7 @@
                 },
                 {
                   "attachments": false,
-                  "description": "The task is cancelled and its work stays in its worktree until it closes",
+                  "description": "The task is cancelled and its work stays in its folder until it closes",
                   "enabled": true,
                   "id": "ans:i-1@1",
                   "input": {
@@ -4401,13 +4337,13 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "The validator of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start",
+              "need": "The validator does not start",
               "state": {
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
               "subtitle": "Its plan is approved and a new agent should take it over as its validator, but that agent does not start. Alondra does not try again by itself.",
-              "title": "The validator of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start",
+              "title": "The validator does not start",
               "type": "card",
               "why": "Its plan is approved and a new agent should take it over as its validator, but that agent does not start. Alondra does not try again by itself."
             }
@@ -4477,8 +4413,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "The validator of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start",
-      "version": "v0cceac373d331f56",
+      "title": "The validator does not start",
+      "version": "v7a5499d929e600e2",
       "view": "card"
     }
   },
@@ -4516,7 +4452,7 @@
                 },
                 {
                   "attachments": false,
-                  "description": "The task is cancelled and its work stays in its worktree until it closes",
+                  "description": "The task is cancelled and its work stays in its folder until it closes",
                   "enabled": true,
                   "id": "ans:i-1@1",
                   "input": {
@@ -4571,13 +4507,13 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "The implementer of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start",
+              "need": "The implementer does not start",
               "state": {
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
               "subtitle": "Its plan is approved and a new agent should take it over as its implementer, but that agent does not start. Alondra does not try again by itself.",
-              "title": "The implementer of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start",
+              "title": "The implementer does not start",
               "type": "card",
               "why": "Its plan is approved and a new agent should take it over as its implementer, but that agent does not start. Alondra does not try again by itself."
             }
@@ -4660,8 +4596,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "The implementer of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” does not start",
-      "version": "v41a89f3b1fcccdd5",
+      "title": "The implementer does not start",
+      "version": "v9e6fdf6f803a2425",
       "view": "card"
     }
   },
@@ -4754,7 +4690,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Confirm whether “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” finished its work after the merge",
+              "need": "Is what was left after the merge done?",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -4777,10 +4713,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Its PR is merged. Decide whether its remaining work is finished before closing the task.",
-              "title": "Confirm whether “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” finished its work after the merge",
+              "subtitle": "Its PR is merged. It is not closed until you say.",
+              "title": "Is what was left after the merge done?",
               "type": "card",
-              "why": "Its PR is merged. Decide whether its remaining work is finished before closing the task."
+              "why": "Its PR is merged. It is not closed until you say."
             }
           ]
         },
@@ -4848,8 +4784,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "Confirm whether “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” finished its work after the merge",
-      "version": "va23d9a2d4c764573",
+      "title": "Is what was left after the merge done?",
+      "version": "v8cded4df6eea1cf6",
       "view": "card"
     }
   },
@@ -4936,7 +4872,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Alondra can't close the session of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”",
+              "need": "Alondra can't close its session",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -4960,7 +4896,7 @@
                 "tone": "warning"
               },
               "subtitle": "It tried 3 times and failed. The task does not finish until its session is closed or you leave it open.",
-              "title": "Alondra can't close the session of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”",
+              "title": "Alondra can't close its session",
               "type": "card",
               "why": "It tried 3 times and failed. The task does not finish until its session is closed or you leave it open."
             }
@@ -4972,7 +4908,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "**What stops it:** the node keeps working even after Alondra cut its turn.\n\n**Close it now:** Alondra cuts its turn again and closes the session; whatever it was running stops. What it saved in git stays.\n\n**Leave it open:** the task is marked finished, the session stays open and the task's worktrees are removed.",
+              "text": "The node keeps working even after Alondra cut its turn. What it saved in git stays.",
               "truncated": false,
               "type": "markdown"
             }
@@ -5030,8 +4966,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "Alondra can't close the session of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”",
-      "version": "v4f4ea45f2b080232",
+      "title": "Alondra can't close its session",
+      "version": "v1d2f9e52f8eab03a",
       "view": "card"
     }
   },
@@ -5118,7 +5054,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Close or resume “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”: its work is merged",
+              "need": "Its work is merged: close it or resume it?",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -5142,7 +5078,7 @@
                 "tone": "warning"
               },
               "subtitle": "Its pull requests are merged, but points 2 and 3 of its approved plan still lack evidence.",
-              "title": "Close or resume “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”: its work is merged",
+              "title": "Its work is merged: close it or resume it?",
               "type": "card",
               "why": "Its pull requests are merged, but points 2 and 3 of its approved plan still lack evidence."
             }
@@ -5154,7 +5090,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "The work of “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” is merged in example/repo#12, and points 2 and 3 of its approved plan have no evidence.\n\n**Close the task:** it ends as delivered and its worktrees are removed.\n\n**Resume the task:** its agent goes on and is told the pull request is merged.",
+              "text": "Merged in example/repo#12.",
               "truncated": false,
               "type": "markdown"
             }
@@ -5212,8 +5148,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "Close or resume “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública”: its work is merged",
-      "version": "vc8821e380af799d8",
+      "title": "Its work is merged: close it or resume it?",
+      "version": "v295d6fed631b4d52",
       "view": "card"
     }
   },
@@ -5234,7 +5170,7 @@
               "actions": [
                 {
                   "attachments": false,
-                  "description": "Deletes the worktree and its unsaved changes for good",
+                  "description": "Deletes the folder and its unsaved changes for good",
                   "enabled": true,
                   "id": "ans:i-1@1",
                   "input": {
@@ -5300,7 +5236,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Task “Revisar el pago con tarjeta y Apple Pay…” had unsaved changes in 1 file: delete them?",
+              "need": "It has unsaved changes in 1 file: delete them?",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -5324,23 +5260,24 @@
                 "tone": "warning"
               },
               "subtitle": "The tasks are cancelled. Their changes are in no commit and Alondra keeps no copy: once deleted they cannot be recovered.",
-              "title": "Task “Revisar el pago con tarjeta y Apple Pay…” had unsaved changes in 1 file: delete them?",
+              "title": "It has unsaved changes in 1 file: delete them?",
               "type": "card",
               "why": "The tasks are cancelled. Their changes are in no commit and Alondra keeps no copy: once deleted they cannot be recovered."
             }
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "**Unsaved changes:**\n\n- **Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública**: 1 file\n\n**Delete:** deletes the worktrees with those changes; there is no copy to recover them from.\n\n**Keep:** touches nothing and Alondra does not ask again.",
+              "text": "- `src/main.rs`",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Technical detail"
         }
       ],
       "status": {
@@ -5394,8 +5331,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "Task “Revisar el pago con tarjeta y Apple Pay…” had unsaved changes in 1 file: delete them?",
-      "version": "vb47e3e25b4fbd6b3",
+      "title": "It has unsaved changes in 1 file: delete them?",
+      "version": "vc3eb688ad47a89d9",
       "view": "card"
     }
   },
@@ -5488,7 +5425,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "Scheduled task “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” could not start",
+              "need": "Its scheduled run did not start",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -5511,10 +5448,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Try again, or skip this run and keep the next scheduled time.",
-              "title": "Scheduled task “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” could not start",
+              "subtitle": "The next scheduled time is kept either way. Choose whether this run is tried again.",
+              "title": "Its scheduled run did not start",
               "type": "card",
-              "why": "Try again, or skip this run and keep the next scheduled time."
+              "why": "The next scheduled time is kept either way. Choose whether this run is tried again."
             }
           ]
         },
@@ -5582,8 +5519,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "Scheduled task “Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” could not start",
-      "version": "v3fa13cfd6f9dc7df",
+      "title": "Its scheduled run did not start",
+      "version": "va680244adad572d7",
       "view": "card"
     }
   },
@@ -5808,12 +5745,6 @@
                   "tone": "neutral"
                 }
               ],
-              "content_row": {
-                "icon": "document",
-                "kind": "document",
-                "label": "Details",
-                "summary": "Alondra will try again automatically. Your requests are kep…"
-              },
               "context": [
                 {
                   "icon": "task",
@@ -5870,18 +5801,6 @@
               "why": "The assistant failed to complete 3 attempts in a row, so requests wait. Alondra keeps trying by itself."
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "Alondra will try again automatically. Your requests are kept.",
-              "truncated": false,
-              "type": "markdown"
-            }
-          ]
         }
       ],
       "status": {
@@ -5936,7 +5855,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Alondra cannot finish processing your requests",
-      "version": "v26d3cac2d081470b",
+      "version": "v3652109d242a8f0a",
       "view": "card"
     }
   },
@@ -6327,7 +6246,7 @@
                 "kind": "view"
               },
               "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
-              "need": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” was not turned into tasks",
+              "need": "Your request was not turned into tasks",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -6351,7 +6270,7 @@
                 "tone": "warning"
               },
               "subtitle": "Alondra worked on it twice and ended with no task, no answer and no question for you.",
-              "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” was not turned into tasks",
+              "title": "Your request was not turned into tasks",
               "type": "card",
               "why": "Alondra worked on it twice and ended with no task, no answer and no question for you."
             }
@@ -6409,8 +6328,8 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "“Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública” was not turned into tasks",
-      "version": "ve506984c8a7c5212",
+      "title": "Your request was not turned into tasks",
+      "version": "v6bc46f4964747d38",
       "view": "card"
     }
   },
@@ -6453,12 +6372,6 @@
                   "tone": "neutral"
                 }
               ],
-              "content_row": {
-                "icon": "document",
-                "kind": "document",
-                "label": "Details",
-                "summary": "Alondra could not continue this task. Try again to resume i…"
-              },
               "context": [
                 {
                   "icon": "task",
@@ -6515,6 +6428,199 @@
               "why": "Claude refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press Try again."
             }
           ]
+        }
+      ],
+      "status": {
+        "badge": 1,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Inbox",
+            "value": 1
+          },
+          {
+            "id": "tasks",
+            "label": "Tasks",
+            "value": 1
+          },
+          {
+            "id": "working",
+            "label": "working",
+            "value": 0
+          },
+          {
+            "id": "needs_you",
+            "label": "in inbox",
+            "value": 1
+          },
+          {
+            "id": "queued",
+            "label": "queued",
+            "value": 0
+          }
+        ],
+        "gauges": [],
+        "orchestrator": {
+          "text": "idle",
+          "tone": "neutral"
+        },
+        "summary": "1 question · 0 tasks working",
+        "summary_parts": [
+          {
+            "count": 1,
+            "id": "questions",
+            "one": "{count} question",
+            "other": "{count} questions"
+          },
+          {
+            "count": 0,
+            "id": "working",
+            "one": "{count} task working",
+            "other": "{count} tasks working"
+          }
+        ],
+        "version": "vedb04f2783a8b40a"
+      },
+      "title": "Sign in to Claude outside Alondra",
+      "version": "v2443dc60fae1af77",
+      "view": "card"
+    }
+  },
+  {
+    "name": "turn_ended.stopped",
+    "view": {
+      "client": "mac",
+      "cursor": "cursor-1",
+      "data_epoch": "test-epoch",
+      "key": "card:i-1",
+      "protocol": 1,
+      "sections": [
+        {
+          "collapsed": false,
+          "id": "card",
+          "items": [
+            {
+              "actions": [
+                {
+                  "attachments": false,
+                  "description": "It goes back to its step with what you write, and gets new tries",
+                  "enabled": true,
+                  "id": "ans:i-1@1",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "key": "1",
+                  "label": "Let it go on",
+                  "option_id": "go-on",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "neutral",
+                  "stamp": "Answered",
+                  "style": "secondary"
+                },
+                {
+                  "attachments": false,
+                  "description": "The pull request comes to you marked as not validated; nobody validates it first",
+                  "enabled": true,
+                  "id": "ans:i-1@1",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "key": "2",
+                  "label": "Review the PR as it is",
+                  "option_id": "review-as-is",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "neutral",
+                  "stamp": "Answered",
+                  "style": "secondary"
+                },
+                {
+                  "attachments": false,
+                  "description": "The task ends, and a pull request you have not seen is closed",
+                  "enabled": true,
+                  "id": "ans:i-1@1",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "key": "3",
+                  "label": "Cancel the task",
+                  "option_id": "cancel",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "neutral",
+                  "stamp": "Answered",
+                  "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Alondra · studio-mac",
+                  "tone": "neutral"
+                }
+              ],
+              "content_row": {
+                "icon": "notice",
+                "kind": "report",
+                "label": "Report",
+                "summary": "4 points"
+              },
+              "context": [
+                {
+                  "icon": "task",
+                  "link": {
+                    "key": "task:t-1",
+                    "kind": "view"
+                  },
+                  "state": {
+                    "text": "Needs you",
+                    "tone": "warning"
+                  },
+                  "text": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública"
+                }
+              ],
+              "detail": "included",
+              "eyebrow": {
+                "text": "Decide",
+                "tone": "accent"
+              },
+              "icon": "question",
+              "id": "i-1",
+              "kind": "decide",
+              "link": {
+                "key": "card:i-1",
+                "kind": "view"
+              },
+              "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+              "need": "Stopped several times and waits for your choice",
+              "reply": {
+                "attachments": true,
+                "enabled": true,
+                "id": "reply:i-1@1",
+                "input": {
+                  "kind": "text",
+                  "multiline": true,
+                  "placeholder": "Reply to Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública…",
+                  "required": true
+                },
+                "key": "r",
+                "label": "Reply",
+                "presentation": "button",
+                "resolves_card": true,
+                "role": "neutral",
+                "stamp": "You answered",
+                "style": "secondary"
+              },
+              "state": {
+                "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+                "tone": "warning"
+              },
+              "subtitle": "Its turn kept ending without a result or a question, so Alondra stopped it. Nothing is cancelled or delivered until you choose.",
+              "title": "Stopped several times and waits for your choice",
+              "type": "card",
+              "why": "Its turn kept ending without a result or a question, so Alondra stopped it. Nothing is cancelled or delivered until you choose."
+            }
+          ]
         },
         {
           "collapsed": false,
@@ -6522,9 +6628,175 @@
           "items": [
             {
               "commentable": false,
-              "text": "Alondra could not continue this task. Try again to resume it, or cancel the task.",
+              "text": "## The last thing it said\n\nI will wait.",
               "truncated": false,
               "type": "markdown"
+            }
+          ]
+        },
+        {
+          "collapsed": true,
+          "id": "technical",
+          "items": [
+            {
+              "commentable": false,
+              "text": "a delivery or a question",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Technical detail"
+        }
+      ],
+      "status": {
+        "badge": 1,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Inbox",
+            "value": 1
+          },
+          {
+            "id": "tasks",
+            "label": "Tasks",
+            "value": 1
+          },
+          {
+            "id": "working",
+            "label": "working",
+            "value": 0
+          },
+          {
+            "id": "needs_you",
+            "label": "in inbox",
+            "value": 1
+          },
+          {
+            "id": "queued",
+            "label": "queued",
+            "value": 0
+          }
+        ],
+        "gauges": [],
+        "orchestrator": {
+          "text": "idle",
+          "tone": "neutral"
+        },
+        "summary": "1 question · 0 tasks working",
+        "summary_parts": [
+          {
+            "count": 1,
+            "id": "questions",
+            "one": "{count} question",
+            "other": "{count} questions"
+          },
+          {
+            "count": 0,
+            "id": "working",
+            "one": "{count} task working",
+            "other": "{count} tasks working"
+          }
+        ],
+        "version": "vedb04f2783a8b40a"
+      },
+      "title": "Stopped several times and waits for your choice",
+      "version": "vb8c482be56032f64",
+      "view": "card"
+    }
+  },
+  {
+    "name": "inbox.unanswered",
+    "view": {
+      "client": "mac",
+      "cursor": "cursor-1",
+      "data_epoch": "test-epoch",
+      "key": "card:i-1",
+      "protocol": 1,
+      "sections": [
+        {
+          "collapsed": false,
+          "id": "card",
+          "items": [
+            {
+              "actions": [
+                {
+                  "attachments": false,
+                  "description": "It goes on with its task and asks you through a card when it needs you",
+                  "enabled": true,
+                  "id": "ans:i-1@1",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "key": "1",
+                  "label": "Carry on",
+                  "option_id": "carry_on",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "neutral",
+                  "stamp": "Answered",
+                  "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Alondra · studio-mac",
+                  "tone": "neutral"
+                }
+              ],
+              "context": [
+                {
+                  "icon": "task",
+                  "link": {
+                    "key": "task:t-1",
+                    "kind": "view"
+                  },
+                  "state": {
+                    "text": "Needs you",
+                    "tone": "warning"
+                  },
+                  "text": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública"
+                }
+              ],
+              "detail": "included",
+              "eyebrow": {
+                "text": "Decide",
+                "tone": "accent"
+              },
+              "icon": "question",
+              "id": "i-1",
+              "kind": "decide",
+              "link": {
+                "key": "card:i-1",
+                "kind": "view"
+              },
+              "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+              "need": "A question still has no answer",
+              "reply": {
+                "attachments": true,
+                "enabled": true,
+                "id": "reply:i-1@1",
+                "input": {
+                  "kind": "text",
+                  "multiline": true,
+                  "placeholder": "Reply to Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública…",
+                  "required": true
+                },
+                "key": "r",
+                "label": "Reply",
+                "presentation": "button",
+                "resolves_card": true,
+                "role": "neutral",
+                "stamp": "You answered",
+                "style": "secondary"
+              },
+              "state": {
+                "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+                "tone": "warning"
+              },
+              "subtitle": "Alondra handed its question over twice and got no answer. It asked: Which branch?",
+              "title": "A question still has no answer",
+              "type": "card",
+              "why": "Alondra handed its question over twice and got no answer. It asked: Which branch?"
             }
           ]
         }
@@ -6580,8 +6852,161 @@
         ],
         "version": "vedb04f2783a8b40a"
       },
-      "title": "Sign in to Claude outside Alondra",
-      "version": "v2911ef2acad7662b",
+      "title": "A question still has no answer",
+      "version": "vb94e85b418bfa8f0",
+      "view": "card"
+    }
+  },
+  {
+    "name": "inbox.plan_review",
+    "view": {
+      "client": "mac",
+      "cursor": "cursor-1",
+      "data_epoch": "test-epoch",
+      "key": "card:i-1",
+      "protocol": 1,
+      "sections": [
+        {
+          "collapsed": false,
+          "id": "card",
+          "items": [
+            {
+              "actions": [
+                {
+                  "attachments": false,
+                  "description": "It goes on with its task and asks you through a card when it needs you",
+                  "enabled": true,
+                  "id": "ans:i-1@1",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "key": "1",
+                  "label": "Carry on",
+                  "option_id": "carry_on",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "neutral",
+                  "stamp": "Answered",
+                  "style": "secondary"
+                }
+              ],
+              "badges": [
+                {
+                  "text": "Alondra · studio-mac",
+                  "tone": "neutral"
+                }
+              ],
+              "context": [
+                {
+                  "icon": "task",
+                  "link": {
+                    "key": "task:t-1",
+                    "kind": "view"
+                  },
+                  "state": {
+                    "text": "Needs you",
+                    "tone": "warning"
+                  },
+                  "text": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública"
+                }
+              ],
+              "detail": "included",
+              "eyebrow": {
+                "text": "Decide",
+                "tone": "accent"
+              },
+              "icon": "question",
+              "id": "i-1",
+              "kind": "decide",
+              "link": {
+                "key": "card:i-1",
+                "kind": "view"
+              },
+              "meta": "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+              "need": "Some plans wait to be reviewed",
+              "reply": {
+                "attachments": true,
+                "enabled": true,
+                "id": "reply:i-1@1",
+                "input": {
+                  "kind": "text",
+                  "multiline": true,
+                  "placeholder": "Reply to Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública…",
+                  "required": true
+                },
+                "key": "r",
+                "label": "Reply",
+                "presentation": "button",
+                "resolves_card": true,
+                "role": "neutral",
+                "stamp": "You answered",
+                "style": "secondary"
+              },
+              "state": {
+                "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
+                "tone": "warning"
+              },
+              "subtitle": "The orchestrator got your decision twice and has not reviewed whether these plans still hold: “Publicar la web”. They wait until then.",
+              "title": "Some plans wait to be reviewed",
+              "type": "card",
+              "why": "The orchestrator got your decision twice and has not reviewed whether these plans still hold: “Publicar la web”. They wait until then."
+            }
+          ]
+        }
+      ],
+      "status": {
+        "badge": 1,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Inbox",
+            "value": 1
+          },
+          {
+            "id": "tasks",
+            "label": "Tasks",
+            "value": 1
+          },
+          {
+            "id": "working",
+            "label": "working",
+            "value": 0
+          },
+          {
+            "id": "needs_you",
+            "label": "in inbox",
+            "value": 1
+          },
+          {
+            "id": "queued",
+            "label": "queued",
+            "value": 0
+          }
+        ],
+        "gauges": [],
+        "orchestrator": {
+          "text": "idle",
+          "tone": "neutral"
+        },
+        "summary": "1 question · 0 tasks working",
+        "summary_parts": [
+          {
+            "count": 1,
+            "id": "questions",
+            "one": "{count} question",
+            "other": "{count} questions"
+          },
+          {
+            "count": 0,
+            "id": "working",
+            "one": "{count} task working",
+            "other": "{count} tasks working"
+          }
+        ],
+        "version": "vedb04f2783a8b40a"
+      },
+      "title": "Some plans wait to be reviewed",
+      "version": "v81cb95f4f91faa9d",
       "view": "card"
     }
   },

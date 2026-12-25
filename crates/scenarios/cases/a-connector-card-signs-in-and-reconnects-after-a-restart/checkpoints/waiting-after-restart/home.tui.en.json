@@ -49,7 +49,7 @@
             "text": "Blocks Check the signup funnel",
             "tone": "warning"
           },
-          "subtitle": "claude.ai Gmail is a claude.ai connector. Connect opens it on claude.ai; once it is connected there, press Reconnect and every waiting task goes on. Waiting: “Check the signup funnel”.",
+          "subtitle": "claude.ai Gmail is a claude.ai connector. Connect opens it on claude.ai; once it is connected there, press Reconnect and every waiting task goes on.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:05.000+00:00",
@@ -59,7 +59,7 @@
           ],
           "title": "Sign in to claude.ai Gmail: a task waits for it",
           "type": "card",
-          "why": "claude.ai Gmail is a claude.ai connector. Connect opens it on claude.ai; once it is connected there, press Reconnect and every waiting task goes on. Waiting: “Check the signup funnel”."
+          "why": "claude.ai Gmail is a claude.ai connector. Connect opens it on claude.ai; once it is connected there, press Reconnect and every waiting task goes on."
         }
       ],
       "title": "Waiting for You"
@@ -169,7 +169,7 @@
             "text": "Blocks Check the signup funnel",
             "tone": "warning"
           },
-          "subtitle": "claude.ai Gmail is a claude.ai connector. Connect opens it on claude.ai; once it is connected there, press Reconnect and every waiting task goes on. Waiting: “Check the signup funnel”.",
+          "subtitle": "claude.ai Gmail is a claude.ai connector. Connect opens it on claude.ai; once it is connected there, press Reconnect and every waiting task goes on.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:05.000+00:00",
@@ -179,7 +179,7 @@
           ],
           "title": "Sign in to claude.ai Gmail: a task waits for it",
           "type": "card",
-          "why": "claude.ai Gmail is a claude.ai connector. Connect opens it on claude.ai; once it is connected there, press Reconnect and every waiting task goes on. Waiting: “Check the signup funnel”."
+          "why": "claude.ai Gmail is a claude.ai connector. Connect opens it on claude.ai; once it is connected there, press Reconnect and every waiting task goes on."
         }
       ]
     }

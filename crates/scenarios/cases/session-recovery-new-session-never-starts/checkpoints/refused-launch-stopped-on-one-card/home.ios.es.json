@@ -18,7 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
-                  "description": "La tarea sigue en una sesión nueva en esa cuenta, con todo su contexto",
+                  "description": "La tarea sigue en esa cuenta sin perder lo hecho",
                   "enabled": true,
                   "id": "ans:host-lost-t2-<revision>@<revision>",
                   "input": {
@@ -88,7 +88,7 @@
                 "kind": "view"
               },
               "meta": "Write the release notes",
-              "need": "«Write the release notes» se paró: su host no arranca ni en una sesión nueva",
+              "need": "No arranca ni en una sesión nueva",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -110,7 +110,7 @@
                 "text": "Bloquea a Write the release notes",
                 "tone": "warning"
               },
-              "subtitle": "Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló.",
+              "subtitle": "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló.",
               "timestamps": [
                 {
                   "at": "2026-11-15T09:02:16.000+00:00",
@@ -118,9 +118,9 @@
                   "role": "created"
                 }
               ],
-              "title": "«Write the release notes» se paró: su host no arranca ni en una sesión nueva",
+              "title": "No arranca ni en una sesión nueva",
               "type": "card",
-              "why": "Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló."
+              "why": "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."
             }
           ]
         },
@@ -249,7 +249,7 @@
         ],
         "version": "<version>"
       },
-      "title": "«Write the release notes» se paró: su host no arranca ni en una sesión nueva",
+      "title": "No arranca ni en una sesión nueva",
       "version": "<version>",
       "view": "card"
     },

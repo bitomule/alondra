@@ -29,7 +29,7 @@ fn the_raw_reason_stays_under_its_own_heading_after_a_plain_sentence() {
 }
 
 #[test]
-fn every_refusal_keeps_its_raw_reason_after_plain_words() {
+fn every_refusal_keeps_its_raw_reason_apart_from_its_plain_words() {
     let account = alondra_core::accounts::AccountKey::new(alondra_core::accounts::Provider::Claude, alondra_core::accounts::AccountId::parse("claude-2").unwrap());
     for problem in [
         StartProblem::LaunchFailed { error: "spawn failed".into() },
@@ -37,9 +37,10 @@ fn every_refusal_keeps_its_raw_reason_after_plain_words() {
         StartProblem::ApiFailed { error: "overloaded".into(), detail: None, attempts: 3 },
         StartProblem::MoveStartRefused { account, error: "spawn failed".into() },
     ] {
+        let spec = card("Publicar la versión", &problem, None, Lang::En);
         let body = detail(&problem, Lang::En);
-        let (plain, raw) = body.split_once("\n\n## Technical detail\n\n").unwrap_or_else(|| panic!("{problem:?}: {body}"));
-        assert!(!plain.is_empty() && !plain.contains("spawn failed") && !plain.contains("overloaded"), "{problem:?}: {plain}");
+        let raw = body.strip_prefix("## Technical detail\n\n").unwrap_or_else(|| panic!("{problem:?}: {body}"));
+        assert!(!spec.why.is_empty() && !spec.why.contains("spawn failed") && !spec.why.contains("overloaded"), "{problem:?}: {}", spec.why);
         assert!(raw == "spawn failed" || raw == "overloaded", "{problem:?}: {raw}");
     }
 }
@@ -50,5 +51,5 @@ fn each_button_says_what_choosing_it_does() {
     let buttons = options(&validator("connection refused"), Lang::En);
     let says = |label: &str| buttons.iter().find(|button| button.label == label).and_then(|button| button.description.clone()).unwrap();
     assert_eq!(says("Try again"), "Alondra starts the validator once more; if it does not start again, this card comes back");
-    assert_eq!(says("Cancel the task"), "The task is cancelled and its work stays in its worktree until it closes");
+    assert_eq!(says("Cancel the task"), "The task is cancelled and its work stays in its folder until it closes");
 }

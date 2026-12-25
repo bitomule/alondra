@@ -86,6 +86,30 @@ fn permission(destructive: bool) -> DomainState {
     state
 }
 
+/// The cards of a problem that share their type with another one: a node stopped past the limit,
+/// a question nobody answered and plans nobody reviewed.
+fn node_stopped_and_orchestrator_cards() -> Vec<(&'static str, DomainState)> {
+    use alondra_domain_model::orchestrator_cards::UnansweredProblem;
+    let with = |edit: &dyn Fn(&mut alondra_domain_model::Interaction)| {
+        let mut state = system_fixture(SystemCardKind::TurnEnded);
+        edit(state.interactions.get_mut(&CARD.into()).unwrap());
+        state
+    };
+    let stopped = with(&|card| *card = alondra_domain_model::stopped_card(CARD.into(), &"t-1".into(), FIXTURE_TITLE,
+        "a delivery or a question", Some("I will wait."), Some("example/repo#7"), card.revision));
+    let inbox = |about, body: String| with(&move |card| {
+        card.system_card = Some(SystemCard::Inbox { about, subject: "t-1".into(), number: 1 });
+        card.body = body.clone();
+    });
+    let unanswered = UnansweredProblem { question_id: "q-1".into(), task_title: FIXTURE_TITLE.into(), question: "Which branch?".into() }.to_body();
+    let review = alondra_domain_model::PlanReviewProblem { task_title: FIXTURE_TITLE.into(), dependents: vec!["Publicar la web".into()], review_id: "i-2".into() };
+    vec![
+        ("turn_ended.stopped", stopped),
+        ("inbox.unanswered", inbox(alondra_domain_model::InboxCard::UnansweredProblem, unanswered)),
+        ("inbox.plan_review", inbox(alondra_domain_model::InboxCard::PlanReviewProblem, serde_json::to_string(&review).unwrap())),
+    ]
+}
+
 /// Every Done, Problem and Permission card Alondra can show, and the cards of a node that stopped.
 pub(super) fn catalog() -> Vec<Entry> {
     let mut entries = vec![];
@@ -101,6 +125,10 @@ pub(super) fn catalog() -> Vec<Entry> {
     let mut signed_out = system_fixture(SystemCardKind::HostLost);
     signed_out.interactions.get_mut(&CARD.into()).unwrap().system_card = Some(SystemCard::HostLost { signed_out: true });
     entries.push(Entry { name: "host_lost.signed_out".into(), kind: Some(SystemCardKind::HostLost), state: with_long_title(signed_out) });
+    for (name, state) in node_stopped_and_orchestrator_cards() {
+        let kind = state.interactions[&CARD.into()].system_card.as_ref().map(SystemCard::kind);
+        entries.push(Entry { name: name.into(), kind, state: with_long_title(state) });
+    }
     entries.push(Entry { name: "permission".into(), kind: None, state: with_long_title(permission(false)) });
     entries.push(Entry { name: "permission.destructive".into(), kind: None, state: with_long_title(permission(true)) });
     entries
@@ -114,7 +142,7 @@ fn missing(built: &[SystemCardKind]) -> Vec<String> {
         .collect()
 }
 
-fn detail(entry: &Entry, client: Client, lang: Lang) -> View {
+pub(super) fn detail(entry: &Entry, client: Client, lang: Lang) -> View {
     render(&entry.state, &LiveSnapshot { mac_name: Some("studio-mac".into()), ..LiveSnapshot::default() }, client, lang, &format!("card:{CARD}"), "")
 }
 
