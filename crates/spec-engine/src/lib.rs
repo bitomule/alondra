@@ -371,9 +371,9 @@ pub fn write_spec(spec: &Spec) -> String {
     feature::write(spec)
 }
 
-/// Two versions of the ledger entry at `path` joined into one, written in `format`: the newest
-/// fingerprint of each side in turn, ours first, each once, as many per kind as the format keeps;
-/// where both judged one fingerprint, "unmet" wins. `invalid_ledger` when either side cannot be
+/// Two versions of the ledger entry at `path` joined into one: the newest fingerprint of each side
+/// in turn, ours first, each once, up to 8 per kind in either format; a kind left with one is
+/// written in `format`, one with several as a list. Where both judged one fingerprint, "unmet" wins. `invalid_ledger` when either side cannot be
 /// read, naming that side.
 pub fn join_entries(path: &str, format: Format, ours: &[u8], theirs: &[u8]) -> Result<Vec<u8>, Problem> {
     ledger::join(path, format, ours, theirs)

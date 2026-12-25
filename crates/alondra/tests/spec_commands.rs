@@ -453,14 +453,14 @@ fn a_judgment_recorded_as_record_validation_does_keeps_the_entry_that_holds_both
 
 // spec: spec-cli/declared-format/merge-driver-on-a-checkout-of-format-1 [unit]
 #[test]
-fn the_merge_driver_in_a_checkout_of_format_1_keeps_our_fingerprint() {
+fn the_merge_driver_in_a_checkout_of_format_1_keeps_both_fingerprints() {
     let one = |value: char| format!("inputs = \"{}\"\n", fingerprint(value));
     let (folder, files) = versions_in(SETTINGS, one('b'), &one('c'));
 
     let (code, out) = merge_ledger(inside, &folder, &files);
 
     assert_eq!(code, 0, "{out}");
-    assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), one('b'));
+    assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), suite_line(&['b', 'c']));
 }
 
 /// A shell script that writes its targets on one line of `calls` and fails on a target that

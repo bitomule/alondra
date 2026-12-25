@@ -286,7 +286,8 @@ next recording writes format 2. The fixtures of both formats are in
 `crates/spec-engine/fixtures/ledger/`.
 
 Two versions of an entry join (`join_entries`): for each kind, the newest fingerprint of each side
-in turn, ours first, each once, keeping 8; where both sides recorded one fingerprint with
+in turn, ours first, each once, keeping 8 in either format (a project of format 1 gets a list only
+for a kind the join leaves with several); where both sides recorded one fingerprint with
 different verdicts, `unmet` wins. A side that cannot be read is refused with `invalid_ledger`.
 Joining certifies nothing about the merged tree: an entry that holds neither side's fingerprint
 of the merged files is stale.
