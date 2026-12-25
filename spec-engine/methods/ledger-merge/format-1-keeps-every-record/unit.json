@@ -1,0 +1,147 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5a2084b0c59c7f8c04964509fa53f1b8",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/BUILD.bazel",
+          "digest": "6afc5712aa8b502f91ad8e137655383b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/Cargo.toml",
+          "digest": "4acdaa178759678df9d2aec2fd12c592"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/boundary.rs",
+          "digest": "ef6b333e1b66a134bd08d229d08dc8da"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/decision.rs",
+          "digest": "44386fea880a7049772ae62311a6eea5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/explain.rs",
+          "digest": "e9639ab1dbfbb17bb4b92ed7383acf1a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/feature.rs",
+          "digest": "55bf8696b49bc0cb01720c7e4312ce2d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/fingerprint.rs",
+          "digest": "ae7bad83ccd60199409606cbc8e032d2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/ident.rs",
+          "digest": "f64434079c853e7ed7efde38bfab874e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/ledger.rs",
+          "digest": "d0d7d25e66300c5f3c3e85e755314689"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/lib.rs",
+          "digest": "32943f05fe795d63a4b34e62e4a8cc8b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/lint.rs",
+          "digest": "87af96a5565defef8db405077e8fbfef"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/listing.rs",
+          "digest": "ef38b73d6f79167a9661d2f5a3a403b6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/markers.rs",
+          "digest": "c5467e35bbdb1e74f20d55fb2003a719"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/packet.rs",
+          "digest": "bab19595d64aef8abd8f29ec059ed598"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/part.rs",
+          "digest": "af134fdfe5903a5ac984cfa76f194d77"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/pattern.rs",
+          "digest": "1092d215e0b6c39f630097f1b57f63d2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/problem.rs",
+          "digest": "ef09e6b7a176d31e3681c025df4f914b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/project.rs",
+          "digest": "fe25607553390e05531524288ce8ffa1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/reference.rs",
+          "digest": "ecbb546f5a5feb7315634280bb97cc89"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/report.rs",
+          "digest": "2cb0be0676d4b05344d87580fb3577ff"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/results.rs",
+          "digest": "ce8769a5d84108c9a70ed7fbf8819975"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/settings.rs",
+          "digest": "172afe56037b5933f3292051f71c7b52"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/public_surface.py",
+          "digest": "3a08b3f80bdfd38211e8b2d0b52c1242"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "04d9c58c30e96d414b13f606b8c1e329"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/spec-engine/tests/ledger_merge.rs",
+          "digest": "4b3f59645495451f0cab3b6812013ee6"
+        }
+      ]
+    }
+  ]
+}

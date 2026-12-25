@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c91cdcb2a24b7f32950523effe6a9cce",
+      "fingerprint": "1c53db766bbd354a2fd5d817de879979",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "crates/alondra/tests/spec_commands.rs",
-          "digest": "c17e05bfb9cff18a4601b201ddcad60b"
+          "digest": "ea9a0ee3303a27dcac4b6e2726744e36"
         }
       ]
+    },
+    {
+      "fingerprint": "c91cdcb2a24b7f32950523effe6a9cce",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c91e014487a3d3cebed2fd5e83565ec1",
@@ -405,11 +410,6 @@
     },
     {
       "fingerprint": "43fd87cac359e6fc09f01d3df9b4d94e",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "37e1c19ab27398fb3e2473a2fefae0ed",
       "verdict": "met",
       "evidence": []
     }
