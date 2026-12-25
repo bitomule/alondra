@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ab7a7e79320accfde20787fefe01ff8e",
+      "fingerprint": "a7fb0c320b42b98389146ba8926a8446",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -58,8 +58,18 @@
         },
         {
           "role": "implementation",
+          "id": "tools/e2e-sandbox-stop.sh",
+          "digest": "5d907fc8efaf9e8b06802600b223714f"
+        },
+        {
+          "role": "implementation",
           "id": "tools/e2e-sandbox.sh",
-          "digest": "7a6d2c36e32b24f824376fce4a67887c"
+          "digest": "49f237f6d98d0086f62a6fd2966c2f2a"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/e2e_sdk_backend.py",
+          "digest": "32834e749d70367f9b256b7c10446f61"
         },
         {
           "role": "implementation",
@@ -70,6 +80,11 @@
           "role": "implementation",
           "id": "tools/reap-test-hosts.py",
           "digest": "fe00126bfcd92468b871ca9cac5b5d93"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox_accounts.py",
+          "digest": "526ef7ee054190b15b95a18b80aed2da"
         },
         {
           "role": "implementation",
@@ -97,6 +112,11 @@
           "digest": "3c6cfce3c57d9da3fd1b7cbe684f74e2"
         },
         {
+          "role": "implementation",
+          "id": "tools/tests/test_sandbox_accounts.py",
+          "digest": "662416ec58ad95c12d76f02c90c95cc2"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "f6f1e0a777359a7b042d457776285d1b"
@@ -117,6 +137,11 @@
           "digest": "f4f5ed6ec3e8cd6ec6818491ac6c0633"
         }
       ]
+    },
+    {
+      "fingerprint": "ab7a7e79320accfde20787fefe01ff8e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "dc996b5291633e399aa09c6e3faa1d91",
