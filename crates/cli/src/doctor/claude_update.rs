@@ -1,4 +1,5 @@
 //! Bringing Claude Code to the release Alondra needs, as `doctor --fix` and `alondra update` say it.
+// implements: program-updates
 use alondra_host::claude_code;
 use super::system::System as _;
 use alondra_host::claude_update::{Failure, Outcome};

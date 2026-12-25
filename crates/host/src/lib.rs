@@ -2,6 +2,7 @@
 //! engine's ports: Bonjour, the Claude Code, Codex and Antigravity installs and their updaters, the record of failed daemon
 //! starts, the Homebrew install, the user the process runs as and the programs on a PATH. Only the
 //! crates that use it link it, so editing it rebuilds them and not every crate above `core`.
+// implements: program-updates
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;

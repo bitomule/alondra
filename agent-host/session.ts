@@ -1,3 +1,4 @@
+// implements: program-updates
 import { query, type CanUseTool, type ElicitationResult, type HookCallback, type OnElicitation, type Options, type Query, type SDKUserMessage, type PermissionResult, type SpawnOptions, type SpawnedProcess } from '@anthropic-ai/claude-agent-sdk/core';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { isAbsolute, join } from 'node:path';

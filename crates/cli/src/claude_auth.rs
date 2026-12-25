@@ -1,4 +1,5 @@
 //! Claude's local session is distinct from the Alondra account. Never print its profile.
+// implements: program-updates
 use anyhow::{Context, Result, bail};
 use std::{
     collections::BTreeMap,

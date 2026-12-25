@@ -1,4 +1,5 @@
 //! `alondra update`: install the newest release with Homebrew, then wait until the daemon runs it.
+// implements: program-updates
 mod brew;
 mod programs;
 

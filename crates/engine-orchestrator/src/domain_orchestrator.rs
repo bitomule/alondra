@@ -3,6 +3,7 @@
 //! execution. The batch is claimed from the domain outbox before Claude runs
 //! and finished as handed, retryable or uncertain afterwards; finishing an
 //! invocation never completes a Task.
+// implements: program-updates
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_engine_ports::Runtime as _;
