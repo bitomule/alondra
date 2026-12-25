@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4bcf7ce0d7f73c85ab841733aec96525",
+      "fingerprint": "1ae4a99f8fc1fa2a536fbd774c7a33e5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -28,18 +28,8 @@
         },
         {
           "role": "implementation",
-          "id": "apple/Testing/MacSnapshots/Tests/MacCardTests.swift",
-          "digest": "2b392d4591216e7b58f510f6ec5e2ff0"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Testing/Snapshots/Tests/CardDetailSnapshotTests.swift",
-          "digest": "0d74b69e14541d9f2025b6f39d6ad287"
-        },
-        {
-          "role": "implementation",
           "id": "crates/cli-tui/src/tui/sheet.rs",
-          "digest": "8b5ed89b2c8617ca25a47cd037b6e851"
+          "digest": "a34bacc206ceace032b2237dab6a8442"
         },
         {
           "role": "implementation",
@@ -49,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/card.rs",
-          "digest": "933f986c69fa1b7092577fed739975c4"
+          "digest": "1b4e624eb37ee9e6ecaf860c6bf17f35"
         },
         {
           "role": "implementation",
@@ -69,19 +59,24 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+          "digest": "bbfd6bf4850ac6bb3a81ff1a0bbdf5ad"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+          "digest": "c48c6d157771b677b445fe83e78fbf34"
         },
         {
           "role": "test",
           "id": "crates/views/src/delivery_card_tests.rs",
-          "digest": "17c59cc93522989538ecc93034723f23"
+          "digest": "8a49ac4c04857a05df973e390faf7158"
         }
       ]
+    },
+    {
+      "fingerprint": "4bcf7ce0d7f73c85ab841733aec96525",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2e9b06f6a342fdda2b060b19647a6d58",
@@ -390,11 +385,6 @@
     },
     {
       "fingerprint": "e157af552e74cb7c7eafa9746d347060",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "0bb364501c8eb98f812adab1fc212971",
       "verdict": "met",
       "evidence": []
     }
