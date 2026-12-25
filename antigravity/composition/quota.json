@@ -2,39 +2,44 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "155a89c40b9630bd6430c82f8cba9d6e",
+      "fingerprint": "d612515912d0a4a0d9301ed4aa1e5ca4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "antigravity/quota/billed-per-use-is-never-held",
-          "digest": "76cc419990be258dd41b8f66498c8e0e60e4a12b53a9045e246a327f5801b8f4"
+          "digest": "c4395bc57cbb01f79534637ad761c5d8a7c8bb0cdc3e4c23568353011acab78c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/quota/billed-per-use-tries-again",
+          "digest": "28d4a5001e188b2dec66962784c7c339e67639a9189ffb047a2239f412ad6056"
         },
         {
           "role": "child",
           "id": "antigravity/quota/only-this-turns-steps-are-read",
-          "digest": "fd902e88d96367c512ceae0205cfaa602f573ec8603bb8025eadcff1be355177"
+          "digest": "b920bf449e7580d82819f49cbed7a61685954a998efe5ac8caab1ef24757d2f5"
         },
         {
           "role": "child",
           "id": "antigravity/quota/turn-with-usage-is-completed",
-          "digest": "4615ac46d7eaf9e7c4fd8d55ba7af82d303c8fcce2396e323f9869d2eb9ad12e"
+          "digest": "85e240eac733057a7c0bb7616b48a1147a8e2db3e89caf6f69fecc8d904698a7"
         },
         {
           "role": "child",
           "id": "antigravity/quota/turn-without-usage-and-no-quota-error-tries-again",
-          "digest": "fd3c8516bf08c751dd096fe4f8d693e1da1ea26c928c8bb7d03db4c8f59a52e7"
+          "digest": "2f39a3156dffe7c876a2e886f56eb06b5f6a9fcec7d9e466db26c5e0696352ad"
         },
         {
           "role": "child",
           "id": "antigravity/quota/used-up-quota-ends-the-turn-rate-limited",
-          "digest": "6fa2b35a7694f44fc5acc1693847c517f7b1627591cc955f3dcb83074dcdb23d"
+          "digest": "9ec1b6f8f8a96682ec0212add78842df7d42600aa6d09b72019693f0532c5a85"
         },
         {
           "role": "child",
           "id": "antigravity/quota/used-up-quota-holds-the-task-and-the-account",
-          "digest": "87dc575e2399de2f67dcd67503991f985e22eccd4b902fdb1125b8d8426790f5"
+          "digest": "c76d0030e39a23ccb75e062776b2f0d89aaa1c724d5320bf5aeca58436a1ec7c"
         },
         {
           "role": "parent",
@@ -42,6 +47,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "155a89c40b9630bd6430c82f8cba9d6e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "37f6b9b746d7e717e2dae32b903737a0",
