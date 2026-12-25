@@ -6,14 +6,14 @@ use crate::domain_merges::{Checks, FakeGithub, MergeState, Merger};
 use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
 use alondra_engine_doubles::branch_refresh::ScriptedRefresher;
-use alondra_engine_ports::branch_refresh::{BranchRefresher, Planned, Refresh, RefreshRequest};
+use alondra_engine_ports::branch_refresh::{BranchRefresher, Owed, Planned, Refresh, RefreshRequest};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use std::sync::Arc;
 
 const PUSHED: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const UNIT: &str = "specs/ledger/billing/suites/unit.toml";
 
-/// A worktree that only says it exists: a reading that went further would reach a method that panics.
+/// A worktree that only says it exists: reading a commit of it fails, and any other reading would reach a method that panics.
 struct OwnWorktree;
 impl SpecWorktrees for OwnWorktree {
     fn own(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { Some("/worktree".into()) }
@@ -22,10 +22,10 @@ impl SpecWorktrees for OwnWorktree {
     fn head(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
     fn base(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
     fn head_commit(&self, _: &std::path::Path) -> Result<String, String> { unimplemented!() }
-    fn commit(&self, _: &std::path::Path, _: &str) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
+    fn commit(&self, _: &std::path::Path, _: &str) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { Err("this world reads no commits".into()) }
     fn base_commit(&self, _: &std::path::Path, _: &str) -> Result<String, String> { unimplemented!() }
-    fn merge_base(&self, _: &std::path::Path, _: &str, _: &str) -> Result<String, String> { unimplemented!() }
-    fn changed(&self, _: &std::path::Path, _: &str, _: &str) -> Result<Vec<String>, String> { unimplemented!() }
+    fn merge_base(&self, _: &std::path::Path, _: &str, _: &str) -> Result<String, String> { Err("this world reads no commits".into()) }
+    fn changed(&self, _: &std::path::Path, _: &str, _: &str) -> Result<Vec<String>, String> { Err("this world reads no commits".into()) }
     fn uncommitted(&self, _: &std::path::Path) -> Result<Vec<String>, String> { unimplemented!() }
     fn settings(&self, _: &std::path::Path) -> Result<Option<Vec<u8>>, String> { unimplemented!() }
     fn file(&self, _: &std::path::Path, _: &str, _: usize) -> Result<Vec<u8>, String> { unimplemented!() }
@@ -101,16 +101,16 @@ async fn an_accepted_pull_request_whose_only_conflicts_are_derived_is_merged_at_
 
 // spec: branch-update/delivered-pr/accepted-with-expired-goes-back-listing-them [unit]
 #[tokio::test]
-async fn an_accepted_pull_request_with_an_expired_entry_goes_back_naming_only_that_entry() {
+async fn an_accepted_pull_request_with_an_expired_judgment_goes_back_naming_only_that_judgment() {
     let world = conflicting("expired");
     world.git.plans(builds_pushed());
-    world.git.expires(Ok(vec!["billing/unit".into()]));
+    world.git.expires(Ok(Owed { judgments: vec!["billing.refunds/receipt-capture".into()], ..Default::default() }));
     let mut merger = now();
     rounds(&world, &mut merger, 3).await;
     assert!(world.github.merged.lock().unwrap().is_empty());
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
-    assert!(handed_back[0].contains("billing/unit") && handed_back[0].contains(PUSHED) && handed_back[0].contains("nothing to resolve"), "{}", handed_back[0]);
+    assert!(handed_back[0].contains("billing.refunds/receipt-capture") && handed_back[0].contains(PUSHED) && handed_back[0].contains("nothing to resolve"), "{}", handed_back[0]);
     assert!(!handed_back[0].contains("conflicts with"), "{}", handed_back[0]);
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
 }
@@ -124,13 +124,13 @@ async fn a_probata_task_whose_update_reopened_a_check_goes_back_naming_it_with_n
         repository: None, shared_ledger: Some(alondra_domain_model::delivery_validation::SharedLedger::default()) };
     command(&world.domain, Actor::System, "probata-reading", Command::RecordCommitReading { task_id: "t".into(), reading });
     world.git.plans(builds_pushed());
-    world.git.expires(Ok(vec!["billing/refund-what-is-left [unit]".into()]));
+    world.git.expires(Ok(Owed { judgments: vec!["billing/refund-what-is-left [review]".into()], ..Default::default() }));
     let mut merger = now();
     rounds(&world, &mut merger, 3).await;
     assert!(world.github.merged.lock().unwrap().is_empty());
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
-    assert!(handed_back[0].contains("billing/refund-what-is-left [unit]") && handed_back[0].contains(PUSHED), "{}", handed_back[0]);
+    assert!(handed_back[0].contains("billing/refund-what-is-left [review]") && handed_back[0].contains(PUSHED), "{}", handed_back[0]);
     assert!(handed_back[0].contains("`alondra spec run`") && handed_back[0].contains("there is nothing to commit"), "{}", handed_back[0]);
     assert!(!handed_back[0].contains("commit the ledger"), "{}", handed_back[0]);
 }
@@ -144,8 +144,25 @@ async fn an_accepted_pull_request_with_a_conflict_outside_derived_files_goes_bac
     rounds(&world, &mut merger, 1).await;
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
-    assert!(handed_back[0].contains("conflicts with main"), "{}", handed_back[0]);
+    assert!(handed_back[0].contains(": it has conflicts with main: rebase its branch on main and resolve them."), "{}", handed_back[0]);
     assert!(world.git.publications().is_empty() && refresh_state(&world).is_none());
+    assert!(world.github.merged.lock().unwrap().is_empty());
+}
+
+// spec: branch-update/delivered-pr/awaiting-review-is-brought-up-to-date [unit]
+#[tokio::test]
+async fn a_delivered_pull_request_the_user_has_not_decided_on_is_left_alone_and_the_node_is_told_nothing() {
+    let (_home, domain, github) = presented("undecided", false);
+    let world = World { _home, domain, github: Arc::new(github), git: Arc::new(ScriptedRefresher::default()) };
+    world.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    world.domain.ports().provide::<dyn BranchRefresher>(world.git.clone());
+    world.git.plans(builds_pushed());
+    report(&world.github, HEAD, MergeState::Conflicting);
+    let mut merger = now();
+    rounds(&world, &mut merger, 3).await;
+    assert!(world.git.planned_requests().is_empty() && world.git.publications().is_empty());
+    assert_eq!(refresh_state(&world), None, "no branch update is recorded");
+    assert!(feedback(&world.domain).is_empty() && told(&world.domain).is_empty(), "{:?}", told(&world.domain));
     assert!(world.github.merged.lock().unwrap().is_empty());
 }
 
@@ -161,7 +178,7 @@ async fn a_restart_between_the_push_and_its_record_carries_the_delivery_to_the_p
     assert!(accepted(&world.domain), "the acceptance moved with the delivery");
     assert_eq!(*world.github.merged.lock().unwrap(), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
-    assert!(world.git.planned_requests().is_empty(), "nothing is pushed again");
+    assert!(world.git.publications().is_empty(), "nothing is pushed again");
 }
 
 // spec: branch-update/delivered-pr/restart-after-the-push [unit]
@@ -174,7 +191,7 @@ async fn a_planned_update_whose_pushed_head_github_reports_is_carried_and_settle
     let pr = world.domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
     let status = world.github.status(&pr).await.unwrap();
     let outcome = crate::branch_refresh_flow::bring_up_to_date(&*world.domain, &*world.github, &pr, &status).await.unwrap();
-    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Current { head: PUSHED.into() });
+    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Settled { head: PUSHED.into(), updated: true, owed: Owed::default() });
     assert_eq!(delivered_at(&world), PUSHED);
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
     assert!(world.git.planned_requests().is_empty(), "nothing is pushed again");
@@ -250,7 +267,7 @@ async fn a_pull_request_that_does_not_target_the_default_branch_goes_back_as_bef
     assert!(world.git.planned_requests().is_empty() && refresh_state(&world).is_none());
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
-    assert!(handed_back[0].contains("conflicts with release"), "{}", handed_back[0]);
+    assert!(handed_back[0].contains(": it has conflicts with release: "), "{}", handed_back[0]);
 }
 
 /// The stacked pull requests of `domain_merges::tests::stacked`, the lower one merged: the refresher
@@ -309,7 +326,7 @@ fn feedback_of(domain: &DomainRuntime, delivery: &str) -> Vec<String> {
 #[tokio::test]
 async fn an_entry_that_expired_on_the_replayed_branch_goes_back_naming_only_it() {
     let (_home, domain, github, git) = restackable(builds_pushed());
-    git.expires(Ok(vec!["lib/unit".into()]));
+    git.expires(Ok(Owed { judgments: vec!["lib/unit".into()], ..Default::default() }));
     let mut merger = now();
     for _ in 0..3 {
         merger.merge_due(&*domain, &*github).await.unwrap();
@@ -344,6 +361,9 @@ struct Restacking {
 
 impl BranchRefresher for Restacking {
     fn plan(&self, request: &RefreshRequest) -> Planned {
+        if request.merged_below.is_empty() {
+            return Planned::UpToDate;
+        }
         if request.head.starts_with('f') {
             return Planned::NotStacked;
         }
@@ -359,8 +379,8 @@ impl BranchRefresher for Restacking {
         Ok(())
     }
 
-    fn expired(&self, _: &std::path::Path, _: &str) -> Result<Vec<String>, String> {
-        Ok(vec![])
+    fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> {
+        Ok(Owed::default())
     }
 }
 

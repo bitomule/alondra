@@ -61,7 +61,7 @@ Relations, by id:
 | `tasks_of_request` | the tasks of each request |
 | `task_of_node`, `node(..).tasks`, `node(..).all_tasks` | the task a node works for (its latest open one, else its latest), its non-archived tasks, every task it had |
 | `cards_of_task`, `cards_of_node`, `cards_of_pr`, `cards_of_document_revision` | the cards of each task, node, PR and document revision |
-| `blocked_by`, `blocks` | what holds each delivery back (open cards in front of it, then the upstream delivery of its stack), and which deliveries each open card holds back |
+| `blocked_by`, `blocks` | what holds each delivery back (the open cards in front of it), and which deliveries each open card holds back |
 | `task(..).open_blockers`, `task(..).open_dependencies` | the open tasks that hold a task back, and those it still waits for |
 | `reviewers`, `dependents`, `prs_of_task` | the tasks that review a task, those that depend on it, the PRs it registered |
 | `group_members`, `group_complete` | questions asked together |

@@ -1,3 +1,4 @@
+// implements: app-resend
 @testable import AlondraTransport
 import AlondraContract
 import AlondraFeatures
@@ -81,8 +82,7 @@ final class ConnectionRecoveryTests: XCTestCase {
         await store.send(.task)
         await store.receive(\.loadFailed, timeout: .seconds(5)) { $0.attempt = 1 }
         await world.mac.set(iroh: .answers)
-        await world.clock.advance(by: .seconds(1))
-        await store.receive(\.retry)
+        await store.receive(\.retry, timeout: .seconds(5))
         await store.receive(\.loaded, timeout: .seconds(5)) { $0.document = world.tasks; $0.phase = .loaded; $0.attempt = 0 }
         await store.send(.stop)
         await world.end()
@@ -196,7 +196,6 @@ private struct World {
         TestStore(initialState: ScreenFeature.State(key: .tasks)) { ScreenFeature() } withDependencies: {
             $0.viewsClient = .live(session: feed, sender: sender, monitor: monitor)
             $0.continuousClock = clock
-            $0.withRandomNumberGenerator = WithRandomNumberGenerator(TopOfRange())
         }
     }
 
@@ -216,10 +215,6 @@ private struct World {
         await feed.stop()
         await routed.deactivate()
     }
-}
-
-private struct TopOfRange: RandomNumberGenerator {
-    mutating func next() -> UInt64 { .max }
 }
 
 /// The paired Mac: what it serves, which changes it has for the next poll, and how each

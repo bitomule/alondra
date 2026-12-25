@@ -121,7 +121,7 @@ mod tests {
             outcome: Outcome::Done, started_at: Some(finished_at - 3_600_000), finished_at, clean: change_rounds == 0, change_rounds,
             reviewer_rounds: 0, interventions: 1, reopened: false, relaunched: false, work_ms: 1_800_000, waiting_user_ms: 600_000,
             queued_ms: 0, blocked_ms: 0, sessions: 1, steps: 80, subagent_steps: 20, looks: 30, polls: 10, pr_merged: true,
-            pr_lines: Some(150), spend: Some(Spend { cost_micros: Some(1_500_000), tokens: Tokens { input: 5_000, output: 40_000, cache_read: 12_000_000, cache_write: 300_000 } }),
+            pr_lines: Some(150), spend: Some(Spend { cost_micros: Some(1_500_000), estimated_micros: 0, tokens: Tokens { input: 5_000, output: 40_000, cache_read: 12_000_000, cache_write: 300_000 } }),
             validation: None, validator_steps: None, session_steps: vec![],
         }
     }
@@ -154,6 +154,16 @@ mod tests {
         assert_eq!(document["by_model"][0]["name"], "sonnet");
         let back: MetricsReport = serde_json::from_value(document).unwrap();
         assert_eq!(back, sample(), "`--json` reads back into the same report");
+    }
+
+    // spec: metrics-report/estimated-costs/json-gains-a-field [unit]
+    #[test]
+    fn json_says_the_estimated_part_and_keeps_its_fields() {
+        let mut row = task(1, 0);
+        row.spend = Some(Spend { cost_micros: Some(500_000_000), estimated_micros: 120_000_000, tokens: Tokens::default() });
+        let document = serde_json::to_value(asked(vec![row], 100 * DAY_MS, "7d", "none", None)).unwrap();
+        assert_eq!(document["estimated_cost_micros"], 120_000_000);
+        assert_eq!(document["figures"]["sums"]["cost_micros"], 500_000_000);
     }
 
     #[test]
@@ -205,7 +215,7 @@ mod tests {
         row.effort = None;
         row.model = Some(launched.into());
         row.version = version.map(Into::into);
-        row.spend = version.map(|_| Spend { cost_micros: Some(cost), tokens: Tokens { input: cost, ..Tokens::default() } });
+        row.spend = version.map(|_| Spend { cost_micros: Some(cost), estimated_micros: 0, tokens: Tokens { input: cost, ..Tokens::default() } });
         row
     }
 

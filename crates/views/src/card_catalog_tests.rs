@@ -1,0 +1,236 @@
+use super::card_reading_tests::{against_known, card_text, check, generic_lines, CardText};
+use super::client_language_tests::system_fixture;
+use super::problem_card_language_tests::{every_start_problem, state_with};
+use super::*;
+use alondra_domain_model::{CardKind, CardSpec, ContentKind, Hold, StartProblem, SystemCard, SystemCardKind};
+
+/// A task title as long as a task title can be.
+pub(super) const LONG_TITLE: &str = "Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública";
+const FIXTURE_TITLE: &str = "Publicar la versión";
+const CARD: &str = "i-1";
+const KNOWN_FAILURES: &str = include_str!("card_reading_known.txt");
+
+/// The card types of other families, each with the reason it stays out of the catalog.
+const LEFT_OUT: [(SystemCardKind, &str); 8] = [
+    (SystemCardKind::NodePause, "a pause the user asked for"),
+    (SystemCardKind::OverPace, "a decision about the week's usage pace"),
+    (SystemCardKind::PaceResume, "a decision about the week's usage pace"),
+    (SystemCardKind::OpenPrDelivery, "a delivery, which its own specs describe"),
+    (SystemCardKind::SpecChange, "a change to specs, which its own specs describe"),
+    (SystemCardKind::Stalled, "read by the orchestrator"),
+    (SystemCardKind::RefusedCards, "read by the orchestrator"),
+    (SystemCardKind::Unknown, "a card no daemon builds"),
+];
+
+pub(super) struct Entry {
+    pub(super) name: String,
+    pub(super) kind: Option<SystemCardKind>,
+    pub(super) state: DomainState,
+}
+
+fn snake(name: &str) -> String {
+    let mut snake = String::new();
+    for (index, character) in name.chars().enumerate() {
+        if character.is_uppercase() && index > 0 {
+            snake.push('_');
+        }
+        snake.extend(character.to_lowercase());
+    }
+    snake
+}
+
+fn variant(problem: &StartProblem) -> String {
+    let debug = format!("{problem:?}");
+    let name = snake(debug.split([' ', '{']).next().unwrap_or_default());
+    match problem {
+        StartProblem::StageStartRefused { role, .. } => format!("{name}.{}", snake(&format!("{role:?}"))),
+        _ => name,
+    }
+}
+
+/// The same state with every task named `LONG_TITLE`, in the task and in what its cards stored.
+fn with_long_title(mut state: DomainState) -> DomainState {
+    let tasks: Vec<_> = state.tasks.values().filter(|task| task.title == FIXTURE_TITLE).map(|task| task.id.clone()).collect();
+    for id in tasks {
+        state.tasks.get_mut(&id).unwrap().title = LONG_TITLE.into();
+    }
+    let interactions: Vec<_> = state.interactions.values().map(|interaction| interaction.id.clone()).collect();
+    for id in interactions {
+        let interaction = state.interactions.get_mut(&id).unwrap();
+        let stored = serde_json::to_string(&*interaction).unwrap().replace(FIXTURE_TITLE, LONG_TITLE);
+        *interaction = serde_json::from_str(&stored).unwrap();
+    }
+    state
+}
+
+/// A node asks to run a command; a destructive one says so first, as the held prompt words it.
+fn permission(destructive: bool) -> DomainState {
+    use alondra_core::allow_for_task::AllowForTask;
+    let mut state = fixture();
+    state.tasks.get_mut(&"t-1".into()).unwrap().title = FIXTURE_TITLE.into();
+    let (title, command, risks) = if destructive {
+        ("⚠️ destructivo · Bash: Reset the branch to origin/main", "git reset --hard origin/main",
+            "- Borra los cambios sin commit del worktree\n\n")
+    } else {
+        ("Bash: Run the tests of the app", "bazelisk test //apple:AlondraiOSTests", "")
+    };
+    let interaction = state.interactions.get_mut(&CARD.into()).unwrap();
+    interaction.card = CardSpec::new(CardKind::Authorize, title).content(ContentKind::Command, &format!("{risks}```\n{command}\n```"));
+    interaction.card.allow_for_task = Some(AllowForTask::Exact { command: command.into(), cwd: "/Users/ana/app/.claude/worktrees/t-1".into() });
+    interaction.body = format!("{title}\n\n{risks}```\n{command}\n```");
+    interaction.blocking = true;
+    interaction.payload = InteractionPayload::Question { options: Hold::Permission.permission_offering(true, true), answer: None };
+    state.holds.insert(CARD.into(), Hold::Permission);
+    state
+}
+
+/// Every Done, Problem and Permission card Alondra can show, and the cards of a node that stopped.
+pub(super) fn catalog() -> Vec<Entry> {
+    let mut entries = vec![];
+    for kind in SystemCardKind::ALL.into_iter().filter(|kind| !LEFT_OUT.iter().any(|(left, _)| left == kind)) {
+        if kind == SystemCardKind::StartProblem {
+            for problem in every_start_problem() {
+                entries.push(Entry { name: format!("start_problem.{}", variant(&problem)), kind: Some(kind), state: with_long_title(state_with(&problem)) });
+            }
+            continue;
+        }
+        entries.push(Entry { name: snake(&format!("{kind:?}")), kind: Some(kind), state: with_long_title(system_fixture(kind)) });
+    }
+    let mut signed_out = system_fixture(SystemCardKind::HostLost);
+    signed_out.interactions.get_mut(&CARD.into()).unwrap().system_card = Some(SystemCard::HostLost { signed_out: true });
+    entries.push(Entry { name: "host_lost.signed_out".into(), kind: Some(SystemCardKind::HostLost), state: with_long_title(signed_out) });
+    entries.push(Entry { name: "permission".into(), kind: None, state: with_long_title(permission(false)) });
+    entries.push(Entry { name: "permission.destructive".into(), kind: None, state: with_long_title(permission(true)) });
+    entries
+}
+
+/// The card types of the three families that `built` leaves out, by name.
+fn missing(built: &[SystemCardKind]) -> Vec<String> {
+    SystemCardKind::ALL.into_iter()
+        .filter(|kind| !LEFT_OUT.iter().any(|(left, _)| left == kind) && !built.contains(kind))
+        .map(|kind| format!("{kind:?}"))
+        .collect()
+}
+
+fn detail(entry: &Entry, client: Client, lang: Lang) -> View {
+    render(&entry.state, &LiveSnapshot::default(), client, lang, &format!("card:{CARD}"), "")
+}
+
+fn lang_name(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "en",
+        Lang::Es => "es",
+    }
+}
+
+fn client_name(client: Client) -> &'static str {
+    match client {
+        Client::Tui => "tui",
+        Client::Ios => "ios",
+        Client::Mac => "mac",
+    }
+}
+
+fn node_wrote(entry: &Entry) -> bool {
+    let interaction = &entry.state.interactions[&CARD.into()];
+    !entry.state.holds.contains_key(&interaction.id) && matches!(interaction.author, Author::Agent { .. })
+}
+
+/// The catalog as one client draws it in one language: each card's name with its view.
+fn document(client: Client, lang: Lang) -> serde_json::Value {
+    serde_json::Value::Array(catalog().iter().map(|entry| serde_json::json!({ "name": entry.name, "view": detail(entry, client, lang) })).collect())
+}
+
+// spec: card-reading/gallery/catalog-holds-every-type [unit]
+#[test]
+fn the_catalog_holds_every_card_type_of_the_three_families_in_both_languages() {
+    let catalog = catalog();
+    let built: Vec<SystemCardKind> = catalog.iter().filter_map(|entry| entry.kind).collect();
+    assert_eq!(missing(&built), Vec::<String>::new());
+    for name in ["host_lost", "session_never_starts", "start_problem.launch_failed", "request_done", "request_tasks", "turn_ended", "permission", "permission.destructive"] {
+        assert!(catalog.iter().any(|entry| entry.name == name), "{name} is in the catalog");
+    }
+    for entry in &catalog {
+        for lang in [Lang::En, Lang::Es] {
+            let view = detail(entry, Client::Ios, lang);
+            assert!(view.sections.iter().any(|section| section.id == "card"), "{} {}: the detail holds its card", entry.name, lang_name(lang));
+        }
+    }
+}
+
+// spec: card-reading/gallery/new-type-joins-the-catalog [unit]
+#[test]
+fn a_card_type_missing_from_the_catalog_fails_with_its_name() {
+    let built: Vec<SystemCardKind> = catalog().iter().filter_map(|entry| entry.kind).filter(|kind| *kind != SystemCardKind::HostLost).collect();
+    assert_eq!(missing(&built), ["HostLost"]);
+}
+
+// spec: card-reading/gallery/longest-task-title [unit]
+#[test]
+fn the_catalog_names_its_tasks_with_the_longest_title_a_task_can_have() {
+    assert_eq!(LONG_TITLE.chars().count(), 80);
+    for entry in catalog().iter().filter(|entry| entry.state.tasks.values().any(|task| task.title == LONG_TITLE)) {
+        for lang in [Lang::En, Lang::Es] {
+            let shown = serde_json::to_string(&detail(entry, Client::Ios, lang)).unwrap();
+            assert!(shown.contains(LONG_TITLE), "{} {}: the detail holds the task's whole title", entry.name, lang_name(lang));
+        }
+    }
+}
+
+/// `CARD_CATALOG_RECORD` writes the catalog to the test's outputs instead of comparing it.
+// spec: card-reading/gallery/catalog-holds-every-type [unit]
+#[test]
+fn the_card_catalog_matches_its_goldens() {
+    let goldens = [
+        ("tui", "en", include_str!("../../../fixtures/views/card-catalog/card-catalog-tui-en.json")),
+        ("tui", "es", include_str!("../../../fixtures/views/card-catalog/card-catalog-tui-es.json")),
+        ("ios", "en", include_str!("../../../fixtures/views/card-catalog/card-catalog-ios-en.json")),
+        ("ios", "es", include_str!("../../../fixtures/views/card-catalog/card-catalog-ios-es.json")),
+        ("mac", "en", include_str!("../../../fixtures/views/card-catalog/card-catalog-mac-en.json")),
+        ("mac", "es", include_str!("../../../fixtures/views/card-catalog/card-catalog-mac-es.json")),
+    ];
+    let record = std::env::var_os("CARD_CATALOG_RECORD").is_some();
+    let mut differ = vec![];
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        for lang in [Lang::En, Lang::Es] {
+            let rendered = document(client, lang);
+            let filename = format!("card-catalog-{}-{}.json", client_name(client), lang_name(lang));
+            if record {
+                let out = std::path::PathBuf::from(std::env::var("TEST_UNDECLARED_OUTPUTS_DIR").expect("record through Bazel"));
+                std::fs::write(out.join(&filename), format!("{}\n", serde_json::to_string_pretty(&rendered).unwrap())).unwrap();
+                continue;
+            }
+            let (_, _, stored) = goldens.iter().find(|(c, l, _)| *c == client_name(client) && *l == lang_name(lang)).unwrap();
+            if serde_json::from_str::<serde_json::Value>(stored).ok() != Some(rendered) {
+                differ.push(filename);
+            }
+        }
+    }
+    assert!(differ.is_empty(), "{differ:?} differ from the catalog: record it again with CARD_CATALOG_RECORD");
+}
+
+// spec: card-reading/check/reads-the-whole-catalog [unit]
+#[test]
+fn the_check_reads_every_card_of_the_catalog_in_both_languages() {
+    let catalog = catalog();
+    let mut found = BTreeMap::new();
+    let mut read = 0;
+    for lang in [Lang::En, Lang::Es] {
+        let texts: Vec<(String, CardText)> = catalog.iter()
+            .map(|entry| (format!("{} {}", entry.name, lang_name(lang)), card_text(&detail(entry, Client::Ios, lang), node_wrote(entry))))
+            .collect();
+        for (name, text) in &texts {
+            read += 1;
+            let failures = check(text);
+            if !failures.is_empty() {
+                found.insert(name.clone(), failures);
+            }
+        }
+        for (name, failures) in generic_lines(texts.iter().map(|(name, text)| (name.as_str(), text))) {
+            found.entry(name).or_insert_with(Vec::new).extend(failures);
+        }
+    }
+    assert_eq!(read, catalog.len() * 2);
+    let problems = against_known(&found, KNOWN_FAILURES);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}

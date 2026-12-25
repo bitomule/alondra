@@ -94,6 +94,9 @@ mod card_audit;
 #[path = "tui/tests/task_lists.rs"]
 mod task_lists_tests;
 #[cfg(test)]
+#[path = "tui/tests/card_gallery.rs"]
+mod card_gallery;
+#[cfg(test)]
 mod views_tests;
 
 /// The card an action came from and what it says while it runs.
@@ -1725,7 +1728,7 @@ impl App {
         if let Some(view) = self.rules.as_ref().and_then(|rules| rules.view.as_ref()) {
             open.insert(view.key.clone(), view.version.clone());
         }
-        for view in self.mcp_servers.iter().flat_map(|screen| [&screen.view, &screen.general, &screen.accounts]).flatten() {
+        for view in self.mcp_servers.iter().flat_map(|screen| [&screen.view, &screen.general, &screen.accounts, &screen.models]).flatten() {
             open.insert(view.key.clone(), view.version.clone());
         }
         if let Some(view) = self.metrics.as_ref().and_then(metrics::Metrics::view) {
@@ -2294,6 +2297,9 @@ impl App {
                 if key == mcp_servers::VIEW {
                     self.mcp_servers_loaded(Ok(&view));
                 }
+                if key == mcp_servers::MODELS {
+                    self.models_loaded(Ok(&view));
+                }
                 if key == mcp_servers::GENERAL {
                     self.general_loaded(&view);
                 }
@@ -2324,6 +2330,9 @@ impl App {
                 }
                 if key == mcp_servers::VIEW {
                     self.mcp_servers_loaded(Err(&error));
+                }
+                if key == mcp_servers::MODELS {
+                    self.models_loaded(Err(&error));
                 }
                 if metrics::reads(&key) {
                     self.metrics_loaded(&key, Err(&error));

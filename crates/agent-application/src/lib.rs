@@ -208,6 +208,11 @@ pub trait ObservationNormalizer {
     fn codex_message(&self, _batch: &OrderedObservation) -> Option<serde_json::Value> {
         None
     }
+    /// The Antigravity host message `batch` carries, whose turn's tokens the store adds up: only
+    /// Antigravity's normalizer reads one.
+    fn antigravity_message(&self, _batch: &OrderedObservation) -> Option<serde_json::Value> {
+        None
+    }
 }
 
 impl<N: ObservationNormalizer + ?Sized> ObservationNormalizer for &N {
@@ -219,6 +224,9 @@ impl<N: ObservationNormalizer + ?Sized> ObservationNormalizer for &N {
     }
     fn codex_message(&self, batch: &OrderedObservation) -> Option<serde_json::Value> {
         (**self).codex_message(batch)
+    }
+    fn antigravity_message(&self, batch: &OrderedObservation) -> Option<serde_json::Value> {
+        (**self).antigravity_message(batch)
     }
 }
 

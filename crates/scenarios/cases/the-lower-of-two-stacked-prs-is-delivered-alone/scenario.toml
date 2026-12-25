@@ -1,0 +1,170 @@
+# spec: task-flow/own-stack/goes-on-with-the-rest [unit]
+name = "two stacked pull requests of a task: its node delivers only the lower one by its commit, the user merges it, and the task goes on until it delivers and merges the one above"
+max_virtual = "1h"
+
+[world]
+squash_merges = true
+
+[[step]]
+do = "request"
+text = "Export the report as CSV and then as PDF"
+task = "t1"
+title = "Add the CSV and PDF exports"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "worktree"
+task = "t1"
+origin = true
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "csv-export"
+base = "main"
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Draft the CSV export"
+
+[[step.files]]
+path = "src/export.rs"
+text = "csv draft\n"
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Export as CSV"
+
+[[step.files]]
+path = "src/export.rs"
+text = "csv\n"
+
+[[step]]
+do = "push"
+task = "t1"
+number = 7
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 8
+head = "pdf-export"
+base = "csv-export"
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Export as PDF"
+
+[[step.files]]
+path = "src/export.rs"
+text = "csv with header\npdf\n"
+
+[[step]]
+do = "push"
+task = "t1"
+number = 8
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 8
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready; the PDF one is still in the works"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "checkpoint"
+name = "only-the-lower-one"
+screens = ["home", "task:t1"]
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "the-lower-one-merged"
+screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "gh_calls"
+calls = ["merge 7"]
+
+[[step.expect]]
+check = "node_told"
+text = "Pull request #7 is merged; 1 left to merge."
+times = 1
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d2"
+prs = [8]
+body = "The PDF export is ready too"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "press"
+presentation = "d2"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "advance"
+by = "90s"
+
+[[step]]
+do = "cleanup_done"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "both-merged"
+screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "gh_calls"
+calls = ["merge 7", "edit 8 --base main", "merge 8"]
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 8
+branch = "main"
+
+[[step.expect]]
+check = "no_user_card"

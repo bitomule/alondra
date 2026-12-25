@@ -1875,7 +1875,8 @@ impl DomainState {
     /// for: the node did not declare that work again in that turn, so the work is over.
     fn idle_after_merge(&self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<bool> {
         let t = &self.tasks[task];
-        if !t.wrap_up.post_merge_work.as_ref().is_some_and(|work| work.turn_since) || self.waiting_after_merge(t).is_some() {
+        if !t.wrap_up.post_merge_work.as_ref().is_some_and(|work| work.turn_since) || self.waiting_after_merge(t).is_some()
+            || !self.unproved_checklist(t).is_empty() {
             return Ok(false);
         }
         let lifecycle = self.lifecycle(lifecycles, task)?;
@@ -2015,11 +2016,12 @@ impl DomainState {
 
     /// Why a turn of `task` that ended with nothing explaining its next step is empty.
     /// It is read from the task's state alone, never from what the node wrote: a validator owes
-    /// the results of its round, any other node the pull request it registered and did not present,
-    /// or else a new plan in place of the one the user sent back.
+    /// the results of its round, and so does the agent of a task without stages that opened its
+    /// own; any other node the pull request it registered and did not present, or else a new plan
+    /// in place of the one the user sent back.
     pub fn empty_turn(&self, task: &TaskId) -> EmptyTurn {
         let Some(t) = self.tasks.get(task) else { return EmptyTurn::Unexplained };
-        if t.stages.role() == Some(ExecutionRole::Validator)
+        if (t.stages.role() == Some(ExecutionRole::Validator) || !t.stages.staged)
             && let Some(round) = t.validation.open_round()
             && round.items.iter().all(|item| item.state == crate::validation::ValidationState::Running) {
             return EmptyTurn::UnrecordedValidation { task: task.clone(), round: round.number };
@@ -2056,6 +2058,13 @@ impl DomainState {
             return None;
         }
         self.owed_after_delivery(task, lifecycle)
+    }
+
+    /// Whether the node of `task`, as `lifecycle` has it, rests owing its delivery a step while it
+    /// waits for nobody and nothing waits to reach it.
+    pub fn rests_owing(&self, task: &TaskId, lifecycle: &TaskLifecycle) -> bool {
+        lifecycle.awaits().is_none() && lifecycle.pending_inputs().is_empty() && self.turn_await(task).is_none()
+            && self.owed_step(task, lifecycle).is_some()
     }
 
     /// What `task` owes after its delivery whatever its turn is doing: `owed_step` without the
@@ -2449,6 +2458,9 @@ impl DomainState {
             self.retire(gone);
         }
         if now.contains(&card) {
+            // The end of the move withdraws it: the user left that session on purpose.
+            let left_on_purpose = moving.is_some() && under_review;
+            let mut told = Vec::new();
             if forced {
                 let title = self.tasks[task].title.clone();
                 let ended = match &after_merge {
@@ -2456,9 +2468,15 @@ impl DomainState {
                     None => turn_ended_card(card.clone(), task, &title, TurnEnd::Interrupted, SystemCard::SessionEnded, self.revision + 1),
                 };
                 self.insert_system_card(ended)?;
-                effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
+                told.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
             } else {
-                self.open_stall_on(task, card, EmptyTurn::SessionEnded { again: looped, after_merge }, effects)?;
+                self.open_stall_on(task, card, EmptyTurn::SessionEnded { again: looped, after_merge }, &mut told)?;
+                if left_on_purpose && let Some(t) = self.tasks.get_mut(task) {
+                    t.stalls = t.stalls.saturating_sub(1);
+                }
+            }
+            if !left_on_purpose {
+                effects.append(&mut told);
             }
         }
         if !resumed {
@@ -2924,9 +2942,20 @@ impl DomainState {
     }
 
     /// The execution a deferred move ends leaves the task: a delivery the user reviews rests with
-    /// the user until it is sent back, and anything else waits for its next execution.
+    /// the user until it is sent back, and anything else waits for its next execution. Nobody is asked
+    /// how a session the user left on purpose goes on: the card its end raised goes with it. It is
+    /// withdrawn here and not where it was raised because the store only clears a card it already keeps.
     pub fn leave_for_the_move(&mut self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<()> {
-        if self.lifecycle(lifecycles, task)?.in_review() {
+        let lifecycle = self.lifecycle(lifecycles, task)?;
+        if lifecycle.in_review() {
+            let left: Vec<InteractionId> = lifecycle.cards().into_iter()
+                .filter(|(card, reason)| *reason == WaitReason::Unheard
+                    && self.interactions.get(*card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::SessionEnded | SystemCard::Stalled))))
+                .map(|(card, _)| card.clone()).collect();
+            for card in left {
+                self.decide(lifecycles, task, LifecycleRecord::RecoveryEnded { card: card.clone() })?;
+                self.retire(&card);
+            }
             return self.decide(lifecycles, task, LifecycleRecord::ExecutionLeftForReview);
         }
         self.release(task, lifecycles)

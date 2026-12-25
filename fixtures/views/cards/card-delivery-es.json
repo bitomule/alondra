@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:hf-weekly-2026-09-30",
   "client": "ios",
-  "version": "v6b491329d9e0528d",
+  "version": "v6ecb671f518fbe78",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
@@ -191,7 +191,7 @@
           "actions": [
             {
               "id": "merge:hf-weekly-2026-09-30@1~abcdef12-hf-weekly-2026-09-30",
-              "label": "Squash and merge",
+              "label": "Squash y merge",
               "style": "primary",
               "role": "advance",
               "option_id": "squash",

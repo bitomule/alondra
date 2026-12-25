@@ -585,7 +585,8 @@ impl DomainState {
     /// How the gate's pause `card` of `task` ends: with nothing new when what the task goes on with
     /// already waits for its node, or, when its node rested through the pause with nothing left to
     /// do (its turn ended, or its host did), told to carry on in the same session. A delivery takes
-    /// the end of a pause with nothing to go on with, so one its node still owes work on is told too.
+    /// the end of a pause with nothing to go on with, so one its node still owes work on, sent back
+    /// or left for after the merge, is told too.
     pub fn end_of_pause(&self, task: &TaskId, card: &InteractionId, lifecycles: &mut Lifecycles) -> Result<super::LifecycleRecord> {
         let lifecycle = self.lifecycle(lifecycles, task)?;
         let kind = match self.interactions.get(card).and_then(|card| card.system_card.as_ref()) {
@@ -596,7 +597,7 @@ impl DomainState {
         let held_by_disk_alone = kind == NodePauseKind::Disk && lifecycle.phase() == alondra_domain::TaskPhase::InProgress
             && lifecycle.activity() == alondra_domain::ActivityView::Resting && lifecycle.pending_inputs().is_empty()
             && matches!(lifecycle.awaits(), None | Some(alondra_domain::Await::Machine));
-        if !held_by_disk_alone && lifecycle.advanced(lifecycle.revision(), alondra_domain::Event::EndPause { card: card.clone() }).is_ok_and(|ended| !self.stranded(task, &ended)) {
+        if !held_by_disk_alone && lifecycle.advanced(lifecycle.revision(), alondra_domain::Event::EndPause { card: card.clone() }).is_ok_and(|ended| !self.stranded(task, &ended) && !self.rests_owing(task, &ended)) {
             return Ok(super::LifecycleRecord::PauseEnded { card: card.clone() });
         }
         Ok(super::LifecycleRecord::Resumed { card: card.clone(), input: self.next_input(task), text: Some(go_on_after(kind, self.host_ended_since_pause(task))) })

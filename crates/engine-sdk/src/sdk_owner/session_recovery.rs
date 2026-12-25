@@ -49,6 +49,9 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
     };
     let LaunchDecision::Fresh(cause) = facts.decision() else { return Ok(Launch::Resumes) };
     if folder.moved_to.is_none() && !ran_a_turn(&domain.state(), task) {
+        if kept_by_claude(&**domain, task, conversation)? {
+            return Ok(Launch::Resumes);
+        }
         log!("{task} starts a new session: {}; the one before ran no turn", cause.key());
         record_cause(domain, scope, task, cause)?;
         return Ok(Launch::StartsAnew);
@@ -145,6 +148,21 @@ fn cancelled_in(domain: &Arc<dyn Runtime>, task: &TaskId) -> Option<FreshSession
 pub(super) fn history_found(provider: alondra_core::accounts::Provider, environment: &BTreeMap<String, String>, session: Option<&str>, directory: &std::path::Path, earlier: &[std::path::PathBuf]) -> bool {
     provider != alondra_core::accounts::Provider::Claude
         || session.is_none_or(|session| claude_history::transcript_since(environment, session, directory, earlier).is_some())
+}
+
+/// Whether Claude keeps a transcript of the task's session, which it does from the first input it
+/// reads, before it announces that the session opened: a host that ends in between never reports it.
+/// Claude refuses to start a session it keeps a transcript of, so the next host resumes it.
+pub(super) fn kept_by_claude(domain: &dyn Runtime, task: &TaskId, conversation: &Conversation) -> Result<bool, Failed> {
+    let (provider, stamp) = {
+        let read = domain.read();
+        let state = read.state();
+        let Some(stamp) = state.lifecycle_of(task).ok().and_then(|lifecycle| lifecycle.execution().map(|stamp| stamp.conversation().as_str().to_owned())) else { return Ok(false) };
+        (state.tasks.get(task).map(|task| task.provider).unwrap_or_default(), stamp)
+    };
+    let Some(session) = (provider == alondra_core::accounts::Provider::Claude).then(|| session_of(domain, task, &stamp).ok()).flatten() else { return Ok(false) };
+    let earlier = earlier_directories(domain, task, &conversation.directory)?;
+    Ok(claude_history::transcript_since(&conversation.native_environment, &session, std::path::Path::new(&conversation.directory), &earlier).is_some())
 }
 
 /// The session the task's execution would resume, when its record names one.

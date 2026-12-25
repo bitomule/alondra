@@ -12,8 +12,7 @@ impl Counters {
         let input = number("inputTokens")?; let output = number("outputTokens")?;
         let read = number("cachedInputTokens")?;
         let write = match value.get("cacheWriteInputTokens") { None => 0, Some(_) => number("cacheWriteInputTokens")? };
-        if write != 0 { return None; }
-        let uncached = input.checked_sub(read)?;
+        let uncached = input.checked_sub(read)?.checked_sub(write)?;
         (uncached >= 0 && input.checked_add(output).is_some()).then_some(Self { input: uncached, output, read, write })
     }
     fn delta(self, before: Self) -> Option<Self> {
@@ -78,6 +77,19 @@ mod tests {
         sample(&conn,"codex/default","turn1",150,30,25); sample(&conn,"codex/default","turn1",150,30,25);
         assert_eq!(rows(&conn),vec![("codex/native".into(),40,15,10,None,false)]);
     }
+    // spec: model-catalog/estimated-cost/codex-cache-writes [unit]
+    #[test]
+    fn what_codex_writes_to_its_cache_is_counted() {
+        let conn=connection(); accepted(&conn,"codex/default","turn","gpt-6.1-sol");
+        for (input, cached, written) in [(0, 0, 0), (1_000_000, 600_000, 200_000)] {
+            stage(&conn,"codex/default","task",&json!({"method":"thread/tokenUsage/updated","params":{"threadId":"thread","turnId":"turn","tokenUsage":{"total":{"inputTokens":input,"outputTokens":0,"cachedInputTokens":cached,"cacheWriteInputTokens":written}}}}),101).unwrap();
+        }
+        let tokens = conn.query_row("SELECT input,output,cache_read,cache_write FROM usage_sessions", [],
+            |row| Ok(alondra_core::metrics::report::Tokens { input: row.get(0)?, output: row.get(1)?, cache_read: row.get(2)?, cache_write: row.get(3)? })).unwrap();
+        assert_eq!((tokens.input, tokens.cache_read, tokens.cache_write), (200_000, 600_000, 200_000));
+        let sol = alondra_core::model_prices::Price { input: 2.0, output: 10.0, cache_read: Some(0.10), cache_write: Some(2.5) };
+        assert_eq!(sol.cost_micros(tokens), 960_000);
+    }
     #[test]
     fn model_switch_uses_increment_and_account_namespace_remains_independent() {
         let conn=connection(); accepted(&conn,"codex/default","first","a"); sample(&conn,"codex/default","first",100,0,10); sample(&conn,"codex/default","first",130,0,15);
@@ -105,7 +117,8 @@ mod tests {
         assert!(Counters::parse(&json!({"inputTokens":u64::MAX,"outputTokens":1,"cachedInputTokens":0,"cacheWriteInputTokens":0})).is_none());
         assert!(Counters::parse(&json!({"inputTokens":10,"outputTokens":1})).is_none());
         assert_eq!(Counters::parse(&json!({"totalTokens":11,"inputTokens":10,"cachedInputTokens":2,"outputTokens":1,"reasoningOutputTokens":1})),Some(Counters {input:8,output:1,read:2,write:0}));
-        assert!(Counters::parse(&json!({"inputTokens":10,"outputTokens":1,"cachedInputTokens":0,"cacheWriteInputTokens":1})).is_none());
+        assert_eq!(Counters::parse(&json!({"inputTokens":10,"outputTokens":1,"cachedInputTokens":6,"cacheWriteInputTokens":3})),Some(Counters {input:1,output:1,read:6,write:3}));
+        assert!(Counters::parse(&json!({"inputTokens":10,"outputTokens":1,"cachedInputTokens":8,"cacheWriteInputTokens":3})).is_none());
     }
     fn rerouted(conn: &Connection, account: &str, turn: &str, target: &str) {
         stage(conn, account, "task", &json!({"method":"model/rerouted","params":{"threadId":"thread","turnId":turn,"fromModel":"a","toModel":target,"reason":"highRiskCyberActivity"}}), 2).unwrap();

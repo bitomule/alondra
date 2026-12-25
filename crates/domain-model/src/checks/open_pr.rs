@@ -123,7 +123,7 @@ impl DomainState {
     #[allow(clippy::too_many_arguments)]
     pub fn deliver_open_pr(&mut self, task: &TaskId, pr: &PullRequest, status: &OpenPrStatus, result: Option<String>, unvalidated: bool,
         created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
-        let targets = self.with_open_prs(task, &[DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: status.head.clone() }]);
+        let targets = self.with_every_open_pr(task, &[DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: status.head.clone() }]);
         let check = self.delivery_check(task, &targets);
         if !unvalidated && !check.admits() {
             return self.hold_unvalidated_delivery(task, check, result, lifecycles);

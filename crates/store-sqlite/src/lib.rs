@@ -26,6 +26,8 @@ pub use owner::{OwnerTransaction, Preparer, StagedOutcome};
 pub use owner::{Refuse, carried_refusal, refuse_next};
 pub mod model_metrics;
 mod codex_metrics;
+pub mod estimates;
+mod antigravity_metrics;
 pub mod metrics_fold;
 mod sdd_record;
 mod metrics;
@@ -743,6 +745,7 @@ impl DomainStore {
         model_metrics::add_routing_columns(&tx)?;
         model_metrics::add_validation_columns(&tx)?;
         model_metrics::add_turn_columns(&tx)?;
+        estimates::add_estimate_columns(&tx)?;
         repository::add_snooze_columns(&tx)?;
         repository::add_merge_override_column(&tx)?;
         repository::add_shortened_column(&tx)?;

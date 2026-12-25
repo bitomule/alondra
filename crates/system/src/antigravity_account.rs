@@ -26,6 +26,16 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 const VERSION_TIMEOUT: Duration = Duration::from_secs(15);
 const MODELS_LIMIT: usize = 64;
 
+/// How long `agy` has to answer: its version, a whole check or usage reading, and the close of the
+/// session a check opened.
+struct Limits {
+    version: Duration,
+    probe: Duration,
+    close: Duration,
+}
+
+const LIMITS: Limits = Limits { version: VERSION_TIMEOUT, probe: PROBE_TIMEOUT, close: Duration::from_secs(5) };
+
 /// Makes the private folder of a named Antigravity account, with a link to each name of `SHARED`
 /// that `shared_from` (the user's `~/.gemini`) has; none for the default account, which is `agy`'s
 /// own. Running it again only adds what `shared_from` gained. No folder on the way is a link.
@@ -172,11 +182,11 @@ pub fn key_set(home: &Path, account: &AccountKey) -> bool {
 }
 
 /// What `agy --version` says, run with the account's environment.
-pub fn version(probe: &ProbeSpec) -> Result<Version, Unavailable> {
+fn version(probe: &ProbeSpec, limit: Duration) -> Result<Version, Unavailable> {
     let mut command = Command::new(&probe.executable);
     command.arg("--version").env_clear().envs(&probe.launch.environment).current_dir(&probe.directory)
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    let output = run_bounded(command, VERSION_TIMEOUT).map_err(|kind| match kind {
+    let output = run_bounded(command, limit).map_err(|kind| match kind {
         std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => Unavailable::NotInstalled,
         _ => Unavailable::Failed,
     })?;
@@ -240,7 +250,7 @@ impl Drop for Acp {
 }
 
 impl Acp {
-    fn start(probe: &ProbeSpec) -> Result<Self, std::io::ErrorKind> {
+    fn start(probe: &ProbeSpec, limit: Duration) -> Result<Self, std::io::ErrorKind> {
         let mut command = Command::new(&probe.executable);
         command.arg("acp").args(&probe.launch.args).env_clear().envs(&probe.launch.environment).current_dir(&probe.directory)
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -266,7 +276,7 @@ impl Acp {
                 }
             }
         });
-        Ok(Self { child, input, output, reader: Some(reader), until: Instant::now() + PROBE_TIMEOUT, sequence: 0 })
+        Ok(Self { child, input, output, reader: Some(reader), until: Instant::now() + limit, sequence: 0 })
     }
 
     fn send(&mut self, value: &Value) -> Result<(), ()> {
@@ -300,20 +310,24 @@ impl Acp {
 /// closes it: no prompt is sent, so no quota is spent. A Google or Enterprise sign-in is never
 /// started here: without one, `agy` refuses the session (`AUTH_REQUIRED`).
 pub fn check(probe: &ProbeSpec) -> CheckReport {
-    let version = match version(probe) {
+    check_within(probe, &LIMITS)
+}
+
+fn check_within(probe: &ProbeSpec, limits: &Limits) -> CheckReport {
+    let version = match version(probe, limits.version) {
         Ok(version) => version,
         Err(why) => return CheckReport { version: None, check: Check::Unavailable(why) },
     };
     if !version.supported() { return CheckReport { version: Some(version), check: Check::Unavailable(Unavailable::TooOld) }; }
-    let check = match Acp::start(probe) {
-        Ok(mut acp) => session(&mut acp, probe.access, &probe.directory).unwrap_or(Check::Unavailable(Unavailable::Failed)),
+    let check = match Acp::start(probe, limits.probe) {
+        Ok(mut acp) => session(&mut acp, probe.access, &probe.directory, limits.close).unwrap_or(Check::Unavailable(Unavailable::Failed)),
         Err(std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied) => Check::Unavailable(Unavailable::NotInstalled),
         Err(_) => Check::Unavailable(Unavailable::Failed),
     };
     CheckReport { version: Some(version), check }
 }
 
-fn session(acp: &mut Acp, access: Access, directory: &Path) -> Result<Check, ()> {
+fn session(acp: &mut Acp, access: Access, directory: &Path, close: Duration) -> Result<Check, ()> {
     let Answer::Result(initialized) = acp.request("initialize", json!({
         "protocolVersion": PROTOCOL_VERSION,
         "clientInfo": {"name": "alondra", "title": "Alondra", "version": env!("CARGO_PKG_VERSION")},
@@ -338,7 +352,7 @@ fn session(acp: &mut Acp, access: Access, directory: &Path) -> Result<Check, ()>
     let session = opened["sessionId"].as_str().filter(|id| !id.is_empty() && id.len() <= 256).ok_or(())?.to_owned();
     let models = catalog(acp, &session, &opened["configOptions"])?;
     if initialized["agentCapabilities"]["sessionCapabilities"].get("close").is_some_and(Value::is_object) {
-        acp.until = acp.until.min(Instant::now() + Duration::from_secs(5));
+        acp.until = acp.until.min(Instant::now() + close);
         let _ = acp.request("session/close", json!({"sessionId": session}));
     }
     let native_default = models.iter().find(|model| model.is_default).map(|model| model.model.clone());
@@ -362,10 +376,14 @@ fn catalog(acp: &mut Acp, session: &str, options: &Value) -> Result<Vec<CatalogM
 
 /// What `agy -p /usage --output-format json` says of the account's quota. It starts no turn.
 pub fn usage(probe: &ProbeSpec) -> Result<UsageOutcome, String> {
+    usage_within(probe, &LIMITS)
+}
+
+fn usage_within(probe: &ProbeSpec, limits: &Limits) -> Result<UsageOutcome, String> {
     let mut command = Command::new(&probe.executable);
     command.args(["-p", "/usage", "--output-format", "json", "--print-timeout", "60s"]).env_clear().envs(&probe.launch.environment)
         .current_dir(&probe.directory).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    let (code, output) = run_bounded(command, PROBE_TIMEOUT).map_err(|kind| format!("Could not run agy: {kind}"))?;
+    let (code, output) = run_bounded(command, limits.probe).map_err(|kind| format!("Could not run agy: {kind}"))?;
     let answer: Value = serde_json::from_slice(&output).map_err(|_| "agy returned no usage report".to_owned())?;
     match (code, answer["status"].as_str()) {
         (Some(0), Some("SUCCESS")) => antigravity::parse_usage(&answer["command"]["data"]).map(UsageOutcome::Read),

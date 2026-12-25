@@ -22,7 +22,7 @@ impl App {
             }
             "settings" | "ajustes" | "mcp" => {
                 self.reader = None;
-                self.open_mcp_servers(line == "mcp");
+                self.open_mcp_servers((line == "mcp").then_some(super::mcp_servers::Detail::Servers));
             }
             "report" | "informe" => {
                 self.reader = None;

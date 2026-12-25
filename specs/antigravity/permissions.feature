@@ -8,16 +8,22 @@ Feature: agy's permission requests become the node's decisions
   lasting rule into the user's agy settings ("allow_always",
   "reject_always"). The host answers by itself only what needs no person:
   what a node may never do, refused in every mode before anyone is asked;
-  Alondra's own tools in a mode that runs without asking; and everything else
-  in the mode that never asks. A call agy runs without asking never reaches
-  the host, so the refusal covers only the calls agy asks about.
+  what agy's sandbox already confines and Alondra's own tools, as the spec
+  "antigravity.sandbox" says; and everything else in the mode that never
+  asks. A call agy runs without asking never reaches the host, so the refusal
+  covers only the calls agy asks about. A decision names agy's own tool
+  ("run_command", "write_file") and carries the command, its summary and the
+  file it touches where the card looks for them, beside agy's request as it
+  was sent, so the card never shows the request's JSON.
 
   @id:request-becomes-a-permission @unit
   Scenario: A request with an allow once option is asked as a permission
-    Given a turn in which agy asks permission for the tool call "call_1" titled "make test", offering "Allow" (allow_once), "Always allow" (allow_always) and "Deny" (reject_once)
+    Given a turn in which agy asks permission for the tool call "call_1" named "run_command" and titled "make test", whose arguments have "BypassSandbox" true, "CommandLine" "make test" and "toolSummary" "Run the tests", offering "Allow" (allow_once), "Always allow" (allow_always) and "Deny" (reject_once)
     When the host reports it
     Then it reports a decision of kind "permission" with the request id "string:1" and the tool use id "call_1"
-    And the decision names the provider "antigravity", the method "session/request_permission", the tool "make test", agy's options as sent and agy's session
+    And the decision names the provider "antigravity", the method "session/request_permission", the tool "run_command", agy's options and tool call as sent and agy's session
+    And its input has "command" "make test" and "description" "Run the tests"
+    And a tool call with no name is named by its title
 
   @id:allow-selects-allow-once @unit
   Scenario: Allowing selects the allow once option and nothing else
@@ -66,30 +72,15 @@ Feature: agy's permission requests become the node's decisions
     When the node answers it as superseded, declined, accepted with text, or with a free answer
     Then each answer is refused
 
-  @id:own-tools-allowed-in-auto-mode @unit
-  Scenario: In agy's auto mode, Alondra's own tools run without a card
-    Given an agy that offers the modes "default", "auto", "accept-edits" and "plan", and a node in Alondra's default mode
-    When agy asks permission for the tool call named "mcp_alondra_present_result"
-    Then the host has set agy's mode to "auto" and answers the request itself with the "allow" option, and no decision is reported
-    And a request for "mcp_alondraish_tool" is reported as a decision
-    And a request whose title starts with "mcp_alondra_present_result" but names no tool is reported as a decision
-
   @id:own-tools-asked-in-plan-mode @unit
   Scenario: In plan mode, Alondra's own tools are asked like any other
-    Given an agy that offers an auto mode and a node that switches to the mode "plan"
-    When agy asks permission for the tool call named "mcp_alondra_present_result"
+    Given an agy that offers the modes "default", "accept-edits" and "plan", and a node that switches to the mode "plan"
+    When agy asks permission for "call_mcp_tool" with "ServerName" "alondra" and "ToolName" "present_result"
     Then agy received "session/set_mode" "plan" and the request is reported as a decision
-
-  @id:dont-ask-rejects-the-rest @unit
-  Scenario: dontAsk runs in agy's default mode and rejects every request but Alondra's own tools
-    Given an agy that offers an auto mode and a node in the mode "dontAsk"
-    When agy asks permission for "mcp_alondra_present_result" and then for "rm -rf build"
-    Then agy's mode is set to "default"
-    And the first request is answered "allow" and the second "deny", both without a decision
 
   @id:own-answers-are-not-counted @unit
   Scenario: Requests the host answers by itself never use up the decisions a session keeps
-    Given an agy in auto mode that asks 300 times for "mcp_alondra_present_result" and then asks for a command
+    Given a node in Alondra's default mode whose agy asks 300 times for "call_mcp_tool" with "ServerName" "alondra" and then asks for a command that leaves the sandbox
     When the turn runs
     Then the host answers the 300 requests itself
     And the request "string:301" is reported as a decision, can be allowed, and the turn ends "end_turn"
@@ -150,3 +141,11 @@ Feature: agy's permission requests become the node's decisions
     Given every case of the shared list of what nodes may never do, as agy asks it: a command in "CommandLine", a read in "AbsolutePath", a write in "TargetFile"
     When the host checks each
     Then each refused case is refused with the reason the list gives, and each allowed case goes on to the normal permission flow
+
+  @id:recorded-edit-request-reads-as-a-file @unit
+  Scenario: The edit request a real agy sent reaches the user as a file, not as JSON
+    Given the request a real agy sent for the tool call named "write_file" of kind "edit", titled "File .scratch/.gitignore", whose arguments have "Path" "/Users/ana/Projects/lumo-wt/.scratch/.gitignore", "Content" "*" and "Overwrite" true, with its diff and its location, in a node in plan mode
+    When it reaches the user
+    Then the card is titled "write_file: /Users/ana/Projects/lumo-wt/.scratch/.gitignore"
+    And its body names that file and shows the new content "*"
+    And its body holds none of the request's JSON: no "toolCall", "rawInput", "options" or "sessionUpdate"

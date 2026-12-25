@@ -29,6 +29,10 @@
           }
         },
         {
+          "name": "Require every control decision read from a type, not from prose",
+          "run": "python3 tools/tests/test_prose_decisions.py"
+        },
+        {
           "name": "Build the spec validator from this pull request",
           "run": "bazelisk build --config=ci //crates/alondra:alondra-spec"
         },

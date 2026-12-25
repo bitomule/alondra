@@ -39,6 +39,9 @@ pub mod domain_merges;
 pub mod domain_verdicts;
 pub mod github_calls;
 pub mod github_world;
+pub mod merge_queue;
+#[cfg(test)]
+mod merge_queue_tests;
 pub mod open_pr_sweep;
 pub mod pr_identity;
 pub mod pr_snapshots;

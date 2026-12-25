@@ -1,3 +1,4 @@
+// implements: mcp-sign-in/connect-while-opening
 //! The tasks that wait for an MCP server, from the daemon's side. A card stands for every task
 //! that waits for one server: Connect opens one sign-in, on the node of the oldest that can, and
 //! hands the user its page; where the browser came back to reaches that node's Claude in memory
@@ -17,8 +18,14 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// How long Claude may take to open a sign-in or say how its servers are.
-const ANSWER: Duration = Duration::from_secs(20);
+/// How long Connect waits for Claude to open a sign-in or say how its servers are, before it
+/// answers that Claude is still opening it. The apps give up on a reply after 20 s over a direct or
+/// an iroh connection, so the answer comes well before.
+const ANSWER: Duration = Duration::from_secs(12);
+/// How long the Mac and iPhone apps wait for a reply over a direct or an iroh connection.
+const APPS_GIVE_UP: Duration = Duration::from_secs(20);
+/// Tests wait less for an answer that never comes.
+const ANSWER_UNDER_TEST: Duration = Duration::from_secs(2);
 /// How often an open sign-in's listener is looked at.
 const LISTENER: Duration = Duration::from_secs(2);
 /// Claude keeps what it read of its stored sign-ins this long: a reconnect inside it may read the
@@ -104,7 +111,7 @@ fn browser(server: &str, open: &OpenSignIn) -> Opened {
 /// Waits until `outcome` says something of the domain, for at most `ANSWER`.
 async fn answered<T>(domain: &dyn Runtime, mut outcome: impl FnMut(&DomainState) -> Option<T>) -> Option<T> {
     let mut changes = domain.subscribe();
-    let deadline = clock::instant() + ANSWER;
+    let deadline = clock::instant() + if alondra_foundation::under_test() { ANSWER_UNDER_TEST } else { ANSWER };
     loop {
         if let Some(answer) = outcome(domain.read().state()) {
             return Some(answer);
@@ -155,15 +162,43 @@ fn live(state: &DomainState, task: &TaskId) -> bool {
     state.lifecycle_of(task).is_ok_and(|lifecycle| !lifecycle.host_released())
 }
 
-/// Connect: the open sign-in of a waiting node whose Claude still waits for it, or a new one on
-/// the node of the oldest waiting task that can open it. A node that has not said how its
-/// servers are since the daemon started is asked first. A connector of the user's account is
-/// signed in to on the provider's website: a node whose host runs gives the page that signs in
+trait OpeningsOf {
+    fn mcp_openings(&self) -> &alondra_engine_ports::mcp::Openings;
+}
+
+impl<R: alondra_engine_ports::Runtime + ?Sized> OpeningsOf for R {
+    fn mcp_openings(&self) -> &alondra_engine_ports::mcp::Openings {
+        alondra_engine_ports::mcp::openings(self.as_runtime())
+    }
+}
+
+/// Waits for how the sign-in `task`'s node was asked to open at revision `since` goes on. While
+/// Claude has not answered, Connect says so and the sign-in stays being opened; `page`, the
+/// provider's page of connectors, stands for one Claude could not open.
+async fn settle(domain: &dyn Runtime, target: &Target, task: &TaskId, key: &McpServerKey, since: u64, page: Option<&'static str>) -> Result<Opened, DomainError> {
+    let name = key.name.clone();
+    let opened = answered(domain, |state| opened(state, target, task, key, since)).await;
+    if opened.is_some() || page.is_some() {
+        domain.mcp_openings().end(task, &name);
+    }
+    match (opened, page) {
+        (Some(Ok(opened)), _) => Ok(opened),
+        (_, Some(url)) => Ok(Opened::Browser { server: name, url: url.into(), port: None }),
+        (Some(Err(error)), None) => Err(error),
+        (None, None) => Ok(Opened::Opening { server: name }),
+    }
+}
+
+/// Connect: the open sign-in of a waiting node whose Claude still waits for it, the one a node is
+/// still opening, or a new one on the node of the oldest waiting task that can open it. A node
+/// that rests takes its host back to open it, which may outlast a reply: Connect then says Claude
+/// is still opening it, and the next Connect waits for that same sign-in. A node that has not said
+/// how its servers are since the daemon started is asked first. A connector of the user's account
+/// is signed in to on the provider's website: a node whose host runs gives the page that signs in
 /// to it, and when none can at once the provider's page of connectors stands for it, so Connect
 /// never waits for a resting node to start or for the daemon to learn its servers again.
 pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target) -> Result<Opened, DomainError> {
     let mut name = String::new();
-    let mut page = None;
     for asked in [false, true] {
         let snapshot = domain.read();
         let state = snapshot.state();
@@ -174,21 +209,21 @@ pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target
         }
         for task in &waiting {
             if let Some(open) = open_sign_in(state, task, &name).filter(|open| still_open(domain, open)) {
+                domain.mcp_openings().end(task, &name);
                 return Ok(browser(&name, open));
             }
         }
-        page = connectors_page(domain, state, target, &key, &waiting);
+        let page = connectors_page(domain, state, target, &key, &waiting);
+        if let Some((task, since)) = domain.mcp_openings().pending(&waiting, &name) {
+            drop(snapshot);
+            return settle(domain, target, &task, &key, since, page).await;
+        }
         let start = |task: &TaskId| Command::StartMcpSignIn { task_id: task.clone(), server: name.clone() };
         if let Some(task) = waiting.iter().find(|task| allowed(state, start(task)) && (page.is_none() || live(state, task))).cloned() {
             drop(snapshot);
             let since = system(domain, start(&task))?;
-            let opened = answered(domain, |state| opened(state, target, &task, &key, since)).await;
-            return match (opened, page) {
-                (Some(Ok(opened)), _) => Ok(opened),
-                (_, Some(url)) => Ok(Opened::Browser { server: name, url: url.into(), port: None }),
-                (Some(Err(error)), None) => Err(error),
-                (None, None) => Err(DomainError::new("unavailable", format!("Claude did not open the sign-in to {name}: press Connect again"))),
-            };
+            domain.mcp_openings().begin(&task, &name, since);
+            return settle(domain, target, &task, &key, since, page).await;
         }
         if let Some(url) = page {
             return Ok(Opened::Browser { server: name, url: url.into(), port: None });

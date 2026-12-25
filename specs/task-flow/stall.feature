@@ -3,7 +3,9 @@
 Feature: A node that stops is told what it lacks, never closed
   A node whose turn ends with no result, no question and nothing it waits on through an
   Alondra tool is woken with what its task lacks, read from the task's state and never
-  from what the node wrote. A disk short of room for one more build does not explain a stop:
+  from what the node wrote. A validator, and the agent of a task without stages that opened
+  its own round of validation, owe the results of that round while none is recorded. A disk
+  short of room for one more build does not explain a stop:
   Alondra never assumes that a node waits for the disk. It wakes the node at once like any
   other, counts the stop, and adds that the disk is short and how to say so if that is what
   stopped it. Only a node that says it with wait_for_machine waits for the disk. A task
@@ -31,6 +33,13 @@ Feature: A node that stops is told what it lacks, never closed
     Given task "t-a" whose latest plan the user sent back with changes and whose node has registered no pull request
     When the turn of its node ends with no new plan, no question and nothing it waits on
     Then Alondra wakes the node with the line "The user sent your plan back with changes and has no new one in front of them: present it again through plan mode, or ask for what you need with ask."
+    And no stall case is opened
+
+  @id:wake-names-own-missing-validation @unit
+  Scenario: The agent of a task without stages that opened its own round and stopped before recording it
+    Given task without stages "t-a" whose agent called "ready_for_validation", which opened round 1, and has recorded no result of it
+    When the turn of its agent ends with no result, no question and nothing it waits on
+    Then Alondra wakes the agent with the line "You validate round 1 of task t-a and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation."
     And no stall case is opened
 
   @id:wake-ignores-what-the-node-wrote @unit

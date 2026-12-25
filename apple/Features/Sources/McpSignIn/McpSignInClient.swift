@@ -1,3 +1,4 @@
+// implements: mcp-sign-in/connect-while-opening
 import ComposableArchitecture
 import Foundation
 
@@ -9,6 +10,9 @@ public enum McpSignInPage: Equatable, Sendable {
     case browser(url: URL, port: UInt16?)
     /// Claude's stored sign-in already works.
     case connected
+    /// Claude is still opening the sign-in: a node that rested takes its host back first. Connect
+    /// again gives its page once it is open, without asking Claude for another.
+    case opening
 }
 
 /// Where the browser goes once the user signed in.
@@ -59,6 +63,10 @@ public extension McpSignInPage {
         guard let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
         if object["connected"] as? Bool == true {
             self = .connected
+            return
+        }
+        if object["opening"] as? Bool == true {
+            self = .opening
             return
         }
         guard let raw = object["url"] as? String, let url = URL(string: raw),

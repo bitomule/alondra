@@ -1,6 +1,6 @@
 // implements: relay
 use crate::off_worker;
-use alondra_e2e::HttpChallengeVerifier;
+use alondra_e2e::{HttpChallengeVerifier, check_http_challenge};
 use anyhow::{Context, Result, bail};
 use axum::http::{HeaderMap, Method, Uri};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -21,7 +21,8 @@ const MAX_ACCOUNT_DEVICES: usize = 64;
 const MAX_ACCOUNT_MAC_IDS: usize = 256;
 const MAX_ACCOUNT_DEVICE_IDS: usize = 1024;
 const CLOCK_SKEW_MS: u64 = 120_000;
-const MAX_NONCES: usize = 100_000;
+const NONCES_PER_ACCOUNT: usize = 4096;
+const REMOVED_MACS_SHARE: &str = "removed";
 const REGISTRY_SCHEMA_VERSION: u32 = 2;
 const REGISTRY_GUARD: &[u8] = b"alondra-relay-device-registry-v2\n";
 const IROH_NODE_PROOF_DOMAIN: &[u8] = b"alondra-iroh-node-v1\0";
@@ -245,6 +246,7 @@ pub struct Auth {
     registry_poisoned: AtomicBool,
     removals_pending: AtomicBool,
     verifier: Mutex<HttpChallengeVerifier>,
+    server_epoch: [u8; 16],
     #[cfg(test)]
     verification_time: Mutex<Option<u64>>,
     #[cfg(test)]
@@ -506,7 +508,7 @@ impl Auth {
             }
             persist_registry_at(&config.device_registry_path, &devices)?;
         }
-        let verifier = HttpChallengeVerifier::new(CLOCK_SKEW_MS, MAX_NONCES)
+        let verifier = HttpChallengeVerifier::new(CLOCK_SKEW_MS, NONCES_PER_ACCOUNT)
             .map_err(|_| anyhow::anyhow!("could not initialize device challenge verifier"))?;
         Ok(Self {
             config,
@@ -514,6 +516,7 @@ impl Auth {
             devices: Mutex::new(devices),
             registry_poisoned: AtomicBool::new(false),
             removals_pending: AtomicBool::new(false),
+            server_epoch: verifier.server_epoch(),
             verifier: Mutex::new(verifier),
             #[cfg(test)]
             verification_time: Mutex::new(None),
@@ -854,6 +857,7 @@ impl Auth {
             body,
             now_ms,
             &request.mac_id,
+            &account_share(&owner_sub),
             &request.signing_key,
         )?;
         self.require_active_owner(&owner_sub)?;
@@ -1275,13 +1279,15 @@ impl Auth {
         }
         let rejected = |reason| anyhow::Error::new(DeviceRejection::new(reason, headers, method, uri, None, None, None));
         let id = header(headers, "x-device-id").map_err(|_| rejected(Rejection::MalformedHeaders))?;
-        let (key, removals) = {
+        let (key, share, removals) = {
             let registry = off_worker::lock(&self.devices);
             let removals = registry.account_removals.get(id).cloned().unwrap_or_default();
-            let key = registry.macs.get(id).map(|mac| mac.signing_key.clone()).or_else(|| removals.signing_key.clone());
-            (key.ok_or_else(|| rejected(Rejection::UnknownDevice))?, removals)
+            let live = registry.macs.get(id);
+            let key = live.map(|mac| mac.signing_key.clone()).or_else(|| removals.signing_key.clone());
+            let share = live.map_or_else(|| REMOVED_MACS_SHARE.to_owned(), |mac| account_share(&mac.owner_sub));
+            (key.ok_or_else(|| rejected(Rejection::UnknownDevice))?, share, removals)
         };
-        self.verify_device(headers, method, uri, &[], now_ms, id, &key)?;
+        self.verify_device(headers, method, uri, &[], now_ms, id, &share, &key)?;
         Ok(removals)
     }
 
@@ -1311,6 +1317,7 @@ impl Auth {
             body,
             now_ms,
             &mac.mac_id,
+            &account_share(&mac.owner_sub),
             &mac.signing_key,
         )?;
         self.require_active_owner(&mac.owner_sub)?;
@@ -1340,7 +1347,7 @@ impl Auth {
     }
 
     pub fn server_epoch(&self) -> [u8; 16] {
-        self.verifier.lock().unwrap().server_epoch()
+        self.server_epoch
     }
 
     pub fn jwks_ready(&self) -> bool {
@@ -1385,7 +1392,7 @@ impl Auth {
         if device.owner_sub != sub {
             bail!("device does not belong to token subject");
         }
-        self.verify_device(headers, method, uri, body, now_ms, id, &device.signing_key)?;
+        self.verify_device(headers, method, uri, body, now_ms, id, &account_share(&sub), &device.signing_key)?;
         self.paired_mac_for_phone(id,&sub)?;
         self.require_active_owner(&sub)?;
         Ok(Identity {
@@ -1417,7 +1424,7 @@ impl Auth {
         let sub = self.verify_jwt(token, now_ms).await?;
         self.mac_for_owner(mac_id, &sub)?;
         self.require_active_owner(&sub)?;
-        self.verify_device(headers, method, uri, body, now_ms, device_id, signing_key)?;
+        self.verify_device(headers, method, uri, body, now_ms, device_id, &account_share(&sub), signing_key)?;
         Ok(Identity { device_id: device_id.to_owned(), owner_sub: sub })
     }
 
@@ -1463,6 +1470,14 @@ impl Auth {
         *self.verification_time.lock().unwrap() = Some(now_ms);
     }
 
+    fn verification_clock_ms(&self) -> u64 {
+        #[cfg(test)]
+        if let Some(now_ms) = *self.verification_time.lock().unwrap() {
+            return now_ms;
+        }
+        crate::now_ms()
+    }
+
     #[allow(clippy::too_many_arguments)] // The signed HTTP request and bound identity are intentionally explicit.
     fn verify_device(
         &self,
@@ -1472,6 +1487,7 @@ impl Auth {
         body: &[u8],
         _request_started_ms: u64,
         id: &str,
+        share: &str,
         public_key: &str,
     ) -> Result<()> {
         self.ensure_registry_ready()?;
@@ -1504,32 +1520,37 @@ impl Auth {
         }
         let path = uri.path_and_query().map_or(uri.path(), |p| p.as_str());
         let key = verifying_key(public_key)?;
+        let skew = |now_ms: u64| {
+            0i64.saturating_add_unsigned(timestamp).saturating_sub_unsigned(now_ms)
+        };
+        let refused = |reason, skew_ms| {
+            reject(reason, Some(skew_ms), None, Some(&nonce))
+        };
+        let arrived_ms = self.verification_clock_ms();
+        if timestamp.abs_diff(arrived_ms) > CLOCK_SKEW_MS {
+            return Err(refused(Rejection::ClockSkew, skew(arrived_ms)));
+        }
+        let signed = check_http_challenge(
+            &key,
+            signature,
+            id,
+            method.as_str(),
+            path,
+            &self.server_epoch,
+            body,
+            timestamp,
+            &nonce,
+        )
+        .map_err(|_| refused(Rejection::BadSignature, skew(arrived_ms)))?;
         let mut verifier = self.verifier.lock().unwrap();
         // Request arrival order can differ from verification order after JWT I/O
         // or mutex contention. Sample under this lock so that only an actual
         // wall-clock rollback trips the verifier's rollback protection.
-        #[cfg(not(test))]
-        let now_ms = crate::now_ms();
-        #[cfg(test)]
-        let now_ms = self
-            .verification_time
-            .lock()
-            .unwrap()
-            .unwrap_or_else(crate::now_ms);
-        let skew_ms = Some(timestamp as i64 - now_ms as i64);
+        let now_ms = self.verification_clock_ms();
+        let skew_ms = Some(skew(now_ms));
         let high_water_ms = verifier.high_water_ms();
         verifier
-            .verify(
-                &key,
-                signature,
-                id,
-                method.as_str(),
-                path,
-                body,
-                timestamp,
-                &nonce,
-                now_ms,
-            )
+            .accept(signed, share, now_ms)
             .map_err(|error| {
                 let (reason, detail_ms) = match error {
                     alondra_e2e::Error::ClockSkew => (Rejection::ClockSkew, None),
@@ -1661,6 +1682,10 @@ impl std::fmt::Display for DeviceRejection {
 }
 
 impl std::error::Error for DeviceRejection {}
+
+fn account_share(owner_sub: &str) -> String {
+    format!("account:{owner_sub}")
+}
 
 fn short_tag(bytes: &[u8]) -> String {
     use sha2::Digest;
@@ -1976,3 +2001,7 @@ impl std::fmt::Display for RegistryUnavailable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {f.write_str("registry_unavailable")}
 }
 impl std::error::Error for RegistryUnavailable {}
+
+#[cfg(test)]
+#[path = "auth_tests.rs"]
+mod tests;

@@ -1,0 +1,8 @@
+# Recorded sessions of a real agy and synthetic transcripts: JSON lines that cannot carry a comment.
+# The marked tests that read them name their specs (antigravity/conformance, antigravity/quota and
+# antigravity/sandbox); the files are only the data those tests play.
+exempt = [
+  "crates/provider-antigravity/recordings/*.jsonl",
+  "crates/provider-conformance/transcripts/antigravity/*.jsonl",
+  "crates/scenarios/cases/antigravity-*/transcripts/*.ndjson",
+]

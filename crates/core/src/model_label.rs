@@ -32,6 +32,9 @@ pub fn model_family(id: &str) -> String {
 
 /// A model as the user reads it: a full id as `model_label` shows it, an alias capitalised.
 pub fn launched_model_label(model: &str) -> String {
+    if let Some(name) = crate::model_catalog::special_name(model) {
+        return name;
+    }
     if model.starts_with("claude-") {
         return model_label(model);
     }
@@ -45,6 +48,9 @@ pub fn launched_model_label(model: &str) -> String {
 /// A model of any provider as a task names it: `Opus 5.6`, `Opus` while no version is known,
 /// `GPT-5.5 Codex`.
 pub fn model_name(model: &str) -> String {
+    if let Some(name) = crate::model_catalog::special_name(model) {
+        return name;
+    }
     let model = model.split_once('/').filter(|(provider, _)| matches!(*provider, "claude" | "codex" | "antigravity")).map_or(model, |(_, bare)| bare);
     if model.starts_with("claude-") || !model.contains(['-', '.']) {
         return launched_model_label(model);

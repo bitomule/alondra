@@ -382,6 +382,38 @@ pub(crate) fn settle_judgment_card(domain: &mut DomainState, card: &InteractionI
 /// validation is met ends as blocked: something outside the specs keeps it from being delivered,
 /// and an implementer resolves it without the round counting as failed. Alondra decides on the
 /// states of the round's validations, never on the findings.
+/// The pull request `pr_id` of `task_id` was closed without merging: the open round on its commit,
+/// or the one left once no other pull request of its repository is open, validates what nobody will
+/// deliver, so it ends. A validator on it, or coming for it, hands the work to an implementer.
+pub(crate) fn end_round_of_closed_pr(domain: &mut DomainState, task_id: &TaskId, pr_id: &PrId, lifecycles: &mut Lifecycles) -> Result<()> {
+    let (Some(task), Some(pr)) = (domain.tasks.get(task_id), domain.pull_requests.get(pr_id)) else { return Ok(()) };
+    let Some(round) = task.validation.open_round() else { return Ok(()) };
+    let of_its_commit = round.head == pr.head || round.implemented == pr.head;
+    let own_repository = task.validation.reading_of(&pr.head, false).is_none_or(|reading| reading.repository.is_none());
+    let last_of_its_repository = own_repository && !domain.open_prs(task)
+        .any(|other| other.host == pr.host && normalize_pr_repository(&other.repository) == normalize_pr_repository(&pr.repository));
+    if !of_its_commit && !last_of_its_repository {
+        return Ok(());
+    }
+    let (number, held) = (round.number, task.round_awaiting_validator().is_some());
+    let findings = format!("Pull request {}#{} was closed without merging, so nobody will deliver the commit this round validates.", pr.repository, pr.number);
+    let task = domain.tasks.get_mut(task_id).expect("found above");
+    let staged = task.stages.staged;
+    let round = task.validation.current_mut().expect("open above");
+    round.state = RoundState::Blocked;
+    for item in round.items.iter_mut().filter(|item| item.state == ValidationState::Running) {
+        item.state = ValidationState::Incomplete;
+        item.reason = Some(findings.clone());
+    }
+    round.findings = Some(findings);
+    if !staged || !held {
+        return Ok(());
+    }
+    task.stages.handover = Some(handover(ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: number }));
+    let input = domain.next_input(task_id);
+    domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(stage_input(ExecutionRole::Implementer)), answers: None })
+}
+
 pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, findings: &str,
     effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::EndValidation)?;

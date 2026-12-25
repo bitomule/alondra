@@ -225,6 +225,17 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         }
     }
 
+    func test_settings_modelPrices() throws {
+        for spanish in [false, true] {
+            var state = ServerSettingsFeature.State(key: .modelPrices, client: .mac)
+            state.document = try document(spanish ? "model-prices-mac-es" : "model-prices-mac")
+            let store = Store(initialState: state) { ServerSettingsFeature() }
+            assertWindow(size: CGSize(width: 640, height: 1400), spanish: spanish, variants: Appearance.allCases) {
+                ModelPricesScreen(store: store)
+            }
+        }
+    }
+
     func test_settings_metrics() throws {
         for spanish in [false, true] {
             let document = try document(spanish ? "metrics-ios-es" : "metrics-ios", folder: "metrics")
@@ -646,6 +657,15 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     func test_card_deliveryWithItsApprovedPlan_spanish() throws {
         let store = try presentation(detail: "card-delivery-checklist-es-mac", spanish: true)
         assertWindow(size: CGSize(width: 900, height: 820), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
+    }
+
+    func test_card_stackCard1_spanish() throws { try assertStackCard("card-stack-1-es-mac") }
+    func test_card_stackCard2_spanish() throws { try assertStackCard("card-stack-2-es-mac") }
+    func test_card_stackCard3_spanish() throws { try assertStackCard("card-stack-3-es-mac") }
+
+    private func assertStackCard(_ detail: String, testName: String = #function, line: UInt = #line) throws {
+        let store = try presentation(detail: detail)
+        assertWindow(size: CGSize(width: 900, height: 700), spanish: true, alignTop: true, variants: [.light], testName: testName, line: line) { MacServiceDetail(presentation: store) }
     }
 
     func test_card_deliveryWithItsSpecs() throws {

@@ -40,6 +40,9 @@ pub const LONG_SESSION_STEPS: i64 = 300;
 pub struct Spend {
     /// None when no model it used was priced.
     pub cost_micros: Option<i64>,
+    /// The part of `cost_micros` Alondra estimated from the tokens.
+    #[serde(default)]
+    pub estimated_micros: i64,
     pub tokens: Tokens,
 }
 
@@ -113,6 +116,9 @@ pub struct DayRow {
     pub day: Millis,
     pub model: String,
     pub cost_micros: i64,
+    /// The part of `cost_micros` Alondra estimated.
+    #[serde(default)]
+    pub estimated_micros: i64,
     /// Sessions whose cost was known.
     pub costed: i64,
     pub sessions: i64,
@@ -199,6 +205,9 @@ pub struct Sums {
     pub stepped_sessions: i64,
     #[serde(default)]
     pub long_sessions: i64,
+    /// The part of `cost_micros` Alondra estimated.
+    #[serde(default)]
+    pub estimated_cost_micros: i64,
 }
 
 impl Sums {
@@ -246,6 +255,7 @@ impl Sums {
             stepped_rounds: if task.validator_steps.is_some() { validation.rounds } else { 0 },
             stepped_sessions: 0,
             long_sessions: 0,
+            estimated_cost_micros: task.spend.map_or(0, |spend| spend.estimated_micros),
         }
     }
 
@@ -254,7 +264,7 @@ impl Sums {
         add!(tasks, done, clean, change_rounds, reviewer_rounds, interventions, reopened, relaunched, work_ms, waiting_user_ms,
             queued_ms, blocked_ms, measured, sessions, steps, subagent_steps, looks, polls, merged_prs, pr_lines, lined_prs,
             cost_micros, costed, merged_cost_micros, lined_cost_micros, validation_known, validated, sent_back, sent_back_failing_suite,
-            scenarios_failed_twice, merged_measured, merged_tokens, validator_steps, stepped_rounds, stepped_sessions, long_sessions);
+            scenarios_failed_twice, merged_measured, merged_tokens, validator_steps, stepped_rounds, stepped_sessions, long_sessions, estimated_cost_micros);
         self.tokens.input += other.tokens.input;
         self.tokens.output += other.tokens.output;
         self.tokens.cache_read += other.tokens.cache_read;
@@ -266,6 +276,8 @@ impl Sums {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unattributed {
     pub cost_micros: i64,
+    #[serde(default)]
+    pub estimated_micros: i64,
     pub costed: i64,
     pub sessions: i64,
     pub tokens: Tokens,
@@ -762,6 +774,9 @@ pub struct MetricsReport {
     /// The model versions the period can be set beside.
     #[serde(default)]
     pub versions: Vec<String>,
+    /// How much of the period's total cost Alondra estimated.
+    #[serde(default)]
+    pub estimated_cost_micros: i64,
 }
 
 impl MetricsReport {
@@ -817,6 +832,7 @@ fn figures(inputs: &MetricsInputs, query: &Query, window: Window, split: Option<
         for day in inputs.days.iter().filter(|day| window.holds(day.day) && matches(query, None, Some(&version_key(&day.model)), None)) {
             let u = &mut figures.unattributed;
             u.cost_micros += day.cost_micros;
+            u.estimated_micros += day.estimated_micros;
             u.costed += day.costed;
             u.sessions += day.sessions;
             u.tokens.input += day.tokens.input;
@@ -881,6 +897,7 @@ pub fn report(inputs: &MetricsInputs, query: &Query) -> MetricsReport {
         Value { metric, value, previous: before, change, better }
     }).collect();
     MetricsReport {
+        estimated_cost_micros: current.sums.estimated_cost_micros + current.unattributed.estimated_micros,
         query: query.clone(),
         window,
         previous_window,

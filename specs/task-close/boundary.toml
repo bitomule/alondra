@@ -1,1 +1,1 @@
-depends = ["session-recovery", "spec-engine"]
+depends = ["branch-update", "session-recovery", "spec-engine"]

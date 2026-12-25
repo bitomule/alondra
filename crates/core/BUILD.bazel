@@ -11,7 +11,7 @@ CORE_DEPS = all_crate_deps(normal = True) + ["//crates/foundation:foundation", "
 domain_crate(
     name = "alondra_core",
     srcs = production_sources(test_only = ["src/recorded.rs", "src/model_decider/properties.rs"]),
-    compile_data = ["src/model_sheets.toml"],
+    compile_data = ["src/model_sheets.toml", "//catalog:models.toml", "//catalog:shipped-prices.json"],
     crate_name = "alondra_core",
     version = "0.1.0",
     test_visibility = ["//crates/engine-doubles:__pkg__", "//crates/machine-model:__pkg__"],
@@ -25,7 +25,7 @@ low_opt_rust_test(
     env = {"TEST_EXECS": "/bin/sh /usr/bin/git /usr/bin/true tmpdir"},
     timeout = "moderate",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
-    compile_data = glob(["fixtures/*.jsonl", "fixtures/*.json"]) + ["src/model_sheets.toml"],
+    compile_data = glob(["fixtures/*.jsonl", "fixtures/*.json"]) + ["src/model_sheets.toml", "//catalog:models.toml", "//catalog:shipped-prices.json"],
     crate_name = "alondra_core",
     crate_root = "src/lib.rs",
     deps = CORE_DEPS + all_crate_deps(normal_dev = True),

@@ -233,7 +233,11 @@ pub fn group_summary(group: &Group, lang: Lang) -> String {
     }
     if let Some(cost) = figures.value(Metric::CostPerTask) {
         let cost = shown(Unit::Micros, cost, lang);
-        parts.push(tf!(lang, "{cost} per task on average", "{cost} de media por tarea"));
+        parts.push(if figures.sums.estimated_cost_micros > 0 {
+            tf!(lang, "{cost} per task on average, estimated", "{cost} de media por tarea, estimado")
+        } else {
+            tf!(lang, "{cost} per task on average", "{cost} de media por tarea")
+        });
     }
     parts.join(" · ")
 }
@@ -241,11 +245,16 @@ pub fn group_summary(group: &Group, lang: Lang) -> String {
 /// «Provider's estimate, not your bill · measured in N of M tasks».
 pub fn estimate_notice(report: &MetricsReport, lang: Lang) -> String {
     let (measured, tasks) = (report.figures.sums.measured, report.figures.sums.tasks);
-    match (tasks, lang) {
+    let notice = match (tasks, lang) {
         (1, Lang::En) => format!("Provider's estimate, not your bill · measured in {measured} of 1 task"),
         (1, Lang::Es) => format!("Estimación del proveedor, no la factura · medido en {measured} de 1 tarea"),
         _ => tf!(lang, "Provider's estimate, not your bill · measured in {measured} of {tasks} tasks",
             "Estimación del proveedor, no la factura · medido en {measured} de {tasks} tareas"),
+    };
+    if report.estimated_cost_micros == 0 {
+        return notice;
     }
+    let cost = shown(Unit::Micros, report.estimated_cost_micros as f64, lang);
+    notice + &tf!(lang, " · {cost} of the cost is estimated by Alondra", " · {cost} del coste los ha estimado Alondra")
 }
 

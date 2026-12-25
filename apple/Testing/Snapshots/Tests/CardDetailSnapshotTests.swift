@@ -1,3 +1,4 @@
+// implements: delivery-card
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -291,6 +292,19 @@ final class CardDetailSnapshotTests: XCTestCase {
     func test_deliveryWithItsApprovedPlan_es() throws {
         let store = ScreenStores.cardDetail(try Fixtures.spanish(try Fixtures.unblocked(try Fixtures.document("card-delivery-checklist-es"))))
         assertDetail(store, language: .spanish)
+    }
+
+    // MARK: The cards of a stack of pull requests
+
+    func test_stackCard1_es() throws { try assertStackCard("card-stack-1-es") }
+    func test_stackCard2_es() throws { try assertStackCard("card-stack-2-es") }
+    func test_stackCard3_es() throws { try assertStackCard("card-stack-3-es") }
+
+    private func assertStackCard(_ name: String, testName: String = #function, line: UInt = #line) throws {
+        let store = ScreenStores.cardDetail(try Fixtures.document(name))
+        assertScreen([.light], language: .spanish, inWindow: true, testName: testName, line: line) {
+            ScreenFrame(height: 852) { CardDetailView(store: store) }
+        }
     }
 
     // MARK: A final delivery with its specs

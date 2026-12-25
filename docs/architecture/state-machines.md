@@ -1223,7 +1223,10 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   than approved, where every approved text file is compared by lines (`crates/domain-model/src/specs.rs::drift_by_lines`):
   Alondra merges what the file held on the base branch before the proposal, what the user approved
   and what the base branch holds now, and the delivered file must be that result; a mockup is
-  compared by its bytes; `spec_settings_unreadable` when the settings cannot be read
+  compared by its bytes; an approved file held exactly as its base has it is refused, as missing, only while
+  `crates/engine-ports/src/spec_reading.rs::ApprovedFiles::owed` says so (the change still applies, no
+  pull request of the task carries it, and the task did not end them all with one merged); a worktree at a
+  pull request the delivery leaves out is not read; `spec_settings_unreadable` when the settings cannot be read
   (`crates/daemon-server/src/spec_checks.rs::delivery_refusal` reads each worktree and
   `crates/domain-model/src/delivery_validation.rs::specs_delivery_refusal` decides). This check runs
   before the domain's guard, so while a decision about the specs waits (`Task::spec_change_open`)
@@ -1237,13 +1240,13 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
 
 ```toml state-machine
 id = "M-LIFE-17"
-code = ["crates/domain-model/src/validation.rs::TaskValidation", "crates/domain-rules/src/rules/validation_rules.rs::ready_for_validation", "crates/domain-rules/src/rules/validation_rules.rs::end_validation", "crates/domain-rules/src/rules/validation_rules.rs::settle_validation_card", "crates/domain-model/src/delivery_validation.rs::delivery_check", "crates/domain-model/src/delivery_validation.rs::hold_unvalidated_delivery"]
+code = ["crates/domain-model/src/validation.rs::TaskValidation", "crates/domain-rules/src/rules/validation_rules.rs::ready_for_validation", "crates/domain-rules/src/rules/validation_rules.rs::end_validation", "crates/domain-rules/src/rules/validation_rules.rs::end_round_of_closed_pr", "crates/domain-rules/src/rules/validation_rules.rs::settle_validation_card", "crates/domain-model/src/delivery_validation.rs::delivery_check", "crates/domain-model/src/delivery_validation.rs::hold_unvalidated_delivery"]
 truth = ["sqlite:task_validations"]
 states = "crates/domain-model/src/validation.rs::RoundState"
 variants = ["Requested", "Validating", "Interrupted", "Failed", "Delivered", "Blocked"]
 terminals = ["Failed", "Delivered", "Blocked"]
 initial = ["Requested", "Validating"]
-transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrupted -> Validating", "Validating -> Failed", "Validating -> Delivered", "Delivered -> Validating", "Validating -> Blocked"]
+transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrupted -> Validating", "Validating -> Failed", "Validating -> Delivered", "Delivered -> Validating", "Validating -> Blocked", "Requested -> Blocked", "Interrupted -> Blocked"]
 ```
 
 - **Kind**: explicit, product. In a project with specs, the implementer of a task in stages never
@@ -1282,6 +1285,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | `Validating` | `RecordValidation` [the validator's worktree is on a commit that brought in files from the base and differs from `implemented` only by those and the ledgers, as the delivery compares them (`validation_checks::followed`)] | `head` becomes that commit, `implemented` unchanged; the fingerprint is read there and the item of the record takes it; `items` are not listed again, since that commit's ledger may already hold them; then the record applies. A commit with any change of the validator's own is never followed |
 | `Validating` | `RecordValidation` [otherwise] | `items` become what asking for validation lists on `head` as Alondra read it, keeping the state of an item at the same fingerprint; what the engine no longer lists leaves the list (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |
+| `Requested`, `Validating`, `Interrupted` | `ObservePrState` Closed, not merged [the pull request is at `head` or `implemented`, or was the last open one of the task's repository] | `Blocked` with findings that name it, without counting; a `Running` item is `Incomplete`. In a task in stages, a validator on it or coming for it is replaced by an `Implementer` (`ValidationBlocked`) |
 | `Delivered` | the delivery is withdrawn because its pull request moved (`validated_head_moved`) [a staged task in the validator's role, no handover] | `Validating` on the new head with no `generation`, `implemented` unchanged; handover to a new `Validator` (`HeadMoved`), which the validator that delivered owes too: the new one validates again what changed, or ends the round when the commit changed anything but the ledger. A round `Validating` with no `generation` is no validator's to record or end (`open_validation_round`) until the new validator is admitted (`validation_admitted`) |
 | no open round | Alondra delivers the task's open pull request for its node [the guard finds what the engine lists as not valid on the pull request's commit] | a new round `Requested` on that commit with those items; handover to `Validator` (`ReadyForValidation`); nothing reaches the user |
 | `Delivered` | the user asks for changes, the PR has conflicts, or its merge fails | handover to a new `Implementer` (`WorkReturned`, M-LIFE-15); without stages the task is `returned` |
@@ -1302,7 +1306,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   reported for the pull request and the repository's default branch. Git reads them with replacement
   objects, grafts and the cached commit graph ignored. Facts only, recorded by the system command `RecordCommitReading`
   (full commit shas, bounded; the latest reading of a commit wins, at most 16 kept). The daemon reads
-  the commit of every open pull request of the task and its worktree's HEAD before each final
+  the commit of every open pull request the delivery carries and its worktree's HEAD before each final
   `PresentResult` (`crates/daemon-server/src/validation_checks.rs::read_delivery`, within the delivery
   review's git limit; when the limit passes the read keeps running and keeps the files it read in memory, so the refusal `worktree_check_timed_out` says to send the same call again, which finds most of it read); the GitHub loop reads the commits of a held
   delivery (`crates/engine-github/src/domain_github.rs::read_held`). A commit of a project whose specs Probata reads is
@@ -1311,7 +1315,8 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   recorded or shared since is seen; each call that reading makes to the remote is bounded
   (`crates/system/src/probata_reading.rs::LEDGER_FETCH_LIMIT`), and a ledger origin did not give keeps the delivery
   held for the next round, as an unread commit does. Every open pull request of the task is
-  read; a pull request of another repository is read in the task's worktree of that repository
+  read, except those stacked above the ones a final `PresentResult` names by their commit
+  (`crates/domain-model/src/checks.rs::left_out_prs`); a pull request of another repository is read in the task's worktree of that repository
   (`crates/engine-ports/src/spec_reading.rs::root_of`) and its reading names that repository. A node's
   delivery is refused when the task has no such worktree (`pr_repository_unreadable`) or Alondra cannot
   read a commit (`worktree_unreadable`). A node names a worktree of another repository it made itself
@@ -1336,13 +1341,14 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   `validation_unread` (a commit without a reading, also for a task that is not gated once its readings or a round show it works in a project with specs: Alondra reads the commit before it delivers it);
   `validation_unread` also for a pull request's reading without `tip` or read for a base branch
   other than the pull request's current one; `pr_base_unexpected` (a pull request of a task in
-  stages targets neither the default branch nor the branch of the task it is stacked on, also
+  stages targets neither the default branch, nor the branch of the task it is stacked on, nor that of
+  another open or merged pull request of its own in the same repository, also
   refused by `RegisterPr` once the default branch is known); a pull request whose base changes
   withdraws the delivery and invalidates its merge authorization like a new head, and
   `ClaimMergeAuthorization` asks the same guard again before a merge; `commit_on_base` (a pull
   request's commit is its own base: already on the base branch); `specs_differ` (a delivered
   commit holds spec files otherwise than its base or the user approved them, turning specs off
-  included); `files_without_spec` (a delivered commit changes files no boundary names and no `ignore`
+  included, each named with its pull request, or no pull request of the task carries an approved one); `files_without_spec` (a delivered commit changes files no boundary names and no `ignore`
   pattern matches, in every task of a project with specs); `validation_required` also for a task
   that is not gated (no stages, no approved specs) when the reading of its pull request's commit,
   made as a project with specs, lists anything the engine finds not validated: it is what the
@@ -1691,7 +1697,7 @@ truth = ["sqlite:merge_authorizations", "sqlite:stack_readiness", "sqlite:delive
 
 | From | Event [guard] | To / effect |
 |---|---|---|
-| no delivery | `PresentResult{is_final}` [node assigned; all open PRs included; no separate questions; checklist covered] | current; `hand_back` of the previous one; `invalidate` |
+| no delivery | `PresentResult{is_final}` [node assigned; all open PRs included, except those stacked above the ones named by their commit; no separate questions; checklist covered] | current; `hand_back` of the previous one; `invalidate` |
 | current | `AcceptDelivery` [user; same targets; no plan; not blocked; every PR authorizable; no pending message] | accepted + authorizations `accept-<rev>-<pr>` |
 | current (with plan) | `DecideProposedPlan{Implement}` [same; not accepted; request `implement-<id>` does not exist] | accepted + `Request implement-<id>` + `request_plans` + `NotifyOrchestrator` |
 | current/accepted | `SubmitFeedback` [user; current targets; not (closing ∧ PR merged)] | `invalidate` (or keeps the user's merges if Reply/Question) + feedback + `NotifyAgent` |
@@ -2726,6 +2732,12 @@ and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), wit
 
 ```toml timers
 [[timer]]
+name = "ANTIGRAVITY_UNKNOWN_RESET_RETRY"
+where = "crates/daemon-engine/src/provider_access.rs"
+decides = "state"
+machine = "M-ENGINE-28"
+triggers = "a task a Gemini Enterprise account of Antigravity held for usage with no reset time (a turn without usage whose session log names no used-up quota) tries again this long after the refusal (M-ENGINE-28)"
+[[timer]]
 name = "BRANCH_REMOTE_LIMIT"
 where = "crates/system/src/launch_worktree.rs"
 decides = "state"
@@ -3069,6 +3081,12 @@ name = "AT_DESK_FOR_MS"
 where = "crates/daemon-server/src/domain_delivery.rs"
 decides = "pace"
 [[timer]]
+name = "PUSH_LIFETIME"
+where = "crates/daemon-server/src/domain_delivery.rs"
+decides = "state"
+machine = "M-STORE-1"
+triggers = "a push the relay keeps answering `apns_retry_later` to is discarded when its next retry would fall past this lifetime (M-STORE-1)"
+[[timer]]
 name = "RETRY_BACKOFF"
 where = "crates/daemon-server/src/domain_delivery.rs"
 decides = "pace"
@@ -3347,6 +3365,14 @@ name = "ANSWER"
 where = "crates/engine-mcp/src/mcp_waits.rs"
 decides = "pace"
 [[timer]]
+name = "ANSWER_UNDER_TEST"
+where = "crates/engine-mcp/src/mcp_waits.rs"
+decides = "pace"
+[[timer]]
+name = "APPS_GIVE_UP"
+where = "crates/engine-mcp/src/mcp_waits.rs"
+decides = "pace"
+[[timer]]
 name = "LISTENER"
 where = "crates/engine-mcp/src/mcp_waits.rs"
 decides = "pace"
@@ -3354,6 +3380,12 @@ decides = "pace"
 name = "SIGN_IN_CACHE"
 where = "crates/engine-mcp/src/mcp_waits.rs"
 decides = "pace"
+[[timer]]
+name = "OPENING"
+where = "crates/engine-ports/src/mcp.rs"
+decides = "state"
+machine = "M-ENGINE-4"
+triggers = "a sign-in Claude was asked to open and has not answered stops counting as being opened: the node's host may be released and the next Connect asks Claude again"
 [[timer]]
 name = "SWEEP_PAUSE"
 where = "crates/engine-orchestrator/src/domain_orchestrator.rs"
@@ -3416,6 +3448,16 @@ decides = "pace"
 name = "TICK"
 where = "crates/engine-sdk/src/auto_launch.rs"
 decides = "pace"
+[[timer]]
+name = "LISTENER_LOOK"
+where = "crates/engine-sdk/src/idle_release.rs"
+decides = "pace"
+[[timer]]
+name = "SIGN_IN_HOLD"
+where = "crates/engine-sdk/src/idle_release.rs"
+decides = "state"
+machine = "M-ENGINE-4"
+triggers = "the host of a resting node kept open for a sign-in listener may be released"
 [[timer]]
 name = "LOOK_SPACING"
 where = "crates/engine-sdk/src/idle_release.rs"
@@ -3583,6 +3625,18 @@ where = "crates/daemon-support/src/silent_work.rs"
 decides = "state"
 machine = "M-ENGINE-31"
 triggers = "after thirty minutes without output and with less than two CPU seconds, sends one job warning"
+[[timer]]
+name = "EVERY"
+where = "crates/daemon-server/src/model_data.rs"
+decides = "pace"
+[[timer]]
+name = "FETCH_TIMEOUT"
+where = "crates/daemon-server/src/model_data.rs"
+decides = "pace"
+[[timer]]
+name = "PRICES_EVERY_MS"
+where = "crates/daemon-server/src/model_data.rs"
+decides = "pace"
 ```
 
 ### M-ENGINE-11 · Machine incident (explicit: `Option<Incident>` + `step_with_disk_measurement`)
@@ -5084,6 +5138,9 @@ truth = ["sqlite:domain_outbox", "sqlite:delivery_attempts", "sqlite:domain_mess
 | uncertain | `resolve_uncertain[_authenticated]` [same version] | retryable / discarded | v+1, `explicit_user_reconciliation`; the authenticated variant stores `local_command_results` |
 | dispatching/uncertain (batch) | `settle_orchestrator_batch` | handed/discarded/retryable | all attempts of the batch |
 
+- **Push the relay could not hand to Apple** (`apns_retry_later`, nothing accepted by any device): `retryable`,
+  retried after 30 s, 2 min and 5 min; past `PUSH_LIFETIME` → `discarded` (`apns_retry_exhausted`). A partial or
+  unknown answer stays `uncertain`, so it is never sent twice.
 - **Rejected**: `finish_message` with a different version/state returns `Ok(false)`; the user worker turns that into
   an error (`crates/daemon-server/src/domain_delivery.rs::deliver_from_runtime`, `ensure!`) that takes down the worker and the daemon
   (`crates/alondrad/src/lib.rs::supervise_workers`). `resolve_uncertain_authenticated` returns a typed `delivery_uncertain`.
@@ -5321,6 +5378,8 @@ Inventory (helpers: `crates/foundation/src/save.rs::atomic` `save::atomic` does 
 | `domain-capabilities.json` (`crates/engine-kernel/src/domain_runtime/capabilities.rs::persist`) | atomic with folder fsync | Derived; pruned against SQLite on load | Yes; unreadable → **does not start** |
 | `options.toml` + `options.pending` (`engine-kernel-api/src/settings_projection.rs`) | two phases with a receipt in SQLite | Yes | Yes, `provider_settings::recover_store` |
 | `options.toml` via `set_node_limit` (`crates/engine-admission/src/admission.rs::set_node_limit`) | tmp+rename without fsync, without looking at `options.pending` | No | — |
+| `model-catalog.toml`, `model-prices.json`, `model-data.json` (`crates/daemon-server/src/model_data.rs::save`), `model-reads.json` (`crates/daemon-engine/src/model_reads.rs::record`) | tmp+rename without fsync | No | unreadable → the catalog and prices inside Alondra, and the accounts read their models again |
+| `models.toml` (the user writes it by hand; `crates/daemon-server/src/model_data.rs::ModelData::set_automatic` changes only its `update_automatically` line) | tmp+rename without fsync | No | unreadable → the other prices are used and the switch is still obeyed if its line is recognised (`crates/core/src/model_prices.rs::UserModels::parse`) |
 | `database-migration.json`, `service-recovery.json` | atomic with folder fsync | — | Yes |
 | `config.toml` | tmp+rename without fsync | No | unreadable → does not start |
 | `startup-failures.json`, `auto-update.json` (in-place write), several device files | without fsync | No | by default |
@@ -5416,6 +5475,28 @@ writer = "crates/engine-admission/src/machine_watch.rs"
 readers = ["crates/cli-report/src/report/collect.rs"]
 machine = "M-ENGINE-11"
 [[file]]
+name = "model-catalog.toml"
+writer = "crates/daemon-server/src/model_data.rs"
+readers = ["crates/core/src/model_catalog.rs"]
+machine = "M-STORE-12"
+[[file]]
+name = "model-data.json"
+writer = "crates/daemon-server/src/model_data.rs"
+machine = "M-STORE-12"
+[[file]]
+name = "model-prices.json"
+writer = "crates/daemon-server/src/model_data.rs"
+machine = "M-STORE-12"
+[[file]]
+name = "model-reads.json"
+writer = "crates/daemon-engine/src/model_reads.rs"
+machine = "M-STORE-12"
+[[file]]
+name = "models.toml"
+writer = "crates/daemon-server/src/model_data.rs"
+readers = ["crates/core/src/model_prices.rs"]
+machine = "M-STORE-12"
+[[file]]
 name = "native-account.json"
 writer = "crates/daemon-engine-model/src/account_identity.rs"
 readers = ["crates/engine-sdk/src/host_folders.rs"]
@@ -5455,6 +5536,11 @@ name = "revoked-devices.json"
 writer = "crates/daemon-server/src/revoked_devices.rs"
 machine = "M-SERVER-D2"
 [[file]]
+name = "sending.json"
+writer = "crates/cli-report/src/report/send.rs"
+readers = ["crates/cli-report/src/report/bundle.rs", "crates/engine-ports/src/reports.rs"]
+machine = "M-CLIENTS-R14"
+[[file]]
 name = "service-keys/public.json"
 writer = "crates/cli/src/service_setup.rs"
 readers = ["crates/core/src/home_lock.rs"]
@@ -5469,11 +5555,6 @@ name = "service-recovery.json"
 writer = "crates/cli/src/service_setup/recovery.rs"
 readers = ["crates/core/src/home_lock.rs"]
 machine = "M-SERVER-D1"
-[[file]]
-name = "sending.json"
-writer = "crates/cli-report/src/report/send.rs"
-readers = ["crates/cli-report/src/report/bundle.rs", "crates/engine-ports/src/reports.rs"]
-machine = "M-CLIENTS-R14"
 [[file]]
 name = "service.toml"
 writer = "crates/cli/src/service_setup.rs"
@@ -5817,7 +5898,7 @@ terminals = ["Merged"]
 | (none) | `RegisterPr` (assigned agent) [task is not a reviewer, canonical id, non-empty methods] | Open; `created` |
 | (none) | `RecordOpenedPr` (system) [PR is in `opened_prs`] | whatever state GitHub reports |
 | Open | `ObservePrState`, different head | Open with the new head; `invalidate(task)`: acceptances and authorizations become invalid |
-| Open | `ObservePrState` Closed | Closed; if no open PR is left and a `Close` was pending, `open_pr=None`; if the delivery was "discarded", `cancel`; otherwise a notice to the node |
+| Open | `ObservePrState` Closed | Closed; if no open PR is left and a `Close` was pending, `open_pr=None`; if the delivery was "discarded", `cancel`; otherwise a notice to the node that counts the PRs of the task still open, and the open round of validation on its commit (or the one left when it was the last open PR of the task's repository) ends as `Blocked`, a validator on it handing over to an implementer (`end_round_of_closed_pr`) |
 | Open/Closed | `ObservePrState` Merged [exact `merged_head`] | Merged; Claimed/Uncertain authorizations at the same head become Confirmed; notice to the node |
 | Closed | `ObservePrState` Open | Open (a closed PR can be reopened) |
 | (none) or Open, branch not yet read | `RegisterPr` with a `branch` | the record keeps that non-empty branch as a hint (`PullRequest.branch`, column `pull_requests.branch`, never empty; an empty one is dropped on every path); registering again without one keeps it, and registering again with the same head, base and methods records nothing |
@@ -5885,28 +5966,42 @@ transitions = ["Unclaimed -> Claimed", "Claimed -> Confirmed", "Claimed -> Faile
 
 ```toml state-machine
 id = "M-GH-3"
-code = ["crates/engine-github/src/domain_merges.rs::Merger", "crates/engine-github/src/domain_merges.rs::due", "crates/engine-github/src/domain_merges.rs::run", "crates/engine-ports/src/github.rs::MergeState"]
+code = ["crates/engine-github/src/domain_merges.rs::Merger", "crates/engine-github/src/merge_queue.rs::Runs", "crates/engine-github/src/domain_merges.rs::due", "crates/engine-github/src/domain_merges.rs::run", "crates/engine-ports/src/github.rs::MergeState"]
 truth = ["memory", "sqlite:branch_update"]
 ```
 
-- **Kind**: implicit, in memory. **Defined in**: `domain_merges.rs`. `due(state)` (`due`) decides which PR is next. Per
+- **Kind**: implicit, in memory. **Defined in**: `domain_merges.rs` and `merge_queue.rs`. `due(state)` (`due`) lists the PRs
+  the user accepted, in the order of the revision of their merge authorization (`MergeAuthorization::at_revision`), and the
+  loop looks at one only when no PR accepted before it overlaps it: two PRs overlap when a component one changes is the
+  same as, or depends on, a component the other changes (`merge_queue::Touched`, read from the Probata project: the marks
+  of a changed file, the specs folder it is in and what the checks read, cached per PR and head). A PR with a file nothing
+  places, or whose changes cannot be read, overlaps every other. Per
   PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
   `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed`, `bypass_refused` and
   `replayed_at` (the head of each undecided PR that needs no more replay)
-  (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`).
-- **Source of truth**: the domain for "what is due"; GitHub for the real state; everything else is lost on restart.
+  (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`), and `runs` (`merge_queue::Runs`): at most one job
+  per PR, started when its update left tests without a result or results the remote lacks, whose result is looked at on a later round. All jobs of the daemon share one lock (a `Mutex` of the
+  `Merger`), so only one job runs at a time. Forgetting a PR (merged, closed, replaced head) abandons its job: a job
+  still waiting for the lock never starts, and one whose tests already started runs to its end, as its program cannot be
+  called back, and its result is dropped.
+- **Source of truth**: the domain for "what is due" and for the order of acceptance (it survives a restart); GitHub for the real state; everything else is lost on restart.
 - **Events and steps**: every domain commit wakes the loop (`domain.subscribe()`), or the pause (`poll`=60 s, or the
   nearest retry). Steps of `step` (`crates/engine-github/src/domain_merges.rs::step`): read state; Merged: record; Closed or Open with another
   head: `Settled` **without recording anything**; conflict or failed checks: `hand_back` (system `Conflicts` feedback);
   checks that ask for action: card; pending/required checks: wait, or skip them if the user authorized and GitHub allows
-  skipping; authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
-  `merge_bypassing`; `confirm` (Merged: record; otherwise `queued`).
+  skipping; bring the accepted PR up to date with its base, always (M-GH-14), and then either run the tests the ledger
+  lacks at that head (the job above, `Wait` while it runs; a test that failed, ran out of time or could not be run goes back
+  to the node; the results stay in `refs/probata/ledger`, so nothing is committed or pushed), share again the results the
+  remote lacks (6 tries, then back to the node) or hand the expired judgments back;
+  authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
+  `merge_bypassing`, naming the head Alondra checked so GitHub refuses a head pushed after it; `confirm` (Merged: record; otherwise `queued`).
 - **Before the due PRs** (`replay_undecided`): a delivered PR the user has not decided on, with something merged below
-  it, is replayed onto the default branch (M-GH-14) and then retargeted to it. Expired checks or approvals go back to
-  the node; a conflict, a declined replay or nothing to replay is noted in `replayed_at` and at most the base moves.
-- **Stacked PRs** (`replayed`): a due PR whose lower one merged is replayed before it is retargeted. A conflict moves
-  the base first and hands the PR back with the files and, when known, the `git rebase --onto` that keeps only its own
-  commits.
+  it, is replayed onto the default branch (M-GH-14) and then retargeted to it. This is the only update an undecided PR gets:
+  one merely behind its base, or conflicting only in derived files, stays as the node pushed it. Expired ledger entries go
+  back to the node; a conflict, a declined replay or nothing to replay is noted in `replayed_at` and at most the base moves.
+- **Stacked PRs** (`replayed`): a due PR whose lower one merged is replayed before it is retargeted. Every entry the replay
+  expired, suites too, goes back to the node. A conflict moves the base first and hands the PR back with the files and,
+  when known, the `git rebase --onto` that keeps only its own commits.
 - **Rejected**: a command the domain rejects is logged and the step stays in `Wait` (`recorded`, `ask_action`).
 - **Since G7**: Closed or Open at another head is recorded before `Settled` (F-GH-9); a required review
   (`Status.review_required`) waits with one card (`review`, F-GH-7), unless GitHub lets the administrator merge past
@@ -5914,8 +6009,9 @@ truth = ["memory", "sqlite:branch_update"]
   waits and never counts toward a card or a hand-back (F-GH-8).
 - **Concurrency**: one loop only (the `Merger` in `crates/daemon-server/src/views/actions.rs::a_second_merge_while_the_checks_wait_makes_the_merger_look_at_the_pr_at_once` is test-only). `still_due` is evaluated with no
   `await` between it and `gh pr merge`; a cancellation that arrives during the `gh` call cannot be avoided.
-- **Persistence and restart**: `queued` is lost. A PR already in GitHub's merge queue goes through checks and
-  `gh pr merge` again (which GitHub resolves). The retry counters are lost (6 attempts again).
+- **Persistence and restart**: `queued`, `runs` and the cached components are lost. A PR already in GitHub's merge queue goes through checks and
+  `gh pr merge` again (which GitHub resolves). The retry counters are lost (6 attempts again). Tests that were running run
+  again at the head the PR is at; the order of acceptance is read again from the domain.
 
 ### M-GH-4 · Open PR of a closed task (`OpenPrPending`, table `task_open_prs`)
 
@@ -6311,10 +6407,16 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   again, while `Planned`, changes nothing, as the push may be in flight; any other
   head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
   new head left expired is known. `DropBranchRefresh` ends a `Planned` one whose push failed.
-- **Flow** (`bring_up_to_date`, `restack_onto`): for a pull request that is not stacked and targets the default branch, or one
-  whose lower pull request merged, replayed onto it; plan, record, push with a lease, read GitHub, settle. One caller at a
-  time per pull request: the merge loop and the details loop claim it, and the other one waits for its next round. Nothing expired lets the merge go on; something expired goes back to the node with
-  that list; a conflict that is not derived is handed back as before.
+- **Flow** (`bring_up_to_date`, `restack_onto`): for an accepted pull request (a presented one is left as the node pushed it)
+  that is not stacked and targets the default branch, or one whose lower pull request merged, replayed onto it; plan
+  (`Planned::UpToDate` when the branch already holds the base), record, push with a lease, read GitHub, settle with
+  `Outcome::Settled { updated, owed }`. One caller at a time per pull request (`branch_update_claims`): another one waits for
+  its next round. Nothing expired lets the merge go on at that head; after bringing an accepted pull request up to date an
+  expired test is run by Alondra (M-GH-3) and an expired judgment goes back to the node alone, while after a replay of a
+  stack every expired entry goes back to the node; a ledger Alondra updated and cannot read (`Unreadable`) goes back to the
+  node; a conflict that is not derived is handed back as before. When the update is declined (`Declined`: stacked on an open
+  pull request, other base, dirty or moved worktree, planning or push failure) nothing changed and the merge loop goes on with
+  the pull request as the node pushed it.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
   (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. Nothing decides by time.
   A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the

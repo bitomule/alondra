@@ -238,6 +238,10 @@ impl alondra_engine_ports::Runtime for DomainRuntime {
         DomainRuntime::metrics_inputs(self, now)
     }
 
+    fn fix_estimates(&self) -> Result<usize> {
+        DomainRuntime::fix_estimates(self)
+    }
+
     fn execute_bearer_answered(
         &self,
         bearer: &str,
@@ -410,11 +414,13 @@ impl DomainRuntime {
     }
     /// Ends every wait the store keeps whose waits are over, such as one whose dependency a newer
     /// release counts as landed: the task goes on, saved, and its node is told or it starts. A task
-    /// whose work is merged ends too.
+    /// whose work is merged ends too, and one left in review on a merged delivery nobody sees goes
+    /// back to work.
     fn review_waits(&self) -> Result<()> {
         let state = self.state()?;
         let ended = state.ended_waits();
-        let merged = state.merged_work_candidates();
+        let mut merged = state.merged_work_candidates();
+        merged.extend(state.unseen_merged_reviews());
         if ended.is_empty() && merged.is_empty() {
             return Ok(());
         }
@@ -507,6 +513,7 @@ impl DomainRuntime {
             }
         }
         self.record_ended_tasks()?;
+        self.fix_estimates()?;
         loop {
             let pass = self.store.lock_or_exit("the domain store").summarize_ended_journals(now, SUMMARY_PASS)?;
             retained.summarized.0 += pass.0;
@@ -960,9 +967,14 @@ impl DomainRuntime {
         const PASS: usize = 256;
         while self.store.lock_or_exit("the domain store").fold_ended_tasks(PASS)? == PASS {}
         self.record_ended_tasks()?;
+        self.fix_estimates()?;
         self.store.lock_or_exit("the domain store").metrics_inputs(now)
     }
 
+    /// Prices what ended tasks spent and was not priced yet, with the prices of now.
+    pub fn fix_estimates(&self) -> Result<usize> {
+        self.store.lock_or_exit("the domain store").fix_estimates()
+    }
 
     pub fn execute_with(
         &self,

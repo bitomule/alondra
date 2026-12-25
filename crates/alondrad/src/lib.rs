@@ -347,7 +347,20 @@ async fn run_domain(config: &Config, domain: domain_runtime::DomainRuntime, seam
 /// Only a recovered domain may activate the workers that claim deliveries, launch or resume nodes.
 struct PreparedWorkers(Arc<domain_runtime::DomainRuntime>);
 
-async fn prepare_workers(
+/// The backend is announced by the call itself, before the caller serves its first message; the rest
+/// waits to be polled.
+fn prepare_workers(
+    config: &Config,
+    domain: Arc<domain_runtime::DomainRuntime>,
+    backend: Option<sdk_owner::backend::SdkBackend>,
+) -> impl Future<Output = PreparedWorkers> {
+    if backend.is_some() {
+        sdk_owner::backend::announce(&*domain);
+    }
+    take_over_workers(config, domain, backend)
+}
+
+async fn take_over_workers(
     config: &Config,
     domain: Arc<domain_runtime::DomainRuntime>,
     backend: Option<sdk_owner::backend::SdkBackend>,

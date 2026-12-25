@@ -173,7 +173,7 @@ fn a_delivery_of_several_prs_is_one_card_per_pr_each_with_only_its_merge() {
         let merges = card_actions(&s, pr);
         assert_eq!(merges.len(), 1, "{pr}: {merges:?}");
         assert!(merges[0].0.starts_with(&format!("merge:{pr}@")) && merges[0].0.contains(&format!("~{head}-final")), "{merges:?}");
-        assert_eq!(merges[0].1, "Squash and merge");
+        assert_eq!(merges[0].1, "Squash y merge");
         let view = view_json(&s, &format!("card:{pr}"));
         assert!(view["title"].as_str().unwrap().ends_with(name), "each card names its PR: {}", view["title"]);
         assert!(find_section(&view, "diff").is_none(), "a delivery shows no diff");
@@ -324,7 +324,7 @@ fn the_second_pr_of_the_mobile_menu_fix_reaches_the_user_with_its_merge() {
     must(&mut s, node(), result("final-2", vec![pr(CLOUD, "")], true));
     let actions = card_actions(&s, "final-2");
     assert_eq!(actions.len(), 1, "one merge for the one open PR: {actions:?}");
-    assert_eq!(actions[0].1, "Squash and merge");
+    assert_eq!(actions[0].1, "Squash y merge");
 
     must(&mut s, user(), Command::AuthorizeMerge {
         authorization_id: "merge".into(), presentation_id: "final-2".into(), pr_id: CLOUD.into(), expected_head: CLOUD_HEAD.into(), method: MergeMethod::Squash, despite_pending_message: false,
@@ -339,7 +339,7 @@ fn accepting_merges_every_pr_and_a_task_with_one_pr_keeps_its_card() {
     register(&mut s, "bitomule/alondra", 17, FIRST_HEAD);
     must(&mut s, node(), result("final", vec![pr(PUBLIC, "")], true));
     let actions = card_actions(&s, "final");
-    assert_eq!(actions.iter().map(|(_, label)| label.as_str()).collect::<Vec<_>>(), ["Squash and merge"]);
+    assert_eq!(actions.iter().map(|(_, label)| label.as_str()).collect::<Vec<_>>(), ["Squash y merge"]);
     assert!(actions[0].0.starts_with("merge:final@"), "{actions:?}");
 
     let mut s = at_work();
@@ -381,7 +381,10 @@ fn a_pr_merged_by_hand_on_github_counts_as_merged_wherever_the_task_is() {
     read(&mut after_delivery);
     assert!(!after_delivery.finished(&after_delivery.tasks[&TASK.into()]), "the PR is still open");
     merged(&mut after_delivery, CLOUD, CLOUD_HEAD);
-    assert!(after_delivery.finished(&after_delivery.tasks[&TASK.into()]), "merged by hand, it never needed a delivery");
+    assert!(!after_delivery.finished(&after_delivery.tasks[&TASK.into()]), "its node is in the turn that registered it");
+    must(&mut after_delivery, node(), result("result-2", text(), true));
+    assert!(after_delivery.delivery_shown(&after_delivery.interactions[&InteractionId::from("result-2")]),
+        "the task waits on a delivery the user sees, never in review unseen");
 }
 
 #[test]

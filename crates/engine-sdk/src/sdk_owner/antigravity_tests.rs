@@ -31,7 +31,7 @@ fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
     let started = &recorded(&record, "starts.jsonl")[0];
     assert_eq!(started["values"]["AGY_CLI_DISABLE_AUTO_UPDATE"], "1");
     assert!(started["values"].get("GEMINI_HOME").is_none(), "the default account is agy's own");
-    assert_eq!(started["argv"], serde_json::json!(["acp"]));
+    assert_eq!(started["argv"], serde_json::json!(["acp", "--sandbox"]));
     let public: Vec<String> = slice.observer().prepare("SELECT content FROM task_context_items WHERE task_id=?1 AND source='assistant'").unwrap()
         .query_map([TASK], |row| row.get(0)).unwrap().map(Result::unwrap).collect();
     assert!(public.iter().any(|text| text.contains("Hello from Antigravity")), "what agy answered is the node's answer: {public:?}");
@@ -305,7 +305,7 @@ fn an_api_key_reaches_only_its_accounts_agy_and_no_file_alondra_writes() {
     assert_eq!(started["geminiKeySha256"], key_digest(KEY), "agy gets the key of its account's file in its environment");
     assert!(started["googleKeySha256"].is_null(), "and no Agent Platform key");
     assert_eq!(started["values"]["GEMINI_HOME"], folder.display().to_string());
-    assert_eq!(started["argv"], serde_json::json!(["acp", "--gemini-dir", folder.display().to_string()]));
+    assert_eq!(started["argv"], serde_json::json!(["acp", "--gemini-dir", folder.display().to_string(), "--sandbox"]));
     driver.stop().unwrap();
     let key_file = folder.join(alondra_core::antigravity_account::KEY_FILE);
     let mut holders = Vec::new();

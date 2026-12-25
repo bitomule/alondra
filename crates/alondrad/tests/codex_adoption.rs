@@ -1,9 +1,11 @@
+// implements: task-flow/host-state
 //! A real alondrad, killed and started again, adopts the live Codex host of a task with what it
 //! held: a pending permission or a child process of its own. It starts the daemon three times
 //! under Seatbelt, so its target is `manual` and the release's tests name it.
 use alondra_core::accounts::Provider;
 use alondra_domain::ActivityView;
 use alondra_domain_model::Scope;
+use alondra_process_group::Member;
 use alondra_store_sqlite::domain_database_migration::DATABASE;
 use engine_fixtures::owner::codex::{configured, launch, transcript};
 use engine_fixtures::owner::{DECISION_CARDS, HostRoot, ProcessHosts, Slice, TASK, advance, owner_generation, runfile};
@@ -11,8 +13,9 @@ use alondra_engine_sdk::sdk_owner::{Driver, backend};
 use rusqlite::Connection;
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command as ProcessCommand, Stdio};
+use std::process::{Child, Command as ProcessCommand, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -50,6 +53,8 @@ struct ActualDaemon {
     process: Child,
     lines: Receiver<String>,
     reader: Option<JoinHandle<()>>,
+    /// What it had running when it was killed: its check of the Codex account outlives it.
+    left: Vec<Member>,
 }
 impl ActualDaemon {
     fn start(slice: &Slice, profile: &Path, sentinels: &Path) -> Self {
@@ -66,7 +71,7 @@ impl ActualDaemon {
                 if send.send(line).is_err() { break; }
             }
         });
-        let mut daemon = Self { process, lines, reader: Some(reader) };
+        let mut daemon = Self { process, lines, reader: Some(reader), left: Vec::new() };
         let mut diagnostic = String::new();
         loop {
             let line = daemon.lines.recv_timeout(Duration::from_secs(45)).unwrap_or_else(|why| panic!("The actual daemon did not finish startup: {why}; {diagnostic}"));
@@ -78,17 +83,32 @@ impl ActualDaemon {
     }
 
     fn crash(&mut self) {
-        use std::os::unix::process::ExitStatusExt;
-        self.process.kill().unwrap();
-        assert_eq!(self.process.wait().unwrap().signal(), Some(libc::SIGKILL));
+        assert_eq!(self.kill_alone().unwrap().signal(), Some(libc::SIGKILL));
         if let Some(reader) = self.reader.take() { reader.join().unwrap(); }
+    }
+
+    /// Kills the daemon and none of its children, as a crash does, and keeps which they are. It is
+    /// stopped first, so it starts none between the reading and its end.
+    fn kill_alone(&mut self) -> std::io::Result<ExitStatus> {
+        let pid = i32::try_from(self.process.id()).unwrap();
+        let mut status = 0;
+        // SAFETY: the daemon is this process's child and not yet waited for; status is writable.
+        let stopped = unsafe { libc::kill(pid, libc::SIGSTOP) == 0 && libc::waitpid(pid, &mut status, libc::WUNTRACED) == pid };
+        if !stopped { return Err(std::io::Error::last_os_error()); }
+        if !libc::WIFSTOPPED(status) { return Ok(ExitStatus::from_raw(status)); }
+        let left = alondra_process_group::tree(pid);
+        self.process.kill()?;
+        let ended = self.process.wait()?;
+        self.left = left?;
+        Ok(ended)
     }
 }
 impl Drop for ActualDaemon {
     fn drop(&mut self) {
-        if self.process.try_wait().ok().flatten().is_none() { let _ = self.process.kill(); }
-        let _ = self.process.wait();
+        if matches!(self.process.try_wait(), Ok(None)) { let _ = self.kill_alone(); }
         if let Some(reader) = self.reader.take() { let _ = reader.join(); }
+        let ended = alondra_process_group::end_tree(&self.left, Duration::from_secs(5));
+        if !std::thread::panicking() { ended.expect("end what the killed daemon left running"); }
     }
 }
 
@@ -264,6 +284,9 @@ fn prove_actual_daemon_adoption(mode: &str) {
     drop(retained.driver.take());
     let sentinels = slice._home.join("sentinels");
     let mut generation = owner_generation(&slice.database);
+    // Dropped before the fixture: what a killed daemon leaves writes in the home it got, so it ends
+    // before that folder is removed.
+    let mut daemons = Vec::new();
     for cycle in 0..3 {
         let mut daemon = ActualDaemon::start(slice, &profile, &sentinels);
         let journal = slice.backend.state_root.join(&expected.instance).join("outbox");
@@ -278,7 +301,11 @@ fn prove_actual_daemon_adoption(mode: &str) {
         assert!(requests.iter().all(|message| message["method"] != "thread/resume"));
         assert!(!slice._home.join("forbidden-native-calls").exists(), "CodeX-only adoption cannot execute Claude, security or launchctl");
         daemon.crash();
+        daemons.push(daemon);
     }
+    let left: Vec<Member> = daemons.iter().flat_map(|daemon| daemon.left.clone()).collect();
+    drop(daemons);
+    assert!(left.iter().all(|member| !alondra_process_group::alive(member).unwrap()), "a process of a killed daemon still runs in the home about to be removed");
     eprintln!("ACTUAL_DAEMON_ADOPTION mode={mode} replacements=2 original_host_group={group} native_members={native:?} final_owner_generation={generation}");
 }
 

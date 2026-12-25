@@ -319,6 +319,9 @@ pub(super) fn stage(
                     }
                 ],
             )?;
+            if task.state.terminal() {
+                super::estimates::fix(conn, Some(&id.0), &super::estimates::current_price).context("estimate the cost of an ended task")?;
+            }
         }
         for (index, effect) in outcome.effects.iter().enumerate() {
             let (kind, agent, task, interaction, message) = match effect {

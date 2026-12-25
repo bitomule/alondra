@@ -1,28 +1,18 @@
+// implements: settings-screen/models-and-prices
 import AlondraContract
 import AlondraDesign
 import ComposableArchitecture
 import SwiftUI
 
-/// Settings' «MCP servers» row: the daemon's one-line summary of the screen it opens. A daemon that
-/// sends no summary leaves the title alone.
+/// Settings' «MCP servers» row.
 public struct McpServersRow: View {
     let store: StoreOf<ServerSettingsFeature>
 
     public init(store: StoreOf<ServerSettingsFeature>) { self.store = store }
 
     public var body: some View {
-        Section {
-            NavigationLink {
-                McpServersScreen(store: store)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("MCP servers").foregroundStyle(Palette.ink)
-                    if let summary = store.document?.summary {
-                        Text(verbatim: summary).font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .accessibilityIdentifier("settings.mcpServers")
+        SettingsScreenRow(store: store, title: Text("MCP servers"), identifier: "settings.mcpServers") {
+            McpServersScreen(store: store)
         }
     }
 }
@@ -34,10 +24,44 @@ public struct McpServersScreen: View {
     public init(store: StoreOf<ServerSettingsFeature>) { self.store = store }
 
     public var body: some View {
+        SettingsScreenForm(store: store, title: Text("MCP servers"))
+    }
+}
+
+/// A row of Settings that opens a screen the daemon draws, with the daemon's one-line summary of it.
+/// A daemon that sends no summary leaves the title alone.
+struct SettingsScreenRow<Destination: View>: View {
+    let store: StoreOf<ServerSettingsFeature>
+    let title: Text
+    let identifier: String
+    @ViewBuilder let destination: () -> Destination
+
+    var body: some View {
+        Section {
+            NavigationLink {
+                destination()
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    title.foregroundStyle(Palette.ink)
+                    if let summary = store.document?.summary {
+                        Text(verbatim: summary).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
+struct SettingsScreenForm: View {
+    let store: StoreOf<ServerSettingsFeature>
+    let title: Text
+
+    var body: some View {
         Form { ServerSettingsSection(store: store, showsTitle: false) }
             .serverSettingsPresentations(store)
             .formStyle(.grouped)
-            .navigationTitle(Text("MCP servers"))
+            .navigationTitle(title)
             #if os(iOS)
             .scrollContentBackground(.hidden)
             .background(DawnBackground())

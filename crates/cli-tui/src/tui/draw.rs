@@ -974,9 +974,9 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
     let Some(screen) = app.mcp_servers.as_mut() else { return };
     let title = if screen.order.is_some() { tr!("Settings › Account order", "Ajustes › Orden de cuentas").to_owned() }
         else if let Some(row) = &screen.account_detail { format!("{} › {}", tr!("Settings", "Ajustes"), row.title) }
-        else { match !screen.detail {
-        true => tr!("Settings", "Ajustes").to_owned(),
-        false => format!("{} › {}", tr!("Settings", "Ajustes"), screen.title().unwrap_or(tr!("MCP servers", "Servidores MCP"))),
+        else { match screen.detail {
+        None => tr!("Settings", "Ajustes").to_owned(),
+        Some(detail) => format!("{} › {}", tr!("Settings", "Ajustes"), screen.title().unwrap_or(detail.name())),
     }};
     let block = panel(Line::from(format!(" {title} ").bold()), true);
     let inner = block.inner(area);
@@ -1015,7 +1015,7 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
         }
     }
     if lines.is_empty() {
-        let message = match (&screen.view, &screen.failed) {
+        let message = match (screen.shown_view(), &screen.failed) {
             (Some(view), _) => view.empty.as_ref().map_or_else(String::new, |notice| notice.text.clone()),
             (None, Some(error)) => error.clone(),
             (None, None) => tr!("Loading…", "Cargando…").to_owned(),

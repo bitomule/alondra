@@ -184,6 +184,16 @@ final class TasksSnapshotTests: XCTestCase {
         assertScreen(language: .spanish) { TasksFrame(height: 1100) { TaskDetailView(store: task(document)) } }
     }
 
+    func test_taskDetail_anEstimatedCostSaysSo() throws {
+        let document = try SampleViews.document("task-estimated-cost-ios")
+        assertScreen(lightAndDark, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
+    }
+
+    func test_taskDetail_anEstimatedCostSaysSo_spanish() throws {
+        let document = try SampleViews.document("task-estimated-cost-ios-es")
+        assertScreen(lightAndDark, language: .spanish, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
+    }
+
     /// A cancel the Mac has not confirmed after thirty seconds: its button is back on the task and
     /// the toast says which action has not reached the Mac and why, while it keeps being sent.
     func test_taskDetail_anUnconfirmedCancelShowsItsButtonAgainAndTheToastSaysWhich() throws {

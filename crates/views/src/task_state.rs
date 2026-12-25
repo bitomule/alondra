@@ -295,7 +295,6 @@ fn tasks_phrase(task: &Task, context: &RenderContext<'_>) -> String {
     let lang = context.lang;
     let pr = |number| tf!(lang, "waits for PR #{number} to merge", "espera al merge de la PR #{number}");
     match context.attention(task) {
-        Attention::Wait(WaitReason::UpstreamPr { number }) => return pr(number),
         Attention::Wait(WaitReason::BlockedBy { task: blocker }) => {
             let title = context.domain.tasks.get(&blocker).map_or(blocker.0.as_str(), |blocker| blocker.title.as_str());
             return tf!(lang, "waits for «{title}»", "espera a «{title}»");
@@ -737,7 +736,6 @@ pub(super) fn commands_fact(task: &Task, context: &RenderContext<'_>) -> String 
 fn tasks_fact(task: &Task, context: &RenderContext<'_>) -> String {
     let lang = context.lang;
     match context.attention(task) {
-        Attention::Wait(WaitReason::UpstreamPr { number }) => return tf!(lang, "Waits for PR #{number} to merge", "Espera al merge de la PR #{number}"),
         Attention::Wait(WaitReason::BlockedBy { task: blocker }) => {
             let title = context.domain.tasks.get(&blocker).map_or(blocker.0.as_str(), |blocker| blocker.title.as_str());
             return tf!(lang, "Waits for “{title}”", "Espera a «{title}»");

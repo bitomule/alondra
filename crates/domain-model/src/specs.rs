@@ -385,7 +385,7 @@ impl ApprovedSpecs {
         self.allowed().into_iter().filter_map(|(path, approved)| {
             let before = self.before.get(&path);
             let held = content_of(head, &path, images);
-            let already = |held: &Option<SpecContent>| *held == approved || before.is_some_and(|before| changed_over(before, &approved, held).as_ref() == Some(held));
+            let already = |held: &Option<SpecContent>| holds_change(&approved, before, held);
             if already(&held) || (before != Some(&held) && merged.iter().any(|commit| already(&content_of(&**commit, &path, images)))) {
                 return None;
             }
@@ -799,18 +799,23 @@ const NAMED_LINE_WIDTH: usize = 80;
 const MAX_DIFF_CELLS: usize = 16_000_000;
 
 impl LineDrift {
-    /// What a refusal says about the file, naming its lines.
+    /// What a refusal says about the file, naming its lines and why.
     pub fn described(&self) -> String {
         let why = match self.reason {
             LineReason::NotAsApproved => "it is not the base branch's text with the approved change over it",
             LineReason::ChangedOnBase => "the base branch changed those lines since they were approved; a change of specs approves them again",
         };
+        format!("{} ({why})", self.named())
+    }
+
+    /// The file and its lines.
+    pub fn named(&self) -> String {
         let named: Vec<String> = self.lines.iter().take(NAMED_LINES).map(|line| {
             let shown: String = line.chars().take(NAMED_LINE_WIDTH).collect();
             format!("«{shown}{}»", if shown.len() < line.len() { "…" } else { "" })
         }).collect();
         let lines = if named.is_empty() { String::new() } else { format!(", lines {}{}", named.join(", "), if self.lines.len() > NAMED_LINES { " and more" } else { "" }) };
-        format!("{}{lines} ({why})", self.path)
+        format!("{}{lines}", self.path)
     }
 }
 
@@ -948,6 +953,40 @@ fn changed_over(before: &Option<SpecContent>, approved: &Option<SpecContent>, he
         Expected::File(text) => Some(text.map(SpecContent::Text)),
         Expected::Clash(_) => None,
     }
+}
+
+/// Whether `held` has the change from `before` to `approved`: it is the approved file, or the
+/// change over it leaves it as it is.
+fn holds_change(approved: &Option<SpecContent>, before: Option<&Option<SpecContent>>, held: &Option<SpecContent>) -> bool {
+    held == approved || before.is_some_and(|before| changed_over(before, approved, held).as_ref() == Some(held))
+}
+
+/// The text of `path` in `files`: `None` when it holds bytes that are not text.
+fn read_text(files: &dyn Files, path: &str) -> Option<Option<SpecContent>> {
+    match files.read(path) {
+        None => Some(None),
+        Some(bytes) => String::from_utf8(bytes).ok().map(|text| Some(SpecContent::Text(text))),
+    }
+}
+
+/// Whether `files` holds the change the user approved to `path`.
+pub fn carries_change(files: &dyn Files, path: &str, approved: &Option<SpecContent>, before: Option<&Option<SpecContent>>) -> bool {
+    fingerprint_of(files.read(path).as_deref()) == fingerprint(approved.as_ref())
+        || read_text(files, path).is_some_and(|held| holds_change(approved, before, &held))
+}
+
+/// Whether the change the user approved to `path` still applies over the file `base` holds. One
+/// whose earlier text was not kept is taken to.
+pub fn change_applies(base: &dyn Files, path: &str, approved: &Option<SpecContent>, before: Option<&Option<SpecContent>>) -> bool {
+    let Some(before) = before else { return true };
+    fingerprint_of(base.read(path).as_deref()) == fingerprint(before.as_ref())
+        || read_text(base, path).is_some_and(|held| changed_over(before, approved, &held).is_some())
+}
+
+/// The approved files of `drift` that `head` holds exactly as `base` does: it does not touch them,
+/// so it holds no change of its own to them.
+pub fn untouched(head: &dyn Files, base: &dyn Files, drift: &[SpecDrift]) -> BTreeSet<String> {
+    drift.iter().filter(|file| file.approved && head.read(&file.path) == base.read(&file.path)).map(|file| file.path.clone()).collect()
 }
 
 /// How the approved file `path` that `head` holds differs from the change the user approved to it

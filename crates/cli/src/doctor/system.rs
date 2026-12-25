@@ -137,6 +137,11 @@ pub trait System {
     fn codex_version(&self) -> Option<String> { None }
     /// What the service's `agy --version` prints; none when it has no `agy`.
     fn agy_version(&self) -> Option<String> { None }
+    /// The model catalog Alondra uses on this Mac: the downloaded one, or the one inside it.
+    fn model_catalog(&self) -> alondra_core::model_catalog::Catalog {
+        let saved = std::fs::read(self.home().join(alondra_core::model_catalog::SAVED_FILE)).ok();
+        alondra_core::model_catalog::newer_of(saved.as_deref(), alondra_core::model_catalog::shipped()).0
+    }
     fn native_accounts(&self) -> Option<Value> { None }
     fn claude(&self, args: &[&str], timeout: Duration) -> Option<(bool, String)>;
     fn update_claude(&self) -> alondra_host::claude_update::Outcome;

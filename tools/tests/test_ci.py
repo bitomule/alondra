@@ -8,6 +8,7 @@ import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
 BUILD = "bazelisk build --config=ci //crates/alondra:alondra-spec"
+PROSE_GUARD = "python3 tools/tests/test_prose_decisions.py"
 VALIDATE = ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate --base HEAD^1"
 
 
@@ -69,6 +70,9 @@ class WorkflowContract(unittest.TestCase):
         self.assertEqual(steps[-1]["run"], VALIDATE)
         self.assertIn("common --symlink_prefix=.bazel-links/bazel-", (ROOT / ".bazelrc").read_text().splitlines())
         self.assertGreater(len(steps) - 1, builds[0])
+
+    def test_the_prose_decision_guard_runs_because_no_suite_of_the_ledger_covers_the_whole_tree(self):
+        self.assertIn(PROSE_GUARD, [step.get("run") for step in ci_job()["steps"]])
 
     # spec: ci/pull-request-check/pinned-rust [unit]
     def test_the_rust_version_comes_from_the_bazel_configuration_and_not_from_the_workflow(self):

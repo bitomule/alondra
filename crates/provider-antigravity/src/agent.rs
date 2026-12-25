@@ -44,6 +44,9 @@ impl NativeProvider for Antigravity {
     fn answer(kind: DecisionKind, asked: &Value, decision: &Decision) -> Result<WireDecision, AdapterError> {
         crate::decisions::answer(kind, asked, decision)
     }
+    fn antigravity_message(batch: &OrderedObservation) -> Option<Value> {
+        crate::context::native_message(batch)
+    }
     /// The exit of its `agy acp`, or the transport failure after which the host ends it.
     fn ends_native(observation: &WireObservation) -> bool {
         match observation {

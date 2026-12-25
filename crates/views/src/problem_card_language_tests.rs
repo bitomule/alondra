@@ -2,7 +2,7 @@ use super::client_language_tests::system_fixture;
 use super::*;
 use alondra_domain_model::{ExecutionRole, InteractionPayload, StartProblem, SystemCard, SystemCardKind};
 
-fn every_start_problem() -> Vec<StartProblem> {
+pub(super) fn every_start_problem() -> Vec<StartProblem> {
     let account = alondra_core::accounts::AccountKey::new(alondra_core::accounts::Provider::Claude, alondra_core::accounts::AccountId::parse("claude-2").unwrap());
     vec![
         StartProblem::LaunchFailed { error: "spawn failed".into() },
@@ -17,7 +17,7 @@ fn every_start_problem() -> Vec<StartProblem> {
     ]
 }
 
-fn state_with(problem: &StartProblem) -> DomainState {
+pub(super) fn state_with(problem: &StartProblem) -> DomainState {
     let mut state = system_fixture(SystemCardKind::StartProblem);
     let interaction = state.interactions.get_mut(&"i-1".into()).unwrap();
     interaction.system_card = Some(SystemCard::StartProblem);

@@ -1,0 +1,213 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "model_prices",
+  "key": "model_prices",
+  "client": "ios",
+  "version": "vc495ac3df3837601",
+  "cursor": "cursor-1",
+  "title": "Modelos y precios",
+  "summary": "Se actualizan solos",
+  "status": {
+    "version": "vdeb0f87f1ac7ca66",
+    "summary": "2 preguntas · 2 por leer · 0 tareas trabajando",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} pregunta",
+        "other": "{count} preguntas"
+      },
+      {
+        "id": "to_read",
+        "count": 2,
+        "one": "{count} por leer",
+        "other": "{count} por leer"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 4
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "en bandeja",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "en cola",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "update",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "automatic",
+          "icon": "node",
+          "title": "Actualizar automáticamente",
+          "subtitle": "Cada 6 horas, desde GitHub",
+          "badges": [
+            {
+              "text": "Activado",
+              "tone": "success"
+            }
+          ],
+          "depth": 0,
+          "struck": false,
+          "actions": [
+            {
+              "id": "models_automatic:view@0",
+              "label": "Desactivar",
+              "style": "secondary",
+              "role": "neutral",
+              "option_id": "off",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "resolves_card": false
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "id": "check",
+          "icon": "node",
+          "title": "Última comprobación",
+          "subtitle": "Al día · hace 2 h",
+          "depth": 0,
+          "struck": false,
+          "actions": [
+            {
+              "id": "models_check:view@0",
+              "label": "Actualizar ahora",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "resolves_card": false
+            }
+          ]
+        }
+      ],
+      "style": "list"
+    },
+    {
+      "id": "changes",
+      "title": "Cambios recientes",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "change:0",
+          "icon": "node",
+          "title": "GPT-9 Nova: nuevo, 2,00 $ entrada · 10,00 $ salida",
+          "trailing": {
+            "kind": "text",
+            "text": "23 dic"
+          },
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "change:1",
+          "icon": "node",
+          "title": "Opus 5.6: de 4,00 $ y 20,00 $ a 3,00 $ y 15,00 $",
+          "trailing": {
+            "kind": "text",
+            "text": "23 dic"
+          },
+          "depth": 0,
+          "struck": false
+        }
+      ],
+      "style": "list"
+    },
+    {
+      "id": "prices",
+      "title": "Precios por millón de tokens",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "claude/claude-opus-5-6",
+          "icon": "node",
+          "title": "Opus 5.6",
+          "subtitle": "3,00 $ entrada · 15,00 $ salida · corregido por Alondra",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "codex/gpt-6.1-sol",
+          "icon": "node",
+          "title": "GPT-6.1 Sol",
+          "subtitle": "1,25 $ entrada · 10,00 $ salida · LiteLLM",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "codex/gpt-9-nova",
+          "icon": "node",
+          "title": "GPT-9 Nova",
+          "subtitle": "2,00 $ entrada · 10,00 $ salida · tu precio",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "antigravity/gemini-4-neon",
+          "icon": "node",
+          "title": "Gemini 4 Neon",
+          "subtitle": "Sin precio",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "notice",
+          "text": "Las tareas de Claude conservan el coste que da Claude Code. Tus precios van en ~/.alondra/models.toml",
+          "tone": "neutral"
+        }
+      ],
+      "style": "list"
+    }
+  ]
+}

@@ -339,8 +339,12 @@ pub(crate) async fn evidence_refusal_in(dir: &Path, checklist: &[ChecklistMark])
         for evidence in mark.evidence.iter().filter(|evidence| evidence.kind == EvidenceKind::Commit) {
             let sha = evidence.value.trim();
             let commit = format!("{sha}^{{commit}}");
-            let known = git(dir, &["rev-parse", "--verify", "--quiet", &commit]).await.is_some();
-            if !known || git(dir, &["merge-base", "--is-ancestor", sha, "HEAD"]).await.is_none() {
+            let known = git(dir, &["rev-parse", "--verify", "--quiet", &commit]).await;
+            let held = match &known {
+                Some(full) => git(dir, &["merge-base", "--is-ancestor", full, "HEAD"]).await.is_some() || replayed_in_head(dir, full).await,
+                None => false,
+            };
+            if !held {
                 let mut error = DomainError::new("evidence_commit_not_in_work", format!(
                     "checklist: commit {sha} (point {}) is not in your work: cite a commit of your branch, pushed, or commit and push the work it stands for",
                     mark.item));
@@ -350,6 +354,13 @@ pub(crate) async fn evidence_refusal_in(dir: &Path, checklist: &[ChecklistMark])
         }
     }
     None
+}
+
+/// The branch holds a commit with the same change as `commit`, as bringing it up to date by
+/// replaying its commits leaves it: git's own patch comparison marks that commit with `-`.
+async fn replayed_in_head(dir: &Path, commit: &str) -> bool {
+    let Some(compared) = git(dir, &["cherry", "HEAD", commit]).await else { return false };
+    compared.lines().any(|line| line.strip_prefix("- ").is_some_and(|sha| sha == commit))
 }
 
 /// Deletes the worktree Alondra made for a closed task, `.claude/worktrees/<slug>`, which
