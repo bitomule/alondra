@@ -204,7 +204,8 @@ pub fn push_content(
     let Some(card) = view.sections.iter().flat_map(|section| &section.items).find_map(|item| {
         if let Item::Card(card) = item { Some(card) } else { None }
     }) else { return Ok(PushContent { alert: None, actions: vec![], interruption_level, thread }) };
-    let subject = interaction.filter(|i| card::reads_in_order(i, domain)).and(card.meta.as_deref());
+    let subject = interaction.filter(|i| i.system_card.is_some() && card::reads_in_order(i, domain)
+        && matches!(card.kind, Some(alondra_domain_model::CardKind::Problem | alondra_domain_model::CardKind::Decide))).and(card.meta.as_deref());
     let mut alert = push_alert(card, subject);
     if let (Some(alert), Some(group)) = (alert.as_mut(), interaction.and_then(|i| i.card.group.as_ref())) {
         let position = card::group_position(group, lang);

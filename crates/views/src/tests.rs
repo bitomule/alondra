@@ -6135,12 +6135,12 @@ fn a_push_shows_what_the_card_needs_over_why() {
     let state = held_fixture(Hold::Permission, spec(CardKind::Authorize, "Allow publishing Brew 0.2.36", "Restarts the daemon for a few seconds."));
     assert_eq!(alert(&state), PushAlert {
         title: "Allow publishing Brew 0.2.36".into(),
-        body: Some("Build a feature — Restarts the daemon for a few seconds.".into()),
+        body: Some("Restarts the daemon for a few seconds.".into()),
     }, "the lock screen says what to do and why, never the raw command");
     assert_eq!(push_content(&state, "i-1", Lang::Es).unwrap().alert.unwrap().title, "Allow publishing Brew 0.2.36",
         "the agent's own words are not translated");
     let bare = held_fixture(Hold::Permission, spec(CardKind::Authorize, "Allow publishing Brew 0.2.36", ""));
-    assert_eq!(alert(&bare).body.as_deref(), Some("Build a feature — Authorize"), "without a why the card says what kind it is");
+    assert_eq!(alert(&bare).body.as_deref(), Some("Authorize"), "without a why the card says what kind it is");
 
     let long = held_fixture(Hold::Question, spec(CardKind::Decide, "Which database?", &format!("Should I {}?", "really ".repeat(30))));
     let long = alert(&long);

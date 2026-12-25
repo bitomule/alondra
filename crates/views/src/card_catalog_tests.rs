@@ -142,7 +142,7 @@ fn missing(built: &[SystemCardKind]) -> Vec<String> {
         .collect()
 }
 
-fn detail(entry: &Entry, client: Client, lang: Lang) -> View {
+pub(super) fn detail(entry: &Entry, client: Client, lang: Lang) -> View {
     render(&entry.state, &LiveSnapshot { mac_name: Some("studio-mac".into()), ..LiveSnapshot::default() }, client, lang, &format!("card:{CARD}"), "")
 }
 
