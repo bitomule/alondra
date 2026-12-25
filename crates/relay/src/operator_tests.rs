@@ -198,6 +198,88 @@ mod operator_api {
         (format!("{url}/removals"), task)
     }
 
+    /// An account source whose list the test changes, and which notes the generations it is told.
+    #[derive(Clone)]
+    struct Witness {
+        list: Arc<std::sync::Mutex<Value>>,
+        told: Arc<std::sync::Mutex<Vec<Option<u64>>>>,
+    }
+
+    impl Witness {
+        async fn serve(&self) -> (String, tokio::task::JoinHandle<()>) {
+            let witness = self.clone();
+            let router = Router::new().route("/removals", get(move |headers: HeaderMap| {
+                let witness = witness.clone();
+                async move {
+                    witness.told.lock().unwrap().push(headers.get("Alondra-Registry-Generation")
+                        .map(|value| value.to_str().unwrap().parse().unwrap()));
+                    Json(witness.list.lock().unwrap().clone())
+                }
+            }));
+            let (url, task) = serve(router).await;
+            (format!("{url}/removals"), task)
+        }
+
+        fn saw(&self, generation: u64) {
+            *self.list.lock().unwrap() = json!({"seq": 0, "removals": [], "registry_generation": generation});
+        }
+    }
+
+    async fn generation_state(world: &World, relay: &Relay) -> Value {
+        world.http.get(format!("{}/v1/operator/registry", relay.operator_url)).bearer_auth(TOKEN)
+            .send().await.unwrap().json().await.unwrap()
+    }
+
+    // spec: relay/device-registry/restored-registry-held [unit]
+    #[tokio::test]
+    async fn a_restored_registry_lets_no_account_in_until_the_operator_accepts_it() {
+        let (world, relay) = World::new().await;
+        let path = world.config().device_registry_path;
+        let copy = std::fs::read(&path).unwrap();
+        assert_eq!(world.as_mac(&relay, "DELETE", "/v1/devices/phone-1", Vec::new()).await, StatusCode::NO_CONTENT);
+        let witness = Witness { list: Arc::new(std::sync::Mutex::new(json!({"seq": 0, "removals": []}))),
+            told: Arc::default() };
+        let (url, _source) = witness.serve().await;
+        let following = || Operator::new(Some(TOKEN.into()), Some(&url)).unwrap();
+        let back = world.start(following()).await;
+        operator::reconcile_from_source(&back.server).await.unwrap();
+        operator::reconcile_from_source(&back.server).await.unwrap();
+        let latest = back.server.auth.registry_generation().0;
+        assert_eq!(*witness.told.lock().unwrap(), [None, Some(latest)],
+            "the relay tells its generation only after comparing");
+        witness.saw(latest);
+        drop((relay, back));
+
+        std::fs::write(&path, &copy).unwrap();
+        let restored = world.start(following()).await;
+        operator::reconcile_from_source(&restored.server).await.unwrap();
+        assert_eq!(world.as_phone(&restored, "PUT", "/v1/iroh-node", IrohKey::new(37).binding_for("phone-1")).await,
+            StatusCode::SERVICE_UNAVAILABLE, "the restore brought back a removed phone");
+        assert_eq!(world.ready(&restored).await, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(generation_state(&world, &restored).await["held_behind"], latest);
+        drop(restored);
+
+        let again = world.start(following()).await;
+        operator::reconcile_from_source(&again.server).await.unwrap();
+        assert_eq!(world.ready(&again).await, StatusCode::SERVICE_UNAVAILABLE, "a restart does not lift it");
+        let accepted = world.http.post(format!("{}/v1/operator/registry/accept", again.operator_url))
+            .bearer_auth(TOKEN).send().await.unwrap();
+        assert_eq!(accepted.status(), StatusCode::NO_CONTENT);
+        assert_eq!(world.ready(&again).await, StatusCode::OK);
+        operator::reconcile_from_source(&again.server).await.unwrap();
+        assert_eq!(world.ready(&again).await, StatusCode::OK);
+        assert!(witness.told.lock().unwrap().last().unwrap().unwrap() > latest);
+    }
+
+    // spec: relay/device-registry/mac-revocation-reads-the-source [unit]
+    #[tokio::test]
+    async fn a_revocation_from_a_mac_has_the_source_read_again() {
+        let (world, relay) = World::new().await;
+        assert_eq!(world.as_mac(&relay, "DELETE", "/v1/devices/phone-1", Vec::new()).await, StatusCode::NO_CONTENT);
+        tokio::time::timeout(std::time::Duration::ZERO, relay.server.operator.reread.notified()).await
+            .expect("the revocation asks for the read that tells the new generation");
+    }
+
     fn phone_removal(seq: u64) -> Value {
         json!({"seq": seq, "kind": "client", "owner": "owner", "client_id": "phone-1", "mac_id": "mac-1"})
     }
@@ -286,7 +368,7 @@ mod operator_api {
         assert_eq!(world.remove(&relay, json!([phone_removal(2)])).await,
             (StatusCode::CONFLICT, json!({"error": "removals_gap", "applied": 0})));
         assert_eq!(world.access(&relay, &node).await, StatusCode::OK, "nothing of a refused batch is applied");
-        tokio::time::timeout(Duration::from_secs(5), relay.server.operator.gap.notified())
+        tokio::time::timeout(Duration::from_secs(5), relay.server.operator.reread.notified())
             .await
             .expect("a gap asks the source for its whole list");
     }
@@ -423,7 +505,7 @@ mod operator_api {
         assert_eq!(world.remove(&relay, json!([{"seq": 2, "kind": "owner", "owner": "d"}])).await,
             (StatusCode::CONFLICT, json!({"error": "removals_behind", "applied": 3})));
         assert_eq!(world.macs_of(&relay, "d").await, StatusCode::OK, "nothing of it is applied");
-        tokio::time::timeout(Duration::from_secs(5), relay.server.operator.gap.notified())
+        tokio::time::timeout(Duration::from_secs(5), relay.server.operator.reread.notified())
             .await
             .expect("a reset asks the source for its whole list");
         assert_eq!(world.remove(&relay, json!([{"seq": 3, "kind": "owner", "owner": "c"}])).await,
