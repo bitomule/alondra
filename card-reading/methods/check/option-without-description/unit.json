@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "42c3b27f675f1c44fa55e46e2681ee95",
+      "fingerprint": "28e1c456919246a5e1ffcd2f4e9aeb24",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/Card/CardButtons.swift",
-          "digest": "88b1884bf31ee715622c0833b2c6fb14"
+          "digest": "7b06e7599c4b545882502ef345188e99"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacActionColumn.swift",
-          "digest": "5014aab18787a8d807bb8b3fb4af9018"
+          "digest": "67e1b723a9ae8d41f49fd92a1c5d9798"
         },
         {
           "role": "implementation",
@@ -137,6 +137,11 @@
           "digest": "200c9d564e47ad4a9c842146f41cf60a"
         }
       ]
+    },
+    {
+      "fingerprint": "42c3b27f675f1c44fa55e46e2681ee95",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ffcadd936a15697a2b0e68961a2d7fee",

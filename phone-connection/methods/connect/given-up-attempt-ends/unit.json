@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6874d8d7d2ea8e9ddadb8f8fff56587e",
+      "fingerprint": "26ece1ea7d5999c426cf4fbcfaa31363",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -144,7 +144,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/CardDetail/CardDetailView.swift",
-          "digest": "cf3ebcd5afb6128469eecb9d579ab433"
+          "digest": "4974b325d6fa22e770357eeb62125884"
         },
         {
           "role": "implementation",
@@ -227,6 +227,11 @@
           "digest": "9fef0bf4b7a8d0caaf008fd58f5c8010"
         }
       ]
+    },
+    {
+      "fingerprint": "6874d8d7d2ea8e9ddadb8f8fff56587e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9a9782a18f2a47f7de80d14e28868280",
