@@ -88,7 +88,7 @@ const NOW: i64 = 20_752 * DAY_MS;
 const VALIDATION_FIGURES: [Metric; 3] = [Metric::ValidationSentBack, Metric::SentBackFailingSuite, Metric::ScenariosFailedTwice];
 
 fn item(kind: ValidationKind, subject: &str) -> RoundItem {
-    RoundItem { subject: subject.into(), kind, inputs: "fingerprint".into(), state: ValidationState::Unmet, reason: None }
+    RoundItem { subject: subject.into(), kind, inputs: "fingerprint".into(), state: ValidationState::Unmet, reason: None, rejected: false }
 }
 
 fn round(number: u32, state: RoundState, items: Vec<RoundItem>) -> ValidationRound {

@@ -369,6 +369,7 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
                     let found = port.probata(&root, &commit, base.as_deref()).map_err(|unread| not_read(&commit, &unread))?;
                     ready_with_probata(&commit, &found)?;
                     *items = found.owed();
+                    items.extend(found.rejected(task));
                     *scope = found.uncovered;
                     *head = commit;
                     return Ok(());
@@ -1408,7 +1409,7 @@ mod tests {
         let mut task = task(ExecutionRole::Validator);
         let project = engine::load(&repo.tree(head)).unwrap();
         let items: Vec<RoundItem> = project.report(None).items.iter().filter(|item| item.state != engine::State::Valid)
-            .filter_map(|item| Some(RoundItem { subject: item.subject.clone(), kind: ValidationKind::of_engine(item.kind)?, inputs: project.fingerprint(&item.subject, item.kind)?, state: ValidationState::Met, reason: None }))
+            .filter_map(|item| Some(RoundItem { subject: item.subject.clone(), kind: ValidationKind::of_engine(item.kind)?, inputs: project.fingerprint(&item.subject, item.kind)?, state: ValidationState::Met, reason: None, rejected: false }))
             .collect();
         if recorded {
             for item in &items {
@@ -1459,7 +1460,7 @@ mod tests {
     /// A task whose validation lists the suites `subjects`.
     fn validating(subjects: &[&str]) -> Task {
         let mut task = task(ExecutionRole::Implementer);
-        let items = subjects.iter().map(|subject| RoundItem { subject: (*subject).into(), kind: ValidationKind::Suite, inputs: Default::default(), state: ValidationState::Met, reason: None }).collect();
+        let items = subjects.iter().map(|subject| RoundItem { subject: (*subject).into(), kind: ValidationKind::Suite, inputs: Default::default(), state: ValidationState::Met, reason: None, rejected: false }).collect();
         task.validation.rounds.push(ValidationRound { number: 1, head: sha('0'), implemented: sha('0'), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
         task
     }
@@ -1802,7 +1803,7 @@ mod tests {
         assert_eq!(Some(items[0].inputs.clone()), engine::load(&repo.tree(&c2)).unwrap().fingerprint("billing/unit", engine::Kind::Suite));
         let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
         task.validation.rounds.push(ValidationRound { number: 2, head: c2.clone(), implemented: c2.clone(),
-            items: items.iter().map(|item| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None }).collect(),
+            items: items.iter().map(|item| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None, rejected: false }).collect(),
             scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false, returned: false });
         let mut record = record_suite("an agent's guess");
         stamp_with(&repo, &CommitReadings::default(), &state, &mut record, &Tips::new()).unwrap();
@@ -2070,7 +2071,7 @@ mod tests {
         let tips: BTreeMap<_, _> = state.open_prs(&state.tasks[&task_id]).map(|pr| (pr.id.clone(), github_base(&pr.base, sha('0')))).collect();
         assert_eq!(spec_reading::read_delivery(&repo, &state, &task_id, &[], &tips).map(|readings| readings.len()), Ok(1), "its pull request's commit is read");
         let task = state.tasks.get_mut(&task_id).unwrap();
-        task.validation.push_reading(alondra_domain_model::CommitReading { commit: sha('1'), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None });
+        task.validation.push_reading(alondra_domain_model::CommitReading { commit: sha('1'), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None });
         let pr = state.pull_requests.find_mut(|_, _| true).unwrap();
         pr.head = sha('9');
 
@@ -3053,7 +3054,7 @@ mod tests {
                 task.validation.records.push(recorded(&item.subject, item.kind, &item.inputs));
             }
             let items = listed.into_iter().map(|item| RoundItem { state: if pending.contains(&item.subject.as_str()) { ValidationState::Running } else { ValidationState::Met },
-                subject: item.subject, kind: item.kind, inputs: item.inputs, reason: None }).collect();
+                subject: item.subject, kind: item.kind, inputs: item.inputs, reason: None, rejected: false }).collect();
             task.validation.rounds.push(ValidationRound { number: 1, head: head.into(), implemented: head.into(), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
             state_with(task)
         }
@@ -3204,6 +3205,57 @@ mod tests {
             let (repo, c1) = at_c1(all_valid());
 
             assert_eq!(deliver(&repo, round_at(&c1, &all_valid(), &[]), &c1), Ok(()), "presented at the commit the round validated, with none after it");
+        }
+
+        /// The task in `role` whose round at `c1` rejected the test of the rule and ended as failed.
+        fn after_rejecting(role: ExecutionRole, c1: &str) -> DomainState {
+            let mut state = round_at(c1, &all_valid(), &[]);
+            let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
+            task.stages.runs.last_mut().unwrap().role = Some(role);
+            let round = task.validation.current_mut().unwrap();
+            round.state = RoundState::Failed;
+            for item in round.items.iter_mut().filter(|item| item.subject == LEFT) {
+                (item.state, item.rejected) = (ValidationState::Unmet, true);
+            }
+            let rejected = ValidationRecord { verdict: ValidationVerdict::Unmet, ..recorded(LEFT, ValidationKind::Check, &format!("sha256:{LEFT}")) };
+            task.validation.push_record(rejected);
+            state
+        }
+
+        // spec: task-flow/rejected-test/a-rejected-test-is-listed-again [unit]
+        #[test]
+        fn a_rejected_test_is_listed_again_although_the_ledger_holds_its_pass() {
+            let (repo, c1) = at_c1(all_valid());
+            let state = after_rejecting(ExecutionRole::Implementer, &c1);
+            let listed = |repo: &Repo| ready(repo, &state).unwrap();
+
+            let (head, items) = listed(&repo);
+            assert_eq!((head, named(&items)), (c1.clone(), vec![format!("{LEFT} check")]));
+
+            let c2 = repo.commit('2', repo.tree(&c1).with(TEST_FILE, "fn refunds_more_than_what_is_left() {}\n"));
+            repo.read_as(&c2, of(vec![ProbataCheck { fingerprint: Some("sha256:changed".into()), ..left(ProbataState::Valid) }, review(ProbataState::Valid)]));
+            let (head, items) = listed(&repo);
+            assert_eq!((head, named(&items), items[0].inputs.as_str()), (c2, vec![format!("{LEFT} check")], "sha256:changed"));
+        }
+
+        // spec: task-flow/rejected-test/a-rejected-test-holds-the-delivery [unit]
+        #[test]
+        fn a_rejected_test_holds_the_delivery_of_its_implementer() {
+            let (repo, c1) = at_c1(all_valid());
+
+            assert_refused(deliver(&repo, after_rejecting(ExecutionRole::Implementer, &c1), &c1), "validation_required", &[LEFT, "ready_for_validation"]);
+        }
+
+        // spec: task-flow/rejected-test/a-removed-test-is-not-asked [unit]
+        #[test]
+        fn a_rejected_test_whose_rule_is_gone_is_no_longer_asked() {
+            let (repo, c1) = at_c1(all_valid());
+            let c2 = repo.commit('2', repo.tree(&c1).with(TEST_FILE, "fn refunds_in_full() {}\n"));
+            repo.read_as(&c2, of(vec![one(FULL, ProbataKind::Test, ProbataState::Valid)]));
+            let state = after_rejecting(ExecutionRole::Implementer, &c1);
+
+            assert_eq!(named(&ready(&repo, &state).unwrap().1), Vec::<String>::new(), "which the domain refuses with nothing_to_validate");
+            assert_eq!(deliver(&repo, state, &c2), Ok(()));
         }
 
         // spec: task-flow/probata-delivery/the-card-shows-the-rules [unit]

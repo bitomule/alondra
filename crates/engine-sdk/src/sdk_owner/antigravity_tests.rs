@@ -364,6 +364,150 @@ fn a_key_removed_while_a_node_runs_reaches_no_later_agy() {
     assert_assumed(&record, "a_key_removed_while_a_node_runs_reaches_no_later_agy");
 }
 
+fn account_state(domain: &DomainRuntime, account: &AccountId) -> alondra_core::accounts::AccountState {
+    domain.state().unwrap().accounts.iter().find(|status| status.provider == Provider::Antigravity && status.id == *account).unwrap().state
+}
+
+fn tools_card(domain: &DomainRuntime) -> Option<InteractionId> {
+    crate::sdk_owner::fixtures::open_card(domain, alondra_domain_model::TOOLS_BLOCKED_PREFIX).map(|card| card.id)
+}
+
+fn turn_ended(domain: &DomainRuntime, turns: usize) -> bool {
+    super::codex_tests::turns_started(domain) >= turns && Slice::lifecycle(domain).activity() != ActivityView::Working
+}
+
+/// An agy that never starts Alondra's tools ends its first turn as usual: the task stops on its card
+/// and the account takes no more nodes. «Try again» starts another agy in the same session, whose
+/// tools do start: the account takes nodes again.
+// spec: antigravity/nodes/blocked-tools-hold-the-task-and-the-account [unit]
+// spec: antigravity/nodes/trying-again-gives-the-account-back [unit]
+#[test]
+fn an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them() {
+    // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
+    // assumption: agy starts the MCP servers of its session as the session opens, before its first turn ends.
+    let slice = Slice::new();
+    let record = configured_behaving(&slice, &default_account(), Access::Google, serde_json::json!([]), &[("ALONDRA_FAKE_AGY_MCP", "second_start")]);
+    let mut driver = launch(&slice, &default_account());
+    drive_until(&slice, &mut driver, &record, |slice, _| tools_card(&slice.domain).is_some());
+    assert_eq!(account_state(&slice.domain, &default_account()), alondra_core::accounts::AccountState::PolicyRefused);
+    assert_eq!(received(&record, "session/prompt").len(), 1, "nothing is tried again by itself");
+    crate::sdk_owner::fixtures::answer(&slice.domain, &tools_card(&slice.domain).unwrap(), alondra_domain_model::TRY_TOOLS_AGAIN);
+    drive_until(&slice, &mut driver, &record, |_, driver| driver.host_to_replace());
+    let mut again = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
+    until_tools_start(&slice, &mut again, &record);
+    drive_until(&slice, &mut again, &record, |slice, _| turn_ended(&slice.domain, 2));
+    assert_eq!(tools_card(&slice.domain), None);
+    assert_eq!(account_state(&slice.domain, &default_account()), alondra_core::accounts::AccountState::SignedIn);
+    assert_eq!(received(&record, "session/resume")[0]["params"]["sessionId"], "fixture-acp-session-1", "the task goes on in the same session");
+    assert_eq!(recorded(&record, "starts.jsonl").len(), 2);
+    again.stop().unwrap();
+    assert_assumed(&record, "an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them");
+}
+
+// spec: antigravity/nodes/late-notice-lifts-the-hold [unit]
+#[test]
+fn tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy() {
+    // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
+    let slice = Slice::new();
+    let record = configured_behaving(&slice, &default_account(), Access::Google, serde_json::json!([]), &[("ALONDRA_FAKE_AGY_MCP", "never")]);
+    let mut driver = launch(&slice, &default_account());
+    drive_until(&slice, &mut driver, &record, |slice, _| tools_card(&slice.domain).is_some());
+    tools_started(&slice.domain);
+    assert_eq!(tools_card(&slice.domain), None, "the card is withdrawn");
+    drive_until(&slice, &mut driver, &record, |slice, _| turn_ended(&slice.domain, 2));
+    assert_eq!(tools_card(&slice.domain), None, "and does not come back");
+    assert_eq!(recorded(&record, "starts.jsonl").len(), 1, "the agy that started them late goes on");
+    driver.stop().unwrap();
+    assert_assumed(&record, "tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy");
+}
+
+// spec: antigravity/nodes/notice-survives-a-restart [unit]
+#[test]
+fn a_new_daemon_that_adopts_an_agy_with_its_tools_never_stops_the_task_for_them() {
+    // assumption: agy starts the MCP servers of its session as the session opens, before its first turn ends.
+    let slice = Slice::new();
+    let record = configured_behaving(&slice, &default_account(), Access::Google, serde_json::json!([]), &[("ALONDRA_FAKE_AGY_MCP", "starts")]);
+    let mut driver = launch(&slice, &default_account());
+    until_tools_start(&slice, &mut driver, &record);
+    drive_until(&slice, &mut driver, &record, |slice, _| turn_ended(&slice.domain, 1));
+    drop(driver);
+    let restarted = slice.restart();
+    let mut adopted = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
+    drive_until(&slice, &mut adopted, &record, |_, _| turn_ended(&restarted, 2));
+    assert_eq!(tools_card(&restarted), None);
+    assert_ne!(account_state(&restarted, &default_account()), alondra_core::accounts::AccountState::PolicyRefused);
+    assert_eq!(recorded(&record, "mcp.jsonl").len(), 1, "agy started them once");
+    adopted.stop().unwrap();
+    assert_assumed(&record, "a_new_daemon_that_adopts_an_agy_with_its_tools_never_stops_the_task_for_them");
+}
+
+/// Google refuses the account's key during a turn: the task waits on the sign-in card, and once
+/// another key is saved and the user presses «I signed in», a new agy gets that key.
+// spec: antigravity/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
+// spec: antigravity/signed-out/new-key-lets-the-task-go-on [unit]
+#[test]
+fn a_task_whose_key_google_refused_goes_on_in_a_new_agy_with_the_next_key() {
+    // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.
+    // assumption: agy says what Google refuses as the turn's text and logs it, as a used-up quota, with the HTTP code and status of Google's error and the `google.rpc.ErrorInfo` with its reason, when it has one.
+    const NEXT: &str = "AIza-fixture-key-google-takes";
+    let slice = Slice::new();
+    let studio = AccountId::parse("studio").unwrap();
+    let account = AccountKey::new(Provider::Antigravity, studio.clone());
+    let script = serde_json::json!([[{"refused": {"code": 401, "status": "UNAUTHENTICATED", "unless_expected": true}}, {"message": "Notes written"}, {"end": "end_turn"}]]);
+    let record = configured_behaving(&slice, &studio, Access::ApiKey, script, &[("ALONDRA_FAKE_AGY_LOG", "1"), ("ALONDRA_FAKE_AGY_EXPECTED_KEY", NEXT)]);
+    let mut driver = launch(&slice, &studio);
+    let held = |slice: &Slice| slice.domain.state().unwrap().claude_held().into_iter().map(|held| held.hold).collect::<Vec<_>>();
+    drive_until(&slice, &mut driver, &record, |slice, _| !held(slice).is_empty());
+    assert_eq!(held(&slice), [alondra_domain_model::ProviderHold::SignedOut]);
+    assert_eq!(account_state(&slice.domain, &studio), alondra_core::accounts::AccountState::SignedOut);
+    let secret = alondra_core::antigravity_account::Secret::new(NEXT.into());
+    alondra_daemon_engine::accounts::set_credential_authorized(&*slice.domain, &slice._home, &user(), &account, Some(secret), || Ok(())).unwrap();
+    let state = slice.domain.state().unwrap();
+    let mut accounts = state.accounts.clone();
+    for status in &mut accounts { status.state = alondra_core::accounts::AccountState::SignedIn; }
+    slice.run(&system(), "the-new-key-checks", Command::RecordAccounts { accounts, reserve: state.account_reserve });
+    let card = slice.domain.state().unwrap().claude_held()[0].card.clone();
+    crate::sdk_owner::fixtures::answer(&slice.domain, &card, alondra_domain_model::SIGNED_IN);
+    drive_until(&slice, &mut driver, &record, |_, driver| driver.host_to_replace());
+    let mut next = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
+    drive_until(&slice, &mut next, &record, |slice, _| turn_ended(&slice.domain, 2));
+    let starts = recorded(&record, "starts.jsonl");
+    assert_eq!(starts.iter().map(|start| start["geminiKeyMatches"].as_bool()).collect::<Vec<_>>(), [Some(false), Some(true)], "the new agy got the new key");
+    assert!(held(&slice).is_empty());
+    assert_eq!(account_state(&slice.domain, &studio), alondra_core::accounts::AccountState::SignedIn);
+    next.stop().unwrap();
+    assert_assumed(&record, "a_task_whose_key_google_refused_goes_on_in_a_new_agy_with_the_next_key");
+}
+
+/// The quota of the task's model runs out during its turn: only its pool is spent.
+// spec: antigravity/usage/used-up-quota-holds-the-group [unit]
+// spec: antigravity/usage/one-spent-group-never-holds-the-account [unit]
+#[test]
+fn a_quota_used_up_during_a_turn_spends_only_the_pool_of_its_model() {
+    // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.
+    // assumption: agy says a used-up quota with the text `Quota pool exhausted…` and logs it as `RESOURCE_EXHAUSTED (code 429)` with the `google.rpc.ErrorInfo` of reason `QUOTA_EXHAUSTED` and its `quotaResetTimeStamp`.
+    use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
+    let slice = Slice::new();
+    let record = configured_behaving(&slice, &default_account(), Access::Google, serde_json::json!([[{"quota": {"resetAt": "2100-01-01T00:00:00Z"}}]]), &[("ALONDRA_FAKE_AGY_LOG", "1")]);
+    let pool = |model: &str| WindowReading { kind: WindowKind::Other(format!("{}requests:{model}", alondra_core::antigravity_account::WINDOW_PREFIX)),
+        used: Share::of(0.3), resets_at: None, exhausted: false, models: vec![format!("{model}-high")] };
+    let now = alondra_core::now_millis();
+    slice.run(&system(), "usage", Command::RecordAccountUsage { provider: Provider::Antigravity, account: default_account(), at: now, day: "2026-12-25".into(),
+        reading: UsageReading { plan: None, complete: true, windows: vec![pool(MODEL), pool("gemini-4-neon")] } });
+    let mut driver = launch(&slice, &default_account());
+    drive_until(&slice, &mut driver, &record, |slice, _| !slice.domain.state().unwrap().claude_held().is_empty());
+    let state = slice.domain.state().unwrap();
+    let usage = state.account_usage.iter().find(|usage| usage.provider == Provider::Antigravity).unwrap();
+    let spent: Vec<&str> = usage.windows.iter().filter(|window| window.reading.spent(now)).flat_map(|window| &window.reading.models).map(String::as_str).collect();
+    assert_eq!(spent, [format!("{MODEL}-high")], "the other group keeps its room");
+    assert!(!usage.plan_exhausted(now), "the account is not out of quota as a whole");
+    let held = &state.claude_held()[0];
+    assert_eq!((held.hold, held.pool.as_ref()), (alondra_domain_model::ProviderHold::Usage, Some(&pool(MODEL).kind)));
+    assert_eq!(state.usage_resets_by_task(now), BTreeMap::from([(TaskId::from(TASK), 4_102_444_800_000)]), "it waits for that pool's reset");
+    driver.stop().unwrap();
+    assert_assumed(&record, "a_quota_used_up_during_a_turn_spends_only_the_pool_of_its_model");
+}
+
 /// A run on a real Antigravity CLI and a Gemini API key, by hand: `ALONDRA_E2E_AGY` names the `agy`
 /// and `ALONDRA_E2E_GEMINI_KEY_FILE` a `0600` file that holds the key, so the key itself is never a
 /// variable of the build. A prompt is answered, a second one is interrupted, and a host that died

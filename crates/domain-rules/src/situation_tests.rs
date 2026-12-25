@@ -423,7 +423,7 @@ fn a_task_named_by_several_wait_lists_is_one_open_dependency() {
     }
     let second = TaskId::from("second");
     let task = s.tasks.get_mut(&second).unwrap();
-    task.waiting_for_tasks.extend(["first".into(), "other".into()]);
+    task.dependencies.extend(["first".into(), "other".into()]);
     task.delivered_dependencies.insert("first".into());
     let index = ReadIndex::build(&s);
     let expected: Vec<TaskId> = vec!["first".into(), "other".into()];

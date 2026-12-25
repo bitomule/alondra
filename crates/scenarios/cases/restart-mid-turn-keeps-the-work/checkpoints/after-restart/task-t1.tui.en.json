@@ -93,8 +93,8 @@
               "value": "You review it; accepting it merges it"
             },
             {
-              "label": "Effort",
-              "value": "Auto"
+              "label": "Model",
+              "value": "Claude · automatic effort"
             }
           ],
           "type": "facts"

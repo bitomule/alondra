@@ -1300,7 +1300,7 @@ pub(crate) fn provider_hold_text(interaction: &Interaction, domain: &DomainState
     if interaction.author != Author::System {
         return None;
     }
-    let (hold, account) = domain.claude_card_waits_for(interaction)?;
+    let alondra_domain_model::HoldWait { hold, account, .. } = domain.provider_card_waits_for(interaction)?;
     let waiting = domain.claude_waiting(interaction).max(1);
     let provider = match &interaction.scope {
         Scope::Task { task_id } => domain.tasks.get(task_id).map(|task| task.provider).unwrap_or_default(),
@@ -1334,6 +1334,9 @@ pub(crate) fn provider_hold_text(interaction: &Interaction, domain: &DomainState
         (ProviderHold::Usage, _, Some(account)) => tf!(lang, "The {name} account {account} reached its limit: {waiting} tasks wait", "La cuenta de {name} {account} agotó su límite: esperan {waiting} tareas"),
     };
     let how = tf!(lang, "{sign_in}, then press I signed in.", "{sign_in}; luego pulsa Ya he iniciado sesión.");
+    let refused_key = account.as_ref().filter(|_| hold == ProviderHold::SignedOut)
+        .and_then(|account| domain.accounts.iter().find(|status| status.provider == provider && status.id == *account))
+        .filter(|status| status.antigravity.as_ref().is_some_and(|antigravity| antigravity.key_refused));
     let why = match (hold, waiting, &named) {
         (ProviderHold::SignedOut, 1, None) => format!("{} {how}", tf!(lang, "The {name} sign-in expired and a task waits.", "La sesión de {name} caducó y una tarea espera.")),
         (ProviderHold::SignedOut, _, None) => format!("{} {how}", tf!(lang, "The {name} sign-in expired and {waiting} tasks wait.", "La sesión de {name} caducó y esperan {waiting} tareas.")),
@@ -1352,7 +1355,20 @@ pub(crate) fn provider_hold_text(interaction: &Interaction, domain: &DomainState
         }
         (ProviderHold::Usage, _, _) => usage_hold_why(provider, account_name.as_deref(), sharing, lang),
     };
+    let why = refused_key.map_or(why, |status| refused_key_why(status, waiting, lang));
     Some((clip(&need, CardSpec::NEED_MAX), why))
+}
+
+/// What the card of an account whose own key Google refused asks: another key, since signing in
+/// again changes nothing.
+fn refused_key_why(account: &alondra_core::accounts::AccountStatus, waiting: usize, lang: Lang) -> String {
+    let (name, hint) = (super::accounts::name(account, lang), alondra_view_model::accounts::key_hint(account, lang));
+    let refused = if waiting == 1 {
+        tf!(lang, "Google refused the key of {name} and a task waits.", "Google rechazó la clave de {name} y una tarea espera.")
+    } else {
+        tf!(lang, "Google refused the key of {name} and {waiting} tasks wait.", "Google rechazó la clave de {name} y esperan {waiting} tareas.")
+    };
+    tf!(lang, "{refused} {hint}, then press I signed in.", "{refused} {hint}; luego pulsa Ya he iniciado sesión.")
 }
 
 /// What the card of a usage limit waits for; it names the account when the Mac has more than one
@@ -1498,7 +1514,7 @@ fn says_it_all(interaction: &Interaction) -> bool {
     interaction.author == Author::System
         && (matches!(&interaction.payload, InteractionPayload::Question { options, .. }
             if options.iter().any(|option| option.id == alondra_domain_model::RETAKE))
-            || matches!(interaction.system_card, Some(SystemCard::StuckProblem)))
+            || matches!(interaction.system_card, Some(SystemCard::StuckProblem | SystemCard::ToolsBlocked)))
 }
 
 /// The cards of a task Alondra cannot give a host by trying again: the cause, in the viewer's
@@ -1549,6 +1565,13 @@ fn unretryable_text(interaction: &Interaction, domain: &DomainState, lang: Lang)
                 why.push_str(&tf!(lang, "Sign in to another {provider} account to be able to move it to it.", "Inicia sesión en otra cuenta de {provider} para poder pasarla a ella."));
             }
             Some((need, why))
+        }
+        Some(SystemCard::ToolsBlocked) => {
+            let need = t!(lang, "This Antigravity account does not let nodes use Alondra's tools", "Esta cuenta de Antigravity no deja a los nodos usar las herramientas de Alondra").into();
+            let key = domain.task_account_key(task_id);
+            let account = domain.accounts.iter().find(|account| account.provider == key.provider && account.id == key.account).map_or_else(String::new, |account| crate::accounts::name(account, lang));
+            Some((need, tf!(lang, "On “{account}”, Antigravity ended a turn without starting them, so this task cannot deliver. Allow local MCP servers in your organization's settings, then try again.",
+                "En «{account}», Antigravity acabó un turno sin arrancarlas, así que esta tarea no puede entregar. Permite los servidores MCP locales en los ajustes de tu organización y reinténtalo.")))
         }
         Some(SystemCard::WorktreeUnrecoverable) => {
             let need = t!(lang, "Its work folder was deleted and could not be recreated", "Su carpeta de trabajo se borró y no se pudo recrear").into();
@@ -1854,6 +1877,11 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
         (alondra_domain_model::RETAKE, alondra_domain_model::RETAKE_LABEL) => (
             t!(lang, "Try again", "Reintentar"),
             Some(t!(lang, "Alondra starts its session again where it left off", "Alondra vuelve a arrancar su sesión donde se quedó")),
+        ),
+        (alondra_domain_model::TRY_TOOLS_AGAIN, alondra_domain_model::TRY_TOOLS_AGAIN_LABEL) => (
+            t!(lang, "Try again", "Reintentar"),
+            Some(t!(lang, "Antigravity starts again in the same session, to see whether it starts the tools",
+                "Antigravity vuelve a arrancar en la misma sesión para ver si arranca las herramientas")),
         ),
         (alondra_domain_model::RESEND, alondra_domain_model::RESEND_LABEL) => (
             t!(lang, "Send it again", "Reenviar"),

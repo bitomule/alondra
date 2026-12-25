@@ -335,7 +335,7 @@ fn known_native_denials_filter_automatic_codex_before_choosing_a_compatible_clau
     for (provider, used) in [(Provider::Codex, 0.1), (Provider::Claude, 0.5)] {
         record_account_command(&domain, Command::RecordAccountUsage { provider, account: AccountId::default_account(), at: 100, day: "2026-01-01".into(),
             reading: alondra_core::usage::UsageReading { plan: None, complete: true, windows: vec![alondra_core::usage::WindowReading {
-                kind: alondra_core::usage::WindowKind::Session, used: Share::of(used), resets_at: Some(1_000), exhausted: false }] } });
+                kind: alondra_core::usage::WindowKind::Session, used: Share::of(used), resets_at: Some(1_000), exhausted: false, models: vec![] }] } });
     }
     let mut intent=TaskSelection::automatic(ModelProfile::Implementation);
     assert_eq!(select_for_launch(&domain,&f.home,&intent,100).unwrap().account.provider,Provider::Codex,"unknown initial policy resolves before admission");
@@ -375,7 +375,7 @@ fn a_delayed_native_probe_cannot_replace_a_new_credential_identity_or_its_metada
     record_probe_fixture(&domain, vec![probe_account("second@example.invalid")]);
     let usage = Command::RecordAccountUsage { provider: Provider::Claude, account: AccountId::default_account(),
         reading: alondra_core::usage::UsageReading { windows: vec![alondra_core::usage::WindowReading { kind: alondra_core::usage::WindowKind::Weekly,
-            used: Share::of(0.5), exhausted: false, resets_at: None }], plan: None, complete: false }, at: 2, day: "2026-10-26".into() };
+            used: Share::of(0.5), exhausted: false, resets_at: None, models: vec![] }], plan: None, complete: false }, at: 2, day: "2026-10-26".into() };
     let error = publish_probe(&domain, &f.home, fence, vec![Command::RecordAccounts { accounts: vec![original], reserve: alondra_core::usage::default_reserve() }, probe_catalog(), usage]).unwrap_err();
     assert!(error.contains("changed"), "{error}");
     assert_eq!(domain.read().state().accounts[0].email.as_deref(), Some("second@example.invalid"));
@@ -413,7 +413,7 @@ fn a_native_probe_cannot_publish_across_an_unimported_options_file_edit() {
 
 fn probe_usage(provider: Provider, at: i64, exhausted: bool) -> Command {
     Command::RecordAccountUsage { provider, account: AccountId::default_account(), reading: alondra_core::usage::UsageReading {
-        windows: vec![alondra_core::usage::WindowReading { kind: alondra_core::usage::WindowKind::Weekly, used: Share::of(if exhausted { 1.0 } else { 0.2 }), exhausted, resets_at: None }],
+        windows: vec![alondra_core::usage::WindowReading { kind: alondra_core::usage::WindowKind::Weekly, used: Share::of(if exhausted { 1.0 } else { 0.2 }), exhausted, resets_at: None, models: vec![] }],
         plan: None, complete: true }, at, day: "2026-10-26".into() }
 }
 
@@ -881,13 +881,13 @@ fn offers_the_fixture_model(domain: &DomainRuntime, account: AccountKey) {
 fn left(domain: &DomainRuntime, key: &AccountKey, left: f64) {
     record_account_command(domain, Command::RecordAccountUsage { provider: key.provider, account: key.account.clone(), at: 100, day: "2026-12-08".into(),
         reading: alondra_core::usage::UsageReading { plan: None, complete: true, windows: vec![alondra_core::usage::WindowReading {
-            kind: alondra_core::usage::WindowKind::Session, used: Share::of(1.0 - left), resets_at: Some(10_000_000), exhausted: false }] } });
+            kind: alondra_core::usage::WindowKind::Session, used: Share::of(1.0 - left), resets_at: Some(10_000_000), exhausted: false, models: vec![] }] } });
 }
 
 fn week_used_up(domain: &DomainRuntime, key: &AccountKey) {
     record_account_command(domain, Command::RecordAccountUsage { provider: key.provider, account: key.account.clone(), at: 100, day: "2026-12-08".into(),
         reading: alondra_core::usage::UsageReading { plan: None, complete: true, windows: vec![alondra_core::usage::WindowReading {
-            kind: alondra_core::usage::WindowKind::Weekly, used: Share::of(1.0), resets_at: Some(SIGN_OUT_NOW + 3 * 24 * 3_600_000), exhausted: true }] } });
+            kind: alondra_core::usage::WindowKind::Weekly, used: Share::of(1.0), resets_at: Some(SIGN_OUT_NOW + 3 * 24 * 3_600_000), exhausted: true, models: vec![] }] } });
 }
 
 /// The account check records the sign-in of "Personal" and, once it is signed in, reads its models

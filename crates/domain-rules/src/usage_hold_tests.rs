@@ -23,7 +23,7 @@ fn held_in_order(refusals: [(&str, &str); 3]) -> DomainState {
 }
 
 fn probe(s: &mut DomainState) {
-    must(s, Actor::System, Command::ProbeClaudeAccess { provider: Provider::Claude, hold: ProviderHold::Usage, account: Some(AccountId::default_account()) });
+    must(s, Actor::System, Command::ProbeClaudeAccess { provider: Provider::Claude, hold: ProviderHold::Usage, account: Some(AccountId::default_account()), pool: None });
 }
 
 fn waiting(s: &DomainState) -> Vec<String> {
@@ -77,7 +77,7 @@ fn try_now_sends_the_task_on_whatever_the_readings_say() {
     refused(&mut s, "t", "turn-1", None);
     must(&mut s, Actor::System, Command::RecordAccountUsage { provider: Provider::Claude, account: AccountId::default_account(), at: 1, day: "2026-11-30".into(),
         reading: alondra_core::usage::UsageReading { plan: None, complete: false, windows: vec![alondra_core::usage::WindowReading {
-            kind: alondra_core::usage::WindowKind::Session, used: alondra_core::usage::Share::FULL, resets_at: None, exhausted: true }] } });
+            kind: alondra_core::usage::WindowKind::Session, used: alondra_core::usage::Share::FULL, resets_at: None, exhausted: true, models: vec![] }] } });
     let card = s.claude_held()[0].card.clone();
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: TRY_NOW.into(), inputs: BTreeMap::new() });
     assert_eq!(waiting(&s), Vec::<String>::new());

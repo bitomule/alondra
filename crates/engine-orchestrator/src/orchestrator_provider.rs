@@ -1,3 +1,4 @@
+// implements: usage-hold
 use crate::engine::OrchestratorOf as _;
 use crate::domain_store::BatchOwner;
 use alondra_core::accounts::AccountKey;
@@ -69,7 +70,7 @@ pub(crate) fn record_limit(domain: &dyn alondra_engine_ports::Runtime, selection
         command_id: format!("native-limit-{}", alondra_foundation::random_hex(8)).into(), expected_revision: 0,
         command: Command::RecordAccountUsage { provider: account.provider, account: account.account.clone(), at: now,
             day: alondra_daemon_engine_model::local_day(now), reading: UsageReading { plan: None, complete: false,
-                windows: vec![WindowReading { kind: if account.provider == alondra_core::accounts::Provider::Codex { WindowKind::Other("codex:account:limit".into()) } else { WindowKind::Session }, used: if account.provider == alondra_core::accounts::Provider::Codex { Share::NONE } else { Share::FULL }, resets_at: reset, exhausted: true }] } },
+                windows: vec![WindowReading { kind: if account.provider == alondra_core::accounts::Provider::Codex { WindowKind::Other("codex:account:limit".into()) } else { WindowKind::Session }, used: if account.provider == alondra_core::accounts::Provider::Codex { Share::NONE } else { Share::FULL }, resets_at: reset, exhausted: true, models: vec![] }] } },
     };
     drop(read);
     let result = domain.own(scope, |owner| {

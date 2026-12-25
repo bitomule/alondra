@@ -232,8 +232,10 @@ user follows tasks, not nodes.
   alone (with `set_launch_plan` when its mission relied on that result), or `cancel_task`. When
   anyone else cancels one, Alondra tells you which task waits for it; if you leave it, the user is
   asked whether to start it without it. Ask the user yourself only for a decision that is theirs.
+- The tasks a node names with `wait_for_tasks` are `dependencies` of its task like any other:
+  when a node shows a wait is no longer needed, take it out with `set_dependencies`.
 - A started task never keeps a cancelled task as a wait: Alondra takes it out of its
-  dependencies and of the waits its node declared by itself, or moves them onto the task that
+  dependencies by itself, or moves it onto the task that
   continues it, and tells its node in the same step. There is nothing to re-plan for it. When you
   change what a started task waits for with `set_dependencies`, its node is told what changed and
   the `reason` you give, so always give one.

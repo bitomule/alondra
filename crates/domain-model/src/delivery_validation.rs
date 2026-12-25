@@ -59,6 +59,10 @@ pub struct CommitReading {
     /// What the spec engine lists as not validated there, each at its fingerprint.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub owed: Vec<ValidationItem>,
+    /// The tests a validator of the task rejected that Probata still reads there, whatever its
+    /// ledger says of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rejected: Vec<ValidationItem>,
     /// What keeps the spec engine from reading it clean.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<String>,
@@ -123,7 +127,7 @@ impl CommitReading {
     /// Whether a result recorded since, without a new commit, can change what it says: the commit
     /// is read again before the next delivery is decided.
     pub fn may_change(&self) -> bool {
-        self.shared_ledger.as_ref().is_some_and(|ledger| !self.owed.is_empty() || !self.problems.is_empty() || !ledger.unshared.is_empty() || ledger.unread.is_some())
+        self.shared_ledger.as_ref().is_some_and(|ledger| !self.owed.is_empty() || !self.rejected.is_empty() || !self.problems.is_empty() || !ledger.unshared.is_empty() || ledger.unread.is_some())
     }
 }
 
@@ -445,7 +449,8 @@ impl DeliveryCheck {
                  `alondra spec run` runs the tests and `alondra spec record` writes each judgment to the ledger; ask the user with `ask` and `judges` for the ones a person gives. \
                  Then present the result again.", listed(items))),
             Self::Listed { items, problems, .. } if who.shared_ledger => (if validator { "validation_pending" } else { "validation_required" }, format!(
-                "Nothing was presented: Probata lists what is not validated on the delivered commit ({}). {}", listed(named(items).iter().chain(problems)),
+                "Nothing was presented: Probata lists what is not validated on the delivered commit ({}). {}{}", listed(named(items).iter().chain(problems)),
+                if items.iter().any(|item| item.kind == ValidationKind::Check) { "A test named here that passes was rejected by a validator of this task and waits to be judged again. " } else { "" },
                 match (validator, who.itself || !who.staged) {
                     (true, _) => SHARED_WAY_OUT,
                     (false, true) => "Validate the work yourself: commit it, run `alondra spec run`, call ready_for_validation, judge what it lists and deliver again.",
@@ -576,7 +581,25 @@ impl DomainState {
             }
             (!reading.owed.is_empty() || !reading.problems.is_empty())
                 .then(|| DeliveryCheck::Listed { commit: reading.commit.clone(), items: reading.owed.clone(), problems: reading.problems.clone() })
+                .or_else(|| Self::rejected_tests(task, reading))
                 .or_else(|| Self::not_in_origin(reading))
+        })
+    }
+
+    /// The tests of a delivered commit a validator of the task rejected and none judged met since:
+    /// unmet in the round that rejected them while it is open, and listed for the next one after.
+    fn rejected_tests(task: &Task, reading: &CommitReading) -> Option<DeliveryCheck> {
+        let rejected = task.validation.rejected_tests();
+        let items: Vec<ValidationItem> = reading.rejected.iter().filter(|item| rejected.contains(&item.subject.as_str())).cloned().collect();
+        if items.is_empty() {
+            return None;
+        }
+        let unmet: Vec<String> = task.round_awaiting_validator().into_iter().flat_map(|round| &round.items)
+            .filter(|item| item.state == ValidationState::Unmet && items.iter().any(|rejected| rejected.subject == item.subject))
+            .map(|item| format!("{} ({})", item.subject, item.kind.as_str())).collect();
+        Some(match unmet.is_empty() {
+            true => DeliveryCheck::Listed { commit: reading.commit.clone(), items, problems: vec![] },
+            false => DeliveryCheck::Unmet(unmet),
         })
     }
 
@@ -687,7 +710,7 @@ impl DomainState {
                 return DeliveryCheck::RoundOwed(owed);
             }
         }
-        if let Some(check) = readings.iter().find_map(|reading| Self::not_in_origin(reading)) {
+        if let Some(check) = readings.iter().find_map(|reading| Self::rejected_tests(task, reading).or_else(|| Self::not_in_origin(reading))) {
             return check;
         }
         if readings.is_empty() && task.round_awaiting_validator().is_none() {
@@ -724,7 +747,7 @@ impl DomainState {
     /// approval and a commit Alondra could not read go back to the implementer; an open round goes
     /// to a new validator. A change of the specs already waits for its author or the user.
     pub fn hold_unvalidated_delivery(&mut self, task_id: &TaskId, check: DeliveryCheck, result: Option<String>, lifecycles: &mut crate::Lifecycles) -> Result<(), DomainError> {
-        use crate::validation::{RoundItem, ValidationRound};
+        use crate::validation::ValidationRound;
         use crate::{HandoverCause, LifecycleRecord, OpenPrPending, StageHandover};
         let handover = |to: ExecutionRole, cause: HandoverCause| StageHandover { to, cause, transition: None, attempts: 0, refused: false };
         let task = self.tasks.get_mut(task_id).expect("the delivering task exists");
@@ -753,7 +776,7 @@ impl DomainState {
                 let number = task.validation.rounds.last().map_or(1, |round| round.number + 1);
                 task.validation.push_round(ValidationRound {
                     number, head: commit.clone(), implemented: commit,
-                    items: items.into_iter().map(|item| RoundItem { subject: item.subject, kind: item.kind, inputs: item.inputs, state: ValidationState::Running, reason: None }).collect(),
+                    items: task.validation.listed(&items),
                     scope: vec![], state: RoundState::Requested, generation: None, findings: None, retried: false, returned: false,
                 });
                 handover(ExecutionRole::Validator, HandoverCause::ReadyForValidation { round: number })

@@ -54,7 +54,7 @@ fn a_plan_presented_while_the_task_waits_is_denied_without_a_card_and_says_who_e
     let LifecycleRecord::DecidedByPolicy { epoch: 3, decision: DecisionRecord::Deny { message } } = last(&s, "t") else {
         panic!("the plan is denied by Alondra, not put to the user")
     };
-    assert!(message.contains("“Task d”") && message.contains("ask the orchestrator to remove it"), "{message}");
+    assert!(message.contains("“Task d”") && message.contains("take it out of your task's dependencies with set_dependencies"), "{message}");
     assert_eq!(s.interactions.len(), cards, "no plan card while the task waits");
     assert!(!s.checklists.contains_key(&TaskId::from("t")));
     assert_eq!(state(&s), TaskState::WaitingDependency);
@@ -94,4 +94,38 @@ fn once_the_orchestrator_ends_the_wait_the_node_presents_its_plan_to_the_user() 
     assert_eq!(s.holds.get(&card), Some(&Hold::Plan));
     assert!(s.waited_tasks(&"t".into()).is_empty());
     assert_aggregate_rules(&s);
+}
+
+fn declared_wait_on_fix_b() -> DomainState {
+    let mut s = world();
+    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(),
+        task_id: "b".into(), request_id: "r".into(), title: "Fix B".into(), agent_id: None, review_prs: false,
+        dependencies: BTreeSet::new(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")), plan_items: None, continues: None,
+    });
+    sdk_turn(&mut s, "t", "a");
+    must(&mut s, super::lifecycle_tests::node("a"), Command::WaitForTasks { task_id: "t".into(), tasks: BTreeSet::from(["b".into()]) });
+    s
+}
+
+// spec: task-flow/wait-is-a-dependency/refusal-names-the-way-out [unit]
+#[test]
+fn the_refusal_of_a_plan_names_what_its_readers_can_do() {
+    let mut s = declared_wait_on_fix_b();
+    must(&mut s, Actor::System, sdk_plan(3));
+    let LifecycleRecord::DecidedByPolicy { decision: DecisionRecord::Deny { message }, .. } = last(&s, "t") else { panic!("denied") };
+    assert_eq!(message, "Your task waits for “Fix B” to be done, so this plan is not reviewed: do not go on with it. If that wait is no longer needed, ask the orchestrator (ask with recipient kind orchestrator) to take it out of your task's dependencies with set_dependencies, naming the fact that proves it (for example the pull request that is already on the default branch). Once your task is running again, present the plan.");
+}
+
+// spec: task-flow/wait-is-a-dependency/orchestrator-removes-it [unit]
+#[test]
+fn the_orchestrator_removes_a_declared_wait_and_the_plan_is_accepted() {
+    let mut s = declared_wait_on_fix_b();
+    assert_eq!(exec(&mut s, Actor::System, hook_plan("p")).unwrap_err().code, "task_waiting");
+    let removed = must(&mut s, Actor::Orchestrator { generation: 0 }, Command::SetDependencies {
+        task_id: "t".into(), dependencies: BTreeSet::new(), stack: None, reason: Some("It is already on main".into()),
+    });
+    assert!(removed.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyAgent { message, .. }
+        if message.starts_with("The orchestrator changed what your task waits for: it no longer waits for “Fix B”. Why: It is already on main."))));
+    must(&mut s, Actor::System, hook_plan("p"));
+    assert_eq!(s.holds.get(&"p".into()), Some(&Hold::Plan));
 }

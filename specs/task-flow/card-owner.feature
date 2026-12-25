@@ -7,7 +7,9 @@ Feature: A card a task's node writes belongs to the task
   would: it lists it among its open cards, withdraws it, replaces it, and is held to the rules a
   card puts on its author (one blocking question at a time, a clarification answered before
   anything else). The delivery gate already counts every unanswered card of the task, so the
-  session that delivers can always clear what holds it back. A session of another task still never
+  session that delivers can always clear what holds it back. A blocking question an earlier session
+  asked the orchestrator is the task's too: the session that holds the task now waits on it when it
+  rests, and gets its answer. A session of another task still never
   lists, withdraws or replaces it, a node never withdraws a card the orchestrator or Alondra wrote,
   and the orchestrator never withdraws a node's card.
 
@@ -47,6 +49,15 @@ Feature: A card a task's node writes belongs to the task
       | what happened to the card                                         | code                  |
       | nothing more happened                                             | ask_already_open      |
       | the user asked to clarify it, and the request reached session "b" | clarification_pending |
+
+  @id:waits-on-the-orchestrator @unit
+  Scenario: The session that holds the task now waits on the question an earlier session asked the orchestrator
+    Given session "a" of task "t1" asked the orchestrator a blocking "Go back to the previous toolchain?"
+    And session "a" ended and session "b" holds task "t1" now
+    When a turn of session "b" ends with nothing else under way
+    Then task "t1" waits for the orchestrator on "Go back to the previous toolchain?"
+    And session "b" is told nothing until the orchestrator answers
+    And when the orchestrator answers "yes", session "b" gets the answer exactly once
 
   @id:only-the-tasks-node @unit
   Scenario Outline: Only the node of the card's task acts on a node's card

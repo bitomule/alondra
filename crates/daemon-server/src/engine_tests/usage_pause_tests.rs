@@ -57,7 +57,7 @@ fn the_over_pace_card_quotes_each_account_and_names_the_limit_that_holds_one() {
         },
     }).unwrap();
     let now = now_millis();
-    let window = |kind, used, resets_at| WindowReading { kind, used: Share::of(used), resets_at, exhausted: false };
+    let window = |kind, used, resets_at| WindowReading { kind, used: Share::of(used), resets_at, exhausted: false, models: vec![] };
     let read = |id: &AccountId, session: WindowReading, week: WindowReading| {
         crate::usage_probe::record(&*domain, id, UsageReading { windows: vec![session, week], plan: Some("max".into()), complete: true }, now_millis());
     };

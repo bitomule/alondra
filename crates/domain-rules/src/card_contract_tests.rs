@@ -67,6 +67,7 @@ fn sample(kind: SystemCardKind) -> SystemCard {
         K::WorktreeUnrecoverable => SystemCard::WorktreeUnrecoverable,
         K::NewSessionCancelled => SystemCard::NewSessionCancelled,
         K::LaunchRefusedAnew => SystemCard::LaunchRefusedAnew { cause: alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge },
+        K::ToolsBlocked => SystemCard::ToolsBlocked,
         K::TurnEnded => SystemCard::TurnEnded,
         K::Stalled => SystemCard::Stalled,
         K::SessionEnded => SystemCard::SessionEnded,

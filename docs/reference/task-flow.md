@@ -214,8 +214,8 @@ stops while its delivery already waits for the user leaves that delivery card as
 ## A node that waits for another task
 <!-- section: task-flow.task-wait-overview explains: task-flow.task-wait, decision:a-wait-always-has-something-that-ends-it -->
 
-A task waits for another only through what the domain records: a dependency the orchestrator
-sets, or a wait its node declares with wait_for_tasks. What a node writes, in a message or with
+A task waits for another only through what the domain records: its dependencies, which the
+orchestrator sets and its node adds to with wait_for_tasks. What a node writes, in a message or with
 report-wait, never holds or ends a wait.
 
 Whatever ends the wait, the node of a task that already started is told in the same step. When

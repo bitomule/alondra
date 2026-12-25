@@ -38,9 +38,11 @@ account's `agy`, through its environment, and appears nowhere else: not in `opti
 domain, a view, a reply, a receipt or a log. Changing an account's access away from one that takes
 a key removes the key, and removing the account removes its folder.
 
-A removed key starts no later `agy`. The decision `antigravity-key-change-reaches-running-nodes`
-goes further, and is not built yet: removing a key will stop the nodes running on the account at
-once, and replacing it will let each running turn end and give the next turn the new key.
+A removed key starts no later `agy`. `agy` reads its key only when it starts, so once the user
+saves another key each running turn ends on the old one and the node's next input goes to a new
+host, with the new key, in the same session. The decision
+`antigravity-key-change-reaches-running-nodes` goes further, and is not built yet: removing a key
+will stop the nodes running on the account at once.
 
 ## Checking an account, its models and its usage
 <!-- section: antigravity.checks explains: antigravity.account-check, antigravity.models, antigravity.usage, antigravity.quota, decision:antigravity-quota-holds-its-group, decision:antigravity-refused-key-signs-the-account-out, decision:antigravity-one-version-rule -->
@@ -54,14 +56,18 @@ or the `agy` on the Mac checks it again at once. The lowest version Alondra runs
 check and the host read a version by one rule, its numbers, so that `1.5.14-beta` counts as
 `1.5.14` for both, and accept the same names (decision `antigravity-one-version-rule`).
 
-The decision `antigravity-refused-key-signs-the-account-out`, not built yet, checks a Gemini API key
-against Google's public Gemini API when it is saved and in the daily check: a key Google refuses
-will sign the account out, and a key Google refuses during a turn will hold the task like a refused
-sign-in.
+A key Google refuses during a turn signs its account out and holds the task on the sign-in card,
+which asks for another key (decision `antigravity-refused-key-signs-the-account-out`). The host
+decides it on Google's error in the session's log, never on the turn's text, and only for an account
+that keeps a key: a reason that starts with `API_KEY_`, such as `API_KEY_INVALID`, a 401 or a 403. `agy` accepts any key, so
+the daily check does not sign the account in again with the same one: another saved key or the
+user's "I signed in" does. Checking a key against Google's public Gemini API when it is saved and
+once a day, which the same decision asks for, is not built yet.
 
 A Google-signed-in account reads its usage with `agy -p /usage` after its check, and again in the
 account round every ten minutes when a node finished a turn on it since its last reading; an
-account no node ran on keeps only the reading of its check. Each quota pool becomes one window. The
+account no node ran on keeps only the reading of its check. Each quota pool becomes one window, with
+the models it covers. The
 account stops taking tasks only when every pool ran out, and comes back at the soonest reset.
 Accounts billed per use read no usage. A task that asks for a thinking level its model does not
 offer is refused before any host starts, saying which level the model does not offer.
@@ -70,11 +76,17 @@ offer is refused before any host starts, saying which level the model does not o
 no usage of the model. After a turn without usage, the host reads the steps that turn added to the
 log `agy` keeps of the session on disk, read only, and never calls Google. When it
 holds Google's error with the reason `QUOTA_EXHAUSTED`, the turn ends as a rate limit with its
-`quotaResetTimeStamp`: the task waits until then and goes on by itself with the same input, and a
-Gemini Enterprise account, which has no usage reading, takes no new node until then. A turn without
-usage whose log names no used-up quota ends as a rate limit with no reset and is tried again 30
-minutes later (decision `antigravity-quota-holds-its-group`). Holding only one group of a
-Google-signed-in account while its other groups keep working is not built yet.
+`quotaResetTimeStamp` (decision `antigravity-quota-holds-its-group`). The task then waits for the
+pool that lists its model: until its reset, or, when the error names none, until a usage reading
+shows room in that pool or says when it resets, and goes on by itself with the same input. The
+account keeps taking tasks whose models draw on another pool, and a turn answered on one pool frees
+only the tasks that wait for it. A task whose model no pool lists, and any task on a reading stored
+before readings kept their models, waits as if the account had one pool. A Gemini Enterprise
+account, which has no usage reading, takes no new node until the reset.
+
+A turn without usage whose log names neither a used-up quota nor a refused key ends as a rate limit
+with no reset. An account with no usage reading (Gemini Enterprise and those billed per use) tries
+its task again 30 minutes later; a Google-signed-in one waits for its next reading.
 
 ## A node's session
 <!-- section: antigravity.sessions explains: antigravity.host-opening, antigravity.sessions, antigravity.permissions, antigravity.sandbox, antigravity.turns, decision:antigravity-forgotten-session-goes-on-from-files, decision:antigravity-blocked-tools-hold-the-account, decision:antigravity-nodes-run-in-agys-sandbox -->
@@ -131,9 +143,17 @@ the chosen option for a question `agy` asks with options of its own. A question 
 and any request an interrupt ends, is answered "cancelled". A request too large to keep on a card
 is answered by the host ("reject once", or "cancelled" when it has no such option) and reported,
 and the session goes on. The host keeps the answers of the current turn only, so a long session can
-ask as many decisions as it needs. The decision `antigravity-blocked-tools-hold-the-account`, not
-built yet, holds the task of an account whose `agy` does not start Alondra's tools on a card, and
-gives the account no more nodes, because its nodes could not deliver.
+ask as many decisions as it needs.
+
+An organization can keep `agy` from starting Alondra's own tools, and a node without them could
+never deliver (decision `antigravity-blocked-tools-hold-the-account`). Alondra's MCP server tells the
+daemon when `agy` starts it, and the daemon keeps that notice with the execution, through its own
+restarts. A turn that ends as usual without it stops the task on a card and the account takes no
+more nodes; an interrupted or failed turn, or one on a host an earlier Alondra started, tells
+nothing. The card offers to try again, with a new `agy` in the same session, or to move the task to
+another account that can take it. The account takes nodes again once its tools start, or once the
+user turns it off and on or changes its access; a move leaves it without nodes. Tools that start
+late take the card away and the task goes on by itself.
 
 The task's list follows the steps `agy` keeps with its `update_steps` tool, and the node's activity
 names `agy`'s tool with the summary `agy` gives for it.
@@ -178,7 +198,13 @@ answers as `agy` 1.5.17 did: protocol 1; loading, resuming, closing and listing 
 folders; images and embedded context in prompts; signing out; Antigravity's tier and system prompt
 append under `_meta`; the name `Antigravity ACP Server` with its version in `agentInfo.version`;
 and the sign-in methods `oauth-personal`, `oauth-business`, `gemini-api-key` and `agent-platform`.
-These are still assumptions that the fake encodes: `session/set_mode` refused with -32602 for a mode
+These are still assumptions that the fake encodes: `agy` starts the MCP servers of its session as the
+session opens, before its first turn ends, which its
+[documentation](https://antigravity.google/docs/mcp/) does not say; an MCP server the organization
+does not allow is accepted in `session/new`, never started and reported nowhere; a refused key is
+kept in the session's log as a used-up quota is, with the code, status and reason the
+[Gemini API](https://ai.google.dev/gemini-api/docs/troubleshooting) and
+[Google Cloud](https://cloud.google.com/apis/design/errors) document; `session/set_mode` refused with -32602 for a mode
 `agy` does not offer; the same request asked again with the same id; a command that stays inside
 `agy`'s sandbox (`BypassSandbox` false) run without asking and reported `in_progress`, then
 `completed` with its output and exit code; a call that reads or edits a

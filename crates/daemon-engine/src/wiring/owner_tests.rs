@@ -1133,7 +1133,7 @@ fn antigravity_takes_nodes_after_a_used_up_quota(access:alondra_core::antigravit
     use alondra_provider_contract::{ApiFailure,TurnOutcome};
     let native=ProviderBinding::new("composite-binding".into(),"antigravity-acp".into(),"fixture-instance".into(),"fixture-config".into(),1,1,BTreeSet::from([Capability::OfferInput]),"default".into(),1).unwrap();
     let (fixture,store,execution)=running_with(&native);let runtime=runtime(&fixture,store);
-    let account=AccountStatus{antigravity:Some(AntigravityStatus{access,project:None,location:None,key_set:true,unavailable:None}),provider:Provider::Antigravity,id:AccountId::default_account(),name:"Antigravity".into(),state:AccountState::SignedIn,native_identity:None,email:None,plan:None,billing:access.default_billing(),sign_ins:0,profile:None};
+    let account=AccountStatus{antigravity:Some(AntigravityStatus{access,project:None,location:None,key_set:true,unavailable:None,key_refused:false,tools_blocked:false}),provider:Provider::Antigravity,id:AccountId::default_account(),name:"Antigravity".into(),state:AccountState::SignedIn,native_identity:None,email:None,plan:None,billing:access.default_billing(),sign_ins:0,profile:None};
     let state=runtime.read();
     runtime.execute_as_system(envelope(state.state(),"antigravity-account",Command::RecordAccounts{accounts:vec![account],reserve:alondra_core::usage::default_reserve()})).unwrap();
     drop(state);

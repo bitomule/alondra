@@ -727,6 +727,74 @@ async fn http_a_delivery_githubs_limit_holds_back_is_refused_naming_when_github_
     fixture.finish().await;
 }
 
+// spec: github-reads/delivery-wait/held-delivery-waits [unit]
+// spec: github-reads/delivery-wait/woken-once-on-the-first-good-read [unit]
+// spec: github-reads/delivery-wait/delivery-ends-the-wait [unit]
+#[tokio::test]
+async fn http_a_delivery_githubs_limit_holds_back_waits_for_github_and_presented_again_is_read_anew() {
+    use crate::client_routes::PrView as _;
+    let mut fixture = Fixture::start().await;
+    fixture.registered_pr().await;
+    fixture.pr_view.answer(Some(github_at(REGISTERED)));
+    let answer = fixture.pr_view.view("https://github.com/example/project/pull/7").await.unwrap();
+    let known = alondra_engine_ports::github::pr_facts(&answer).unwrap().identity.unwrap();
+    crate::domain_github::execute_system(&*fixture.domain, Command::ObservePrAddress {
+        pr_id: fixture.pr_id(), read: alondra_domain_model::PrRead::Address { repository: "example/project".into() }, read_started_at: 1,
+        verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: known.key, locator: known.locator, current_repository: known.repository, branch: None },
+    }).unwrap();
+    fixture.pr_view.answer(None);
+    fixture.pr_view.limit(alondra_engine_ports::github_limit::RateLimit {
+        resumes: Some(alondra_core::clock::now_millis() + 107_000),
+        ..alondra_engine_ports::github_limit::RateLimit::primary("API rate limit already exceeded for user ID 1.")
+    });
+    let (_, refused) = fixture.present_as_mcp(json!({"kind":"pull_request"})).await;
+    assert_eq!(refused["code"], "github_unreachable", "{refused}");
+    let message = refused["message"].as_str().unwrap();
+    assert!(message.contains("end your turn, and Alondra tells you when GitHub answers"), "{message}");
+    let waits = |fixture: &Fixture| fixture.domain.state().unwrap().tasks[&"pr-task".into()].github_wait.clone().map(|wait| wait.delivery.0);
+    assert_eq!(waits(&fixture).as_deref(), Some("pr-delivery"));
+
+    fixture.pr_view.answer(Some(github_at(PUSHED)));
+    let (status, body) = fixture.present_as_mcp(json!({"kind":"pull_request"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(fixture.presented_head(), PUSHED, "its pull request was read from GitHub anew");
+    assert_eq!(waits(&fixture), None);
+    fixture.finish().await;
+}
+
+// spec: github-reads/delivery-wait/held-delivery-waits [unit]
+#[tokio::test]
+async fn http_a_delivery_whose_public_review_githubs_limit_holds_back_waits_for_github() {
+    let mut fixture = Fixture::start().await;
+    fixture.registered_pr().await;
+    std::fs::write(fixture.home.join("config.toml"), "private_names = [\"Orchard\"]\n").unwrap();
+    let (_, unread) = fixture.present_as_mcp(json!({"kind":"pull_request"})).await;
+    assert_eq!(unread["code"], "public_content_review_unavailable", "{unread}");
+    assert_eq!(fixture.domain.state().unwrap().tasks[&"pr-task".into()].github_wait, None, "no limit held it back");
+
+    fixture.pr_view.limit(alondra_engine_ports::github_limit::RateLimit {
+        resumes: Some(alondra_core::clock::now_millis() + 107_000),
+        ..alondra_engine_ports::github_limit::RateLimit::primary("API rate limit already exceeded for user ID 1.")
+    });
+    let (_, held) = fixture.present_as_mcp(json!({"kind":"pull_request"})).await;
+    assert_eq!(held["code"], "github_unreachable", "{held}");
+    assert!(held["message"].as_str().unwrap().contains("end your turn"), "{held}");
+    assert!(fixture.domain.state().unwrap().tasks[&"pr-task".into()].github_wait.is_some());
+    fixture.finish().await;
+}
+
+// spec: github-reads/delivery-wait/other-failures-do-not-wait [unit]
+#[tokio::test]
+async fn http_a_delivery_refused_for_another_failure_of_github_does_not_wait_for_it() {
+    let mut fixture = Fixture::start().await;
+    fixture.registered_pr().await;
+    fixture.pr_view.answer(None);
+    let (status, refused) = fixture.present_as_mcp(json!({"kind":"pull_request"})).await;
+    assert_eq!((status, refused["code"].as_str()), (StatusCode::CONFLICT, Some("github_unreachable")), "{refused}");
+    assert_eq!(fixture.domain.state().unwrap().tasks[&"pr-task".into()].github_wait, None);
+    fixture.finish().await;
+}
+
 #[tokio::test]
 async fn http_a_pr_closed_just_before_delivery_is_refused_without_a_card_or_push() {
     let mut fixture = Fixture::start().await;

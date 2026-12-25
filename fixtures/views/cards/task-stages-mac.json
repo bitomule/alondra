@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "mac",
-  "version": "v86445b1e5a1c2ba7",
+  "version": "v4fb6d4c2d1e87ec5",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
@@ -480,6 +480,10 @@
             {
               "label": "Project",
               "value": "Demo Garden"
+            },
+            {
+              "label": "Model",
+              "value": "Claude"
             },
             {
               "label": "Claude account",

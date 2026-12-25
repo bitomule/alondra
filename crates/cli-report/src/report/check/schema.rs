@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The public strings of the report format, at the positions that produce them.
 use serde_json::Value;
 
@@ -352,7 +353,7 @@ fn lifecycle_value(path: &[&str], value: &str, root: &Value) -> bool {
         ["data", "host"] if root["event"] == "admit" => &["claude-bg"],
         ["data", "reason", "kind"] if root["event"] == "runtime" && root["fact"] == "ask" => &["question", "permission", "pause", "recovery", "unheard", "doubt", "dropped"],
         ["data", "trigger", "kind"] if root["event"] == "runtime" && root["fact"] == "turn_started" => &["input", "owned_continuation", "unprompted"],
-        ["data", "awaits", "kind"] if root["event"] == "runtime" && root["fact"] == "turn_ended" => &["user", "orchestrator", "machine", "tasks", "instruction"],
+        ["data", "awaits", "kind"] if root["event"] == "runtime" && root["fact"] == "turn_ended" => &["user", "orchestrator", "machine", "tasks", "commands", "github", "instruction"],
         ["data", "decision", "kind"] if root["event"] == "decide" || (root["event"] == "runtime" && root["fact"] == "answered_by_policy") => {
             &["allow", "answers", "deny", "accept", "decline"]
         }

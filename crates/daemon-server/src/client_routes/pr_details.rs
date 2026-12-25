@@ -4,7 +4,7 @@
 //! memory, so a client's poll never waits on `gh`.
 use crate::locks::Poisonable as _;
 use alondra_domain_model::{
-    Actor, Command, CommandEnvelope, DeliveryTarget, DomainError, DomainState, Instruction, InteractionPayload,
+    Actor, AgentId, Command, CommandEnvelope, DeliveryTarget, DomainError, DomainState, Instruction, InteractionPayload,
     PrState, PullRequest, PROTOCOL_VERSION,
 };
 use alondra_core::pr::Check;
@@ -513,7 +513,7 @@ impl super::Client {
     }
 
     /// A node presenting a result is judged on every PR of its task, the ones it just opened too.
-    pub(crate) async fn catch_up_task(&self, command: &Command) -> Result<(), DomainError> {
+    pub(crate) async fn catch_up_task(&self, agent_id: &AgentId, command: &Command) -> Result<(), DomainError> {
         let Command::PresentResult { task_id, interaction_id, is_final, .. } = command else { return Ok(()) };
         if self.domain.state().interactions.contains_key(interaction_id) {
             return Ok(());
@@ -523,15 +523,36 @@ impl super::Client {
             .ok_or_else(|| DomainError::new("github_unreachable", "Alondra has no GitHub to confirm the task's pull requests"))?;
         if let Err(error) = self.api.pull_requests.catch_up_task(&*self.domain, &github, &source, task_id, *is_final).await {
             log!("could not read the PRs of {task_id} from GitHub: {error:#}");
-            if let Some(limit) = source.0.limited()
-                && let (Some(until), Some(left)) = (limit.resumes_utc(), limit.left())
-            {
-                return Err(DomainError::new("github_unreachable", format!("GitHub's rate limit holds Alondra's reads of pull requests until {until} \
-                    (in {} s), so the task's pull requests could not be confirmed and nothing was presented: present the result again after {until}", left.as_secs())));
+            if let Some(held) = self.held_back(agent_id, command) {
+                return Err(held);
             }
             return Err(DomainError::new("github_unreachable", "GitHub could not confirm the task's pull requests: present the result again when it answers"));
         }
+        if *is_final && self.domain.state().tasks.get(task_id).is_some_and(|task| !task.opened_prs.is_empty())
+            && let Some(held) = self.held_back(agent_id, command)
+        {
+            return Err(held);
+        }
         Ok(())
+    }
+
+    /// The refusal of the final result `command` of `agent_id` while GitHub's rate limit holds what it is
+    /// judged on: its task waits for GitHub, or the refusal says when to present it again. None when no
+    /// limit holds the reads of pull requests.
+    pub(crate) fn held_back(&self, agent_id: &AgentId, command: &Command) -> Option<DomainError> {
+        let Command::PresentResult { task_id, interaction_id, is_final: true, .. } = command else { return None };
+        let limit = self.pr_view().limited()?;
+        let (until, left) = (limit.resumes_utc()?, limit.left()?);
+        let next = match self.api.runtime.execute_system(&*self.domain,
+            Command::RecordGithubWait { task_id: task_id.clone(), agent_id: agent_id.clone(), delivery: interaction_id.clone() }) {
+            Ok(()) => "end your turn, and Alondra tells you when GitHub answers so you present the result again".to_owned(),
+            Err(error) => {
+                log!("{task_id} does not wait for GitHub: {error}");
+                format!("present the result again after {until}")
+            }
+        };
+        Some(DomainError::new("github_unreachable", format!("GitHub's rate limit holds Alondra's reads of pull requests until {until} \
+            (in {} s), so the task's pull requests could not be confirmed and nothing was presented: {next}", left.as_secs())))
     }
 
     /// A node presenting a head Alondra has not seen has usually just pushed it, before the

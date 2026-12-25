@@ -345,7 +345,7 @@ fn a_scenario_a_new_round_validates_says_it_is_being_validated() {
     let mut state = judged_on_a_capture(None);
     let commit = "0123456789abcdef0123456789abcdef01234567".to_owned();
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(ValidationRound { number: 2, head: commit.clone(), implemented: commit,
-        items: vec![RoundItem { subject: "billing.partial/part".into(), kind: ValidationKind::Judged, inputs: "sha256:0".into(), state: ValidationState::Running, reason: None }],
+        items: vec![RoundItem { subject: "billing.partial/part".into(), kind: ValidationKind::Judged, inputs: "sha256:0".into(), state: ValidationState::Running, reason: None, rejected: false }],
         scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
     for (lang, wanted) in [(Lang::En, "Validating now"), (Lang::Es, "Validando ahora")] {
         let view = opened_spec(&state, Client::Tui, lang, "billing.partial");

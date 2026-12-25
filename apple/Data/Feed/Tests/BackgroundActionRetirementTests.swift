@@ -64,11 +64,11 @@ private actor BackgroundRetirementPeer: ViewTransport {
         ActionRequest(commandId: String(format: "30000000-0000-4000-8000-%012x", ordinal),
             dataEpoch: "epoch", client: .ios, lang: "en", actionId: "answer:\(ordinal)")
     }
-    private func sender(_ peer: BackgroundRetirementPeer, directory: URL? = nil) async throws -> ViewActionSender {
+    private func sender(_ peer: BackgroundRetirementPeer, directory: URL? = nil, retirementBatch: Int = 1) async throws -> ViewActionSender {
         let root = try directory ?? TestFiles.directory()
         let intents = try await ViewActionIntentStore(directory: root,
             keyMaterial: Data(repeating: 29, count: 32), scope: .init(service: "peer", device: "phone", credentialRevision: "approval"))
-        return ViewActionSender(transport: peer, intents: intents)
+        return ViewActionSender(transport: peer, intents: intents, retirementBatch: retirementBatch)
     }
 
     @Test func responsesReturnWhileOneOwnedACKIsHeldAndLaterCompletionsCoalesce() async throws {
@@ -97,6 +97,34 @@ private actor BackgroundRetirementPeer: ViewTransport {
             await sender.drainRetirement()
             throw error
         }
+    }
+
+    @Test func completedActionsRetireTogetherOnceTheBatchIsFull() async throws {
+        let peer = try BackgroundRetirementPeer()
+        let sender = try await sender(peer, retirementBatch: 4)
+        for ordinal in 1...3 {
+            let prepared = try await sender.prepare(request(ordinal))
+            #expect(try await sender.send(prepared).outcome == .applied)
+            await sender.drainRetirement()
+        }
+        #expect(await peer.acknowledgments.isEmpty, "completions below the batch send no receipt request")
+        let fourth = try await sender.prepare(request(4))
+        #expect(try await sender.send(fourth).outcome == .applied)
+        await sender.drainRetirement()
+        #expect(await peer.acknowledgments.map(\.ranges) == [[.init(first: 1, last: 4)]])
+    }
+
+    @Test func reconnectingRetiresCompletionsBelowTheBatch() async throws {
+        let peer = try BackgroundRetirementPeer()
+        let sender = try await sender(peer, retirementBatch: 16)
+        for ordinal in 1...2 {
+            let prepared = try await sender.prepare(request(ordinal))
+            #expect(try await sender.send(prepared).outcome == .applied)
+        }
+        await sender.drainRetirement()
+        #expect(await peer.acknowledgments.isEmpty)
+        await sender.reconcilePending(dataEpoch: "epoch")
+        #expect(await peer.acknowledgments.map(\.ranges) == [[.init(first: 1, last: 2)]])
     }
 
     @Test func failedACKKeepsTheAppliedResultAndReconciliationRetriesOnlyCleanup() async throws {
@@ -128,7 +156,8 @@ private actor BackgroundRetirementPeer: ViewTransport {
             let first = try await sender.prepare(request(1))
             #expect(try await sender.send(first).outcome == .applied)
             await peer.entered()
-            _ = try await sender.prepare(request(2))
+            let second = try await sender.prepare(request(2))
+            #expect(try await sender.send(second).outcome == .applied)
             await peer.release()
             await sender.drainRetirement()
             #expect(await peer.acknowledgments.count == 2)

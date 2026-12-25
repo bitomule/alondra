@@ -15,7 +15,7 @@
 // What the host never asks of agy is not faked: a request for it ends the fake.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -82,6 +82,20 @@ const opened = () => ({
   modes: { currentModeId: state.mode, availableModes: MODES.map((id) => ({ id, name: id })) },
   configOptions: configOptions(),
 });
+// Whether agy starts the MCP servers of its session, only where a test sets ALONDRA_FAKE_AGY_MCP:
+// `starts`, `never`, or `second_start` for an agy that starts them from its second start on. It
+// records the start of each server, whose notice to the daemon the test then gives.
+function startMcpServers(servers = []) {
+  const behaviour = env.ALONDRA_FAKE_AGY_MCP;
+  if (behaviour === undefined) return;
+  const start = readFileSync(join(env.ALONDRA_FAKE_AGY_RECORD, 'starts.jsonl'), 'utf8').trim().split('\n').length;
+  if (behaviour === 'never' || (behaviour === 'second_start' && start < 2)) {
+    assume("agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.");
+    return;
+  }
+  assume("agy starts the MCP servers of its session as the session opens, before its first turn ends.");
+  for (const { name } of servers) record('mcp.jsonl', { name, start });
+}
 const update = (sessionUpdate) => send({ method: 'session/update', params: { sessionId: state.session, update: sessionUpdate } });
 const waiting = new Map();
 let current;
@@ -194,6 +208,20 @@ async function runPrompt(id) {
         const info = { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: step.quota.reason ?? 'QUOTA_EXHAUSTED', domain: 'businessaicode.googleapis.com', metadata: { model: 'gemini-4-neon', quotaResetTimeStamp: step.quota.resetAt } };
         logStep(17, `RESOURCE_EXHAUSTED (code 429): Quota pool exhausted.\n${JSON.stringify({ error: { code: 429, details: [info], status: 'RESOURCE_EXHAUSTED' } }, null, 2)}*${JSON.stringify(info)}`);
       }
+      if (current === mine) current = undefined;
+      reply(id, { stopReason: 'end_turn' });
+      return;
+    }
+    // A key Google refuses: agy says so as the turn's text, logs Google's error and answers the
+    // prompt `end_turn` without any usage, as it does a used-up quota. The errors are those of
+    // https://ai.google.dev/gemini-api/docs/troubleshooting and https://cloud.google.com/apis/design/errors.
+    // With `unless_expected`, Google takes the key the test expects, so the turn goes on.
+    if (step.refused && !(step.refused.unless_expected && matches('GEMINI_API_KEY'))) {
+      assume("agy says what Google refuses as the turn's text and logs it, as a used-up quota, with the HTTP code and status of Google's error and the `google.rpc.ErrorInfo` with its reason, when it has one.");
+      const { code, status, reason } = step.refused;
+      update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `\n⚠ ${status} (code ${code}): the request was refused.\n` } });
+      const details = reason ? [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason, domain: 'googleapis.com', metadata: { service: 'generativelanguage.googleapis.com' } }] : [];
+      logStep(17, `${status} (code ${code}): the request was refused.\n${JSON.stringify({ error: { code, status, details } }, null, 2)}`);
       if (current === mine) current = undefined;
       reply(id, { stopReason: 'end_turn' });
       return;
@@ -312,6 +340,7 @@ function request(message) {
       // Not signed in, agy refuses a new session with -32000, as measured.
       if (signedOut) { refuse(id, -32000, 'Authentication required'); return; }
       state.cwd = params.cwd;
+      startMcpServers(params.mcpServers);
       reply(id, opened());
       return;
     case 'session/resume':
@@ -319,6 +348,7 @@ function request(message) {
       // agy refuses to resume a session it does not hold with -32603, as measured.
       if (env.ALONDRA_FAKE_AGY_RESUME === 'unknown') { refuse(id, -32603, 'Internal error'); return; }
       state.session = params.sessionId;
+      startMcpServers(params.mcpServers);
       // agy answers `session/resume` with the session's models, modes and config options, as `session/new` does, as measured.
       reply(id, opened());
       return;

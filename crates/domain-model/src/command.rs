@@ -1246,6 +1246,9 @@ pub enum Command {
         hold: ProviderHold,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account: Option<alondra_core::accounts::AccountId>,
+        /// The pool of the account's models the limit is of, where they run out by pools.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pool: Option<alondra_core::usage::WindowKind>,
     },
     /// Stops what the node's SDK task runs now: its root turn, or the work it runs on its own.
     InterruptTurn {
@@ -1284,6 +1287,18 @@ pub enum Command {
         run: String,
         index: usize,
         end: crate::command_runs::CommandEnd,
+    },
+    /// GitHub's rate limit held back the read `delivery`, a final result of the task's node, is
+    /// judged on: the task waits until GitHub answers. `agent_id` presented it.
+    RecordGithubWait {
+        task_id: TaskId,
+        agent_id: AgentId,
+        delivery: InteractionId,
+    },
+    /// GitHub answered a read of a pull request: the node of the task, whose delivery its rate
+    /// limit held back, is told once to present it again.
+    EndGithubWait {
+        task_id: TaskId,
     },
     /// A host that resumes the released session of `generation` takes over.
     RecordHostRetaken {
@@ -1365,6 +1380,12 @@ pub enum Command {
         task_id: TaskId,
         generation: u64,
         servers: Vec<McpServerState>,
+    },
+    /// Alondra's own MCP server said that the agent of the Task's SDK execution of `generation`
+    /// started it.
+    RecordToolsStarted {
+        task_id: TaskId,
+        generation: u64,
     },
     /// How the sign-in to `server` the Task's SDK execution of `generation` opened goes on.
     RecordMcpSignIn {

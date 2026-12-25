@@ -37,6 +37,8 @@ pub enum WaitsFor {
     Disk,
     Usage,
     ProviderApi,
+    /// GitHub answering again after its rate limit held back the task's delivery.
+    Github,
     Tasks,
     PlanReview,
     /// Its hosts failed in a row: the orchestrator finds out why it cannot start.
@@ -239,6 +241,7 @@ impl DomainState {
             Owed::Room(Capacity::Disk) => WaitsFor::Disk,
             Owed::Room(Capacity::Usage) => WaitsFor::Usage,
             Owed::Room(Capacity::ClaudeApi) => WaitsFor::ProviderApi,
+            Owed::Room(Capacity::Github) => WaitsFor::Github,
             Owed::Tasks => WaitsFor::Tasks,
             Owed::Answer if !lifecycle.plan_reviews().is_empty() => WaitsFor::PlanReview,
             Owed::Commands => return Situation::Working(Doing::Commands).into(),
@@ -284,6 +287,7 @@ impl Situation {
             LiveState::WaitingCapacity(Capacity::Disk) => Self::Waiting(WaitsFor::Disk),
             LiveState::WaitingCapacity(Capacity::Usage) => Self::Waiting(WaitsFor::Usage),
             LiveState::WaitingCapacity(Capacity::ClaudeApi) => Self::Waiting(WaitsFor::ProviderApi),
+            LiveState::WaitingCapacity(Capacity::Github) => Self::Waiting(WaitsFor::Github),
             LiveState::WaitingTask(_) => Self::Waiting(WaitsFor::Tasks),
             LiveState::RunningCommands => Self::Working(Doing::Commands),
             LiveState::Paused => Self::Paused,

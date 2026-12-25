@@ -108,7 +108,7 @@ pub enum SpecCmd {
         model: Option<String>,
     },
     #[command(about = tr!("Rewrite these specs as a project Probata reads, in the working tree", "Reescribe estas specs como un proyecto que lee Probata, en el árbol de trabajo"),
-        long_about = tr!("Rewrite the specs of Alondra's own engine as a project Probata reads: method tags on every scenario, the TOML of each component, decisions as ADRs, the marks of the tests and an `implements:` line in each file one component claims. It starts only from specs with nothing left to validate, writes the working tree and commits nothing. It exits with 0 when it wrote the migration, 1 when something is left to validate and 2 when the specs cannot be read.", "Reescribe las specs del motor propio de Alondra como un proyecto que lee Probata: etiquetas de método en cada escenario, el TOML de cada componente, las decisiones como ADR, las marcas de los tests y una línea `implements:` en cada fichero que reclama un componente. Solo parte de specs sin nada por validar, escribe en el árbol de trabajo y no hace commit. Sale con 0 si escribió la migración, con 1 si queda algo por validar y con 2 si las specs no se pueden leer."))]
+        long_about = tr!("Rewrite the specs of Alondra's own engine as a project Probata reads: method tags on every scenario, the TOML of each component, decisions as ADRs, the marks of the tests and an `implements:` line in each file one component claims. It starts only from specs with nothing left to validate, writes the working tree and commits nothing. It exits with 0 when it wrote the migration, 1 when something is left to validate or a doc string cannot be kept exactly, and 2 when the specs cannot be read.", "Reescribe las specs del motor propio de Alondra como un proyecto que lee Probata: etiquetas de método en cada escenario, el TOML de cada componente, las decisiones como ADR, las marcas de los tests y una línea `implements:` en cada fichero que reclama un componente. Solo parte de specs sin nada por validar, escribe en el árbol de trabajo y no hace commit. Sale con 0 si escribió la migración, con 1 si queda algo por validar o un bloque de texto no se puede conservar tal cual, y con 2 si las specs no se pueden leer."))]
     Migrate {
         #[arg(long, value_name = "FILE", help = tr!("Write where each rule, mark, decision and file went, as JSON", "Escribe adónde fue cada regla, marca, decisión y fichero, en JSON"))]
         report: Option<PathBuf>,
@@ -903,6 +903,9 @@ fn migrate_here(checkout: &Checkout, project: &Project, report: Option<&Path>, d
         return Ok(exit_code(pending.status));
     }
     let migration = migrate::migrate(project, checkout);
+    if !migration.report.unconverted.is_empty() {
+        return not_convertible(&migration.report, report, json, out);
+    }
     let (carried, left) = migrate::judgments(project, &migration.report);
     for path in &migration.removes {
         std::fs::remove_file(checkout.root.join(path)).with_context(|| path.clone())?;
@@ -977,6 +980,23 @@ fn migrate_here(checkout: &Checkout, project: &Project, report: Option<&Path>, d
         }
     }
     Ok(if failed { PENDING } else { CLEAN })
+}
+
+/// The migration stopped before it writes: the doc strings whose text it cannot keep as it is.
+fn not_convertible(migration: &migrate::Report, report: Option<&Path>, json: bool, out: &mut dyn Write) -> Result<i32> {
+    let summary = serde_json::to_string_pretty(&migration.to_json())?;
+    if let Some(report) = report {
+        std::fs::write(report, &summary)?;
+    }
+    if json {
+        writeln!(out, "{summary}")?;
+        return Ok(PENDING);
+    }
+    writeln!(out, "{}", tr!("Nothing was migrated. Write these doc strings as steps first:", "No se ha migrado nada. Escribe antes como pasos estos bloques de texto:"))?;
+    for left in &migration.unconverted {
+        writeln!(out, "{}:{}: {}: {}", left.path, left.line, left.subject, left.why)?;
+    }
+    Ok(PENDING)
 }
 
 fn migrate_back(root: &Path, paths: Vec<String>, commit: &str, report: Option<&Path>, json: bool, out: &mut dyn Write, history: &dyn history::History) -> Result<i32> {
@@ -1067,6 +1087,9 @@ fn with_extensions<T>(checkout: &Checkout, migration: &migrate::Migration, analy
 
 fn migrate_dry(checkout: &Checkout, project: &Project, pending: &Report, report: Option<&Path>, json: bool, out: &mut dyn Write) -> Result<i32> {
     let migration = migrate::migrate(project, checkout);
+    if !migration.report.unconverted.is_empty() {
+        return not_convertible(&migration.report, report, json, out);
+    }
     let (carried, left) = migrate::judgments(project, &migration.report);
     let specs = format!("{}/", project.settings().specs.dir);
     let mut sources: Vec<(String, String)> = checkout

@@ -3,7 +3,7 @@ use super::*;
 use alondra_domain_model::person_judgment::{self, AskedJudgment, JudgedRule, JudgmentAnswer};
 use alondra_domain_model::spec_card::{self, SpecCard, VALIDATION_PREFIX};
 use alondra_domain_model::specs::{self, AmendmentState, SpecAmendment, SpecFiles};
-use alondra_domain_model::validation::{self, DeliveredValidation, RoundItem, RoundState, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict,
+use alondra_domain_model::validation::{self, DeliveredValidation, RoundItem, RoundState, TaskValidation, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict,
 MAX_SCOPE_FILES, MAX_VALIDATION_OUTPUT, MAX_VALIDATION_RESULTS, MAX_VALIDATION_ROUNDS, MAX_VALIDATION_TEXT};
 use alondra_domain_model::{stage_input, ExecutionRole, HandoverCause, RoleTool, StageHandover};
 
@@ -114,7 +114,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
         number,
         head: head.to_owned(),
         implemented: head.to_owned(),
-        items: items.iter().map(|item| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None }).collect(),
+        items: task.validation.listed(items),
         scope: scope.iter().take(MAX_SCOPE_FILES).cloned().collect(),
         state: RoundState::Requested,
         generation: None,
@@ -194,7 +194,8 @@ fn bounded_text(field: &'static str, text: Option<&str>) -> std::result::Result<
     Ok(Some(text.to_owned()))
 }
 
-fn check_result(record: &Recorded<'_>) -> std::result::Result<Checked, Problem> {
+/// Checks one result against the task's `rejected` tests: only one of those is recorded as met.
+fn check_result(record: &Recorded<'_>, rejected: &[String]) -> std::result::Result<Checked, Problem> {
     if record.subject.trim().is_empty() {
         return Err(Problem::new("invalid_input", "subject", "subject is required"));
     }
@@ -208,7 +209,17 @@ fn check_result(record: &Recorded<'_>) -> std::result::Result<Checked, Problem> 
             "Only the user judges {subject}: ask them with ask and judges \"{subject}\". Alondra shows them the rule with its evidence and records their answer",
             subject = record.subject.trim())));
     }
+    let test = record.kind == ValidationKind::Check;
+    let judged_again = record.verdict == ValidationVerdict::Met && rejected.iter().any(|subject| subject == record.subject.trim());
+    if test && record.verdict != ValidationVerdict::Unmet && !judged_again {
+        return Err(Problem::new("pass_from_the_ledger", "check", format!(
+            "Nobody records that {} passed: its pass comes from Probata's ledger, where alondra spec run writes it. Record only a test that does not prove its rule, as unmet with its reasoning",
+            record.subject.trim())));
+    }
     let reasoning = bounded_text("reasoning", record.reasoning)?;
+    if test && reasoning.is_none() {
+        return Err(Problem::new("invalid_input", "reasoning", "Say in reasoning what the test checks and why that proves its rule or does not"));
+    }
     let nearest_wrong = bounded_text("nearest_wrong", record.nearest_wrong)?;
     if record.verdict == ValidationVerdict::Incomplete && reasoning.is_none() {
         return Err(Problem::new("invalid_input", "reasoning", "Say in reasoning why it could not run: a missing tool, a time limit, an error before the tests started"));
@@ -233,6 +244,10 @@ fn check_result(record: &Recorded<'_>) -> std::result::Result<Checked, Problem> 
 /// Stores what passed its checks in the round that is open, and moves the round's item.
 fn store_result(domain: &mut DomainState, task_id: &TaskId, checked: Checked, number: u32, generation: u64, revision: alondra_domain_model::Revision) {
     let task = domain.tasks.get_mut(task_id).expect("assigned");
+    let test = checked.kind == ValidationKind::Check;
+    if test {
+        list_rejected(&mut task.validation, &checked);
+    }
     task.validation.push_record(ValidationRecord {
         subject: checked.subject.clone(), kind: checked.kind, inputs: checked.inputs.clone(), verdict: checked.verdict, round: number, generation,
         reasoning: checked.reasoning.clone(), nearest_wrong: checked.nearest_wrong, output: checked.output, evidence: checked.evidence, revision,
@@ -248,6 +263,26 @@ fn store_result(domain: &mut DomainState, task_id: &TaskId, checked: Checked, nu
     }
 }
 
+/// The round lists the test `checked` judges, which it did not when the ledger holds its pass, and
+/// a commit read before it was rejected no longer reads as clean.
+fn list_rejected(validation: &mut TaskValidation, checked: &Checked) {
+    let item = ValidationItem { subject: checked.subject.clone(), kind: checked.kind, inputs: checked.inputs.clone() };
+    let round = validation.current_mut().expect("open above");
+    match round.item_mut(&item.subject, item.kind) {
+        Some(known) => (known.rejected, known.inputs) = (true, item.inputs.clone()),
+        None => round.items.push(RoundItem::pending(&item, true)),
+    }
+    let own = validation.readings.iter_mut().filter(|reading| reading.repository.is_none() && reading.shared_ledger.is_some());
+    for reading in own.filter(|reading| reading.rejected.iter().all(|known| known.subject != item.subject)) {
+        reading.rejected.push(item.clone());
+    }
+}
+
+/// The tests of `task_id` a validator rejected and none judged met since.
+fn rejected_tests(domain: &DomainState, task_id: &TaskId) -> Vec<String> {
+    domain.tasks[task_id].validation.rejected_tests().into_iter().map(str::to_owned).collect()
+}
+
 /// What Alondra read of the commit, applied to the round once for everything recorded at it.
 fn follow_reading(round: &mut ValidationRound, head: Option<&str>, followed: &[(&str, ValidationKind, &str)], listed: Option<&[ValidationItem]>) {
     if let Some(head) = head.filter(|head| is_commit_sha(head)) {
@@ -261,7 +296,7 @@ fn follow_reading(round: &mut ValidationRound, head: Option<&str>, followed: &[(
     if let Some(listed) = listed {
         round.items = listed.iter().map(|item| round.items.iter()
             .find(|known| known.subject == item.subject && known.kind == item.kind && known.inputs == item.inputs).cloned()
-            .unwrap_or_else(|| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None }))
+            .unwrap_or_else(|| RoundItem::pending(item, false)))
             .collect();
     }
 }
@@ -272,7 +307,7 @@ pub(crate) fn record_validation(domain: &mut DomainState, actor: &Actor, task_id
     domain.assigned(actor, task_id)?;
     let round = open_validation_round(domain, task_id)?;
     let (number, generation) = (round.number, round.generation.unwrap_or_default());
-    let checked = check_result(&record).or_else(Problem::refused)?;
+    let checked = check_result(&record, &rejected_tests(domain, task_id)).or_else(Problem::refused)?;
     let revision = domain.revision + 1;
     let round = domain.tasks.get_mut(task_id).expect("assigned").validation.current_mut().expect("open above");
     follow_reading(round, record.head, &[(&checked.subject, checked.kind, &checked.inputs)], record.listed);
@@ -294,6 +329,7 @@ pub(crate) fn record_validations(domain: &mut DomainState, actor: &Actor, task_i
     let mut seen: Vec<(&str, ValidationKind)> = Vec::with_capacity(results.len());
     let mut wrong = Vec::new();
     let mut checked = Vec::with_capacity(results.len());
+    let rejected = rejected_tests(domain, task_id);
     for (at, result) in results.iter().enumerate() {
         let (position, subject) = (at + 1, result.subject.trim());
         if let Some(first) = seen.iter().position(|(known, kind)| *known == subject && *kind == result.kind) {
@@ -305,7 +341,7 @@ pub(crate) fn record_validations(domain: &mut DomainState, actor: &Actor, task_i
             nearest_wrong: result.nearest_wrong.as_deref(), output: result.output.as_deref(), evidence: &result.evidence, inputs: &result.inputs,
             listed: None, head: None,
         };
-        match check_result(&record) {
+        match check_result(&record, &rejected) {
             Ok(result) => checked.push(result),
             Err(problem) if result.kind == ValidationKind::Person => return problem.refused(),
             Err(problem) => wrong.push(format!("item {position} {subject} ({}): field {}, code {}: {}", result.kind.as_str(), problem.field, problem.code, problem.message)),
@@ -655,5 +691,9 @@ pub(crate) fn task_scenario(domain: &DomainState, task_id: &TaskId, id: &str) ->
 /// The validations of the task's current round found not met, by subject.
 fn round_unmet(task: &Task) -> Vec<String> {
     task.validation.current().into_iter().flat_map(|round| &round.items)
-        .filter(|item| item.state == ValidationState::Unmet).map(|item| item.subject.clone()).collect()
+        .filter(|item| item.state == ValidationState::Unmet)
+        .map(|item| match task.validation.record(&item.subject, item.kind, &item.inputs).and_then(|record| record.reasoning.as_deref()).filter(|_| item.rejected) {
+            Some(why) => format!("{} (the test does not prove its rule: {why})", item.subject),
+            None => item.subject.clone(),
+        }).collect()
 }

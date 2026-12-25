@@ -180,7 +180,7 @@ impl Situation {
 
     /// Nobody can move the task, or it waits for another one: it works in no slot meanwhile.
     fn stopped(self) -> bool {
-        matches!(self, Self::Paused | Self::Waiting(WaitsFor::Usage | WaitsFor::ProviderApi | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Tasks | WaitsFor::CannotStart))
+        matches!(self, Self::Paused | Self::Waiting(WaitsFor::Usage | WaitsFor::ProviderApi | WaitsFor::Github | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Tasks | WaitsFor::CannotStart))
     }
 }
 

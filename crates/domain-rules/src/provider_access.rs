@@ -13,10 +13,10 @@ use alondra_core::accounts::{AccountId, AccountKey, AccountState, Provider};
 use std::collections::BTreeSet;
 
 /// The daemon's schedule: the task of the oldest card of `hold` goes on, to probe whether
-/// Claude works again; for a limit, of `account` when it names one. Its card is withdrawn:
+/// Claude works again; for a limit, of `account` when it names one, and of `pool`. Its card is withdrawn:
 /// nobody answered it.
-pub(crate) fn probe_provider(domain: &mut DomainState, provider: Provider, hold: ProviderHold, account: Option<&AccountId>, lifecycles: &mut Lifecycles) -> Result<Option<TaskId>, DomainError> {
-    let held = domain.claude_held().into_iter().filter(|held| held.provider == provider && held.hold == hold && account.is_none_or(|account| held.account == *account));
+pub(crate) fn probe_provider(domain: &mut DomainState, provider: Provider, hold: ProviderHold, account: Option<&AccountId>, pool: Option<&alondra_core::usage::WindowKind>, lifecycles: &mut Lifecycles) -> Result<Option<TaskId>, DomainError> {
+    let held = domain.claude_held().into_iter().filter(|held| held.provider == provider && held.hold == hold && account.is_none_or(|account| held.account == *account) && held.pool.as_ref() == pool);
     let Some(probe) = held.min_by_key(|held| domain.interactions.get(&held.card).map(|i| i.order)) else {
         return Ok(None);
     };
@@ -41,6 +41,9 @@ pub(crate) fn settle_claude_card(domain: &mut DomainState, card: &InteractionId,
         return Ok(true);
     };
     let input = domain.next_input(&held.task);
+    if held.hold == ProviderHold::SignedOut {
+        domain.trust_key_again(&AccountKey::new(held.provider, held.account.clone()));
+    }
     domain.resume_held(&held, written, lifecycles)?;
     if written.is_some() {
         awaits_answer_to_user(domain, &held.task, input);
@@ -66,11 +69,17 @@ pub(crate) fn leave_limit(domain: &mut DomainState, task: &TaskId, card: &Intera
     domain.decide(lifecycles, task, record)
 }
 /// A task that moves to `to` leaves the hold the account it leaves puts on it: that account's
-/// usage limit or expired sign-in, or its provider's outage when it moves to another provider.
+/// usage limit, expired sign-in or missing tools of Alondra, or its provider's outage when it moves
+/// to another provider.
 /// The card is withdrawn and the next node, on `to`, starts with what already waits for it, or
 /// with an input of its own when nothing does. A hold `to` would share, or an account that
 /// cannot take the work, keeps the task where it is.
 pub(crate) fn leave_hold_for_the_move(domain: &mut DomainState, task: &TaskId, to: &AccountKey, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
+    if let Some(card) = domain.tools_blocked_card(task).filter(|_| refuses_work_off_a_hold(domain, task, to).is_none()) {
+        domain.retire(&card);
+        let record = domain.end_of_pause(task, &card, lifecycles)?;
+        return domain.decide(lifecycles, task, record);
+    }
     let Some(held) = domain.claude_held().into_iter().find(|held| held.task == *task) else { return Ok(()) };
     let from = AccountKey::new(held.provider, held.account.clone());
     let left = match held.hold {
@@ -117,6 +126,13 @@ pub(crate) fn record_accounts(domain: &mut DomainState, seen: &[alondra_core::ac
             }
             if status.native_identity.is_none() { status.native_identity = prior.and_then(|prior| prior.native_identity.clone()); }
             if status.profile.is_none() { status.profile = prior.and_then(|prior| prior.profile.clone()); }
+            let access_changed = matches!((&status.antigravity, prior.and_then(|prior| prior.antigravity.as_ref())), (Some(now), Some(before)) if !now.same_access(before));
+            if let Some((antigravity, before)) = status.antigravity.as_mut().zip(prior.and_then(|prior| prior.antigravity.as_ref())) {
+                antigravity.keep_refusals(before);
+                antigravity.tools_blocked &= status.state != AccountState::Disabled;
+            }
+            let keeps_key = status.antigravity.as_ref().is_some_and(|antigravity| antigravity.key_set);
+            let key_refused = status.antigravity.as_ref().is_some_and(|antigravity| antigravity.key_refused);
             let was_out = prior.is_some_and(|prior| prior.state == AccountState::SignedOut);
             let key = AccountKey::new(status.provider, status.id.clone());
             let identity_changed = prior.is_some_and(|prior|
@@ -130,15 +146,17 @@ pub(crate) fn record_accounts(domain: &mut DomainState, seen: &[alondra_core::ac
                 status.sign_ins += 1;
             }
             let refusal_stands = prior.is_some_and(|prior| prior.state == AccountState::PolicyRefused)
-                && !identity_changed && !billing_changed
+                && !identity_changed && !billing_changed && !access_changed
                 && matches!(status.state, AccountState::SignedIn | AccountState::Unchecked);
             if refusal_stands {
                 status.state = AccountState::PolicyRefused;
-            } else if status.state == AccountState::SignedIn && !identity_changed
+            } else if key_refused && matches!(status.state, AccountState::SignedIn | AccountState::Unchecked) {
+                status.state = AccountState::SignedOut;
+            } else if status.state == AccountState::SignedIn && !identity_changed && !keeps_key
                 && prior.is_none_or(|prior| prior.state != AccountState::SignedIn) && held.contains(&key)
             {
                 status.state = AccountState::SignedOut;
-            } else if !identity_changed && status.state == AccountState::SignedIn && (was_out || billing_changed) {
+            } else if !identity_changed && status.state == AccountState::SignedIn && (was_out && !keeps_key || billing_changed) {
                 status.sign_ins += 1;
                 credentials_changed.insert(key);
             }
@@ -242,7 +260,7 @@ mod credential_identity_tests {
             native_default: Some("native-model".into()), models: vec![CatalogModel { model: "native-model".into(), display_name: "Native model".into(),
                 reasoning_efforts: vec![], default_reasoning_effort: None, context_window: None, input_modalities: vec![], is_default: true, hidden: false }] });
         state.account_usage.push(AccountUsage { provider: key.provider, account: key.account.clone(), plan: None, day_start: None,
-            windows: vec![UsageWindow { measured_at: 1, reading: WindowReading { kind: WindowKind::Session, used: Share::NONE, exhausted: true, resets_at: None } }] });
+            windows: vec![UsageWindow { measured_at: 1, reading: WindowReading { kind: WindowKind::Session, used: Share::NONE, exhausted: true, resets_at: None, models: vec![] } }] });
     }
 
     #[test]

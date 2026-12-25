@@ -506,7 +506,7 @@ mod tests {
         use alondra_core::accounts::{AccountId, Provider};
         use alondra_core::usage::{AccountUsage, UsageWindow, WindowReading};
         let mut usage = AccountUsage { provider: Provider::Claude, account: AccountId::default_account(), windows: vec![UsageWindow {
-            reading: WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: Some(9_000), exhausted: true }, measured_at: 1_000,
+            reading: WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: Some(9_000), exhausted: true, models: vec![] }, measured_at: 1_000,
         }], plan: None, day_start: None };
         assert!(!legacy_account_retry_ready(&usage, 2_000), "another account's earlier reset cannot wake this one");
         assert!(legacy_account_retry_ready(&usage, 9_000));
@@ -525,7 +525,7 @@ mod tests {
         let mut state = (*domain.state()).clone();
         let mut codex = state.accounts[0].clone(); codex.provider = Provider::Codex; state.accounts.push(codex);
         let account = alondra_core::accounts::AccountId::default_account();
-        let window = |kind, used| UsageWindow { measured_at: 1_000, reading: WindowReading { kind, used, resets_at: Some(9_000), exhausted: false } };
+        let window = |kind, used| UsageWindow { measured_at: 1_000, reading: WindowReading { kind, used, resets_at: Some(9_000), exhausted: false, models: vec![] } };
         state.account_usage = vec![
             AccountUsage { provider: Provider::Claude, account: account.clone(), windows: vec![window(WindowKind::Session, Share::FULL)], plan: None, day_start: None },
             AccountUsage { provider: Provider::Codex, account: account.clone(), windows: vec![

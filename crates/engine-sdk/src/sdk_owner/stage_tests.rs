@@ -1234,7 +1234,7 @@ fn present_pr(slice: &Slice, by: &Actor, id: &str, head: &str) -> Vec<DeliveryTa
 /// What Alondra read of `commit` before its delivery: nothing left to validate on it.
 fn read(slice: &Slice, commit: &str) {
     slice.run(&system(), &format!("reading-{commit}"), Command::RecordCommitReading { task_id: TASK.into(), reading: alondra_domain_model::CommitReading {
-        commit: commit.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![],
+        commit: commit.into(), worktree: false, specs: true, owed: vec![], rejected: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![],
         base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None } });
 }
 
