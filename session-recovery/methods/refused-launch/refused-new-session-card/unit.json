@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d2cb6f096c8d84a2b3fc0af9afbc1ade",
-      "verdict": "incomplete",
+      "fingerprint": "524ef80fb7aadf0cc47e84d9e3b60f64",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -189,7 +189,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "0aef781e111b2b2a520b95592e748aa0"
+          "digest": "c74fb8583aa7ebc39858ac69260ab475"
         },
         {
           "role": "method",
@@ -214,14 +214,19 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/session-recovery-new-session-never-starts/scenario.toml",
-          "digest": "11f9092e23f02b4e10b64c12cf3c49f2"
+          "digest": "9bcf1d40992a8a288dea08edfad8badd"
         },
         {
           "role": "test",
           "id": "crates/views/src/session_recovery_language_tests.rs",
-          "digest": "35ededdc20986502c8e0e4c125a31490"
+          "digest": "60fe679a567f6dd178042c476f4ecce3"
         }
       ]
+    },
+    {
+      "fingerprint": "d2cb6f096c8d84a2b3fc0af9afbc1ade",
+      "verdict": "incomplete",
+      "evidence": []
     },
     {
       "fingerprint": "8abaf2655c02a9a0cd5b909bca053a91",

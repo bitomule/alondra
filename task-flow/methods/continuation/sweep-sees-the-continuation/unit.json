@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "14cf8124cd4d82d68e119ac52a5fccf6",
+      "fingerprint": "9ca7702b44199112c4000871d8c12ed0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -99,7 +99,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "60340ffd9e1bbe8c4146a1af04db8863"
+          "digest": "bfcc104fa684df042e2341ad7849dbd2"
         },
         {
           "role": "implementation",
@@ -114,12 +114,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "270e20b25661765ab68f45487040eff1"
+          "digest": "000287ff28b3e7216afe861014ec6459"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/node_machine.rs",
-          "digest": "45f2204d3214a91b7772970abcb88fe0"
+          "digest": "004002dca9c9b648ffb5e56785c6a213"
         },
         {
           "role": "implementation",
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/ownership_tests.rs",
-          "digest": "9d7825a6523e837b3036e8d6c50af3d2"
+          "digest": "d0fd01b6178ed1e7e09633440c9e6585"
         },
         {
           "role": "implementation",
@@ -299,7 +299,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/auto_launch/tests.rs",
-          "digest": "239a3be7cb5ccb48786cada928d15985"
+          "digest": "b4e271330749762dd70653d254408513"
         },
         {
           "role": "implementation",
@@ -334,12 +334,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/fixtures.rs",
-          "digest": "8e46c11b99bfc1194ca3efa1d6c93deb"
+          "digest": "0540301068b2f909ee8578ddada85c9f"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/release_tests.rs",
-          "digest": "11d29fb4a91f538abce937ac339130a1"
+          "digest": "a023167218e3ca822d805a1449e5a37e"
         },
         {
           "role": "implementation",
@@ -512,6 +512,11 @@
           "digest": "22ea4f9d080af6bb28b61ae32a89af64"
         }
       ]
+    },
+    {
+      "fingerprint": "14cf8124cd4d82d68e119ac52a5fccf6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d624ba6267e50851cd2e9017dc56f5b9",
@@ -820,11 +825,6 @@
     },
     {
       "fingerprint": "65a5f45662ba2ef5acc8926f2096becf",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ac448a2891c472085b27c1253d482cd9",
       "verdict": "met",
       "evidence": []
     }

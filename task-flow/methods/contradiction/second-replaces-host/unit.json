@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "50ec003f27ff13890fdc6f820fac224c",
-      "verdict": "met",
+      "fingerprint": "07d9ec05567cf42c1d31b2a2547655e4",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -99,7 +99,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "60340ffd9e1bbe8c4146a1af04db8863"
+          "digest": "bfcc104fa684df042e2341ad7849dbd2"
         },
         {
           "role": "implementation",
@@ -114,12 +114,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "270e20b25661765ab68f45487040eff1"
+          "digest": "000287ff28b3e7216afe861014ec6459"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/node_machine.rs",
-          "digest": "45f2204d3214a91b7772970abcb88fe0"
+          "digest": "004002dca9c9b648ffb5e56785c6a213"
         },
         {
           "role": "implementation",
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/ownership_tests.rs",
-          "digest": "9d7825a6523e837b3036e8d6c50af3d2"
+          "digest": "d0fd01b6178ed1e7e09633440c9e6585"
         },
         {
           "role": "implementation",
@@ -299,7 +299,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/auto_launch/tests.rs",
-          "digest": "239a3be7cb5ccb48786cada928d15985"
+          "digest": "b4e271330749762dd70653d254408513"
         },
         {
           "role": "implementation",
@@ -334,12 +334,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/fixtures.rs",
-          "digest": "8e46c11b99bfc1194ca3efa1d6c93deb"
+          "digest": "0540301068b2f909ee8578ddada85c9f"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/release_tests.rs",
-          "digest": "11d29fb4a91f538abce937ac339130a1"
+          "digest": "a023167218e3ca822d805a1449e5a37e"
         },
         {
           "role": "implementation",
@@ -517,6 +517,11 @@
           "digest": "230fd343ff30aa6486bca8c8fef68918"
         }
       ]
+    },
+    {
+      "fingerprint": "50ec003f27ff13890fdc6f820fac224c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d73e85cb41beae8742ea7f795735daca",
@@ -825,11 +830,6 @@
     },
     {
       "fingerprint": "1cc9a19e657651f2651bd9daedaebe50",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2232fe20056ddd20d28bdec124dd4817",
       "verdict": "met",
       "evidence": []
     }
