@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b4221af23b312961703df5733f4268d4",
+      "fingerprint": "858d440a5cc5c7317352d11ceceaa21a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/provider_accounts.rs",
-          "digest": "8f04a604f9bbf75801eb02ed1e411f57"
+          "digest": "1dae74ce9164f7039145175df4881cf6"
         },
         {
           "role": "meaning",
@@ -57,6 +57,11 @@
           "digest": "b70120136fd882761ad02f09dc06e5d7"
         }
       ]
+    },
+    {
+      "fingerprint": "b4221af23b312961703df5733f4268d4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "79e0e0500d367d47a52c145dc59a665b",
