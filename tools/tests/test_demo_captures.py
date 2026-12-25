@@ -5,7 +5,7 @@ import importlib.util
 import os
 from pathlib import Path
 import shlex
-import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -26,6 +26,11 @@ def demo_captures():
     return module
 
 
+def first_on_path(program, path):
+    """Not `shutil.which`: it asks whether the file may be executed, which the test sandbox denies."""
+    return next((found for folder in path.split(os.pathsep) if os.path.isfile(found := os.path.join(folder, program))), None)
+
+
 class InventedMacTest(unittest.TestCase):
     def test_the_daemon_and_the_tui_are_given_an_invented_mac_name(self):
         script = demo_captures()
@@ -43,8 +48,9 @@ class InventedMacTest(unittest.TestCase):
         command = shlex.split(tmux.call_args.args[-1])
         tui_path = next(word for word in command if word.startswith("PATH="))[len("PATH="):]
         for path in (daemon_path, tui_path):
-            scutil = shutil.which("scutil", path=path)
+            scutil = first_on_path("scutil", path)
             self.assertEqual(scutil, os.path.join(mac, "scutil"))
+        self.assertTrue(os.stat(scutil).st_mode & stat.S_IXUSR)
         answer = subprocess.run([sys.executable, scutil, "--get", "ComputerName"], capture_output=True, text=True, check=True)
         self.assertEqual(answer.stdout.strip(), script.DEMO_MAC)
 
