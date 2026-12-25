@@ -153,6 +153,13 @@ const TASK_RELATIONS: &str = "CREATE TABLE IF NOT EXISTS task_relations(\
  review_rounds INTEGER NOT NULL CHECK(review_rounds BETWEEN 0 AND 255),\
  later_prs TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(later_prs)),\
  opened_prs TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(opened_prs)));";
+/// Versions up to 0.3.109 kept the waits a node declared apart from the dependencies of its task.
+const DECLARED_WAITS_ARE_DEPENDENCIES: &str = "INSERT OR IGNORE INTO task_dependencies(task_id,depends_on_id) \
+ SELECT w.task_id,target.value FROM task_waits w, json_each(w.targets) target \
+ JOIN tasks t ON t.id=w.task_id JOIN tasks d ON d.id=target.value \
+ WHERE t.state NOT IN('done','cancelled') AND t.id<>d.id \
+ AND NOT EXISTS(SELECT 1 FROM json_each(w.ended) e WHERE e.key=target.value); \
+ UPDATE task_waits SET targets='[]' WHERE targets<>'[]';";
 const TASK_WAITS: &str = "CREATE TABLE IF NOT EXISTS task_waits(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
  targets TEXT NOT NULL CHECK(json_valid(targets)),\
@@ -757,6 +764,7 @@ impl DomainStore {
         tx.execute_batch(TASK_WRAP_UPS)?;
         tx.execute_batch(TASK_RELATIONS)?;
         tx.execute_batch(TASK_WAITS)?;
+        tx.execute_batch(DECLARED_WAITS_ARE_DEPENDENCIES)?;
         tx.execute_batch(TASK_COMMAND_RUNS)?;
         repository::add_task_pr_columns(&tx)?;
         repository::allow_several_prs_per_task(&tx)?;

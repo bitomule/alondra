@@ -415,3 +415,25 @@ fn a_new_command_that_changes_nothing_is_refused_and_a_repeated_one_answers_its_
     assert_eq!(rows(&store.conn, "semantic_receipts"), receipts, "a refused command leaves no receipt");
     assert_eq!(store.load().unwrap(), before);
 }
+
+// spec: task-flow/wait-is-a-dependency/stored-wait-becomes-dependency [unit]
+#[test]
+fn an_open_wait_stored_apart_becomes_a_dependency_once() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    crate::testing::execute(&mut store, &Actor::Orchestrator { generation: 0 }, "title", Command::TitleRequest { request_id: "request-1".into(), title: "Fixes".into() });
+    crate::testing::execute(&mut store, &Actor::Orchestrator { generation: 0 }, "task-2", Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+        task_id: "task-2".into(), request_id: "request-1".into(), title: "Fix B".into(), agent_id: None, review_prs: false,
+        dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")),
+    });
+    store.conn.execute_batch("INSERT INTO task_waits(task_id,targets,ended) VALUES('task-1','[\"task-2\"]','{}');").unwrap();
+    drop(store);
+    for _ in 0..2 {
+        let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+        let state = store.load().unwrap();
+        let task = &state.tasks[&TaskId::from("task-1")];
+        assert_eq!(task.dependencies, std::collections::BTreeSet::from(["task-2".into()]));
+        assert_eq!(state.unmet_dependency_ids(task), [&TaskId::from("task-2")]);
+    }
+}

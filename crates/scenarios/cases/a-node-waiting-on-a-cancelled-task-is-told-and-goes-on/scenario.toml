@@ -1,5 +1,5 @@
 # implements: task-flow
-name = "a node that waits for a task, as a dependency and with wait_for_tasks, while a command it handed Alondra runs, reads working until the command ends; it is told once that the task was cancelled and takes its turn by itself, with no message from the user, also when the daemon restarts before the message reaches it"
+name = "a node that waits for a task, a dependency it also names with wait_for_tasks, while a command it handed Alondra runs, reads working until the command ends; it is told once that the task was cancelled and takes its turn by itself, with no message from the user, also when the daemon restarts before the message reaches it"
 max_virtual = "1h"
 
 [[step]]
@@ -25,7 +25,7 @@ task = "t2"
 do = "rest"
 max = "5m"
 
-# The orchestrator makes the fix a dependency of the validation, and its node waits for it too.
+# The orchestrator makes the fix a dependency of the validation: its node's own wait adds nothing.
 [[step]]
 do = "orchestrator_dependencies"
 task = "t2"
@@ -41,6 +41,7 @@ call = "t2-suite"
 do = "wait_for_tasks"
 task = "t2"
 on = ["t1"]
+refused = "no_effect"
 
 [[step]]
 do = "turn_end"

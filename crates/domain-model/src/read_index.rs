@@ -819,7 +819,7 @@ impl<'a> Builder<'a> {
     }
 
     fn open_dependencies(state: &DomainState, t: &Task) -> Vec<TaskId> {
-        t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id))).chain(&t.delivered_dependencies)
+        t.dependencies.iter().chain(&t.delivered_dependencies)
             .filter(|id| **id != t.id && state.tasks.get(id).is_some_and(|d| !d.state.terminal()))
             .collect::<BTreeSet<_>>().into_iter()
             .cloned()
@@ -878,7 +878,7 @@ impl<'a> Builder<'a> {
             .collect();
         if !opened.is_empty() {
             tasks.extend(state.tasks.values().filter(|t| {
-                t.dependencies.iter().chain(&t.waiting_for_tasks).chain(&t.delivered_dependencies).any(|id| opened.contains(id))
+                t.dependencies.iter().chain(&t.delivered_dependencies).any(|id| opened.contains(id))
             }).map(|t| &t.id));
         }
         tasks.into_iter().filter_map(|id| state.tasks.get(id)).collect()
@@ -1513,7 +1513,7 @@ pub fn assert_index_matches(state: &DomainState) {
         assert_eq!(read.waiting, ids(&on_task), "the cards {} waits on", t.id);
         assert_eq!(read.waits_for_user, answers().next().is_some());
         assert_eq!(read.waits_for_review, answers().next().is_some() && answers().all(|item| item.kind == "delivery"));
-        let open: Vec<TaskId> = t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id))).chain(&t.delivered_dependencies)
+        let open: Vec<TaskId> = t.dependencies.iter().chain(&t.delivered_dependencies)
             .filter(|id| **id != t.id)
             .filter_map(|id| state.tasks.get(id))
             .filter(|d| !d.state.terminal())

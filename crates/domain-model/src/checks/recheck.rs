@@ -71,7 +71,6 @@ impl DomainState {
             dependencies: tasks.iter().any(|id| earlier.tasks.get(id).is_none_or(|before| {
                 let now = &self.tasks[id];
                 before.dependencies != now.dependencies
-                    || before.waiting_for_tasks != now.waiting_for_tasks
                     || before.ended_task_waits.keys().ne(now.ended_task_waits.keys())
                     || before.delivered_dependencies != now.delivered_dependencies
                     || before.stack.as_ref().map(|s| &s.upstream_task) != now.stack.as_ref().map(|s| &s.upstream_task)
