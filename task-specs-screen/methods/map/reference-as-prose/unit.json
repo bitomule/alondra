@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "19a04a3e845462a66bc3aff16fe7a20c",
-      "verdict": "met",
+      "fingerprint": "3159eb5de843d132cdd6bf25c8963246",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -30,6 +30,16 @@
           "role": "implementation",
           "id": "crates/daemon-server/src/views/spec_actions.rs",
           "digest": "d4863d1f2f5e706b4dcd2cf1372582a3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/spec-diagrams-and-mockups-are-approved-written-and-validated/scenario.toml",
+          "digest": "07da99ea31d20c4fea38a3b64446a45f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/spec-plan-approved-writes-the-specs-before-the-implementer/scenario.toml",
+          "digest": "120f8dc19bb2743c92699038ccc3533f"
         },
         {
           "role": "implementation",
@@ -92,6 +102,11 @@
           "digest": "e36780ad3cd2a36734a3608570a409dd"
         }
       ]
+    },
+    {
+      "fingerprint": "19a04a3e845462a66bc3aff16fe7a20c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6e1707c469b077b2a247aa00d44d11d1",

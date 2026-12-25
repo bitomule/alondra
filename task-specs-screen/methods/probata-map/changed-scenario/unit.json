@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a00233711065a0becabff06b44e64554",
-      "verdict": "met",
+      "fingerprint": "ec45399c47dae6a2ba11bfff864e125f",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -30,6 +30,16 @@
           "role": "implementation",
           "id": "crates/daemon-server/src/views/spec_actions.rs",
           "digest": "d4863d1f2f5e706b4dcd2cf1372582a3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/spec-diagrams-and-mockups-are-approved-written-and-validated/scenario.toml",
+          "digest": "07da99ea31d20c4fea38a3b64446a45f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/spec-plan-approved-writes-the-specs-before-the-implementer/scenario.toml",
+          "digest": "120f8dc19bb2743c92699038ccc3533f"
         },
         {
           "role": "implementation",
@@ -89,9 +99,14 @@
         {
           "role": "test",
           "id": "crates/views/src/probata_map_tests.rs",
-          "digest": "5e3e88990e9ad4168dc334fb0f898dfe"
+          "digest": "da499b9d1952cfd57b205e136d9e1723"
         }
       ]
+    },
+    {
+      "fingerprint": "a00233711065a0becabff06b44e64554",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8d0e9e3b30d48ce3c3f7226bb4b2bfa1",
