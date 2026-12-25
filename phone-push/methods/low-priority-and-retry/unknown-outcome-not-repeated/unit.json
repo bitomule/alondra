@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b22f552fcd3325825c924a963fc5b056",
+      "fingerprint": "e8f3f0b5c8a2466a1636d4aa793b146c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/push_transport.rs",
+          "digest": "d5b4641c9dbc3dacd0453c847d28bc8a"
+        },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/service/relay.rs",
@@ -37,6 +42,11 @@
           "digest": "47ca7c42d3d9dffe8981580b65666a35"
         }
       ]
+    },
+    {
+      "fingerprint": "b22f552fcd3325825c924a963fc5b056",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c4000c185ee467b448fc67889339e310",
