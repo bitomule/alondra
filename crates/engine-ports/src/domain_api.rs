@@ -247,6 +247,9 @@ pub trait PullRequestsApi: Send + Sync {
 pub trait McpApi: Send + Sync {
     fn connect<'a>(&'a self, runtime: &'a dyn Runtime, target: &'a McpTarget) -> Pending<'a, Result<Opened, DomainError>>;
     fn give_back<'a>(&'a self, runtime: Arc<dyn Runtime>, target: &'a McpTarget, address: String) -> Pending<'a, Result<(), DomainError>>;
+    /// Asks the node of `task` how its servers are when it has not reported `server`, and waits a
+    /// few seconds for the answer.
+    fn learn<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId, server: &'a str) -> Pending<'a, ()>;
     fn reconnect(&self, runtime: &dyn Runtime, target: &McpTarget) -> Result<usize, DomainError>;
     fn sign_out(&self, runtime: &dyn Runtime, target: &McpTarget) -> Result<String, DomainError>;
     /// Checks `project` in the background through the Agent SDK host; false when it is already

@@ -7,7 +7,7 @@ pub(crate) fn inbox_items(state: &DomainState) -> Vec<InboxItem> {
 }
 
 pub(crate) use prs::{answered_while_its_turn_waits, two_open_prs};
-pub(crate) use mcp::{waiting_for_a_connector_after_a_restart, waiting_for_linear};
+pub(crate) use mcp::{failing_calls, waiting_for_a_connector_after_a_restart, waiting_for_linear};
 
 mod prs {
     use alondra_domain_rules::Apply as _;
@@ -132,7 +132,7 @@ fn report(task: &str, servers: Vec<McpServerState>) -> Command {
 }
 
 fn wait(task: &str, name: &str) -> Command {
-    Command::WaitForMcp { task_id: task.into(), server: name.into() }
+    Command::WaitForMcp { task_id: task.into(), server: name.into(), failing: None }
 }
 
 /// Two SDK tasks whose nodes both report Linear signed out, and a third node with it connected.
@@ -162,6 +162,30 @@ pub(crate) fn waiting_for_a_connector_after_a_restart() -> DomainState {
     must(&mut s, Actor::System, report("t", vec![connector]));
     must(&mut s, node("a"), wait("t", "claude.ai Gmail"));
     s.mcp.clear();
+    s
+}
+
+/// Task t, on the Claude account "Work", waits for the claude.ai connector "claude.ai Linear" and
+/// task u for "linear", a server of the user's configuration: both connected, their calls failing.
+pub(crate) fn failing_calls() -> DomainState {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    sdk_turn(&mut s, "u", "b");
+    let connector = McpServerState {
+        source: Some("claudeai".into()), transport: Some("claudeai-proxy".into()), url: None,
+        traits: alondra_foundation::McpTraits { connect: alondra_foundation::McpConnect::Connector, origin: alondra_foundation::McpOrigin::Connector, ..Default::default() },
+        ..server("claude.ai Linear", McpStatus::Connected)
+    };
+    must(&mut s, Actor::System, report("t", vec![connector]));
+    must(&mut s, Actor::System, report("u", vec![server("linear", McpStatus::Connected)]));
+    let work = alondra_core::accounts::AccountId::parse("work").unwrap();
+    s.accounts.push(alondra_core::accounts::AccountStatus { antigravity: None, provider: alondra_core::accounts::Provider::Claude, id: work.clone(),
+        name: "Work".into(), state: alondra_core::accounts::AccountState::SignedIn, native_identity: None, email: None, plan: None,
+        billing: Default::default(), sign_ins: 0, profile: None });
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().account = Some(work);
+    let failing = |task: &str, name: &str, error: &str| Command::WaitForMcp { task_id: task.into(), server: name.into(), failing: Some(error.into()) };
+    must(&mut s, node("a"), failing("t", "claude.ai Linear", "403: this member is disabled"));
+    must(&mut s, node("b"), failing("u", "linear", "401: token revoked"));
     s
 }
 

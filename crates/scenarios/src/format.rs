@@ -322,8 +322,14 @@ pub enum Step {
     /// The node of `task` says it waits for the disk because it could not write `path`, as
     /// `wait_for_machine` does.
     WaitForDisk { task: String, path: String },
-    /// The node of `task` says it waits for the MCP server `server`, as `wait_for_mcp` does.
-    WaitForMcp { task: String, server: String },
+    /// The node of `task` says it waits for the MCP server `server`, as `wait_for_mcp` does; with
+    /// `failing`, the error its calls answer while it is connected.
+    WaitForMcp {
+        task: String,
+        server: String,
+        #[serde(default)]
+        failing: Option<String>,
+    },
     /// The node of `task` hands Alondra one command in the call `call`, as `run_command` does: a
     /// command of the runner's own, which runs until `command_ends` names the call.
     RunCommand { task: String, call: String },

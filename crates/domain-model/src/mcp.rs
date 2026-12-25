@@ -96,11 +96,36 @@ pub struct NodeMcp {
     /// Why Claude refused the last sign-in to each server, and the revision that recorded it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub refused: BTreeMap<String, (String, u64)>,
+    /// What became of each server the task waits for because its calls fail, since it began to
+    /// wait: only this ends that wait once the server is connected.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub recovered: BTreeMap<String, McpRecovery>,
+}
+
+/// What became of a connected server whose calls failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum McpRecovery {
+    /// Claude reported it not connected: its next connection is a new one.
+    Dropped,
+    /// The user had Claude connect it again.
+    Reconnected,
+}
+
+/// A server's name as Claude Code writes it in its tools' names (`claude_ai_Linear` in
+/// `mcp__claude_ai_Linear__search`).
+pub fn mcp_tool_name(name: &str) -> String {
+    name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect()
 }
 
 impl NodeMcp {
     pub fn server(&self, name: &str) -> Option<&McpServerState> {
         self.servers.iter().find(|server| server.name == name)
+    }
+
+    /// The server `name` names: by its name, or as its tools are named.
+    pub fn named(&self, name: &str) -> Option<&McpServerState> {
+        self.server(name).or_else(|| self.servers.iter().find(|server| mcp_tool_name(&server.name) == name))
     }
 
     /// The servers as `reported` says they are now. A report that leaves out how a server is
@@ -158,8 +183,14 @@ impl DomainState {
         let agent = self.task(task_id)?.agent_id.as_ref().ok_or_else(|| DomainError::new("no_task", format!("Task {task_id} has no node")))?;
         self.mcp
             .get(agent)
-            .and_then(|node| node.server(server))
+            .and_then(|node| node.named(server))
             .ok_or_else(|| DomainError::new("not_found", format!("Task {task_id}'s Claude has no MCP server named {server}")))
+    }
+
+    /// The servers the node of the task's current SDK execution reported.
+    pub fn mcp_servers_of(&self, task_id: &TaskId) -> &[McpServerState] {
+        let agent = self.tasks.get(task_id).and_then(|task| task.agent_id.as_ref());
+        agent.and_then(|agent| self.mcp.get(agent)).map_or(&[], |node| node.servers.as_slice())
     }
 
     /// Claude connects again a server its execution reported.

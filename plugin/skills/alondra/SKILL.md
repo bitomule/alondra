@@ -441,7 +441,10 @@ Pick the tool by what you need:
   Never call its `mcp__<server>__authenticate` or `complete_authentication` tools yourself, and
   never ask the user to sign in with a card of yours: Alondra shows the user one card to sign in,
   however many tasks wait for that server. Alondra tells you when it is connected, and you go
-  on; or that it is not available, and you go on without it.
+  on; or that it is not available, and you go on without it. Name it as Claude Code lists it
+  (`claude.ai Linear` for a claude.ai connector). When it is connected but every call to it fails
+  (an account without access, a revoked token), call `wait_for_mcp` with `failing` set to the
+  error the calls answer: the user's card then offers to sign in with another account.
 - Alondra may pause you when the Mac runs out of memory: your turn is interrupted, and later a
   message says when and what was cut. Carry on from there and run again what was cut.
 - The subscription's usage (weekly or 5-hour limits, tokens, a usage warning) is never a reason to

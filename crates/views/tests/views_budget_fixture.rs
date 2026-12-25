@@ -131,7 +131,7 @@ pub fn unit(shape: Shape) -> DomainState {
             name: "linear".into(), status: McpStatus::NeedsAuth, error: None, source: Some("user".into()),
             transport: Some("http".into()), url: Some("https://mcp.linear.app/mcp".into()), traits: alondra_domain_model::McpTraits { scope: alondra_domain_model::McpScope::User, origin: alondra_domain_model::McpOrigin::UserSettings, connect: alondra_domain_model::McpConnect::SignIn, reconnect: true, sign_out: true, remove: true },
         }] });
-        seed.run(node, Command::WaitForMcp { task_id: task.as_str().into(), server: "linear".into() });
+        seed.run(node, Command::WaitForMcp { task_id: task.as_str().into(), server: "linear".into(), failing: None });
         return seed.0;
     }
     seed.run(node.clone(), Command::StartTask { task_id: task.as_str().into() });

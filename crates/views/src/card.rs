@@ -1236,6 +1236,19 @@ fn mcp_way(interaction: &Interaction, domain: &DomainState) -> Option<(alondra_d
     Some((server, way))
 }
 
+/// The error a task that waits for `server` said its calls answer while it was connected, and the
+/// Claude account that task runs on; `None` when every task waits for a sign-in.
+fn mcp_failing(domain: &DomainState, server: &alondra_domain_model::McpServerKey) -> Option<(String, Option<String>)> {
+    domain.mcp_waiting_for(server).iter().find_map(|waiting| {
+        let error = alondra_domain_model::McpServerKey::failing_of_card(domain.interactions.get(&waiting.card)?)?;
+        let account = domain.tasks.get(&waiting.task).filter(|task| task.account.is_some()).and_then(|task| {
+            let key = task.account_key();
+            domain.accounts.iter().find(|status| status.provider == key.provider && status.id == key.account).map(|status| status.name.clone())
+        });
+        Some((error, account))
+    })
+}
+
 /// The card of the tasks that wait for an MCP server, in the viewer's language: Waiting for You
 /// shows one of them for every task that waits for the same server.
 fn mcp_wait_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
@@ -1243,11 +1256,27 @@ fn mcp_wait_text(interaction: &Interaction, domain: &DomainState, lang: Lang) ->
     let name = server.name.as_str();
     let tasks: Vec<&str> = domain.mcp_waiting_for(&server).iter().filter_map(|waiting| domain.tasks.get(&waiting.task)).map(|task| task.title.as_str()).collect();
     let waiting = tasks.len().max(1);
-    let need = match waiting {
-        1 => tf!(lang, "Sign in to {name}: a task waits for it", "Inicia sesión en {name}: espera una tarea"),
-        _ => tf!(lang, "Sign in to {name}: {waiting} tasks wait for it", "Inicia sesión en {name}: esperan {waiting} tareas"),
+    let failing = mcp_failing(domain, &server);
+    let need = match (waiting, &failing) {
+        (1, None) => tf!(lang, "Sign in to {name}: a task waits for it", "Inicia sesión en {name}: espera una tarea"),
+        (_, None) => tf!(lang, "Sign in to {name}: {waiting} tasks wait for it", "Inicia sesión en {name}: esperan {waiting} tareas"),
+        (1, Some(_)) => tf!(lang, "Change the account of {name}: a task waits for it", "Cambia la cuenta de {name}: espera una tarea"),
+        (_, Some(_)) => tf!(lang, "Change the account of {name}: {waiting} tasks wait for it", "Cambia la cuenta de {name}: esperan {waiting} tareas"),
     };
-    let why = match way {
+    let why = match (way, failing) {
+        (McpWay::ClaudeAi, Some((error, account))) => {
+            let whose = match account {
+                Some(account) => tf!(lang, " of the Claude account “{account}”", " de la cuenta de Claude «{account}»"),
+                None => String::new(),
+            };
+            tf!(lang,
+                "{name} is a claude.ai connector{whose}. It is connected, but its calls fail: “{error}”. Connect opens it on claude.ai so you can change the account; then press Reconnect and the waiting tasks try it again.",
+                "{name} es un conector de claude.ai{whose}. Está conectado, pero sus llamadas fallan: «{error}». Conectar lo abre en claude.ai para que cambies de cuenta; después pulsa Reconectar y las tareas que esperan lo vuelven a probar.")
+        }
+        (McpWay::SignIn, Some((error, _))) => tf!(lang,
+            "{name} is a server of your Claude Code configuration. It is connected, but its calls fail: “{error}”. Connect signs out of it and opens a new sign-in, with another account if needed; once it is done, every waiting task goes on by itself.",
+            "{name} es un servidor de tu configuración de Claude Code. Está conectado, pero sus llamadas fallan: «{error}». Conectar cierra su sesión y abre un nuevo inicio de sesión, con otra cuenta si hace falta; al terminar, las tareas que esperan siguen solas."),
+        (way, _) => match way {
         McpWay::SignIn => tf!(lang,
             "Claude cannot use the MCP server {name} until you sign in. Connect opens the sign-in; once it is done, every waiting task goes on by itself.",
             "Claude no puede usar el servidor MCP {name} hasta que inicies sesión. Conectar abre el inicio de sesión; al terminar, las tareas que esperan siguen solas."),
@@ -1257,6 +1286,7 @@ fn mcp_wait_text(interaction: &Interaction, domain: &DomainState, lang: Lang) ->
         McpWay::Off => tf!(lang,
             "{name} is turned off in Claude Code, so Alondra cannot sign in to it. Turn it on in Claude Code or go on without it.",
             "{name} está desactivado en Claude Code, así que Alondra no puede iniciar sesión. Actívalo en Claude Code o sigue sin él."),
+        },
     };
     let titles = |list: &[&str]| list.iter().map(|title| tf!(lang, "“{title}”", "«{title}»")).collect::<Vec<_>>();
     let who = match tasks.as_slice() {

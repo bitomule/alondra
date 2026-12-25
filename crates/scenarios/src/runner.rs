@@ -1220,9 +1220,9 @@ impl Context<'_> {
                 }
                 self.settle().await?;
             }
-            Step::WaitForMcp { task, server } => {
+            Step::WaitForMcp { task, server, failing } => {
                 self.node_command_with(index, task, "PUT", &format!("/tasks/{task}/mcp-wait"), None, Command::WaitForMcp {
-                    task_id: task.clone().into(), server: server.clone(),
+                    task_id: task.clone().into(), server: server.clone(), failing: failing.clone(),
                 }).await?;
                 self.settle().await?;
             }

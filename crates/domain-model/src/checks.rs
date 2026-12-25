@@ -45,8 +45,8 @@ pub mod spec_rules;
 pub use stage_rules::{HANDED_OVER_PLAN, STAGE_REFUSED};
 #[path = "mcp_wait.rs"]
 pub mod mcp_wait;
-pub use mcp::{MAX_MCP_SERVERS, McpNodeReading, McpServerState, McpSignIn, McpStatus, NodeMcp, OpenSignIn};
-pub use mcp_wait::{MCP_GO_ON_WITHOUT, MCP_SERVER_PREFIX, MCP_WAIT_PREFIX, McpServerKey, McpWaiting};
+pub use mcp::{MAX_MCP_SERVERS, McpNodeReading, McpRecovery, McpServerState, McpSignIn, McpStatus, NodeMcp, OpenSignIn, mcp_tool_name};
+pub use mcp_wait::{MAX_FAILING_CHARS, MCP_GO_ON_WITHOUT, MCP_SERVER_PREFIX, MCP_WAIT_PREFIX, McpServerKey, McpWait, McpWaiting, failing_line};
 pub use decisions::{ALONDRA_MCP_SERVER, PLUGIN_SOURCE, UNASKABLE, UNWRITTEN_PLAN, decision_policy};
 type Result<T> = std::result::Result<T, DomainError>;
 pub fn fail<T>(code: &str, msg: &str) -> Result<T> {

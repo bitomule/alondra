@@ -447,8 +447,8 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "wait_for_mcp",
             "wait_for_mcp",
-            "Say that your task needs an MCP server that is not connected (it needs a sign-in, failed or is off), then end your turn. The user sees one card to sign in to it, however many tasks wait for it; never call its mcp__<server>__authenticate tool yourself. Alondra tells you when it is connected, or that you go on without it.",
-            json!({"task_id":{"type":"string"},"server":{"type":"string","description":"The server's name as Claude Code lists it, e.g. linear for the tools mcp__linear__*"}}),
+            "Say that your task needs an MCP server that is not connected (it needs a sign-in, failed or is off), or that is connected while every call to it fails (an account without access), then end your turn. The user sees one card to sign in to it, however many tasks wait for it; never call its mcp__<server>__authenticate tool yourself. Alondra tells you when it is connected, or that you go on without it.",
+            json!({"task_id":{"type":"string"},"server":{"type":"string","description":"The server's name as Claude Code lists it, e.g. linear for the tools mcp__linear__*, or claude.ai Linear for a claude.ai connector"},"failing":{"type":"string","description":"When the server is connected but its calls fail: the error they answer"}}),
             vec!["task_id", "server"],
         ),
         (
@@ -2531,6 +2531,21 @@ mod tests {
         assert_eq!(envelope["command"]["kind"], "wait_for_mcp");
         assert!(instructions(Role::Node, "Ana").contains("A missing MCP server: wait_for_mcp."));
         assert!(skill_text(Role::Node).contains("Never call its `mcp__<server>__authenticate`"));
+    }
+
+    // spec: mcp-sign-in/failing-calls/tool-takes-failing [unit]
+    #[test]
+    fn wait_for_mcp_takes_the_error_the_calls_of_a_connected_server_answer() {
+        let tools = tools(Role::Node, "Ana");
+        let wait = tools.as_array().unwrap().iter().find(|tool| tool["name"] == "wait_for_mcp").unwrap();
+        let schema = &wait["inputSchema"];
+        let mut properties: Vec<&str> = schema["properties"].as_object().unwrap().keys().map(String::as_str).collect();
+        properties.sort_unstable();
+        assert_eq!(properties, ["failing", "server", "task_id"]);
+        assert_eq!(schema["required"], json!(["task_id", "server"]), "failing is optional");
+        assert_eq!(schema["properties"]["failing"]["description"], "When the server is connected but its calls fail: the error they answer");
+        let envelope = domain_envelope("wait_for_mcp", &json!({"task_id": "t-1", "server": "linear", "failing": "403: this member is disabled"}), "epoch", "one").unwrap();
+        assert_eq!(envelope["command"]["failing"], "403: this member is disabled");
     }
 
     #[test]

@@ -8616,6 +8616,45 @@ fn the_mcp_sign_in_card_matches_goldens() {
     }
 }
 
+fn card_of_task(state: &DomainState, task: &str, lang: Lang) -> Card {
+    let card = state.mcp_waiting().into_iter().find(|waiting| waiting.task.0 == task).unwrap().card;
+    let view = render(state, &LiveSnapshot::default(), Client::Tui, lang, &format!("card:{card}"), "");
+    let Item::Card(card) = view.sections[0].items[0].clone() else { panic!("the MCP wait's card") };
+    card
+}
+
+// spec: mcp-sign-in/failing-calls/card-names-server-error-account [unit]
+#[test]
+fn the_card_of_a_connected_server_whose_calls_fail_says_which_server_how_and_with_which_account() {
+    let state = crate::domain_fixtures::failing_calls();
+    let connector = card_of_task(&state, "t", Lang::Es);
+    assert_eq!(connector.title, "Cambia la cuenta de claude.ai Linear: espera una tarea");
+    assert_eq!(connector.why.as_deref(), Some("claude.ai Linear es un conector de claude.ai de la cuenta de Claude «Work». Está conectado, pero sus llamadas fallan: «403: this member is disabled». Conectar lo abre en claude.ai para que cambies de cuenta; después pulsa Reconectar y las tareas que esperan lo vuelven a probar."));
+    let local = card_of_task(&state, "u", Lang::Es);
+    assert_eq!(local.title, "Cambia la cuenta de linear: espera una tarea");
+    assert_eq!(local.why.as_deref(), Some("linear es un servidor de tu configuración de Claude Code. Está conectado, pero sus llamadas fallan: «401: token revoked». Conectar cierra su sesión y abre un nuevo inicio de sesión, con otra cuenta si hace falta; al terminar, las tareas que esperan siguen solas."));
+    let english = card_of_task(&state, "u", Lang::En);
+    assert_eq!(english.title, "Change the account of linear: a task waits for it");
+    assert!(english.why.as_deref().is_some_and(|why| why.contains("its calls fail: “401: token revoked”")), "{:?}", english.why);
+}
+
+// spec: mcp-sign-in/failing-calls/one-card-shows-failing [unit]
+#[test]
+fn the_one_card_of_a_server_says_its_calls_fail_when_any_waiting_task_said_so() {
+    let mut state = crate::domain_fixtures::waiting_for_linear();
+    let agent = state.tasks[&TaskId::from("u")].agent_id.clone().unwrap();
+    let node = state.mcp.get_mut(&agent).unwrap();
+    node.servers.iter_mut().find(|server| server.name == "linear").unwrap().status = alondra_domain_model::McpStatus::Connected;
+    let second = state.mcp_waiting()[1].card.clone();
+    let key = state.mcp_waiting()[1].server.clone();
+    state.interactions.get_mut(&second).unwrap().body = key.card_body(alondra_foundation::McpConnect::None, Some("403: this member is disabled"));
+    let shown: Vec<String> = inbox_items(&state).into_iter().filter(|item| item.pending).map(|item| item.id)
+        .filter(|id| id.contains(alondra_domain_model::MCP_WAIT_PREFIX)).collect();
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    let card = card_of_task(&state, "t", Lang::En);
+    assert!(card.why.as_deref().is_some_and(|why| why.contains("its calls fail: “403: this member is disabled”")), "{:?}", card.why);
+}
+
 #[test]
 fn one_card_signs_in_to_a_server_however_many_tasks_wait_for_it() {
     let (state, card) = mcp_card(Client::Tui, Lang::Es);
@@ -8702,6 +8741,7 @@ fn mcp_servers_fixture() -> (DomainState, LiveSnapshot) {
             ("notion".to_owned(), OpenSignIn { url: "https://notion.so/oauth/authorize".into(), callback_port: Some(49201), state: Some("n".into()) }),
         ].into(),
         refused: BTreeMap::new(),
+        recovered: BTreeMap::new(),
     });
     state.mcp.insert("queued".into(), NodeMcp { generation: 1, servers: vec![
         server("github", McpStatus::Connected, "http", "user", Some("https://api.githubcopilot.com/mcp"), None),

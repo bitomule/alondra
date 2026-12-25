@@ -1179,6 +1179,9 @@ async fn checked_producer_command<H: DomainHost>(
             return Err(refusal);
         }
     }
+    if let (Principal::Agent { .. }, Command::WaitForMcp { task_id, server, .. }) = (&principal, &envelope.command) {
+        steps.step("asking Claude for its MCP servers", host.api().mcp.learn(host.domain(), task_id, server)).await;
+    }
     let reviewed = if matches!(principal, Principal::Agent { .. }) && !stored {
         let state = host.domain().state();
         let github = host.domain().ports().github();
