@@ -1,74 +1,126 @@
 @spec:spec-map-apps.map
-@decision:specs-open-as-one-map
-@diagram:navigation-levels.mmd
+@decision:task-specs-screen/specs-open-as-one-map
+@decision:task-specs-screen/a-probata-map-holds-only-what-probata-reads
 Feature: The apps draw the map of the specs with native views
   The iPhone moves through the map as a stack of screens: summary, component, spec, scenario, each
   pushed over the one before with the system's back gesture. The Mac shows the tree of the map in
   a sidebar and the selected node in the detail beside it. Both draw what the daemon put in each
-  node: its mark and its word, its note and state, its facts, prose, diagrams drawn from their
-  Mermaid text, mockups as images, steps by lane with what each step removes or adds, and the
-  actions it allows. Moving through the map asks the daemon for nothing, and a new version of the
-  map keeps the reader where they were.
+  node: its mark and its word, its state, its facts, the steps with what they said before and now,
+  tables, diagrams drawn from their Mermaid text, mockups as images, decisions as prose, and each
+  changed file as text. Nothing is edited from the map. Moving through it asks the daemon for
+  nothing but the images, and a new version of the map keeps the reader where they were.
 
-  @id:iphone-stack
+  Background:
+    Given the map of a plan that waits, whose component "billing" holds the spec "Refunds" with the changed scenario "Refund in full", and the new spec "Partial refunds" with the scenarios "Part of an order" and "Two refunds at the same time"
+
+  @id:iphone-stack @unit
   Scenario: On the iPhone each level is a screen pushed over the one before
-    Given the map of a plan whose component "billing" holds the spec "Refunds" with the scenario "Full refund"
-    When the iPhone app opens the tab "Specs" and taps "billing", then "Refunds", then "Full refund"
-    Then the screens pushed are, in order, "Summary", "billing", "Refunds" and "Full refund"
+    When the iPhone app opens the tab "Specs" and taps "billing", then "Refunds", then "Refund in full"
+    Then the screens shown are, in order, "Summary", "billing", "Refunds" and "Refund in full"
     And each screen's title is its node's title and the back button names the screen below
     And going back three times shows "Summary" again
 
-  @id:mac-sidebar
+  @id:iphone-reaches-every-node @unit
+  Scenario: On the iPhone the summary leads to the decisions and the files too
+    Given the plan also adds the decision "A refund never exceeds what is left" and changes 3 files
+    When the iPhone app shows "Summary"
+    Then it lists the groups "Components", "Decisions" and "Files" with their nodes, in the order of the map, and each opens its screen
+
+  @id:mac-sidebar @unit
   Scenario: On the Mac the tree is in the sidebar and the node in the detail
-    Given the same map, open in the Mac app
-    When "Full refund" is selected in the sidebar
-    Then the sidebar lists "Summary", the groups "Components", "Decisions" and "Reference", "billing" with "Refunds" under it and "Full refund" under that, each open or closed as the daemon sent it
-    And the detail shows the scenario "Full refund" with its path "billing › Refunds › Full refund"
+    When "Refund in full" is selected in the sidebar of the Mac app
+    Then the sidebar lists "Summary", the groups "Components", "Decisions" and "Files", "billing" with "Refunds" under it and "Refund in full" under that
+    And every node the reader has not opened or closed is open or closed as the daemon sent it
+    And the detail shows the scenario "Refund in full" with its path "billing › Refunds › Refund in full"
     And the arrow keys move the selection through the sidebar and left and right close and open a node
 
-  @id:marks-and-words
-  Scenario: Every node says how it changed with a mark and a word
-    Given a map with a spec marked "+ new", one marked "~ changed", one "− removed" and one "· unchanged"
-    When it is drawn in the iPhone app or the Mac app, in English and in Spanish
-    Then each row shows its symbol and its word as the daemon wrote them, «nueva», «cambiada», «eliminada» and «sin cambios» in Spanish
-    And its accessibility label reads its title, its word and its note, for example "Partial refunds, new, 3 scenarios"
+  @id:marks-and-words @unit
+  Scenario Outline: Every node says how it changed with a mark and a word
+    Given a node with the mark "<mark>" and the word "<english>" in English and «<spanish>» in Spanish
+    When its row is drawn in the iPhone app or the Mac app
+    Then it shows that mark and that word as the daemon wrote them
+    And its accessibility label reads its title, then that word, then its state when it has one
 
-  @id:node-content
-  Scenario: A node draws every block the daemon sent
-    Given the scenario "billing.refunds/full", whose lane "Then" removes "the customer receives 30 EUR" and adds two steps, and which cites the mockup "Refund sheet" of 1170×2532
-    When its screen is drawn in the iPhone app or the Mac app
-    Then its lanes read "Given", "When" and "Then" in English and «Partiendo de», «Cuando» and «Entonces» in Spanish, the removed step struck through with the word "removed" and the added ones with the word "added"
-    And the mockup is drawn as its image, which opens full screen when tapped
-    And a diagram block is drawn from its Mermaid text, and a reference block as Markdown text
+    Examples:
+      | mark | english                     | spanish                           |
+      | +    | new                         | nueva                             |
+      | ~    | 3 new, 1 changed, 1 removed | 3 nuevos, 1 cambiado, 1 eliminado |
+      | ~    | renamed; inside: 1 moved    | renombrada; dentro: 1 movido      |
+      | −    | removed                     | eliminada                         |
+      | ·    | unchanged                   | sin cambios                       |
 
-  @id:unknown-block
+  @id:before-and-now @unit
+  Scenario: A changed scenario is read as before and now
+    Given the plan changes the "Then" of "Refund in full" from "the customer receives 30 EUR" to "the customer receives 30 EUR and a receipt"
+    When its node is drawn in the iPhone app or the Mac app
+    Then its lanes read "Given", "When" and "Then" in English and «Partiendo de», «Cuando» and «Entonces» in Spanish
+    And under "Then" it shows "Before" with "the customer receives 30 EUR" above "Now" with "the customer receives 30 EUR and a receipt", «Antes» and «Ahora» in Spanish
+    And the lanes that did not change show their steps once, and no single step shows a mark
+
+  @id:node-content @unit
+  Scenario Outline: A node draws every block the daemon sent
+    Given a node that holds <block>
+    When it is drawn in the iPhone app or the Mac app
+    Then it shows <drawn>
+
+    Examples:
+      | block                                                      | drawn                                                                                    |
+      | a step with a data table of 2 columns and 3 rows           | the table under its step, with its 2 columns and 3 rows                                  |
+      | examples with the columns "paid" and "refunded" and 3 rows | a table with those 2 columns as its header and the 3 rows                                |
+      | a table wider than the screen                              | the table whole, moving sideways inside its block while the rest of the node stays       |
+      | a diagram as Mermaid text                                  | the drawn diagram, and no line of Mermaid text                                           |
+      | the mockup "refund-sheet.png" of 1170×2532                 | its image, which opens full screen when it is chosen                                     |
+      | the body of a decision as Markdown                         | formatted text                                                                           |
+      | the line of a decision that leads to its node              | a row that opens that node when it is chosen                                             |
+      | a changed file with its text now and before                | both texts whole under "Now" and "Before", in a fixed-width font, and selectable to copy |
+
+  @id:delivery-node @unit
+  Scenario Outline: In a delivery a scenario shows its state, its reason, its tests and its files
+    Given the map of a final delivery, whose scenario "Two refunds at the same time" has the state "<english>", the test "tests/refund_test.rs" and the implementation file "src/billing/refund.rs"
+    When it is drawn in the iPhone app or the Mac app
+    Then its row and its node show the icon the daemon gave that state and the word "<english>" in English and «<spanish>» in Spanish
+    And its node shows the reason when the daemon sent one, "Tests" with that test and "Implemented in" with that file
+
+    Examples:
+      | english      | spanish       |
+      | passed       | pasado        |
+      | failed       | fallado       |
+      | out of date  | caducado      |
+      | not verified | sin verificar |
+      | manual       | manual        |
+
+  @id:unknown-block @unit
   Scenario: A block the app does not know asks to update the app
-    Given a node holding a block whose type the app does not know
+    Given a node holding a block whose type the app does not know, between two it knows
     When it is drawn
-    Then that block reads "Update Alondra to see this" in English and «Actualiza Alondra para ver esto» in Spanish, and the rest of the node is drawn
+    Then that block reads "Update Alondra to see this" in English and «Actualiza Alondra para ver esto» in Spanish, and the other two are drawn
 
-  @id:moving-asks-nothing
-  Scenario: Moving through the map asks the daemon for nothing
-    Given the map of a plan with 2 components, 3 specs and 5 scenarios, open in the iPhone app and in the Mac app
-    When every node is opened and closed once, and the reader goes back to "Summary"
-    Then the app sends 0 requests to the daemon
+  @id:moving-asks-nothing @unit
+  Scenario: Moving through the map asks the daemon for nothing but its images
+    Given that map with 2 mockups, open in the iPhone app and in the Mac app
+    When every node is opened and closed twice, and the reader goes back to "Summary"
+    Then each app asks the daemon for the image of each mockup once, and sends no other request
 
-  @id:selection-survives-a-new-map
+  @id:selection-survives-a-new-map @unit
   Scenario Outline: A new version of the map keeps the reader where they were
-    Given the iPhone app on the screen of the scenario "billing.partial/at-once", with "Summary", "billing" and "Partial refunds" behind it
+    Given the <app> on the scenario "Two refunds at the same time"
     When a new version of the map arrives in which <change>
     Then <result>
 
     Examples:
-      | change                                   | result                                                                         |
-      | that scenario's title changes            | the same screen stays, with the new title                                      |
-      | that scenario is no longer in the plan   | the screen of "Partial refunds" is shown, with "Summary" and "billing" behind it |
+      | app        | change                                 | result                                                                             |
+      | iPhone app | that scenario's title changes          | the same screen stays, with the new title                                          |
+      | iPhone app | that scenario is gone                  | the screen of "Partial refunds" is shown, with "Summary" and "billing" behind it   |
+      | iPhone app | the spec "Partial refunds" is gone too | the screen of "billing" is shown, with "Summary" behind it                         |
+      | Mac app    | that scenario's title changes          | it is still selected, with the new title, and the nodes the reader opened stay open |
+      | Mac app    | that scenario is gone                  | "Partial refunds" is selected                                                      |
+      | Mac app    | the spec "Partial refunds" is gone too | "billing" is selected                                                              |
 
-  @id:actions-of-a-node
-  Scenario: A node shows the actions the daemon allows, each with its key on the Mac
-    Given the node of the spec "billing.partial" of a plan that waits, which allows "Edit", "Add" and "Take out of the plan"
-    When it is drawn
-    Then the iPhone shows them in the screen's toolbar menu with their titles
-    And the Mac shows them as buttons in the detail, with the keyboard shortcuts "e", "a" and "x", and "N" on the summary for "Change the level"
-    And "Take out of the plan" asks "Take “Partial refunds” out of the plan?" before it acts
-    And once the plan is approved the node shows none of them
+  @id:actions-of-a-node @unit
+  Scenario: A node shows only the actions the daemon allows, each with its key on the Mac
+    When the nodes of that map are drawn
+    Then "Summary" offers "Change the level" and "Request a change", and every other node "Request a change" only
+    And the iPhone shows them in the menu of the screen's toolbar with their titles
+    And the Mac shows them as buttons in the detail, with the keys the daemon gave them, "N" and "c"
+    And no node offers "Edit", "Add" or "Take out of the plan"
+    And once the plan is approved no node offers any action
