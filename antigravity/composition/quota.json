@@ -2,39 +2,39 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "37f6b9b746d7e717e2dae32b903737a0",
+      "fingerprint": "155a89c40b9630bd6430c82f8cba9d6e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "antigravity/quota/billed-per-use-is-never-held",
-          "digest": "0d179f688345c5a51dfcec765d828fffacd30226327eb288e1ef0b580b90ff6a"
+          "digest": "76cc419990be258dd41b8f66498c8e0e60e4a12b53a9045e246a327f5801b8f4"
         },
         {
           "role": "child",
           "id": "antigravity/quota/only-this-turns-steps-are-read",
-          "digest": "8bc3d693b0dd0c43eb2e1a2480ba89e9770c2c4edbb4ad1811793415e3c0a7b0"
+          "digest": "fd902e88d96367c512ceae0205cfaa602f573ec8603bb8025eadcff1be355177"
         },
         {
           "role": "child",
           "id": "antigravity/quota/turn-with-usage-is-completed",
-          "digest": "b2ef5f372ed852a6251eb259587ab30f4ceb7b8e3fa77b35f20a35e854353ce9"
+          "digest": "4615ac46d7eaf9e7c4fd8d55ba7af82d303c8fcce2396e323f9869d2eb9ad12e"
         },
         {
           "role": "child",
           "id": "antigravity/quota/turn-without-usage-and-no-quota-error-tries-again",
-          "digest": "0f184151d0450a74047dbc516ec5a490d3c294074852f5c0a24e77cd2c4ad311"
+          "digest": "fd3c8516bf08c751dd096fe4f8d693e1da1ea26c928c8bb7d03db4c8f59a52e7"
         },
         {
           "role": "child",
           "id": "antigravity/quota/used-up-quota-ends-the-turn-rate-limited",
-          "digest": "1aae4c35b37a74a3e0dc9f3d5aa0195e909523e640bdea2baf215a94580e2af1"
+          "digest": "6fa2b35a7694f44fc5acc1693847c517f7b1627591cc955f3dcb83074dcdb23d"
         },
         {
           "role": "child",
           "id": "antigravity/quota/used-up-quota-holds-the-task-and-the-account",
-          "digest": "86ee0c2e5c1cd6330bf4be8690c6b22e13282fc905afc5ae87994a22df8c4759"
+          "digest": "87dc575e2399de2f67dcd67503991f985e22eccd4b902fdb1125b8d8426790f5"
         },
         {
           "role": "parent",
@@ -42,6 +42,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "37f6b9b746d7e717e2dae32b903737a0",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
