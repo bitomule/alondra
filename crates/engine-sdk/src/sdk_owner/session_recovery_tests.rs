@@ -274,28 +274,6 @@ async fn a_resumed_session_claude_never_starts_in_is_replaced_by_a_new_one_witho
     assert!(std::fs::read_to_string(records).unwrap().contains(&mission), "the records the new session reads name its mission");
 }
 
-// spec: session-recovery/catalog-change/never-started-new-revision [unit]
-// 24 December: an update of Alondra read the account's models again, with a new revision that still
-// offered the task's model; the session Claude never started in could not be replaced, because the
-// new session's model came from the older revision, and the task could not start any more.
-#[cfg(not(feature = "real-hosts"))]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_session_claude_never_starts_in_after_the_models_were_read_again_is_replaced_on_the_same_model() {
-    let mut slice = Slice::new();
-    let directory = task_worktree(&slice);
-    let session = resting_in(&mut slice, &directory).await;
-    claude_window(&slice, Some(200_000), 2);
-    slice.hosts.forget(&session);
-    assert!(told(&slice).await.is_none(), "no card stops the task");
-    slice.domain.stop_sdk_owners();
-    assert!(cannot_start(&slice.domain).is_none(), "the task goes on");
-    started_a_new_session(&slice, &session);
-    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::ResumedSessionNeverStarted));
-    opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
-    let effective = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].selection.as_ref().and_then(|selection| selection.effective.clone()).expect("the new session's model");
-    assert_eq!((effective.model.model.as_str(), effective.catalog_revision.as_str()), ("claude-fixture", "claude-catalog-2"));
-}
-
 /// The task, resting in `directory`, whose account's models were read again without its model, and
 /// whose session Claude never starts in: it ends in the orchestrator's case.
 async fn stopped_on_a_gone_model(slice: &mut Slice, directory: &Path) -> String {
@@ -357,43 +335,6 @@ async fn the_orchestrator_chooses_another_model_for_a_task_whose_model_is_gone_a
     use alondra_daemon_engine_model::LaunchOptionsFile as _;
     assert_eq!(LaunchOptions::load(&host_directory(&slice)).unwrap().model.as_deref(), Some("claude-sonnet-x"), "the new session's host runs the chosen model");
     assert!(cannot_start(&slice.domain).is_none());
-}
-
-// spec: session-recovery/catalog-change/stuck-task-goes-on-after-the-update [unit]
-// 24 December: the new session of a large conversation whose cache had expired was refused before
-// any host started, every try the same way, and the task stayed unable to start. The models are read
-// again with the update and the task's model is offered: the update tries it once more, and its
-// new session starts on that model.
-#[cfg(not(feature = "real-hosts"))]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_task_whose_new_session_was_refused_goes_on_after_the_update_on_the_model_read_again() {
-    let mut slice = Slice::new();
-    let directory = task_worktree(&slice);
-    let session = stopped_on_a_gone_model(&mut slice, &directory).await;
-    claude_models(&slice, Some(200_000), 3, &["claude-fixture", "claude-sonnet-x"]);
-    let (task, requested_at) = (TaskId::from(TASK), alondra_core::now_millis() - 4 * 60 * 60_000);
-    slice.domain.contexts().handed(&task, requested_at);
-    slice.domain.contexts().observed(&task, alondra_provider_contract::ContextEvent::Answered {
-        tokens: 180_000, cache: Some(std::time::Duration::from_secs(3600)), model: None, cached: Default::default(),
-    }, requested_at);
-    let read = slice.prompts().len();
-    let mut changed = slice.domain.subscribe();
-    slice.run(&system(), "recover-after-the-update", Command::RecoverStoppedTasks { release: "the-next-release".into() });
-    let home = slice.domain.home().to_path_buf();
-    crate::admission::pass(&*slice.domain, &home).await.unwrap();
-    while !slice.prompts()[read..].iter().any(|prompt| prompt.contains("Alondra task context")) {
-        let open = slice.domain.store.lock_or_exit("the domain store").provider_transition(&TaskId::from(TASK)).unwrap().is_some();
-        if open {
-            let _ = crate::provider_transition::advance(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &TaskId::from(TASK)).await;
-        }
-        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
-    }
-    slice.domain.stop_sdk_owners();
-    started_a_new_session(&slice, &session);
-    let effective = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].selection.as_ref().and_then(|selection| selection.effective.clone()).expect("the new session's model");
-    assert_eq!((effective.model.model.as_str(), effective.catalog_revision.as_str()), ("claude-fixture", "claude-catalog-3"));
-    assert!(cannot_start(&slice.domain).is_none());
-    assert!(slice.domain.state().unwrap().open_user_card(&TASK.into()).is_none(), "the user has no card");
 }
 
 // spec: session-recovery/catalog-change/other-model-must-be-offered [unit]

@@ -1,4 +1,4 @@
-# spec: session-recovery/catalog-change/expired-cache-new-revision [unit]
+# spec: session-recovery/launch-check/catalog-read-again-keeps-model [unit]
 name = "an update reads the account's models again while a task with a large conversation rests past its prompt cache; when the user writes to it, it goes on in a new session of the same model, which writes little to the cache, instead of resuming the whole conversation"
 max_virtual = "4h"
 
