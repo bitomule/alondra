@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "59c152fcfa73e4b09e1eae02c57ded9d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-screens/active-command/ended-command",
+          "digest": "fa2c28e1913d154263a0660b25fa311f72ca010b347f4966219cfd69ea33cab4"
+        },
+        {
+          "role": "child",
+          "id": "task-screens/active-command/ten-hours",
+          "digest": "1e4d10ffe3684a3137544385da1eb5aee1e279216bd87c4daae95c625ea03817"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
