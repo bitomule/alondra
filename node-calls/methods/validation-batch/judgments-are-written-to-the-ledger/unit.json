@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "58f41bfa104782ef1eec7e2604376c57",
+      "fingerprint": "959d3ff1c20ea936009089b54807d33c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_api.rs",
-          "digest": "8621f30e85fad859d17b3f021708d76f"
+          "digest": "c30dc41c81c029e7ff8d63e685a5e2cd"
         },
         {
           "role": "meaning",
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "6dc4dab59d38d46245f1a7a62cb9dd4a"
+          "digest": "6f35be790941438d512f6723176e7fcf"
         }
       ]
+    },
+    {
+      "fingerprint": "58f41bfa104782ef1eec7e2604376c57",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "be8392dee2ec26622950f355413d61b4",
@@ -345,11 +350,6 @@
     },
     {
       "fingerprint": "9d63af9b418c6cfb7d7ef079dbeda177",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b5004e88de7ff5e83066b5431f397460",
       "verdict": "met",
       "evidence": []
     }
