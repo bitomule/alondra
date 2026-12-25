@@ -270,7 +270,7 @@ struct RootView<AccountContent: View>: View {
             }.badge(store.triage.badge)
             Tab("Tasks", systemImage: "checklist", value: .tasks) {
                 NavigationStack(path: $store.scope(state: \.tasksPath, action: \.tasksPath)) {
-                    TasksView(store: store.scope(state: \.tasks, action: \.tasks))
+                    TasksView(store: store.scope(state: \.tasks, action: \.tasks), openSettings: { store.send(.settingsPresented(true)) })
                         .toolbar { ToolbarItem(placement: .topBarTrailing) {
                             Button("Settings", systemImage: "gearshape") { store.send(.settingsPresented(true)) }
                         } }
