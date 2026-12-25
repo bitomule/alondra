@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "ios",
-  "version": "v3f4e9d74c66cdad5",
+  "version": "ve431309633092a3b",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
@@ -455,7 +455,7 @@
             },
             {
               "label": "Modelo",
-              "value": "Sonnet"
+              "value": "Claude · Sonnet"
             },
             {
               "label": "Motivo",

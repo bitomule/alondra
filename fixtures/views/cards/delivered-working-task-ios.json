@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-1",
   "client": "ios",
-  "version": "v6bb8fb3492ac80cf",
+  "version": "vec549da6dfcb6b6b",
   "cursor": "cursor-1",
   "title": "Release the daemon with the memory pause fix",
   "status": {
@@ -156,6 +156,10 @@
             {
               "label": "PR handling",
               "value": "Auto-merge: Alondra merges it once its checks pass"
+            },
+            {
+              "label": "Model",
+              "value": "Claude"
             }
           ]
         }

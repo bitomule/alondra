@@ -289,8 +289,8 @@
               "value": "La revisas tú; al aceptarla, Alondra hace el merge"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Modelo",
+              "value": "Claude · esfuerzo automático"
             }
           ],
           "type": "facts"
