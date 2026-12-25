@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "tui",
-  "version": "v12955db130323299",
+  "version": "v43ef5c5f76c3780c",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
@@ -459,7 +459,7 @@
             },
             {
               "label": "Modelo",
-              "value": "Sonnet"
+              "value": "Claude · Sonnet"
             },
             {
               "label": "Motivo",

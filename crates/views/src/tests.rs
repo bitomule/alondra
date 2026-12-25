@@ -1127,7 +1127,7 @@ fn a_task_shows_the_same_title_cost_model_and_state_with_its_node_gone_closed_or
     let expected = shown(&no_node, &live);
     assert_eq!(expected.0, BTreeMap::from([
         ("Cost".into(), "$42.00".into()),
-        ("Model".into(), "Opus 5.5".into()),
+        ("Model".into(), "Claude · Opus 5.5".into()),
         ("Project".into(), "Alondra".into()),
     ]), "the detail reads the task, not a node");
     assert_eq!(expected.1.as_deref(), Some("Build a feature · Alondra"), "the card speaks for its task");
@@ -1907,7 +1907,7 @@ fn task_detail_keeps_dependencies_options_and_human_request_text() {
     let options = view.sections.iter().find(|section| section.id == "options").unwrap();
     let facts = options.items.iter().find_map(|item| if let Item::Facts(facts) = item { Some(&facts.items) } else { None }).unwrap();
     assert!(facts.iter().any(|fact| fact.label == "Project" && fact.value == "Alondra"));
-    assert!(facts.iter().any(|fact| fact.label == "Effort" && fact.value == "High"));
+    assert!(facts.iter().any(|fact| fact.label == "Model" && fact.value == "Claude · high"));
 }
 
 /// The state and its fact as the task's own screen says them.
@@ -3954,9 +3954,9 @@ fn a_task_launched_without_a_model_shows_the_one_its_node_runs() {
     node_in(&mut state, NodePhase::ThroughSdk);
     let live = LiveSnapshot { nodes: vec![LiveNode { agent_id: "a-1".into(), model: Some("claude-opus-5-5[1m]".into()), ..Default::default() }], ..Default::default() };
     let options = section_facts(&render(&state, &live, Client::Ios, Lang::Es, "task:t-1", ""), "options");
-    assert!(options.contains(&("Modelo".into(), "Opus 5.5".into())), "{options:?}");
+    assert!(options.contains(&("Modelo".into(), "Claude · Opus 5.5".into())), "{options:?}");
     let resting = section_facts(&render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "task:t-1", ""), "options");
-    assert!(resting.iter().all(|(label, _)| label != "Modelo"), "{resting:?}");
+    assert!(resting.contains(&("Modelo".into(), "Claude".into())), "{resting:?}");
 }
 
 fn working_node() -> LiveNode {
@@ -4194,7 +4194,8 @@ fn task_working_views_match_goldens() {
 
 #[test]
 fn estimated_cost_task_views_match_goldens() {
-    let (state, mut live) = task_working_fixture();
+    let (mut state, mut live) = task_working_fixture();
+    state.tasks.get_mut(&"t-1".into()).unwrap().provider = alondra_core::accounts::Provider::Codex;
     live.task_costs.clear();
     live.nodes[0].model = Some("gpt-5.6-terra".into());
     live.task_estimates.insert("t-1".into(), alondra_core::model_prices::Estimate { micros: Some(3_800_000), unpriced_tokens: 0 });
@@ -4305,9 +4306,9 @@ fn a_task_detail_says_the_model_its_node_runs_on_when_it_is_not_the_one_it_was_l
             .find(|(label, _)| label == "Model").map(|(_, value)| value)
     };
     state.tasks.get_mut(&"t-1".into()).unwrap().model = Some(TaskModel { model: "sonnet".into(), chosen_by: ModelChooser::User });
-    assert_eq!(model(&state, None).as_deref(), Some("Sonnet"));
-    assert_eq!(model(&state, Some("claude-sonnet-5-5")).as_deref(), Some("Sonnet 5.5"));
-    assert_eq!(model(&state, Some("claude-opus-5-5")).as_deref(), Some("Opus 5.5"));
+    assert_eq!(model(&state, None).as_deref(), Some("Claude · Sonnet"));
+    assert_eq!(model(&state, Some("claude-sonnet-5-5")).as_deref(), Some("Claude · Sonnet 5.5"));
+    assert_eq!(model(&state, Some("claude-opus-5-5")).as_deref(), Some("Claude · Opus 5.5"));
 }
 
 #[test]
@@ -4379,14 +4380,14 @@ fn a_task_detail_says_the_model_it_was_launched_with_and_not_who_chose_it() {
             .flat_map(|item| match item { Item::Facts(facts) => facts.items.clone(), _ => vec![] })
             .find(|fact| fact.label == "Model" || fact.label == "Modelo").map(|fact| (fact.label, fact.value))
     };
-    assert_eq!(model(&state, Lang::En), None, "a task launched before models were recorded shows none");
+    assert_eq!(model(&state, Lang::En), Some(("Model".into(), "Claude".into())), "a task with no model recorded says its provider");
     for chosen_by in [ModelChooser::Orchestrator, ModelChooser::User] {
         state.tasks.get_mut(&"t-1".into()).unwrap().model = Some(TaskModel { model: "sonnet".into(), chosen_by });
-        assert_eq!(model(&state, Lang::En), Some(("Model".into(), "Sonnet".into())));
-        assert_eq!(model(&state, Lang::Es), Some(("Modelo".into(), "Sonnet".into())));
+        assert_eq!(model(&state, Lang::En), Some(("Model".into(), "Claude · Sonnet".into())));
+        assert_eq!(model(&state, Lang::Es), Some(("Modelo".into(), "Claude · Sonnet".into())));
     }
     state.tasks.get_mut(&"t-1".into()).unwrap().model = Some(TaskModel { model: "claude-opus-5-5".into(), chosen_by: ModelChooser::User });
-    assert_eq!(model(&state, Lang::En).unwrap().1, "Opus 5.5");
+    assert_eq!(model(&state, Lang::En).unwrap().1, "Claude · Opus 5.5");
 }
 
 #[test]
@@ -9859,7 +9860,7 @@ fn the_detail_shows_the_effective_model_and_keeps_the_header_shape_while_a_chang
     assert_eq!(header[0].label, "State");
     assert_eq!(header[1].label, "Request", "native readers rely on this established header shape");
     let options = facts("options");
-    assert_eq!(options.iter().filter(|fact| fact.label == "Model").map(|fact| fact.value.as_str()).collect::<Vec<_>>(), ["actual-model"]);
+    assert_eq!(options.iter().filter(|fact| fact.label == "Model").map(|fact| fact.value.as_str()).collect::<Vec<_>>(), ["Claude · actual-model"]);
     assert!(!serde_json::to_string(&view).unwrap().contains("next-model"), "a change still pending is not shown");
 }
 
