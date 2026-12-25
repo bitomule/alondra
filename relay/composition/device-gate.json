@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e03c45ff401b0afd5595940464fc02ad",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "relay/device-gate/removal-does-not-wait-for-apns",
+          "digest": "9f3ef57fa810cc94fa1b37ff13d809d868ee576e8bd139b5b8dd594fcbf5fc99"
+        },
+        {
+          "role": "child",
+          "id": "relay/device-gate/removed-while-waiting",
+          "digest": "1de287b51566a650ab521f979fa9abdc04cc7de37098bcc46715d836cd5d3163"
+        },
+        {
+          "role": "child",
+          "id": "relay/device-gate/unauthenticated-never-waits",
+          "digest": "7dad77e6768353393235e03def00888f815a86b0a75f37d8cb39ea9005e7b449"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
