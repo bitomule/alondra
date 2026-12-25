@@ -79,7 +79,7 @@ answer = "allow"
 [[step.expect]]
 check = "view_shows"
 screen = "home"
-text = "destructivo"
+text = "Delete files for good"
 present = false
 
 [[step]]
@@ -106,7 +106,7 @@ answer = "none"
 [[step.expect]]
 check = "view_shows"
 screen = "home"
-text = "destructivo"
+text = "Delete files for good"
 
 [[step]]
 do = "worktree"

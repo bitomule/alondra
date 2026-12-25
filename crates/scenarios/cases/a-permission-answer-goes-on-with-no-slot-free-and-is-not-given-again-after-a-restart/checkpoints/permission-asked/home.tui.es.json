@@ -21,7 +21,7 @@
             "icon": "action",
             "kind": "command",
             "label": "Comando",
-            "summary": "- `rm` / `clean`: borra ficheros sin pasar por la papelera"
+            "summary": "rm shared/secret"
           },
           "context": [
             {
@@ -50,11 +50,12 @@
             "kind": "view"
           },
           "meta": "Remove the old secrets",
-          "need": "⚠️ destructivo · Bash: rm shared/secret",
+          "need": "Borrar ficheros sin vuelta atrás",
           "state": {
             "text": "Bloquea a Remove the old secrets",
             "tone": "warning"
           },
+          "subtitle": "No pasan por la papelera.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:40.000+00:00",
@@ -62,8 +63,9 @@
               "role": "created"
             }
           ],
-          "title": "⚠️ destructivo · Bash: rm shared/secret",
-          "type": "card"
+          "title": "Borrar ficheros sin vuelta atrás",
+          "type": "card",
+          "why": "No pasan por la papelera."
         }
       ],
       "title": "Te espera"
@@ -136,7 +138,7 @@
             "icon": "action",
             "kind": "command",
             "label": "Comando",
-            "summary": "- `rm` / `clean`: borra ficheros sin pasar por la papelera"
+            "summary": "rm shared/secret"
           },
           "context": [
             {
@@ -165,7 +167,7 @@
             "kind": "view"
           },
           "meta": "Remove the old secrets",
-          "need": "⚠️ destructivo · Bash: rm shared/secret",
+          "need": "Borrar ficheros sin vuelta atrás",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -188,6 +190,7 @@
             "text": "Bloquea a Remove the old secrets",
             "tone": "warning"
           },
+          "subtitle": "No pasan por la papelera.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:40.000+00:00",
@@ -195,8 +198,9 @@
               "role": "created"
             }
           ],
-          "title": "⚠️ destructivo · Bash: rm shared/secret",
-          "type": "card"
+          "title": "Borrar ficheros sin vuelta atrás",
+          "type": "card",
+          "why": "No pasan por la papelera."
         }
       ]
     }

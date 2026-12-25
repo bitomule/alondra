@@ -76,7 +76,7 @@ fn permission(destructive: bool) -> DomainState {
     };
     let interaction = state.interactions.get_mut(&CARD.into()).unwrap();
     interaction.card = CardSpec::new(CardKind::Authorize, title).content(ContentKind::Command,
-        &if risks.is_empty() { command.to_owned() } else { format!("{risks}```\n{command}\n```") });
+        &format!("{risks}{command}"));
     interaction.card.allow_for_task = Some(AllowForTask::Exact { command: command.into(), cwd: "/Users/ana/app/.claude/worktrees/t-1".into() });
     interaction.card.allow_always = (!destructive).then(|| alondra_core::allow_always::AllowAlways::Offered {
         repo: "app".into(), rules: vec!["bazelisk test *".into()], quiet: vec![] });

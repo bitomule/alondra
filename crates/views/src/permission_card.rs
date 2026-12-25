@@ -17,11 +17,12 @@ fn held_bash<'a>(interaction: &'a Interaction, domain: &DomainState) -> Option<&
         .map(|rest| rest.trim_start_matches(':').trim())
 }
 
-/// The command a permission asks to run, without the risk lines stored above it.
+/// The command a permission asks to run, without the risk lines stored above it. The prompt's body
+/// still fences it; the card's content does not.
 pub(super) fn command<'a>(interaction: &'a Interaction, domain: &DomainState) -> Option<&'a str> {
     held_bash(interaction, domain)?;
     let content = interaction.card.content.as_ref().filter(|content| content.kind == ContentKind::Command)?;
-    let fenced = content.body.split_once("```\n").and_then(|(_, fenced)| fenced.rsplit_once("\n```"));
+    let fenced = interaction.body.split_once("```\n").and_then(|(_, fenced)| fenced.rsplit_once("\n```"));
     Some(fenced.map_or(content.body.as_str(), |(command, _)| command))
 }
 
