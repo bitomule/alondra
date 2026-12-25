@@ -126,7 +126,33 @@ Feature: The report says what is validated and what is missing
   Scenario: The report in its machine-readable form
     Given a project with one suite "unit" that is "valid" and one scenario "billing.refunds/full" whose adequacy is "missing"
     When the report is written as JSON
-    Then the text is exactly
+    Then the text is exactly 26 lines, with no line break after the last
+    And line 1 is `{`
+    And line 2 is `  "format": 1,`
+    And line 3 is `  "status": "pending",`
+    And line 4 is `  "items": [`
+    And line 5 is `    {`
+    And line 6 is `      "subject": "billing.refunds/full",`
+    And line 7 is `      "component": "billing",`
+    And line 8 is `      "kind": "adequate",`
+    And line 9 is `      "state": "missing"`
+    And line 10 is `    },`
+    And line 11 is `    {`
+    And line 12 is `      "subject": "billing.refunds/full",`
+    And line 13 is `      "component": "billing",`
+    And line 14 is `      "kind": "passes",`
+    And line 15 is `      "state": "valid"`
+    And line 16 is `    },`
+    And line 17 is `    {`
+    And line 18 is `      "subject": "billing/unit",`
+    And line 19 is `      "component": "billing",`
+    And line 20 is `      "kind": "suite",`
+    And line 21 is `      "state": "valid"`
+    And line 22 is `    }`
+    And line 23 is `  ],`
+    And line 24 is `  "leftover": [],`
+    And line 25 is `  "problems": []`
+    And line 26 is `}`
 
   @id:problem-as-json @unit
   Scenario: A problem in its machine-readable form

@@ -261,7 +261,7 @@ fn world(gate: Option<Arc<Gate>>, hold: Duration) -> World {
     domain.ports().provide::<dyn SuiteRuns>(suites.clone());
     let reading = CommitReading { commit: HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![],
         base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
-        repository: None, shared_ledger: Some(SharedLedger::default()) };
+        rejected: vec![], repository: None, shared_ledger: Some(SharedLedger::default()) };
     command(&domain, Actor::System, "probata-reading", Command::RecordCommitReading { task_id: "t".into(), reading });
     World { _home: home, domain, github, git, suites, worktrees, events }
 }

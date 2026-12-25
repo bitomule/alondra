@@ -1030,6 +1030,7 @@ fn a_turn_that_ends_on_a_recorded_wait_is_that_wait_until_its_input_arrives() {
         (Await::User("question".into()), Several::new([InteractionId::from("question")]).map(LiveState::WaitingUser)),
         (Await::Orchestrator("message".into()), Some(LiveState::Working(Worker::Alondra(Step::Answering)))),
         (Await::Machine, Some(LiveState::WaitingCapacity(Capacity::Machine))),
+        (Await::Github, Some(LiveState::WaitingCapacity(Capacity::Github))),
         (Await::Tasks(Several::new([TaskId::from("dependency")]).unwrap()), Several::new([TaskId::from("dependency")]).map(LiveState::WaitingTask)),
     ] {
         let mut task = running();
@@ -1274,6 +1275,7 @@ proptest! {
                     "the gate holds a task that waits to start: {:?}", task),
                 LiveState::WaitingCapacity(Capacity::Machine) => prop_assert!(task.awaits() == Some(&Await::Machine) || cards.iter().any(|(_, reason)| *reason == WaitReason::Pause),
                     "a node that waits for the machine said so, or the gate paused it: {:?}", task),
+                LiveState::WaitingCapacity(Capacity::Github) => prop_assert!(task.awaits() == Some(&Await::Github), "its delivery waits for GitHub to answer: {:?}", task),
                 LiveState::WaitingCapacity(_) => prop_assert!(cards.iter().any(|(_, reason)| *reason == WaitReason::Pause), "capacity holds it through a pause: {:?}", task),
                 LiveState::Working(Worker::Turn) => prop_assert!(task.turn().is_some(), "a turn runs: {:?}", task),
                 LiveState::Working(Worker::OwnWork) => prop_assert!(task.activity() == ActivityView::OwnWork || task.drain().any(|o| matches!(o, DrainObligation::Work(_))), "its own work runs: {:?}", task),
@@ -3680,11 +3682,12 @@ fn provider_fact(task: &TaskLifecycle, kind: u8, pick: u8, fresh: u32) -> Runtim
     };
     let callback = CallbackId::new(pool(&["first", "second", "asked", "policy"])).unwrap();
     let fresh_card = InteractionId::from(format!("fact-card-{fresh}").as_str());
-    let awaits = match pick % 5 {
+    let awaits = match pick % 6 {
         0 => Some(Await::User(fresh_card.clone())),
         1 => Some(Await::Orchestrator(fresh_card.clone())),
         2 => Some(Await::Tasks(Several::new([TaskId::from("dependency")]).unwrap())),
         3 => Some(Await::Machine),
+        4 => Some(Await::Github),
         _ => None,
     };
     match kind % 18 {

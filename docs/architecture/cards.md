@@ -174,6 +174,7 @@ or forces, read from the command's words.
 | `system:worktree_unrecoverable` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:new_session_cancelled` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:launch_refused_anew` | alondra | user | problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
+| `system:tools_blocked` | alondra | user | problem | decides | — | task | its author | answered, resolved, task_ended |
 | `system:turn_ended` | alondra | user | decide, problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:stalled` | alondra | orchestrator | decide | decides | — | task | its author | answered, withdrawn, replaced, task_ended |
 | `system:session_ended` | alondra | user | decide, problem | decides | — | task | its author | answered, withdrawn, replaced, task_ended |

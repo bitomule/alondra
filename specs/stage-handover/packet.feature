@@ -10,7 +10,7 @@ Feature: What a new stage of a task starts from
   agent reads: the approved plan and the task's record (the original request, every message and
   answer of the user, the decisions on its cards and the earlier work it builds on) go to files
   of the task in Alondra's home, and the approved spec files go by their paths in the worktree,
-  where Alondra already writes them.
+  where Alondra already writes them. A validator gets less: "stage-handover.validator" says what.
 
   @id:plan-by-path @unit
   Scenario: The approved plan goes to a file the packet names
@@ -74,6 +74,14 @@ Feature: What a new stage of a task starts from
     And the validator's findings are "Two tests are skipped"
     When the task hands over to its implementer
     Then the implementer's packet holds "billing.partial/part", "The test refunds 30 EUR, not 10 EUR", "billing/unit", "The suite stopped at its time limit" and "Two tests are skipped"
+
+  @id:shared-explanation-once @unit
+  Scenario: An explanation several checks share is said once
+    Given a task in stages whose two validators could not run 1,633 checks of round 1, each check with the same explanation of 2,160 characters
+    And the implementer's model has no known context window
+    When the task hands over to its implementer
+    Then the implementer starts and no start problem is raised for the task
+    And its packet names each of the 1,633 checks and holds that explanation once
 
   @id:blocked-findings-whole @unit
   Scenario: An implementer gets why a validator could not deliver validated work

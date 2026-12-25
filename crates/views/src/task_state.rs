@@ -240,7 +240,7 @@ pub(super) fn running_line(task: &Task, presentation: &Presentation, context: &R
     let (place, detail) = if named_by_its_fact.is_some() { (None, None) } else { (place, running_detail(task, reason, context)) };
     let phrase = named_by_its_fact.unwrap_or(phrase);
     let working = !matches!(reason, RunningReason::Disk | RunningReason::Memory | RunningReason::Turn | RunningReason::Usage
-        | RunningReason::ProviderApi | RunningReason::Tasks | RunningReason::Paused);
+        | RunningReason::ProviderApi | RunningReason::Github | RunningReason::Tasks | RunningReason::Paused);
     let mut line = match lang {
         super::Lang::Es if working => format!("En marcha · {phrase}"),
         super::Lang::Es => format!("En cola · {phrase}"),
@@ -285,6 +285,7 @@ fn running_phrase(task: &Task, reason: RunningReason, context: &RenderContext<'_
         RunningReason::Turn => t!(lang, "waits for its turn", "espera su turno"),
         RunningReason::Usage => t!(lang, "waits for its account's usage limit", "espera el límite de uso de su cuenta"),
         RunningReason::ProviderApi => t!(lang, "waits for its provider's API", "espera a la API de su proveedor"),
+        RunningReason::Github => t!(lang, "waits for GitHub", "espera a GitHub"),
         RunningReason::Tasks => return tasks_phrase(task, context),
         RunningReason::AlondraStep => t!(lang, "waits for a step of Alondra", "espera un paso de Alondra"),
         RunningReason::Paused => t!(lang, "paused by you", "la pausaste"),
@@ -326,6 +327,7 @@ fn running_detail(task: &Task, reason: RunningReason, context: &RenderContext<'_
             Some(_) => machine_fact(task, context),
             None => by_itself(),
         }),
+        RunningReason::Github => Some(by_itself()),
         RunningReason::Usage => Some(usage_wait(task, context)),
         RunningReason::ProviderApi => Some(match common::paused(task, context).filter(|paused| matches!(paused.reason, LivePauseReason::ApiError | LivePauseReason::ApiOutage)) {
             Some(paused) => common::api_wait_label(paused, context),
@@ -457,6 +459,7 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
                 _ => disk(),
             }
         }
+        WaitsFor::Github => t!(lang, "GitHub · resumes by itself", "GitHub · se reanuda sola").into(),
         WaitsFor::Usage => usage_wait(task, context),
         WaitsFor::ProviderApi => match common::paused(task, context).filter(|paused| matches!(paused.reason, LivePauseReason::ApiError | LivePauseReason::ApiOutage)) {
             Some(paused) => common::api_wait_label(paused, context),
@@ -487,7 +490,7 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
             None => step_fact(task, step, context),
         },
     };
-    let pending = matches!(waits, WaitsFor::Slot | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Usage | WaitsFor::ProviderApi);
+    let pending = matches!(waits, WaitsFor::Slot | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Usage | WaitsFor::ProviderApi | WaitsFor::Github);
     let pending = |text: String| if pending { with_pending(text, task, context) } else { text };
     let reason = pending(listed.unwrap_or_else(|| fact.clone()));
     Presentation { reason: Some(reason), ..Presentation::new(StateFact::Waiting(pending(fact)), Tone::Neutral, Block::Waiting, lang) }
@@ -622,9 +625,11 @@ fn usage_wait(task: &Task, context: &RenderContext<'_>) -> String {
     let sharing = context.domain.accounts.iter().filter(|status| status.provider == account.provider).count() > 1;
     let name = context.domain.accounts.iter().find(|status| status.provider == account.provider && status.id == account.account)
         .map(|status| status.name.as_str()).filter(|_| sharing);
-    let who = match name {
-        Some(name) => format!("{provider} ({name})"),
-        None => provider.to_owned(),
+    let model = context.domain.task_pool(&task.id).and(task.selection.as_ref()).and_then(|selection| selection.effective.as_ref()).map(|effective| effective.model.model.as_str());
+    let who = match (name, model) {
+        (Some(name), Some(model)) => format!("{provider} ({name} · {model})"),
+        (Some(only), None) | (None, Some(only)) => format!("{provider} ({only})"),
+        (None, None) => provider.to_owned(),
     };
     match context.live.task_usage_until.get(&task.id.0).and_then(|until| until.get(11..16)) {
         Some(until) => tf!(lang, "{who} limit until {until}", "Límite de {who} hasta las {until}"),
@@ -818,7 +823,7 @@ fn stall_result(task: &Task, lang: super::Lang) -> Option<String> {
 /// The open tasks this one still waits for. Each one once, however many of the task's lists name it.
 pub(super) fn open_dependencies<'a>(task: &Task, context: &RenderContext<'a>) -> Vec<&'a Task> {
     let mut seen = std::collections::BTreeSet::new();
-    task.dependencies.iter().chain(task.waiting_for_tasks.iter().filter(|id| !task.ended_task_waits.contains_key(*id))).chain(&task.delivered_dependencies)
+    task.dependencies.iter().chain(&task.delivered_dependencies)
         .filter(|id| **id != task.id && seen.insert(*id))
         .filter_map(|id| context.domain.tasks.get(id))
         .filter(|dependency| !dependency.state.terminal())

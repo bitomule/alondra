@@ -100,6 +100,17 @@ pub fn state_label(state: AccountState, lang: Lang) -> &'static str {
     }
 }
 
+/// Why an Antigravity account takes no nodes though its sign-in may stand: its key was refused, or
+/// its agy does not start Alondra's tools.
+pub fn refusal_label(account: &AccountStatus, lang: Lang) -> Option<&'static str> {
+    let antigravity = account.antigravity.as_ref()?;
+    match account.state {
+        AccountState::PolicyRefused if antigravity.tools_blocked => Some(t!(lang, "Does not let nodes use Alondra's tools", "No deja a los nodos usar las herramientas de Alondra")),
+        AccountState::SignedOut if antigravity.key_refused => Some(t!(lang, "Google refused this account's key: save another one", "Google rechazó la clave de esta cuenta: guarda otra")),
+        _ => None,
+    }
+}
+
 /// Email, plan and state, each when known: `me@example.org · max · signed in`. An Antigravity
 /// account also says how it reaches Google, whether it keeps a key and why it could not be checked.
 pub fn subtitle(account: &AccountStatus, lang: Lang) -> String {
@@ -107,7 +118,8 @@ pub fn subtitle(account: &AccountStatus, lang: Lang) -> String {
     let access = antigravity.map(|status| access_label(status.access, lang).to_owned());
     let key = antigravity.filter(|status| status.access.takes_key() && !account.id.is_default()).map(|status| key_label(status.key_set, lang).to_owned());
     let reason = antigravity.and_then(|status| status.unavailable).filter(|_| account.state == AccountState::Unavailable).map(|why| unavailable_label(why, lang).to_owned());
-    [access, account.email.clone(), billing(account, lang), key, Some(state_label(account.state, lang).to_owned()), reason].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    let state = refusal_label(account, lang).unwrap_or_else(|| state_label(account.state, lang)).to_owned();
+    [access, account.email.clone(), billing(account, lang), key, Some(state), reason].into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
 /// How an Antigravity account reaches Google, as a screen names it.
@@ -164,6 +176,9 @@ pub fn command_hint(provider: Provider, command: &str, lang: Lang) -> String {
 /// [`sign_in_hint`] for `account`. A named account whose profile folder is not known yet is named
 /// instead, never sent to the default profile.
 pub fn account_sign_in_hint(account: &AccountStatus, lang: Lang) -> String {
+    if let Some(refusal) = refusal_label(account, lang).filter(|_| account.state == AccountState::SignedOut) {
+        return refusal.to_owned();
+    }
     if account.provider == Provider::Antigravity {
         return match account.sign_in_command() {
             Some(command) => command_hint(account.provider, &command, lang),

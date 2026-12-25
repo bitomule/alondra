@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -27,7 +28,7 @@ struct PRActionBar: View {
                     Button { store.send(.perform(conflicts)) } label: {
                         GlassBarLabel(conflicts.label, systemImage: "arrow.triangle.branch")
                     }
-                    .buttonStyle(.glassProminent).tint(Palette.dawn)
+                    .buttonStyle(.glassProminent).mutedTintWhileSaved(Palette.dawn)
                 } else {
                     held(conflicts, systemImage: "arrow.triangle.branch")
                 }
@@ -59,6 +60,6 @@ struct PRActionBar: View {
             GlassBarLabel("\(merge.label)…", systemImage: "arrow.triangle.merge")
         }
         .menuStyle(.button).buttonStyle(.glassProminent)
-        .tint(Palette.sageDeep)
+        .mutedTintWhileSaved(Palette.sageDeep)
     }
 }

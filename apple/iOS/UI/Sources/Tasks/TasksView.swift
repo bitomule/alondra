@@ -1,3 +1,4 @@
+// implements: phone-connection
 // implements: task-lists
 import AlondraContract
 import AlondraDesign
@@ -9,6 +10,7 @@ import SwiftUI
 public struct TasksView: View {
     @Bindable var store: StoreOf<TasksFeature>
     @Environment(\.connectionState) private var connection
+    @Environment(\.savedSince) private var savedSince
 
     public init(store: StoreOf<TasksFeature>) { self.store = store }
 
@@ -34,7 +36,7 @@ public struct TasksView: View {
                 .font(.display(.largeTitle, weight: .bold))
                 .foregroundStyle(Palette.ink)
             if let board = store.board {
-                ConnectionLine(ConnectionIndicators(connection, hasSavedData: true).line, alert: Palette.rose) {
+                ConnectionLine(ConnectionIndicators(connection, hasSavedData: true, savedSince: savedSince).line, alert: Palette.rose) {
                     TasksSummary(board: board).foregroundStyle(.secondary)
                 }
                 .font(.subheadline.weight(.medium))
@@ -45,45 +47,48 @@ public struct TasksView: View {
 
     @ViewBuilder private var content: some View {
         if let board = store.board {
-            if let schedules = board.schedules {
-                ScheduledTasksEntry(schedules: schedules) { store.send(.open($0)) }
-            }
-            if board.isEmpty {
-                ContentUnavailableView {
-                    Label("No tasks yet", systemImage: "checklist")
-                } description: {
-                    Text("Ask for something in New: it shows up here at once, split into tasks.")
+            Group {
+                if let schedules = board.schedules {
+                    ScheduledTasksEntry(schedules: schedules) { store.send(.open($0)) }
                 }
-                .padding(.top, 60)
-            } else {
-                if board.active.blocks.isEmpty {
-                    ForEach(board.active.requests) { request in
-                        RequestSection(request: request, openChains: store.openChains, open: { store.send(.open($0)) },
-                                       toggleChain: { store.send(.chainToggled($0), animation: .snappy) },
-                                       perform: { store.send(.perform($0)) })
+                if board.isEmpty {
+                    ContentUnavailableView {
+                        Label("No tasks yet", systemImage: "checklist")
+                    } description: {
+                        Text("Ask for something in New: it shows up here at once, split into tasks.")
                     }
+                    .padding(.top, 60)
                 } else {
-                    ForEach(board.active.blocks) { block in
-                        TaskBlockSection(block: block, openChains: store.openChains, open: { store.send(.open($0)) },
-                                         toggleChain: { store.send(.chainToggled($0), animation: .snappy) },
-                                         perform: { store.send(.perform($0)) })
+                    if board.active.blocks.isEmpty {
+                        ForEach(board.active.requests) { request in
+                            RequestSection(request: request, openChains: store.openChains, open: { store.send(.open($0)) },
+                                           toggleChain: { store.send(.chainToggled($0), animation: .snappy) },
+                                           perform: { store.send(.perform($0)) })
+                        }
+                    } else {
+                        ForEach(board.active.blocks) { block in
+                            TaskBlockSection(block: block, openChains: store.openChains, open: { store.send(.open($0)) },
+                                             toggleChain: { store.send(.chainToggled($0), animation: .snappy) },
+                                             perform: { store.send(.perform($0)) })
+                        }
                     }
-                }
-                if board.active.more != nil {
-                    MoreButton(fold: board.active, loading: store.loadingMore.contains(board.active.id)) {
-                        store.send(.showMore(board.active.id))
+                    if board.active.more != nil {
+                        MoreButton(fold: board.active, loading: store.loadingMore.contains(board.active.id)) {
+                            store.send(.showMore(board.active.id))
+                        }
                     }
-                }
-                ForEach([board.finished, board.cancelled], id: \.id) { fold in
-                    FoldedRequests(fold: fold, expanded: store.expanded.contains(fold.id),
-                                   loading: store.loadingMore.contains(fold.id),
-                                   clearable: board.clearCompleted != nil,
-                                   toggle: { store.send(.foldToggled(fold.id)) },
-                                   clear: { store.send(.clearCompleted) },
-                                   more: { store.send(.showMore(fold.id)) },
-                                   open: { store.send(.open($0)) })
+                    ForEach([board.finished, board.cancelled], id: \.id) { fold in
+                        FoldedRequests(fold: fold, expanded: store.expanded.contains(fold.id),
+                                       loading: store.loadingMore.contains(fold.id),
+                                       clearable: board.clearCompleted != nil,
+                                       toggle: { store.send(.foldToggled(fold.id)) },
+                                       clear: { store.send(.clearCompleted) },
+                                       more: { store.send(.showMore(fold.id)) },
+                                       open: { store.send(.open($0)) })
+                    }
                 }
             }
+            .mutedWhileSaved()
         } else {
             ScreenPhaseView(phase: store.screen.phase, missing: "Tasks are unavailable") { store.send(.task) }
         }

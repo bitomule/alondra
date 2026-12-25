@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { antigravityRefusal } from './antigravity-veto.js';
-import { AntigravitySession, ANTIGRAVITY_CAPABILITIES, ANTIGRAVITY_VERSION, CREDENTIAL_ENVIRONMENT, alondraMcpEnvironment, antigravityEnvironment, parseAgyVersion, agyVersionSupported, readKeyFile, confinedBySandbox, readableInput, loggedQuota, sessionLogPath } from './antigravity-session.js';
+import { AntigravitySession, ANTIGRAVITY_CAPABILITIES, ANTIGRAVITY_VERSION, CREDENTIAL_ENVIRONMENT, alondraMcpEnvironment, antigravityEnvironment, parseAgyVersion, agyVersionSupported, readKeyFile, confinedBySandbox, readableInput, loggedRefusal, sessionLogPath } from './antigravity-session.js';
 import { InputNotOffered } from './host-session.js';
 import { APP_DATA_REFUSAL, SIGNING_KEY_REFUSAL, USER_COMMANDS_REFUSAL, WALK_REFUSAL } from './node-veto.js';
 import { vetoCases } from './node-veto-cases.mjs';
@@ -1225,6 +1225,43 @@ test('a turn without usage reads the quota agy logged for it, and only then', { 
   assert.equal(ended.quotaExhausted, undefined, 'a log that cannot be read names no used-up quota');
 });
 
+const GOOGLE_ERRORS = [
+  { code: 400, status: 'INVALID_ARGUMENT', reason: 'API_KEY_INVALID', refusesKey: true },
+  { code: 401, status: 'UNAUTHENTICATED', refusesKey: true },
+  { code: 403, status: 'PERMISSION_DENIED', refusesKey: true },
+  { code: 403, status: 'PERMISSION_DENIED', reason: 'API_KEY_SERVICE_BLOCKED', refusesKey: true },
+  { code: 400, status: 'INVALID_ARGUMENT', refusesKey: false },
+  { code: 429, status: 'RESOURCE_EXHAUSTED', refusesKey: false },
+  { code: 503, status: 'UNAVAILABLE', refusesKey: false },
+];
+
+// spec: antigravity/signed-out/errors-that-refuse-a-key [unit]
+test('a turn without usage says the key was refused only for the errors of Google that refuse a key', { timeout: 30000 }, async (t) => {
+  // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.
+  // assumption: agy says what Google refuses as the turn's text and logs it, as a used-up quota, with the HTTP code and status of Google's error and the `google.rpc.ErrorInfo` with its reason, when it has one.
+  const { key } = keyFolder(t, KEY);
+  const f = fixture(t, { env: LOGGED, settings: { access: 'api_key', key_file: key }, script: GOOGLE_ERRORS.map(({ refusesKey, ...refused }) => [{ refused }]) });
+  for (const [index, error] of GOOGLE_ERRORS.entries()) {
+    await f.session.offer(input(3 + index), 'Work');
+    const ended = await endedAt(f, 3 + index);
+    const said = `${error.code} ${error.status} ${error.reason ?? 'none'}`;
+    assert.equal(ended.modelUsed, false, said);
+    assert.equal(ended.keyRefused, error.refusesKey || undefined, said);
+    assert.equal(ended.quotaExhausted, undefined, said);
+  }
+});
+
+// spec: antigravity/signed-out/only-a-key-account-is-refused-by-its-key [unit]
+test('the same error on an account that signs in with Google never names a refused key', { timeout: 30000 }, async (t) => {
+  // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.
+  // assumption: agy says what Google refuses as the turn's text and logs it, as a used-up quota, with the HTTP code and status of Google's error and the `google.rpc.ErrorInfo` with its reason, when it has one.
+  const f = fixture(t, { env: LOGGED, script: [[{ refused: { code: 403, status: 'PERMISSION_DENIED' } }]] });
+  await f.session.offer(input(3), 'Work');
+  const ended = await endedAt(f, 3);
+  assert.equal(ended.modelUsed, false);
+  assert.equal(ended.keyRefused, undefined);
+});
+
 // spec: antigravity/quota/turn-with-usage-is-completed [unit]
 test('a turn whose model answered never reads the log, even one that names a used-up quota', { timeout: 30000 }, async (t) => {
   // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.
@@ -1252,12 +1289,12 @@ test('only the session\'s own log, a regular file of the user\'s and no link, is
   };
   const error = `x${JSON.stringify({ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'QUOTA_EXHAUSTED', metadata: { quotaResetTimeStamp: RESET } })}y`;
   write(path, [[14, 'one'], [17, error], [14, 'two'], [15, 'answer']]);
-  assert.deepEqual(loggedQuota(path), {}, 'the error before this prompt\'s input is not read');
+  assert.deepEqual(loggedRefusal(path), {}, 'the error before this prompt\'s input is not read');
   const other = join(base, 'other.db');
   write(other, [[14, 'one'], [17, error]]);
-  assert.deepEqual(loggedQuota(other), { resetsAt: 1893498688 }, 'the same error after the input is read');
+  assert.deepEqual(loggedRefusal(other), { resetsAt: 1893498688 }, 'the same error after the input is read');
   rmSync(path); symlinkSync(other, path);
-  assert.equal(loggedQuota(path), undefined, 'a link is not read');
+  assert.equal(loggedRefusal(path), undefined, 'a link is not read');
   rmSync(path); mkdirSync(path);
-  assert.equal(loggedQuota(path), undefined, 'a folder is not read');
+  assert.equal(loggedRefusal(path), undefined, 'a folder is not read');
 });

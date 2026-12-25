@@ -14,7 +14,9 @@ use std::path::Path;
 /// What the Antigravity host announces in its hello (`ANTIGRAVITY_CAPABILITIES`).
 const CAPABILITIES: &[&str] = &["streaming_input", "exact_decisions", "owner_attach", "commit_ack", "interrupt", "force_stop", "set_model", "set_permission_mode"];
 
-pub fn launcher(case: &Path, names: &[String]) -> Result<PeerLauncher, ScenarioError> {
+/// The hosts of `names`, whose `agy` starts Alondra's tools and so tells `daemon`, but for those of
+/// `without_tools`.
+pub fn launcher(case: &Path, names: &[String], without_tools: &[String], daemon: std::net::SocketAddr) -> Result<PeerLauncher, ScenarioError> {
     let mut transcripts = Vec::new();
     for name in names {
         let path = case.join("transcripts").join(name);
@@ -25,5 +27,5 @@ pub fn launcher(case: &Path, names: &[String]) -> Result<PeerLauncher, ScenarioE
         }
         transcripts.push(transcript);
     }
-    Ok(PeerLauncher::declaring(CAPABILITIES, transcripts).with_app_server())
+    Ok(PeerLauncher::declaring(CAPABILITIES, transcripts).with_app_server().telling(names.iter().map(|name| (!without_tools.contains(name)).then_some(daemon)).collect()))
 }

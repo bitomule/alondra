@@ -1,5 +1,5 @@
 //! What a node's hooks deduced (`states.rs`, the legacy `View`, `state_key`) is kept only for the
-//! `claude --bg` nodes still handed over to the Agent SDK. The domain and the screens read a node
+//! `claude --bg` nodes an earlier release stored. The domain and the screens read a node
 //! from its task's lifecycle: no code of theirs outside tests may name that deduction.
 
 use std::path::{Path, PathBuf};

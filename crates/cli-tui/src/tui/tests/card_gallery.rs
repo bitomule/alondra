@@ -47,3 +47,88 @@ fn card_gallery() {
         }
     }
 }
+
+const TALL: u16 = 200;
+
+fn screen(app: &mut App, width: u16, height: u16) -> Vec<String> {
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| draw::draw(frame, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    (0..height).map(|y| (0..width).map(|x| buffer[(x, y)].symbol()).collect()).collect()
+}
+
+fn words(text: &str) -> String {
+    text.split_whitespace().filter(|word| !word.chars().all(|c| "│┃▌".contains(c))).collect::<Vec<_>>().join(" ")
+}
+
+fn lines_text(lines: &[ratatui::text::Line<'_>]) -> Vec<String> {
+    lines.iter().map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect()).collect()
+}
+
+fn assert_in_order(name: &str, rows: &[String], card: &alondra_view_model::Card) {
+    let row_of = |part: &str| rows.iter().position(|row| row.contains(part));
+    let start = |text: &str| text.chars().take(20).collect::<String>();
+    let header = row_of("studio-mac").unwrap_or_else(|| panic!("{name}: no header\n{}", rows.join("\n")));
+    let expected = start(&words(&card.title.replace('`', "")));
+    let title = rows.iter().position(|row| words(row).contains(&expected));
+    assert!(title.is_some_and(|title| header < title), "{name}: the header goes before the title\n{}", rows.join("\n"));
+    let whole = words(&rows.join(" "));
+    for (index, action) in card.actions.iter().enumerate() {
+        let Some(description) = action.description.as_deref() else { continue };
+        let description = words(&description.replace('`', ""));
+        assert_eq!(whole.matches(&description).count(), 1, "{name}: {description:?} once\n{}", rows.join("\n"));
+        let key = format!(" {}  {}", index + 1, start(&action.label));
+        let label = row_of(&key).unwrap_or_else(|| panic!("{name}: no option {key:?}\n{}", rows.join("\n")));
+        assert!(words(&rows[label + 1]).starts_with(&start(&description)), "{name}: {description:?} goes under its label\n{}", rows.join("\n"));
+    }
+}
+
+#[test]
+fn every_card_reads_header_first_with_each_option_described_once_under_its_label() {
+    for (lang, code) in [(crate::i18n::Lang::En, "en"), (crate::i18n::Lang::Es, "es")] {
+        crate::i18n::set_for_this_thread(lang);
+        for (name, view) in catalog(code) {
+            let card = view_render::typed_card(&view).unwrap().clone();
+            let mut pane = lines_text(&view_render::document_lines(&view, 160, false, false));
+            pane.extend(lines_text(&view_render::button_lines(&card, 160)));
+            assert_in_order(&format!("{name} {code} pane"), &pane, &card);
+            assert_in_order(&format!("{name} {code} opened"), &screen(&mut reader(view), 180, TALL), &card);
+        }
+    }
+}
+
+#[test]
+fn the_technical_detail_is_the_last_part_under_a_dim_heading() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::Es);
+    let (_, view) = catalog("es").into_iter().find(|(name, _)| name == "start_problem.launch_failed").unwrap();
+    let option = view_render::typed_card(&view).unwrap().actions[0].label.clone();
+    let rows = screen(&mut reader(view), 120, TALL);
+    let row_of = |part: &str| rows.iter().position(|row| row.contains(part)).unwrap_or_else(|| panic!("no {part:?}\n{}", rows.join("\n")));
+    assert!(row_of(&option) < row_of("DETALLE TÉCNICO") && row_of("DETALLE TÉCNICO") < row_of("spawn failed"), "{}", rows.join("\n"));
+}
+
+#[test]
+fn enter_on_the_subject_of_an_opened_card_opens_its_task() {
+    let (_, view) = catalog("en").into_iter().find(|(name, _)| name == "host_lost").unwrap();
+    let mut app = reader(view);
+    let subject = app.reader.as_ref().unwrap().blocks.iter().position(|block| block.targets.iter().any(|target| target.kind == md::TargetKind::View)).unwrap();
+    app.reader.as_mut().unwrap().cursor = subject;
+    app.on_key(KeyEvent::from(KeyCode::Enter));
+    assert_eq!(app.view_navigation.last().map(String::as_str), Some("task:t-1"));
+    assert!(app.reader.is_none());
+}
+
+#[test]
+fn the_detail_scrollbar_covers_no_character() {
+    let mut value = super::parity::view_fixture("card-question.json");
+    value["sections"].as_array_mut().unwrap().push(serde_json::json!({
+        "id": "long", "collapsed": false,
+        "items": [{"type": "markdown", "id": "long", "text": "z".repeat(4000), "truncated": false, "commentable": false}]
+    }));
+    let mut app = super::screens::english(serde_json::from_value(value).unwrap());
+    app.detail_scroll = 12;
+    let rows = screen(&mut app, 120, 24);
+    let widths: std::collections::BTreeSet<usize> = rows.iter().map(|row| row.matches('z').count()).filter(|&count| count > 20).collect();
+    assert!(rows.iter().any(|row| row.contains('┃')), "{}", rows.join("\n"));
+    assert_eq!(widths.len(), 1, "{widths:?}\n{}", rows.join("\n"));
+}

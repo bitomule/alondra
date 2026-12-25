@@ -25,7 +25,7 @@ fn a_request_aborted_after_its_turn_ended_asks_how_the_task_goes_on() {
     let view = build("task:t", RenderContext { domain: &s, index: &index, live: &live, client: Client::Tui, lang: Lang::Es,
         transport: Transport::Loopback, cursor: "test", rendered_at: "" }).unwrap();
     let view = serde_json::to_string(&view).unwrap();
-    assert!(view.contains("dejó de esperar tu decisión"), "{view}");
+    assert!(view.contains("Dejó de esperar tu decisión"), "{view}");
     must(&mut s, user(), answer(&cancelled.0, CARRY_ON, None));
     assert!(matches!(last(&s, "t"), LifecycleRecord::Answered { .. }));
     assert_aggregate_rules(&s);

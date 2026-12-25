@@ -56,6 +56,8 @@ pub(crate) mod mcp_wait_tests;
 #[cfg(test)]
 mod move_tests;
 #[cfg(test)]
+mod native_cut_tests;
+#[cfg(test)]
 mod fresh_session_tests;
 #[cfg(test)]
 mod finished_checks_tests;
@@ -91,6 +93,8 @@ mod node_changes_tests;
 mod read_index_tests;
 #[cfg(test)]
 mod refusal_tests;
+#[cfg(test)]
+mod requested_changes_tests;
 #[cfg(test)]
 mod request_outcome_tests;
 #[cfg(test)]
@@ -143,6 +147,8 @@ mod kept_slot_tests;
 mod running_reason_tests;
 #[cfg(test)]
 mod command_run_tests;
+#[cfg(test)]
+mod github_wait_tests;
 #[cfg(test)]
 mod turn_end_wait_tests;
 #[cfg(test)]

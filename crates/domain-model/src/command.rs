@@ -328,8 +328,9 @@ pub enum Command {
         options: Vec<QuestionOption>,
         card: CardSpec,
     },
-    /// Alondra turns a Claude Code permission prompt or plan approval of an assigned Agent
-    /// into a blocking question for the User; the hook waits for the answer.
+    /// A Claude Code permission prompt or plan approval of an assigned Agent as a blocking question
+    /// for the User, which the mod's hook waited on. Since the mod went only tests send it; stored
+    /// commands still decode.
     HoldHook {
         interaction_id: InteractionId,
         task_id: TaskId,
@@ -815,6 +816,17 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         failed: Option<String>,
     },
+    /// Codex cut the root turn `turn` of the Task's SDK execution of `generation` at `at`, for
+    /// `cut`, without Alondra knowing it asked for that.
+    RecordNativeCut {
+        task_id: TaskId,
+        generation: u64,
+        turn: String,
+        cut: NativeCut,
+        at: Millis,
+    },
+    /// The waits after a failure that passes that are over at `now` end: their tasks go on.
+    RetryNativeTurns { now: Millis },
     /// The API error `failure` ended a turn of the Task's SDK execution of `generation`, and the
     /// lifecycle refused to record that end: the wait the error asks for (a sign-in, the API, the
     /// usage limit) stands all the same. An error no wait answers, and a Task already waiting,
@@ -1046,6 +1058,37 @@ pub enum Command {
         #[serde(default)]
         check: crate::SpecCheck,
     },
+    /// The user asks the agent for a change on an element of the waiting plan or delivery; it
+    /// waits until the user sends every one together.
+    AskRequestedChange {
+        task_id: TaskId,
+        change_id: String,
+        element: String,
+        title: String,
+        text: String,
+        /// When it was asked for, in milliseconds since the Unix epoch.
+        at: u64,
+    },
+    EditRequestedChange {
+        task_id: TaskId,
+        change_id: String,
+        text: String,
+    },
+    RemoveRequestedChange {
+        task_id: TaskId,
+        change_id: String,
+    },
+    /// The user sends the waiting changes together as the card's request for changes. A sending
+    /// of changes the task no longer holds is refused: it was already made.
+    SendRequestedChanges {
+        task_id: TaskId,
+        change_ids: Vec<String>,
+    },
+    /// The user takes a card as good and drops the requested changes they had not sent: `take`
+    /// approves the waiting plan, accepts the delivery, approves its plan or merges one of its PRs.
+    DroppingRequestedChanges {
+        take: Box<Command>,
+    },
     /// What Alondra last read of the settings of the task's worktree: why they cannot be read, or
     /// nothing when they can.
     RecordSpecSettings {
@@ -1203,6 +1246,9 @@ pub enum Command {
         hold: ProviderHold,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account: Option<alondra_core::accounts::AccountId>,
+        /// The pool of the account's models the limit is of, where they run out by pools.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pool: Option<alondra_core::usage::WindowKind>,
     },
     /// Stops what the node's SDK task runs now: its root turn, or the work it runs on its own.
     InterruptTurn {
@@ -1241,6 +1287,18 @@ pub enum Command {
         run: String,
         index: usize,
         end: crate::command_runs::CommandEnd,
+    },
+    /// GitHub's rate limit held back the read `delivery`, a final result of the task's node, is
+    /// judged on: the task waits until GitHub answers. `agent_id` presented it.
+    RecordGithubWait {
+        task_id: TaskId,
+        agent_id: AgentId,
+        delivery: InteractionId,
+    },
+    /// GitHub answered a read of a pull request: the node of the task, whose delivery its rate
+    /// limit held back, is told once to present it again.
+    EndGithubWait {
+        task_id: TaskId,
     },
     /// A host that resumes the released session of `generation` takes over.
     RecordHostRetaken {
@@ -1323,6 +1381,12 @@ pub enum Command {
         generation: u64,
         servers: Vec<McpServerState>,
     },
+    /// Alondra's own MCP server said that the agent of the Task's SDK execution of `generation`
+    /// started it.
+    RecordToolsStarted {
+        task_id: TaskId,
+        generation: u64,
+    },
     /// How the sign-in to `server` the Task's SDK execution of `generation` opened goes on.
     RecordMcpSignIn {
         task_id: TaskId,
@@ -1386,6 +1450,16 @@ pub enum Command {
         generation: u64,
         epoch: u64,
     },
+}
+
+impl Command {
+    /// The command that takes a card as good, out of the choice to drop its unsent changes.
+    pub fn taken(&self) -> &Command {
+        match self {
+            Command::DroppingRequestedChanges { take } => take,
+            command => command,
+        }
+    }
 }
 /// The MCP server that serves a tool, as the Agent SDK reports it: `source` says where its
 /// definition came from, and only it is trusted, never the name alone.

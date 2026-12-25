@@ -4,10 +4,13 @@ use super::*;
 use alondra_domain_model::specs::SpecDirs;
 use alondra_domain_model::{AmendmentState, Hold, InteractionId, SpecAmendment, SpecCheck, SpecDraft, SpecFiles, SpecLevel, SpecMode, TaskState};
 
-const OWNED: [(&str, &str); 3] = [
+const OWNED: [(&str, &str); 6] = [
     ("crates/views/src/specs.rs", include_str!("specs.rs")),
     ("crates/views/src/spec_map.rs", include_str!("spec_map.rs")),
+    ("crates/views/src/spec_requests.rs", include_str!("spec_requests.rs")),
+    ("crates/views/src/probata_map.rs", include_str!("probata_map.rs")),
     ("crates/view-model/src/spec_map.rs", include_str!("../../view-model/src/spec_map.rs")),
+    ("crates/cli-tui/src/tui/spec_map.rs", include_str!("../../cli-tui/src/tui/spec_map.rs")),
 ];
 
 const PARTIAL_PATH: &str = "specs/billing/partial.feature";
@@ -349,8 +352,11 @@ mod from_the_map {
             let view = with_map(&planned(), lang, "task_specs:t-1");
             assert!(view.sections.iter().all(|section| section.title.as_deref() != Some(title)), "{:?}", view.sections.iter().map(|s| &s.id).collect::<Vec<_>>());
             assert!(!serde_json::to_string(&view).unwrap().contains(title));
-            let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
-            assert_eq!(ids, ["spec_map"], "{lang:?}: the map is the only place that lists the files");
+            let map_section = view.sections.iter().find(|section| section.items.iter().any(|item| matches!(item, Item::SpecMap(_)))).unwrap();
+            let others: Vec<&str> = view.sections.iter().filter(|section| section.id != map_section.id).map(|section| section.id.as_str()).collect();
+            assert!(others.iter().all(|id| !["documents", "specs", "decisions", "files"].contains(id)), "{others:?}");
+            let listings = view.sections.iter().flat_map(|section| &section.items).filter(|item| matches!(item, Item::Facts(_) | Item::Row(_))).count();
+            assert_eq!(listings, 0, "no item lists the files to edit");
         }
     }
 

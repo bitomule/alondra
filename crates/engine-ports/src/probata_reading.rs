@@ -27,6 +27,12 @@ impl ProbataReading {
         self.checks.iter().filter(|check| check.owed()).filter_map(ProbataCheck::item).collect()
     }
 
+    /// The tests a validator of `task` rejected that the commit still has, valid in the ledger or not.
+    pub fn rejected(&self, task: &alondra_domain_model::Task) -> Vec<ValidationItem> {
+        task.validation.rejected_tests().into_iter().filter_map(|subject| self.item(subject))
+            .filter(|item| item.kind == ValidationKind::Check && !item.unrecordable()).collect()
+    }
+
     /// The fingerprint of the check `subject` when a result of `kind` can be recorded for it.
     pub fn fingerprint(&self, subject: &str, kind: ValidationKind) -> Option<String> {
         self.item(subject).filter(|item| item.kind == kind && !item.unrecordable()).map(|item| item.inputs)
@@ -163,6 +169,32 @@ pub struct ProbataRule {
     pub criteria: Option<String>,
     /// The tests that name it, each a path and a line.
     pub tests: Vec<(String, usize)>,
+}
+
+/// Spec files over a commit: each path from the root, with its text or `None` to remove it.
+pub type ProbataOver = Vec<(String, Option<String>)>;
+
+/// What to read to keep a task's Probata map.
+#[derive(Clone, Debug, Default)]
+pub struct ProbataMapAsk {
+    /// The commit whose specs, with `proposed` over them, the map shows.
+    pub head: String,
+    pub proposed: ProbataOver,
+    /// The commit they are compared with, with `base_over` over it.
+    pub base: String,
+    pub base_over: ProbataOver,
+    /// Whether to read the states of `head`, which the worktree then has to be at.
+    pub states: bool,
+}
+
+/// What Probata reads of the components a change touches.
+#[derive(Clone, Debug, Default)]
+pub struct ProbataMapRead {
+    pub views: serde_json::Value,
+    pub graph: Vec<serde_json::Value>,
+    /// Each diagram or mockup the scenarios list, with its bytes when `head` or `proposed` hold it.
+    pub assets: Vec<(String, Option<Vec<u8>>)>,
+    pub files: Vec<alondra_domain_model::ProbataFile>,
 }
 
 /// Why a commit was not read: nothing of it is known.

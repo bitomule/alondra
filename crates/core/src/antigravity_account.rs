@@ -346,6 +346,16 @@ pub fn effort_of(level: &str) -> String {
     }
 }
 
+/// The thinking levels `agy /usage` ends a bucket's id with.
+const LEVELS: [&str; 7] = ["minimal", "low", "medium", "high", "extra", "xhigh", "max"];
+
+/// The model a bucket of `agy /usage` is about and its thinking level as an Alondra effort:
+/// `gemini-4-neon-high` is `gemini-4-neon` at `high`. None for an id that names no level.
+pub fn usage_model(id: &str) -> Option<(&str, Option<String>)> {
+    let (model, level) = id.rsplit_once('-')?;
+    (!model.is_empty() && LEVELS.contains(&level)).then(|| (model, Some(effort_of(level))))
+}
+
 /// One `select` option of an ACP session (`configOptions`): its current value and the values it
 /// offers with their names.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -495,7 +505,7 @@ fn slug(text: &str) -> String {
 
 /// The windows of a `/usage` report (`command.data`). Each group lists one bucket per model and
 /// thinking level, holding the share left of the limit of that model's pool closest to running
-/// out. Buckets that read alike in a group share a pool: each pool is one window,
+/// out. Buckets that read alike in a group share a pool: each pool is one window with its models,
 /// `antigravity:<group>:<first model of the pool>`, which runs out on its own. A reset at the epoch
 /// means none is pending.
 pub fn parse_usage(data: &serde_json::Value) -> Result<crate::usage::UsageReading, String> {
@@ -504,20 +514,22 @@ pub fn parse_usage(data: &serde_json::Value) -> Result<crate::usage::UsageReadin
     let mut windows: Vec<WindowReading> = vec![];
     for group in groups {
         let group_name = slug(group["name"].as_str().unwrap_or_default());
-        let mut pools: Vec<(String, f64, Option<i64>)> = vec![];
+        let mut pools: Vec<(Vec<String>, f64, Option<i64>)> = vec![];
         for bucket in group["buckets"].as_array().into_iter().flatten() {
             let Some(left) = bucket["remaining_fraction"].as_f64().filter(|left| left.is_finite() && (0.0..=1.0).contains(left)) else { continue };
-            let Some(id) = bucket["id"].as_str().filter(|id| !id.is_empty() && id.len() <= 128 && !id.chars().any(char::is_control)) else { continue };
+            let Some(id) = bucket["id"].as_str().filter(|id| !id.is_empty() && id.len() <= crate::usage::MODEL_NAME_LIMIT && !id.chars().any(char::is_control)) else { continue };
             let resets_at = bucket["reset_time"].as_str().and_then(parse_utc).filter(|at| *at > 0);
-            if !pools.iter().any(|(_, other, reset)| (other - left).abs() < 1e-9 && *reset == resets_at) {
-                pools.push((id.to_owned(), left, resets_at));
+            match pools.iter_mut().find(|(_, other, reset)| (*other - left).abs() < 1e-9 && *reset == resets_at) {
+                Some((models, ..)) if models.len() < crate::usage::MODELS_LIMIT => models.push(id.to_owned()),
+                Some(_) => {}
+                None => pools.push((vec![id.to_owned()], left, resets_at)),
             }
         }
-        for (id, left, resets_at) in pools {
-            let name: String = format!("{WINDOW_PREFIX}{group_name}:{}", slug(&id)).chars().take(60).collect();
+        for (models, left, resets_at) in pools {
+            let name: String = format!("{WINDOW_PREFIX}{group_name}:{}", slug(&models[0])).chars().take(60).collect();
             let Some(kind) = (1..=99).map(|n| if n == 1 { name.clone() } else { format!("{name}-{n}") }).map(WindowKind::Other)
                 .find(|kind| !windows.iter().any(|window| window.kind == *kind)) else { continue };
-            windows.push(WindowReading { kind, used: Share::of(1.0 - left), resets_at, exhausted: left <= 0.0 });
+            windows.push(WindowReading { kind, used: Share::of(1.0 - left), resets_at, exhausted: left <= 0.0, models });
         }
     }
     windows.truncate(16);

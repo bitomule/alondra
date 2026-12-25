@@ -3,6 +3,7 @@
 //! with it, and every later change, which waits for the user too. Alondra reads them with the spec
 //! engine over the files of the task's worktree, and compares what the branch holds with what the
 //! user approved by the content of each file, never by what an agent says.
+use crate::probata_map::ProbataMap;
 use crate::{InteractionId, Revision};
 pub use alondra_spec_engine as engine;
 pub use alondra_spec_engine::Files;
@@ -221,6 +222,13 @@ pub struct SpecCheck {
     /// change over it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kept: BTreeMap<String, KeptComponent>,
+    /// What Probata reads of the change, which its card shows; only in projects it reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata: Option<Box<ProbataMap>>,
+    /// What Probata reads of every change the task approves once this one is, when that is
+    /// compared with something else than the change is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata_joined: Option<Box<ProbataMap>>,
 }
 
 /// The most other specs of one component a task keeps.
@@ -358,6 +366,9 @@ pub struct ApprovedSpecs {
     /// The components the approved specs touch, as they were kept when approved.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kept: BTreeMap<String, KeptComponent>,
+    /// What Probata read of the approved specs when they were approved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata: Option<Box<ProbataMap>>,
 }
 
 impl ApprovedSpecs {
@@ -399,6 +410,9 @@ impl ApprovedSpecs {
     pub fn merge(&mut self, files: &SpecFiles, check: &SpecCheck, base: &SpecFiles) {
         self.parts.extend(check.parts.iter().map(|(path, part)| (path.clone(), part.clone())));
         self.kept.extend(check.kept.iter().map(|(id, kept)| (id.clone(), kept.clone())));
+        if let Some(read) = check.probata_joined.as_ref().or(check.probata.as_ref()) {
+            self.probata = Some(read.clone());
+        }
         for (path, text) in files {
             self.before.insert(path.clone(), base.get(path).cloned().flatten());
             self.files.insert(path.clone(), text.clone());
@@ -500,6 +514,9 @@ pub struct TaskSpecs {
     /// not: nothing about the task's specs is approved or delivered until they can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<SpecProblem>,
+    /// What the user asked the agent to change on its plan or delivery, waiting to be sent.
+    #[serde(default, skip_serializing_if = "crate::requested_changes::RequestedChanges::is_empty")]
+    pub requested: crate::requested_changes::RequestedChanges,
     /// Why the last try to write the approved files into the worktree failed, until one works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub write_failure: Option<String>,
@@ -531,7 +548,7 @@ impl TaskSpecs {
 
     pub fn approve(&mut self, card: &InteractionId, revision: Revision, level: SpecLevel, files: &SpecFiles, check: &SpecCheck) {
         let approved = self.approved.get_or_insert_with(|| ApprovedSpecs {
-            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(),
+            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(), probata: None,
         });
         approved.merge(files, check, &check.before);
         self.write_failure = None;
@@ -740,7 +757,7 @@ pub fn check_with_approved(base: &dyn Files, changes: &SpecFiles, approved: &Spe
     problems.dedup();
     let (parts, shared) = crate::spec_parts::cited_parts(&read, base, changes, &dirs, images);
     let decisions = crate::spec_parts::decision_titles(&read, changes.keys().filter(|path| dirs.kind(path) == Some(SpecFileKind::Spec)).map(String::as_str), &dirs);
-    SpecCheck { mode, problems, before, dirs, parts, shared, decisions, kept }
+    SpecCheck { mode, problems, before, dirs, parts, shared, decisions, kept, probata: None, probata_joined: None }
 }
 
 /// Why the settings file `bytes` (`None` when there is none) cannot be read, if it cannot.
@@ -1548,6 +1565,26 @@ pub fn part_of(draft: &SpecDraft, path: &str, scenario: Option<&str>, kind: engi
         engine::PartKind::Mockup => mockups,
     };
     cited.into_iter().find(|file| handle(file) == h)
+}
+
+/// The specs, scenarios and decisions a proposal holds, as the map names them:
+/// `spec:<spec>`, `scenario:<spec>/<scenario>` and `decision:<id>`.
+pub fn draft_elements(draft: &SpecDraft) -> std::collections::BTreeSet<String> {
+    let mut found = std::collections::BTreeSet::new();
+    for (path, content) in &draft.files {
+        let Some(text) = content.as_ref().and_then(SpecContent::text) else { continue };
+        match draft.check.dirs.kind(path) {
+            Some(SpecFileKind::Decision) => {
+                found.insert(format!("decision:{}", decision_fields(text).id));
+            }
+            _ => {
+                let Ok(spec) = engine::read_spec(path, text.as_bytes()) else { continue };
+                found.extend(spec.scenarios.iter().map(|scenario| format!("scenario:{}/{}", spec.id, scenario.id)));
+                found.insert(format!("spec:{}", spec.id));
+            }
+        }
+    }
+    found
 }
 
 /// The path and identifier of the scenario of `draft` with handle `h`.

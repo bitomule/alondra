@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeed
 import AlondraiOSUI
@@ -21,6 +22,11 @@ enum ScreenFixtures {
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         edit(&object)
         return try ContractCodec.decode(ViewDocument.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    /// Today, so a line that says when the data was saved draws only the time.
+    static func todayAt844() throws -> Date {
+        try XCTUnwrap(SnapshotLanguage.english.calendar.date(bySettingHour: 8, minute: 44, second: 0, of: Date()))
     }
 }
 

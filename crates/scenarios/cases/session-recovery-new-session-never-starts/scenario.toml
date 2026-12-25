@@ -179,7 +179,7 @@ pushes = true
 [[step.expect]]
 check = "view_shows"
 screen = "task:t2"
-text = "its host does not start even in a new session"
+text = "It does not start even in a new session"
 
 [[step.expect]]
 check = "view_shows"
@@ -221,7 +221,7 @@ pushes = true
 [[step.expect]]
 check = "view_shows"
 screen = "task:t2"
-text = "its host does not start even in a new session"
+text = "It does not start even in a new session"
 present = false
 
 [[step.expect]]

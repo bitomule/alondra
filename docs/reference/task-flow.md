@@ -214,8 +214,8 @@ stops while its delivery already waits for the user leaves that delivery card as
 ## A node that waits for another task
 <!-- section: task-flow.task-wait-overview explains: task-flow.task-wait, decision:a-wait-always-has-something-that-ends-it -->
 
-A task waits for another only through what the domain records: a dependency the orchestrator
-sets, or a wait its node declares with wait_for_tasks. What a node writes, in a message or with
+A task waits for another only through what the domain records: its dependencies, which the
+orchestrator sets and its node adds to with wait_for_tasks. What a node writes, in a message or with
 report-wait, never holds or ends a wait.
 
 Whatever ends the wait, the node of a task that already started is told in the same step. When
@@ -241,10 +241,10 @@ reading it.
 
 The orchestrator's interrupt stops the turn the agent of a task is running. An agent that runs
 through the Agent SDK, as every stage of a task in stages does, is interrupted through Alondra
-itself; a Claude Code session is interrupted through Alondra's mod, and refused with
-session_unreachable when its mod is not connected. Naming an agent whose stage already ended is
-refused with agent_ended, naming the agent the task runs now; an agent of the Agent SDK with no
-turn running is refused because there is nothing to interrupt.
+itself. Naming an agent whose stage already ended is refused with agent_ended, naming the agent
+the task runs now; an agent of the Agent SDK with no turn running is refused because there is
+nothing to interrupt. Any other agent (one with no task, or with no session of the Agent SDK, such
+as a `claude --bg` session left by an older release) is refused with session_unreachable.
 
 ## What the rules may reach
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->

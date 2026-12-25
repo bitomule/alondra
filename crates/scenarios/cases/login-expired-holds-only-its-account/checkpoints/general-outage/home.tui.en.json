@@ -11,6 +11,12 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -37,8 +43,8 @@
             "key": "card:claude-outage-t1-50",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Add the CSV export",
+          "need": "Claude's API is failing: 2 tasks wait",
           "state": {
             "text": "Blocks Add the CSV export",
             "tone": "warning"
@@ -52,7 +58,6 @@
             }
           ],
           "title": "Claude's API is failing: 2 tasks wait",
-          "title_is_separate": true,
           "type": "card",
           "why": "Claude says: “API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}”. It failed again when Alondra retried it. Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on."
         }
@@ -67,6 +72,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "One waiting task tries again now; when Claude answers it, the rest go on too",
               "enabled": true,
               "id": "ans:claude-outage-t1-50@<revision>",
               "input": {
@@ -80,6 +86,12 @@
               "role": "advance",
               "stamp": "Answered",
               "style": "primary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
             }
           ],
           "context": [
@@ -108,8 +120,8 @@
             "key": "card:claude-outage-t1-50",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resolve the problem",
+          "meta": "Add the CSV export",
+          "need": "Claude's API is failing: 2 tasks wait",
           "state": {
             "text": "Blocks Add the CSV export",
             "tone": "warning"
@@ -123,7 +135,6 @@
             }
           ],
           "title": "Claude's API is failing: 2 tasks wait",
-          "title_is_separate": true,
           "type": "card",
           "why": "Claude says: “API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}”. It failed again when Alondra retried it. Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on."
         }
@@ -134,6 +145,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

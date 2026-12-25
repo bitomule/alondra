@@ -1,3 +1,4 @@
+// implements: phone-connection
 @testable import AlondraTransport
 import AlondraContract
 import AlondraTestSupport
@@ -513,7 +514,7 @@ private struct MacIrohDialer: IrohDialer {
         return MacIrohLink(mac: mac)
     }
 
-    func networkMoved() async {}
+    func renew() {}
     func shutdown() async {}
 }
 

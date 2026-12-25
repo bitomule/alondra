@@ -88,12 +88,6 @@ login is needed. The extra `NEW_MAC=1` Mac stays unconfigured for the setup wiza
   The TUI seed completes a turn of `t-working` with work in the background, so it has both a native
   session and measured tokens while it remains working. A journey moves it through `order.sock`
   there, inside its turn.
-- **Background session** (`claude --bg`, `src/fake/node.rs`) and **`claude -p`**: what a daemon
-  without the SDK backend calls, as the previous release does in `deploy/brew/upgrade-rehearsal.py`.
-  The node keeps its job file in `claude-home/jobs`, the plugin's reports and connection (`alondra
-  node event|connect|ack`), the classic hooks of such a release and the real `alondra mcp-node` with
-  the settings file Alondra wrote; `claude stop|respawn|rm|agents` act on it. While
-  `fakes/hold-stop` exists, `claude stop` fails and the session goes on.
   While `fakes/hold-interrupt` exists, the native Claude accepts an interrupt and its turn goes
   on, so only «Force stop» ends it. While `fakes/fail-turn` exists, each turn ends as Claude Code
   ends one at its turn limit (`error_max_turns`); while `fakes/drop-input` exists, each input after

@@ -1,3 +1,4 @@
+// implements: card-reading
 import SnapshotTesting
 import UIKit
 import XCTest
@@ -38,7 +39,7 @@ final class RecordedComparisonTests: XCTestCase {
         XCTAssertNil(glass.diffV2(notice, noticeNoise), "anti-aliasing noise on glass text must not fail the notice")
         XCTAssertNotNil(glass.diffV2(notice, try movingRows(of: notice, rows: 272..<411, by: 14)), "a notice line that moved must fail")
 
-        let stack = try recording("TriageSnapshotTests/test_aCardAloneIsAsTallAsTheFrontOfAStack.light.png")
+        let stack = try recording("RecordedComparisonTests/stack-the-noise-was-taken-on.light.png")
         let stackNoise = try fixture("triage-native-button-label.png")
         XCTAssertNotNil(strict.diffV2(stack, stackNoise), "the retained rendering noise must exercise the comparison")
         XCTAssertNil(label.diffV2(stack, stackNoise), "anti-aliasing noise on native labels must not fail the stack")

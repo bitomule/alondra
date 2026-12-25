@@ -20,7 +20,7 @@ use alondra_engine_ports::Runtime;
 use alondra_engine_ports::github_limit::{Origin, counted_as};
 use alondra_domain_model::{MergeNote, 
     AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
-    MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Revision, Scope, clip,
+    MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Revision, Scope, Task, clip,
 };
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
@@ -62,7 +62,8 @@ pub fn due(state: &DomainState) -> Vec<Due> {
                     && matches!(a.attempt, MergeAttemptState::Unclaimed | MergeAttemptState::Claimed | MergeAttemptState::Uncertain)
             });
             let authorized_by = authorization.map_or(alondra_domain_model::Feedback::ALONDRA, |a| a.user_id.as_str());
-            if state.authorized_merge_held(p, authorized_by, &feedback_target) {
+            if state.authorized_merge_held(p, authorized_by, &feedback_target)
+                || waits_for_requested_changes(task, authorized_by) {
                 continue;
             }
             let (method, authorization) = match (authorization, MergeMethod::for_pr(state.merge_method, &pr.allowed_methods)) {
@@ -87,6 +88,11 @@ pub fn in_acceptance_order(state: &DomainState, mut due: Vec<Due>) -> Vec<Due> {
     due
 }
 
+/// Alondra merges nothing on its own while changes the user asked for wait to be sent.
+fn waits_for_requested_changes(task: &Task, authorized_by: &str) -> bool {
+    authorized_by == alondra_domain_model::Feedback::ALONDRA && !task.specs.requested.is_empty()
+}
+
 /// The delivery is still the one to merge, and Alondra's claim on it still stands.
 fn still_due(state: &DomainState, item: &Due, authorization: &AuthorizationId) -> bool {
     let Some(task) = state.tasks.get(&item.pr.task_id).filter(|task| !task.over()) else { return false };
@@ -96,6 +102,7 @@ fn still_due(state: &DomainState, item: &Due, authorization: &AuthorizationId) -
     let authorized_by = state.merge_authorizations.get(authorization).map_or(alondra_domain_model::Feedback::ALONDRA, |a| a.user_id.as_str());
     state.stack_ready_for_merge(&item.pr.id).is_ok()
         && !state.authorized_merge_held(p, authorized_by, &FeedbackTarget::PullRequest { pr_id: item.pr.id.clone(), head: item.head.clone() })
+        && !waits_for_requested_changes(task, authorized_by)
         && state.pull_requests.get(&item.pr.id).is_some_and(|pr| pr.state == PrState::Open && pr.head == item.head)
         && state.merge_authorizations.get(authorization).is_some_and(|a| a.valid && a.claimed_by.is_none()
             && matches!(a.attempt, MergeAttemptState::Claimed | MergeAttemptState::Uncertain))

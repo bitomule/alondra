@@ -51,6 +51,12 @@ impl<K: Ord, V: Clone> Memo<K, V> {
         entries.get(&(repository, key.clone())).filter(|(read_in, _)| *read_in == generation).map(|(_, value)| value.clone())
     }
 
+    /// What was last read, whatever changed in the repository since.
+    pub fn latest(&self, host: &str, repository: &str, key: &K) -> Option<V> where K: Clone {
+        let entries = self.entries.lock_or_recover("the memory of reads");
+        entries.get(&(repository_key(host, repository), key.clone())).map(|(_, value)| value.clone())
+    }
+
     /// Keeps what a read answered, under the generation it started in.
     pub fn keep(&self, host: &str, repository: &str, generation: u64, key: K, value: V) {
         self.entries.lock_or_recover("the memory of reads").insert((repository_key(host, repository), key), (generation, value));

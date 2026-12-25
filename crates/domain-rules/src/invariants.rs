@@ -6,6 +6,7 @@ fn decides(command: &Command) -> bool {
     matches!(
         command,
         Command::AnswerQuestion { .. }
+            | Command::DroppingRequestedChanges { .. }
             | Command::AcceptDelivery { .. }
             | Command::DecideProposedPlan { .. }
             | Command::DecideDocumentReview { .. }

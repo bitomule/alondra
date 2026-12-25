@@ -1,4 +1,5 @@
 // implements: worktree-volume
+// implements: local-api
 //! Local HTTP bootstrap: the routes are the shared domain handlers.
 #[cfg(test)]
 use alondra_daemon_engine::live::LiveOf as _;
@@ -142,7 +143,6 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/metrics", get(metrics))
         .route("/metrics/specs", get(metrics_specs))
         .route("/cleanup", post(cleanup))
-        .route("/sdk-handover", get(sdk_handover))
         .route("/files-sweep", get(files_sweep))
         .route("/devices/{id}", axum::routing::delete(revoke_device))
         .route("/service/bootstrap", get(service_bootstrap))
@@ -163,7 +163,6 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/orchestrator/launch-plan/update", post(orchestrator_update_launch_plan))
         .route("/orchestrator/send", post(orchestrator_send))
         .route("/orchestrator/interrupt", post(orchestrator_interrupt))
-        .route("/sandbox/interrupt/{session}", post(sandbox_interrupt))
         .route("/orchestrator/machine", get(orchestrator_machine))
         .route("/orchestrator/log", get(orchestrator_log))
         .route("/orchestrator/outcomes", post(orchestrator_outcomes))
@@ -177,6 +176,7 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/agents/plan-mode",post(request_plan_mode))
         .route("/agents/waiting-machine", post(agent_waiting_machine))
         .route("/agents/worktree", post(crate::subagent_worktrees::route))
+        .route("/agents/tools-started", post(crate::node_tools::route))
         .route("/cards/open", get(open_cards))
         .route(crate::settings::PATH, get(settings_read).put(settings_write))
         .route(crate::settings::FOLDERS, get(settings_folders))
@@ -205,13 +205,7 @@ fn local_client_only(peer: &SocketAddr, headers: &HeaderMap) -> Option<Response>
     if let Some(refused) = local_only(peer, headers) {
         return Some(refused);
     }
-    let host = headers
-        .get(axum::http::header::HOST)
-        .and_then(|value| value.to_str().ok())
-        .map(|host| host.rsplit_once(':').map_or(host, |(name, _)| name))
-        .unwrap_or_default();
-    let loopback_host = matches!(host, "127.0.0.1" | "localhost" | "[::1]");
-    (headers.contains_key(axum::http::header::ORIGIN) || !loopback_host)
+    (headers.contains_key(axum::http::header::ORIGIN) || crate::auth::loopback_host(headers) != Some(true))
         .then(|| forbidden("pairing comes only from Alondra's own clients on this Mac"))
 }
 
@@ -751,23 +745,6 @@ async fn metrics_specs(
     }
 }
 
-/// What the move to the Agent SDK does with each task in progress, for `alondra handover
-/// --dry-run`: local, and it changes nothing.
-async fn sdk_handover(
-    State(state): State<Arc<DomainDaemon>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-) -> Response {
-    if let Some(refused) = local_only(&peer, &headers) {
-        return refused;
-    }
-    let (domain, api) = (state.domain(), state.api.clone());
-    match alondra_core::clock::spawn_blocking(move || api.sdk.handover_rows(&*domain).map(|rows| (api.runtime.sdk_enabled(&*domain), rows))).await {
-        Ok(Ok((backend, rows))) => Json(json!({"sdk_backend": backend, "tasks": rows})).into_response(),
-        _ => crate::domain_api::domain_error(DomainError::new("storage_unavailable", "the tasks in progress could not be read")),
-    }
-}
-
 /// What the retention rule would remove from the files folder today, for `alondra files sweep`.
 /// It only lists.
 async fn files_sweep(
@@ -1168,26 +1145,6 @@ async fn orchestrator_send(
     tool_answer(tracked_tool(&state,&headers,"send",request,work).await)
 }
 
-/// Lets a sandbox's operator interrupt a probe node, which has no orchestrator to ask.
-async fn sandbox_interrupt(
-    State(state): State<Arc<DomainDaemon>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-    axum::extract::Path(session): axum::extract::Path<String>,
-) -> Response {
-    if !state.api.live.sandbox(&*state.domain) {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    if let Some(refused) = local_only(&peer, &headers) {
-        return refused;
-    }
-    if state.api.live.interrupt(&*state.domain, &session) {
-        Json(json!({"interrupted": session})).into_response()
-    } else {
-        crate::domain_api::domain_error(DomainError::new("session_unreachable", "no connection from that session"))
-    }
-}
-
 async fn orchestrator_interrupt(
     State(state): State<Arc<DomainDaemon>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap,
     body: Result<Json<Value>,JsonRejection>,
@@ -1576,9 +1533,12 @@ mod tests {
         let base = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let http = reqwest::Client::new();
-        for (header, value) in [("origin", "http://localhost"), ("forwarded", "for=203.0.113.7")] {
+        for (header, value, refusal) in [
+            ("origin", "http://localhost", StatusCode::FORBIDDEN),
+            ("forwarded", "for=203.0.113.7", StatusCode::UNAUTHORIZED),
+        ] {
             assert_eq!(http.post(format!("{base}/diagnostics/observe")).header(header, value)
-                .json(&json!({"seconds":10})).send().await.unwrap().status(), StatusCode::FORBIDDEN);
+                .json(&json!({"seconds":10})).send().await.unwrap().status(), refusal, "{header}");
         }
         for body in [json!({"seconds":0}), json!({"seconds":1,"unexpected":true}), json!({"seconds":"1"})] {
             assert_eq!(http.post(format!("{base}/diagnostics/observe")).json(&body).send().await.unwrap().status(), StatusCode::BAD_REQUEST);
@@ -1621,7 +1581,7 @@ mod tests {
         assert!(available_models(&state, &[], 2).0.unwrap().contains("Native (signed out) 0%"));
         state.accounts[0].state = AccountState::SignedIn;
         let marker = UsageReading { complete: true, plan: None, windows: vec![WindowReading {
-            kind: WindowKind::Other(NATIVE_LIMIT_MARKER.into()), used: Share::NONE, resets_at: None, exhausted: true }] };
+            kind: WindowKind::Other(NATIVE_LIMIT_MARKER.into()), used: Share::NONE, resets_at: None, exhausted: true, models: vec![] }] };
         state.account_usage[0] = record(None, Provider::Codex, &AccountId::default_account(), &marker, 1, "2026-01-01");
         assert_eq!(launch_margin(Some(&state.account_usage[0]), 2), None, "no percentage was reported");
         assert!(available_models(&state, &[], 2).0.unwrap().contains("Native (provider usage limit) 0%"));
@@ -1817,6 +1777,44 @@ mod tests {
         assert!(local_decision_only(&loopback, &headers(&[("host", "127.0.0.1:47800"), ("content-type", "application/json"), ("origin", "https://evil.example")])).is_some());
         assert!(local_decision_only(&loopback, &headers(&[("host", "127.0.0.1:47800"), ("content-type", "text/plain")])).is_some());
         assert!(local_decision_only(&loopback, &headers(&[("host", "evil.example:47800"), ("content-type", "application/json")])).is_some());
+    }
+
+    // spec: local-api/requests/unsigned-addressed-here [unit]
+    #[tokio::test]
+    async fn unsigned_local_routes_answer_only_requests_addressed_to_this_mac() {
+        use axum::extract::connect_info::MockConnectInfo;
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&home).unwrap();
+        drop(crate::engine_tests::open(&home).unwrap());
+        let state = DomainDaemon::open(&home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules)).unwrap();
+        let auth = state.auth();
+        let phone = STANDARD.encode(SigningKey::from_slice(&[51u8; 32]).unwrap().verifying_key().to_sec1_bytes());
+        let device = auth.pair(&auth.new_pairing_code(), "Phone", &phone).unwrap().id;
+        let app = router(state)
+            .layer(axum::middleware::from_fn_with_state(auth.clone(), crate::auth::guard))
+            .layer(MockConnectInfo("127.0.0.1:5000".parse::<SocketAddr>().unwrap()));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let paired = || std::fs::read_to_string(home.join("devices.json")).unwrap_or_default().contains(&device);
+        for host in ["other.example:47800", "mac.tailnet.example"] {
+            for path in ["/settings", "/settings/accounts?capabilities=provider_accounts", "/devices", "/daemon"] {
+                let read = client.get(format!("{base}{path}")).header("host", host).send().await.unwrap();
+                assert_eq!(read.status(), StatusCode::FORBIDDEN, "{host}{path} answered a page under another name");
+            }
+            let revoked = client.delete(format!("{base}/devices/{device}")).header("host", host).send().await.unwrap();
+            assert_eq!(revoked.status(), StatusCode::FORBIDDEN, "{host} unpaired a device");
+            assert!(paired(), "{host} unpaired a device");
+        }
+        for host in ["127.0.0.1:47800", "localhost:47800", "[::1]:47800"] {
+            let read = client.get(format!("{base}/devices")).header("host", host).send().await.unwrap();
+            assert_eq!(read.status(), StatusCode::OK, "{host}");
+        }
+        let revoked = client.delete(format!("{base}/devices/{device}")).send().await.unwrap();
+        assert_eq!(revoked.status(), StatusCode::OK);
+        assert!(!paired());
+        server.abort();
     }
 
     #[tokio::test]
@@ -3183,6 +3181,46 @@ mod tests {
             "must not create an empty authority on missing stage"
         );
         std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn the_daemon_starts_on_a_database_that_still_has_the_stop_blocks_table() {
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&home).unwrap();
+        drop(crate::engine_tests::open(&home).unwrap());
+        let path = home.join("domain.db");
+        let table = |conn: &rusqlite::Connection| conn.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='stop_blocks'", [], |row| row.get::<_, i64>(0)).unwrap();
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE TABLE stop_blocks(task_id TEXT PRIMARY KEY, blocks INTEGER NOT NULL CHECK(blocks>=0), marker INTEGER NOT NULL);\
+            INSERT INTO stop_blocks VALUES('t-old', 3, 42);").unwrap();
+        drop(conn);
+        for _ in 0..2 {
+            drop(DomainDaemon::open(&home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules)).unwrap());
+            assert_eq!(table(&rusqlite::Connection::open(&path).unwrap()), 0);
+        }
+    }
+
+    #[test]
+    fn the_daemon_starts_on_a_database_that_still_has_the_sdk_handover_table() {
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&home).unwrap();
+        drop(crate::engine_tests::open(&home).unwrap());
+        let path = home.join("domain.db");
+        let table = |conn: &rusqlite::Connection| conn.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='sdk_handover_steps'", [], |row| row.get::<_, i64>(0)).unwrap();
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=OFF;\
+            CREATE TABLE sdk_handover_steps(node TEXT NOT NULL, step TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES tasks(id), \
+                at INTEGER NOT NULL, facts TEXT NOT NULL, PRIMARY KEY(node,step));\
+            CREATE TRIGGER sdk_handover_steps_retained BEFORE DELETE ON sdk_handover_steps \
+                BEGIN SELECT RAISE(ABORT,'an SDK handover step is never removed'); END;\
+            INSERT INTO sdk_handover_steps VALUES('node-old', 'planned', 't-old', 42, '{}');").unwrap();
+        drop(conn);
+        for _ in 0..2 {
+            drop(DomainDaemon::open(&home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules)).unwrap());
+            assert_eq!(table(&rusqlite::Connection::open(&path).unwrap()), 0);
+        }
     }
 }
 

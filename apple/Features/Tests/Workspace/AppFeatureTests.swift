@@ -360,6 +360,7 @@ final class AppFeatureTests: XCTestCase {
         XCTAssertNil(store.state.notice, "nothing shows while it retries")
 
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter)
         await store.receive(\.triage.answerOverdue, "c-1")
         await store.receive(\.triage.delegate.answerNotConfirmed)
         XCTAssertEqual(store.state.triage.orderedIDs, cards, "it waits again")
@@ -386,6 +387,66 @@ final class AppFeatureTests: XCTestCase {
         XCTAssertTrue(store.state.inboxPath.isEmpty)
         XCTAssertTrue(store.state.tasksPath.isEmpty)
         XCTAssertTrue(store.state.newRequestPath.isEmpty)
+    }
+
+    // MARK: Saved data
+
+    private static let confirmedAt = Date(timeIntervalSince1970: 100)
+    private static let lostAt = Date(timeIntervalSince1970: 200)
+    private static let answeredAt = Date(timeIntervalSince1970: 300)
+
+    /// Waiting for You drawn from what the Mac confirmed at `confirmedAt`, and the connection lost at `lostAt`.
+    @MainActor
+    private func storeWithSavedQueue(_ queue: [String]) async throws -> TestStoreOf<AppFeature> {
+        let store = TestStore(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
+            $0.continuousClock = clock
+            $0.date.now = Self.lostAt
+            $0.viewsClient.load = { _, _ in throw ViewsClientError.missingView }
+            $0.viewsClient.openScreen = { _, _ in }
+            $0.viewsClient.closeScreen = { _ in }
+        }
+        store.exhaustivity = .off
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        await store.send(.triage(.screen(.loaded(try Fixtures.home(queue: queue, version: "v1")))))
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.confirmedAt, versions: ["home": "v1"]))))
+        XCTAssertNil(store.state.savedSince)
+        await store.send(.connectionChanged(.connecting))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
+        return store
+    }
+
+    // spec: phone-connection/saved-data/mark-goes-when-current [unit]
+    @MainActor
+    func testACardAlreadySettledLeavesBeforeTheSavedMarkDoes() async throws {
+        let settled = Fixtures.questionID, waiting = Fixtures.informationID
+        let store = try await storeWithSavedQueue([settled, waiting])
+
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.answeredAt, versions: ["home": "v2"]))))
+        XCTAssertTrue(store.state.triage.orderedIDs.contains(settled))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt, "the settled card is still on screen")
+
+        await store.send(.triage(.screen(.loaded(try Fixtures.home(queue: [waiting], version: "v2")))))
+        XCTAssertEqual(store.state.triage.orderedIDs, [waiting])
+        XCTAssertNil(store.state.savedSince)
+    }
+
+    // spec: phone-connection/saved-data/mark-goes-with-nothing-new [unit]
+    @MainActor
+    func testTheSavedMarkGoesWithTheFirstAnswerWhenNothingChanged() async throws {
+        let store = try await storeWithSavedQueue([Fixtures.questionID])
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.answeredAt, versions: ["home": "v1"]))))
+        XCTAssertNil(store.state.savedSince)
+    }
+
+    @MainActor
+    func testAnAnswerFromBeforeTheConnectionWasLostDoesNotClearTheMark() async throws {
+        let store = try await storeWithSavedQueue([Fixtures.questionID])
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.lostAt.addingTimeInterval(-1), versions: ["home": "v1"]))))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
     }
 
     // MARK: Feed

@@ -29,9 +29,9 @@ Feature: A host launch Alondra refuses for a cause that repeats goes on in a new
     And every launch of a host of "t1" is refused because its startup data holds more than 64 KiB
     When a host launches for "t1" and then for its new session
     Then exactly one card about "t1" is open for the user
-    And in Spanish its title is "«Publicar la versión» se paró: su host no arranca ni en una sesión nueva"
-    And in English its title is "“Publicar la versión” stopped: its host does not start even in a new session"
-    And its detail in Spanish starts "Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló."
+    And in Spanish its title is "No arranca ni en una sesión nueva"
+    And in English its title is "It does not start even in a new session"
+    And its detail in Spanish starts "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."
     And its last section is headed "Detalle técnico" in Spanish and "Technical detail" in English
     And its options are "Pasar a «Personal»" and "Cancelar la tarea" in Spanish, "Move to “Personal”" and "Cancel the task" in English
     And no option is "Reintentar" or "Try again"

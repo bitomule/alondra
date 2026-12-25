@@ -229,8 +229,8 @@ impl Owner {
 }
 
 /// What Alondra holds a task back for until there is room: a place in the gate, room on the Mac
-/// its node said it waits for, room on the disk for one more build, the subscription's usage, or
-/// Claude's API answering again.
+/// its node said it waits for, room on the disk for one more build, the subscription's usage,
+/// Claude's API answering again, or GitHub answering again after its rate limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Capacity {
     Gate,
@@ -238,6 +238,7 @@ pub enum Capacity {
     Disk,
     Usage,
     ClaudeApi,
+    Github,
 }
 
 /// Who does the work of a task that is working.
@@ -297,6 +298,8 @@ pub enum Await {
     Tasks(Several<TaskId>),
     /// The commands it handed Alondra with `run_command` end.
     Commands,
+    /// GitHub answers again after its rate limit held back the delivery its node presented.
+    Github,
 }
 
 /// What a live task is doing, and who it waits on when it waits. Every live task is in exactly
@@ -1094,6 +1097,7 @@ impl Execution {
             Activity::Awaiting(Await::Machine) => Some(LiveState::WaitingCapacity(Capacity::Machine)),
             Activity::Awaiting(Await::Tasks(tasks)) => Some(LiveState::WaitingTask(tasks.clone())),
             Activity::Awaiting(Await::Commands) => Some(LiveState::RunningCommands),
+            Activity::Awaiting(Await::Github) => Some(LiveState::WaitingCapacity(Capacity::Github)),
             _ => self.worker().map(LiveState::Working),
         }
     }

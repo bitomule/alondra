@@ -1,7 +1,7 @@
 // implements: worktree-volume
 //! The Agent SDK nodes and the launching of tasks: the owners of the SDK hosts (`sdk_owner`), the
-//! moves of a task to another provider or account (`provider_transition`, `account_move`) and of
-//! `claude --bg` nodes to the SDK (`bg_handover`), the automatic launch, its retries and the
+//! moves of a task to another provider or account (`provider_transition`, `account_move`), the
+//! automatic launch, its retries and the
 //! scheduled runs (`auto_launch`, `start_retries`, `domain_schedule_runner`, `domain_schedule_api`),
 //! and the closing of tasks and the release of resting hosts (`task_closer`, `idle_release`). It
 //! asks the rest of the engine through the port `SdkEngine` (`engine`), and the rest of the engine
@@ -28,7 +28,7 @@ use alondra_daemon_support::watcher;
 use alondra_daemon_engine::{
     accounts, allow_always, provider_access, domain_agent_lifecycle, domain_holds, domain_messages, domain_orchestrator_reads,
     domain_orchestrator_tools, domain_transport, gate, hosts, launch_plans, live,
-    node_close, node_exit, node_push, obligation_watch, options, sdk_handover,
+    node_close, node_exit, node_push, obligation_watch, options,
     start_failures, untaken, usage_pause, usage_probe,
 };
 #[cfg(test)]
@@ -48,7 +48,6 @@ pub use alondra_engine_kernel::{domain_runtime, domain_store};
 
 pub mod account_move;
 pub mod auto_launch;
-pub mod bg_handover;
 pub mod domain_schedule_api;
 pub mod domain_schedule_runner;
 pub mod snooze_clock;

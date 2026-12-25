@@ -98,6 +98,8 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     };
     if app.crash_report.is_some() {
         draw_crash_report(f, app, body);
+    } else if app.shell.is_some() {
+        super::spec_map::draw_shell(f, app, body);
     } else if app.reader.is_some() {
         draw_reader(f, app, body);
     } else if app.rules.is_some() {
@@ -830,6 +832,12 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
         place.line = rows;
     }
     let content_rows = rows + lines[counted..].iter().map(|line| wrapped_rows(line, inner.width)).sum::<usize>();
+    let mut content_rows = content_rows;
+    if app.card_menu.is_none() && keys.len() as u16 > inner.height.saturating_sub(4) {
+        keys.insert(0, Line::default());
+        content_rows += keys.iter().map(|line| wrapped_rows(line, inner.width)).sum::<usize>();
+        lines.append(&mut keys);
+    }
     let keys_height = (keys.len() as u16).min(inner.height.saturating_sub(4));
     let keys_rows = if keys.is_empty() { 0 } else { keys_height + 1 };
     let [body, keys_area] = Layout::vertical([Constraint::Min(1), Constraint::Length(keys_rows)]).areas(inner);
@@ -849,7 +857,7 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
         body,
     );
     app.pictures.draw(f, &places, app.detail_scroll, body);
-    scrollbar(f, body, app.detail_view.total, app.detail_scroll);
+    scrollbar(f, Rect { width: body.width + 1, ..body }, app.detail_view.total, app.detail_scroll);
     if !keys.is_empty() {
         let mut shown = vec![Line::default()];
         shown.extend(keys);
@@ -1045,7 +1053,7 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
 
 const PREVIEW_ROWS: u16 = 6;
 
-fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
+pub(super) fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     let still_there = app.reader.as_ref().is_some_and(|r| {
         app.card_view
             .as_ref()
@@ -1055,12 +1063,14 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     let review = app.reviews.get(&r.key);
     let (glyph, color) = (r.glyph, r.color);
     let who = if r.agent.is_empty() { String::new() } else { format!(" · {}", r.agent) };
-    let mut title = vec![
-        Span::raw(" "),
-        Span::styled(format!("{glyph} {}", r.kind), Style::new().fg(color).bold()),
-        Span::styled(who, Style::new().fg(TEXT)),
-        Span::raw(" "),
-    ];
+    let mut title = vec![Span::raw(" ")];
+    if r.header.is_empty() {
+        title.push(Span::styled(format!("{glyph} {}", r.kind), Style::new().fg(color).bold()));
+        title.push(Span::styled(who, Style::new().fg(TEXT)));
+    } else {
+        title.extend(r.header.iter().cloned());
+    }
+    title.push(Span::raw(" "));
     let n_comments = review.map(|rv| rv.count()).unwrap_or(0);
     if !still_there && app.loaded && !app.review_sends.values().any(|key| *key == r.key) {
         let gone = match (n_comments > 0, r.task_id.is_some(), r.agent.is_empty()) {
@@ -1227,6 +1237,7 @@ fn draw_targets(f: &mut Frame, doc: Rect, targets: &[md::Target], copying: bool)
                 md::TargetKind::Image => "📷",
                 md::TargetKind::Stored => "📎",
                 md::TargetKind::Path => "📁",
+                md::TargetKind::View => "›",
             };
             let label = md::truncate(&format!("{glyph} {}", md::one_line(&t.label)), width / 2);
             let place = if t.stored().is_some() || t.label == t.url {

@@ -49,6 +49,8 @@ pub enum SystemCard {
     NewSessionCancelled,
     /// Alondra refused to launch the host of the task's new session too, for `cause`.
     LaunchRefusedAnew { cause: crate::RefusedLaunchCause },
+    /// The task's Antigravity account does not start Alondra's tools for its node.
+    ToolsBlocked,
     TurnEnded,
     Stalled,
     SessionEnded,
@@ -110,7 +112,7 @@ pub enum InboxCard {
 }
 
 /// The ids Alondra's own cards were named with: a node or the orchestrator may not name a card so.
-pub const RESERVED_PREFIXES: [&str; 42] = [
+pub const RESERVED_PREFIXES: [&str; 43] = [
     crate::spec_card::AMENDMENT_PREFIX,
     crate::spec_card::DECISION_PREFIX,
     super::NODE_PAUSE_PREFIX,
@@ -124,6 +126,7 @@ pub const RESERVED_PREFIXES: [&str; 42] = [
     super::OUTAGE_PREFIX,
     super::USAGE_PREFIX,
     super::HOST_LOST_PREFIX,
+    super::TOOLS_BLOCKED_PREFIX,
     super::TURN_ENDED_PREFIX,
     super::STALLED_PREFIX,
     super::SESSION_ENDED_PREFIX,
@@ -163,6 +166,11 @@ pub fn reserved_card_id(id: &str) -> bool {
 }
 
 impl SystemCard {
+    /// Whether its options move the task to another account.
+    pub fn moves_to_an_account(&self) -> bool {
+        matches!(self, Self::LaunchRefusedAnew { .. } | Self::ToolsBlocked)
+    }
+
     /// What a card stored before Alondra recorded its kind is, from its id and the cause it was
     /// raised with: a refused-cards card names the node it is about in its cause. Only the
     /// database's one-time upgrade reads it.
@@ -197,7 +205,7 @@ impl SystemCard {
             return Some(Self::ClaudeUsage { resets_at: rest.split('-').next()?.parse().ok() });
         }
         type Read = fn(&str) -> Option<SystemCard>;
-        let cards: [(&str, Read); 27] = [
+        let cards: [(&str, Read); 28] = [
             (alondra_core::usage::OVER_PACE_PREFIX, |day| Some(Self::OverPace { day: day.to_owned() })),
             (alondra_core::usage::PACE_RESUME_PREFIX, |day| Some(Self::PaceResume { day: day.to_owned() })),
             (alondra_core::machine_incident::MACHINE_PREFIX, |_| Some(Self::Machine)),
@@ -207,6 +215,7 @@ impl SystemCard {
             (super::OUTAGE_PREFIX, |_| Some(Self::ClaudeOutage { quiet: false, detail: None, said: None })),
             (super::USAGE_PREFIX, |_| Some(Self::ClaudeUsage { resets_at: None })),
             (super::HOST_LOST_PREFIX, |_| Some(Self::HostLost { signed_out: false })),
+            (super::TOOLS_BLOCKED_PREFIX, |_| Some(Self::ToolsBlocked)),
             (super::TURN_ENDED_PREFIX, |_| Some(Self::TurnEnded)),
             (super::STALLED_PREFIX, |_| Some(Self::Stalled)),
             (super::SESSION_ENDED_PREFIX, |_| Some(Self::SessionEnded)),

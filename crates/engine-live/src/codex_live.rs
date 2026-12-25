@@ -1,3 +1,4 @@
+// implements: stage-handover/budget
 use crate::contexts::ContextsOf as _;
 use crate::node_reports::{Answer, Record as _, Report, Reported, short_label};
 use alondra_core::activity::Activity;
@@ -155,7 +156,10 @@ pub fn feed(domain: &dyn alondra_engine_ports::Runtime, reports: &crate::node_re
     let before=reports.session(&agent.0).and_then(|session|session.codex);
     let now=alondra_core::now_millis();reports.apply_codex(&agent.0,message,now);
     let task=domain.read().state().tasks.values().find(|task|task.agent_id.as_ref()==Some(agent)).map(|task|task.id.clone());
-    if let (Some(task),Some(session))=(task,reports.session(&agent.0)){update_context(domain.contexts(),&task,before.as_ref(),&session,message,now);}
+    if let (Some(task),Some(session))=(task,reports.session(&agent.0)){
+        update_context(domain.contexts(),&task,before.as_ref(),&session,message,now);
+        if text(message,"method")==Some("thread/tokenUsage/updated"){crate::contexts::keep_window(domain,&task);}
+    }
 }
 
 #[cfg(test)]

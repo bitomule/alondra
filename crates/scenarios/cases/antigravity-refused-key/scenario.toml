@@ -1,0 +1,63 @@
+# spec: antigravity/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
+# spec: antigravity/signed-out/new-key-lets-the-task-go-on [unit]
+name = "a key Google refuses during a turn holds the task and its account until the user saves another key; the task then goes on by a new host"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "antigravity_node"
+task = "t1"
+key_account = "studio"
+transcripts = ["google-refuses-the-key.ndjson", "goes-on-with-another-key.ndjson"]
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "key-refused"
+screens = ["home", "tasks", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Sign in to Antigravity outside Alondra"
+
+[[step.expect]]
+check = "view_shows"
+screen = "accounts"
+text = "Signed out"
+
+[[step]]
+do = "save_key"
+account = "studio"
+
+[[step]]
+do = "answer"
+card = "claude-signed-out-t1"
+option = "signed_in"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "goes-on-with-another-key"
+screens = ["home", "tasks", "task:t1"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "accounts"
+text = "Signed out"
+present = false
+
+[[step.expect]]
+check = "transcripts_played"

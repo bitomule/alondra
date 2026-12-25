@@ -167,6 +167,7 @@ fn by_activity(execution: &Execution) -> (Party, Owed) {
         Activity::Awaiting(Await::Machine) => room(Capacity::Machine),
         Activity::Awaiting(Await::Tasks(_)) => (Party::Tasks, Owed::Tasks),
         Activity::Awaiting(Await::Commands) => (Party::Alondra, Owed::Commands),
+        Activity::Awaiting(Await::Github) => room(Capacity::Github),
         Activity::Awaiting(Await::User(_) | Await::Instruction) | Activity::Resting => (Party::User, Owed::User),
     }
 }

@@ -5,7 +5,6 @@ pub mod account_move;
 pub mod batch;
 pub mod canonical;
 pub mod decisions;
-pub mod handover;
 pub mod metrics;
 pub mod owner;
 pub mod provider_transition;
@@ -23,7 +22,6 @@ use alondra_domain_model::{
 use alondra_store::AuthorityScope;
 use anyhow::Result;
 use batch::{BatchEffectRef, BatchReport, UnfinishedBatch};
-use handover::{Handover, Process};
 use metrics::{Decision, SessionStarted, Spent};
 use owner::{Adoption, OwnerCommit};
 use provider_transition::{Phase, Plan as TransitionPlan, Source};
@@ -158,9 +156,7 @@ pub trait Journal: Send {
     fn forget_planless_blocks(&mut self) -> Result<usize>;
     fn forget_post_merge_check(&mut self, task_id: &TaskId) -> Result<()>;
     fn forget_task_closing(&mut self, task_id: &TaskId) -> Result<()>;
-    fn hand_carried_message(&mut self, id: i64) -> Result<()>;
     fn handed_user_notices(&self, interaction_ids: &[InteractionId]) -> Result<Vec<(i64, InteractionId)>>;
-    fn handovers(&self) -> Result<Vec<Handover>>;
     fn inherited_worktree(&self, agent_id: &str) -> Result<Option<String>>;
     fn integrity_check(&self) -> Result<()>;
     fn keep_attachment_at(&mut self, interaction: &str, id: &str, reference: &str) -> Result<()>;
@@ -183,6 +179,8 @@ pub trait Journal: Send {
     fn post_merge_check(&self, task_id: &TaskId) -> Result<Option<PostMergeCheck>>;
     fn protect(&mut self, protected: crate::worktrees::WorktreeRules);
     fn protected(&self) -> &crate::worktrees::WorktreeRules;
+    /// Whether a host of the execution `generation` of `task` was given any of `inputs`, or may have been.
+    fn any_input_offered(&self, task:&TaskId, generation:u64, inputs:&[String]) ->Result<bool>;
     fn provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;
     fn execution_handover(&self, task:&TaskId, generation:u64) ->Result<Option<alondra_store::PreparedHandoff>>;
     fn latest_provider_transition(&self, task:&TaskId) ->Result<Option<Transition>>;
@@ -198,8 +196,6 @@ pub trait Journal: Send {
     fn reconcile_orchestrator_batch(&mut self, run: &str, continuation: bool) -> Result<()>;
     fn record_allowed_rule(&self, rule: &records::AllowedRule) -> Result<()>;
     fn record_batch_report(&mut self, run: &str, cursor: u64, evidence: &[u8], report: &BatchReport) -> Result<()>;
-    fn record_bg_stopped(&mut self, node: &AgentId, task: &TaskId, exited: Option<Process>) -> Result<()>;
-    fn record_handover_done(&mut self, node: &AgentId, task: &TaskId) -> Result<()>;
     fn record_model_decision(&mut self, d: &Decision) -> Result<()>;
     fn record_move_done(&mut self, task: &TaskId, number: i64) -> Result<()>;
     fn record_move_host_stopped(&mut self, task: &TaskId, number: i64) -> Result<()>;
@@ -208,6 +204,7 @@ pub trait Journal: Send {
     fn record_release(&mut self, version: &str, at: Millis) -> Result<()>;
     fn record_spend(&mut self, spent: &Spent<'_>) -> Result<()>;
     fn record_session_start(&mut self, started: &SessionStarted<'_>) -> Result<()>;
+    fn record_answer_request(&mut self, task: &str, written: u64, read: u64) -> Result<()>;
     fn session_starts(&self, task_id: &str) -> Result<Vec<metrics::RecordedStart>>;
     fn refused_move(&self, task:&TaskId) ->Result<Option<Transition>>;
     fn refused_moves(&self) ->Result<Vec<Transition>>;
@@ -228,11 +225,9 @@ pub trait Journal: Send {
     fn set_inherited_worktree(&mut self, agent_id: &str, dir: &str, from_agent: &str, now: i64) -> Result<()>;
     fn set_launch_refusal(&mut self, task_id: &TaskId, refusal: Option<(&str, Option<&str>)>, now: i64) -> Result<()>;
     fn set_start_retry(&mut self, task_id: &TaskId, retry: Option<(u8, i64)>) -> Result<()>;
-    fn set_stop_blocks(&self, task_id: &TaskId, blocks: u32, marker: i64) -> Result<()>;
     fn set_task_worktree(&mut self, task_id: &TaskId, dir: &str, now: i64) -> Result<()>;
     fn settle_orchestrator_batch(&mut self, run: &str, target: alondra_core::delivery::State, reason: Option<&str>) -> Result<bool>;
     fn start_retries(&self) -> Result<std::collections::BTreeMap<TaskId, (u8, i64)>>;
-    fn stop_blocks(&self, task_id: &TaskId) -> Result<Option<(u32, i64)>>;
     fn task_closing(&self, task_id: &TaskId) -> Result<Option<TaskClosing>>;
     fn task_closings(&self) -> Result<Vec<TaskClosing>>;
     fn task_history(&self, task_id: &TaskId) -> Result<Vec<HistoryStep>>;
@@ -378,7 +373,6 @@ pub trait OwnerJournal {
     fn record_handoff_proof(&mut self, grant: &OwnerGrant, intent: i64, proof: &alondra_provider_contract::HandoffProof) -> std::result::Result<bool, StoreError>;
     fn record_move_admitted(&mut self, task: &TaskId, number: i64, agent: &AgentId) -> std::result::Result<(), StoreError>;
     fn record_receipt(&mut self, command: CommittedCommand, receipt: DispatchReceipt) -> std::result::Result<(), StoreError>;
-    fn record_sdk_admitted(&mut self, node: &AgentId, task: &TaskId, agent: &AgentId) -> std::result::Result<(), StoreError>;
     fn record_settings_projection(&mut self, identity: &settings::ProjectionIdentity) -> std::result::Result<(),StoreError>;
     fn refusal(&self, envelope: &CommandEnvelope) -> Option<DomainError>;
     fn reissue_permit(&mut self, task: &TaskId) -> std::result::Result<(), StoreError>;

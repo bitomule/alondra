@@ -203,7 +203,35 @@ Feature: A spec is one feature file in a strict subset of Gherkin
   Scenario: Writing a spec produces the canonical text
     Given a spec with two decisions, a description, a background, a judged scenario and an outline
     When the spec is written
-    Then the text is exactly the canonical form
+    Then the text is exactly the canonical form, 28 lines that each end in a line break
+    And line 1 is `@spec:billing.refunds`
+    And line 2 is `@decision:keep-ledger`
+    And line 3 is `@decision:one-file-per-spec`
+    And line 4 is `Feature: Refunds return the money`
+    And line 5 is `  A refund returns what the customer paid.`
+    And line 6 is `  It never exceeds the payment.`
+    And line 7 is empty
+    And line 8 is `  Background:`
+    And line 9 is `    Given a paid order of 30 EUR`
+    And line 10 is empty
+    And line 11 is `  @id:full @judged:capture @evidence:shots/**/*.png`
+    And line 12 is `  Scenario: Full refund`
+    And line 13 is `    When the order is refunded`
+    And line 14 is `    Then the customer receives 30 EUR`
+    And line 15 is `      | currency | amount |`
+    And line 16 is `      | EUR      | 30     |`
+    And line 17 is empty
+    And line 18 is `  @id:partial`
+    And line 19 is `  Scenario Outline: Partial refund`
+    And line 20 is `    When <amount> EUR are refunded`
+    And line 21 is `    Then the customer receives <amount> EUR`
+    And line 22 is `      """`
+    And line 23 is `      receipt`
+    And line 24 is `      """`
+    And line 25 is empty
+    And line 26 is `    Examples:`
+    And line 27 is `      | amount |`
+    And line 28 is `      | 10     |`
 
   @id:round-trips-any-spec @unit
   Scenario: Reading what was written gives back the same spec

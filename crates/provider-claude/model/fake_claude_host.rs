@@ -146,6 +146,8 @@ struct World {
     /// The tasks whose hosts' Claude exits as soon as it starts, in any session, with how many more
     /// starts end that way; no number when they all do.
     broken: BTreeMap<String, Option<u32>>,
+    /// The tasks in whose resumed sessions Claude takes its input and writes nothing.
+    mute_resumed: BTreeSet<String>,
     /// How many tokens each session's conversation holds, for the tasks whose answers report what
     /// their requests cost; the hosts of other tasks report nothing.
     conversations: BTreeMap<String, u64>,
@@ -514,6 +516,11 @@ impl ClaudeModel {
         } else {
             world.broken.remove(task);
         }
+    }
+
+    /// From now on Claude writes nothing for what a host of `task` that resumes a session hands it.
+    pub fn mute_resumed_sessions(&self, task: &str) {
+        lock(&self.0.world).mute_resumed.insert(task.to_owned());
     }
 
     /// Claude exits as soon as a host of `task` starts it the next `starts` times, and works after.
@@ -1086,7 +1093,7 @@ impl ClaudeModel {
         if !host.resumes && prompt.ends_with("refused-by-claude") {
             return self.lifecycle(host, state, &input, "refused");
         }
-        if !host.resumes && prompt.ends_with("hung-silent") {
+        if (!host.resumes && prompt.ends_with("hung-silent")) || (host.resumes && lock(&self.0.world).mute_resumed.contains(&host.task)) {
             state.hung = true;
             return;
         }

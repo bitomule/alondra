@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -463,7 +464,7 @@ public struct TriageFeature: Sendable {
     /// goes on being delivered without showing anything.
     private func confirmationTimer(_ id: String) -> Effect<Action> {
         .run { [viewsClient] send in
-            guard await viewsClient.waitUntilUnreachable(), !Task.isCancelled else { return }
+            guard await viewsClient.waitUntilOverdue(), !Task.isCancelled else { return }
             await send(.answerOverdue(id))
         }
         .cancellable(id: CancelID.confirmation(id), cancelInFlight: true)

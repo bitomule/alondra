@@ -4,9 +4,9 @@
 use super::DomainStore;
 use alondra_core::Millis;
 use alondra_core::metrics::fold::{Outcome, ValidationCounts};
-use alondra_core::metrics::report::{DayRow, MetricsInputs, Release, SessionSteps, Spend, Sums, TaskRow, Tokens, WeekRow, day_millis};
+use alondra_core::metrics::report::{AnswerRow, DayRow, MetricsInputs, Release, SessionSteps, Spend, Sums, TaskRow, Tokens, WeekRow, day_millis};
 use anyhow::Result;
-use rusqlite::Row;
+use rusqlite::{OptionalExtension, Row};
 
 const TASKS: &str = "SELECT m.project,m.model,m.effort,m.approach,m.outcome,m.started_at,m.finished_at,m.clean,m.change_rounds,
   m.reviewer_rounds,m.interventions,m.reopened,m.relaunched,m.work_ms,m.waiting_user_ms,m.queued_ms,m.blocked_ms,m.sessions,m.steps,
@@ -156,6 +156,16 @@ impl DomainStore {
         let releases = self.conn.prepare("SELECT version,first_seen_at FROM daemon_releases ORDER BY first_seen_at,version")?
             .query_map([], |r| Ok(Release { version: r.get(0)?, first_seen_at: r.get(1)? }))?
             .collect::<rusqlite::Result<_>>()?;
-        Ok(MetricsInputs { now, tasks, weeks, days, releases, sdd_records: self.sdd_records()? })
+        Ok(MetricsInputs { now, tasks, weeks, days, releases, sdd_records: self.sdd_records()?, answers: self.answers()? })
+    }
+
+    fn answers(&self) -> Result<Vec<AnswerRow>> {
+        let rows: Vec<(String, AnswerRow)> = self.conn.prepare("SELECT task_id,answered_at,started_at,written,read FROM task_answers ORDER BY answered_at,card_id")?
+            .query_map([], |r| Ok((r.get(0)?, AnswerRow { project: None, answered_at: r.get(1)?, started_at: r.get(2)?, written: r.get(3)?, read: r.get(4)? })))?
+            .collect::<rusqlite::Result<_>>()?;
+        rows.into_iter().map(|(task, row)| {
+            let project = super::metrics_fold::project(&self.conn, &task).optional()?.flatten();
+            Ok(AnswerRow { project, ..row })
+        }).collect()
     }
 }

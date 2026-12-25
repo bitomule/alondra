@@ -6,12 +6,13 @@ Feature: The specs of Alondra's engine become a Probata project
   the method tag of the suite whose tests mark it, a judged scenario gets a judgment method with
   its criteria, a reserved scenario leaves, and a scenario Probata would read differently (two
   actions, no action, a check before its action, a doc string, "[[" or a placeholder that is not a
-  column) is rewritten and reported. Each "boundary.toml" becomes the TOML of its component, each
-  decision an ADR of the component that cites it most, each test mark names the new rule and its
-  method, and each file one component claims gets an "implements:" line. A judgment carries to
-  Probata's ledger only when it is valid, met and looked at what the new judgment looks at. It
-  starts only from specs with nothing left to validate, unless it converts a branch, writes no
-  commit, and leaves a report of where everything went.
+  column) is rewritten and reported. The text of a doc string stays, one step per line; when a
+  line cannot be kept exactly, nothing is migrated and the scenario is named. Each "boundary.toml"
+  becomes the TOML of its component, each decision an ADR of the component that cites it most, each
+  test mark names the new rule and its method, and each file one component claims gets an
+  "implements:" line. A judgment carries to Probata's ledger only when it is valid, met and looked
+  at what the new judgment looks at. It starts only from specs with nothing left to validate, unless
+  it converts a branch, writes no commit, and leaves a report of where everything went.
 
   Background:
     Given a checkout with the components "billing", "shop" and "legacy", where "legacy" owns the rest and its suite runs "bazelisk test //..."
@@ -108,10 +109,37 @@ Feature: The specs of Alondra's engine become a Probata project
 
   @id:unread-text-rewritten @unit
   Scenario: What Probata does not read is rewritten and reported
-    Given the scenario "printed" has a doc string and the outline "ledger-text" names "[ [adequate] ]" and a placeholder "<A>" that is not a column of its examples
+    Given the outline "ledger-text" names "adequate" in double square brackets and a placeholder "<A>" that is not a column of its examples
     When the checkout is migrated
-    Then the doc string leaves, "[ [adequate] ]" reads "[ [adequate] ]" and "<A>" reads "{A}"
-    And the report lists the doc string dropped and the line it rewrote
+    Then each double bracket is written with a space between its two brackets and "<A>" reads "{A}"
+    And the report lists the line it rewrote
+
+  @id:doc-string-kept @unit
+  Scenario: The text of a doc string stays as one step per line
+    Given the step "Then the receipt is" of the scenario "printed" has a doc string whose lines are "Refund: 30 EUR", an empty line and "  Paid: 50 EUR", indented 2 more than the first
+    When the checkout is migrated
+    Then the steps after "Then the receipt is" read "And line 1 is `Refund: 30 EUR`", "And line 2 is empty" and "And line 3 is `  Paid: 50 EUR`", in that order
+    And the report lists the doc string of "billing.oddities/printed" as written in 3 steps
+
+  @id:judged-doc-string-in-criteria @unit
+  Scenario: The criteria of a judged scenario hold the text of its doc string
+    Given the scenario "looks-right" is tagged "@judged" and its Then step has a doc string of the line "Refund: 30 EUR"
+    When the checkout is migrated
+    Then its criteria are the text of its Then step and "line 1 is `Refund: 30 EUR`"
+
+  @id:doc-string-not-convertible @unit
+  Scenario Outline: A doc string that cannot be kept exactly stops the migration
+    Given a checkout where <where>
+    When "<command>" runs in it
+    Then it ends with 1 and prints the file, the line and "<name>" with why its doc string cannot be converted
+    And every file of the checkout keeps its bytes
+
+    Examples:
+      | where                                                                                      | command                        | name                     |
+      | the doc string of the scenario "printed" holds a name in double square brackets            | alondra spec migrate --branch  | billing.oddities/printed |
+      | the doc string of the scenario "printed" holds a name in double square brackets            | alondra spec migrate --dry-run | billing.oddities/printed |
+      | the doc string of the outline "printed" holds "<A>", which is not a column of its examples | alondra spec migrate --branch  | billing.oddities/printed |
+      | the Background of "billing.oddities" has a step with a doc string                          | alondra spec migrate --branch  | billing.oddities         |
 
   @id:valid-capture-judgment-carries @unit
   Scenario: Only a valid met judgment of a capture keeps its verdict

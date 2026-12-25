@@ -13,7 +13,7 @@ public final class NotificationRoutingCoordinator {
             self.client = client; self.context = context
         }
     }
-    public struct Authorized {
+    public struct Authorized: Sendable {
         public let item: NotificationPayload.Item
         public let binding: NotificationPayload.Binding
         fileprivate let capability: UUID

@@ -1,4 +1,6 @@
+// implements: phone-connection
 import AlondraContract
+import Foundation
 import SwiftUI
 
 /// Everything a screen says about the connection, derived together from the one connection state
@@ -12,8 +14,12 @@ public struct ConnectionIndicators: Equatable, Sendable {
         /// The screen's own summary: its data is live.
         case summary
         case connecting
+        /// Confirmed by the Mac at that time, and maybe out of date since.
+        case saved(Date, Progress)
         case savedData(ConnectionProblem)
     }
+
+    public enum Progress: Equatable, Sendable { case connecting, updating }
 
     /// What a screen with nothing to show puts in its place.
     public enum Cover: Equatable, Sendable {
@@ -30,15 +36,16 @@ public struct ConnectionIndicators: Equatable, Sendable {
     public let line: Line
     public let cover: Cover
 
-    public init(_ state: ConnectionState, hasSavedData: Bool) {
+    /// `savedSince`: when the Mac last confirmed the data on screen, while it may be out of date.
+    public init(_ state: ConnectionState, hasSavedData: Bool, savedSince: Date? = nil) {
         switch state {
         case .connected:
             light = .live
-            line = .summary
+            line = savedSince.flatMap { hasSavedData ? .saved($0, .updating) : nil } ?? .summary
             cover = .none
         case .connecting:
             light = .connecting
-            line = hasSavedData ? .connecting : .summary
+            line = hasSavedData ? savedSince.map { .saved($0, .connecting) } ?? .connecting : .summary
             cover = hasSavedData ? .none : .connecting
         case .unreachable(let problem):
             light = .down
@@ -51,14 +58,17 @@ public struct ConnectionIndicators: Equatable, Sendable {
     /// answers, what it waits for is its data, whatever the light beside it says.
     public var wait: Wait { light == .live ? .data : .mac }
 
+    /// The screen shows data the Mac has not confirmed, so it must not look current.
+    public var showsSavedData: Bool { line != .summary }
+
     /// The Mac's figures are shown as current only while it answers.
     public var figuresLive: Bool { light == .live }
 
     /// The line as plain text, for a window's subtitle: `summary` while the data is live.
     public func subtitle(summary: String) -> String {
         switch line {
-        case .summary: summary
-        case .connecting: String(localized: "Connecting…")
+        case .summary, .saved(_, .updating): summary
+        case .connecting, .saved(_, .connecting): String(localized: "Connecting…")
         case .savedData(let problem): String(localized: "saved data · \(String(localized: problem.summary))")
         }
     }
@@ -67,4 +77,6 @@ public struct ConnectionIndicators: Equatable, Sendable {
 public extension EnvironmentValues {
     /// Set once, at the root of each scene, from the app's store. Screens read it; none decides it.
     @Entry var connectionState: ConnectionState = .connected(.irohRelay)
+    /// Set beside `connectionState`: when the Mac last confirmed what the screens show, while it may be out of date.
+    @Entry var savedSince: Date?
 }

@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeed
 import AlondraFeatures
@@ -37,12 +38,14 @@ final class SpecEditingScreenTests: XCTestCase {
 
     func testAMacThatTheConnectionSaysIsOutOfReachIsSaidSoWhileItKeepsRetrying() async {
         let connection = ConnectionStub()
-        let store = screen()
+        let clock = TestClock<Duration>()
+        let store = screen(clock: clock)
         store.dependencies.viewsClient.connection = { connection.stream() }
         await store.send(.action(.sending(sent())))
         connection.set(.connecting)
         XCTAssertEqual(store.state.specEdits.saving, ["task_specs:t-1:scenario:c1": .saving])
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter)
         await store.receive(\.specEditOverdue)
         XCTAssertEqual(store.state.specEdits.saving, ["task_specs:t-1:scenario:c1": .overdue])
     }

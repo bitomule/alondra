@@ -603,6 +603,14 @@ impl SpecWorktrees for GitSpecWorktrees {
         crate::probata_reading::proposal(root, changes)
     }
 
+    fn probata_views(&self, root: &Path, rev: &str, draft: &[(String, Option<String>)], only: Option<&str>) -> Result<serde_json::Value, String> {
+        crate::probata_reading::views(root, rev, draft, only)
+    }
+
+    fn probata_map(&self, root: &Path, ask: &alondra_engine_ports::probata_reading::ProbataMapAsk) -> Result<alondra_engine_ports::probata_reading::ProbataMapRead, String> {
+        crate::probata_reading::map(root, ask)
+    }
+
     fn settings(&self, root: &Path) -> Result<Option<Vec<u8>>, String> {
         let path = safe_target(root, specs::SETTINGS_PATH)?;
         match std::fs::read(&path) {

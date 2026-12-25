@@ -67,7 +67,7 @@ impl DomainState {
             }
             Ok(())
         };
-        match command {
+        match command.taken() {
             Command::AuthorizeMerge { pr_id, .. } => {
                 known(pr_id)?;
                 match self.pull_requests.get(pr_id) {

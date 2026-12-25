@@ -17,7 +17,9 @@ Feature: A turn a used-up quota ends waits for the reset
   Enterprise account, which has no usage reading and one pool for every
   model, takes no new node until then. A turn without usage whose log holds
   no such error ends as a rate limit with no reset, and the task tries again
-  30 minutes later. Nothing here reads the text of a turn.
+  30 minutes later; so does a task on an account billed per use, which has no
+  usage reading either, while a Google-signed-in one waits for its next usage
+  reading (antigravity.usage). Nothing here reads the text of a turn.
 
   @id:used-up-quota-ends-the-turn-rate-limited @unit
   Scenario: A turn the quota cut ends as a rate limit with its reset time
@@ -44,6 +46,17 @@ Feature: A turn a used-up quota ends waits for the reset
     When the turn ends
     Then the turn ends "ApiFailed(rate_limit, status=429, resets=none)"
     And the task offers the same input again 30 minutes after the turn ended
+
+  @id:billed-per-use-tries-again @unit
+  Scenario Outline: A task billed per use whose limit names no reset is tried again 30 minutes later
+    Given a task whose turn on an account with access "<access>" ended "ApiFailed(rate_limit, status=429, resets=none)" at 10:00
+    When no usage reading of the account arrives
+    Then the task waits until 10:30 and then offers the same input again
+
+    Examples:
+      | access        |
+      | api_key       |
+      | cloud_project |
 
   @id:turn-with-usage-is-completed @unit
   Scenario: A turn whose model answered is completed and its log is never read

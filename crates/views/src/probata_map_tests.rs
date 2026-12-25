@@ -1,0 +1,613 @@
+//! The map of a project Probata reads, as the daemon builds it from the reading kept with the task,
+//! for a client that announces `probata_map`, in both languages.
+use super::spec_map_tests::{delivery, dirs, node, planned, planned_with, the_map};
+use super::*;
+use alondra_domain_model::specs::{self, SpecDirs, StoredImage};
+use alondra_domain_model::{
+    AmendmentState, Author, ProbataAsset, ProbataFile, ProbataMap, RequestedChange, SpecAmendment, SpecCheck, SpecContent, SpecFiles, SpecLevel, SystemCard, TaskState, Hold,
+};
+use serde_json::{Value, json};
+
+const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+const PARTIAL: &str = "billing/partial-refunds";
+const AT_ONCE: &str = "billing/partial-refunds/at-once";
+const DECISION: &str = "billing/never-exceeds";
+const PARTIAL_FILE: &str = "specs/billing/partial-refunds.feature";
+
+fn rule(reference: &str, title: &str, change: &str) -> Value {
+    let (parent, id) = reference.rsplit_once('/').unwrap();
+    let parent = (parent != "billing").then_some(parent);
+    json!({ "view": "rule", "ref": reference, "id": id, "component": "billing", "title": title, "parent": parent, "rests_on": [], "background": [], "given": [], "examples": null, "properties": {}, "change": change })
+}
+
+fn scenario(reference: &str, title: &str, change: &str, when: &str, then: &str) -> Value {
+    let mut found = rule(reference, title, change);
+    found["given"] = json!([{ "text": "a paid order of 30 EUR" }]);
+    found["properties"] = json!({ "when": when, "then": then });
+    found
+}
+
+fn rules() -> Vec<Value> {
+    let mut full = scenario("billing/refunds/full", "Refund in full", "changed", "the order is refunded", "the customer receives 30 EUR and a receipt");
+    full["was"] = json!({ "properties": { "when": "the order is refunded", "then": "the customer receives 30 EUR", "given": "a paid order of 30 EUR" } });
+    let partial = rule(PARTIAL, "Partial refunds", "new");
+    let mut part = scenario("billing/partial-refunds/part", "Part of an order", "new", "10 EUR are refunded", "the customer receives 10 EUR");
+    part["background"] = json!([{ "text": "the shop is open" }]);
+    part["given"] = json!([{ "text": "a paid order of 30 EUR", "table": [["item", "price"], ["Lamp", "30"]] }, { "text": "nothing was refunded yet" }]);
+    part["properties"] = json!({ "when": "10 EUR are refunded", "then": ["the customer receives 10 EUR", "20 EUR are left"], "verify": ["unit", "look"],
+        "assets": ["specs/billing/refund-flow.mmd", "specs/billing/refund-sheet.png"] });
+    part["examples"] = json!({ "columns": ["paid", "refunded"], "rows": [["30", "10"], ["20", "20"], ["5", "1"]] });
+    // Probata hands a feature's decision to its scenarios, not to the spec itself.
+    part["rests_on"] = json!([DECISION]);
+    let mut at_once = scenario(AT_ONCE, "Two refunds at the same time", "new", "two refunds arrive together", "only one is paid");
+    at_once["rests_on"] = json!([DECISION]);
+    vec![
+        rule("billing/refunds", "Refunds", "unchanged"),
+        full,
+        scenario("billing/refunds/in-part", "Refund in part", "removed", "10 EUR are asked back", "the refund is refused"),
+        rule("billing/receipts", "Receipts", "unchanged"),
+        scenario("billing/receipts/email", "Receipt by email", "unchanged", "the order is paid", "a receipt is sent"),
+        partial,
+        part,
+        at_once,
+    ]
+}
+
+fn decision() -> Value {
+    json!({ "view": "decision", "ref": DECISION, "component": "billing", "id": "never-exceeds", "status": "accepted", "title": "A refund never exceeds what is left",
+        "body": "An order **never** pays back more than it took.", "rested_on_by": [PARTIAL], "change": "new" })
+}
+
+fn views(rules: Vec<Value>) -> Value {
+    json!({
+        "schema": "probata.views/0",
+        "components": [{ "id": "billing", "depends": ["ledger"], "change": "changed" }],
+        "views": rules.into_iter().chain([decision()]).collect::<Vec<_>>(),
+        "against": { "counts": { "rules": { "new": 3, "changed": 1, "moved": 0, "renamed": 0, "removed": 1, "unchanged": 3 }, "decisions": { "new": 1, "changed": 0, "removed": 0 } } },
+    })
+}
+
+fn image() -> StoredImage {
+    StoredImage { file: "files/images/abc.png".into(), fingerprint: "sha256:abc".into(), bytes: 10, width: 1170, height: 2532 }
+}
+
+fn file(path: &str, before: Option<&str>, text: Option<&str>) -> ProbataFile {
+    ProbataFile { path: path.into(), before: before.map(str::to_owned), text: text.map(str::to_owned) }
+}
+
+fn map_of(rules: Vec<Value>) -> ProbataMap {
+    ProbataMap {
+        views: views(rules),
+        graph: vec![],
+        assets: vec![
+            ProbataAsset { path: "specs/billing/refund-flow.mmd".into(), content: SpecContent::Text("flowchart LR\n  a --> b".into()) },
+            ProbataAsset { path: "specs/billing/refund-sheet.png".into(), content: SpecContent::Mockup(image()) },
+        ],
+        files: vec![
+            file(PARTIAL_FILE, None, Some("Feature: Partial refunds\n")),
+            file("specs/billing/receipts.feature", Some("Feature: Receipts\n  Old words.\n"), Some("Feature: Receipts\n  New words.\n")),
+            file("specs/probata.toml", Some("speed = \"old\"\n"), Some("speed = \"new\"\n")),
+        ],
+        commit: None,
+    }
+}
+
+fn map() -> ProbataMap {
+    map_of(rules())
+}
+
+fn probata_dirs() -> SpecDirs {
+    SpecDirs { probata: true, ..dirs() }
+}
+
+fn proposal(map: Option<ProbataMap>) -> (SpecFiles, SpecCheck) {
+    let files: SpecFiles = [(PARTIAL_FILE.to_owned(), Some(SpecContent::Text("Feature: Partial refunds\n".into())))].into();
+    let before: SpecFiles = [(PARTIAL_FILE.to_owned(), None)].into();
+    (files, SpecCheck { mode: specs::SpecMode::Committed, before, dirs: probata_dirs(), probata: map.map(Box::new), ..SpecCheck::default() })
+}
+
+/// Task t-1, whose plan i-1 waits with the Probata reading of its proposal.
+fn waiting() -> DomainState {
+    planned_with(proposal(Some(map())))
+}
+
+fn approved_with(map: Option<ProbataMap>) -> DomainState {
+    let mut state = waiting();
+    state.holds.clear();
+    let (files, check) = proposal(map);
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    task.specs.draft = None;
+    task.specs.approve(&"i-1".into(), 8, SpecLevel::Light, &files, &check);
+    state
+}
+
+/// A final delivery i-3 of t-1 with `delivered` as what Probata read at its commit.
+fn delivered_with(delivered: Option<ProbataMap>) -> DomainState {
+    let mut state = delivery();
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    let approved = task.specs.approved.as_mut().unwrap();
+    approved.dirs = probata_dirs();
+    approved.probata = Some(Box::new(map()));
+    task.validation.delivered[0].probata = delivered.map(Box::new);
+    state
+}
+
+fn read_at_the_commit(reference: &str, state: &str) -> Value {
+    json!({ "ref": reference, "change": "new", "state": state, "why": ["the code changed since it was checked"],
+        "tests": ["tests/refund_test.rs"], "implementation_files": ["src/billing/refund.rs"] })
+}
+
+fn delivered_state(state: &str) -> DomainState {
+    let mut map = map();
+    map.commit = Some(HEAD.into());
+    map.graph = vec![read_at_the_commit(PARTIAL, state), read_at_the_commit(AT_ONCE, state), read_at_the_commit("billing/refunds/in-part", "passed")];
+    delivered_with(Some(map))
+}
+
+/// Task t-1 with a change to its approved specs waiting on card i-2.
+fn changing() -> DomainState {
+    let mut state = approved_with(Some(map()));
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    let (files, check) = proposal(Some(map()));
+    task.specs.amended(SpecAmendment {
+        id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
+        files, before: check.before.clone(), check: Some(Box::new(check)), card: Some("i-2".into()), words: None, summary: None,
+    });
+    let card = state.interactions.get_mut(&"i-2".into()).unwrap();
+    card.author = Author::System;
+    card.system_card = Some(SystemCard::SpecChange);
+    card.body = alondra_domain_model::spec_card::SpecCard::Amendment { task: "t-1".into(), id: "a1".into() }.to_body();
+    state
+}
+
+fn view(state: &DomainState, lang: Lang, key: &str, capabilities: &str) -> View {
+    let mut view = render(state, &LiveSnapshot::default(), Client::Tui, lang, key, "");
+    ClientCapabilities::parse(capabilities).unwrap().adapt_view(&mut view, lang);
+    view
+}
+
+fn drawn(state: &DomainState, lang: Lang, key: &str) -> SpecMap {
+    the_map(&view(state, lang, key, "probata_map"))
+}
+
+fn mark(map: &SpecMap, id: &str) -> (String, String) {
+    node(map, id).mark.as_ref().map(|mark| (mark.symbol.clone(), mark.word.clone())).unwrap()
+}
+
+fn facts(node: &MapNode) -> Vec<(&str, &str)> {
+    node.blocks.iter().filter_map(|block| match block { MapBlock::Facts { items } => Some(items), _ => None }).flatten()
+        .map(|fact| (fact.label.as_str(), fact.value.as_str())).collect()
+}
+
+fn lines<'a>(node: &'a MapNode, label: &str) -> Vec<(&'a str, Option<&'a str>)> {
+    node.blocks.iter().find_map(|block| match block {
+        MapBlock::Lines { label: Some(found), lines } if found == label => Some(lines.iter().map(|line| (line.text.as_str(), line.node.as_deref())).collect()),
+        _ => None,
+    }).unwrap_or_else(|| panic!("no lines {label} in {node:?}"))
+}
+
+fn lanes(node: &MapNode) -> &[MapLane] {
+    node.blocks.iter().find_map(|block| match block { MapBlock::Steps { lanes } => Some(&lanes[..]), _ => None }).unwrap_or_else(|| panic!("no steps in {node:?}"))
+}
+
+fn said(steps: &[MapStep]) -> Vec<&str> {
+    steps.iter().map(|step| step.text.as_str()).collect()
+}
+
+fn no_map(view: &View) {
+    assert!(view.tabs.is_empty(), "{:?}", view.tabs);
+    assert!(view.sections.iter().flat_map(|section| &section.items).all(|item| !matches!(item, Item::SpecMap(_))), "{view:?}");
+}
+
+fn holds_the_file_as_text(view: &View) {
+    let specs = view.sections.iter().find(|section| section.id == "specs").unwrap_or_else(|| panic!("no section of specs: {view:?}"));
+    assert!(serde_json::to_string(specs).unwrap().contains("partial-refunds.feature"), "{specs:?}");
+}
+
+// spec: task-specs-screen/probata-map/tree [unit]
+#[test]
+fn a_probata_map_follows_the_tree_probata_gives() {
+    let map = drawn(&waiting(), Lang::En, "card:i-1");
+    let tree: Vec<(&str, Option<&str>)> = map.nodes.iter().map(|node| (node.title.as_str(), node.parent.as_deref())).collect();
+    assert_eq!(tree, [
+        ("Summary", None),
+        ("Components", None),
+        ("billing", Some("components")),
+        ("Refunds", Some("component:billing")),
+        ("Refund in full", Some("spec:billing/refunds")),
+        ("Refund in part", Some("spec:billing/refunds")),
+        ("Receipts", Some("component:billing")),
+        ("Receipt by email", Some("spec:billing/receipts")),
+        ("Partial refunds", Some("component:billing")),
+        ("Part of an order", Some("spec:billing/partial-refunds")),
+        ("Two refunds at the same time", Some("spec:billing/partial-refunds")),
+        ("Decisions", None),
+        ("A refund never exceeds what is left", Some("decisions")),
+        ("Files", None),
+        (PARTIAL_FILE, Some("files")),
+        ("specs/billing/receipts.feature", Some("files")),
+        ("specs/probata.toml", Some("files")),
+    ]);
+    assert!(map.node("component:ledger").is_none());
+    assert_eq!(map.selected, "summary");
+    for (id, open) in [("components", true), ("component:billing", true), ("decisions", true), ("spec:billing/refunds", false), ("spec:billing/partial-refunds", false), ("files", false)] {
+        assert_eq!(node(&map, id).open, open, "{id}");
+    }
+}
+
+// spec: task-specs-screen/probata-map/summary [unit]
+#[test]
+fn a_probata_summary_says_the_stage_and_probata_counts() {
+    for (lang, stage, summary) in [
+        (Lang::En, "Plan waiting for approval", "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new"),
+        (Lang::Es, "Plan por aprobar", "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva"),
+    ] {
+        let map = drawn(&waiting(), lang, "card:i-1");
+        assert_eq!((map.stage.as_str(), map.summary.as_str()), (stage, summary), "{lang:?}");
+    }
+}
+
+// spec: task-specs-screen/probata-map/marks [unit]
+#[test]
+fn a_probata_change_is_a_mark_and_a_word() {
+    for (change, symbol, english, spanish) in [
+        ("new", "+", "new", "nuevo"), ("changed", "~", "changed", "cambiado"), ("moved", "~", "moved", "movido"),
+        ("renamed", "~", "renamed", "renombrado"), ("removed", "−", "removed", "eliminado"), ("unchanged", "·", "unchanged", "sin cambios"),
+    ] {
+        let mut rules = rules();
+        rules[7]["change"] = change.into();
+        let state = planned_with(proposal(Some(map_of(rules))));
+        for (lang, word) in [(Lang::En, english), (Lang::Es, spanish)] {
+            assert_eq!(mark(&drawn(&state, lang, "card:i-1"), &format!("scenario:{AT_ONCE}")), (symbol.to_owned(), word.to_owned()));
+        }
+    }
+}
+
+/// The mark of `id`, which the line leading to it in `line_in` says too.
+fn worded(map: &SpecMap, id: &str, line_in: &str) -> (String, String) {
+    let found = mark(map, id);
+    let lines = node(map, line_in).blocks.iter().filter_map(|block| match block { MapBlock::Lines { lines, .. } => Some(lines), _ => None }).flatten();
+    let line = lines.into_iter().find(|line| line.node.as_deref() == Some(id)).unwrap().mark.as_ref().unwrap();
+    assert_eq!((line.symbol.clone(), line.word.clone()), found, "{id} in {line_in}");
+    found
+}
+
+// spec: task-specs-screen/probata-map/spec-says-what-is-under-it [unit]
+#[test]
+fn a_probata_spec_says_what_changes_in_its_scenarios() {
+    for (own, under, symbol, english, spanish) in [
+        ("unchanged", ["changed", "removed"], "~", "1 changed, 1 removed", "1 cambiado, 1 eliminado"),
+        ("unchanged", ["new", "new"], "~", "2 new", "2 nuevos"),
+        ("unchanged", ["unchanged", "unchanged"], "·", "unchanged", "sin cambios"),
+        ("changed", ["unchanged", "unchanged"], "~", "changed", "cambiada"),
+        ("changed", ["new", "unchanged"], "~", "changed; inside: 1 new", "cambiada; dentro: 1 nuevo"),
+        ("renamed", ["moved", "unchanged"], "~", "renamed; inside: 1 moved", "renombrada; dentro: 1 movido"),
+        ("new", ["new", "new"], "+", "new", "nueva"),
+        ("removed", ["removed", "removed"], "−", "removed", "eliminada"),
+    ] {
+        let mut rules = rules();
+        rules[5]["change"] = own.into();
+        rules[6]["change"] = under[0].into();
+        rules[7]["change"] = under[1].into();
+        let state = planned_with(proposal(Some(map_of(rules))));
+        for (lang, word) in [(Lang::En, english), (Lang::Es, spanish)] {
+            let map = drawn(&state, lang, "card:i-1");
+            assert_eq!(worded(&map, "spec:billing/partial-refunds", "component:billing"), (symbol.to_owned(), word.to_owned()), "{own} {under:?}");
+        }
+    }
+}
+
+// spec: task-specs-screen/probata-map/component-says-what-is-under-it [unit]
+#[test]
+fn a_probata_component_says_what_changes_in_its_specs_and_scenarios() {
+    let nothing = ["unchanged"; 8];
+    for (own, under, symbol, english, spanish) in [
+        ("unchanged", ["unchanged", "changed", "removed", "unchanged", "unchanged", "new", "new", "new"], "~",
+            "3 new, 1 changed, 1 removed", "3 nuevos, 1 cambiado, 1 eliminado"),
+        ("unchanged", nothing, "·", "unchanged", "sin cambios"),
+        ("changed", nothing, "~", "changed", "cambiado"),
+        ("changed", ["unchanged", "unchanged", "removed", "unchanged", "unchanged", "new", "new", "new"], "~",
+            "changed; inside: 3 new, 1 removed", "cambiado; dentro: 3 nuevos, 1 eliminado"),
+        ("new", ["unchanged", "unchanged", "unchanged", "unchanged", "unchanged", "new", "new", "unchanged"], "+",
+            "new; inside: 2 new", "nuevo; dentro: 2 nuevos"),
+    ] {
+        let mut rules = rules();
+        for (rule, change) in rules.iter_mut().zip(under) {
+            rule["change"] = change.into();
+        }
+        let mut map = map_of(rules);
+        map.views["components"][0]["change"] = own.into();
+        let state = planned_with(proposal(Some(map)));
+        for (lang, word) in [(Lang::En, english), (Lang::Es, spanish)] {
+            let map = drawn(&state, lang, "card:i-1");
+            assert_eq!(worded(&map, "component:billing", "summary"), (symbol.to_owned(), word.to_owned()), "{own} {under:?}");
+        }
+    }
+}
+
+/// The plan that also adds to "shipping" the spec "Parcels" with one scenario.
+fn with_shipping() -> ProbataMap {
+    let mut map = map();
+    map.views["components"][0]["change"] = "unchanged".into();
+    for (reference, title, parent) in [("shipping/parcels", "Parcels", None), ("shipping/parcels/one", "One parcel", Some("shipping/parcels"))] {
+        let mut added = rule("billing/added", title, "new");
+        (added["ref"], added["component"], added["parent"]) = (reference.into(), "shipping".into(), json!(parent));
+        map.views["views"].as_array_mut().unwrap().push(added);
+    }
+    map.views["components"].as_array_mut().unwrap().push(json!({ "id": "shipping", "depends": [], "change": "unchanged" }));
+    map.views["against"]["counts"]["rules"]["new"] = 5.into();
+    map
+}
+
+// spec: task-specs-screen/probata-map/counts-agree [unit]
+#[test]
+fn the_components_of_a_probata_summary_add_up_to_the_whole_change() {
+    let delivery = delivered_with(Some(ProbataMap { commit: Some(HEAD.into()), ..with_shipping() }));
+    for (state, key) in [(planned_with(proposal(Some(with_shipping()))), "card:i-1"), (delivery, "card:i-3")] {
+        let map = drawn(&state, Lang::Es, key);
+        assert!(map.summary.starts_with("Specs y escenarios: 5 nuevos, 1 cambiado, 1 eliminado"), "{key}: {}", map.summary);
+        for (component, word) in [("component:billing", "3 nuevos, 1 cambiado, 1 eliminado"), ("component:shipping", "2 nuevos")] {
+            assert_eq!(worded(&map, component, "summary").1, word, "{key}");
+        }
+        for (spec, word) in [("spec:billing/refunds", "1 cambiado, 1 eliminado"), ("spec:billing/partial-refunds", "nueva"), ("spec:billing/receipts", "sin cambios")] {
+            assert_eq!(worded(&map, spec, "component:billing").1, word, "{key}");
+        }
+    }
+}
+
+// spec: task-specs-screen/probata-map/component-node [unit]
+#[test]
+fn a_probata_component_shows_what_it_depends_on_and_its_specs() {
+    let map = drawn(&waiting(), Lang::En, "card:i-1");
+    let billing = node(&map, "component:billing");
+    assert_eq!(facts(billing), [("Depends on", "ledger")]);
+    assert_eq!(lines(billing, "Specs"), [("Refunds", Some("spec:billing/refunds")), ("Receipts", Some("spec:billing/receipts")), ("Partial refunds", Some("spec:billing/partial-refunds"))]);
+    let MapBlock::Lines { lines, .. } = &billing.blocks[1] else { panic!("{billing:?}") };
+    assert_eq!(lines.iter().map(|line| line.mark.as_ref().unwrap().word.as_str()).collect::<Vec<_>>(), ["1 changed, 1 removed", "unchanged", "new"]);
+    let text = serde_json::to_string(billing).unwrap();
+    assert!(!text.contains("src/") && !text.contains("suite"), "{text}");
+}
+
+// spec: task-specs-screen/probata-map/spec-node [unit]
+#[test]
+fn a_probata_spec_shows_what_it_rests_on_and_its_scenarios() {
+    let map = drawn(&waiting(), Lang::En, "card:i-1");
+    let spec = node(&map, "spec:billing/partial-refunds");
+    assert_eq!((spec.title.as_str(), facts(spec)), ("Partial refunds", vec![("Reference", PARTIAL)]));
+    assert_eq!(mark(&map, "spec:billing/partial-refunds"), ("+".into(), "new".into()));
+    assert_eq!(lines(spec, "Rests on"), [("A refund never exceeds what is left", Some("decision:billing/never-exceeds"))]);
+    assert_eq!(lines(spec, "Scenarios"), [("Part of an order", Some("scenario:billing/partial-refunds/part")), ("Two refunds at the same time", Some("scenario:billing/partial-refunds/at-once"))]);
+}
+
+// spec: task-specs-screen/probata-map/scenario-node [unit]
+#[test]
+fn a_probata_scenario_shows_its_steps_and_examples() {
+    let map = drawn(&waiting(), Lang::Es, "card:i-1");
+    let part = node(&map, "scenario:billing/partial-refunds/part");
+    let found: Vec<(&str, Vec<&str>)> = lanes(part).iter().map(|lane| (lane.label.as_str(), said(&lane.steps))).collect();
+    assert_eq!(found, [
+        ("De fondo", vec!["the shop is open"]),
+        ("Partiendo de", vec!["a paid order of 30 EUR", "nothing was refunded yet"]),
+        ("Cuando", vec!["10 EUR are refunded"]),
+        ("Entonces", vec!["the customer receives 10 EUR", "20 EUR are left"]),
+    ]);
+    assert_eq!(lanes(part)[1].steps[0].table, [["item", "price"], ["Lamp", "30"]]);
+    let examples: Vec<&Vec<Vec<String>>> = part.blocks.iter().filter_map(|block| match block { MapBlock::Table { rows, .. } => Some(rows), _ => None }).collect();
+    assert_eq!(examples.len(), 1);
+    assert_eq!((examples[0][0].clone(), examples[0].len()), (vec!["paid".to_owned(), "refunded".into()], 4));
+    assert!(facts(part).contains(&("Se verifica con", "unit, look")), "{part:?}");
+}
+
+// spec: task-specs-screen/probata-map/changed-scenario [unit]
+#[test]
+fn a_changed_probata_scenario_shows_before_and_now() {
+    let map = drawn(&waiting(), Lang::Es, "card:i-1");
+    let full = node(&map, "scenario:billing/refunds/full");
+    let then = lanes(full).iter().find(|lane| lane.label == "Entonces").unwrap();
+    let before = then.before.as_ref().unwrap();
+    assert_eq!((before.label.as_str(), said(&before.steps), before.now.as_str(), said(&then.steps)),
+        ("Antes", vec!["the customer receives 30 EUR"], "Ahora", vec!["the customer receives 30 EUR and a receipt"]));
+    assert!(lanes(full).iter().filter(|lane| lane.label != "Entonces").all(|lane| lane.before.is_none()), "{full:?}");
+    assert!(lanes(full).iter().flat_map(|lane| &lane.steps).all(|step| step.mark.is_none()));
+}
+
+// spec: task-specs-screen/probata-map/moved-scenario [unit]
+#[test]
+fn a_moved_or_renamed_probata_scenario_says_what_it_was() {
+    for (change, was, value) in [
+        ("renamed", json!({ "title": "Refund the whole order" }), "Refund the whole order"),
+        ("moved", json!({ "ref": "orders/refund-all" }), "orders/refund-all"),
+    ] {
+        let mut rules = rules();
+        rules[7]["change"] = change.into();
+        rules[7]["was"] = was;
+        let map = drawn(&planned_with(proposal(Some(map_of(rules)))), Lang::En, "card:i-1");
+        assert!(facts(node(&map, &format!("scenario:{AT_ONCE}"))).contains(&("Before", value)), "{change}");
+    }
+}
+
+// spec: task-specs-screen/probata-map/removed-scenario [unit]
+#[test]
+fn a_removed_probata_scenario_still_shows_what_it_said() {
+    let map = drawn(&waiting(), Lang::En, "card:i-1");
+    let id = "scenario:billing/refunds/in-part";
+    assert_eq!(mark(&map, id), ("−".into(), "removed".into()));
+    assert_eq!(said(&lanes(node(&map, id))[1].steps), ["10 EUR are asked back"]);
+}
+
+// spec: task-specs-screen/probata-map/assets [unit]
+#[test]
+fn the_assets_of_a_probata_scenario_are_part_of_its_node() {
+    let map = drawn(&waiting(), Lang::En, "card:i-1");
+    let part = node(&map, "scenario:billing/partial-refunds/part");
+    assert!(part.blocks.iter().any(|block| matches!(block, MapBlock::Diagram { code, .. } if code.starts_with("flowchart"))), "{part:?}");
+    assert!(part.blocks.iter().any(|block| matches!(block, MapBlock::Mockup { part } if part.picture.is_some() && part.name == "refund-sheet.png")), "{part:?}");
+}
+
+// spec: task-specs-screen/probata-map/decision-node [unit]
+#[test]
+fn a_probata_decision_reads_as_prose() {
+    let map = drawn(&waiting(), Lang::En, "card:i-1");
+    let found = node(&map, "decision:billing/never-exceeds");
+    assert_eq!((found.title.as_str(), facts(found)), ("A refund never exceeds what is left", vec![("Status", "accepted")]));
+    assert_eq!(mark(&map, "decision:billing/never-exceeds"), ("+".into(), "new".into()));
+    assert!(found.blocks.iter().any(|block| matches!(block, MapBlock::Text { text, .. } if text == "An order **never** pays back more than it took.")));
+    assert_eq!(lines(found, "What rests on it"), [("Partial refunds", Some("spec:billing/partial-refunds"))]);
+    let spanish = drawn(&waiting(), Lang::Es, "card:i-1");
+    assert_eq!(facts(node(&spanish, "decision:billing/never-exceeds")), vec![("Estado", "aceptada")]);
+}
+
+// spec: task-specs-screen/probata-map/files [unit]
+#[test]
+fn every_changed_file_of_a_probata_map_is_read_whole() {
+    let map = drawn(&waiting(), Lang::En, "card:i-1");
+    let files: Vec<&MapNode> = map.nodes.iter().filter(|node| node.kind == MapKind::File).collect();
+    assert_eq!(files.iter().map(|node| (node.title.as_str(), node.mark.as_ref().unwrap().word.as_str())).collect::<Vec<_>>(),
+        [(PARTIAL_FILE, "new"), ("specs/billing/receipts.feature", "changed"), ("specs/probata.toml", "changed")]);
+    let receipts = serde_json::to_string(files[1]).unwrap();
+    assert!(receipts.contains("Old words.") && receipts.contains("New words."), "{receipts}");
+}
+
+// spec: task-specs-screen/probata-map/delivery-states [unit]
+#[test]
+fn a_delivered_probata_scenario_says_its_state() {
+    for (state, english, spanish) in [
+        ("passed", "passed", "pasado"), ("failed", "failed", "fallado"), ("stale", "out of date", "caducado"),
+        ("not verified", "not verified", "sin verificar"), ("manual", "manual", "manual"),
+    ] {
+        let delivered = delivered_state(state);
+        for (lang, word) in [(Lang::En, english), (Lang::Es, spanish)] {
+            let map = drawn(&delivered, lang, "card:i-3");
+            assert_eq!(node(&map, &format!("scenario:{AT_ONCE}")).state.as_ref().map(|state| state.text.as_str()), Some(word));
+            assert!(map.stage.ends_with("commit 0123456"), "{}", map.stage);
+        }
+    }
+}
+
+// spec: task-specs-screen/probata-map/delivery-reasons [unit]
+#[test]
+fn a_delivered_probata_scenario_says_why_and_where() {
+    let map = drawn(&delivered_state("stale"), Lang::En, "card:i-3");
+    let at_once = node(&map, &format!("scenario:{AT_ONCE}"));
+    assert!(at_once.blocks.iter().any(|block| matches!(block, MapBlock::Notice { text, .. } if text == "the code changed since it was checked")), "{at_once:?}");
+    let found = facts(at_once);
+    assert!(found.contains(&("Tests", "tests/refund_test.rs")) && found.contains(&("Implemented in", "src/billing/refund.rs")), "{found:?}");
+    let spec = node(&map, "spec:billing/partial-refunds");
+    assert!(spec.open && spec.state.is_some(), "{spec:?}");
+    assert!(node(&map, "scenario:billing/refunds/in-part").state.is_none());
+}
+
+// spec: task-specs-screen/probata-map/tabs [unit]
+#[test]
+fn each_probata_card_opens_on_the_map_beside_its_text() {
+    for (state, key, other, spanish) in [
+        (waiting(), "card:i-1", "Plan", "Plan"),
+        (changing(), "card:i-2", "Change", "Cambio"),
+        (delivered_state("passed"), "card:i-3", "Result", "Resultado"),
+    ] {
+        for (lang, title) in [(Lang::En, other), (Lang::Es, spanish)] {
+            let view = view(&state, lang, key, "probata_map");
+            assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), ["Specs", title], "{key}");
+            let map_section = view.sections.iter().find(|section| section.items.iter().any(|item| matches!(item, Item::SpecMap(_)))).unwrap();
+            assert_eq!(map_section.tab.as_deref(), Some("specs"), "{key}");
+            assert!(view.sections.iter().all(|section| section.id == "card" || section.tab.is_some()), "{key}");
+        }
+    }
+}
+
+// spec: task-specs-screen/probata-map/task-detail [unit]
+#[test]
+fn a_probata_task_detail_opens_the_same_map() {
+    let planned = drawn(&waiting(), Lang::En, "task_specs:t-1");
+    assert_eq!(planned.stage, "Plan waiting for approval");
+    let mut approved = approved_with(Some(map()));
+    assert_eq!(drawn(&approved, Lang::En, "task_specs:t-1").stage, "Plan approved");
+    approved.tasks.get_mut(&"t-1".into()).unwrap().state = TaskState::Done;
+    assert!(drawn(&approved, Lang::En, "task_specs:t-1").node("spec:billing/partial-refunds").is_some());
+}
+
+// spec: task-specs-screen/probata-map/read-only [unit]
+#[test]
+fn nothing_is_edited_from_a_probata_map() {
+    let waiting = drawn(&waiting(), Lang::En, "task_specs:t-1");
+    let labels: Vec<&str> = waiting.nodes.iter().flat_map(|node| &node.actions).map(|action| action.label.as_str()).collect();
+    assert!(labels.iter().all(|label| !["Edit", "Add", "Take out of the plan"].iter().any(|banned| label.starts_with(banned))), "{labels:?}");
+    assert!(node(&waiting, "summary").actions.iter().any(|action| action.label == "Change the level"));
+    let approved = drawn(&approved_with(Some(map())), Lang::En, "task_specs:t-1");
+    assert!(approved.nodes.iter().all(|node| node.actions.is_empty()), "{approved:?}");
+}
+
+// spec: task-specs-screen/probata-map/stored-before [unit]
+#[test]
+fn what_was_stored_without_a_probata_reading_shows_its_files_as_text() {
+    let proposed = planned_with(proposal(None));
+    let mut completed = approved_with(None);
+    completed.tasks.get_mut(&"t-1".into()).unwrap().state = TaskState::Done;
+    for (state, key) in [(proposed, "card:i-1"), (completed, "task_specs:t-1")] {
+        let view = view(&state, Lang::En, key, "probata_map");
+        no_map(&view);
+        holds_the_file_as_text(&view);
+    }
+    no_map(&view(&delivered_with(None), Lang::En, "card:i-3", "probata_map"));
+}
+
+// spec: task-specs-screen/probata-map/only-for-clients-that-draw-it [unit]
+#[test]
+fn a_client_without_the_probata_map_gets_the_files_as_text() {
+    for capabilities in ["spec_fields", "spec_map"] {
+        let view = view(&waiting(), Lang::En, "card:i-1", capabilities);
+        no_map(&view);
+        holds_the_file_as_text(&view);
+    }
+}
+
+// spec: task-specs-screen/probata-map/previous-engine [unit]
+#[test]
+fn a_project_probata_does_not_read_keeps_its_cards() {
+    let mut without = fixture();
+    without.holds.insert("i-1".into(), Hold::Plan);
+    for state in [planned(), without] {
+        let drawn = view(&state, Lang::En, "card:i-1", "probata_map");
+        no_map(&drawn);
+        let before = view(&state, Lang::En, "card:i-1", "spec_fields");
+        assert_eq!(serde_json::to_string(&drawn.sections).unwrap(), serde_json::to_string(&before.sections).unwrap());
+    }
+}
+
+fn asks(map: &SpecMap, label: &str) -> usize {
+    map.nodes.iter().filter(|node| node.actions.iter().any(|action| action.label == label && action.key.as_deref() == Some("c"))).count()
+}
+
+// spec: task-specs-screen/requested-changes/action-on-every-node [unit]
+#[test]
+fn every_node_of_a_waiting_probata_map_takes_a_requested_change() {
+    for (state, key) in [(waiting(), "card:i-1"), (delivered_state("passed"), "card:i-3")] {
+        for (lang, label) in [(Lang::En, "Request a change"), (Lang::Es, "Pedir un cambio")] {
+            let map = drawn(&state, lang, key);
+            assert!(map.nodes.len() >= 12);
+            assert_eq!(asks(&map, label), map.nodes.len(), "{key}");
+        }
+    }
+}
+
+// spec: task-specs-screen/requested-changes/none-once-answered [unit]
+#[test]
+fn an_approved_probata_map_takes_no_requested_change() {
+    let map = drawn(&approved_with(Some(map())), Lang::En, "task_specs:t-1");
+    assert_eq!(asks(&map, "Request a change"), 0);
+}
+
+// spec: task-specs-screen/requested-changes/shown-on-its-node [unit]
+#[test]
+fn a_requested_change_shows_on_its_probata_node() {
+    let mut state = waiting();
+    let element = format!("scenario:{AT_ONCE}");
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.requested.0 = vec![RequestedChange {
+        id: "c1".into(), element: element.clone(), title: "Two refunds at the same time".into(), text: "What if a partial refund already exists?".into(), user_id: "u".into(), at: 1, orphaned: false,
+    }];
+    let map = drawn(&state, Lang::Es, "card:i-1");
+    let found = node(&map, &element);
+    assert!(found.blocks.iter().any(|block| matches!(block, MapBlock::Requested { .. })), "{found:?}");
+    assert!(map.summary.ends_with("1 cambio pedido sin enviar · s lo envía"), "{}", map.summary);
+    assert_eq!(lines(node(&map, "summary"), "Cambios pedidos"), [("Two refunds at the same time", Some(element.as_str()))]);
+}

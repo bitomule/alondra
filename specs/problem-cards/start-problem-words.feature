@@ -23,4 +23,4 @@ Feature: A card that a task cannot start says what happened and what each button
     Given the card of a task whose validator did not start
     When its buttons are read in English
     Then "Try again" says "Alondra starts the validator once more; if it does not start again, this card comes back"
-    And "Cancel the task" says "The task is cancelled and its work stays in its worktree until it closes"
+    And "Cancel the task" says "The task is cancelled and its work stays in its folder until it closes"

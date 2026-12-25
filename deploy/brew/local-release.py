@@ -28,6 +28,7 @@ rehearsal = importlib.util.module_from_spec(_REHEARSAL)
 _REHEARSAL.loader.exec_module(rehearsal)
 
 # implements: ci/changed-files
+# implements: apple-beta/with-each-release
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 IDENTITY = '137E48D7AF54AAA3DFC56B9820DACC897C20AF15'
@@ -36,8 +37,7 @@ LOW_FREE = 8 * 1024**3
 REHEARSAL = 'upgrade-rehearsal.json'
 MANIFEST = 'manifest.json'
 UNFINISHED_MANIFEST = MANIFEST + '.partial'
-SDK_HANDOVER, FRESH_SDK, PREVIOUS_DOCTOR = rehearsal.SDK_CASE, rehearsal.FRESH_SDK_CASE, rehearsal.READER_CASE
-HANDOVER_CRASHES = ('planned', 'bg_stopped', 'sdk_admitted')
+FRESH_SDK, PREVIOUS_DOCTOR = rehearsal.FRESH_SDK_CASE, rehearsal.READER_CASE
 SDK_REHEARSAL = {'--sandbox-tool': '//tools/sandbox:alondra-sandbox'}
 RELEASE_CONFIG = '--config=release'
 # How a release uses the remote cache: options before the command, configurations after the release
@@ -83,6 +83,12 @@ SIGNED_HOSTS = {'alondra-host': HOST_IDENTIFIER, 'alondra-codex-host': CODEX_HOS
                 'alondra-antigravity-host': ANTIGRAVITY_HOST_IDENTIFIER}
 # V8 compiles JavaScript at run time; the hardened runtime allows it only with this entitlement.
 HOST_ENTITLEMENTS = ROOT / 'agent-host/host-entitlements.plist'
+
+
+# The release is complete and only its TestFlight beta is missing.
+BETA_FAILED = 3
+APPLE_BETA = ROOT / 'deploy/apple/beta.py'
+NOTIFICATION = 'on run argv\ndisplay notification (item 1 of argv) with title (item 2 of argv)\nend run'
 
 
 def run(*args, capture=False, env=None, check=True, errors=False):
@@ -272,8 +278,6 @@ def verify_rehearsal(ver, output):
     missing = [case for case in planned if case not in cases]
     if missing:
         raise RuntimeError(f'The result of the upgrade rehearsal lacks {", ".join(missing)}; prepare the artifacts again')
-    if SDK_HANDOVER in planned and (cases[SDK_HANDOVER] or {}).get('crashed_after') != list(HANDOVER_CRASHES):
-        raise RuntimeError('The upgrade rehearsal did not move claude --bg nodes to the Agent SDK with a crash after each step; prepare them again')
     if not (cases[FRESH_SDK] or {}).get('session'):
         raise RuntimeError('The upgrade rehearsal did not run a task of a fresh install through its own Agent SDK host; prepare them again')
     reader = cases[PREVIOUS_DOCTOR] or {}
@@ -527,6 +531,27 @@ def publish(ver, source, output, retry=False):
     release.publish(ver, output)
 
 
+def apple_beta():
+    """deploy/apple/beta.py, loaded only by a release of this Mac: the one GitHub makes has no beta."""
+    spec = importlib.util.spec_from_file_location('apple_beta', APPLE_BETA)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def publish_beta(ver, beta, notes):
+    """The TestFlight beta of a release that is already complete, which no fault of the beta changes."""
+    try:
+        print(beta.publish(notes), flush=True)
+        return 0
+    except Exception as error:
+        reason = str(error)
+    with contextlib.suppress(OSError):
+        run('osascript', '-e', NOTIFICATION, reason, f'Alondra {ver}: no TestFlight beta', check=False)
+    print(f'Alondra {ver} is published, but its TestFlight beta is not: {reason}. Retry with: make beta', file=sys.stderr)
+    return BETA_FAILED
+
+
 def worktree_lock_state():
     """Whether this checkout is a linked worktree, and whether something locked it already."""
     listing = run('git', 'worktree', 'list', '--porcelain', capture=True)
@@ -560,8 +585,11 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--prepare', action='store_true', help='Build, verify and preserve artifacts without tagging or publishing')
     modes.add_argument('--retry-publish', action='store_true', help='Publish only the original prepared bytes; never rebuild or sign')
+    parser.add_argument('--beta-notes', type=pathlib.Path, help='What testers read if the apps changed and a TestFlight beta goes out, one [locale] section per language')
     args = parser.parse_args()
     ver = release.version(args.version)
+    beta = apple_beta()
+    beta_notes = beta.read_notes(args.beta_notes) if args.beta_notes else None
     output = pathlib.Path(os.environ.get('ALONDRA_RELEASE_DIR', str(pathlib.Path.home() / 'Library/Caches/Alondra/releases' / ver))).expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     with open(output.parent / (output.name + '.release.lock'), 'a') as lock:
@@ -581,13 +609,15 @@ def main():
                     print(f'Reusing the verified artifacts already prepared: {output}')
                 else:
                     prepare(ver, source, output)
-            if not args.prepare:
-                publish(ver, source, output, retry=args.retry_publish)
+            if args.prepare:
+                return 0
+            publish(ver, source, output, retry=args.retry_publish)
+            return publish_beta(ver, beta, beta_notes)
 
 
 if __name__ == '__main__':
     try:
-        main()
+        sys.exit(main())
     except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f'Local release stopped: {error}', file=sys.stderr)
         sys.exit(1)

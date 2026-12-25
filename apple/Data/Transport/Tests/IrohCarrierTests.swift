@@ -178,6 +178,9 @@ private final class FakeDialer: IrohDialer {
     private let delay = Mutex(Duration.zero)
     private let stuck = Mutex(0)
     private let failing = Mutex(0)
+    /// The attempts on the endpoint in use; closing it ends them.
+    private let underway = Mutex<(open: Set<UUID>, most: Int)>(([], 0))
+    private let dialedOn = Mutex<[Int]>([])
 
     init(mac: FakeIrohMac) { self.mac = mac }
 
@@ -189,20 +192,36 @@ private final class FakeDialer: IrohDialer {
     var dials: Int { links.withLock { $0.count } }
     var last: FakeLink? { links.withLock { $0.last } }
     var rebinds: Int { moves.withLock { $0 } }
+    /// The endpoint each attempt went out on, counting them from 0 as they were opened.
+    var endpointsDialed: [Int] { dialedOn.withLock { $0 } }
+    var attemptsUnderway: Int { underway.withLock { $0.open.count } }
+    var mostAttemptsAtOnce: Int { underway.withLock { $0.most } }
     func join(_ path: IrohPath) { network.withLock { $0 = path } }
     /// Connecting takes this long from now on, as it does on mobile data.
     func takes(_ duration: Duration) { delay.withLock { $0 = duration } }
 
     func dial(_ address: IrohMacAddress) async throws -> any IrohLink {
         if failing.withLock({ state in defer { state = max(0, state - 1) }; return state > 0 }) { throw IrohLinkError.notSent }
-        if stuck.withLock({ state in defer { state = max(0, state - 1) }; return state > 0 }) { try await Task.sleep(for: .seconds(3600)) }
-        try await Task.sleep(for: delay.withLock { $0 })
+        let endpoint = rebinds, id = UUID()
+        dialedOn.withLock { $0.append(endpoint) }
+        underway.withLock { $0.open.insert(id); $0.most = max($0.most, $0.open.count) }
+        defer { underway.withLock { _ = $0.open.remove(id) } }
+        let answers = !stuck.withLock { state in defer { state = max(0, state - 1) }; return state > 0 }
+        let ready = ContinuousClock.now + delay.withLock { $0 }
+        while !answers || ContinuousClock.now < ready {
+            guard rebinds == endpoint else { throw IrohLinkError.notSent }
+            // Uncancellable, as iroh's own dial is: only closing its endpoint ends it.
+            await Task { try? await Task.sleep(for: .milliseconds(5)) }.value
+        }
         let link = FakeLink(mac: mac, path: network.withLock { $0 })
         links.withLock { $0.append(link) }
         return link
     }
 
-    func networkMoved() async { moves.withLock { $0 += 1 } }
+    func renew() {
+        moves.withLock { $0 += 1 }
+        underway.withLock { $0.open.removeAll() }
+    }
 
     func shutdown() async {}
 }
@@ -231,7 +250,8 @@ private struct Fixture {
 
     init(address: Bool = true, journal: EnvelopeJournal? = nil, quickSlack: Duration = .seconds(8),
          lingerAfterUse: Duration = .seconds(60), retryDelays: [Duration] = [.milliseconds(10)],
-         dialTimeout: Duration = .seconds(10), attemptTimeouts: [Duration] = [.seconds(4), .seconds(6)]) async throws {
+         dialTimeout: Duration = .seconds(10), attemptTimeouts: [Duration] = [.seconds(4), .seconds(6)],
+         silenceLimit: Duration = .seconds(30)) async throws {
         self.journal = journal
         dialer = FakeDialer(mac: mac)
         let macEndpoint = await mac.endpoint.endpointIDHex
@@ -241,7 +261,7 @@ private struct Fixture {
             address: { address ? IrohMacAddress(endpointID: macEndpoint, relay: relay) : nil },
             prepare: { _ in prepared.increment() },
             connectWait: .seconds(5), dialTimeout: dialTimeout, attemptTimeouts: attemptTimeouts,
-            lingerAfterUse: lingerAfterUse, retryDelays: retryDelays)
+            lingerAfterUse: lingerAfterUse, retryDelays: retryDelays, silenceLimit: silenceLimit)
         session = DirectSession(macID: "mac-1", deviceID: "phone-1", signing: mac.device, agreement: mac.deviceAgreement,
             macSigning: mac.macSigning.publicKey, macAgreement: mac.macAgreement.publicKey, carrier: carrier,
             journal: journal, now: { UInt64(Date().timeIntervalSince1970 * 1000) }, requestClock: .running,
@@ -541,6 +561,77 @@ struct IrohCarrierTests {
         await f.carrier.start()
         try await waitUntil { await f.carrier.isConnected }
         #expect(f.dialer.rebinds == 1)
+    }
+
+    // spec: phone-connection/connect/network-change-replaces-the-attempt [unit]
+    @Test(arguments: [false, true])
+    func aNetworkChangeReplacesTheAttemptInProgress(startedByANotification: Bool) async throws {
+        let f = try await Fixture()
+        f.dialer.takes(.milliseconds(200))
+        let session = f.session, read = try f.read()
+        let notification = startedByANotification ? Task { try await session.perform(read) } : nil
+        if notification == nil { await f.carrier.start() }
+        try await waitUntil { f.dialer.attemptsUnderway == 1 }
+        await f.carrier.start()
+        await f.carrier.networkMoved()
+        try await waitUntil { await f.carrier.isConnected }
+        if let notification { #expect(try await notification.value == answered) }
+        #expect(try await session.perform(read) == answered)
+        #expect(f.dialer.mostAttemptsAtOnce == 1)
+        #expect(await f.mac.hellos.count == 1)
+    }
+
+    @Test func anAttemptGivenUpOnEndsBeforeTheNextOneStarts() async throws {
+        let f = try await Fixture(dialTimeout: .seconds(60), attemptTimeouts: [.milliseconds(20), .milliseconds(20)])
+        f.dialer.stickFor(2)
+        await f.carrier.start()
+        try await waitUntil { await f.carrier.isConnected }
+        #expect(f.dialer.endpointsDialed == [0, 1, 2])
+        #expect(f.dialer.mostAttemptsAtOnce == 1)
+    }
+
+    // spec: phone-connection/connect/return-starts-fresh [unit]
+    @Test func comingBackDialsOnAnEndpointOpenedAfterwards() async throws {
+        let f = try await Fixture()
+        await f.carrier.start()
+        _ = try await f.session.perform(f.read())
+        await f.carrier.stop()
+        let slept = f.dialer.rebinds
+        await f.carrier.start()
+        _ = try await f.session.perform(f.read())
+        #expect(f.dialer.endpointsDialed == [slept, slept + 1])
+    }
+
+    // spec: phone-connection/saved-data/background-is-not-connected [unit]
+    @Test func lettingTheConnectionGoInTheBackgroundIsSaidAndIsNotALoss() async throws {
+        let f = try await Fixture()
+        await f.carrier.start()
+        _ = try await f.session.perform(f.read())
+        await f.carrier.stop()
+        #expect(f.events.all.contains(.released))
+        #expect(!f.events.all.contains(.lost))
+    }
+
+    /// A request still waiting keeps the connection as the app leaves. If the app then sleeps past
+    /// what the Mac waits, the Mac closed it long ago and nothing here knows yet.
+    // spec: phone-connection/saved-data/background-is-not-connected [unit]
+    @Test func aConnectionTheMacGaveUpWhileTheAppSleptIsNotUsedOnReturn() async throws {
+        let f = try await Fixture(silenceLimit: .milliseconds(20))
+        await f.carrier.start()
+        _ = try await f.session.perform(f.read())
+        let slept = try #require(f.dialer.last)
+        await f.mac.then(.stall)
+        let session = f.session, read = try f.read()
+        let waiting = Task { try await session.perform(read) }
+        try await waitUntil { await f.mac.requests == 2 }
+        await f.carrier.stop()
+        #expect(!slept.isClosed)
+        try await Task.sleep(for: .milliseconds(40))
+        await f.carrier.start()
+        #expect(try await waiting.value == answered)
+        #expect(slept.isClosed)
+        #expect(f.events.all.contains(.released))
+        #expect(f.dialer.endpointsDialed == [0, 1])
     }
 
     @Test func aMoveInTheBackgroundOpensNothing() async throws {

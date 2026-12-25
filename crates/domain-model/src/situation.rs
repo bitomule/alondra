@@ -37,6 +37,8 @@ pub enum WaitsFor {
     Disk,
     Usage,
     ProviderApi,
+    /// GitHub answering again after its rate limit held back the task's delivery.
+    Github,
     Tasks,
     PlanReview,
     /// Its hosts failed in a row: the orchestrator finds out why it cannot start.
@@ -178,6 +180,9 @@ impl DomainState {
         }
         let user_paused = lifecycle.cards().iter()
             .any(|(card, reason)| *reason == WaitReason::Pause && lifecycle.card_owner(card) == Some(Owner::User) && self.node_pause_card(card));
+        if lifecycle.awaits() == Some(&Await::Instruction) && !lifecycle.held_by_pause() && self.retries_native_turn(&task.id) {
+            return Situation::Waiting(WaitsFor::ProviderApi).into();
+        }
         if user_paused || lifecycle.awaits() == Some(&Await::Instruction) {
             return Situation::Paused.into();
         }
@@ -236,6 +241,7 @@ impl DomainState {
             Owed::Room(Capacity::Disk) => WaitsFor::Disk,
             Owed::Room(Capacity::Usage) => WaitsFor::Usage,
             Owed::Room(Capacity::ClaudeApi) => WaitsFor::ProviderApi,
+            Owed::Room(Capacity::Github) => WaitsFor::Github,
             Owed::Tasks => WaitsFor::Tasks,
             Owed::Answer if !lifecycle.plan_reviews().is_empty() => WaitsFor::PlanReview,
             Owed::Commands => return Situation::Working(Doing::Commands).into(),
@@ -281,6 +287,7 @@ impl Situation {
             LiveState::WaitingCapacity(Capacity::Disk) => Self::Waiting(WaitsFor::Disk),
             LiveState::WaitingCapacity(Capacity::Usage) => Self::Waiting(WaitsFor::Usage),
             LiveState::WaitingCapacity(Capacity::ClaudeApi) => Self::Waiting(WaitsFor::ProviderApi),
+            LiveState::WaitingCapacity(Capacity::Github) => Self::Waiting(WaitsFor::Github),
             LiveState::WaitingTask(_) => Self::Waiting(WaitsFor::Tasks),
             LiveState::RunningCommands => Self::Working(Doing::Commands),
             LiveState::Paused => Self::Paused,

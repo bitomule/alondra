@@ -21,7 +21,7 @@ mod recheck;
 use recheck::{Recheck, chosen};
 pub mod contradiction;
 pub use contradiction::{ContradictionRecord, HostReport, NativeRecord, OwnerEndCause, RecoveryRecord, UnappliedEvidence};
-pub use stall::{STALL_ATTEMPTS, STALL_CLOSE, STALL_INSTRUCT, STALL_TEXT_MAX, STALLED_PREFIX, UNSETTLED_RESPONDER, StallOutcome, UNSETTLED_AFTER_MERGE, UNSETTLED_DELIVERY, UNSETTLED_INSTRUCT, NOT_VALIDATED_RESULT, REVIEWED_AS_IS, STOPPED_CANCEL, STOPPED_GO_ON, STOPPED_REVIEW_AS_IS, is_stall_case, is_stopped_card, stalled_card_id};
+pub use stall::{STALL_ATTEMPTS, STALL_CLOSE, STALL_INSTRUCT, STALL_TEXT_MAX, STALLED_PREFIX, UNSETTLED_RESPONDER, StallOutcome, UNSETTLED_AFTER_MERGE, UNSETTLED_DELIVERY, UNSETTLED_INSTRUCT, NOT_VALIDATED_RESULT, REVIEWED_AS_IS, STOPPED_CANCEL, STOPPED_GO_ON, STOPPED_REVIEW_AS_IS, is_stall_case, is_stopped_card, stopped_card, stopped_card_parts, stalled_card_id};
 pub(in crate) use stall::{stall_case, stalled_before, stalled_in_place_of};
 pub mod turn_result;
 pub use turn_result::TurnResult;
@@ -390,8 +390,9 @@ if what landed is not what you needed, wait again with post_merge_work and waits
 pub fn plan_while_waiting_notice(titles: &[String]) -> String {
     let names: Vec<String> = titles.iter().map(|title| format!("“{title}”")).collect();
     format!("Your task waits for {} to be done, so this plan is not reviewed: do not go on with it. If that wait is no \
-longer needed, ask the orchestrator to remove it, naming the fact that proves it (for example the pull request that is \
-already on the default branch). Once your task is running again, present the plan.", names.join(", "))
+longer needed, ask the orchestrator (ask with recipient kind orchestrator) to take it out of your task's dependencies \
+with set_dependencies, naming the fact that proves it (for example the pull request that is already on the default branch). \
+Once your task is running again, present the plan.", names.join(", "))
 }
 pub fn node_closing_notice() -> String {
     "Your task is closing: your cleanup is confirmed and this session ends now, so nothing is asked of the user. \
@@ -1274,7 +1275,6 @@ impl DomainState {
             let edges = || task
                 .dependencies
                 .iter()
-                .chain(task.waiting_for_tasks.iter().filter(|id| !task.ended_task_waits.contains_key(*id)))
                 .chain(&task.delivered_dependencies)
                 .chain(task.stack.iter().map(|s| &s.upstream_task));
             if edges().next().is_none() || done.contains(t) {
@@ -1305,11 +1305,11 @@ impl DomainState {
                 if blocked == &blocker.id {
                     return fail("dependency_cycle", "A task cannot block itself");
                 }
-                if blocker.dependencies.contains(blocked) || (!blocker.ended_task_waits.contains_key(blocked) && blocker.waiting_for_tasks.contains(blocked)) {
+                if blocker.dependencies.contains(blocked) {
                     return fail("dependency_cycle", "A task cannot block one it waits for to be done");
                 }
                 let blocked_task = self.task(blocked)?;
-                if blocked_task.dependencies.contains(&blocker.id) || (!blocked_task.ended_task_waits.contains_key(&blocker.id) && blocked_task.waiting_for_tasks.contains(&blocker.id)) || blocked_task.delivered_dependencies.contains(&blocker.id) {
+                if blocked_task.dependencies.contains(&blocker.id) || blocked_task.delivered_dependencies.contains(&blocker.id) {
                     return fail("dependency_cycle", "A task cannot block one that depends on it: a reviewer depends on the task it reviews, never the other way round");
                 }
             }
@@ -1370,11 +1370,6 @@ impl DomainState {
         self.open_prs(t).find(|pr| !targets.iter().any(|target| matches!(target, DeliveryTarget::PullRequest { pr_id, .. } if *pr_id == pr.id)))
     }
     pub fn waits_are_over(&self, t: &Task) -> Result<()> {
-        for waited in t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id)) {
-            if !Self::task_wait_finished(self.task(waited)?) {
-                return fail("dependency_not_done", "A task the node waits for has not ended");
-            }
-        }
         for dep in &t.dependencies {
             if !self.landed(self.task(dep)?) {
                 return fail("dependency_not_done", "Objective dependency is not done");
@@ -1411,8 +1406,7 @@ impl DomainState {
         let undelivered = t.delivered_dependencies.iter()
             .filter(|dep| self.tasks.get(*dep).is_none_or(|d| d.final_presentation.is_none() || d.state == TaskState::Cancelled));
         let upstream = t.stack.iter().map(|s| &s.upstream_task).filter(|_| self.stack_ready(t).is_err());
-        undone.chain(t.waiting_for_tasks.iter().filter(|dep| !t.ended_task_waits.contains_key(*dep) && self.tasks.get(*dep).is_none_or(|d| !Self::task_wait_finished(d))))
-            .chain(undelivered).chain(upstream).collect()
+        undone.chain(undelivered).chain(upstream).collect()
     }
     /// What a node is told when it presents a plan while its Task waits for others: the plan is
     /// not reviewed while the recorded wait remains open.
@@ -1490,7 +1484,7 @@ impl DomainState {
             t.pending_selection = None;
         }
         let closing_cards: Vec<InteractionId> = self.interactions.values().filter(|i| {
-            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable | SystemCard::NewSessionCancelled | SystemCard::LaunchRefusedAnew { .. } | SystemCard::HandoffDoubt))
+            matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable | SystemCard::NewSessionCancelled | SystemCard::LaunchRefusedAnew { .. } | SystemCard::ToolsBlocked | SystemCard::HandoffDoubt))
                 && i.scope == (Scope::Task { task_id: task_id.clone() })
                 && !i.withdrawn && matches!(&i.payload, InteractionPayload::Question { answer: None, .. })
         }).map(|i| i.id.clone()).collect();
@@ -1775,7 +1769,7 @@ impl DomainState {
         let task = |id: &TaskId| Some(self.tasks.get(id).map_or(0, |t| t.revision));
         let interaction =
             |id: &InteractionId| Some(self.interactions.get(id).map_or(0, |i| i.revision));
-        match c {
+        match c.taken() {
             Command::RequestTaskSelection { .. } | Command::MoveTask { .. } => Some(0),
             Command::AssignTask { task_id, .. }
             | Command::RetitleTask { task_id, .. }
@@ -1811,6 +1805,7 @@ impl DomainState {
             | Command::AdmitExecution { task_id, .. }
             | Command::RecordRuntimeFacts { task_id, .. }
             | Command::RecordTurnBoundary { task_id, .. }
+            | Command::RecordNativeCut { task_id, .. }
             | Command::RecordClaudeHold { task_id, .. }
             | Command::RecordHostEnded { task_id, .. }
             | Command::DeferTaskMove { task_id, .. }
@@ -1821,6 +1816,10 @@ impl DomainState {
             | Command::RecordRunModel { task_id, .. }
             | Command::ProposeSpecs { task_id, .. }
             | Command::ReviseSpecs { task_id, .. }
+            | Command::AskRequestedChange { task_id, .. }
+            | Command::EditRequestedChange { task_id, .. }
+            | Command::RemoveRequestedChange { task_id, .. }
+            | Command::SendRequestedChanges { task_id, .. }
             | Command::RecordSpecSettings { task_id, .. }
             | Command::RecordSpecsWritten { task_id, .. }
             | Command::RecordSpecsUnwritten { task_id, .. }
@@ -1839,6 +1838,8 @@ impl DomainState {
             | Command::RecordCommandsStopped { task_id, .. }
             | Command::RecordCommandStarted { task_id, .. }
             | Command::RecordCommandEnded { task_id, .. }
+            | Command::RecordGithubWait { task_id, .. }
+            | Command::EndGithubWait { task_id }
             | Command::RecordHostRetaken { task_id, .. }
             | Command::RecordUnappliedEvidence { task_id, .. }
             | Command::RecordHostState { task_id, .. }
@@ -1861,6 +1862,7 @@ impl DomainState {
             | Command::StartMcpSignIn { task_id, .. }
             | Command::ClearMcpSignIn { task_id, .. }
             | Command::RecordMcpServers { task_id, .. }
+            | Command::RecordToolsStarted { task_id, .. }
             | Command::RecordMcpSignIn { task_id, .. }
             | Command::CompleteMcpSignIn { task_id, .. }
             | Command::WaitForMcp { task_id, .. }

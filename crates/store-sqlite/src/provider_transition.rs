@@ -94,7 +94,15 @@ fn handoff(c:&Connection,task:&TaskId)->Result<Option<Transition>> {
     Ok(match open(c,task)? { Some(change)=>Some(change), None=>deferred(c,task)? })
 }
 
+/// Whether a host of the execution `generation` of `task` was given any of `inputs`, or may have been.
+fn any_offered(c:&Connection,task:&TaskId,generation:u64,inputs:&[String])->Result<bool>{
+    for input in inputs {
+        if c.query_row("SELECT EXISTS(SELECT 1 FROM lifecycle_dispatches WHERE task_id=?1 AND generation=?2 AND input_id=?3 AND status IN('claimed','handed','uncertain'))",params![task.0,i64::try_from(generation)?,input],|r|r.get(0))?{return Ok(true)}
+    }
+    Ok(false)
+}
 impl DomainStore {
+    pub fn any_input_offered(&self,task:&TaskId,generation:u64,inputs:&[String])->Result<bool>{any_offered(&self.conn,task,generation,inputs)}
     pub fn provider_transition_finished(&self,id:&str)->Result<bool>{Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM provider_transition_steps WHERE transition_id=?1 AND phase IN('done','aborted'))",[id],|row|row.get(0))?)}
     pub fn provider_transition(&self,task:&TaskId)->Result<Option<Transition>> {open(&self.conn,task)}
     /// The task's latest selection change, whatever became of it.
@@ -156,6 +164,7 @@ impl OwnerTransaction<'_> {
         let change=self.sql(|c|handoff(c,task))?.context("transfer context missing")?;
         let prepared:alondra_store::PreparedHandoff=serde_json::from_value(prepared_facts(change.clone())).map_err(|error|StoreError::Storage(error.into()))?;
         let window=self.state().model_catalogs.iter().find(|catalog|catalog.account==change.plan.target_account).and_then(|catalog|catalog.models.iter().find(|model|model.model==change.plan.target_model.model.model)).and_then(|model|model.context_window);
+        let window=window.or(prepared.destination_window);
         let available=alondra_store::handoff_capacity(alondra_store::HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).unwrap_or(0);
         let needed=prepared.estimated_context_tokens.saturating_add(alondra_store::estimated_tokens(&text));
         if needed>available{return Err(DomainError::new("handoff_budget",format!("The task's context and the message that continues it do not fit the destination model: they need about {needed} tokens and {available} are available")).into())}
@@ -165,13 +174,7 @@ impl OwnerTransaction<'_> {
         let lifecycle=self.lifecycle(task)?;
         let generation=lifecycle.execution().context("source execution missing")?.generation();
         let inputs:Vec<_>=lifecycle.pending_inputs().iter().map(|input|input.as_str().to_owned()).collect();
-        self.sql(|c|{
-            for input in inputs {
-                let sent:bool=c.query_row("SELECT EXISTS(SELECT 1 FROM lifecycle_dispatches WHERE task_id=?1 AND generation=?2 AND input_id=?3 AND status IN('claimed','handed','uncertain'))",params![task.0,i64::try_from(generation)?,input],|r|r.get(0))?;
-                if sent{return Ok(false)}
-            }
-            Ok(true)
-        })
+        self.sql(|c|Ok(!any_offered(c,task,generation,&inputs)?))
     }
     pub fn request_provider_transition(&mut self,plan:&Plan)->std::result::Result<(),StoreError>{ self.sql(|c|insert(c,plan)) }
     pub fn provider_transition_phase(&mut self,id:&str,expected:Phase,next:Phase,facts:serde_json::Value)->std::result::Result<(),StoreError>{self.sql(|c|append(c,id,expected,next,&facts))}
@@ -258,7 +261,7 @@ impl OwnerTransaction<'_> {
         if change.phase!=Phase::TargetReady{return Ok(())}
         let input=change.facts["input"].as_str().context("target input identity missing")?.to_owned();
         if !self.state().took_up(stamp.task(),&input){return Ok(())}
-        let mut selection=change.plan.intent.clone();selection.effective=Some(change.plan.target_model.clone());
+        let selection=self.state().tasks[stamp.task()].selection.clone().context("the selection the target was admitted with is missing")?;
         let envelope=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:self.state().data_epoch.clone(),command_id:format!("{}-consumed",change.plan.id).as_str().into(),expected_revision:0,command:Command::RecordTaskSelection{task_id:stamp.task().clone(),selection,pending:None}};
         self.stage_command(&Actor::System,&envelope,Attached::None)?;
         let proof=serde_json::json!({"target":change.facts,"consumed_input":input,"cursor":cursor,"generation":stamp.generation()});

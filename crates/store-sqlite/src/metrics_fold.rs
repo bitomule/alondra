@@ -4,7 +4,7 @@
 pub use alondra_engine_ports::journal::metrics::{RecordedStart, SessionStarted, Spent};
 use super::DomainStore;
 use alondra_core::Millis;
-use alondra_domain_model::{ExecutionRole, Feedback, TaskStages, TaskValidation};
+use alondra_domain_model::{Actor, Author, Command, DomainState, ExecutionRole, Feedback, Recipient, RuntimeObservation, Scope, TaskStages, TaskValidation};
 use alondra_core::metrics::fold::{Decision, DecisionKind, TaskFacts, fold_task};
 use alondra_core::metrics::steps::StepCounts;
 use alondra_core::metrics::{Role, Usage};
@@ -59,6 +59,17 @@ impl DomainStore {
                 count(started.tokens), count(started.written_1h), count(started.written_5m), count(started.read)],
         )?;
         self.note_side_write();
+        Ok(())
+    }
+
+    /// The first request the node of `task` made since the turn that took up its answers started.
+    pub fn record_answer_request(&mut self, task: &str, written: u64, read: u64) -> Result<()> {
+        let count = |tokens: u64| i64::try_from(tokens).unwrap_or(i64::MAX);
+        let seen = self.conn.prepare_cached("UPDATE task_answers SET written=?2,read=?3 WHERE task_id=?1 AND started_at IS NOT NULL AND written IS NULL")?
+            .execute(params![task, count(written), count(read)])?;
+        if seen > 0 {
+            self.note_side_write();
+        }
         Ok(())
     }
 
@@ -213,6 +224,31 @@ fn record_usage(tx: &Transaction<'_>, spent: &Spent<'_>, usage: &Usage) -> rusql
     Ok(())
 }
 
+/// Keeps when the user answered each question, permission or plan of a task, and when the task's
+/// next turn started: the one its node takes up the answer in.
+pub(super) fn note_answers(c: &Connection, actor: &Actor, command: &Command, next: &DomainState, at: Millis) -> rusqlite::Result<()> {
+    let goes_on = match command {
+        Command::AnswerQuestion { interaction_id, .. } if matches!(actor, Actor::User { .. }) => {
+            let Some(card) = next.interactions.get(interaction_id) else { return Ok(()) };
+            let (Recipient::User, Author::Agent { .. }, Scope::Task { task_id }) = (&card.recipient, &card.author, &card.scope) else { return Ok(()) };
+            c.execute("INSERT OR IGNORE INTO task_answers(card_id,task_id,answered_at) VALUES(?1,?2,?3)", params![interaction_id.0, task_id.0, at])?;
+            // The questions asked together are waited for together, from the last one answered.
+            if next.group_complete(card) {
+                for member in next.group_members(card) {
+                    c.execute("UPDATE task_answers SET answered_at=?2 WHERE card_id=?1 AND started_at IS NULL", params![member.id.0, at])?;
+                }
+            }
+            return Ok(());
+        }
+        Command::RecordRuntimeFacts { task_id, facts, .. } if facts.iter().any(|fact| matches!(fact,
+            RuntimeObservation::TurnStarted { .. } | RuntimeObservation::TurnResumed { .. } | RuntimeObservation::TurnUnprompted { .. })) => task_id,
+        Command::RecordDecisionSettled { task_id, .. } => task_id,
+        _ => return Ok(()),
+    };
+    c.prepare_cached("UPDATE task_answers SET started_at=?2 WHERE task_id=?1 AND started_at IS NULL")?.execute(params![goes_on.0, at])?;
+    Ok(())
+}
+
 fn decision_kind(kind: &str) -> DecisionKind {
     match kind {
         "launch" => DecisionKind::Launch,
@@ -291,7 +327,7 @@ fn repository_of(c: &Connection, task: &str) -> rusqlite::Result<Option<String>>
     ).optional()
 }
 
-fn project(c: &Connection, task: &str) -> rusqlite::Result<Option<String>> {
+pub(super) fn project(c: &Connection, task: &str) -> rusqlite::Result<Option<String>> {
     let repository = repository_of(c, task)?;
     c.query_row(
         "SELECT COALESCE(lower(trim(l.project)),lower(replace(?2,rtrim(?2,replace(?2,'/','')),''))) FROM tasks t LEFT JOIN request_launch l ON l.request_id=t.request_id WHERE t.id=?1",
@@ -428,7 +464,11 @@ pub(super) fn samples_of_folded_tasks(tx: &Transaction<'_>, now: i64, limit: i64
         &format!("DELETE FROM session_starts WHERE rowid IN(SELECT rowid FROM session_starts WHERE task_id IN({folded}) ORDER BY task_id LIMIT ?2)"),
         params![now - SAMPLES_MS, limit - usage - steps],
     )? as i64;
-    Ok((usage + steps + starts) as usize)
+    let answers = tx.execute(
+        "DELETE FROM task_answers WHERE rowid IN(SELECT rowid FROM task_answers WHERE answered_at<?1 LIMIT ?2)",
+        params![now - TASKS_MS, limit - usage - steps - starts],
+    )? as i64;
+    Ok((usage + steps + starts + answers) as usize)
 }
 
 /// The sessions without a task that spent nothing for a week: their days already hold what they

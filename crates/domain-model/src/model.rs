@@ -166,15 +166,15 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub opened_prs: BTreeSet<OpenedPr>,
     pub dependencies: BTreeSet<TaskId>,
-    /// Tasks the node declared it waits for, until they finish or are cancelled.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub waiting_for_tasks: BTreeSet<TaskId>,
     /// Satisfied targets stay closed even if a named task is reopened.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ended_task_waits: BTreeMap<TaskId, Landed>,
     /// The commands its node handed Alondra with `run_command`, until the node was told how they ended.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub command_runs: Vec<crate::command_runs::CommandRun>,
+    /// Its node's final delivery GitHub's rate limit held back, until GitHub answers again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_wait: Option<crate::github_wait::GithubWait>,
     /// Tasks this one starts after, as soon as they make their final delivery.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub delivered_dependencies: BTreeSet<TaskId>,
@@ -259,6 +259,12 @@ pub struct Task {
     /// Its hosts that failed since one of them last gave the result of a turn.
     #[serde(default, skip_serializing_if = "crate::HostFailures::is_empty")]
     pub host_failures: crate::HostFailures,
+    /// Whether its node's agent started Alondra's tools, where Alondra checks it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_tools: Option<crate::NodeTools>,
+    /// What Alondra did about the turns Codex cut for the task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_retries: Option<super::NativeRetries>,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

@@ -8,7 +8,7 @@
 pub use alondra_engine_ports::journal::account_move::{AccountMove, Plan, Step};
 use super::*;
 
-/// Created on every open like the SDK handover's journal: a database from before it gains it.
+/// Created on every open: a database from before it gains it.
 pub(super) const ACCOUNT_MOVE_STEPS: &str = concat!(
     "CREATE TABLE IF NOT EXISTS account_move_steps(",
     "task_id TEXT NOT NULL REFERENCES tasks(id), ",

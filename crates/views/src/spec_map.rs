@@ -11,6 +11,7 @@ use super::{
     specs::Changes,
     text::{t, tf},
     Action, ActionOption, Confirm, DecisionSheet, Icon, Lang, Link, MapBlock, MapFact, MapKind, MapLane, MapLine, MapMark, MapNode, MapStep, Presentation, RenderContext,
+    spec_requests::Requests,
     SheetChange, SheetMark, SheetPart, SheetPartKind, SheetReference, SheetScenario, SpecMap, SpecSheet, Style, Tone,
 };
 use alondra_domain_model::specs::{self, KeptComponent, SpecContent, SpecFileKind};
@@ -31,6 +32,8 @@ pub(super) struct Origin<'a> {
     pub delivered: Option<(&'a DeliveredValidation, &'a Task)>,
     /// What lets the user edit the specs from the map.
     pub edit: Option<Edit<'a>>,
+    /// The changes the user asks of the agent on the map, while its card waits.
+    pub requests: Option<Requests<'a>>,
 }
 
 pub(super) struct Edit<'a> {
@@ -188,6 +191,18 @@ fn flowchart(edges: &[(String, String)], boxes: &BTreeSet<String>) -> String {
     lines.join("\n")
 }
 
+pub(super) fn level_options(current: Option<SpecLevel>, lang: Lang) -> Vec<ActionOption> {
+    SpecLevel::ALL.into_iter().map(|level| ActionOption {
+        id: level.as_str().into(),
+        label: level_name(level, lang).into(),
+        description: Some(if Some(level) == current { format!("{} · {}", t!(lang, "Current", "Actual"), level_detail(level, lang)) } else { level_detail(level, lang).into() }),
+        style: Style::Plain,
+        input: super::Input::None,
+        key: None,
+        link: None,
+    }).collect()
+}
+
 fn level_name(level: SpecLevel, lang: Lang) -> &'static str {
     match level {
         SpecLevel::None => t!(lang, "None", "Ninguno"),
@@ -304,7 +319,12 @@ impl Builder<'_, '_> {
                 self.reference_node(section, &touched);
             }
         }
-        SpecMap { stage, summary, nodes: std::mem::take(&mut self.nodes), selected: "summary".into() }
+        let mut summary = summary;
+        let mut actions = vec![];
+        if let Some(requests) = self.origin.requests.take() {
+            requests.decorate(&mut summary, &mut self.nodes, &mut actions, lang);
+        }
+        SpecMap { stage, summary, nodes: std::mem::take(&mut self.nodes), selected: "summary".into(), actions }
     }
 
     fn summary_line(&self, touched: &[Touched], decisions: &[(String, DecisionSheet)], components: &BTreeSet<String>) -> String {
@@ -563,6 +583,7 @@ impl Builder<'_, '_> {
             kind: lane.kind,
             label: lane.label.clone(),
             steps: lane.steps.iter().map(|step| MapStep { text: step.text.clone(), mark: step.mark.as_ref().map(symbol_mark), table: step.table.clone() }).collect(),
+            before: None,
         }).collect() });
         if let Some(examples) = &scenario.examples {
             let mut rows = examples.rows.iter().map(|row| format!("| {} |", row.join(" | ")));
@@ -651,15 +672,7 @@ impl Builder<'_, '_> {
         let lang = self.lang;
         let Some(mut action) = self.action(edit, "level", t!(lang, "Change the level", "Cambiar el nivel"), "N", Style::Secondary) else { return vec![] };
         action.presentation = Presentation::Menu;
-        action.options = SpecLevel::ALL.into_iter().map(|level| ActionOption {
-            id: level.as_str().into(),
-            label: level_name(level, lang).into(),
-            description: Some(if Some(level) == self.origin.level { format!("{} · {}", t!(lang, "Current", "Actual"), level_detail(level, lang)) } else { level_detail(level, lang).into() }),
-            style: Style::Plain,
-            input: super::Input::None,
-            key: None,
-            link: None,
-        }).collect();
+        action.options = level_options(self.origin.level, lang);
         vec![action]
     }
 
@@ -668,7 +681,7 @@ impl Builder<'_, '_> {
         let lang = self.lang;
         let mut action = self.action(edit, extra, t!(lang, "Take out of the plan", "Quitar del plan"), "x", Style::Destructive)?;
         action.confirm = Some(Confirm {
-            title: tf!(lang, "Take “{title}” out of the plan?", "¿Quitar «{title}» del plan?"),
+            title: tf!(lang, "Take “{title}” out of the plan?", "¿Quitar “{title}” del plan?"),
             message: t!(lang, "It leaves the specs you approve with this plan. You can add it again while the plan waits.",
                 "Deja de estar en las specs que apruebas con este plan. Puedes volver a añadirlo mientras el plan espera.").into(),
             button: t!(lang, "Take out", "Quitar").into(),

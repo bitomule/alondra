@@ -82,13 +82,12 @@ pub use alondra_daemon_engine::{
     obligation_watch,
     options,
     runtime_api,
-    sdk_handover,
     task_context,
     usage_pause,
     usage_probe,
 };
 #[cfg(test)]
-pub use alondra_engine_sdk::{account_move, auto_launch, bg_handover, domain_schedule_api, domain_schedule_runner, idle_release, provider_transition, sdk_owner, task_closer};
+pub use alondra_engine_sdk::{account_move, auto_launch, domain_schedule_api, domain_schedule_runner, idle_release, provider_transition, sdk_owner, task_closer};
 #[cfg(test)]
 pub use alondra_engine_github::{domain_github, domain_merges, pr_identity, pr_images};
 #[cfg(test)]
@@ -127,6 +126,7 @@ pub mod push_retract;
 pub mod service;
 pub use service::scenario_phone;
 pub mod settings;
+mod node_tools;
 mod subagent_worktrees;
 pub(crate) mod spec_checks;
 pub(crate) mod spec_views;

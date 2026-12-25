@@ -6,6 +6,8 @@
 //! records stand for, and `journal_writes`/`records_from_events` are the two ways across.
 use super::*;
 use super::checks::{stalled_before, stalled_in_place_of};
+mod native_cut;
+pub use native_cut::*;
 use alondra_domain::{
     ActivityView, Await, CLAUDE_BG_HOST, EMPTY_TURN_WAKES, CallbackId, Capacity, LiveState, Owner, Several, Worker, ContinuationId, Control, ConversationId, Decision, DrainObligation, Event,
     FinishIntent, HostId, InputId, InstanceId, OperationId, PermissionMode, PlanReviewOutcome as ReviewSettlement,
@@ -239,6 +241,7 @@ pub enum TurnAwait {
     Machine,
     Tasks { tasks: Vec<TaskId> },
     Commands,
+    Github,
 }
 impl TurnAwait {
     pub fn of(awaits: &Await) -> Self {
@@ -249,6 +252,7 @@ impl TurnAwait {
             Await::Machine => Self::Machine,
             Await::Tasks(tasks) => Self::Tasks { tasks: tasks.iter().cloned().collect() },
             Await::Commands => Self::Commands,
+            Await::Github => Self::Github,
         }
     }
     fn awaits(&self, task: &TaskId) -> Result<Await> {
@@ -259,6 +263,7 @@ impl TurnAwait {
             Self::Machine => Await::Machine,
             Self::Tasks { tasks } => Await::Tasks(Several::new(tasks.iter().cloned()).ok_or_else(|| corrupt(task, "a turn that awaits no task"))?),
             Self::Commands => Await::Commands,
+            Self::Github => Await::Github,
         })
     }
 }
@@ -273,6 +278,7 @@ pub enum PauseOwner {
     Disk,
     Usage,
     ClaudeApi,
+    Github,
     Orchestrator,
 }
 impl From<Owner> for PauseOwner {
@@ -284,6 +290,7 @@ impl From<Owner> for PauseOwner {
             Owner::Capacity(Capacity::Disk) => Self::Disk,
             Owner::Capacity(Capacity::Usage) => Self::Usage,
             Owner::Capacity(Capacity::ClaudeApi) => Self::ClaudeApi,
+            Owner::Capacity(Capacity::Github) => Self::Github,
             Owner::Orchestrator => Self::Orchestrator,
         }
     }
@@ -297,6 +304,7 @@ impl From<PauseOwner> for Owner {
             PauseOwner::Disk => Self::Capacity(Capacity::Disk),
             PauseOwner::Usage => Self::Capacity(Capacity::Usage),
             PauseOwner::ClaudeApi => Self::Capacity(Capacity::ClaudeApi),
+            PauseOwner::Github => Self::Capacity(Capacity::Github),
             PauseOwner::Orchestrator => Self::Orchestrator,
         }
     }
@@ -388,7 +396,8 @@ pub enum LifecycleRecord {
     },
     Presented { delivery: InteractionId },
     /// The standing delivery left: the task goes on with `input`. An SDK execution is told `text`,
-    /// what happened and that it delivers again; a `claude --bg` node is told through its mod.
+    /// what happened and that it delivers again; a `claude --bg` node hears it only through the SDK
+    /// node its move leads to.
     HandedBack {
         delivery: InteractionId,
         input: String,
@@ -1732,7 +1741,11 @@ impl DomainState {
         }
         self.host_gave_a_result(task);
         let end = self.observed_turn_end(task, turn, failure, failed);
-        let unexplained = end.is_none() && failure.is_none();
+        let blocked = end.is_none() && failure.is_none() && self.hold_on_blocked_tools(task, generation, effects, lifecycles)?;
+        let unexplained = end.is_none() && failure.is_none() && !blocked;
+        if failure.is_none() && failed.is_none() {
+            self.native_turn_went_through(task);
+        }
         self.finish_observed_turn(task, generation, turn, end, unexplained, None, true, effects, lifecycles)
     }
 
@@ -1788,7 +1801,8 @@ impl DomainState {
         }
         self.host_gave_a_result(task);
         let end = self.observed_turn_end(task, turn, failure, failed).or_else(|| failure.map(TurnEnd::Refused));
-        let unexplained = end.is_none() && failure.is_none();
+        let blocked = end.is_none() && self.hold_on_blocked_tools(task, generation, effects, lifecycles)?;
+        let unexplained = end.is_none() && !blocked;
         self.finish_observed_turn(task, generation, turn, end, unexplained, None, true, effects, lifecycles)
     }
 
@@ -1915,7 +1929,8 @@ impl DomainState {
 
     /// What the node of `task` waits for as its turn ends, as Alondra recorded it: its question or
     /// request to the user still open, a pause that holds it (`wait_for_machine`), its question or
-    /// message to the orchestrator still open, or the tasks its task depends on that are not done.
+    /// message to the orchestrator still open, the tasks its task depends on that are not done, the
+    /// commands it handed Alondra, or GitHub answering again after its limit held back its delivery.
     /// A suggestion is no wait: the node goes on without its answer. The input that ends the wait
     /// reaches the node and moves the task on.
     pub(crate) fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
@@ -1933,7 +1948,11 @@ impl DomainState {
         if !unmet.is_empty() {
             return Some(TurnAwait::Tasks { tasks: unmet });
         }
-        self.tasks.get(task)?.command_runs.iter().any(|run| run.running() > 0).then_some(TurnAwait::Commands)
+        let own = self.tasks.get(task)?;
+        if own.command_runs.iter().any(|run| run.running() > 0) {
+            return Some(TurnAwait::Commands);
+        }
+        own.github_wait.as_ref().map(|_| TurnAwait::Github)
     }
 
     /// Whether a command the node of `task` handed to Alondra runs in its worktree, or ended and the
@@ -2195,21 +2214,19 @@ impl DomainState {
             }),
             Await::Machine => true,
             Await::Instruction | Await::Commands => false,
+            Await::Github => self.tasks.get(task).is_some_and(|t| t.github_wait.is_none() && !t.closing() && t.ending.is_none()),
             Await::Tasks(tasks) => self.tasks.get(task).is_none_or(|t| self.unmet_dependency_ids(t).is_empty()
                 && !tasks.iter().any(|waited| Self::wait_end_told(t, waited))),
         }
     }
 
     /// Whether the node of `t` was told, or is to be told by what still holds it, the end of its
-    /// wait for `waited`: a dependency, a relation or a declared wait still listed, a recorded end
-    /// its node was told, or a cancelled task Alondra took out, whose end goes with the rest. A
-    /// declared wait whose end was recorded and never told holds nothing.
+    /// wait for `waited`: a dependency or a relation still listed, a recorded end its node was
+    /// told, or one still to be told while the task waits. A recorded end nobody told of a task no
+    /// longer listed, in a task that waits for nothing, holds nothing.
     fn wait_end_told(t: &Task, waited: &TaskId) -> bool {
         let related = t.dependencies.contains(waited) || t.delivered_dependencies.contains(waited) || t.stack.iter().any(|s| s.upstream_task == *waited);
-        match t.ended_task_waits.get(waited) {
-            Some(ended) => ended.told || related || !t.waiting_for_tasks.contains(waited),
-            None => related || t.waiting_for_tasks.contains(waited),
-        }
+        related || t.ended_task_waits.get(waited).is_some_and(|ended| ended.told || t.state == TaskState::WaitingDependency)
     }
 
     /// Why a turn that ended waiting for `waited` is empty: nothing holds that wait any more.
@@ -2254,12 +2271,13 @@ impl DomainState {
     }
 
     /// The node's question or request to `recipient` (a message too) about `task` that waits for an
-    /// answer: still open, or answered after `revision`, so the answer is on its way to the node. A
+    /// answer: still open, or answered after `revision`, so the answer is on its way to the node. One
+    /// that blocks the task until it is answered counts whichever session of the task asked it. A
     /// suggestion never waits.
     fn node_waits_on(&self, task: &TaskId, node: &AgentId, recipient: &Recipient, revision: u64) -> Option<&InteractionId> {
         self.interactions.values().find(|i| {
             matches!(&i.scope, Scope::Task { task_id } if task_id == task)
-                && i.author == Author::Agent { agent_id: node.clone() }
+                && matches!(&i.author, Author::Agent { agent_id } if agent_id == node || i.blocking)
                 && i.recipient == *recipient
                 && i.card.kind != CardKind::Propose
                 && !i.withdrawn
@@ -2289,8 +2307,7 @@ impl DomainState {
         } else if waits_on(&Recipient::Orchestrator) {
             Some(RecordedWait::Orchestrator)
         } else if self.tasks.get(task).is_some_and(|t| !self.unmet_dependencies(t).is_empty()
-            || t.dependencies.iter().filter_map(|dep| self.tasks.get(dep)).any(|dep| self.landed(dep) && dep.revision > revision)
-            || t.waiting_for_tasks.iter().filter_map(|dep| self.tasks.get(dep)).any(|dep| Self::task_wait_finished(dep) && dep.revision > revision)) {
+            || t.dependencies.iter().filter_map(|dep| self.tasks.get(dep)).any(|dep| self.landed(dep) && dep.revision > revision)) {
             Some(RecordedWait::Tasks)
         } else {
             None
@@ -2331,7 +2348,7 @@ impl DomainState {
             self.decide(lifecycles, &task_id, record)?;
             return Ok(true);
         }
-        let option = if stopped && option == super::checks::STOPPED_GO_ON { CARRY_ON } else { option };
+        let option = if (stopped && option == super::checks::STOPPED_GO_ON) || option == CODEX_AGAIN { CARRY_ON } else { option };
         let after_merge = self.work_after_merge(&task_id, self.lifecycle(lifecycles, &task_id)?);
         if option == CLOSE_TASK && after_merge.is_some() {
             self.require_checklist_proof(&self.tasks[&task_id])?;
@@ -2346,8 +2363,12 @@ impl DomainState {
             self.settle_dropped(&task_id, card, option, written, effects, lifecycles)?;
             return Ok(true);
         }
+        if option == crate::TRY_TOOLS_AGAIN && self.interactions.get(card).is_some_and(|card| card.system_card == Some(SystemCard::ToolsBlocked)) {
+            self.try_tools_again(&task_id, card, written, lifecycles)?;
+            return Ok(true);
+        }
         if let Some(wanted) = option.strip_prefix(crate::MOVE_TO_PREFIX)
-            && self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::LaunchRefusedAnew { .. }))) {
+            && self.interactions.get(card).is_some_and(|card| card.system_card.as_ref().is_some_and(SystemCard::moves_to_an_account)) {
             let offered = self.other_accounts(&task_id).into_iter().any(|(key, _)| key.wire_id() == wanted);
             if !offered {
                 return Err(DomainError::new("invalid_input", "The task cannot move to that account"));
@@ -2361,8 +2382,12 @@ impl DomainState {
             self.decide(lifecycles, &task_id, record)?;
             return Ok(true);
         }
+        if option == MOVE_TO_CLAUDE && self.moving_to(&task_id).unwrap_or(&self.task_account_key(&task_id)).provider != alondra_core::accounts::Provider::Claude {
+            return Err(DomainError::new("invalid_input", "The task is still on Codex: move it to Claude first"));
+        }
         let kept = self.journal_of(&task_id)?.iter().any(|record| matches!(record, LifecycleRecord::QuestionKept { card: kept } if kept == card));
         let mut text = match (option, after_merge.as_deref()) {
+            (MOVE_TO_CLAUDE, _) => MOVED_TO_CLAUDE.to_owned(),
             _ if kept => self.kept_answer(card, option),
             (CARRY_ON, Some(reason)) => post_merge_carry_on_instruction(reason),
             (CARRY_ON, None) => CARRY_ON_INSTRUCTION.to_owned(),
@@ -2610,7 +2635,7 @@ impl DomainState {
         }
         let end = crate::HostEnd { outcome: crate::HostOutcome::StartFailed, error: reason.to_owned(), session: None, release: release.to_owned(), counted_before: false };
         self.record_host_failure(task, end, effects, lifecycles)?;
-        if cause == Some(&crate::HostLostCause::NewSessionCancelled) {
+        if matches!(cause, Some(crate::HostLostCause::NewSessionCancelled | crate::HostLostCause::ModelUnavailable | crate::HostLostCause::NewSessionsRanOut)) {
             self.enter_cannot_start(task, effects, lifecycles)?;
         }
         Ok(())
@@ -3417,10 +3442,15 @@ pub(crate) enum TurnEnd<'a> {
     NativeFailed(&'a str),
     NativeRequestRejected,
     NativeContextExceeded,
+    /// Codex cut the turn by itself again after Alondra sent it on as often as it does; `claude`
+    /// when a Claude account can take the task over.
+    NativeCutAgain { claude: bool },
+    /// A failure that passes ended the turn again after Alondra tried it as often as it does.
+    NativeKeepsFailing { claude: bool },
 }
 
 /// Whether the user asked to interrupt `turn` after it started: the journal holds the request.
-fn interrupted(journal: &Journal, turn: &str) -> bool {
+pub(crate) fn interrupted(journal: &Journal, turn: &str) -> bool {
     journal.iter().rev()
         .take_while(|record| !matches!(record, LifecycleRecord::TurnStarted { turn: started, .. } | LifecycleRecord::TurnResumed { turn: started, .. } | LifecycleRecord::TurnUnprompted { turn: started } if started == turn))
         .any(|record| matches!(record, LifecycleRecord::ControlRequested { operation: ControlRecord::Interrupt { turn: Some(stopped) }, .. } if stopped == turn))
@@ -3437,8 +3467,21 @@ fn turn_ended_card(id: InteractionId, task: &TaskId, title: &str, end: TurnEnd, 
         TurnEnd::NativeRequestRejected => ("Codex rejected this task's request: check it before continuing".into(), NATIVE_REQUEST_REJECTED_WHY),
         TurnEnd::NativeContextExceeded => ("This request exceeds the Codex model's context window".into(), NATIVE_CONTEXT_EXCEEDED_WHY),
         TurnEnd::Failed(code) => (format!("Claude's turn ended with an error (`{}`): tell it how to go on", clip(code, FAILED_CODE_MAX)), FAILED_WHY),
+        TurnEnd::NativeCutAgain { claude } => return asks_codex_or_claude(id, task, "Codex cut the turn 3 times".into(), NATIVE_CUT_AGAIN_WHY, claude, system, revision),
+        TurnEnd::NativeKeepsFailing { claude } => return asks_codex_or_claude(id, task, "Codex keeps failing".into(), NATIVE_KEEPS_FAILING_WHY, claude, system, revision),
     };
     asks_how_it_goes_on(id, task, need, why, system, revision)
+}
+
+/// One more try on Codex, or the task moves to Claude when a Claude account can take it.
+fn asks_codex_or_claude(id: InteractionId, task: &TaskId, need: String, why: &str, claude: bool, system: SystemCard, revision: u64) -> Interaction {
+    let mut card = asks_how_it_goes_on(id, task, need, why, system, revision);
+    let mut options = vec![QuestionOption { id: CODEX_AGAIN.into(), label: CODEX_AGAIN_LABEL.into(), description: Some(CODEX_AGAIN_MEANS.into()) }];
+    if claude {
+        options.push(QuestionOption { id: MOVE_TO_CLAUDE.into(), label: MOVE_TO_CLAUDE_LABEL.into(), description: Some(MOVE_TO_CLAUDE_MEANS.into()) });
+    }
+    card.payload = InteractionPayload::Question { options, answer: None };
+    card
 }
 
 fn asks_how_it_goes_on(id: InteractionId, task: &TaskId, need: String, why: &str, system: SystemCard, revision: u64) -> Interaction {
@@ -3580,6 +3623,15 @@ fn host_lost_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, r
     }
 }
 
+/// The option of a card that moves its task to the account of `key`.
+pub(crate) fn move_option(key: &alondra_core::accounts::AccountKey, name: &str) -> QuestionOption {
+    QuestionOption {
+        id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()),
+        label: format!("Move to “{name}”"),
+        description: Some("The task goes on there, keeping what it has done".into()),
+    }
+}
+
 /// Rewrites `card` as that of a task whose new session's host launch Alondra refused too, for `cause`:
 /// trying again fails the same way, so it offers the accounts in `moves` or to cancel.
 fn stop_for_refused_launch(card: &mut Interaction, title: &str, cause: crate::RefusedLaunchCause, moves: &[(alondra_core::accounts::AccountKey, String)], reason: &str, provider: alondra_core::accounts::Provider) {
@@ -3590,11 +3642,7 @@ fn stop_for_refused_launch(card: &mut Interaction, title: &str, cause: crate::Re
     if moves.is_empty() {
         why.push_str(&format!(" Sign in to another {} account to be able to move it to it.", provider.display_name()));
     }
-    let mut options: Vec<QuestionOption> = moves.iter().map(|(key, name)| QuestionOption {
-        id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()),
-        label: format!("Move to “{name}”"),
-        description: Some("The task goes on in a new session on that account, with all its context".into()),
-    }).collect();
+    let mut options: Vec<QuestionOption> = moves.iter().map(|(key, name)| move_option(key, name)).collect();
     options.push(QuestionOption { id: CANCEL_TASK.into(), label: CANCEL_TASK_LABEL.into(), description: Some(CANCEL_TASK_MEANS.into()) });
     let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its host does not start even in a new session"));
     let body = reason.trim().to_owned();

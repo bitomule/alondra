@@ -11,6 +11,7 @@
 //! A phone registers once per pairing with its own `phone_id`, so the relay knows which pairings
 //! feed the same Live Activity. Everything lives in `live-activity.json`, beside the device
 //! registry and apart from it: a relay from before this file starts on the same registry.
+// implements: relay
 
 use crate::Server;
 use crate::auth::write_atomic;
@@ -461,7 +462,7 @@ impl Store {
                 && let Err(failure) = write_atomic(&self.path, &after)
             {
                 *state = serde_json::from_slice(&before)?;
-                return Err(failure);
+                return Err(failure.into());
             }
             Ok(result)
         })
@@ -732,10 +733,11 @@ pub async fn retry_owed(server: Arc<Server>) {
 }
 
 pub(crate) async fn retry_round(server: &Arc<Server>) {
-    {
+    let changed = {
         let _gate = server.device_gate.read().await;
-        after_revocation(server).await;
-    }
+        prune_revoked(server)
+    };
+    flush_changed(server, changed).await;
     for phone_id in server.activity.owing() {
         let _gate = server.device_gate.read().await;
         push(server, &phone_id).await;
@@ -776,16 +778,23 @@ async fn flush(server: &Server, phone_id: &str) {
     }
 }
 
-/// After a revocation: the phones that lost a Mac get a push without it, or an end.
-pub async fn after_revocation(server: &Server) {
-    let changed = match server.activity.prune(|device_id, mac_id| server.auth.pairing_is_live(device_id, mac_id)) {
-        Ok(changed) => changed,
-        Err(failure) => {
+/// After a revocation: forgets what no longer reaches its Mac and returns the phones that lost
+/// one. The caller holds `device_gate`, and releases it before [`flush_changed`] waits on APNs.
+pub fn prune_revoked(server: &Server) -> Vec<String> {
+    server
+        .activity
+        .prune(|device_id, mac_id| server.auth.pairing_is_live(device_id, mac_id))
+        .unwrap_or_else(|failure| {
             eprintln!("alondra-relay: could not forget revoked Live Activity reports: {failure:#}");
-            return;
-        }
-    };
-    for phone_id in changed {
+            Vec::new()
+        })
+}
+
+/// Those phones get a push without the Mac, or an end. The gate is taken shared, one phone at a
+/// time, so a change of devices waits for one phone's pushes at most.
+pub async fn flush_changed(server: &Server, phone_ids: Vec<String>) {
+    for phone_id in phone_ids {
+        let _gate = server.device_gate.read().await;
         flush(server, &phone_id).await;
     }
 }

@@ -189,6 +189,7 @@ components! {
     orchestrator: Option<LiveOrchestrator> => scalar, present;
     update: Option<Notice> => scalar, present;
     gauges: Vec<Gauge> => gauges, present;
+    mac_name: Option<String> => scalar, some;
     inbox_times: Vec<InboxTime> => rows, present;
     request_times: BTreeMap<String, String> => entries, present;
     projects: Vec<ProjectEntry> => rows, present;

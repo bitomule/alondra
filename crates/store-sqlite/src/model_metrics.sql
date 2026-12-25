@@ -254,3 +254,15 @@ CREATE TABLE IF NOT EXISTS session_starts (
  read INTEGER NOT NULL CHECK(read>=0)
 );
 CREATE INDEX IF NOT EXISTS session_starts_task ON session_starts(task_id);
+
+-- When the user answered each question, permission or plan of a task, when its next turn started,
+-- and what the first request after that wrote to and read from the prompt cache.
+CREATE TABLE IF NOT EXISTS task_answers (
+ card_id TEXT PRIMARY KEY CHECK(length(card_id)>0),
+ task_id TEXT NOT NULL CHECK(length(task_id)>0),
+ answered_at INTEGER NOT NULL,
+ started_at INTEGER,
+ written INTEGER CHECK(written IS NULL OR written>=0),
+ read INTEGER CHECK(read IS NULL OR read>=0)
+);
+CREATE INDEX IF NOT EXISTS task_answers_task ON task_answers(task_id);

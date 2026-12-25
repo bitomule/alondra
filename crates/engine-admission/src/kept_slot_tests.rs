@@ -5,7 +5,7 @@ use super::tests::{finish, run, sample, start, world};
 use super::*;
 use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::command_runs::CommandEnd;
-use alondra_domain_model::{Actor, AgentId, CardSpec, Command, DeliveryTarget, ReadIndex, Recipient, RunningReason, Scope, SdkApiFailure, Tally};
+use alondra_domain_model::{Actor, AgentId, CardSpec, Command, DeliveryTarget, QuestionOption, ReadIndex, Recipient, RunningReason, Scope, SdkApiFailure, Tally};
 
 fn agent(id: &str) -> Actor {
     Actor::Agent { agent_id: AgentId(format!("agent-{id}")) }
@@ -497,4 +497,29 @@ fn the_cause_of_the_excess_lasts_while_there_is_one() {
     finish(&domain, "t-4", BASE + 3 * MIN);
     look(&domain, BASE + 4 * MIN);
     assert_eq!(hold(BASE + 4 * MIN), LiveHold::Slots { working: 5, limit: 5, back: None });
+}
+
+/// The gate keeps a message for a task whose question waits for the user, and says so to the clock
+/// that gives up hosts which take nothing: its host was handed none of it.
+// spec: session-recovery/bounded-recovery/kept-message-is-no-silence [unit]
+#[test]
+fn a_message_kept_until_the_user_answers_waits_for_its_turn() {
+    let (_home, domain) = world();
+    limit(&domain, 2);
+    create(&domain, "t-a", TaskPriority::Normal);
+    start(&domain, "t-a", BASE);
+    let options = vec![QuestionOption { id: "yes".into(), label: "Yes".into(), description: None }];
+    run(&domain, agent("t-a"), Command::AskQuestion { attachments: vec![], interaction_id: format!("q-t-a-{BASE}").into(), scope: Scope::Task { task_id: "t-a".into() },
+        recipient: Recipient::User, body: "Ship it?".into(), blocking: true, card: CardSpec::question("Ship it?", &options), options });
+    end_turn(&domain, "t-a");
+    let waits = || domain.admission().waits_for_slot(&*domain, &domain.state().unwrap(), &"t-a".into());
+    message(&domain, "t-a", "Add the test");
+    look(&domain, BASE + MIN);
+    assert!(waits());
+    assert!(!may_take_turn(&domain, "t-a", BASE + MIN));
+
+    user_answers(&domain);
+    look(&domain, BASE + 2 * MIN);
+    assert!(may_take_turn(&domain, "t-a", BASE + 2 * MIN));
+    assert!(!waits());
 }

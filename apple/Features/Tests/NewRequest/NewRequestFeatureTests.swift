@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraAttachments
 import AlondraContract
 import AlondraFeatures
@@ -186,6 +187,8 @@ final class NewRequestFeatureTests: XCTestCase {
         let connection = ConnectionStub()
         let gate = Gate()
         let store = try await composer { _ in await gate.wait(); return try Responses.applied() }
+        let clock = TestClock<Duration>()
+        store.dependencies.continuousClock = clock
         store.dependencies.viewsClient.connection = { connection.stream() }
         await store.send(.textChanged("Polish the beta"))
         await store.send(.send)
@@ -193,6 +196,7 @@ final class NewRequestFeatureTests: XCTestCase {
         connection.set(.connecting)
         XCTAssertEqual(store.state.unshown.first?.phase, .sending)
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter)
         await store.receive(\.expired)
         XCTAssertEqual(store.state.unshown.first?.phase, .unconfirmed)
 
