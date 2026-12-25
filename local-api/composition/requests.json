@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "33c25e4e8be991a5ace5de58daa8f34a",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "local-api/requests/forwarded-is-not-local",
+          "digest": "d7504d4bf55cae0731bdc2be37d67edeaf6238f676f3f3222e65cf878633125d"
+        },
+        {
+          "role": "child",
+          "id": "local-api/requests/refused-before-its-body",
+          "digest": "3571950600ba71c027fccf20b16c0eb68be92c7eb3dae9329138c88779726392"
+        },
+        {
+          "role": "child",
+          "id": "local-api/requests/unsigned-addressed-here",
+          "digest": "35c5a5e836c6c701074a5d6dd6468408e6361d432730e8425d3d62486bd0f9bb"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
