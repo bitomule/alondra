@@ -1979,16 +1979,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\nAlondra did not launch its host: its startup data exceeds 64 KiB",
+              "text": "Alondra did not launch its host: its startup data exceeds 64 KiB",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -2043,7 +2044,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública» se paró: su host no arranca ni en una sesión nueva",
-      "version": "v749c8accfbd81ed4",
+      "version": "vedc25ed571233e31",
       "view": "card"
     }
   },
@@ -3229,11 +3230,24 @@
           "items": [
             {
               "commentable": false,
-              "text": "No se pudo arrancar su agente.\n\n## Detalle técnico\n\nspawn failed",
+              "text": "No se pudo arrancar su agente.",
               "truncated": false,
               "type": "markdown"
             }
           ]
+        },
+        {
+          "collapsed": true,
+          "id": "technical",
+          "items": [
+            {
+              "commentable": false,
+              "text": "spawn failed",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -3288,7 +3302,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública» no arranca",
-      "version": "vf3b5f8ddce7183b2",
+      "version": "v49834932a29e1840",
       "view": "card"
     }
   },
@@ -3382,11 +3396,24 @@
           "items": [
             {
               "commentable": false,
-              "text": "Su plan de arranque se rechazó, y el mismo plan se rechaza siempre.\n\n## Detalle técnico\n\nunknown model",
+              "text": "Su plan de arranque se rechazó, y el mismo plan se rechaza siempre.",
               "truncated": false,
               "type": "markdown"
             }
           ]
+        },
+        {
+          "collapsed": true,
+          "id": "technical",
+          "items": [
+            {
+              "commentable": false,
+              "text": "unknown model",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -3441,7 +3468,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Corrige el plan de arranque de «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública» o cancélala",
-      "version": "v4bda8df662ba0ee7",
+      "version": "vb54881457810b783",
       "view": "card"
     }
   },
@@ -4026,11 +4053,24 @@
           "items": [
             {
               "commentable": false,
-              "text": "La API de Claude cortó los turnos de su nodo.\n\n## Detalle técnico\n\noverloaded",
+              "text": "La API de Claude cortó los turnos de su nodo.",
               "truncated": false,
               "type": "markdown"
             }
           ]
+        },
+        {
+          "collapsed": true,
+          "id": "technical",
+          "items": [
+            {
+              "commentable": false,
+              "text": "overloaded",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -4085,7 +4125,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Los errores de la API de Claude cortan una y otra vez «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública»",
-      "version": "v1d65982dca2b2a5b",
+      "version": "v1c9432fab2cb0a82",
       "view": "card"
     }
   },
@@ -4196,11 +4236,24 @@
           "items": [
             {
               "commentable": false,
-              "text": "No pudo arrancar en la cuenta nueva.\n\n## Detalle técnico\n\nrefused",
+              "text": "No pudo arrancar en la cuenta nueva.",
               "truncated": false,
               "type": "markdown"
             }
           ]
+        },
+        {
+          "collapsed": true,
+          "id": "technical",
+          "items": [
+            {
+              "commentable": false,
+              "text": "refused",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -4255,7 +4308,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "«Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública» no arranca en claude/claude-2",
-      "version": "v87991839fd3fdad5",
+      "version": "v11aaa79da29e9fff",
       "view": "card"
     }
   },
@@ -4536,11 +4589,24 @@
           "items": [
             {
               "commentable": false,
-              "text": "El implementador no pudo arrancar.\n\n## Detalle técnico\n\nconnection refused",
+              "text": "El implementador no pudo arrancar.",
               "truncated": false,
               "type": "markdown"
             }
           ]
+        },
+        {
+          "collapsed": true,
+          "id": "technical",
+          "items": [
+            {
+              "commentable": false,
+              "text": "connection refused",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -4595,7 +4661,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "El implementador de «Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública» no arranca",
-      "version": "v87c769c4f00d1b56",
+      "version": "v2087ee99c5a77176",
       "view": "card"
     }
   },
