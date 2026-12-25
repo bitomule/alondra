@@ -4,9 +4,9 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "v6bf520e68ae48e66",
+  "version": "v46bcf9b500d26517",
   "cursor": "cursor-1",
-  "title": "Claude no arranca ni en una sesión nueva",
+  "title": "«Publish the release» se paró: Claude no arranca ni en una sesión nueva",
   "status": {
     "version": "v0f540eae96c07a9f",
     "summary": "1 pregunta · 1 por leer · 0 tareas trabajando",
@@ -73,8 +73,8 @@
           "type": "card",
           "id": "host-lost-t-9",
           "kind": "problem",
-          "need": "Claude no arranca ni en una sesión nueva",
-          "why": "Falló 4 veces seguidas en la cuenta «Work», con todo su contexto, así que la tarea no avanza.",
+          "need": "«Publish the release» se paró: Claude no arranca ni en una sesión nueva",
+          "why": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Work».",
           "meta": "Publish the release",
           "content_row": {
             "kind": "diagnosis",
@@ -109,8 +109,8 @@
             "text": "Problema",
             "tone": "critical"
           },
-          "title": "Claude no arranca ni en una sesión nueva",
-          "subtitle": "Falló 4 veces seguidas en la cuenta «Work», con todo su contexto, así que la tarea no avanza.",
+          "title": "«Publish the release» se paró: Claude no arranca ni en una sesión nueva",
+          "subtitle": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Work».",
           "badges": [
             {
               "text": "Alondra",
@@ -143,7 +143,7 @@
               "style": "primary",
               "role": "advance",
               "option_id": "move_to:claude/personal",
-              "description": "La tarea sigue en esa cuenta sin perder lo hecho",
+              "description": "La tarea sigue en una sesión nueva en esa cuenta, con todo su contexto",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -182,18 +182,6 @@
         {
           "type": "markdown",
           "text": "Claude did not start",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Pasar a «Personal»\n\nLa tarea sigue en esa cuenta sin perder lo hecho",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Cancelar la tarea\n\nLa tarea termina y se cierra su ejecución",
           "truncated": false,
           "commentable": false
         }

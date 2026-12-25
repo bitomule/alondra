@@ -4,9 +4,9 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "v0881939c9d0c877a",
+  "version": "v3d8a9f0afc27467b",
   "cursor": "cursor-1",
-  "title": "Su carpeta de trabajo se borró y no se pudo recrear",
+  "title": "«Publish the release» se paró: su carpeta de trabajo se borró y no se pudo recrear",
   "status": {
     "version": "v0f540eae96c07a9f",
     "summary": "1 pregunta · 1 por leer · 0 tareas trabajando",
@@ -73,8 +73,8 @@
           "type": "card",
           "id": "host-lost-t-9",
           "kind": "problem",
-          "need": "Su carpeta de trabajo se borró y no se pudo recrear",
-          "why": "Sin esa carpeta la tarea no puede seguir. El detalle técnico dice lo que respondió Git.",
+          "need": "«Publish the release» se paró: su carpeta de trabajo se borró y no se pudo recrear",
+          "why": "Git no pudo volver a crear la carpeta de trabajo de la tarea; el detalle dice lo que respondió.",
           "meta": "Publish the release",
           "content_row": {
             "kind": "diagnosis",
@@ -109,8 +109,8 @@
             "text": "Problema",
             "tone": "critical"
           },
-          "title": "Su carpeta de trabajo se borró y no se pudo recrear",
-          "subtitle": "Sin esa carpeta la tarea no puede seguir. El detalle técnico dice lo que respondió Git.",
+          "title": "«Publish the release» se paró: su carpeta de trabajo se borró y no se pudo recrear",
+          "subtitle": "Git no pudo volver a crear la carpeta de trabajo de la tarea; el detalle dice lo que respondió.",
           "badges": [
             {
               "text": "Alondra",
@@ -164,13 +164,7 @@
       "items": [
         {
           "type": "markdown",
-          "text": "## Detalle técnico\n\nFatal: invalid reference: worktree-publish-release",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Cancelar la tarea\n\nLa tarea termina y se cierra su ejecución",
+          "text": "Fatal: invalid reference: worktree-publish-release",
           "truncated": false,
           "commentable": false
         }

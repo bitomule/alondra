@@ -4,9 +4,9 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "v999b75b6b7cf4d35",
+  "version": "vb4a74e5ddcb042ed",
   "cursor": "cursor-1",
-  "title": "Claude does not start even in a new session",
+  "title": "“Publish the release” stopped: Claude does not start even in a new session",
   "status": {
     "version": "v1baf4185ab201621",
     "summary": "1 question · 1 to read · 0 tasks working",
@@ -73,8 +73,8 @@
           "type": "card",
           "id": "host-lost-t-9",
           "kind": "problem",
-          "need": "Claude does not start even in a new session",
-          "why": "It failed 4 times in a row on the account “Work”, with all its context, so the task does not move.",
+          "need": "“Publish the release” stopped: Claude does not start even in a new session",
+          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”.",
           "meta": "Publish the release",
           "content_row": {
             "kind": "diagnosis",
@@ -109,8 +109,8 @@
             "text": "Problem",
             "tone": "critical"
           },
-          "title": "Claude does not start even in a new session",
-          "subtitle": "It failed 4 times in a row on the account “Work”, with all its context, so the task does not move.",
+          "title": "“Publish the release” stopped: Claude does not start even in a new session",
+          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Work”.",
           "badges": [
             {
               "text": "Alondra",
@@ -143,7 +143,7 @@
               "style": "primary",
               "role": "advance",
               "option_id": "move_to:claude/personal",
-              "description": "The task goes on there, keeping what it has done",
+              "description": "The task goes on in a new session on that account, with all its context",
               "presentation": "button",
               "input": {
                 "kind": "none"
@@ -182,18 +182,6 @@
         {
           "type": "markdown",
           "text": "Claude did not start",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Move to “Personal”\n\nThe task goes on there, keeping what it has done",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Cancel the task\n\nThe task ends and its execution is closed",
           "truncated": false,
           "commentable": false
         }

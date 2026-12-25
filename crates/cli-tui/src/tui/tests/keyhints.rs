@@ -190,6 +190,7 @@ const README: &str = "Intro without links.\n\nRead [the guide](https://x.y/guide
 fn reader_on(parts: Vec<Part>, block_with: usize) -> App {
     let mut app = on(Screen::Inbox, "home-tui.json");
     app.reader = Some(Reader {
+        header: vec![],
         key: Key("result:readme".into()),
         agent: String::new(),
         task_id: None,

@@ -751,10 +751,10 @@ fn decide_detail_shows_header_content_context_then_numbered_buttons() {
     dump("detail: Decide", &screen);
     let at = |needle: &str| screen.find(needle).unwrap_or_else(|| panic!("{needle}: {screen}"));
     assert!(at("╭ Detail ") < at("Choose the welcome copy"));
-    assert!(at("Choose the welcome copy") < at("? Decide"));
+    assert!(at("? DECIDE") < at("Choose the welcome copy"));
     assert!(at("Choose the welcome copy") < at("The new empty state is ready"));
     assert!(at("The new empty state is ready") < at("CONTEXT"));
-    assert!(!screen.contains("? DECIDE ·") && !screen.contains("│Content"), "{screen}");
+    assert!(!screen.contains("│Content"), "{screen}");
     assert!(at("CONTEXT") < at(" 1  ★ Ship the concise copy"));
     assert!(at(" 1  ★ Ship the concise copy") < at(" 2  Keep the warmer copy"));
     assert!(at(" 2  Keep the warmer copy") < at(" r  Reply"));
@@ -913,7 +913,7 @@ fn authorize_detail_has_a_risk_button_and_the_command_to_run() {
     let mut app = card_screen(held_card(Hold::Permission, spec), crate::i18n::Lang::Es);
     let screen = rendered(&mut app, 120, 34);
     dump("detail: Authorize", &screen);
-    assert!(screen.contains("◆ Autorizar"), "{screen}");
+    assert!(screen.contains("PERMISO"), "{screen}");
     assert!(screen.contains("Allow publishing Brew 0.2.36") && screen.contains("Restarts the daemon"), "{screen}");
     assert!(screen.contains("alondra update"), "the command is shown whole: {screen}");
     assert!(screen.contains(" 1  Permitir") && screen.contains(" 2  Denegar") && screen.contains(" r  Responder"), "{screen}");
@@ -952,7 +952,7 @@ fn problem_detail_leads_with_its_kind_and_offers_what_to_do() {
     }));
     let screen = rendered(&mut app, 120, 34);
     dump("detail: Problem", &screen);
-    assert!(screen.contains("! Problem") && screen.contains("The orchestrator run failed"), "{screen}");
+    assert!(screen.contains("! PROBLEM") && screen.contains("The orchestrator run failed"), "{screen}");
     assert!(screen.contains(" 1  Retry") && screen.contains(" 2  Stop"), "{screen}");
 }
 
@@ -1849,12 +1849,12 @@ fn an_answers_key_is_drawn_as_a_button_with_a_background_in_its_roles_colour() {
 }
 
 #[test]
-fn the_detail_names_the_type_with_its_glyph_and_colour_in_the_metadata_line_not_in_the_frame() {
+fn the_detail_names_the_type_with_its_glyph_and_colour_in_its_header_not_in_the_frame() {
     use ratatui::style::Modifier;
     let view = fixture_view("card-question.json");
     let card = view_render::typed_card(&view).unwrap();
     let lines = view_render::card_lines(card, 100);
-    let kind = lines.iter().find(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>().starts_with("? Decide")).expect("the type leads a line");
+    let kind = lines.iter().find(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>().starts_with("? DECIDE")).expect("the type leads a line");
     let span = kind.spans.iter().find(|span| span.content.contains('?')).unwrap();
     assert_eq!(span.style.fg, Some(view_render::kind_color(alondra_domain_model::CardKind::Decide)));
     assert!(span.style.add_modifier.contains(Modifier::BOLD));

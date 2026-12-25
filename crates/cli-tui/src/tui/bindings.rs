@@ -408,6 +408,10 @@ impl App {
         if targets > 0 {
             t.add(vec![char('o'), char('v')], "o", tr!("open", "abrir"), Act::ReaderOpen);
         }
+        let opens_view = r.blocks.get(r.cursor).is_some_and(|block| block.targets.iter().any(|target| target.kind == super::md::TargetKind::View));
+        if opens_view {
+            t.add(vec![plain(KeyCode::Enter)], "⏎", tr!("open the task", "abrir la tarea"), Act::ReaderOpen);
+        }
         if r.blocks.get(r.cursor).is_some_and(|block| block.targets.iter().any(|target| target.stored().is_some())) && self.target.is_local() {
             t.help(vec![char('p')], "p", tr!("preview the file (Quick Look)", "ver el archivo (Quick Look)"), Act::ReaderPreview);
         }
@@ -419,7 +423,11 @@ impl App {
             t.help(vec![char('L')], "Shift+L", tr!("copy the link, path or PR", "copiar el enlace, la ruta o el PR"), Act::ReaderCopyLink);
         }
         if r.blocks.get(r.cursor).is_some_and(|block| block.commentable()) {
-            t.add(vec![char('c'), plain(KeyCode::Enter)], "c", tr!("comment", "comentar"), Act::ReaderComment);
+            let mut comment = vec![char('c')];
+            if !opens_view {
+                comment.push(plain(KeyCode::Enter));
+            }
+            t.add(comment, "c", tr!("comment", "comentar"), Act::ReaderComment);
         }
         t.add(vec![char('C')], "Shift+C", tr!("general comment", "comentario general"), Act::ReaderGeneral);
         let review = self.reviews.get(&r.key).filter(|review| !review.is_empty());

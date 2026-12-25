@@ -4,9 +4,9 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "vddd8081457d4805b",
+  "version": "vdd705490bc78e301",
   "cursor": "cursor-1",
-  "title": "Its work folder was deleted and could not be recreated",
+  "title": "“Publish the release” stopped: its work folder was deleted and could not be recreated",
   "status": {
     "version": "v1baf4185ab201621",
     "summary": "1 question · 1 to read · 0 tasks working",
@@ -73,8 +73,8 @@
           "type": "card",
           "id": "host-lost-t-9",
           "kind": "problem",
-          "need": "Its work folder was deleted and could not be recreated",
-          "why": "Without it the task cannot go on. The technical detail holds what Git answered.",
+          "need": "“Publish the release” stopped: its work folder was deleted and could not be recreated",
+          "why": "Git could not make the task's work folder again; the details say what it said.",
           "meta": "Publish the release",
           "content_row": {
             "kind": "diagnosis",
@@ -109,8 +109,8 @@
             "text": "Problem",
             "tone": "critical"
           },
-          "title": "Its work folder was deleted and could not be recreated",
-          "subtitle": "Without it the task cannot go on. The technical detail holds what Git answered.",
+          "title": "“Publish the release” stopped: its work folder was deleted and could not be recreated",
+          "subtitle": "Git could not make the task's work folder again; the details say what it said.",
           "badges": [
             {
               "text": "Alondra",
@@ -164,13 +164,7 @@
       "items": [
         {
           "type": "markdown",
-          "text": "## Technical detail\n\nFatal: invalid reference: worktree-publish-release",
-          "truncated": false,
-          "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "Cancel the task\n\nThe task ends and its execution is closed",
+          "text": "Fatal: invalid reference: worktree-publish-release",
           "truncated": false,
           "commentable": false
         }
