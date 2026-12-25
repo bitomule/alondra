@@ -524,6 +524,11 @@
       ]
     },
     {
+      "fingerprint": "224627fe9ae5a671303d9982618e7bbc",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "31ba7f1ee58514feb4a32810accba3b8",
       "verdict": "met",
       "evidence": []
@@ -830,11 +835,6 @@
     },
     {
       "fingerprint": "f20d5c57898cdda28afa0fae0b9c8ae9",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b96bf94e984986098b2007520c497ca0",
       "verdict": "met",
       "evidence": []
     }
