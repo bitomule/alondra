@@ -10,6 +10,10 @@ rules it puts on its author: while it waits as a blocking question, a new blocki
 replace it, and when the user asks to clarify it, the request reaches the session that holds the
 task now, whose next card must settle it.
 
+A blocking question an earlier session asked the orchestrator is the task's too. When the session
+that holds the task now rests on it, the task waits for the orchestrator, nobody tells the session
+to go on, and the answer reaches it once.
+
 A final result is refused while any question of the task waits for the user, whichever session
 asked it. The session that delivers holds the task, so it can always withdraw such a card first.
 
