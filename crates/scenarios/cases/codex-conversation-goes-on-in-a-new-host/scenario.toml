@@ -1,0 +1,48 @@
+# spec: program-updates/codex-versions/goes-on-after-the-update [unit]
+name = "a codex conversation at rest is resumed by a new host when the task receives a message, and answers"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "codex_node"
+task = "t1"
+transcripts = ["conversation-begun.ndjson", "conversation-resumed.ndjson"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "ask"
+task = "t1"
+id = "separator"
+title = "Pick the separator of the export"
+body = "Which separator should the export use?"
+
+[[step]]
+do = "update"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "reply"
+card = "separator"
+text = "Use commas"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "resumed"
+
+[[step.expect]]
+check = "transcripts_played"

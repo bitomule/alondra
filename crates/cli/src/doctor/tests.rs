@@ -1576,18 +1576,31 @@ fn a_claude_code_alondra_cannot_use_says_only_that() {
     assert!(outcomes.iter().all(|outcome| !outcome.detail.contains("2.1.354")), "{outcomes:#?}");
 }
 
-// spec: model-catalog/program-versions/codex-waits-for-alondra [unit]
+// spec: model-catalog/program-versions/codex-is-updated-for-its-models [unit]
 #[test]
-fn a_model_of_a_codex_alondra_does_not_support_yet_offers_updating_alondra() {
+fn a_model_that_needs_a_later_codex_is_had_by_updating_it_with_alondra() {
     let mut sys = Fake::healthy();
     *sys.options.borrow_mut() = Some("[accounts]\nconnected = [\"codex\"]\n".into());
     *sys.catalog.borrow_mut() = catalog_needing(&[("codex/gpt-9-nova", "GPT-9 Nova", "0.170.0")]);
-    sys.tools.insert("codex".into(), "codex-cli 0.163.0\n".into());
+    english();
+    for installed in ["0.163.0", "0.169.0-alpha.2"] {
+        sys.tools.insert("codex".into(), format!("codex-cli {installed}\n"));
+        let outcomes = diagnose(&env(&sys));
+        let codex = find(&outcomes, "codex");
+        assert_eq!((codex.status, codex.detail.clone()), (Status::Warn, format!("{installed} works, but GPT-9 Nova needs 0.170.0 or later")));
+        assert_eq!(codex.fix, Some(Fix::Manual("alondra update".into())));
+    }
+}
+
+#[test]
+fn a_codex_below_the_minimum_fails_naming_both_releases() {
+    let mut sys = Fake::healthy();
+    *sys.options.borrow_mut() = Some("[accounts]\nconnected = [\"codex\"]\n".into());
+    sys.tools.insert("codex".into(), "codex-cli 0.162.0\n".into());
     english();
     let outcomes = diagnose(&env(&sys));
     let codex = find(&outcomes, "codex");
-    assert_eq!((codex.status, codex.detail.as_str()),
-        (Status::Warn, "0.163.0 works, but GPT-9 Nova needs 0.170.0, which this version of Alondra does not support yet"));
+    assert_eq!((codex.status, codex.detail.as_str()), (Status::Fail, "Codex CLI 0.162.0 is too old: Alondra needs 0.163.0 or later."));
     assert_eq!(codex.fix, Some(Fix::Manual("alondra update".into())));
 }
 

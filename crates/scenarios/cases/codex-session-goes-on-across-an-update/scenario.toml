@@ -1,0 +1,42 @@
+# spec: program-updates/codex-versions/session-of-the-earlier-alondra [unit]
+name = "a codex turn under way when alondra is updated goes on in the same host and ends without being interrupted"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "codex_node"
+task = "t1"
+transcripts = ["turn-across-the-update.ndjson"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "update"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "after-the-update"
+
+[[step.expect]]
+check = "transcripts_played"
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 1
+running = 1
+sessions = 1
