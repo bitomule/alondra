@@ -49,7 +49,7 @@
             "text": "Bloquea a Check the signup funnel",
             "tone": "warning"
           },
-          "subtitle": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen. Espera: «Check the signup funnel».",
+          "subtitle": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:05.000+00:00",
@@ -59,7 +59,7 @@
           ],
           "title": "Inicia sesión en claude.ai Gmail: espera una tarea",
           "type": "card",
-          "why": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen. Espera: «Check the signup funnel»."
+          "why": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen."
         }
       ],
       "title": "Te espera"
@@ -169,7 +169,7 @@
             "text": "Bloquea a Check the signup funnel",
             "tone": "warning"
           },
-          "subtitle": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen. Espera: «Check the signup funnel».",
+          "subtitle": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:05.000+00:00",
@@ -179,7 +179,7 @@
           ],
           "title": "Inicia sesión en claude.ai Gmail: espera una tarea",
           "type": "card",
-          "why": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen. Espera: «Check the signup funnel»."
+          "why": "claude.ai Gmail es un conector de claude.ai. Conectar lo abre en claude.ai; cuando esté conectado allí, pulsa Reconectar y las tareas que esperan siguen."
         }
       ]
     }

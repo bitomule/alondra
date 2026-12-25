@@ -77,7 +77,7 @@ fn a_card_naming_a_task_with_a_long_title_stores_it_short_and_shows_it_whole_in_
     assert!(stored.ends_with("the Claude account has a billing problem"), "{stored}");
     assert!(stored.chars().count() <= CardSpec::TITLED_NEED_MAX, "{stored}");
     let en = turn_end_shown(&s, "t", Lang::En);
-    assert!(en.contains(&format!("“{TITLE}” stopped: the Claude account has a billing problem")), "{en}");
+    assert!(en.contains("Stopped: the Claude account has a billing problem") && en.contains(TITLE), "{en}");
     let es = turn_end_shown(&s, "t", Lang::Es);
     assert!(es.contains("problema de facturación") && es.contains(TITLE), "{es}");
 }
@@ -188,7 +188,7 @@ fn a_turn_claude_ended_as_failed_asks_how_to_go_on_and_names_its_error() {
     assert!(en.contains("Claude's turn ended with an error (`error_max_turns`): tell it how to go on"), "{en}");
     let es = turn_end_shown(&s, "t", Lang::Es);
     assert!(es.contains("El turno de Claude terminó con un error (`error_max_turns`): dile cómo seguir"), "{es}");
-    assert!(es.contains("Dile cómo seguir, escríbele qué hacer o cancela la tarea."), "{es}");
+    assert!(es.contains("La tarea no avanza hasta que respondas. Escríbele qué hacer después o cancélala."), "{es}");
     assert_aggregate_rules(&s);
 
     let mut s = world();

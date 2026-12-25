@@ -1,3 +1,4 @@
+# implements: task-flow
 name = "a node that changes files of its own worktree is not stopped by a card; one that reaches outside it through a link, or works in another task's worktree, still asks"
 max_virtual = "1h"
 

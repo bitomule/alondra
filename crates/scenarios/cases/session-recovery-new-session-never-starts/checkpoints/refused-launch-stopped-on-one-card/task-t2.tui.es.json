@@ -126,12 +126,12 @@
             "kind": "view"
           },
           "meta": "Write the release notes",
-          "need": "«Write the release notes» se paró: su host no arranca ni en una sesión nueva",
+          "need": "No arranca ni en una sesión nueva",
           "state": {
             "text": "Bloquea a Write the release notes",
             "tone": "warning"
           },
-          "subtitle": "Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló.",
+          "subtitle": "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló.",
           "timestamps": [
             {
               "at": "2026-11-15T09:02:16.000+00:00",
@@ -139,9 +139,9 @@
               "role": "created"
             }
           ],
-          "title": "«Write the release notes» se paró: su host no arranca ni en una sesión nueva",
+          "title": "No arranca ni en una sesión nueva",
           "type": "card",
-          "why": "Alondra no arrancó su host porque sus datos de arranque superan el límite de 64 KB, y una sesión nueva tampoco lo arregló."
+          "why": "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."
         },
         {
           "content_row": {

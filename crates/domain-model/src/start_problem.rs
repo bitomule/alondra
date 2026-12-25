@@ -11,27 +11,29 @@ pub fn from_body(body: &str) -> Option<StartProblem> {
 }
 
 /// What the card says about `title`'s problem; `dependency` is the title of the cancelled task it
-/// waited for.
+/// waited for. It names the task, for the agents that read it where no line under it does.
 pub fn card(title: &str, problem: &StartProblem, dependency: Option<&str>, lang: Lang) -> CardSpec {
-    worded(title, problem, dependency, lang, CardSpec::NEED_MAX)
+    let mut card = worded(problem, dependency, lang);
+    card.title = card.title.map(|said| clip(&format!("{title}: {said}"), CardSpec::NEED_MAX));
+    card
 }
 
-/// The card's title with every task name whole.
-pub fn headline(title: &str, problem: &StartProblem, dependency: Option<&str>, lang: Lang) -> String {
-    worded(title, problem, dependency, lang, usize::MAX).effective_title().to_owned()
+/// The card's title for the user, who reads the task under it.
+pub fn headline(problem: &StartProblem, dependency: Option<&str>, lang: Lang) -> String {
+    worded(problem, dependency, lang).effective_title().to_owned()
 }
 
-fn worded(title: &str, problem: &StartProblem, dependency: Option<&str>, lang: Lang, need_max: usize) -> CardSpec {
-    let need = |text: String| clip(&text, need_max);
+fn worded(problem: &StartProblem, dependency: Option<&str>, lang: Lang) -> CardSpec {
+    let need = |text: String| clip(&text, CardSpec::NEED_MAX);
     let why = |text: String| clip(&text, CardSpec::WHY_MAX);
     match problem {
-        StartProblem::LaunchFailed { error } => CardSpec::new(CardKind::Problem, need(tf!(lang, "“{title}” does not start", "«{title}» no arranca")))
+        StartProblem::LaunchFailed { error } => CardSpec::new(CardKind::Problem, need(tf!(lang, "It does not start", "No arranca")))
             .why(why(tf!(lang, "Alondra tried to start it {n} times and it failed every time.", "Alondra intentó arrancarla {n} veces y falló todas.", n = START_RETRIES.len() + 1)))
-            .content(ContentKind::Diagnosis, &with_technical_detail(t!(lang, "Its agent could not be started.", "No se pudo arrancar su agente."), error, lang)),
-        StartProblem::PlanRefused { error } => CardSpec::new(CardKind::Problem, need(tf!(lang, "Fix the launch plan of “{title}” or cancel it", "Corrige el plan de arranque de «{title}» o cancélala")))
-            .why(why(t!(lang, "Its start was refused for its plan, and the same plan is refused every time. Fix it with update_launch_plan or set_launch_plan, or answer cancel with the reason.",
-                "Su arranque se rechazó por su plan, y el mismo plan se rechaza siempre. Corrígelo con update_launch_plan o set_launch_plan, o responde cancel con el motivo.").to_owned()))
-            .content(ContentKind::Diagnosis, &with_technical_detail(t!(lang, "Its launch plan was refused, and the same plan is refused every time.", "Su plan de arranque se rechazó, y el mismo plan se rechaza siempre."), error, lang)),
+            .content(ContentKind::Diagnosis, &technical_detail(error, lang)),
+        StartProblem::PlanRefused { error } => CardSpec::new(CardKind::Problem, need(tf!(lang, "Its launch plan is not valid", "Su plan de arranque no es válido")))
+            .why(why(t!(lang, "It is refused every time it tries to start. Write what to change, or cancel the task.",
+                "Se rechaza cada vez que intenta arrancar. Escribe qué cambiar o cancela la tarea.").to_owned()))
+            .content(ContentKind::Diagnosis, &technical_detail(error, lang)),
         StartProblem::Untrusted { folder, error } => {
             let name = folder.rsplit('/').find(|part| !part.is_empty()).unwrap_or(folder);
             let reason = match error {
@@ -44,52 +46,54 @@ fn worded(title: &str, problem: &StartProblem, dependency: Option<&str>, lang: L
             if let Some(error) = error {
                 detail.push_str(&tf!(lang, "\n\nWhy it failed: {error}", "\n\nPor qué falló: {error}"));
             }
-            detail.push_str(&tf!(lang,
-                "\n\n**Trust it and start it:** Alondra marks the folder as trusted in Claude Code, the same as accepting Claude Code's trust prompt there, and starts the task.\n\nOr on the Mac: run `claude` in {folder} and accept the prompt.",
-                "\n\n**Confiar y arrancarla:** Alondra marca la carpeta como de confianza en Claude Code, igual que aceptar ahí el aviso de confianza de Claude Code, y arranca la tarea.\n\nO en el Mac: ejecuta `claude` en {folder} y acepta el aviso."));
-            CardSpec::new(CardKind::Problem, need(tf!(lang, "Trust {name} so “{title}” can start", "Confía en {name} para que «{title}» arranque")))
+            detail.push_str(&tf!(lang, "\n\nOr on the Mac: run `claude` in {folder} and accept the prompt.", "\n\nO en el Mac: ejecuta `claude` en {folder} y acepta el aviso."));
+            CardSpec::new(CardKind::Problem, need(tf!(lang, "Trust {name} so it can start", "Confía en {name} para que arranque")))
                 .why(why(reason))
                 .content(ContentKind::Steps, &detail)
         }
-        StartProblem::NodeClosed => CardSpec::new(CardKind::Problem, need(tf!(lang, "Relaunch “{title}” or cancel it", "Relanza «{title}» o cancélala")))
-            .why(why(t!(lang, "Its node was closed while the task was still open. A relaunch starts a new node in the same folder, with its files.",
-                "Su nodo se cerró con la tarea aún abierta. Al relanzarla, un nodo nuevo la arranca en la misma carpeta, con sus archivos.").to_owned())),
+        StartProblem::NodeClosed => CardSpec::new(CardKind::Problem, need(tf!(lang, "Relaunch it or cancel it", "Relánzala o cancélala")))
+            .why(why(t!(lang, "Its node was closed with the task half done; its files are still there.",
+                "Se cerró quien la hacía con la tarea a medias; sus archivos siguen en su carpeta.").to_owned())),
         StartProblem::ApiFailed { error, detail, attempts } => {
             let diagnosis = match detail.as_deref().map(str::trim).filter(|detail| !detail.is_empty()) {
                 Some(detail) => format!("{detail} ({error})"),
                 None => error.clone(),
             };
             let card = match classify(error) {
-                ApiErrorKind::NeedsUser => CardSpec::new(CardKind::Problem, need(tf!(lang, "“{title}” is stopped: Claude Code cannot use the Claude API", "«{title}» está parada: Claude Code no puede usar la API de Claude")))
+                ApiErrorKind::NeedsUser => CardSpec::new(CardKind::Problem, need(tf!(lang, "Claude Code cannot use the Claude API", "Claude Code no puede usar la API de Claude")))
                     .why(why(tf!(lang, "{cause} Trying again does not help until that is fixed.", "{cause} Reintentar no sirve hasta que se arregle.", cause = needs_user_cause(error, lang)))),
-                _ => CardSpec::new(CardKind::Problem, need(tf!(lang, "Claude API errors keep cutting “{title}”", "Los errores de la API de Claude cortan una y otra vez «{title}»")))
+                _ => CardSpec::new(CardKind::Problem, need(tf!(lang, "Claude API errors keep cutting its work", "La API de Claude corta una y otra vez su trabajo")))
                     .why(why(tf!(lang,
-                        "Alondra sent its node back to the task {n} times and the API cut its turn every time. Other nodes do get answers, so the API is not down for everyone.",
-                        "Alondra devolvió su nodo a la tarea {n} veces y la API le cortó el turno todas. Otros nodos sí reciben respuesta, así que la API no está caída para todos.",
+                        "Alondra sent it back {n} times and it was cut every time. Other nodes do get answers, so the API is not down for everyone.",
+                        "Alondra la retomó {n} veces y todas se cortó. Otros nodos sí reciben respuesta, así que la API no está caída para todos.",
                         n = attempts.saturating_sub(1)))),
             };
-            card.content(ContentKind::Diagnosis, &with_technical_detail(t!(lang, "The Claude API cut its node's turns.", "La API de Claude cortó los turnos de su nodo."), &diagnosis, lang))
+            card.content(ContentKind::Diagnosis, &technical_detail(&diagnosis, lang))
         }
         StartProblem::MoveStartRefused { account, error } => {
             let account = account.wire_id();
-            CardSpec::new(CardKind::Problem, need(tf!(lang, "“{title}” does not start on {account}", "«{title}» no arranca en {account}")))
+            CardSpec::new(CardKind::Problem, need(tf!(lang, "It does not start on {account}", "No arranca en {account}")))
                 .why(why(tf!(lang, "It moved to {account}, and its start there is refused. Alondra does not try again by itself: the same start gets the same refusal.",
                     "Se movió a {account} y allí se rechaza su arranque. Alondra no lo reintenta sola: el mismo arranque recibe el mismo rechazo.")))
-                .content(ContentKind::Diagnosis, &diagnosis(t!(lang, "It could not start on the new account.", "No pudo arrancar en la cuenta nueva."), error, lang))
+                .content(ContentKind::Diagnosis, &technical_detail(error, lang))
         }
         StartProblem::StageStartRefused { role, error } => {
             let who = role_name(*role, lang);
-            CardSpec::new(CardKind::Problem, need(tf!(lang, "The {who} of “{title}” does not start", "El {who} de «{title}» no arranca")))
+            CardSpec::new(CardKind::Problem, need(tf!(lang, "The {who} does not start", "El {who} no arranca")))
                 .why(why(tf!(lang, "Its plan is approved and a new agent should take it over as its {who}, but that agent does not start. Alondra does not try again by itself.",
                     "Su plan está aprobado y un agente nuevo debería seguir con ella como {who}, pero ese agente no arranca. Alondra no lo reintenta sola.")))
                 .content(ContentKind::Diagnosis, &diagnosis(&tf!(lang, "The {who} could not start.", "El {who} no pudo arrancar."), error, lang))
         }
         StartProblem::DependencyCancelled { .. } => {
             let other = dependency.unwrap_or(t!(lang, "A task it depends on", "Una tarea de la que depende"));
-            CardSpec::new(CardKind::Problem, need(tf!(lang, "“{other}” was cancelled: start “{title}” without it?", "«{other}» se canceló: ¿arrancar «{title}» sin ella?")))
-                .why(why(tf!(lang, "“{title}” was waiting for “{other}” to finish, and it will not.", "«{title}» esperaba a que «{other}» terminara, y no va a terminar.")))
+            CardSpec::new(CardKind::Problem, need(tf!(lang, "“{other}” was cancelled: start without it?", "«{other}» se canceló: ¿arrancar sin ella?")))
+                .why(why(t!(lang, "It was waiting for that one to finish before starting, and it never will.", "La esperaba para empezar y no va a terminar.").to_owned()))
         }
     }
+}
+
+fn technical_detail(error: &str, lang: Lang) -> String {
+    format!("## {}\n\n{}", t!(lang, "Technical detail", "Detalle técnico"), error.trim())
 }
 
 /// What the card shows of a refused start: when none was kept because the task's own records
@@ -120,7 +124,7 @@ pub fn options(problem: &StartProblem, lang: Lang) -> Vec<QuestionOption> {
         ],
         StartProblem::PlanRefused { .. } => vec![
             option(START_CANCEL, t!(lang, "Cancel the task", "Cancelar la tarea"),
-                t!(lang, "The task closes without starting; inputs.text holds the reason", "La tarea se cierra sin arrancar; inputs.text lleva el motivo")),
+                t!(lang, "The task closes without starting; write the reason on the card", "La tarea se cierra sin arrancar; escribe el motivo en la tarjeta")),
         ],
         StartProblem::Untrusted { .. } => vec![
             option(START_RETRY, t!(lang, "Trust it and start it", "Confiar y arrancarla"),
@@ -148,7 +152,7 @@ pub fn options(problem: &StartProblem, lang: Lang) -> Vec<QuestionOption> {
             option(START_RETRY, t!(lang, "Try again", "Reintentar"),
                 &tf!(lang, "Alondra starts the {who} once more; if it does not start again, this card comes back",
                     "Alondra arranca el {who} una vez más; si vuelve a no arrancar, vuelve esta tarjeta", who = role_name(*role, lang))),
-            option(START_CANCEL, t!(lang, "Cancel the task", "Cancelar la tarea"), t!(lang, "The task is cancelled and its work stays in its worktree until it closes", "La tarea se cancela y su trabajo queda en su worktree hasta que se cierre")),
+            option(START_CANCEL, t!(lang, "Cancel the task", "Cancelar la tarea"), t!(lang, "The task is cancelled and its work stays in its folder until it closes", "La tarea se cancela y su trabajo queda en su carpeta hasta que se cierre")),
         ],
         StartProblem::DependencyCancelled { .. } => vec![
             option(START_WITHOUT, t!(lang, "Start without it", "Arrancar sin ella"), t!(lang, "It no longer waits for that task and starts when there is room", "Deja de esperar a esa tarea y arranca cuando haya hueco")),

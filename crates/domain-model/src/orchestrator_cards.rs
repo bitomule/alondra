@@ -103,9 +103,9 @@ impl UnsplitProblem {
         tf!(lang, "“{title}” was not turned into tasks", "«{title}» no se ha convertido en tareas", title = title)
     }
 
-    /// The card's title with the name whole.
+    /// The card's title for the user, who reads the request under it.
     pub fn headline(&self, lang: Lang) -> String {
-        Self::named(&self.title, lang)
+        t!(lang, "Your request was not turned into tasks", "Tu petición no se ha convertido en tareas").into()
     }
 
     pub fn text(&self, lang: Lang) -> (String, String) {
@@ -139,9 +139,9 @@ impl UnansweredProblem {
         tf!(lang, "“{title}” still has no answer", "«{title}» sigue sin respuesta", title = title)
     }
 
-    /// The card's title with the name whole.
+    /// The card's title for the user, who reads the task under it.
     pub fn headline(&self, lang: Lang) -> String {
-        Self::named(&self.task_title, lang)
+        t!(lang, "A question still has no answer", "Una pregunta sigue sin respuesta").into()
     }
 
     pub fn text(&self, lang: Lang) -> (String, String) {
@@ -163,9 +163,9 @@ impl crate::PlanReviewProblem {
         tf!(lang, "Tasks after “{title}” wait for a plan review", "Las tareas tras «{title}» esperan revisión de plan", title = title)
     }
 
-    /// The card's title with the name whole.
+    /// The card's title for the user, who reads the task under it.
     pub fn headline(&self, lang: Lang) -> String {
-        Self::named(&self.task_title, lang)
+        t!(lang, "Some plans wait to be reviewed", "Unos planes esperan que se revisen").into()
     }
 
     pub fn text(&self, lang: Lang) -> (String, String) {

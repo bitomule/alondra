@@ -24,7 +24,7 @@
       },
       "aps": {
         "alert": {
-          "body": "Codex stopped this task's turn by itself 3 times in 10 minutes without saying why, after Alondra sent it on twice.",
+          "body": "Free disk space for the builds — Codex stopped this task's turn by itself 3 times in 10 minutes without saying why, after Alondra sent it on twice.",
           "title": "Codex cut the turn 3 times"
         },
         "badge": 1,
