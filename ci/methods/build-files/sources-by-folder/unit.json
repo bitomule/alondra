@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "49c9c850c752ef1149aeffe8de3160c1",
+      "fingerprint": "4fe80edbbbd378330c478dcbfe5752b7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -132,11 +132,6 @@
           "digest": "565995ae1a4b6e466095f9e284cd771c"
         },
         {
-          "role": "implementation",
-          "id": "tools/shared.bzl",
-          "digest": "f5fc7297e5a670ffd41556b7d7187e80"
-        },
-        {
           "role": "meaning",
           "id": "rule",
           "digest": "2241d4b4d82fe8050a8e9e29319ef7de"
@@ -157,6 +152,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "49c9c850c752ef1149aeffe8de3160c1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fce45cce2e27631dca0ba54a2b7256df",
