@@ -1,3 +1,4 @@
+// implements: antigravity
 //! What a checkpoint records and how it is compared with what the case accepted: the views by
 //! client and language, normalized so that nothing that changes from run to run is in them, and
 //! the pushes sent since the last checkpoint. Instants stay as the daemon wrote them: the virtual
