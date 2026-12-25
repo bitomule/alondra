@@ -144,6 +144,9 @@ function absolutePath(value: unknown): string | undefined {
   return value;
 }
 
+/** Whether the account reaches Google with a key of its own. */
+const keepsKey = (settings: Json): boolean => (settings.access === 'api_key' || settings.access === 'cloud_project') && settings.key_file !== undefined;
+
 /** The environment of the account's `agy`: the inherited one without any Google credential, plus the account's own. */
 export function antigravityEnvironment(config: HostConfiguration, temporary: string): Record<string, string> {
   const settings = settingsOf(config);
@@ -316,28 +319,39 @@ function embeddedObjects(bytes: string): Json[] {
   }
   return found;
 }
-/** The `quotaResetTimeStamp` of a `google.rpc.ErrorInfo` whose reason is `QUOTA_EXHAUSTED`, in seconds since the epoch, anywhere in `value`. */
-function quotaReset(value: unknown): number | null | undefined {
-  if (Array.isArray(value)) {
-    for (const each of value) { const reset = quotaReset(each); if (reset !== undefined) return reset; }
-    return undefined;
+type GoogleError = { quota?: number | null; reasons: string[]; codes: number[]; statuses: string[] };
+/**
+ * What Google's errors in `value` say in their typed fields: the HTTP codes and the statuses, the
+ * reasons of each `google.rpc.ErrorInfo` and, for `QUOTA_EXHAUSTED`, its `quotaResetTimeStamp` in
+ * seconds since the epoch (`null` when it is unreadable).
+ */
+function readGoogleErrors(value: unknown, found: GoogleError): GoogleError {
+  if (Array.isArray(value)) { for (const each of value) readGoogleErrors(each, found); return found; }
+  if (!isObject(value)) return found;
+  if (value['@type'] === ERROR_INFO && typeof value.reason === 'string') {
+    found.reasons.push(value.reason);
+    if (value.reason === QUOTA_EXHAUSTED && found.quota === undefined) {
+      const stamp = object(value.metadata).quotaResetTimeStamp;
+      const at = typeof stamp === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(stamp) ? Date.parse(stamp) : NaN;
+      found.quota = Number.isFinite(at) ? Math.floor(at / 1000) : null;
+    }
+  } else if (typeof value.code === 'number' && typeof value.status === 'string') {
+    found.codes.push(value.code);
+    found.statuses.push(value.status);
   }
-  if (!isObject(value)) return undefined;
-  if (value['@type'] === ERROR_INFO && value.reason === QUOTA_EXHAUSTED) {
-    const stamp = object(value.metadata).quotaResetTimeStamp;
-    const at = typeof stamp === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(stamp) ? Date.parse(stamp) : NaN;
-    return Number.isFinite(at) ? Math.floor(at / 1000) : null;
-  }
-  for (const each of Object.values(value)) { const reset = quotaReset(each); if (reset !== undefined) return reset; }
-  return undefined;
+  for (const each of Object.values(value)) readGoogleErrors(each, found);
+  return found;
 }
+/** Whether Google refused the key itself: a reason `API_KEY_…`, or a call it did not authenticate or allow. */
+const refusesKey = (error: GoogleError): boolean => error.reasons.some((reason) => reason.startsWith('API_KEY_'))
+  || error.codes.some((code) => code === 401 || code === 403) || error.statuses.some((status) => status === 'UNAUTHENTICATED' || status === 'PERMISSION_DENIED');
 
 /**
- * What the error steps of the last prompt, those after the last input step, say of the quota:
- * `{ resetsAt }` for a used-up quota (`null` when its reset is unreadable), `{}` for none;
- * `undefined` when the log cannot be read.
+ * What the error steps of the last prompt, those after the last input step, say of why Google
+ * refused it: `{ resetsAt }` for a used-up quota (`null` when its reset is unreadable),
+ * `{ keyRefused }` for a refused key and `{}` for neither; `undefined` when the log cannot be read.
  */
-export function loggedQuota(path: string | undefined): { resetsAt?: number | null } | undefined {
+export function loggedRefusal(path: string | undefined): { resetsAt?: number | null; keyRefused?: true } | undefined {
   if (!path) return undefined;
   try {
     const database = openLog(path);
@@ -346,13 +360,14 @@ export function loggedQuota(path: string | undefined): { resetsAt?: number | nul
       const input = object(database.prepare('SELECT max(idx) AS idx FROM steps WHERE step_type = ?').get(USER_INPUT_STEP)).idx;
       if (typeof input !== 'number') return {};
       const rows = database.prepare('SELECT substr(step_payload, 1, ?) AS payload FROM steps WHERE idx > ? AND step_type = ? ORDER BY idx').all(MAX_STEP_BYTES, input, ERROR_STEP);
+      const errors: GoogleError[] = [];
       for (const row of rows) {
         const payload = object(row).payload;
-        if (!(payload instanceof Uint8Array)) continue;
-        const reset = quotaReset(embeddedObjects(Buffer.from(payload).toString('latin1')));
-        if (reset !== undefined) return { resetsAt: reset };
+        if (payload instanceof Uint8Array) errors.push(readGoogleErrors(embeddedObjects(Buffer.from(payload).toString('latin1')), { reasons: [], codes: [], statuses: [] }));
       }
-      return {};
+      const quota = errors.find((error) => error.quota !== undefined)?.quota;
+      if (quota !== undefined) return { resetsAt: quota };
+      return errors.some(refusesKey) ? { keyRefused: true } : {};
     } finally { database.close(); }
   } catch { return undefined; }
 }
@@ -801,17 +816,19 @@ export class AntigravitySession implements HostSession {
   }
   /**
    * A turn agy ended `end_turn` without any usage of the model is one Google refused: the steps it
-   * added to the session's log say whether the quota ran out and when it resets.
+   * added to the session's log say whether the quota ran out and when it resets, or that Google
+   * refused the key, which only an account that has one of its own can take for a refused sign-in.
    */
   private promptEnded(turn: Turn, result: Json): void {
     const stopReason = typeof result.stopReason === 'string' ? result.stopReason : null;
     const used = turn.used || isObject(result.usage);
-    const quota = stopReason === 'end_turn' && !used ? loggedQuota(this.logPath()) : undefined;
+    const refusal = stopReason === 'end_turn' && !used ? loggedRefusal(this.logPath()) : undefined;
     this.emit('alondra/promptEnded', {
       sessionId: this.native, inputId: turn.inputId, turnId: turn.id, stopReason,
       ...(result.usage && turn.model ? { model: turn.model, usage: result.usage } : {}),
       ...(stopReason === 'end_turn' ? { modelUsed: used } : {}),
-      ...(quota?.resetsAt !== undefined ? { quotaExhausted: true, ...(quota.resetsAt !== null ? { quotaResetsAt: quota.resetsAt } : {}) } : {}),
+      ...(refusal?.resetsAt !== undefined ? { quotaExhausted: true, ...(refusal.resetsAt !== null ? { quotaResetsAt: refusal.resetsAt } : {}) } : {}),
+      ...(refusal?.keyRefused && keepsKey(settingsOf(this.config)) ? { keyRefused: true } : {}),
     }, 'message', turn);
     this.endTurn(turn);
   }

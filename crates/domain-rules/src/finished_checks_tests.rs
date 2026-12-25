@@ -402,7 +402,7 @@ fn the_news_waits_for_the_usage_limit_and_goes_with_its_renewal() {
     kept(&mut s);
 
     let provider = t(&s).provider;
-    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider, hold: ProviderHold::Usage, account: Some(alondra_core::accounts::AccountId::default_account()) });
+    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider, hold: ProviderHold::Usage, account: Some(alondra_core::accounts::AccountId::default_account()), pool: None });
     assert_eq!(times(&s, LINT_FAILED), 1, "{:?}", told(&s));
     assert_eq!(lifecycle(&s).pending_inputs().len(), 1, "one turn is on its way");
     assert!(told(&s).last().unwrap().contains(LINT_FAILED));

@@ -2122,6 +2122,17 @@ pub fn serve_orchestrator() -> Result<()> {
     )
 }
 
+const TOLD_AGAIN: Duration = Duration::from_secs(2);
+
+/// Tells the daemon that the node's agent started Alondra's tools, again while the daemon cannot be
+/// reached: an agent that never says so has its task stopped. A refusal is the daemon's answer.
+fn tell_tools_started(client: &Client, bearer: &str, pause: impl Fn(Duration)) {
+    while let Err(error) = client.domain_post("/agents/tools-started", bearer, &json!({})) {
+        if error.is::<crate::client::Refused>() || error.is::<crate::client::DaemonBehind>() || error.is::<crate::client::Missing>() { return; }
+        pause(TOLD_AGAIN);
+    }
+}
+
 /// Fields Alondra supplies itself: a caller that still sends them is not refused, they are dropped.
 const PROTOCOL_METADATA: [&str; 4] = ["protocol_version", "data_epoch", "command_id", "expected_revision"];
 
@@ -2197,6 +2208,7 @@ fn serve_server(
 ) -> Result<()> {
     let client = Client::new(CALL_TIMEOUT);
     let instance = crate::client::new_id("mcp-server");
+    let mut tells_it_started = server_name == "alondra-node" && std::env::var("ALONDRA_PROVIDER").ok().as_deref() == Some("antigravity");
     let mut responses = output::Responses::default();
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
@@ -2209,6 +2221,9 @@ fn serve_server(
         let Some(id) = req.get("id").cloned() else { continue };
         let method = req.get("method").and_then(Value::as_str).unwrap_or("");
         let params = req.get("params").cloned().unwrap_or(Value::Null);
+        if method == "initialize" && std::mem::take(&mut tells_it_started) && let Ok(bearer) = domain_bearer() {
+            std::thread::spawn(move || tell_tools_started(&Client::new(CALL_TIMEOUT), &bearer, std::thread::sleep));
+        }
         let result = match method {
             "initialize" => Ok(json!({
                 "protocolVersion": params.get("protocolVersion").cloned().unwrap_or(json!("2025-06-18")),
@@ -3746,6 +3761,18 @@ mod card_tool_tests {
         assert!(lines[0].ends_with("ask card-1: sent (1 of 3)"), "{log}");
         assert!(lines[1].contains("ask card-1: no answer after ") && lines[2].ends_with("ask card-1: sent (2 of 3)")
             && lines[3].contains("ask card-1: answered in "), "{log}");
+    }
+
+    // spec: antigravity/nodes/blocked-tools-hold-the-task-and-the-account [unit]
+    #[test]
+    fn the_node_tells_its_tools_started_until_the_daemon_answers() {
+        for answer in [Daemon::Answers(r#"{"ok":true}"#), Daemon::Refuses(r#"{"code":"forbidden","message":"A current node capability is required"}"#)] {
+            let (base, daemon) = scripted_daemon(vec![Daemon::CutsTheConnection, answer]);
+            let pauses = std::cell::Cell::new(0);
+            tell_tools_started(&crate::test_client(base), &"a".repeat(64), |_| pauses.set(pauses.get() + 1));
+            assert_eq!(daemon.join().unwrap(), ["{}", "{}"], "told again after the cut, and not after an answer");
+            assert_eq!(pauses.get(), 1);
+        }
     }
 
     const EPOCH: &str = r#"{"data_epoch":"epoch"}"#;

@@ -8,7 +8,11 @@ Feature: Nodes run on Antigravity accounts
   session's thinking level. The account's credentials reach only that agy.
   A node whose agy or host ends goes on in the same agy session with a new
   host, and a daemon that restarts takes over the host that still runs
-  instead of starting a second agy. These scenarios run the release's
+  instead of starting a second agy. Alondra's MCP server tells the daemon when
+  agy starts it. A turn that ends without that notice means agy does not run
+  Alondra's tools there (an organization can block them), so the node could
+  never deliver: its task stops on a card and the account takes no more nodes
+  until the user tries again. These scenarios run the release's
   Antigravity host on the fake agy of the host's own tests.
 
   @id:turn-through-host-and-agy @unit
@@ -93,3 +97,60 @@ Feature: Nodes run on Antigravity accounts
     Then the new host is offered "Check where you were" and reports the same session, resumed, in process generation "2"
     And after that turn ends without a result, the node is offered "Your turn ended without a result"
     And exactly two hosts started, and each played its transcript to the end
+
+  @id:blocked-tools-hold-the-task-and-the-account @unit
+  Scenario: An agy that does not start Alondra's tools holds the task and the account
+    Given the Antigravity account "Work", whose agy accepts the "alondra" MCP server in "session/new" but never starts it
+    When a node's turn on it ends "end_turn" and the model answered
+    Then the task stops on a card titled "This Antigravity account does not let nodes use Alondra's tools", and "Esta cuenta de Antigravity no deja a los nodos usar las herramientas de Alondra" in Spanish
+    And the task is not retried by itself
+    And the account takes no more nodes until the user tries again
+    And Accounts says "Does not let nodes use Alondra's tools", and "No deja a los nodos usar las herramientas de Alondra" in Spanish
+
+  @id:blocked-tools-card-options @unit
+  Scenario: The card offers to try again and to move to each account that can take the task
+    Given a task stopped because the account "Work" does not start Alondra's tools
+    And a signed-in Antigravity account "Home", a signed-out one "Old" and a signed-in one "Lab" that does not start Alondra's tools either
+    When the card is read
+    Then its options are "Try again" and "Move to “Home”", in that order
+    And with no other account that can take the task, its only option is "Try again"
+
+  @id:trying-again-gives-the-account-back @unit
+  Scenario: Trying again gives the account back once its tools start
+    Given a task stopped because the account "Work" does not start Alondra's tools
+    When the user presses "Try again"
+    Then the task goes on in the same session on "Work" with a new host
+    And if Alondra's tools start, the account takes nodes again
+    And if the turn ends without them, the task stops on the card again and the account takes no more nodes
+
+  @id:moving-leaves-the-account-blocked @unit
+  Scenario: Moving the task to another account leaves the first one without nodes
+    Given a task stopped because the account "Work" does not start Alondra's tools, and a signed-in account "Home"
+    When the user presses "Move to “Home”"
+    Then the task goes on on "Home", in a new session that starts from its records
+    And "Work" takes no more nodes until the user turns it off and on again in Accounts or changes how it signs in
+
+  @id:late-notice-lifts-the-hold @unit
+  Scenario: Tools that start late lift the hold by themselves
+    Given a task stopped because the account "Work" did not start Alondra's tools before its turn ended
+    When Alondra's MCP server of that node's agy tells the daemon it started
+    Then the card is withdrawn, the task goes on and the account takes nodes again
+
+  @id:notice-survives-a-restart @unit
+  Scenario: A notice counts for as long as its agy runs
+    Given a node whose agy started Alondra's tools once, during its first turn
+    When the daemon restarts, takes the host over and the node's next turn ends
+    Then the task is not stopped for its tools
+
+  @id:only-a-finished-turn-tells @unit
+  Scenario Outline: What does not tell that the tools are blocked
+    Given a node on an Antigravity account with no notice from Alondra's MCP server
+    When <what happens>
+    Then the task is not stopped for its tools and the account still takes nodes
+
+    Examples:
+      | what happens                                                         |
+      | the user interrupts its turn                                         |
+      | its host dies during its turn                                        |
+      | its turn ends as a rate limit, a refused key or a failure            |
+      | a turn ends on a host that an Alondra without the notice had started |

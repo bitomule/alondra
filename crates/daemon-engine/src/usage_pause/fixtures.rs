@@ -1,5 +1,6 @@
 //! What the tests of the usage pause, here and in the server, start from. No library carries it: each
 //! test crate compiles this file as a module, and gives it `crate::test_support` and `crate::engine_opening`.
+// implements: usage-hold
 use alondra_core::{Millis, now_millis};
 use alondra_engine_ports::Runtime;
 use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
@@ -24,7 +25,7 @@ pub fn domain() -> (Arc<dyn Runtime>, crate::test_support::Directory) {
 /// The default account's windows as a node's events report them: `(kind, share used, reset)`.
 pub fn measure(domain: &dyn Runtime, windows: &[(WindowKind, f64, Millis)]) {
     let reading = UsageReading {
-        windows: windows.iter().map(|(kind, used, resets_at)| WindowReading { kind: kind.clone(), used: Share::of(*used), resets_at: Some(*resets_at), exhausted: false }).collect(),
+        windows: windows.iter().map(|(kind, used, resets_at)| WindowReading { kind: kind.clone(), used: Share::of(*used), resets_at: Some(*resets_at), exhausted: false, models: vec![] }).collect(),
         plan: None, complete: false,
     };
     alondra_daemon_engine::usage_probe::record(domain, &alondra_core::accounts::AccountId::default_account(), reading, now_millis());

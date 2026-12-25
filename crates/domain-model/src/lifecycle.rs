@@ -1741,7 +1741,8 @@ impl DomainState {
         }
         self.host_gave_a_result(task);
         let end = self.observed_turn_end(task, turn, failure, failed);
-        let unexplained = end.is_none() && failure.is_none();
+        let blocked = end.is_none() && failure.is_none() && self.hold_on_blocked_tools(task, generation, effects, lifecycles)?;
+        let unexplained = end.is_none() && failure.is_none() && !blocked;
         if failure.is_none() && failed.is_none() {
             self.native_turn_went_through(task);
         }
@@ -1800,7 +1801,8 @@ impl DomainState {
         }
         self.host_gave_a_result(task);
         let end = self.observed_turn_end(task, turn, failure, failed).or_else(|| failure.map(TurnEnd::Refused));
-        let unexplained = end.is_none() && failure.is_none();
+        let blocked = end.is_none() && self.hold_on_blocked_tools(task, generation, effects, lifecycles)?;
+        let unexplained = end.is_none() && !blocked;
         self.finish_observed_turn(task, generation, turn, end, unexplained, None, true, effects, lifecycles)
     }
 
@@ -2361,8 +2363,12 @@ impl DomainState {
             self.settle_dropped(&task_id, card, option, written, effects, lifecycles)?;
             return Ok(true);
         }
+        if option == crate::TRY_TOOLS_AGAIN && self.interactions.get(card).is_some_and(|card| card.system_card == Some(SystemCard::ToolsBlocked)) {
+            self.try_tools_again(&task_id, card, written, lifecycles)?;
+            return Ok(true);
+        }
         if let Some(wanted) = option.strip_prefix(crate::MOVE_TO_PREFIX)
-            && self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::LaunchRefusedAnew { .. }))) {
+            && self.interactions.get(card).is_some_and(|card| card.system_card.as_ref().is_some_and(SystemCard::moves_to_an_account)) {
             let offered = self.other_accounts(&task_id).into_iter().any(|(key, _)| key.wire_id() == wanted);
             if !offered {
                 return Err(DomainError::new("invalid_input", "The task cannot move to that account"));
@@ -3617,6 +3623,15 @@ fn host_lost_card(id: InteractionId, task: &TaskId, title: &str, reason: &str, r
     }
 }
 
+/// The option of a card that moves its task to the account of `key`.
+pub(crate) fn move_option(key: &alondra_core::accounts::AccountKey, name: &str) -> QuestionOption {
+    QuestionOption {
+        id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()),
+        label: format!("Move to “{name}”"),
+        description: Some("The task goes on there, keeping what it has done".into()),
+    }
+}
+
 /// Rewrites `card` as that of a task whose new session's host launch Alondra refused too, for `cause`:
 /// trying again fails the same way, so it offers the accounts in `moves` or to cancel.
 fn stop_for_refused_launch(card: &mut Interaction, title: &str, cause: crate::RefusedLaunchCause, moves: &[(alondra_core::accounts::AccountKey, String)], reason: &str, provider: alondra_core::accounts::Provider) {
@@ -3627,11 +3642,7 @@ fn stop_for_refused_launch(card: &mut Interaction, title: &str, cause: crate::Re
     if moves.is_empty() {
         why.push_str(&format!(" Sign in to another {} account to be able to move it to it.", provider.display_name()));
     }
-    let mut options: Vec<QuestionOption> = moves.iter().map(|(key, name)| QuestionOption {
-        id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()),
-        label: format!("Move to “{name}”"),
-        description: Some("The task goes on there, keeping what it has done".into()),
-    }).collect();
+    let mut options: Vec<QuestionOption> = moves.iter().map(|(key, name)| move_option(key, name)).collect();
     options.push(QuestionOption { id: CANCEL_TASK.into(), label: CANCEL_TASK_LABEL.into(), description: Some(CANCEL_TASK_MEANS.into()) });
     let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its host does not start even in a new session"));
     let body = reason.trim().to_owned();

@@ -139,6 +139,14 @@ fn ran_since(home: &Path, key: &AccountKey, read: alondra_core::Millis) -> bool 
         .is_some_and(|activity| activity.turn > read.max(activity.read))
 }
 
+/// Whether only a reading of `key` tells when work can go on there: a task waits for its limit, or
+/// a pool ran out with no reset known.
+fn awaits_reading(state: &alondra_domain_model::DomainState, key: &AccountKey) -> bool {
+    state.claude_held().iter().any(|held| held.hold == alondra_domain_model::ProviderHold::Usage && held.provider == key.provider && held.account == key.account)
+        || state.account_usage.iter().any(|usage| usage.provider == key.provider && usage.account == key.account
+            && usage.windows.iter().any(|window| window.reading.exhausted && window.reading.resets_at.is_none()))
+}
+
 fn usage_read(home: &Path, key: &AccountKey, at: alondra_core::Millis) {
     let mut activity = ACTIVITY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let entry = activity.entry((home.to_path_buf(), key.clone())).or_default();
@@ -191,7 +199,7 @@ pub(crate) fn observe(domain: &dyn Runtime, home: &Path, config: &AccountsConfig
             }
             let read = domain.read().state().account_usage.iter().find(|usage| usage.provider == key.provider && usage.account == key.account)
                 .and_then(alondra_core::usage::AccountUsage::measured_at).unwrap_or_default().max(checked_at);
-            if probe && status.state == AccountState::SignedIn && settings.access.reads_usage() && ran_since(home, &key, read) && let Some(agy) = &agy {
+            if probe && status.state == AccountState::SignedIn && settings.access.reads_usage() && (ran_since(home, &key, read) || awaits_reading(domain.read().state(), &key)) && let Some(agy) = &agy {
                 usage_read(home, &key, now);
                 found.extend(read_usage(agy, home, &key, &settings, now));
             }

@@ -7,6 +7,10 @@ Feature: The usage of an Antigravity account
   leaves the others working: the account stops taking work only when every
   pool ran out, and is back at the soonest reset. Accounts billed per use
   (access "api_key" or "cloud_project") read no usage.
+  Each window also names the models its pool covers, so a used-up quota during
+  a turn holds only the tasks whose model draws on that pool: the others keep
+  starting and running on the account. The return time comes from Google's
+  typed reset or from a later reading, never from the text of a turn.
 
   @id:usage-read-through-agy @unit
   Scenario: The usage reading asks agy for its report and tells a refusal apart
@@ -86,3 +90,50 @@ Feature: The usage of an Antigravity account
     When the next usage poll of the Mac's accounts comes, at the cadence Codex accounts are polled
     Then "agy -p /usage" runs for that account and its windows are recorded again
     And an account on which no node ran since its last reading is read only with its daily check
+
+  @id:used-up-quota-holds-the-group @unit
+  Scenario: A turn cut by a used-up quota waits for its group's reset
+    Given a Google-signed-in Antigravity account whose last reading shows room in the pool of "gemini-4" and in the pool of "gemini-3.8"
+    And a task whose node runs on the model "gemini-4"
+    When agy ends the node's turn because the quota ran out until 14:00
+    Then the turn does not end completed and its input is not consumed
+    And the task's state reads "Antigravity (gemini-4) limit until 14:00", and "Límite de Antigravity (gemini-4) hasta las 14:00" in Spanish
+    And at 14:00 the task offers the same input again
+    And before 14:00 a new task on "gemini-3.8" starts on the account, and a new task on "gemini-4" does not
+
+  @id:used-up-quota-without-a-reset-waits-for-a-reading @unit
+  Scenario: A used-up quota with no known reset waits for the next usage reading
+    Given a task on "gemini-4" on a Google-signed-in Antigravity account
+    When agy ends the node's turn at 10:00 because its quota ran out and gives no reset time
+    Then the task's state reads "Antigravity (gemini-4) limit · goes on when the account has room"
+    And the account's usage is read again at the cadence of an account whose nodes run, while the task waits
+    And a reading measured after 10:00 with room only in the pool of "gemini-3.8" leaves the task waiting
+    And a reading measured after 10:00 with room in the pool of "gemini-4" makes the task offer the same input again
+
+  @id:reading-gives-the-reset @unit
+  Scenario: A reading that shows the group run out gives the time the task waits for
+    Given a task on "gemini-4" that waits since 10:00 for a used-up quota with no known reset
+    When a reading measured at 10:10 shows the pool of "gemini-4" run out until 15:00 and the pool of "gemini-3.8" with room until 11:00
+    Then the task's state reads "Antigravity (gemini-4) limit until 15:00"
+    And the task offers the same input again at 15:00
+
+  @id:one-spent-group-never-holds-the-account @unit
+  Scenario: Only the group that ran out is held
+    Given a Google-signed-in Antigravity account whose "gemini-4" quota ran out during a turn
+    When the account's capacity is read
+    Then the account is not out of quota as a whole, and only tasks on "gemini-4" wait
+    And an "api_key" or "cloud_project" account whose turn Google cuts for quota is never held for quota
+
+  @id:an-answer-frees-only-its-group @unit
+  Scenario: A turn answered on one group leaves the tasks of another group waiting
+    Given a Google-signed-in Antigravity account with a task on "gemini-4" that waits until 14:00 and a task on "gemini-3.8" that runs
+    When the model answers the turn of the task on "gemini-3.8" at 12:00
+    Then the task on "gemini-4" still waits until 14:00
+    And when the model answers a turn on "gemini-4" at 14:01, every other task on "gemini-4" that waited goes on
+
+  @id:model-no-pool-names @unit
+  Scenario: A task whose model no pool names waits as the whole account did
+    Given a Google-signed-in Antigravity account whose reading was stored before windows named their models, or names no pool for the task's model
+    When agy ends the task's turn because the quota ran out and gives no reset time
+    Then the task's state reads "Antigravity limit · goes on when the account has room"
+    And a later reading with room in any pool makes the task offer the same input again

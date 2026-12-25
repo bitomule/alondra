@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS task_move_refusals(task_id TEXT PRIMARY KEY REFERENCE
 CREATE TABLE IF NOT EXISTS task_fresh_sessions(task_id TEXT PRIMARY KEY REFERENCES tasks(id), cause TEXT NOT NULL CHECK(json_valid(cause)));\
 CREATE TABLE IF NOT EXISTS task_cancelled_new_sessions(task_id TEXT PRIMARY KEY REFERENCES tasks(id), cancelled TEXT NOT NULL CHECK(json_valid(cancelled)));\
 CREATE TABLE IF NOT EXISTS task_native_retries(task_id TEXT PRIMARY KEY REFERENCES tasks(id), retries TEXT NOT NULL CHECK(json_valid(retries)));\
+CREATE TABLE IF NOT EXISTS task_node_tools(task_id TEXT PRIMARY KEY REFERENCES tasks(id), tools TEXT NOT NULL CHECK(json_valid(tools)));\
 CREATE TABLE IF NOT EXISTS model_profiles(singleton INTEGER PRIMARY KEY CHECK(singleton=1), profiles TEXT NOT NULL CHECK(json_valid(profiles)), config_version TEXT NOT NULL);\
 CREATE TABLE IF NOT EXISTS schedule_paid_accounts(schedule_id TEXT PRIMARY KEY REFERENCES schedules(id), account TEXT NOT NULL CHECK(json_valid(account)));";
 
@@ -79,6 +80,12 @@ pub(super) fn save(c: &Connection, before: &DomainState, after: &DomainState) ->
         match &task.native_retries {
             Some(retries) => { exec(c, "INSERT INTO task_native_retries(task_id,retries) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET retries=excluded.retries", params![task.id.0, serde_json::to_string(retries)?])?; }
             None => { exec(c, "DELETE FROM task_native_retries WHERE task_id=?1", [&task.id.0])?; }
+        }
+    }
+    for task in changed.iter().copied().filter(|task| before.tasks.get(&task.id).map_or(task.node_tools.is_some(), |prior| prior.node_tools != task.node_tools)) {
+        match &task.node_tools {
+            Some(tools) => { exec(c, "INSERT INTO task_node_tools(task_id,tools) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET tools=excluded.tools", params![task.id.0, serde_json::to_string(tools)?])?; }
+            None => { exec(c, "DELETE FROM task_node_tools WHERE task_id=?1", [&task.id.0])?; }
         }
     }
     if before.account_order != after.account_order || before.account_config_version != after.account_config_version {
@@ -159,6 +166,13 @@ pub(super) fn load(c: &Connection, state: &mut DomainState) -> Result<()> {
         for row in statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))? {
             let (id, retries) = row?;
             state.tasks.get_mut(&TaskId::from(id)).context("native retries task missing")?.native_retries = Some(serde_json::from_str(&retries)?);
+        }
+    }
+    if exists("task_node_tools")? {
+        let mut statement = c.prepare("SELECT task_id,tools FROM task_node_tools")?;
+        for row in statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))? {
+            let (id, tools) = row?;
+            state.tasks.get_mut(&TaskId::from(id)).context("node tools task missing")?.node_tools = Some(serde_json::from_str(&tools)?);
         }
     }
     if exists("account_model_catalogs")? {

@@ -2387,7 +2387,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), node_tools: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -4403,6 +4403,7 @@ pub(crate) fn apply(
             }
             let generation = domain.lifecycle(lifecycles, task_id)?.generation();
             record_run(domain, task_id, agent_id, generation, model.as_ref());
+            domain.await_tools(task_id, generation);
         }
         Command::RecordRuntimeFacts { task_id, generation, facts } => {
             system(actor)?;
@@ -4453,6 +4454,7 @@ pub(crate) fn apply(
             system(actor)?;
             domain.task(task_id)?;
             domain.record_host_ended(task_id, *generation, *resumes, *by_alondra, ended_work, end.as_ref(), effects, lifecycles)?;
+            if *resumes { domain.await_tools(task_id, *generation); }
         }
         Command::DeferTaskMove { task_id, account } => {
             system(actor)?;
@@ -4513,6 +4515,7 @@ pub(crate) fn apply(
             system(actor)?;
             domain.task(task_id)?;
             domain.record_host_retaken(task_id, *generation, end.as_ref(), effects, lifecycles)?;
+            domain.await_tools(task_id, *generation);
             domain.validator_retaken(task_id, *generation);
         }
         Command::RecordUnappliedEvidence { task_id, generation, evidence } => {
@@ -4646,12 +4649,12 @@ pub(crate) fn apply(
             nonempty(text)?;
             domain.resend_untaken(task_id, *generation, input, text, lifecycles)?;
         }
-        Command::ProbeClaudeAccess { provider, hold, account } => {
+        Command::ProbeClaudeAccess { provider, hold, account, pool } => {
             system(actor)?;
             if *hold == ProviderHold::SignedOut {
                 return fail("invalid_input", "Only the user's answer probes Claude's sign-in");
             }
-            if probe_provider(domain, *provider, *hold, account.as_ref(), lifecycles)?.is_none() {
+            if probe_provider(domain, *provider, *hold, account.as_ref(), pool.as_ref(), lifecycles)?.is_none() {
                 return fail("not_found", "No task waits for Claude");
             }
         }
@@ -4692,6 +4695,11 @@ pub(crate) fn apply(
         Command::ClearMcpSignIn { task_id, server } => {
             let record = domain.mcp_sign_out_guard(actor, task_id, server)?;
             domain.decide(lifecycles, task_id, record)?;
+        }
+        Command::RecordToolsStarted { task_id, generation } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_tools_started(task_id, *generation, lifecycles)?;
         }
         Command::RecordMcpServers { task_id, generation, servers } => {
             record_mcp_servers(domain, actor, task_id, *generation, servers)?;

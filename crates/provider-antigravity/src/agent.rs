@@ -101,6 +101,7 @@ impl AgentProvider for Antigravity {
         crate::level_for(effort, &offered.iter().map(String::as_str).collect::<Vec<_>>()).err().map(|refused| refused.to_string())
     }
     fn hands_off_a_forgotten_session(&self) -> bool { true }
+    fn reads_its_key_only_at_start(&self) -> bool { true }
 }
 
 #[cfg(test)]

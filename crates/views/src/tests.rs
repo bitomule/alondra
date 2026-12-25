@@ -104,7 +104,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+            ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), node_tools: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -8926,7 +8926,7 @@ fn accounts_fixture() -> (DomainState, LiveSnapshot) {
         account("old", "Old", AccountState::Disabled, None, None, None),
     ];
     let window = |kind, used: f64| UsageWindow {
-        reading: WindowReading { kind, used: Share::of(used), resets_at: None, exhausted: false }, measured_at: 1_759_225_000_000,
+        reading: WindowReading { kind, used: Share::of(used), resets_at: None, exhausted: false, models: vec![] }, measured_at: 1_759_225_000_000,
     };
     let usage = |id: &str, session: f64, week: f64, plan: &str| AccountUsage {
         provider: Provider::Claude, account: AccountId::parse(id).unwrap(),
@@ -9675,7 +9675,7 @@ fn the_accounts_recorded_before_the_margin_fix_spread_work_to_the_roomiest_claud
     assert_eq!(ranked[0], AccountKey::new(Provider::Claude, alondra_core::accounts::AccountId::parse("claude-2").unwrap()));
 
     let held = state.account_usage.iter().find(|usage| usage.provider == Provider::Codex).unwrap().clone();
-    let week = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other("codex:account:primary:10080".into()), used: Share::of(0.01), resets_at: Some(now + 86_400_000), exhausted: false }] };
+    let week = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other("codex:account:primary:10080".into()), used: Share::of(0.01), resets_at: Some(now + 86_400_000), exhausted: false, models: vec![] }] };
     let read = alondra_core::usage::record(Some(&held), Provider::Codex, &held.account, &week, now + 60_000, today);
     *state.account_usage.iter_mut().find(|usage| usage.provider == Provider::Codex).unwrap() = read;
     assert!(alondra_core::usage::eligible_account_keys(&state.account_order, &state.accounts, &state.account_usage, now + 60_000).contains(&codex), "Codex can work again");
@@ -9694,7 +9694,7 @@ fn provider_accounts_share_one_order_without_aliasing_same_slugs_or_native_windo
     state.account_usage.push(alondra_core::usage::AccountUsage {
         provider: Provider::Codex, account: work.id.clone(), plan: None, day_start: None,
         windows: vec![alondra_core::usage::UsageWindow { reading: alondra_core::usage::WindowReading {
-            kind: alondra_core::usage::WindowKind::named("codex:account:primary:300"), used: alondra_core::usage::Share::of(0.42), resets_at: Some(1_000), exhausted: false,
+            kind: alondra_core::usage::WindowKind::named("codex:account:primary:300"), used: alondra_core::usage::Share::of(0.42), resets_at: Some(1_000), exhausted: false, models: vec![]
         }, measured_at: 10 }],
     });
     live.observed_at = Some(2_000);
@@ -9772,7 +9772,7 @@ fn codex_quota_is_attributed_in_accounts_and_the_picker_without_hiding_paid_cons
     assert!(text.contains("Previous reading · reset has passed"));
     let marker = alondra_core::usage::UsageReading { complete: true, plan: None, windows: vec![alondra_core::usage::WindowReading {
         kind: alondra_core::usage::WindowKind::Other(alondra_core::usage::NATIVE_LIMIT_MARKER.into()), used: alondra_core::usage::Share::NONE,
-        resets_at: None, exhausted: true,
+        resets_at: None, exhausted: true, models: vec![]
     }] };
     *state.account_usage.iter_mut().find(|usage| usage.provider == Provider::Codex).unwrap() =
         alondra_core::usage::record(None, Provider::Codex, &key.account, &marker, 1790192202000, "2026-09-23");
@@ -9927,7 +9927,7 @@ fn native_limit_errors_show_no_fabricated_usage_percentage() {
     let mut account = state.accounts[0].clone(); account.provider = alondra_core::accounts::Provider::Codex;
     state.accounts.push(account.clone());
     state.account_usage.push(alondra_core::usage::AccountUsage { provider: account.provider, account: account.id.clone(), plan: None, day_start: None,
-        windows: vec![alondra_core::usage::UsageWindow { measured_at: 10, reading: alondra_core::usage::WindowReading { kind: alondra_core::usage::WindowKind::Other("codex:account:limit".into()), used: alondra_core::usage::Share::NONE, resets_at: None, exhausted: true } }] });
+        windows: vec![alondra_core::usage::UsageWindow { measured_at: 10, reading: alondra_core::usage::WindowReading { kind: alondra_core::usage::WindowKind::Other("codex:account:limit".into()), used: alondra_core::usage::Share::NONE, resets_at: None, exhausted: true, models: vec![] } }] });
     let view = render(&state, &live, Client::Ios, Lang::En, "accounts", "");
     let row = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item { Item::Row(row) if row.account.as_ref().is_some_and(|metadata| metadata.key.provider == alondra_core::accounts::Provider::Codex && metadata.key.account == account.id) => Some(row), _ => None }).unwrap();
     let metadata = row.account.as_ref().unwrap();
@@ -10686,7 +10686,7 @@ fn client_text_contracts_account_move_is_only_offered_to_rescue_a_stuck_task() {
         assert!(find_action(&detail, "move_task:").is_none(), "{client:?}: an ordinary task does not move accounts");
     }
     let session = alondra_core::usage::UsageReading { windows: vec![alondra_core::usage::WindowReading {
-        kind: alondra_core::usage::WindowKind::Session, used: alondra_core::usage::Share::FULL, resets_at: Some(5_000), exhausted: false }], plan: None, complete: false };
+        kind: alondra_core::usage::WindowKind::Session, used: alondra_core::usage::Share::FULL, resets_at: Some(5_000), exhausted: false, models: vec![] }], plan: None, complete: false };
     state.account_usage = vec![alondra_core::usage::record(None, Provider::Claude, &AccountId::default_account(), &session, 900, "2026-11-19")];
     let out = LiveSnapshot { observed_at: Some(1_000), ..LiveSnapshot::default() };
     let detail = render(&state, &out, Client::Ios, Lang::Es, "task:t-1", "");
@@ -11147,7 +11147,7 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
         provider: Provider::Antigravity, id: AccountId::parse(id).unwrap(), name: name.into(), state, native_identity: None, email: None, plan: None,
         billing: alondra_core::antigravity_account::Access::default_billing(access), sign_ins: 0,
         profile: (id != "default").then(|| format!("~/.alondra/provider-accounts/antigravity/{id}")),
-        antigravity: Some(AntigravityStatus { access, project: (access == Access::CloudProject).then(|| "demo-project".into()), location: None, key_set, unavailable }),
+        antigravity: Some(AntigravityStatus { access, project: (access == Access::CloudProject).then(|| "demo-project".into()), location: None, key_set, unavailable, key_refused: false, tools_blocked: false }),
     };
     state.accounts.extend([
         account("default", "Default", Access::Google, AccountState::SignedIn, false, None),
@@ -11157,7 +11157,7 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
         account("work-g", "Work G", Access::Enterprise, AccountState::Unavailable, false, Some(Unavailable::TooOld)),
     ]);
     state.account_usage.push(AccountUsage { provider: Provider::Antigravity, account: AccountId::default_account(), plan: None, day_start: None,
-        windows: vec![UsageWindow { reading: WindowReading { kind: WindowKind::Other("antigravity:all-models:gemini-4-neon-high".into()), used: Share::of(0.4), resets_at: None, exhausted: false }, measured_at: 1_759_225_000_000 }] });
+        windows: vec![UsageWindow { reading: WindowReading { kind: WindowKind::Other("antigravity:all-models:gemini-4-neon-high".into()), used: Share::of(0.4), resets_at: None, exhausted: false, models: vec![] }, measured_at: 1_759_225_000_000 }] });
     for lang in [Lang::En, Lang::Es] {
         let view = render(&state, &live, Client::Tui, lang, "accounts", "");
         let rows: Vec<Row> = view.sections.iter().flat_map(|section| &section.items).filter_map(|item| match item {
@@ -11209,7 +11209,7 @@ fn an_antigravity_account_with_a_node_running_on_it_can_still_be_turned_off_from
     let account = |id: &str, name: &str, access| AccountStatus {
         provider: Provider::Antigravity, id: AccountId::parse(id).unwrap(), name: name.into(), state: AccountState::SignedIn, native_identity: None, email: None, plan: None,
         billing: Access::default_billing(access), sign_ins: 0, profile: (id != "default").then(|| format!("~/.alondra/provider-accounts/antigravity/{id}")),
-        antigravity: Some(AntigravityStatus { access, project: None, location: None, key_set: access == Access::ApiKey, unavailable: None }),
+        antigravity: Some(AntigravityStatus { access, project: None, location: None, key_set: access == Access::ApiKey, unavailable: None, key_refused: false, tools_blocked: false }),
     };
     state.accounts.extend([account("default", "Default", Access::Google), account("studio", "Studio", Access::ApiKey)]);
     let running = state.tasks.get_mut(&"t-651c38484cd2f34e74d5107ba05f7f15".into()).unwrap();
@@ -11234,7 +11234,7 @@ fn antigravity_key_views_match_goldens() {
     let account = |id: &str, name: &str, access, state, key_set| AccountStatus {
         provider: Provider::Antigravity, id: AccountId::parse(id).unwrap(), name: name.into(), state, native_identity: None, email: None, plan: None,
         billing: Access::default_billing(access), sign_ins: 0, profile: Some(format!("~/.alondra/provider-accounts/antigravity/{id}")),
-        antigravity: Some(AntigravityStatus { access, project: (access == Access::CloudProject).then(|| "demo-project".into()), location: None, key_set, unavailable: None }),
+        antigravity: Some(AntigravityStatus { access, project: (access == Access::CloudProject).then(|| "demo-project".into()), location: None, key_set, unavailable: None, key_refused: false, tools_blocked: false }),
     };
     state.accounts = vec![
         account("studio", "Studio", Access::ApiKey, AccountState::SignedIn, true),

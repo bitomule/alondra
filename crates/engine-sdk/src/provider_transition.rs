@@ -156,7 +156,7 @@ fn waiting_to_go_on_elsewhere(domain:&dyn Runtime,now:alondra_core::Millis)->Vec
     let resumed=state.tasks.values().filter(|task|!task.over() && !task.archived)
         .filter(|task|state.out_of_quota(&task.id,now) && ready_in(state,&task.id).unwrap_or(false))
         .filter(|task|task.agent_id.as_ref().is_none_or(|agent|!domain.owns_sdk_host(agent)))
-        .map(|task|(task.id.clone(),alondra_domain_model::limit_resets_at(state,&task.account_key(),now)));
+        .map(|task|(task.id.clone(),state.task_limit_resets_at(&task.id,now)));
     let candidates:std::collections::BTreeMap<TaskId,Option<alondra_core::Millis>>=held.chain(resumed).collect();
     candidates.into_iter().filter_map(|(task,resets_at)|Some((task.clone(),destination(domain,state,&task,resets_at,now)?))).collect()
 }
@@ -180,8 +180,8 @@ pub(crate) fn resume_elsewhere(domain:&dyn Runtime,task:&TaskId)->bool{
     let now=alondra_core::now_millis();
     let to={
         let read=domain.read();let state=read.state();
-        let Some(account)=state.tasks.get(task).filter(|_|state.out_of_quota(task,now)).map(alondra_domain_model::Task::account_key) else{return false};
-        destination(domain,state,task,alondra_domain_model::limit_resets_at(state,&account,now),now)
+        if !state.out_of_quota(task,now){return false}
+        destination(domain,state,task,state.task_limit_resets_at(task,now),now)
     };
     let Some(to)=to else{return false};
     match request_resume(domain,task,to.clone()){

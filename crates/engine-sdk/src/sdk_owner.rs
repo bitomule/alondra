@@ -1170,6 +1170,8 @@ fn look_at_host(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, pl
     domain.permits_reserved();
     let grant = reserved.owners.pop().ok_or_else(|| Failed::new("the reservation issued no owner grant".into()))?;
     let owner_generation = grant.generation();
+    // Read before the account's credentials are, so a host is never taken for newer than its key.
+    let launched_on = rules_of(&*domain, provider)?.reads_its_key_only_at_start().then(|| crate::domain_store::generation_provider(&domain.state(), &AccountKey::new(provider, account_of(grant.binding()))));
     let stamp = adoption.stamp;
     if crate::ended_hosts::undo_cut_replacement(&backend.state_root.join(stamp.instance().as_str()))
         .map_err(|error| Failed::new(format!("the folder of its ended host did not come back: {error}")))? {
@@ -1441,7 +1443,7 @@ fn look_at_host(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, pl
         log!("could not remove the folder of the released host of {task} ({}): {error}", archive.display());
     }
     // Continued hosts open the native session lazily, on the first input after these files are synced.
-    if let Err(failed)=options.save(worker.state_directory()).and_then(|()|identity.as_ref().map_or(Ok(()),|identity|identity.retain(worker.state_directory()))){
+    if let Err(failed)=options.save(worker.state_directory()).and_then(|()|identity.as_ref().map_or(Ok(()),|identity|identity.retain(worker.state_directory()))).and_then(|()|launched_on.map_or(Ok(()),|generation|NativeAccountIdentity::record_launch(worker.state_directory(),generation))){
         let directory=worker.state_directory().to_path_buf();
         drop(worker);
         return Err(end_launched(&*domain, &directory,failed));
@@ -2838,6 +2840,21 @@ impl Driver {
             .collect())
     }
 
+    /// Whether the user saved another key for the node's account since its host started, for a
+    /// provider that reads it only then.
+    fn runs_on_a_replaced_key(&self) -> Result<bool, Failed> {
+        if !self.worker.rules().reads_its_key_only_at_start() {
+            return Ok(false);
+        }
+        let binding = self.worker.binding();
+        let key = AccountKey::new(self.worker.provider(), account_of(binding));
+        let read = self.domain.read();
+        let keeps_key = read.state().accounts.iter().any(|status| status.provider == key.provider && status.id == key.account
+            && status.antigravity.as_ref().is_some_and(|antigravity| antigravity.key_set));
+        let started = NativeAccountIdentity::launched_on(self.worker.state_directory())?.unwrap_or(binding.credential_generation());
+        Ok(keeps_key && started != crate::domain_store::generation_provider(read.state(), &key))
+    }
+
     /// A late observation can change whether an old host is idle. Read it before considering any
     /// unsent input, then reconsider the lifecycle on the next step. Once its observations are
     /// drained, move the idle host to this release before handing it another instruction.
@@ -2848,7 +2865,7 @@ impl Driver {
                 .map_err(|error| Failed::new(format!("{error:#}")))?.quiescent_except_callbacks(&deferred);
         if !deferred.is_empty() {
             if !supersession_only { return Ok(false); }
-        } else if !self.worker.runs_another_release() || (self.expects_host()? && !self.only_unsent_input()?) {
+        } else if !(self.worker.runs_another_release() || self.runs_on_a_replaced_key()? || self.domain.read().state().tools_start_again(&self.task)) || (self.expects_host()? && !self.only_unsent_input()?) {
             return Ok(false);
         }
         if self.worker.readable(Duration::ZERO).unwrap_or(true) {
@@ -4127,12 +4144,12 @@ impl crate::domain_runtime::CommitObserver for Retakes {
 }
 
 /// «Move to» an account, chosen on the card of a task whose new session Alondra could not launch
-/// either, committed as its answer: the task goes on in a new session on that account, with the
-/// records it already has.
+/// either or whose account does not start Alondra's tools, committed as its answer: the task goes on in a
+/// new session on that account, with the records it already has.
 fn move_after_card(domain: &dyn Runtime, command: &Command, state: &DomainState) {
     let Command::AnswerQuestion { interaction_id, option_id, .. } = command else { return };
     let Some(wanted) = option_id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) else { return };
-    let Some(card) = state.interactions.get(interaction_id).filter(|card| matches!(card.system_card, Some(SystemCard::LaunchRefusedAnew { .. }))) else { return };
+    let Some(card) = state.interactions.get(interaction_id).filter(|card| card.system_card.as_ref().is_some_and(SystemCard::moves_to_an_account)) else { return };
     let Scope::Task { task_id } = &card.scope else { return };
     let (Ok(account), Some(stamp), Some((_, runtime))) = (alondra_core::accounts::AccountKey::parse_wire(wanted), state.task_selection_stamp(task_id), domain.sdk()) else {
         return log!("the answer to the card of {task_id} names an account it cannot move to: {wanted}");

@@ -9,16 +9,13 @@ use alondra_core::clock;
 use crate::live::LiveOf as _;
 use alondra_engine_ports::Runtime;
 use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountBilling, Provider};
-use alondra_core::usage::{AccountUsage, Share};
+use alondra_core::usage::{AccountUsage, Share, WindowKind};
 use alondra_domain_model::{
-    Command, CommandEnvelope, DomainState, InteractionId, Millis, OUTAGE_PROBE, PROTOCOL_VERSION, ProviderHeld, ProviderHold,
+    Command, CommandEnvelope, DomainState, InteractionId, Millis, HoldWait, OUTAGE_PROBE, PROTOCOL_VERSION, ProviderHeld, ProviderHold,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
-
-/// A wait the schedule probes: the API, or one account's usage limit.
-type Wait = (Provider, ProviderHold, Option<AccountId>);
 
 /// What a look at the holds needs of the committed state.
 pub(crate) struct Facts<'a> {
@@ -31,16 +28,16 @@ pub(crate) struct Facts<'a> {
 #[derive(Default)]
 pub(crate) struct Schedule {
     /// Since when each wait on an API has gone without a probe.
-    outage: BTreeMap<Wait, Millis>,
+    outage: BTreeMap<HoldWait, Millis>,
     /// When each usage wait last sent a task on: only what came after counts again.
-    sent: BTreeMap<Wait, Millis>,
+    sent: BTreeMap<HoldWait, Millis>,
 }
 
 impl Schedule {
     /// The waits to probe at `now`, and when to look next, if a time says so. A wait no task is held
     /// on any more is forgotten.
-    pub(crate) fn due(&mut self, facts: &Facts<'_>, now: Millis) -> (Vec<Wait>, Option<Millis>) {
-        let mut waits: BTreeMap<Wait, Vec<&ProviderHeld>> = BTreeMap::new();
+    pub(crate) fn due(&mut self, facts: &Facts<'_>, now: Millis) -> (Vec<HoldWait>, Option<Millis>) {
+        let mut waits: BTreeMap<HoldWait, Vec<&ProviderHeld>> = BTreeMap::new();
         for held in facts.held.iter().filter(|held| held.hold != ProviderHold::SignedOut) {
             waits.entry(held.waits_for()).or_default().push(held);
         }
@@ -51,7 +48,7 @@ impl Schedule {
         let mut next: Option<Millis> = None;
         let mut look = |at: Millis| next = Some(next.map_or(at, |next: Millis| next.min(at)));
         for (wait, waiting) in waits {
-            if wait.1 == ProviderHold::Usage {
+            if wait.hold == ProviderHold::Usage {
                 let reset = self.usage_due(&wait, &waiting, facts, &probing, now);
                 match reset {
                     UsageDue::Now => {
@@ -75,8 +72,8 @@ impl Schedule {
         (due, next)
     }
 
-    fn usage_due(&self, wait: &Wait, waiting: &[&ProviderHeld], facts: &Facts<'_>, probing: &BTreeSet<Wait>, now: Millis) -> UsageDue {
-        let Some(account) = wait.2.clone() else { return UsageDue::OnAnEvent };
+    fn usage_due(&self, wait: &HoldWait, waiting: &[&ProviderHeld], facts: &Facts<'_>, probing: &BTreeSet<HoldWait>, now: Millis) -> UsageDue {
+        let Some(account) = wait.account.clone() else { return UsageDue::OnAnEvent };
         let refused = waiting.iter().filter_map(|held| facts.refused.get(&held.card)).copied().max();
         let Some(refused) = refused else { return UsageDue::OnAnEvent };
         let sent = self.sent.get(wait).copied();
@@ -91,14 +88,14 @@ impl Schedule {
             return UsageDue::Now;
         }
         let after = sent.map_or(refused, |sent| sent.max(refused));
-        if has_room(facts.state, &AccountKey::new(wait.0, account.clone()), after, now) {
+        if has_room(facts.state, &AccountKey::new(wait.provider, account.clone()), wait.pool.as_ref(), after, now) {
             return UsageDue::Now;
         }
         match reset {
             Some(reset) => UsageDue::At(reset),
-            // agy names no reset for a turn Google refused without a used-up quota, and an
-            // Enterprise account has no reading to lift the hold: the task tries again later.
-            None if wait.0 == Provider::Antigravity && enterprise(facts.state, &account) => {
+            // agy names no reset for a turn Google refused without a used-up quota, and only an
+            // account signed in with Google has a reading that lifts the hold: the task tries again later.
+            None if wait.provider == Provider::Antigravity && unread(facts.state, &account) => {
                 let again = after.saturating_add(ANTIGRAVITY_UNKNOWN_RESET_RETRY);
                 if again <= now { UsageDue::Now } else { UsageDue::At(again) }
             }
@@ -107,17 +104,17 @@ impl Schedule {
     }
 
     /// A probe that sent no task on counts only what comes after it ended.
-    pub(crate) fn unanswered(&mut self, wait: &Wait, at: Millis) {
+    pub(crate) fn unanswered(&mut self, wait: &HoldWait, at: Millis) {
         if let Some(sent) = self.sent.get_mut(wait) {
             *sent = (*sent).max(at);
         }
     }
 }
 
-/// Whether `account` is a Gemini Enterprise account of Antigravity's, which has no usage reading.
-fn enterprise(state: &DomainState, account: &AccountId) -> bool {
+/// Whether `account` is one of Antigravity's that has no usage reading: Gemini Enterprise and those billed per use.
+fn unread(state: &DomainState, account: &AccountId) -> bool {
     state.accounts.iter().any(|status| status.provider == Provider::Antigravity && status.id == *account
-        && status.antigravity.as_ref().is_some_and(|antigravity| antigravity.access == alondra_core::antigravity_account::Access::Enterprise))
+        && status.antigravity.as_ref().is_some_and(|antigravity| antigravity.access != alondra_core::antigravity_account::Access::Google))
 }
 
 /// How long a task Antigravity held without a reset waits before it tries again.
@@ -130,8 +127,12 @@ enum UsageDue {
 }
 
 /// Whether a reading of `key` measured after `after` shows its meter has room at `now`.
-fn has_room(state: &DomainState, key: &AccountKey, after: Millis, now: Millis) -> bool {
+/// Of a `pool` of its models, whether that pool has.
+fn has_room(state: &DomainState, key: &AccountKey, pool: Option<&WindowKind>, after: Millis, now: Millis) -> bool {
     let Some(usage) = state.account_usage.iter().find(|usage| usage.provider == key.provider && usage.account == key.account) else { return false };
+    if let Some(pool) = pool {
+        return usage.window(pool).is_some_and(|window| window.measured_at > after && !window.reading.exhausted && window.reading.used < Share::FULL);
+    }
     if usage.plan_exhausted(now) {
         return false;
     }
@@ -144,7 +145,6 @@ fn has_room(state: &DomainState, key: &AccountKey, after: Millis, now: Millis) -
 /// Every Claude session and week measured after `after` has room, whatever it says of its reset;
 /// of Antigravity, whose groups of models run out apart, one of the groups.
 fn meter_shows_room(usage: &AccountUsage, after: Millis, now: Millis) -> bool {
-    use alondra_core::usage::WindowKind;
     let fresh = usage.windows.iter().filter(|window| window.measured_at > after).map(|window| &window.reading);
     let open = |reading: &alondra_core::usage::WindowReading| !reading.exhausted && reading.used < Share::FULL;
     if usage.provider == Provider::Antigravity {
@@ -187,7 +187,7 @@ pub async fn run(domain: Arc<dyn Runtime>) {
         let (due, next) = schedule.due(&Facts { held: &held, state: read.state(), refused: &refused }, now);
         drop(read);
         for wait in due {
-            let (provider, hold, account) = wait.clone();
+            let HoldWait { provider, hold, account, pool } = wait.clone();
             let reservation = if hold == ProviderHold::Outage {
                 if !domain.live().api_watch.network_available(provider, now)
                     || crate::api_connectivity::reachable(&*domain, &web, provider).await == Some(false) { continue; }
@@ -197,7 +197,7 @@ pub async fn run(domain: Arc<dyn Runtime>) {
             let sent = if provider == Provider::Claude { probe(&*domain, hold, account) }
             else {
                 let domain=domain.clone();
-                alondra_core::clock::spawn_blocking(move || probe_for(&*domain,provider,hold,account)).await.unwrap_or_else(|_| { log!("the provider metadata probe stopped"); false })
+                alondra_core::clock::spawn_blocking(move || probe_for(&*domain,provider,hold,account,pool)).await.unwrap_or_else(|_| { log!("the provider metadata probe stopped"); false })
             };
             if !sent {
                 if let Some(reservation) = reservation { domain.live().api_watch.refund_network(reservation); }
@@ -220,7 +220,7 @@ pub async fn run(domain: Arc<dyn Runtime>) {
 
 
 pub fn probe(domain: &dyn Runtime, hold: ProviderHold, account: Option<AccountId>) -> bool {
-    probe_for(domain,Provider::Claude,hold,account)
+    probe_for(domain,Provider::Claude,hold,account,None)
 }
 
 pub(crate) fn native_capacity_ready(state: &alondra_domain_model::DomainState, key: &AccountKey, since: Millis) -> bool {
@@ -238,7 +238,7 @@ pub(crate) fn native_capacity_for_existing(state: &alondra_domain_model::DomainS
     alondra_core::usage::clears_native_limit(&fresh, since)
 }
 
-pub(crate) fn probe_for(domain: &dyn Runtime, provider: Provider, hold: ProviderHold, account: Option<AccountId>) -> bool {
+pub(crate) fn probe_for(domain: &dyn Runtime, provider: Provider, hold: ProviderHold, account: Option<AccountId>, pool: Option<WindowKind>) -> bool {
     if provider == Provider::Codex {
         let read = domain.read();
         let candidate = read.state().claude_held().into_iter()
@@ -253,13 +253,13 @@ pub(crate) fn probe_for(domain: &dyn Runtime, provider: Provider, hold: Provider
         };
     }
     let state = domain.read();
-    let named = account.as_ref().map_or_else(String::new, |account| format!("-{account}"));
+    let named = account.as_ref().map_or_else(String::new, |account| format!("-{account}")) + &pool.as_ref().map_or_else(String::new, |pool| format!("-{}", pool.name()));
     let envelope = CommandEnvelope {
         protocol_version: PROTOCOL_VERSION,
         data_epoch: state.state().data_epoch.clone(),
         command_id: format!("probe-{provider:?}-{hold:?}{named}-{}", state.state().revision).to_lowercase().as_str().into(),
         expected_revision: state.state().revision,
-        command: Command::ProbeClaudeAccess { provider, hold, account: account.clone() },
+        command: Command::ProbeClaudeAccess { provider, hold, account: account.clone(), pool: pool.clone() },
     };
     match domain.execute_as_system(envelope) {
         Ok(_) => { log!("continuing one task held on {provider:?} after its metadata probe ({hold:?}{named})"); true }
@@ -279,14 +279,14 @@ mod tests {
         let key=AccountKey::native(Provider::Codex); let mut state=alondra_domain_model::DomainState::new("epoch");
         state.accounts.push(AccountStatus { antigravity: None,provider:key.provider,id:key.account.clone(),name:"Personal".into(),state:AccountState::SignedIn,email:None,plan:None,billing:AccountBilling::default(),sign_ins: 0, profile: None,native_identity:None});
         assert!(!native_capacity_ready(&state,&key,100));
-        let window=|name:&str|UsageWindow {measured_at:100,reading:WindowReading {kind:WindowKind::Other(format!("codex:account:{name}:300")),used:Share::NONE,resets_at:Some(200),exhausted:false}};
+        let window=|name:&str|UsageWindow {measured_at:100,reading:WindowReading {kind:WindowKind::Other(format!("codex:account:{name}:300")),used:Share::NONE,resets_at:Some(200),exhausted:false, models: vec![]}};
         state.account_usage.push(AccountUsage {provider:key.provider,account:key.account.clone(),plan:None,day_start:None,windows:vec![window("primary")]});
         assert!(native_capacity_ready(&state,&key,100),"a plan that reports only one window proves capacity with it");
         state.account_usage[0].windows.push(UsageWindow {reading:WindowReading {exhausted:true,..window("secondary").reading},..window("secondary")});
         assert!(!native_capacity_ready(&state,&key,100),"one exhausted account-wide window holds the account");
         state.account_usage[0].windows[1]=window("secondary");
         assert!(native_capacity_ready(&state,&key,100)); assert!(!native_capacity_ready(&state,&key,101),"old capacity is not a new metadata proof");
-        state.account_usage[0].windows.push(UsageWindow {measured_at:100,reading:WindowReading {kind:WindowKind::Other("codex:account:limit".into()),used:Share::NONE,resets_at:None,exhausted:true}});
+        state.account_usage[0].windows.push(UsageWindow {measured_at:100,reading:WindowReading {kind:WindowKind::Other("codex:account:limit".into()),used:Share::NONE,resets_at:None,exhausted:true, models: vec![]}});
         assert!(!native_capacity_ready(&state,&key,100),"an unknown-reset limit remains authoritative until recovery cleared it");
     }
 
@@ -299,7 +299,7 @@ mod tests {
         state.accounts.push(AccountStatus { antigravity: None, provider: key.provider, id: key.account.clone(), name: "Personal".into(),
             state: AccountState::Disabled, email: Some("same@example.invalid".into()), plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None, native_identity: None });
         let window = |name: &str| UsageWindow { measured_at: 100, reading: WindowReading { kind: WindowKind::Other(format!("codex:account:{name}:300")),
-            used: Share::NONE, resets_at: Some(200), exhausted: false } };
+            used: Share::NONE, resets_at: Some(200), exhausted: false, models: vec![] } };
         state.account_usage.push(AccountUsage { provider: key.provider, account: key.account.clone(), windows: vec![window("primary"), window("secondary")], plan: None, day_start: None });
         assert!(native_capacity_for_existing(&state, &key, 100), "capacity is separate from the disabled new-work policy");
         assert!(!native_capacity_ready(&state, &key, 100), "metadata alone never enables new work");
