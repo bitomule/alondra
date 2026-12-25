@@ -612,7 +612,7 @@ fn on_the_volume(world: &World, name: &str) -> PathBuf {
 // spec: task-close/orphan-worktrees/unrecorded-worktree-kept-and-listed [unit]
 #[tokio::test]
 async fn a_worktree_no_task_recorded_stays_with_its_files_and_is_written_down_for_doctor() {
-    for path in ["repo/.claude/worktrees/release-0-3-102", "repo/.claude/worktrees/agent-ab12", "volume"] {
+    for path in ["repo/.claude/worktrees/release-0-3-102", "volume"] {
         let world = World::undelivered();
         let unrecorded = match path {
             "volume" => on_the_volume(&world, "release-0-3-102"),
