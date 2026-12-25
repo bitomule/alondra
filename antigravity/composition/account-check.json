@@ -2,76 +2,81 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3d93cf54b5dc13f4bd6b2dd21204e7aa",
+      "fingerprint": "969a0edce1178d0bb31c5a79569624b9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "antigravity/account-check/check-now",
-          "digest": "d7175fd83e8482f97505a0d93e82273d840fca886a6551a26875d00160d1af63"
+          "digest": "162d68abe06d544f8eadab2c34a88bc98bae2a641b5362e447dfdc29e5240685"
         },
         {
           "role": "child",
           "id": "antigravity/account-check/checked-account-is-not-checked-again",
-          "digest": "43686a1643865f86c7bb339901531140c88daf641dc98a59d5f0e43778d9bbdf"
+          "digest": "4ec0e87e48aa1903413e61ca6397fd54c769a4468d1a9c8545c94d6a3032ba29"
         },
         {
           "role": "child",
           "id": "antigravity/account-check/doctor-checks-agy",
-          "digest": "e94da2d43ca48ed323480c293c5ae5025d443cabba8804a040cf32c89b41cf8b"
+          "digest": "afd80b5893726ce0410a8b95326105bd934d9c553beec0b9c3d6626fae0d6b1d"
         },
         {
           "role": "child",
           "id": "antigravity/account-check/key-account-signs-in-with-its-own-key",
-          "digest": "13e99f802660696785ab433b81fa3c618c231bca17aee2c2c7bafb3eff121e87"
+          "digest": "6421a9451b7b74156bf679d02dee6da7ed9858d3fc1d08234f82af5aa42b3644"
         },
         {
           "role": "child",
           "id": "antigravity/account-check/key-account-without-key-starts-no-agy",
-          "digest": "070e5775db8d76621f957c38172c4aa25ec5564b0b54d1523468f86573280ad0"
+          "digest": "c2f230fd6e3899e0bbe8626f25739ac9573d5f2eec37e545b5fc8acc51c7d7bb"
         },
         {
           "role": "child",
           "id": "antigravity/account-check/new-key-checks-again",
-          "digest": "5f3524b3d26c2f455da24971e4cc96bc732d008dcaf1d5fe843a283321028a68"
+          "digest": "1d9434b44f0b8c328ddd6d8a2ddcb203300817ac689725de00220f066a23a9f9"
         },
         {
           "role": "child",
           "id": "antigravity/account-check/no-prompt-no-sign-in",
-          "digest": "a5667e85461d28820eb68f23c091df08088ccc7d9c05a8552c86153781262fac"
+          "digest": "b2c42f70385c2e93c2beb10432f7598bee994f0cd9349c59d65c8d2929b3f9a4"
         },
         {
           "role": "child",
           "id": "antigravity/account-check/only-sign-in-required-is-signed-out",
-          "digest": "5aaeccb2c38abda9ed40cca3c675bfd4957ac896f39d2301bfd489e8512fdfd2"
+          "digest": "9b615163eb2cb3b594399fb48358c30777583253eb77fabe70d64858b9ae1d1d"
         },
         {
           "role": "child",
           "id": "antigravity/account-check/startup-check-runs-no-agy",
-          "digest": "d750249251806091f0c4d1753d696d2da936becd1cfd1e78fa256dc83b79cbd0"
+          "digest": "d0777e14b4aa0c52082a98aa9504e05bb230b3ae6bf8471f5890e4ec3a40c9a3"
         },
         {
           "role": "child",
           "id": "antigravity/account-check/states-of-a-check",
-          "digest": "7c1b04d9b14e0b41cf239bc925406135fe42b79cc45f7a2e90df9054f2c25684"
+          "digest": "f3bbb8259ee69970437a5ac69812d81dc858319c09617f17643473049c031656"
         },
         {
           "role": "child",
           "id": "antigravity/account-check/supported-versions",
-          "digest": "2ec92d5c75c018779561ed89db51b05aac6dee6b49ddadd5020779e564767aaf"
+          "digest": "e58b0a1f6a48ed68d78f2a57d5e1582e7944db29989386abb9551be29562278a"
         },
         {
           "role": "child",
           "id": "antigravity/account-check/the-check-and-the-host-accept-the-same-agy",
-          "digest": "0874db0e6ea5835e1f9c075615c9abcff0b5aadd3d03ec892beaef3b2678c984"
+          "digest": "7f64d341f82809833f761208c3b96d3352664ebd8ad185b557b948e29601145e"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "3d93cf54b5dc13f4bd6b2dd21204e7aa",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
