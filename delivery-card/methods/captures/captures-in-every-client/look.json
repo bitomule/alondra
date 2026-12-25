@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "89826901b4c6149c24b95e899a632202",
+      "verdict": "met",
+      "evidence": [
+        "specs/delivery-card/captures/delivery-captures-iphone-en-dark.png f5c22667dd845bc2d01a058e346afc9a",
+        "specs/delivery-card/captures/delivery-captures-iphone-en-light.png 50852cc14f4fc64fcac00ca4bcea738e",
+        "specs/delivery-card/captures/delivery-captures-iphone-es-dark.png 67fa5d2f435d30b3a90068fc86bdfbbb",
+        "specs/delivery-card/captures/delivery-captures-iphone-es-light.png ed2526eb9d4e96a66c4f4ee32b69b8f3",
+        "specs/delivery-card/captures/delivery-captures-mac-en-dark.png d90e6cd3bf65be6c6ee988a249cb942c",
+        "specs/delivery-card/captures/delivery-captures-mac-en-light.png e27af9e6c7bfa1bc11d80dc26e9f3117",
+        "specs/delivery-card/captures/delivery-captures-mac-es-dark.png c55b685634141afce06c7b3c0ac6c728",
+        "specs/delivery-card/captures/delivery-captures-mac-es-light.png 89f811533c2c1c1350820fe1cf9cea62",
+        "specs/delivery-card/captures/delivery-captures-tui-en-dark.png df4cf4bc18dbee06958d8236523236cf",
+        "specs/delivery-card/captures/delivery-captures-tui-en-light.png 38f06f1eaacc64eb9550a71e0487aefe",
+        "specs/delivery-card/captures/delivery-captures-tui-es-dark.png e8d6204931d8c34bda9bd0afe487091c",
+        "specs/delivery-card/captures/delivery-captures-tui-es-light.png 6ca3f9039bb20e527a00eee17c9c2b9b"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "8a5ff01966ad9ce059581bb8c38169cb"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-iphone-en-dark.png",
+          "digest": "f5c22667dd845bc2d01a058e346afc9a"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-iphone-en-light.png",
+          "digest": "50852cc14f4fc64fcac00ca4bcea738e"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-iphone-es-dark.png",
+          "digest": "67fa5d2f435d30b3a90068fc86bdfbbb"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-iphone-es-light.png",
+          "digest": "ed2526eb9d4e96a66c4f4ee32b69b8f3"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-mac-en-dark.png",
+          "digest": "d90e6cd3bf65be6c6ee988a249cb942c"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-mac-en-light.png",
+          "digest": "e27af9e6c7bfa1bc11d80dc26e9f3117"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-mac-es-dark.png",
+          "digest": "c55b685634141afce06c7b3c0ac6c728"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-mac-es-light.png",
+          "digest": "89f811533c2c1c1350820fe1cf9cea62"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-tui-en-dark.png",
+          "digest": "df4cf4bc18dbee06958d8236523236cf"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-tui-en-light.png",
+          "digest": "38f06f1eaacc64eb9550a71e0487aefe"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-tui-es-dark.png",
+          "digest": "e8d6204931d8c34bda9bd0afe487091c"
+        },
+        {
+          "role": "evidence",
+          "id": "specs/delivery-card/captures/delivery-captures-tui-es-light.png",
+          "digest": "6ca3f9039bb20e527a00eee17c9c2b9b"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "9cbdb5392578e73319bda05e686299cc"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
