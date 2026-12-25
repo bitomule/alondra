@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "86b0a1cf249697a0ebe766566e508026",
+      "fingerprint": "d24a97c791ee43a141dfa1cacabf61bb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "60340ffd9e1bbe8c4146a1af04db8863"
+          "digest": "bfcc104fa684df042e2341ad7849dbd2"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "270e20b25661765ab68f45487040eff1"
+          "digest": "000287ff28b3e7216afe861014ec6459"
         },
         {
           "role": "implementation",
@@ -144,12 +144,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/situation.rs",
-          "digest": "e75b77eb52096c2b5e29a8808b4aef69"
+          "digest": "f01c213306959d384381e11bd15f0e21"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/slot.rs",
-          "digest": "4d04712c56efd8d60d6e682d73ceeb48"
+          "digest": "fa128b84df9161502661f9dabc0d15a7"
         },
         {
           "role": "implementation",
@@ -179,7 +179,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/ownership_tests.rs",
-          "digest": "9d7825a6523e837b3036e8d6c50af3d2"
+          "digest": "d0fd01b6178ed1e7e09633440c9e6585"
         },
         {
           "role": "implementation",
@@ -304,7 +304,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/auto_launch/tests.rs",
-          "digest": "239a3be7cb5ccb48786cada928d15985"
+          "digest": "b4e271330749762dd70653d254408513"
         },
         {
           "role": "implementation",
@@ -383,6 +383,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/cases/own-worktree-file-changes-ask-nothing/scenario.toml",
+          "digest": "5a6f81d4acdd1b25c43192f4200500c8"
+        },
+        {
+          "role": "implementation",
           "id": "crates/scenarios/cases/paused-node-coming-back-can-be-paused-again/scenario.toml",
           "digest": "d0ec62ff946ffa44420112f553f1d37f"
         },
@@ -394,12 +399,12 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "bd94530243eff311b8c90613a4502420"
+          "digest": "6664fde3184463c5b3928afdf84f53a4"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/repository.rs",
-          "digest": "d025296e2ac8bfb4fa9e7a216819164f"
+          "digest": "4cca78336947cd7f44b30c316ce675bf"
         },
         {
           "role": "implementation",
@@ -517,6 +522,11 @@
           "digest": "ff32a429e74230a094d7d6ada2f8a8e8"
         }
       ]
+    },
+    {
+      "fingerprint": "86b0a1cf249697a0ebe766566e508026",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b77fe73812247e45c5930aeb6d2b0e57",
@@ -825,11 +835,6 @@
     },
     {
       "fingerprint": "94e97485df71545349d1bd40dc114466",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b855f30fbbfa09ced40fd73fe9ead223",
       "verdict": "met",
       "evidence": []
     }
