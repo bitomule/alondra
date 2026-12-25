@@ -166,9 +166,6 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub opened_prs: BTreeSet<OpenedPr>,
     pub dependencies: BTreeSet<TaskId>,
-    /// Tasks the node declared it waits for, until they finish or are cancelled.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub waiting_for_tasks: BTreeSet<TaskId>,
     /// Satisfied targets stay closed even if a named task is reopened.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ended_task_waits: BTreeMap<TaskId, Landed>,

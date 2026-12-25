@@ -818,7 +818,7 @@ fn stall_result(task: &Task, lang: super::Lang) -> Option<String> {
 /// The open tasks this one still waits for. Each one once, however many of the task's lists name it.
 pub(super) fn open_dependencies<'a>(task: &Task, context: &RenderContext<'a>) -> Vec<&'a Task> {
     let mut seen = std::collections::BTreeSet::new();
-    task.dependencies.iter().chain(task.waiting_for_tasks.iter().filter(|id| !task.ended_task_waits.contains_key(*id))).chain(&task.delivered_dependencies)
+    task.dependencies.iter().chain(&task.delivered_dependencies)
         .filter(|id| **id != task.id && seen.insert(*id))
         .filter_map(|id| context.domain.tasks.get(id))
         .filter(|dependency| !dependency.state.terminal())

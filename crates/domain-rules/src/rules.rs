@@ -735,8 +735,7 @@ pub(crate) fn resume_waiting_nodes(domain: &mut DomainState, before: &DomainStat
     // Only a task that waited before the command can resume.
     for b in before.tasks.values().filter(|b| b.state == TaskState::WaitingDependency) {
         let Some(t) = domain.tasks.get(&b.id) else { continue };
-        let declared_wait = b.waiting_for_tasks.iter().any(|id| !b.ended_task_waits.contains_key(id));
-        if told == Some(&t.id) || (t.dependencies.is_empty() && !declared_wait && untold_waits(t).next().is_none()) {
+        if told == Some(&t.id) || (t.dependencies.is_empty() && untold_waits(t).next().is_none()) {
             continue;
         }
         let landed = landed_dependencies(domain, t);
@@ -748,7 +747,8 @@ pub(crate) fn resume_waiting_nodes(domain: &mut DomainState, before: &DomainStat
                 restamped.push(t.id.clone());
                 post_merge_wait_over_notice(&t.id, &work.reason, &landed)
             }
-            _ if matches!(t.state, TaskState::Running | TaskState::NeedsYou) && (t.final_presentation.is_none() || declared_wait) =>
+            _ if matches!(t.state, TaskState::Running | TaskState::NeedsYou) && t.final_presentation.as_ref()
+                .is_none_or(|p| domain.interactions.get(p).is_some_and(|p| domain.handed_back(p).is_some())) =>
                 dependencies_done_notice(&landed, domain.branch_update),
             _ => continue,
         };
@@ -770,7 +770,7 @@ pub(crate) fn resume_waiting_nodes(domain: &mut DomainState, before: &DomainStat
 /// whose end its node has not been told.
 fn untold_waits(t: &Task) -> impl Iterator<Item = &Landed> {
     t.ended_task_waits.iter()
-        .filter(|(id, ended)| !ended.told && !t.dependencies.contains(*id) && !t.waiting_for_tasks.contains(*id))
+        .filter(|(id, ended)| !ended.told && !t.dependencies.contains(*id))
         .map(|(_, ended)| ended)
 }
 /// Why `cancelled` was cancelled, when the command that cancelled it says so.
@@ -797,14 +797,13 @@ fn continuation<'a>(domain: &'a DomainState, task: &TaskId) -> Option<&'a Task> 
 /// What the node of a task that still waits is told to do.
 const END_TURN_TO_WAIT: &str = "End your turn; Alondra tells you when that wait is over.";
 /// A cancelled task never stays as a wait of a started task: Alondra takes it out of its
-/// dependencies and of the waits its node declared, and the end of that wait reaches the node
-/// with the rest of what it waited for. When another task continues the cancelled one, the wait
+/// dependencies, and the end of that wait reaches the node with the rest of what it waited for. When another task continues the cancelled one, the wait
 /// moves onto it, or ends with its result when it is already over. A state an older version
 /// stored with such a wait is repaired by the first command that reads it.
 pub(crate) fn take_cancelled_out_of_waits(domain: &mut DomainState, command: &Command, effects: &mut Vec<DomainEffect>) {
     let waits: BTreeSet<(TaskId, TaskId)> = domain.tasks.values()
         .filter(|t| t.started && !t.state.terminal())
-        .flat_map(|t| t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id)))
+        .flat_map(|t| t.dependencies.iter()
             .filter(|id| domain.tasks.get(*id).is_some_and(Task::cancelled))
             .map(|id| (t.id.clone(), id.clone())))
         .collect();
@@ -814,19 +813,13 @@ pub(crate) fn take_cancelled_out_of_waits(domain: &mut DomainState, command: &Co
             .map(|next| (next.id.clone(), DomainState::task_wait_finished(next).then(|| task_wait_result(domain, next))));
         domain.invalidate(&waiting);
         let t = domain.tasks.get_mut(&waiting).unwrap();
-        let depended = t.dependencies.remove(&cancelled);
-        let declared = t.waiting_for_tasks.remove(&cancelled);
+        t.dependencies.remove(&cancelled);
         match next {
             Some((next, None)) => {
                 let before = domain.clone();
                 let t = domain.tasks.get_mut(&waiting).unwrap();
-                if depended {
-                    t.dependencies.insert(next.clone());
-                }
-                if declared {
-                    t.waiting_for_tasks.insert(next.clone());
-                    t.ended_task_waits.remove(&next);
-                }
+                t.dependencies.insert(next.clone());
+                t.ended_task_waits.remove(&next);
                 if domain.dependency_graph().is_err() {
                     *domain = before;
                     domain.tasks.get_mut(&waiting).unwrap().ended_task_waits.insert(cancelled, ended);
@@ -839,7 +832,7 @@ pub(crate) fn take_cancelled_out_of_waits(domain: &mut DomainState, command: &Co
             }
             Some((next, Some(over))) => {
                 t.ended_task_waits.insert(cancelled, Landed { told: true, ..ended });
-                if !t.dependencies.contains(&next) && !t.waiting_for_tasks.contains(&next) {
+                if !t.dependencies.contains(&next) {
                     t.ended_task_waits.insert(next, over);
                 }
             }
@@ -880,10 +873,10 @@ pub(crate) fn tell_changed_dependencies(domain: &mut DomainState, before: &Domai
     let message = format!("The orchestrator changed what your task waits for: {}. {why}\n{next}", change.join("; "));
     let titles: Vec<(TaskId, String)> = removed.iter().map(|id| (id.clone(), domain.tasks.get(id).map_or_else(|| id.0.clone(), |t| t.title.clone()))).collect();
     let t = domain.tasks.get_mut(task_id).unwrap();
-    for (id, title) in titles.into_iter().filter(|(id, _)| !t.waiting_for_tasks.contains(id)) {
+    for (id, title) in titles {
         t.ended_task_waits.entry(id).or_insert_with(|| Landed { title, cancelled: false, result: None, merged_pr: None, reason: None, told: true }).told = true;
     }
-    for id in added.iter().filter(|id| !t.waiting_for_tasks.contains(*id)) {
+    for id in &added {
         t.ended_task_waits.remove(id);
     }
     let _ = notify(domain, task_id, None, &message, effects);
@@ -948,7 +941,7 @@ pub(crate) fn task_wait_result(domain: &DomainState, task: &Task) -> Landed {
 /// Each Task `t` depends on, with what it left: its final result and its merged PR, and the
 /// cancelled ones Alondra took out of its waits since its node was last told.
 pub(crate) fn landed_dependencies(domain: &DomainState, t: &Task) -> Vec<Landed> {
-    t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.dependencies.contains(*id)))
+    t.dependencies.iter()
         .filter_map(|id| t.ended_task_waits.get(id).cloned().or_else(|| domain.tasks.get(id).map(|dep| task_wait_result(domain, dep))))
         .chain(untold_waits(t).cloned())
         .collect()
@@ -1644,20 +1637,6 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
             effects.push(DomainEffect::NotifyUser { task_id: Some(task_id), interaction_id: card.interaction });
         }
     }
-    let waited: BTreeSet<TaskId> = next.tasks.values().flat_map(|t| t.waiting_for_tasks.iter()
-        .filter(move |id| !t.ended_task_waits.contains_key(*id)).cloned()).collect();
-    let completed: BTreeMap<TaskId, Landed> = waited.iter().filter_map(|id| next.tasks.get(id))
-        .filter(|t| DomainState::task_wait_finished(t)).map(|t| (t.id.clone(), task_wait_result(&next, t))).collect();
-    next.tasks.update_where(
-        |_, task| task.waiting_for_tasks.iter().any(|id| completed.contains_key(id) && !task.ended_task_waits.contains_key(id)),
-        |_, task| {
-            for id in &task.waiting_for_tasks {
-                if let Some(result) = completed.get(id) {
-                    task.ended_task_waits.entry(id.clone()).or_insert_with(|| result.clone());
-                }
-            }
-        },
-    );
     resume_waiting_nodes(&mut next, domain, told.as_ref(), &mut effects);
     wrap_up_step(&mut next, &mut effects, &mut lifecycles)?;
     next.tell_finished_checks(domain, &mut lifecycles)?;
@@ -2405,7 +2384,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -2495,11 +2474,23 @@ pub(crate) fn apply(
                     return refuse("dependency_cycle", "tasks", "A task cannot wait for itself");
                 }
             }
-            let ended = tasks.iter().filter_map(|id| domain.tasks.get(id).filter(|task| DomainState::task_wait_finished(task))
-                .map(|task| (id.clone(), task_wait_result(domain, task)))).collect();
+            let mut ended = vec![];
+            let mut waited = vec![];
+            for other in tasks {
+                let task = domain.task(other)?;
+                if task.cancelled() || domain.landed(task) {
+                    ended.push((other.clone(), Landed { told: true, ..task_wait_result(domain, task) }));
+                }
+                if !task.cancelled() {
+                    waited.push(other.clone());
+                }
+            }
             let task = domain.tasks.get_mut(task_id).unwrap();
-            task.waiting_for_tasks = tasks.clone();
-            task.ended_task_waits = ended;
+            for other in &waited {
+                task.ended_task_waits.remove(other);
+            }
+            task.dependencies.extend(waited);
+            task.ended_task_waits.extend(ended);
             domain.dependency_graph()?;
         }
         Command::SetDependencies {

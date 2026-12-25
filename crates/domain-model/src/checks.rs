@@ -390,8 +390,9 @@ if what landed is not what you needed, wait again with post_merge_work and waits
 pub fn plan_while_waiting_notice(titles: &[String]) -> String {
     let names: Vec<String> = titles.iter().map(|title| format!("“{title}”")).collect();
     format!("Your task waits for {} to be done, so this plan is not reviewed: do not go on with it. If that wait is no \
-longer needed, ask the orchestrator to remove it, naming the fact that proves it (for example the pull request that is \
-already on the default branch). Once your task is running again, present the plan.", names.join(", "))
+longer needed, ask the orchestrator (ask with recipient kind orchestrator) to take it out of your task's dependencies \
+with set_dependencies, naming the fact that proves it (for example the pull request that is already on the default branch). \
+Once your task is running again, present the plan.", names.join(", "))
 }
 pub fn node_closing_notice() -> String {
     "Your task is closing: your cleanup is confirmed and this session ends now, so nothing is asked of the user. \
@@ -1274,7 +1275,6 @@ impl DomainState {
             let edges = || task
                 .dependencies
                 .iter()
-                .chain(task.waiting_for_tasks.iter().filter(|id| !task.ended_task_waits.contains_key(*id)))
                 .chain(&task.delivered_dependencies)
                 .chain(task.stack.iter().map(|s| &s.upstream_task));
             if edges().next().is_none() || done.contains(t) {
@@ -1305,11 +1305,11 @@ impl DomainState {
                 if blocked == &blocker.id {
                     return fail("dependency_cycle", "A task cannot block itself");
                 }
-                if blocker.dependencies.contains(blocked) || (!blocker.ended_task_waits.contains_key(blocked) && blocker.waiting_for_tasks.contains(blocked)) {
+                if blocker.dependencies.contains(blocked) {
                     return fail("dependency_cycle", "A task cannot block one it waits for to be done");
                 }
                 let blocked_task = self.task(blocked)?;
-                if blocked_task.dependencies.contains(&blocker.id) || (!blocked_task.ended_task_waits.contains_key(&blocker.id) && blocked_task.waiting_for_tasks.contains(&blocker.id)) || blocked_task.delivered_dependencies.contains(&blocker.id) {
+                if blocked_task.dependencies.contains(&blocker.id) || blocked_task.delivered_dependencies.contains(&blocker.id) {
                     return fail("dependency_cycle", "A task cannot block one that depends on it: a reviewer depends on the task it reviews, never the other way round");
                 }
             }
@@ -1370,11 +1370,6 @@ impl DomainState {
         self.open_prs(t).find(|pr| !targets.iter().any(|target| matches!(target, DeliveryTarget::PullRequest { pr_id, .. } if *pr_id == pr.id)))
     }
     pub fn waits_are_over(&self, t: &Task) -> Result<()> {
-        for waited in t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id)) {
-            if !Self::task_wait_finished(self.task(waited)?) {
-                return fail("dependency_not_done", "A task the node waits for has not ended");
-            }
-        }
         for dep in &t.dependencies {
             if !self.landed(self.task(dep)?) {
                 return fail("dependency_not_done", "Objective dependency is not done");
@@ -1411,8 +1406,7 @@ impl DomainState {
         let undelivered = t.delivered_dependencies.iter()
             .filter(|dep| self.tasks.get(*dep).is_none_or(|d| d.final_presentation.is_none() || d.state == TaskState::Cancelled));
         let upstream = t.stack.iter().map(|s| &s.upstream_task).filter(|_| self.stack_ready(t).is_err());
-        undone.chain(t.waiting_for_tasks.iter().filter(|dep| !t.ended_task_waits.contains_key(*dep) && self.tasks.get(*dep).is_none_or(|d| !Self::task_wait_finished(d))))
-            .chain(undelivered).chain(upstream).collect()
+        undone.chain(undelivered).chain(upstream).collect()
     }
     /// What a node is told when it presents a plan while its Task waits for others: the plan is
     /// not reviewed while the recorded wait remains open.

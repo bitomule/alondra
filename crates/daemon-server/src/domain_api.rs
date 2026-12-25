@@ -526,11 +526,11 @@ fn run_commands_notice(command: &Command) -> Option<String> {
 }
 
 fn task_wait_notice(domain: &dyn Runtime, command: &Command) -> Option<String> {
-    let Command::WaitForTasks { task_id, .. } = command else { return None };
+    let Command::WaitForTasks { task_id, tasks } = command else { return None };
     let state = domain.state();
     let task = state.tasks.get(task_id)?;
-    Some(if task.waiting_for_tasks.iter().all(|id| task.ended_task_waits.contains_key(id)) {
-        let results: Vec<Landed> = task.ended_task_waits.values().cloned().collect();
+    Some(if tasks.iter().all(|id| task.ended_task_waits.contains_key(id)) {
+        let results: Vec<Landed> = tasks.iter().filter_map(|id| task.ended_task_waits.get(id).cloned()).collect();
         format!("Every task you named has already ended. Go on with your task; there is nothing to wait for.\n\n{}",
             dependencies_done_notice(&results, state.branch_update))
     } else {

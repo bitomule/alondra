@@ -185,7 +185,7 @@ fn the_line_of_a_task_that_waits_for_another_names_it() {
     awaited.title = "Fix refunds".into();
     awaited.running_reason = Some(RunningReason::Working);
     state.tasks.insert(awaited.id.clone(), awaited);
-    state.tasks.get_mut(&"t-1".into()).unwrap().waiting_for_tasks.insert("t-2".into());
+    state.tasks.get_mut(&"t-1".into()).unwrap().dependencies.insert("t-2".into());
     assert_eq!(line(&state, Client::Tui, Lang::En), "Queued · waits for «Fix refunds»");
 }
 

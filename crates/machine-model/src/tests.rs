@@ -143,6 +143,7 @@ struct Verdicts {
     unhanded: Option<String>,
     invariants: Option<String>,
     reasons: Option<String>,
+    waits: Option<String>,
     slots: Option<String>,
     stale_answers: Option<String>,
     one_state: Option<String>,
@@ -240,7 +241,7 @@ fn waits_for_something(state: &DomainState, task: &alondra_domain_model::Task) -
 /// What `task` waits for, the case of a stop of its node aside: any news settles that one.
 fn waits_beyond_its_stop(state: &DomainState, task: &alondra_domain_model::Task) -> bool {
     let lifecycle = state.lifecycle_of(&task.id);
-    task.queued() || task.turn_held.is_some() || task.paused_in_queue.is_some() || !task.waiting_for_tasks.is_empty()
+    task.queued() || task.turn_held.is_some() || task.paused_in_queue.is_some()
         || task.state == alondra_domain_model::TaskState::WaitingDependency || state.open_user_card(&task.id).is_some()
         || task.agent_id.as_ref().is_some_and(|agent| state.node_pause(agent).is_some())
         || task.final_presentation.is_some() && state.task_handed_back(&task.id).is_none()
@@ -327,6 +328,25 @@ fn running_without_a_reason(state: &DomainState) -> Option<String> {
         }
         let closed = state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.host_released());
         (closed && reason == alondra_domain_model::RunningReason::Working).then(|| format!("{} works with its host closed", task.id))
+    })
+}
+
+/// A task waits for something over, or for something its dependencies and stack base do not show.
+fn unseen_or_finished_wait(state: &DomainState) -> Option<String> {
+    state.tasks.values().filter(|task| !task.state.terminal()).find_map(|task| {
+        let unmet = state.unmet_dependency_ids(task);
+        let seen = |id: &TaskId| task.dependencies.contains(id) || task.delivered_dependencies.contains(id)
+            || task.stack.as_ref().is_some_and(|stack| stack.upstream_task == *id);
+        if let Some(id) = unmet.iter().find(|id| !seen(id)) {
+            return Some(format!("{} waits for {id}, which its state does not show", task.id));
+        }
+        let cancelled = task.dependencies.iter().find(|id| state.tasks.get(*id).is_some_and(|other| other.cancelled()));
+        if task.started && let Some(id) = cancelled {
+            return Some(format!("{} still waits for the cancelled {id}", task.id));
+        }
+        let waiting = task.state == alondra_domain_model::TaskState::WaitingDependency && task.ending.is_none()
+            && task.final_presentation.is_none() && state.stack_ready(task).is_ok();
+        (waiting && unmet.is_empty()).then(|| format!("{} waits with nothing left to wait for", task.id))
     })
 }
 
@@ -466,6 +486,7 @@ fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
     keep(&mut verdicts.unlisted, unlisted_wait(&state, &index));
     keep(&mut verdicts.owed_answers, unowed_answer(machine, &state));
     keep(&mut verdicts.reasons, running_without_a_reason(&state));
+    keep(&mut verdicts.waits, unseen_or_finished_wait(&state));
     keep(&mut verdicts.slots, kept_for_nothing(&state));
     keep(&mut verdicts.one_state, slot_disagrees(machine, &state, &index));
     keep(&mut verdicts.nobody, stands_still(machine, &state, &index));
@@ -862,6 +883,13 @@ proptest! {
 
 proptest! {
     #![proptest_config(Histories::WithADependency.config())]
+
+    // spec: task-flow/wait-is-a-dependency/no-unseen-or-finished-wait [unit]
+    #[test]
+    fn no_history_leaves_a_task_waiting_for_what_is_over_or_unseen(history in history_with_a_dependency()) {
+        Histories::WithADependency.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.waits)?;
+    }
 
     #[test]
     fn a_task_waiting_for_another_ends_live_or_in_the_users_hands_with_no_card_by_the_clock(history in history_with_a_dependency()) {

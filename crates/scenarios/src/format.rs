@@ -202,7 +202,8 @@ pub enum Step {
     /// does, saying why when `reason` does.
     OrchestratorDependencies { task: String, on: Vec<String>, #[serde(default)] reason: Option<String> },
     /// The node of `task` declares that it waits for the tasks `on` names, as `wait_for_tasks` does.
-    WaitForTasks { task: String, on: Vec<String> },
+    /// With `refused`, the daemon must turn it down with that code.
+    WaitForTasks { task: String, on: Vec<String>, #[serde(default)] refused: Option<String> },
     /// The orchestrator gives `task` a node of its own again, as a launch does. With `refused`, the
     /// daemon must turn it down with that code.
     OrchestratorAssign { task: String, #[serde(default)] refused: Option<String> },

@@ -2207,15 +2207,12 @@ impl DomainState {
     }
 
     /// Whether the node of `t` was told, or is to be told by what still holds it, the end of its
-    /// wait for `waited`: a dependency, a relation or a declared wait still listed, a recorded end
-    /// its node was told, or a cancelled task Alondra took out, whose end goes with the rest. A
-    /// declared wait whose end was recorded and never told holds nothing.
+    /// wait for `waited`: a dependency or a relation still listed, a recorded end its node was
+    /// told, or one still to be told while the task waits. A recorded end nobody told of a task no
+    /// longer listed, in a task that waits for nothing, holds nothing.
     fn wait_end_told(t: &Task, waited: &TaskId) -> bool {
         let related = t.dependencies.contains(waited) || t.delivered_dependencies.contains(waited) || t.stack.iter().any(|s| s.upstream_task == *waited);
-        match t.ended_task_waits.get(waited) {
-            Some(ended) => ended.told || related || !t.waiting_for_tasks.contains(waited),
-            None => related || t.waiting_for_tasks.contains(waited),
-        }
+        related || t.ended_task_waits.get(waited).is_some_and(|ended| ended.told || t.state == TaskState::WaitingDependency)
     }
 
     /// Why a turn that ended waiting for `waited` is empty: nothing holds that wait any more.
@@ -2296,8 +2293,7 @@ impl DomainState {
         } else if waits_on(&Recipient::Orchestrator) {
             Some(RecordedWait::Orchestrator)
         } else if self.tasks.get(task).is_some_and(|t| !self.unmet_dependencies(t).is_empty()
-            || t.dependencies.iter().filter_map(|dep| self.tasks.get(dep)).any(|dep| self.landed(dep) && dep.revision > revision)
-            || t.waiting_for_tasks.iter().filter_map(|dep| self.tasks.get(dep)).any(|dep| Self::task_wait_finished(dep) && dep.revision > revision)) {
+            || t.dependencies.iter().filter_map(|dep| self.tasks.get(dep)).any(|dep| self.landed(dep) && dep.revision > revision)) {
             Some(RecordedWait::Tasks)
         } else {
             None

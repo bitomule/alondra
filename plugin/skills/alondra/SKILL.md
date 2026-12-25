@@ -623,6 +623,9 @@ never open a question, action request or review card asking the user or orchestr
 it. Alondra resumes you with their results when every named task finishes or is cancelled.
 Tasks already ended do not hold the wait. A cancelled task is reported as cancelled, not as
 successful work. An unknown task or a cycle is refused: correct the ids before declaring the wait.
+The tasks you name join your task's dependencies. Calling `wait_for_tasks` again only adds to
+them: when a wait is no longer needed, `ask` the orchestrator (recipient kind `orchestrator`) to
+take it out of your task's dependencies, naming the fact that proves it.
 After your PR merged, use `post_merge_work` with `waits_for` for work after that merge instead.
 
 The only waits Alondra keeps are `wait_for_tasks`, `post_merge_work` with `waits_for`, and the

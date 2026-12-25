@@ -827,8 +827,8 @@ impl Context<'_> {
                 })?;
                 self.settle().await?;
             }
-            Step::WaitForTasks { task, on } => {
-                self.node_command_with(index, task, "PUT", &format!("/tasks/{task}/task-wait"), None, Command::WaitForTasks {
+            Step::WaitForTasks { task, on, refused } => {
+                self.node_command_with(index, task, "PUT", &format!("/tasks/{task}/task-wait"), refused.as_deref(), Command::WaitForTasks {
                     task_id: task.clone().into(), tasks: on.iter().map(|id| id.clone().into()).collect(),
                 }).await?;
                 self.settle().await?;

@@ -370,7 +370,7 @@ fn changed<'a, K: 'a, V: PartialEq + 'a, M: Mapping<K, V>>(
 fn task_row(t: &Task) -> Result<Map<String, Value>> {
     let mut row = object(t)?;
     row.remove("pending_user_inputs");
-    strip(&mut row, &["waiting_for_tasks", "ended_task_waits", "command_runs", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "slot", "host_failures", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "cancelled_new_session", "native_retries", "allowed", "project", "continues", "created_revision"]);
+    strip(&mut row, &["ended_task_waits", "command_runs", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "slot", "host_failures", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "cancelled_new_session", "native_retries", "allowed", "project", "continues", "created_revision"]);
     // The column's check predates the two states that split `in_review`; the state is derived
     // from the facts when the store is read, so either of them is kept as the old value.
     if matches!(t.state, TaskState::AwaitingBlocker | TaskState::ForYourReview) {
@@ -954,11 +954,10 @@ pub(super) fn save_changes(
         if prior.map_or(!x.allowed.is_empty(), |p| p.allowed != x.allowed) {
             save_grants(c, x)?;
         }
-        if prior.map_or(!x.waiting_for_tasks.is_empty() || !x.ended_task_waits.is_empty(), |p|
-            p.waiting_for_tasks != x.waiting_for_tasks || p.ended_task_waits != x.ended_task_waits) {
+        if prior.map_or(!x.ended_task_waits.is_empty(), |p| p.ended_task_waits != x.ended_task_waits) {
             exec(c, "INSERT INTO task_waits(task_id,targets,ended) VALUES(?1,?2,?3) \
                 ON CONFLICT(task_id) DO UPDATE SET targets=excluded.targets,ended=excluded.ended",
-                params![x.id.0, serde_json::to_string(&x.waiting_for_tasks)?, serde_json::to_string(&x.ended_task_waits)?])?;
+                params![x.id.0, "[]", serde_json::to_string(&x.ended_task_waits)?])?;
         }
         if prior.map_or(!x.command_runs.is_empty(), |p| p.command_runs != x.command_runs) {
             exec(c, "INSERT INTO task_command_runs(task_id,runs) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET runs=excluded.runs",
@@ -1839,13 +1838,12 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
         task.validation = serde_json::from_str(&row.get::<_, String>(1)?)?;
     }
     drop(stored);
-    let mut waits = c.prepare("SELECT task_id,targets,ended FROM task_waits")?;
+    let mut waits = c.prepare("SELECT task_id,ended FROM task_waits")?;
     let mut stored = waits.query([])?;
     while let Some(row) = stored.next()? {
         let id: String = row.get(0)?;
         let task = state.tasks.get_mut(&TaskId::from(id)).context("waiting task missing")?;
-        task.waiting_for_tasks = serde_json::from_str(&row.get::<_, String>(1)?)?;
-        task.ended_task_waits = serde_json::from_str(&row.get::<_, String>(2)?)?;
+        task.ended_task_waits = serde_json::from_str(&row.get::<_, String>(1)?)?;
     }
     drop(stored);
     let mut runs = c.prepare("SELECT task_id,runs FROM task_command_runs")?;

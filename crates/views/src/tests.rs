@@ -104,7 +104,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+            ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -3547,8 +3547,8 @@ fn a_dependency_listed_twice_is_named_and_listed_once() {
     let mut state = across_requests();
     let task = state.tasks.get_mut(&"t-4".into()).unwrap();
     task.dependencies.insert("t-3".into());
-    task.waiting_for_tasks.insert("t-1".into());
-    task.waiting_for_tasks.insert("t-3".into());
+    task.dependencies.insert("t-1".into());
+    task.dependencies.insert("t-3".into());
     task.delivered_dependencies.insert("t-3".into());
     let rows = rows_of(&state, Client::Ios, Lang::En);
     assert_eq!(fact_of(find(&rows, "t-4")), Some("Waits for Build a feature and Count the pushes"));
