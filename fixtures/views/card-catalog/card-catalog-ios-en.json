@@ -3125,7 +3125,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "## Technical detail"
+                "summary": "spawn failed"
               },
               "context": [
                 {
@@ -3231,7 +3231,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start",
-      "version": "v7a0117f50953e4bd",
+      "version": "vf54d6b66df7d752e",
       "view": "card"
     }
   },
@@ -3277,7 +3277,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "## Technical detail"
+                "summary": "unknown model"
               },
               "context": [
                 {
@@ -3383,7 +3383,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Its launch plan is not valid",
-      "version": "v1e166f2f291e3117",
+      "version": "v633cc9327bedcf34",
       "view": "card"
     }
   },
@@ -3913,7 +3913,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "## Technical detail"
+                "summary": "overloaded"
               },
               "context": [
                 {
@@ -4019,7 +4019,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Claude API errors keep cutting its work",
-      "version": "ve69d3fda0abb874f",
+      "version": "vd85d5fe914010e5e",
       "view": "card"
     }
   },
@@ -4081,7 +4081,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "## Technical detail"
+                "summary": "refused"
               },
               "context": [
                 {
@@ -4187,7 +4187,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start on claude/claude-2",
-      "version": "v26e262e4d099f690",
+      "version": "v822c3133583b6666",
       "view": "card"
     }
   },

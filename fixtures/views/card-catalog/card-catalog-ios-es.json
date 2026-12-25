@@ -3125,7 +3125,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnóstico",
-                "summary": "## Technical detail"
+                "summary": "spawn failed"
               },
               "context": [
                 {
@@ -3231,7 +3231,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No arranca",
-      "version": "v9542a2f9bb4a8b90",
+      "version": "vb6758113d80bafff",
       "view": "card"
     }
   },
@@ -3277,7 +3277,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnóstico",
-                "summary": "## Technical detail"
+                "summary": "unknown model"
               },
               "context": [
                 {
@@ -3383,7 +3383,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Su plan de arranque no es válido",
-      "version": "vdd85fbc1564c99f5",
+      "version": "vc75a5c50e02fa2de",
       "view": "card"
     }
   },
@@ -3913,7 +3913,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnóstico",
-                "summary": "## Technical detail"
+                "summary": "overloaded"
               },
               "context": [
                 {
@@ -4019,7 +4019,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "La API de Claude corta una y otra vez su trabajo",
-      "version": "ve28f75b1c707734e",
+      "version": "v9616790f64e478d3",
       "view": "card"
     }
   },
@@ -4081,7 +4081,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnóstico",
-                "summary": "## Technical detail"
+                "summary": "refused"
               },
               "context": [
                 {
@@ -4187,7 +4187,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No arranca en claude/claude-2",
-      "version": "vaf302ac87028813e",
+      "version": "v8a7cb04326aac696",
       "view": "card"
     }
   },

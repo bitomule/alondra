@@ -5273,6 +5273,8 @@ fn every_content_kind_has_a_one_line_row_and_the_card_has_no_body() {
     assert_eq!(summary(row(Some((Content::Steps, "1. a\n2. b\n3. c\n4. d")), 0, 2)), Some(("steps".into(), "4 steps".into(), 0)));
     assert_eq!(summary(row(Some((Content::Options, "why")), 0, 3)), Some(("options".into(), "3 options".into(), 0)));
     assert_eq!(summary(row(Some((Content::Diagnosis, "Build failed\nlog")), 0, 2)), Some(("diagnosis".into(), "Build failed".into(), 0)));
+    assert_eq!(summary(row(Some((Content::Diagnosis, "## Technical detail\n\nspawn failed")), 0, 2)), Some(("diagnosis".into(), "spawn failed".into(), 0)),
+        "the preview shows the error, not the heading above it");
     assert_eq!(summary(row(Some((Content::Attachments, "")), 3, 2)), Some(("attachments".into(), "3 attachments".into(), 0)));
     assert_eq!(summary(row(Some((Content::Report, "- a\n- b")), 2, 2)), Some(("report".into(), "2 points".into(), 2)),
         "a report with two screenshots behind it shows the report and +2");

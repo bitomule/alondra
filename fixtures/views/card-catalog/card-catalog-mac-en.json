@@ -3164,7 +3164,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "## Technical detail"
+                "summary": "spawn failed"
               },
               "context": [
                 {
@@ -3270,7 +3270,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start",
-      "version": "va0945164495df433",
+      "version": "v0915aaa7511fac9d",
       "view": "card"
     }
   },
@@ -3317,7 +3317,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "## Technical detail"
+                "summary": "unknown model"
               },
               "context": [
                 {
@@ -3423,7 +3423,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Its launch plan is not valid",
-      "version": "v87adabe9421fe6e6",
+      "version": "v71086549a6f25c7f",
       "view": "card"
     }
   },
@@ -3961,7 +3961,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "## Technical detail"
+                "summary": "overloaded"
               },
               "context": [
                 {
@@ -4067,7 +4067,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Claude API errors keep cutting its work",
-      "version": "v21dbb75912b43576",
+      "version": "v4dca230267982d59",
       "view": "card"
     }
   },
@@ -4131,7 +4131,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "## Technical detail"
+                "summary": "refused"
               },
               "context": [
                 {
@@ -4237,7 +4237,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start on claude/claude-2",
-      "version": "v6096622eb74baa8e",
+      "version": "va71bc7e59f6f7cec",
       "view": "card"
     }
   },
