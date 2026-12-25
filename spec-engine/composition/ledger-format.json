@@ -2,49 +2,49 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "19d54b87456e3e2479f24b93176bf642",
+      "fingerprint": "8536694d214a92370f7a2fa46d50a9c1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-engine/ledger-format/format-1-reader-reads-what-is-written",
-          "digest": "43c4e5d3bb1e07f08d5dfba90459e1740b0961337cefb4ddb7545f73e429ffe5"
+          "digest": "d304f645691e8e417f139ec695aa1c9b8a0b0705089c545beb18d9a20aab7a21"
         },
         {
           "role": "child",
           "id": "spec-engine/ledger-format/format-1-rewrites-a-longer-entry",
-          "digest": "b16d31c4456fb9122eae78128732f6567d398d3f3bb64df4832001b733da5c09"
+          "digest": "8e6419f222da491fc145bfd1ddc63f9a40bbbc81993a3a35e46e6fac2e06a84b"
         },
         {
           "role": "child",
           "id": "spec-engine/ledger-format/format-1-scenario",
-          "digest": "260adc003bb9c39c3a2eec9b96663966307948b3c94dbf39a140c856abc16333"
+          "digest": "547ca7810619d837f160d5a0f7029e86bf0a30b16b455d554c512ce0e16cfe9a"
         },
         {
           "role": "child",
           "id": "spec-engine/ledger-format/format-1-single-record-is-one-table",
-          "digest": "2ba2ed3c8f9c1ce56f8dc93f2dd383ec7bebe4df4278e2245ab866d995fb6a6e"
+          "digest": "fe366cb542781ea4751bf91c2a1ce4deb9514907e543577193d93adaa4dcd913"
         },
         {
           "role": "child",
           "id": "spec-engine/ledger-format/format-1-suite",
-          "digest": "b22f73660a67e9e46639755bc8efc1a2b4c330d0478a515ca12e94e8e64d8b84"
+          "digest": "f8c93763a50b69c1d1257a831b47fe9078cdaebefa29fe12bbe0c5a5dfcfa5ce"
         },
         {
           "role": "child",
           "id": "spec-engine/ledger-format/format-2-project-writes-lists",
-          "digest": "cc4b7d40b50af1c7597d87fe4430e70650434d04e1f9c7adfefae521f42a8df4"
+          "digest": "9a282f0a714c2673a44d8bbcce40b14c2d1632de3fcd6c7c1a1b7b2b3cacbaff"
         },
         {
           "role": "child",
           "id": "spec-engine/ledger-format/recording-keeps-the-other-kind",
-          "digest": "bf02add42001543b70223c4cddc213e91df5d8340ea3f2225e82ac274117ea88"
+          "digest": "e31874bda8dd3d76b7caf43a80b6d0e2b58a0a5bcb1771fb2a36fe9374d59ea2"
         },
         {
           "role": "child",
           "id": "spec-engine/ledger-format/repeated-table-says-how-to-repair",
-          "digest": "57e79c550e7d0c02795ecac35f6379d8f19f69e5f46f50d5d52d020905b28fc8"
+          "digest": "5c8baaf94f82c26c9117fdcea4a71716960abe2d5ffdf7bec0d7d45dbb25dd39"
         },
         {
           "role": "parent",
@@ -52,6 +52,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "19d54b87456e3e2479f24b93176bf642",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "146aa3e60fe488b5c1a8c7469cfe2cd6",
